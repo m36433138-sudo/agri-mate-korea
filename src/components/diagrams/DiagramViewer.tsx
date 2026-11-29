@@ -13,6 +13,7 @@ import { canonicalModelName } from "@/lib/diagramModelGroup";
 import { printCheckedDiagram } from "@/lib/printDiagram";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { isRevisionCallout } from "@/lib/partCodes";
 
 type Rect = { x: number; y: number; w: number; h: number };
 
@@ -240,6 +241,8 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
   const calloutOf = new Map<string, string>();
   for (const h of hotspots) { const no = (h as any).callout_no as string | null; if (no && !h.target_diagram_id && !calloutOf.has(h.part_code)) calloutOf.set(h.part_code, no); }
   const links = hotspots.filter((h) => h.target_diagram_id);
+  // 같은 도면에 n 과 n-1 이 둘 다 있으면 n-1 은 설계 변경품 (구품번 n → 신품번 n-1)
+  const calloutNos = new Set([...calloutOf.values()]);
   const pageParts = uniqueCodes.filter((h) => h.part_code.trim());
 
   return (
@@ -479,6 +482,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
                 </span>
               )}
               {calloutOf.get(h.part_code) && <span className="shrink-0 w-7 text-right tabular-nums text-muted-foreground">{calloutOf.get(h.part_code)}</span>}
+              {isRevisionCallout(calloutOf.get(h.part_code), calloutNos) && <span className="shrink-0 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-1.5 text-[10px] font-semibold" title={`그림 ${calloutOf.get(h.part_code)!.replace(/-1$/, "")}번의 설계 변경품`}>변경품</span>}
               <span className="font-mono font-semibold shrink-0">{h.part_code}</span>
               {h.part_name && <span className="truncate text-muted-foreground">{h.part_name}</span>}
               {qtyOf(h.notes) && <span className="shrink-0 text-primary">{qtyOf(h.notes)}</span>}

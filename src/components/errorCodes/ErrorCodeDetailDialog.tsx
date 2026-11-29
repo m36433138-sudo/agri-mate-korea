@@ -7,6 +7,8 @@ import { formatDate } from "@/lib/formatters";
 import ErrorCodePhotos from "@/components/ErrorCodePhotos";
 import type { CatalogEntry } from "@/lib/errorCodeCatalog";
 import type { ErrorCodeLogRow } from "./types";
+import { ResolutionLines } from "./ResolutionLines";
+import { recordDate, recordMachine, recordTech } from "@/lib/errorCodeRecords";
 
 type Props = {
   entry: CatalogEntry | null;
@@ -30,7 +32,7 @@ function Field({ label, value, tone }: { label: string; value: string | null; to
 
 export default function ErrorCodeDetailDialog({ entry, siblings, records, onOpenChange, onPickSibling, onAddRecord }: Props) {
   const sorted = [...records].sort((a, b) =>
-    (b.repairs?.repair_date ?? b.created_at).localeCompare(a.repairs?.repair_date ?? a.created_at),
+    recordDate(b).localeCompare(recordDate(a)),
   );
   return (
     <Dialog open={!!entry} onOpenChange={onOpenChange}>
@@ -96,13 +98,13 @@ export default function ErrorCodeDetailDialog({ entry, siblings, records, onOpen
               ) : (
                 <div className="space-y-2">
                   {sorted.map((r) => {
-                    const m = r.repairs?.machines;
+                    const m = recordMachine(r);
                     return (
                       <div key={r.id} className="rounded-xl border border-border bg-card p-3 space-y-1.5">
                         <div className="flex items-center gap-2 flex-wrap text-sm">
-                          <span className="font-semibold tabular-nums">{r.repairs ? formatDate(r.repairs.repair_date) : formatDate(r.created_at)}</span>
+                          <span className="font-semibold tabular-nums">{formatDate(recordDate(r))}</span>
                           <span className="inline-flex items-center gap-1 text-muted-foreground">
-                            <User className="h-3.5 w-3.5" /> {r.repairs?.technician || "담당 미지정"}
+                            <User className="h-3.5 w-3.5" /> {recordTech(r) || "담당 미지정"}
                           </span>
                           <span className="flex-1" />
                           {r.is_resolved ? (
@@ -120,7 +122,7 @@ export default function ErrorCodeDetailDialog({ entry, siblings, records, onOpen
                               {m.serial_number && <span className="ml-1 font-mono text-xs text-muted-foreground">{m.serial_number}</span>}
                             </Link>
                           ) : (
-                            <span className="text-muted-foreground">기계 미지정</span>
+                            <span className="text-muted-foreground">{r.model_name || "기계 미지정"}</span>
                           )}
                           {m?.customers?.name && (
                             <>
@@ -130,14 +132,7 @@ export default function ErrorCodeDetailDialog({ entry, siblings, records, onOpen
                           )}
                           {r.error_code && <span className="ml-2 font-mono text-xs text-muted-foreground">({r.error_code})</span>}
                         </div>
-                        {r.symptom && <p className="text-sm break-words"><span className="text-muted-foreground">증상 </span>{r.symptom}</p>}
-                        {r.action_taken ? (
-                          <p className="text-sm whitespace-pre-wrap break-words rounded-lg bg-emerald-500/15 border border-emerald-400/20 px-2.5 py-1.5">
-                            <span className="text-emerald-600 dark:text-emerald-400 font-medium">해결 방법 </span>{r.action_taken}
-                          </p>
-                        ) : r.repairs?.repair_content ? (
-                          <p className="text-sm break-words"><span className="text-muted-foreground">수리 내용 </span>{r.repairs.repair_content}</p>
-                        ) : null}
+                        <ResolutionLines r={r} />
                         {r.notes && <p className="text-xs text-muted-foreground break-words">{r.notes}</p>}
                         <ErrorCodePhotos paths={r.photo_paths ?? []} />
                       </div>

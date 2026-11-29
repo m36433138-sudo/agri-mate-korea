@@ -20,6 +20,7 @@ import type { Machine, Customer, Repair } from "@/types/database";
 import { validateMachineTypeClassification } from "@/lib/machineValidation";
 import LastModifiedInfo from "@/components/LastModifiedInfo";
 import MachinePhotoManager from "@/components/machines/MachinePhotoManager";
+import { ChangeHistory } from "@/components/audit/ChangeHistory";
 
 const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "존디어", "펜트", "도이치바", "기타"];
 const CLASSIFICATIONS = ["농업용트랙터", "콤바인", "이앙기", "기타"];
@@ -409,6 +410,7 @@ export default function MachineDetail() {
       <EditMachineDialog open={editOpen} onOpenChange={setEditOpen} machine={machine} />
       <AttachmentDialog open={attachOpen} onOpenChange={setAttachOpen} machineId={machine.id} />
       <TradeInDialog open={tradeInOpen} onOpenChange={setTradeInOpen} machine={machine} />
+      <ChangeHistory table="machines" rowId={machine.id} className="mt-6" />
     </div>
   );
 }

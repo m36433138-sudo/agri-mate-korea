@@ -28,6 +28,8 @@ import { useCustomerPartSales } from "@/components/partSales/usePartSales";
 import type { PartSaleRow } from "@/components/partSales/types";
 import { PAYMENT_MODE_LABELS } from "@/components/partSales/types";
 import { CustomerLedgerCard } from "@/components/customers/CustomerLedgerCard";
+import { ChangeHistory } from "@/components/audit/ChangeHistory";
+import { FavoriteNote, FavoriteStar } from "@/components/customers/FavoriteStar";
 
 const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "존디어", "펜트", "도이치바", "기타"];
 
@@ -273,6 +275,7 @@ export default function CustomerDetail() {
               />
             </div>
             <div className="flex gap-2 shrink-0">
+              <FavoriteStar customerId={customer.id} />
               {customer.phone && (
                 <Button asChild className="h-11 rounded-full px-4 hidden sm:inline-flex">
                   <a href={`tel:${customer.phone}`}><Phone className="h-4 w-4 mr-1.5" />전화</a>
@@ -312,6 +315,7 @@ export default function CustomerDetail() {
           {customer.notes && (
             <p className="mt-3 text-sm text-muted-foreground rounded-2xl border border-dashed px-4 py-3 whitespace-pre-wrap">{customer.notes}</p>
           )}
+          <FavoriteNote customerId={customer.id} />
         </CardContent>
       </Card>
 
@@ -597,6 +601,7 @@ export default function CustomerDetail() {
         initialCustomer={customer ? { id: customer.id, name: customer.name, phone: customer.phone ?? null } : null}
       />
       <PartSaleDetailDialog sale={partSaleDetail} onClose={() => setPartSaleDetail(null)} canManage={canManagePartSales} />
+      <ChangeHistory table="customers" rowId={customer.id} className="mt-6" />
     </div>
   );
 }

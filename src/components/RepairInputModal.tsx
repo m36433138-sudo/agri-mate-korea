@@ -23,6 +23,7 @@ import { mergeDiagramParts, modelFromMachineLabel, rowsToPanelItems } from "@/li
 import { formatPrice } from "@/lib/formatters";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { notifyRepairSaved, rememberNotifyTo, rememberedNotifyTo, repairNotice } from "@/lib/repairNotify";
+import { partsText } from "@/lib/errorCodeRecords";
 import { StaffPicker } from "@/components/StaffPicker";
 
 type PartRow = {
@@ -631,6 +632,8 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
           error_code: c.code,
           symptom: c.entry?.part ?? null,
           action_taken: repairContent.trim().slice(0, 500) || null,
+          parts_used: partsText(partRows.map((p) => ({ quantity: p.quantity, parts: { part_number: p.part_number || null, part_name: p.part_name || null } }))) || null,
+          technician: technician || null,
           is_resolved: codesResolved,
           resolved_at: codesResolved ? repairDate : null,
           notes: null,

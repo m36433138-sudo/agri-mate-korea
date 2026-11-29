@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EXPENSE_CATEGORIES, expenseSheet, receiptToRows, totalsByCategory, type Expense, type ReceiptRead } from "@/lib/expenses";
-import { Camera, Download, FileText, Loader2, Plus, Receipt, Search, Trash2, Upload, Image as ImageIcon } from "lucide-react";
+import { Camera, CreditCard, Download, FileText, Loader2, Plus, Receipt, Search, Trash2, Upload, Image as ImageIcon } from "lucide-react";
 import { PageHeader, SearchField, Segmented } from "@/components/page/PageParts";
 import { readPdfText } from "@/lib/pdfText";
 import { isYanmarStatement, parseYanmarStatement, type YanmarStatement } from "@/lib/yanmarStatement";
@@ -21,6 +21,10 @@ import { createPartReceipt, ensureVendor, loadVendors } from "@/components/partR
 import { ToastAction } from "@/components/ui/toast";
 import { useNavigate } from "react-router-dom";
 import { Checkbox } from "@/components/ui/checkbox";
+import { CardsPanel, PayInfoDialog, cardByLast4, cardLabel, useCards } from "@/components/expenses/Cards";
+import { StaffPicker } from "@/components/StaffPicker";
+import { useVendorBalances } from "@/components/vendors/VendorPayables";
+import { useMe } from "@/hooks/useMyAttendance";
 
 const db = supabase as any;
 const BUCKET = "receipts";
@@ -61,7 +65,16 @@ export default function ExpensesPage() {
   const [category, setCategory] = useState("전체");
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
-  const [review, setReview] = useState<{ rows: Draft[]; fileName: string; total: number | null; vendor: string | null } | null>(null);
+  const [review, setReview] = useState<{
+    rows: Draft[]; fileName: string; total: number | null; vendor: string | null;
+    docType: ReceiptRead["doc_type"]; statementBalance: number | null; cardId: string; usedBy: string; payStatus: "외상" | "결제완료";
+  } | null>(null);
+  const [view, setView] = useState<"list" | "cards">("list");
+  const [cardFilter, setCardFilter] = useState("all");
+  const [payRow, setPayRow] = useState<Expense | null>(null);
+  const { data: cards = [] } = useCards();
+  const { data: vendorBalances } = useVendorBalances();
+  const { data: me } = useMe();
   const [manualOpen, setManualOpen] = useState(false);
   const [yanmar, setYanmar] = useState<{ file: File; statement: YanmarStatement } | null>(null);
   // 일반 거래처 명세서의 「부품 매입」 줄을 부품 입고 대기로 보낼지 · 어느 지점으로
@@ -88,9 +101,9 @@ export default function ExpensesPage() {
 
   const filtered = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return rows.filter((r) => (category === "전체" || r.category === category)
+    return rows.filter((r) => (category === "전체" || r.category === category) && (cardFilter === "all" || (cardFilter === "none" ? !r.card_id : r.card_id === cardFilter))
       && (!t || `${r.vendor ?? ""} ${r.description} ${r.notes ?? ""}`.toLowerCase().includes(t)));
-  }, [rows, category, q]);
+  }, [rows, category, q, cardFilter]);
   const totals = useMemo(() => totalsByCategory(rows), [rows]);
   const sum = filtered.reduce((s, r) => s + Number(r.amount || 0), 0);
   const monthSum = rows.reduce((s, r) => s + Number(r.amount || 0), 0);
@@ -150,7 +163,14 @@ export default function ExpensesPage() {
       const drafts = receiptToRows(read, todayStr(), { receipt_path: path, receipt_group: crypto.randomUUID() });
       if (drafts.length === 0) throw new Error("금액이 있는 항목을 찾지 못했습니다. 직접 입력해 주세요.");
       setBusy(null);
-      setReview({ rows: drafts, fileName: file.name, total: read.total, vendor: read.vendor });
+      const card = cardByLast4(cards, read.card_last4);
+      setReview({
+        rows: drafts, fileName: file.name, total: read.total, vendor: read.vendor, docType: read.doc_type ?? null,
+        statementBalance: typeof read.statement_balance === "number" ? read.statement_balance : null,
+        cardId: card?.id ?? "none", usedBy: card?.holder ?? (read.doc_type === "카드명세서" ? "" : me?.name ?? ""),
+        // 카드·현금으로 바로 낸 것은 미지급에 넣지 않는다
+        payStatus: card || /카드|현금/.test(read.payment_method ?? "") ? "결제완료" : "외상",
+      });
     } catch (e: any) {
       const hint = notYanmarPdf ? " (얀마 거래명세서 형식이 아니어서 AI로 읽으려 했습니다. 얀마 사이트에서 받은 원본 PDF는 AI 없이 바로 읽힙니다.)" : "";
       toast({ title: "영수증을 읽지 못했습니다", description: `${e.message}${hint}`, variant: "destructive" });
@@ -166,7 +186,9 @@ export default function ExpensesPage() {
 
   const saveReview = async () => {
     if (!review) return;
-    const valid = review.rows.filter((r) => r.description.trim() && Number(r.amount));
+    const card = cards.find((c) => c.id === review.cardId);
+    const valid = review.rows.filter((r) => r.description.trim() && Number(r.amount))
+      .map((r) => ({ ...r, card_id: card?.id ?? null, used_by: review.usedBy.trim() || card?.holder || null, payment_method: card ? "카드" : r.payment_method }));
     const partRows = valid.filter((r) => r.category === "부품 매입");
     const { error } = await db.from("expenses").insert(valid);
     if (error) { toast({ title: "저장 실패", description: error.message, variant: "destructive" }); return; }
@@ -185,6 +207,7 @@ export default function ExpensesPage() {
             doc_number: null, doc_date: first.expense_date, branch: receiveBranch,
             supply_amount: null, vat_amount: null, total_amount: partRows.reduce((s, r) => s + Number(r.amount), 0),
             expense_group: first.receipt_group, file_path: first.receipt_path, notes: null,
+            statement_balance: review.statementBalance, payment_status: review.payStatus,
           },
           partRows.map((r, i) => {
             const qty = Math.max(1, Math.round(Number(r.quantity) || 1));
@@ -198,6 +221,7 @@ export default function ExpensesPage() {
         );
         receivingNote = ` · ${receiveBranch} 부품 입고 대기 ${partRows.length}줄`;
         qc.invalidateQueries({ queryKey: ["vendors-for-expenses"] });
+        qc.invalidateQueries({ queryKey: ["vendor-balances"] });
       } catch (e: any) {
         toast({ title: "지출은 저장했지만 부품 입고 대기를 만들지 못했어요", description: e.message, variant: "destructive" });
       }
@@ -273,7 +297,16 @@ export default function ExpensesPage() {
             {EXPENSE_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
           </SelectContent>
         </Select>
+        <Select value={cardFilter} onValueChange={setCardFilter}>
+          <SelectTrigger className="w-44 h-11 rounded-xl bg-card" aria-label="카드"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">모든 결제</SelectItem>
+            <SelectItem value="none">카드 안 고른 것</SelectItem>
+            {cards.map((c) => <SelectItem key={c.id} value={c.id}>{cardLabel(c)}</SelectItem>)}
+          </SelectContent>
+        </Select>
         <SearchField value={q} onChange={setQ} placeholder="거래처, 내용으로 찾기" className="min-w-[12rem]" />
+        <Segmented<"list" | "cards"> label="보기" value={view} onChange={setView} options={[{ value: "list", label: "지출 목록" }, { value: "cards", label: "카드 관리" }]} />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -294,7 +327,9 @@ export default function ExpensesPage() {
         </CardContent></Card>
       </div>
 
-      {isLoading ? (
+      {view === "cards" ? (
+        <CardsPanel rows={rows} month={month} canManage={canManage} onPick={(id) => { setCardFilter(id); setView("list"); }} />
+      ) : isLoading ? (
         <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-14 w-full" />)}</div>
       ) : filtered.length === 0 ? (
         <Card className="border-dashed border-2"><CardContent className="py-14 text-center text-sm text-muted-foreground">
@@ -317,7 +352,10 @@ export default function ExpensesPage() {
                 {filtered.map((r) => (
                   <tr key={r.id} className="border-b last:border-0 hover:bg-muted/25">
                     <td className="p-3 whitespace-nowrap tabular-nums">{r.expense_date.slice(5).replace("-", ".")}</td>
-                    <td className="p-3 max-w-[10rem] truncate" title={r.vendor ?? ""}>{r.vendor ?? "-"}</td>
+                    <td className="p-3 max-w-[11rem]" title={r.vendor ?? ""}>
+                      <span className="block truncate">{r.vendor ?? "-"}</span>
+                      {(r.card_id || r.used_by) && <span className="block text-[11px] text-muted-foreground truncate">💳 {[cardLabel(cards.find((c) => c.id === r.card_id)), r.used_by].filter(Boolean).join(" · ")}</span>}
+                    </td>
                     <td className="p-3 min-w-[10rem]">{r.description}{r.quantity ? <span className="text-xs text-muted-foreground"> ×{r.quantity}</span> : null}</td>
                     <td className="p-3">
                       {canManage ? (
@@ -333,6 +371,11 @@ export default function ExpensesPage() {
                         {r.receipt_path && (
                           <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openReceipt(r.receipt_path!)} aria-label="원본 보기" title="원본 보기">
                             {r.receipt_path.endsWith(".pdf") ? <FileText className="h-4 w-4 text-muted-foreground" /> : <ImageIcon className="h-4 w-4 text-muted-foreground" />}
+                          </Button>
+                        )}
+                        {canManage && (
+                          <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="결제 정보 (카드·사용자)" title="결제 정보 (카드·사용자)" onClick={() => setPayRow(r)}>
+                            <CreditCard className={`h-4 w-4 ${r.card_id ? "text-primary" : "text-muted-foreground"}`} />
                           </Button>
                         )}
                         {canManage && (
@@ -400,6 +443,37 @@ export default function ExpensesPage() {
                   </div>
                 );
               })()}
+              <div className="rounded-2xl border p-3 space-y-2">
+                <p className="text-sm font-semibold flex items-center gap-1.5"><CreditCard className="h-4 w-4 text-primary" /> 결제 {review.docType === "카드명세서" && <span className="text-xs font-normal text-muted-foreground">· 카드명세서: 줄마다 이용일·가맹점이 들어가요</span>}</p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <Select value={review.cardId} onValueChange={(v) => { const c = cards.find((x) => x.id === v); setReview({ ...review, cardId: v, usedBy: review.usedBy || c?.holder || "", payStatus: v !== "none" ? "결제완료" : review.payStatus }); }}>
+                    <SelectTrigger aria-label="카드"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">카드 아님</SelectItem>
+                      {cards.filter((c) => c.is_active).map((c) => <SelectItem key={c.id} value={c.id}>{cardLabel(c)}{c.holder ? ` · ${c.holder}` : ""}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  <StaffPicker value={review.usedBy} onChange={(v) => setReview({ ...review, usedBy: v })} placeholder="쓴 사람" />
+                </div>
+              </div>
+              {(() => {
+                const v = matchVendor(vendorList, review.rows[0]?.vendor ?? null, review.rows[0]?.business_number ?? null);
+                const bal = v ? vendorBalances?.get(v.id) : undefined;
+                const partSum = review.rows.filter((r) => r.category === "부품 매입").reduce((s2, r) => s2 + Number(r.amount || 0), 0);
+                if (!v && review.statementBalance == null) return null;
+                return (
+                  <div className="rounded-2xl border bg-muted/30 p-3 space-y-1.5 text-sm">
+                    <p className="font-semibold">거래처 미지급 {v ? `· ${v.name}` : ""}</p>
+                    {bal && <p>지금까지 남은 미지급 <b>{won(bal.balance)}</b>{review.payStatus === "외상" && partSum > 0 && <> → 이번 외상 포함 <b className="text-primary">{won(bal.balance + partSum)}</b></>}</p>}
+                    {review.statementBalance != null && <p>명세서에 찍힌 잔액 <b>{won(review.statementBalance)}</b>{bal && review.payStatus === "외상" && review.statementBalance !== bal.balance + partSum && <span className="text-amber-700 dark:text-amber-300"> · 우리 계산과 {won(Math.abs(review.statementBalance - (bal.balance + partSum)))} 차이 (거래처 화면에서 입금·기초 잔액 확인)</span>}</p>}
+                    <div className="flex gap-1.5 pt-1">
+                      {(["외상", "결제완료"] as const).map((st) => (
+                        <Button key={st} type="button" size="sm" variant={review.payStatus === st ? "default" : "outline"} onClick={() => setReview({ ...review, payStatus: st })}>{st === "외상" ? "외상 (나중에 입금)" : "바로 결제함"}</Button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
               <p className="text-sm text-right">
                 항목 합계 <b className="tabular-nums">{won(review.rows.reduce((s, r) => s + Number(r.amount || 0), 0))}</b>
                 {review.total != null && <span className="text-muted-foreground"> · 영수증 합계 {won(review.total)}</span>}
@@ -425,6 +499,7 @@ export default function ExpensesPage() {
         />
       )}
 
+      <PayInfoDialog row={payRow} onClose={() => setPayRow(null)} />
       <ManualExpenseDialog open={manualOpen} onOpenChange={setManualOpen} onSaved={(d) => { setMonth(d.slice(0, 7)); qc.invalidateQueries({ queryKey: ["expenses"] }); }} />
     </div>
   );

@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Plus, Search, Trash2, Pencil, Building2 } from "lucide-react";
 import { PageHeader } from "@/components/page/PageParts";
+import { useVendorBalances } from "@/components/vendors/VendorPayables";
 
 interface Vendor {
   id: string;
@@ -42,6 +43,7 @@ const emptyForm = (): VendorForm => ({
 });
 
 export default function VendorsList() {
+  const { data: balances } = useVendorBalances();
   const [search, setSearch] = useState("");
   const [formOpen, setFormOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Vendor | null>(null);
@@ -174,7 +176,9 @@ export default function VendorsList() {
                 <Building2 className="h-4 w-4" />
               </div>
               <Link to={`/vendors/${v.id}`} className="flex-1 min-w-0 cursor-pointer">
-                <p className="font-semibold text-sm hover:underline">{v.name}</p>
+                <p className="font-semibold text-sm hover:underline">{v.name}
+                  {(balances?.get(v.id)?.balance ?? 0) !== 0 && <span className="ml-2 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5 text-[11px] font-semibold">미지급 {Math.round(balances!.get(v.id)!.balance).toLocaleString("ko-KR")}원</span>}
+                </p>
                 <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-0.5">
                   {v.representative && <span className="text-xs text-muted-foreground">대표: {v.representative}</span>}
                   {v.phone && <span className="text-xs text-muted-foreground">{v.phone}</span>}

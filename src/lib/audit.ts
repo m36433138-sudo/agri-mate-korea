@@ -1,0 +1,95 @@
+import { useQuery } from "@tanstack/react-query";
+import { db } from "@/components/partReceipts/receiptData";
+
+/** 변경 기록 한 줄 (트리거가 쌓는다) */
+export type AuditEntry = {
+  id: number; table_name: string; row_id: string | null; action: "등록" | "수정" | "삭제";
+  changed: Record<string, unknown> | null; user_id: string | null; at: string;
+};
+
+export const TABLE_LABEL: Record<string, string> = {
+  customers: "고객", machines: "기계", repairs: "수리", inventory: "재고", finance_records: "미수금", finance_payments: "입금",
+  expenses: "지출", quotes: "견적", part_sales: "부품 판매", onsite_visits: "방문수리", insurance_repairs: "보험수리",
+  employees: "직원", vendors: "거래처", part_receipts: "부품 입고", attendance_records: "출퇴근", leave_requests: "휴가",
+  operation_rows: "작업현황판", vendor_payments: "거래처 입금", company_cards: "카드", part_code_links: "품번 변경",
+};
+
+const FIELD_LABEL: Record<string, string> = {
+  name: "이름", phone: "전화", address: "주소", notes: "메모", grade: "등급", customer_id: "고객", machine_id: "기계",
+  model_name: "모델", serial_number: "제조번호", status: "상태", machine_type: "구분", entry_date: "입고일", sale_date: "판매일",
+  purchase_price: "매입가", sales_price: "매출가", repair_date: "수리일", repair_content: "수리 내용", technician: "기사",
+  labor_cost: "공임", total_cost: "총액", accounting_posted: "전산 기표", is_free_service: "무상", free_reason: "무상 사유",
+  part_code: "품번", part_name: "품명", quantity: "수량", location_main: "위치", location_sub: "세부 위치", min_stock: "최소 재고",
+  alt_part_code: "대체 품번", branch: "지점", amount: "금액", paid_amount: "받은 금액", due_date: "만기", is_paid: "완납",
+  assignee: "담당", expense_date: "지출일", vendor: "거래처", category: "분류", description: "내용", payment_method: "결제",
+  card_id: "카드", used_by: "사용자", team: "팀", position: "직급", join_date: "입사일", is_active: "재직", resigned_at: "퇴사일",
+  clock_in: "출근", clock_out: "퇴근", kind: "종류", start_date: "시작", end_date: "끝", days: "일수", reason: "사유",
+  total_amount: "합계", doc_date: "날짜", paid_date: "입금일", method: "방법", customer_name: "고객", detail: "내역",
+  scheduled_on: "예정일", technician_name: "기사", requirements: "요청 사항", status_label: "상태", is_completed: "완료",
+  old_code: "구품번", new_code: "신품번", holder: "사용자", last4: "카드 끝 4자리", issuer: "카드사",
+};
+export const fieldLabel = (k: string) => FIELD_LABEL[k] ?? k;
+
+/** 기록에 보이지 않게 할 칸 (내부 번호·좌표 등) */
+const HIDDEN = new Set(["id", "user_id", "created_by", "lat", "lng", "latitude_in", "longitude_in", "latitude_out", "longitude_out", "sheet_raw", "source_key", "photo_paths", "receipt_path", "receipt_group"]);
+
+export function formatValue(v: unknown): string {
+  if (v === null || v === undefined || v === "") return "(빈칸)";
+  if (typeof v === "boolean") return v ? "예" : "아니오";
+  if (typeof v === "number") return v.toLocaleString("ko-KR");
+  if (typeof v === "string") {
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)) return new Date(v).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-/.test(v)) return "(연결 변경)";
+    return v.length > 60 ? `${v.slice(0, 60)}…` : v;
+  }
+  return JSON.stringify(v).slice(0, 60);
+}
+
+/** 사람이 읽는 변경 줄: 수정은 「칸: 전 → 후」, 등록·삭제는 이름 같은 대표 칸 몇 개 */
+export function changeLines(e: Pick<AuditEntry, "action" | "changed">): string[] {
+  const c = e.changed ?? {};
+  if (e.action === "수정") {
+    return Object.entries(c).filter(([k]) => !HIDDEN.has(k)).map(([k, v]) => {
+      const [a, b] = Array.isArray(v) ? v : [undefined, v];
+      return `${fieldLabel(k)}: ${formatValue(a)} → ${formatValue(b)}`;
+    });
+  }
+  const pick = ["name", "customer_name", "part_code", "part_name", "model_name", "serial_number", "repair_content", "description", "amount", "total_cost", "quantity", "kind", "start_date"];
+  return pick.filter((k) => c[k] !== undefined && c[k] !== null && c[k] !== "").slice(0, 4).map((k) => `${fieldLabel(k)}: ${formatValue(c[k])}`);
+}
+
+/** 한 자료(표+행)의 변경 기록 */
+export function useRowHistory(table: string, rowId: string | null | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ["audit-row", table, rowId],
+    enabled: enabled && !!rowId,
+    staleTime: 15_000,
+    queryFn: async () => {
+      const { data, error } = await db.from("audit_log").select("*").eq("table_name", table).eq("row_id", rowId).order("at", { ascending: false }).limit(100);
+      if (error) throw new Error(error.message);
+      return (data ?? []) as AuditEntry[];
+    },
+  });
+}
+
+export type AuditFilter = { table?: string; userId?: string; from?: string; to?: string; action?: string };
+
+/** 관리자 변경 기록 화면: 최근 것부터 */
+export function useAuditFeed(f: AuditFilter, limit: number) {
+  return useQuery({
+    queryKey: ["audit-feed", f, limit],
+    staleTime: 10_000,
+    queryFn: async () => {
+      let q = db.from("audit_log").select("*").order("at", { ascending: false }).limit(limit);
+      if (f.table) q = q.eq("table_name", f.table);
+      if (f.userId === "system") q = q.is("user_id", null);
+      else if (f.userId) q = q.eq("user_id", f.userId);
+      if (f.action) q = q.eq("action", f.action);
+      if (f.from) q = q.gte("at", `${f.from}T00:00:00+09:00`);
+      if (f.to) q = q.lte("at", `${f.to}T23:59:59+09:00`);
+      const { data, error } = await q;
+      if (error) throw new Error(error.message);
+      return (data ?? []) as AuditEntry[];
+    },
+  });
+}

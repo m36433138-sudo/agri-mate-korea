@@ -22,16 +22,21 @@ export type Expense = {
   receipt_group: string | null;
   source: string;
   created_at: string;
+  card_id?: string | null;
+  used_by?: string | null;
 };
 
 export type ReceiptRead = {
+  doc_type?: "영수증" | "거래명세서" | "세금계산서" | "카드명세서" | "기타" | null;
+  card_last4?: string | null;
+  statement_balance?: number | null;
   vendor: string | null;
   business_number: string | null;
   date: string | null;
   payment_method: string | null;
   total: number | null;
   vat: number | null;
-  items: { description: string; quantity: number | null; unit_price: number | null; amount: number; category: string }[];
+  items: { date?: string | null; merchant?: string | null; description: string; quantity: number | null; unit_price: number | null; amount: number; category: string }[];
 };
 
 const isDate = (s: string | null | undefined) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
@@ -45,9 +50,10 @@ export function receiptToRows(r: ReceiptRead, today: string, extra: { receipt_pa
   const cat = (c: string) => ((EXPENSE_CATEGORIES as readonly string[]).includes(c) ? c : "기타");
   let items = r.items.filter((i) => Number.isFinite(i.amount) && i.amount !== 0);
   if (items.length === 0 && r.total) items = [{ description: r.vendor ? `${r.vendor} 결제` : "영수증", quantity: null, unit_price: null, amount: r.total, category: "기타" }];
+  // 카드명세서는 줄마다 이용일·가맹점이 다르다
   return items.map((i) => ({
-    expense_date: date,
-    vendor: r.vendor,
+    expense_date: isDate(i.date) ? i.date! : date,
+    vendor: i.merchant?.trim() || r.vendor,
     business_number: r.business_number,
     payment_method: r.payment_method,
     category: cat(i.category),

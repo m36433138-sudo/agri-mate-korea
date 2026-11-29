@@ -6,6 +6,9 @@ import MessengerFeedCard from "@/components/dashboard/MessengerFeedCard";
 import { AttendanceCard } from "@/components/dashboard/AttendanceCard";
 import { InstallAppBanner } from "@/components/dashboard/InstallAppBanner";
 import { LiveStaffPanel } from "@/components/dashboard/LiveStaffPanel";
+import { MyLeaveCard } from "@/pages/MyLeave";
+import { useAppUpdates, useUnseenUpdates } from "@/lib/appUpdates";
+import { Megaphone } from "lucide-react";
 import { Panel } from "@/components/dashboard/Panel";
 import { SalesTrendChart } from "@/components/dashboard/SalesTrendChart";
 import { AiAssistantCard, DeltaChip, KpiCard, TechnicianLoad } from "@/components/dashboard/DashboardBits";
@@ -147,10 +150,11 @@ export default function Dashboard() {
       </div>
 
       <InstallAppBanner />
+      <UpdatesBanner />
 
       {/* 출퇴근 + 지금 근무 중(위치 공유) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
-        <div className="lg:col-span-5"><AttendanceCard /></div>
+        <div className="lg:col-span-5 flex flex-col gap-4 sm:gap-5"><AttendanceCard /><MyLeaveCard /></div>
         <div className="lg:col-span-7"><LiveStaffPanel /></div>
       </div>
 
@@ -287,5 +291,20 @@ export default function Dashboard() {
         )}
       </Panel>
     </div>
+  );
+}
+
+
+/** 아직 안 본 전산 업데이트가 있으면 대시보드 위에 알린다 */
+function UpdatesBanner() {
+  const n = useUnseenUpdates();
+  const { data = [] } = useAppUpdates();
+  if (!n) return null;
+  return (
+    <Link to="/updates" className="flex items-center gap-3 rounded-3xl border border-primary/30 bg-primary/5 px-5 py-3.5 hover:bg-primary/10 transition-colors">
+      <Megaphone className="h-5 w-5 text-primary shrink-0" />
+      <span className="flex-1 min-w-0 text-sm"><b>새 업데이트 {n}개</b> <span className="text-muted-foreground truncate">· {data[0]?.title}</span></span>
+      <span className="text-sm text-primary font-semibold shrink-0">보기 ›</span>
+    </Link>
   );
 }

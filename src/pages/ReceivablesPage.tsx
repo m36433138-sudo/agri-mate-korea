@@ -8,6 +8,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { FinanceModal } from "@/components/workspace/modals/FinanceModal";
 import { PageHeader, Segmented } from "@/components/page/PageParts";
 import { DepositInbox } from "@/components/deposits/DepositInbox";
+import { MjReceivables } from "@/components/receivables/MjReceivables";
 import type { FinanceRecord } from "@/types/workspace";
 import { outstandingOf, SOURCE_TYPE_LABELS } from "@/types/workspace";
 import {
@@ -32,6 +33,8 @@ export default function ReceivablesPage() {
   const canManage = hasPermission("manage_receivables");
 
   const [filter, setFilter] = useState<Filter>("all");
+  const [source, setSource] = useState<"app" | "mj">(() => { try { return localStorage.getItem("receivables.source") === "mj" ? "mj" : "app"; } catch { return "app"; } });
+  const pickSource = (v: "app" | "mj") => { setSource(v); try { localStorage.setItem("receivables.source", v); } catch { /* 무시 */ } };
   const [modalOpen, setModalOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<FinanceRecord | undefined>();
 
@@ -55,6 +58,11 @@ export default function ReceivablesPage() {
   const paid = receivables.filter((f) => f.is_paid);
 
   const totalOutstanding = unpaid.reduce((s, f) => s + outstandingOf(f), 0);
+  const appByCustomer = useMemo(() => {
+    const m = new Map<string, number>();
+    unpaid.forEach((f) => { if (f.customer_id) m.set(f.customer_id, (m.get(f.customer_id) ?? 0) + outstandingOf(f)); });
+    return m;
+  }, [unpaid]);
   const overdueAmount = overdue.reduce((s, f) => s + outstandingOf(f), 0);
 
   const monthIncome = useMemo(() => {
@@ -109,6 +117,10 @@ export default function ReceivablesPage() {
         ) : undefined}
       />
 
+      <Segmented<"app" | "mj"> label="미수금 출처" value={source} onChange={pickSource}
+        options={[{ value: "app", label: "앱 미수금 (수리·판매)" }, { value: "mj", label: "천년경영 원장 미수" }]} />
+
+      {source === "mj" ? <MjReceivables appOutstanding={appByCustomer} /> : <>
       {/* 요약 카드 (누르면 거르기) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {([
@@ -245,6 +257,8 @@ export default function ReceivablesPage() {
           </Card>
         ))
       )}
+
+      </>}
 
       <FinanceModal
         open={modalOpen}

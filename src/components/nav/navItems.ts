@@ -2,16 +2,16 @@ import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, Tractor, Users, Wrench, Sparkles, Package, ListChecks, UserCog, User, Home,
   MessageSquare, ClipboardList, BarChart3, Clock, Truck, Briefcase, Building2, MapPin, Landmark,
-  FileText, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone,
+  FileText, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane, History, Megaphone,
 } from "lucide-react";
 
 export type NavItem = { title: string; url: string; icon: LucideIcon; badge?: number };
 export type NavGroup = { id: string; label: string; items: NavItem[] };
 
-type Access = { isAdmin: boolean; hasPermission: (key: string) => boolean; unreadMessages: number };
+type Access = { isAdmin: boolean; hasPermission: (key: string) => boolean; unreadMessages: number; unseenUpdates?: number };
 
 /** 직원 메뉴. 하는 일 기준으로 묶어 긴 목록 대신 접히는 묶음으로 보여 준다. 권한 없는 메뉴는 빠진다. */
-export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages }: Access): NavGroup[] {
+export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, unseenUpdates = 0 }: Access): NavGroup[] {
   const pick = (cond: boolean, item: NavItem) => (cond ? [item] : []);
   const groups: NavGroup[] = [
     {
@@ -20,6 +20,7 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages }: 
       items: [
         { title: "대시보드", url: "/", icon: LayoutDashboard },
         { title: "내 업무", url: "/workspace", icon: Briefcase },
+        { title: "내 휴가", url: "/leave", icon: Plane },
         { title: "사내 메신저", url: "/messenger", icon: MessageSquare, badge: unreadMessages },
       ],
     },
@@ -61,6 +62,7 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages }: 
         ...pick(can("view_quotes"), { title: "견적서 관리", url: "/quotes", icon: FileText }),
         ...pick(can("view_expenses"), { title: "지출 관리", url: "/expenses", icon: Receipt }),
         ...pick(can("view_stats"), { title: "실적 현황", url: "/dashboard/stats", icon: BarChart3 }),
+        ...pick(isAdmin, { title: "인사관리", url: "/hr", icon: IdCard }),
         ...pick(can("view_overtime"), { title: "초과근무 현황", url: "/dashboard/overtime", icon: Clock }),
         ...pick(can("view_vendors"), { title: "업체관리", url: "/vendors", icon: Building2 }),
         ...pick(can("view_assets"), { title: "자산관리", url: "/assets", icon: Landmark }),
@@ -71,9 +73,11 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages }: 
       label: "도구 · 설정",
       items: [
         { title: "AI 어시스턴트", url: "/chat", icon: Sparkles },
+        { title: "업데이트 소식", url: "/updates", icon: Megaphone, badge: unseenUpdates },
         { title: "앱·알림 설정", url: "/app-settings", icon: Smartphone },
         ...pick(can("view_knowledge"), { title: "지식베이스", url: "/knowledge", icon: BookOpen }),
         ...pick(isAdmin, { title: "위치 이력", url: "/location-history", icon: MapPin }),
+        ...pick(isAdmin, { title: "변경 기록", url: "/audit", icon: History }),
         ...pick(isAdmin, { title: "사용자 관리", url: "/users", icon: UserCog }),
       ],
     },
