@@ -7,6 +7,10 @@ describe("modelGroup", () => {
 });
 
 describe("modelsOf", () => {
+  it("YR06·YR08 실물 사진은 두 이앙기 버튼 모두에 보인다", () => {
+    expect(modelsOf("YR06 / YR08")).toEqual(["YR06", "YR08"]);
+    expect(modelsOf("YR06/08")).toEqual(["YR06", "YR08"]);
+  });
   it("YH470·570·5101 공용 커터는 두 기종 모두에 속한다", () =>
     expect(modelsOf("YH470 / YH570 / YH5101")).toEqual(["YH470 / YH570", "YH5101"]));
   it("YT488·490·5101·5113 공용 엔진은 YT488과 YT490 묶음 모두에 속한다", () =>

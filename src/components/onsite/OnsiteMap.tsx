@@ -91,6 +91,7 @@ export default function OnsiteMap({ visits, orderOf, origin, canManage, staff = 
       if (no) route.push(at);
     }
     for (const p of staff) {
+      if (p.rough) continue; // PC 인터넷 회선 위치(대개 서울)는 찍지 않는다
       const ago = minutesAgo(p.updated_at);
       const fresh = ago <= 15;
       map.marker({ lat: p.lat, lng: p.lng }, {

@@ -54,9 +54,10 @@ export async function loadEstimateSheets(items: EstimateItem[]): Promise<Estimat
   ]);
   if (dErr) throw dErr;
   if (hErr) throw hErr;
-  const paths = (diagrams ?? []).map((d: DiagramRow) => d.image_path);
-  const { data: signed } = await supabase.storage.from(DIAGRAM_BUCKET).createSignedUrls(paths, 3600);
-  const urls = new Map<string, string>();
+  const all = (diagrams ?? []).map((d: DiagramRow) => d.image_path);
+  const urls = new Map<string, string>(all.filter((p) => p?.startsWith("/")).map((p) => [p, p])); // 앱에 같이 든 사진
+  const paths = all.filter((p) => !p?.startsWith("/"));
+  const { data: signed } = paths.length ? await supabase.storage.from(DIAGRAM_BUCKET).createSignedUrls(paths, 3600) : { data: [] };
   (signed ?? []).forEach((s: any, i: number) => { if (s?.signedUrl) urls.set(paths[i], s.signedUrl); });
   return buildEstimateSheets(items, diagrams ?? [], hotspots ?? [], (p) => urls.get(p) ?? null);
 }

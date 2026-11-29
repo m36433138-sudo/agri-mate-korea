@@ -2,7 +2,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { breakMinutes, calcOvertimeWithBreaks, isHolidayOrWeekend, type AttendanceRecord, type BreakSpan } from "@/hooks/useAttendance";
-import { distanceKm } from "@/lib/onsiteRoute";
+import { distanceKm, isRoughFarFix } from "@/lib/onsiteRoute";
 import { isNativeApp, nativeUpsertLive, watchNativeLocation } from "@/lib/nativeLocation";
 
 const db = supabase as any;
@@ -275,7 +275,8 @@ export function useLiveSharing() {
   return { off, setOff, status };
 }
 
-export type LiveStaff = { employee_id: string; name: string; lat: number; lng: number; accuracy: number | null; updated_at: string };
+/** rough: PC처럼 GPS 없이 인터넷 회선 위치로 잡혀 지점에서 먼 엉뚱한 곳 (지도에 안 찍는다) */
+export type LiveStaff = { employee_id: string; name: string; lat: number; lng: number; accuracy: number | null; updated_at: string; rough: boolean };
 
 /** 지금 위치를 공유 중인 직원들 (12시간 안에 갱신된 것만). 바뀌면 바로 반영. */
 export function useLiveStaff(enabled = true) {
@@ -296,7 +297,7 @@ export function useLiveStaff(enabled = true) {
       const { data, error } = await db.from("staff_live_locations").select("employee_id, name, lat, lng, accuracy, updated_at")
         .eq("sharing", true).gte("updated_at", since).not("lat", "is", null);
       if (error) throw error;
-      return data ?? [];
+      return ((data ?? []) as Omit<LiveStaff, "rough">[]).map((p) => ({ ...p, rough: isRoughFarFix(p) }));
     },
   });
 }

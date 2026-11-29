@@ -6,6 +6,8 @@ import { needsPartSearch, type PartHit } from "@/lib/diagramSearch";
 const db = supabase as any;
 
 export const DIAGRAM_BUCKET = "diagram-images";
+/** 앱에 같이 들어 있는 사진(public/diagram-photos/…)은 "/"로 시작하고, 버킷이 아니라 사이트 주소로 바로 연다 */
+export const isBundledDiagramImage = (path: string | null | undefined): boolean => !!path && path.startsWith("/");
 
 export type Diagram = {
   id: string;
@@ -107,7 +109,7 @@ export function useDiagrams() {
     mutationFn: async (d: Diagram) => {
       const { error } = await db.from("diagrams").delete().eq("id", d.id);
       if (error) throw error;
-      await supabase.storage.from(DIAGRAM_BUCKET).remove([d.image_path]);
+      if (!isBundledDiagramImage(d.image_path)) await supabase.storage.from(DIAGRAM_BUCKET).remove([d.image_path]);
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["diagrams"] }),
   });
@@ -212,6 +214,7 @@ export function useDiagramImageUrl(imagePath: string | null) {
     queryKey: ["diagram-image-url", imagePath],
     enabled: !!imagePath,
     queryFn: async () => {
+      if (isBundledDiagramImage(imagePath)) return imagePath!;
       const { data, error } = await supabase.storage
         .from(DIAGRAM_BUCKET)
         .createSignedUrl(imagePath!, 3600);

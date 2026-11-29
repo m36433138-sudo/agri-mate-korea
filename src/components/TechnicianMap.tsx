@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MapPin, AlertTriangle } from "lucide-react";
 import { useTechnicianLocations, type TechnicianLocation } from "@/hooks/useTechnicianLocations";
+import { isRoughFarFix } from "@/lib/onsiteRoute";
 
 const TECH_MARKER_COLORS: Record<string, string> = {
   유호상: "#3b82f6",
@@ -39,7 +40,9 @@ export default function TechnicianMap() {
   useEffect(() => {
     if (!map || !locations?.length) return;
     map.clear();
-    locations.forEach((loc: TechnicianLocation) => {
+    // PC 출근은 인터넷 회선 위치(대개 서울)라 지도에 찍지 않는다
+    const onMap = locations.filter((l) => !isRoughFarFix({ lat: l.latitude, lng: l.longitude, accuracy: l.accuracy }));
+    onMap.forEach((loc: TechnicianLocation) => {
       const color = TECH_MARKER_COLORS[loc.technician_name] || "#6b7280";
       map.marker({ lat: loc.latitude, lng: loc.longitude }, {
         html: createMarkerIcon(color, loc.action), size: [28, 40], anchor: [14, 40],
@@ -51,7 +54,7 @@ export default function TechnicianMap() {
         </div>`,
       });
     });
-    map.fit(locations.map((l) => ({ lat: l.latitude, lng: l.longitude })), 13);
+    if (onMap.length) map.fit(onMap.map((l) => ({ lat: l.latitude, lng: l.longitude })), 13);
   }, [map, locations]);
 
   if (isLoading) {

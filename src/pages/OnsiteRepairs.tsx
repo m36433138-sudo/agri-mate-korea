@@ -11,7 +11,7 @@ import { OnsiteRowFormModal } from "@/components/onsite/OnsiteRowFormModal";
 import { VisitCard, isUrgent, kstToday } from "@/components/onsite/VisitCard";
 import { useOnsiteVisits, useGeocodeQueue } from "@/hooks/useOnsiteVisits";
 import { useUserRole } from "@/hooks/useUserRole";
-import { BRANCH_ORIGIN, nearestOrder, type LatLng } from "@/lib/onsiteRoute";
+import { BRANCH_ORIGIN, isRoughFarFix, nearestOrder, type LatLng } from "@/lib/onsiteRoute";
 import type { OnsiteVisit } from "@/lib/onsiteVisits";
 import { cn } from "@/lib/utils";
 
@@ -111,7 +111,12 @@ export default function OnsiteRepairs() {
     if (!navigator.geolocation) return;
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
-      (p) => { setOrigin({ lat: p.coords.latitude, lng: p.coords.longitude }); setLocating(false); },
+      (p) => {
+        const at = { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy };
+        // PC는 인터넷 회선 위치(대개 서울)로 잡혀 엉뚱한 순서가 되므로 그럴 땐 사무실에서 출발
+        setOrigin(isRoughFarFix(at) ? null : { lat: at.lat, lng: at.lng });
+        setLocating(false);
+      },
       () => setLocating(false),
       { enableHighAccuracy: false, timeout: 10_000, maximumAge: 300_000 },
     );

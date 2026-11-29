@@ -10,6 +10,7 @@ export function modelGroup(name?: string | null): string {
 const SHARED_BOOKS: Record<string, string[]> = {
   "YH470 / YH570 / YH5101": ["YH470 / YH570", "YH5101"],
   "AW465 / AW473 / AW573": ["AW465 / AW573", "AW473"],
+  "YR06 / YR08": ["YR06", "YR08"], // 6조·8조 이앙기 실물 사진 (같은 차체)
 };
 
 const FULL_MODEL = /^([A-Z]{1,4})\s?(\d{1,5}[A-Z0-9-]*)$/;
