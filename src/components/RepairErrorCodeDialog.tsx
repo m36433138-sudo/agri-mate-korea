@@ -13,10 +13,15 @@ import { AlertTriangle, CheckCircle2, Plus, Trash2, Loader2, Camera, Images, X }
 import { formatDate } from "@/lib/formatters";
 import { compressErrorCodePhoto, parseErrorCodes } from "@/lib/errorCodes";
 import ErrorCodePhotos, { ERROR_CODE_PHOTO_BUCKET } from "@/components/ErrorCodePhotos";
+import { ResolutionLines } from "@/components/errorCodes/ResolutionLines";
+import type { ErrorCodeLogRow } from "@/components/errorCodes/types";
+import { partsText } from "@/lib/errorCodeRecords";
 
 export type ErrorCodeRow = {
   id: string;
-  repair_id: string;
+  repair_id: string | null;
+  cause?: string | null;
+  parts_used?: string | null;
   error_code: string;
   symptom: string | null;
   action_taken: string | null;
@@ -44,6 +49,8 @@ export default function RepairErrorCodeDialog({ open, onOpenChange, repair, init
   const [code, setCode] = useState("");
   const [symptom, setSymptom] = useState("");
   const [action, setAction] = useState("");
+  const [cause, setCause] = useState("");
+  const [parts, setParts] = useState("");
   const [resolved, setResolved] = useState(false);
   const [notes, setNotes] = useState("");
   const [photos, setPhotos] = useState<{ file: File; url: string }[]>([]);
@@ -58,7 +65,12 @@ export default function RepairErrorCodeDialog({ open, onOpenChange, repair, init
   };
   useEffect(() => () => photoRef.current.forEach((photo) => URL.revokeObjectURL(photo.url)), []);
   useEffect(() => {
-    setCode(initialCode ?? ""); setSymptom(""); setAction(""); setResolved(false); setNotes("");
+    // 수리 내용·쓴 부품을 해결 방법·교체 부품으로 미리 채운다 (고쳐 쓰면 됨)
+    setCode(initialCode ?? ""); setSymptom(""); setAction(repair?.repair_content ?? ""); setCause(""); setParts(""); setResolved(false); setNotes("");
+    if (repairId) {
+      void supabase.from("repair_parts").select("quantity, parts(part_number, part_name)").eq("repair_id", repairId)
+        .then(({ data }) => setParts(partsText((data ?? []) as Parameters<typeof partsText>[0])));
+    }
     photoRef.current.forEach((photo) => URL.revokeObjectURL(photo.url));
     setPhotos([]);
   }, [repairId, initialCode]);
@@ -109,6 +121,7 @@ export default function RepairErrorCodeDialog({ open, onOpenChange, repair, init
           records.push({
             id, repair_id: repairId, error_code: errorCode,
             symptom: symptom.trim() || null, action_taken: action.trim() || null,
+            cause: cause.trim() || null, parts_used: parts.trim() || null,
             is_resolved: resolved, resolved_at: resolved ? today() : null,
             notes: notes.trim() || null, photo_paths: paths,
           });
@@ -128,6 +141,8 @@ export default function RepairErrorCodeDialog({ open, onOpenChange, repair, init
       setCode("");
       setSymptom("");
       setAction("");
+      setCause("");
+      setParts("");
       setNotes("");
       setResolved(false);
       clearPhotos();
@@ -210,8 +225,16 @@ export default function RepairErrorCodeDialog({ open, onOpenChange, repair, init
             </div>
           </div>
           <div>
-            <Label htmlFor="error-action">조치 방법 · 내용</Label>
-            <Textarea id="error-action" value={action} onChange={(e) => setAction(e.target.value)} rows={4} placeholder="예: 점검 순서, 교체 부품, 작업 방법, 조치 결과" />
+            <Label htmlFor="error-cause">원인</Label>
+            <Textarea id="error-cause" value={cause} onChange={(e) => setCause(e.target.value)} rows={2} placeholder="예: 연료 압력 센서 커넥터 부식" />
+          </div>
+          <div className="rounded-2xl border-2 border-emerald-500/40 bg-emerald-500/5 p-3">
+            <Label htmlFor="error-action" className="text-emerald-700 dark:text-emerald-300 font-bold">어떻게 해결했나요?</Label>
+            <Textarea id="error-action" value={action} onChange={(e) => setAction(e.target.value)} rows={4} className="bg-background mt-1" placeholder="예: 점검 순서, 작업 방법, 조치 결과" />
+          </div>
+          <div>
+            <Label htmlFor="error-parts">교체 부품</Label>
+            <Input id="error-parts" value={parts} onChange={(e) => setParts(e.target.value)} placeholder="예: 1E8420-55430 연료 압력 센서 ×1" />
           </div>
           <div>
             <Label>비고</Label>
@@ -298,8 +321,7 @@ export default function RepairErrorCodeDialog({ open, onOpenChange, repair, init
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 </div>
-                {r.symptom && <p className="text-sm whitespace-pre-wrap break-words"><span className="text-muted-foreground">증상 </span>{r.symptom}</p>}
-                {r.action_taken && <p className="text-sm whitespace-pre-wrap break-words"><span className="text-muted-foreground">조치 방법 </span>{r.action_taken}</p>}
+                <ResolutionLines r={r as unknown as ErrorCodeLogRow} />
                 {r.notes && <p className="text-xs text-muted-foreground break-words">{r.notes}</p>}
                 <ErrorCodePhotos paths={r.photo_paths ?? []} />
               </div>
