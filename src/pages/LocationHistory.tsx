@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { isRoughFarFix } from "@/lib/onsiteRoute";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useBaseMap } from "@/hooks/useBaseMap";
@@ -88,7 +89,9 @@ function HistoryMap({ records }: { records: LocationRecord[] }) {
   useEffect(() => {
     if (!map) return;
     map.clear();
-    records.forEach((rec) => {
+    // PC 출근은 인터넷 회선 위치(대개 서울)라 지도에 찍지 않는다 (표에는 「PC 위치」로 남김)
+    const onMap = records.filter((r) => !isRoughFarFix({ lat: r.latitude, lng: r.longitude, accuracy: r.accuracy }));
+    onMap.forEach((rec) => {
       const color = TECH_COLORS[rec.technician_name] || "#6b7280";
       map.marker({ lat: rec.latitude, lng: rec.longitude }, {
         html: createMarkerIcon(color, rec.action), size: [24, 34], anchor: [12, 34],
@@ -100,7 +103,7 @@ function HistoryMap({ records }: { records: LocationRecord[] }) {
         </div>`,
       });
     });
-    map.fit(records.map((r) => ({ lat: r.latitude, lng: r.longitude })), 14);
+    if (onMap.length) map.fit(onMap.map((r) => ({ lat: r.latitude, lng: r.longitude })), 14);
   }, [map, records]);
 
   return <div ref={mapRef} className="h-[400px] w-full rounded-lg" />;
@@ -270,7 +273,7 @@ export default function LocationHistory() {
                         <td className="py-2 px-3 text-right font-mono text-xs">{r.latitude.toFixed(5)}</td>
                         <td className="py-2 px-3 text-right font-mono text-xs">{r.longitude.toFixed(5)}</td>
                         <td className="py-2 px-3 text-right font-mono text-xs">
-                          {r.accuracy ? `±${Math.round(r.accuracy)}m` : "-"}
+                          {isRoughFarFix({ lat: r.latitude, lng: r.longitude, accuracy: r.accuracy }) ? "PC 위치(부정확)" : r.accuracy ? `±${Math.round(r.accuracy)}m` : "-"}
                         </td>
                       </tr>
                     ))

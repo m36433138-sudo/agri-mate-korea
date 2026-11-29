@@ -14,7 +14,8 @@ function LiveStaffMap({ staff }: { staff: LiveStaff[] }) {
   useEffect(() => {
     if (!map) return;
     map.clear();
-    for (const p of staff) {
+    const onMap = staff.filter((p) => !p.rough);
+    for (const p of onMap) {
       const ago = minutesAgo(p.updated_at);
       map.marker({ lat: p.lat, lng: p.lng }, {
         z: 10,
@@ -24,7 +25,7 @@ function LiveStaffMap({ staff }: { staff: LiveStaff[] }) {
           <div style="margin-top:8px"><a href="https://map.kakao.com/link/to/${encodeURIComponent(p.name)},${p.lat},${p.lng}" target="_blank" rel="noreferrer" style="display:inline-block;background:#2563eb;color:#fff;border-radius:999px;padding:5px 12px;font-weight:600;text-decoration:none">길찾기</a></div>`,
       });
     }
-    map.fit(staff.map((p) => ({ lat: p.lat, lng: p.lng })), 13);
+    if (onMap.length) map.fit(onMap.map((p) => ({ lat: p.lat, lng: p.lng })), 13);
   }, [map, staff]);
   return <div ref={ref} className="h-56 sm:h-64 w-full rounded-2xl overflow-hidden border border-border/70 z-0" />;
 }
@@ -43,6 +44,9 @@ export function LiveStaffPanel() {
       ) : (
         <>
         <LiveStaffMap staff={staff} />
+        {staff.some((p) => p.rough) && (
+          <p className="text-xs text-muted-foreground">「PC라 위치 부정확」은 컴퓨터로 출근해서 GPS 대신 인터넷 회선 위치(대개 서울)가 잡힌 경우라 지도에 안 찍었어요. 휴대폰 앱에서 출근하면 실제 위치가 나와요.</p>
+        )}
         <ul className="grid sm:grid-cols-2 gap-2">
           {staff.sort((a, b) => a.name.localeCompare(b.name, "ko")).map((s) => {
             const ago = minutesAgo(s.updated_at);
@@ -51,6 +55,9 @@ export function LiveStaffPanel() {
                 <span className={cn("w-2.5 h-2.5 rounded-full shrink-0", ago <= 15 ? "bg-emerald-500" : "bg-amber-500")} />
                 <span className="font-semibold">{s.name}</span>
                 <span className="text-xs text-muted-foreground flex-1 truncate">{ago <= 1 ? "방금" : ago < 60 ? `${ago}분 전` : `${Math.floor(ago / 60)}시간 전`}</span>
+                {s.rough ? (
+                  <span className="text-[11px] rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5 shrink-0" title="컴퓨터는 GPS가 없어서 인터넷 회선 위치(대개 서울)로 잡혀요. 휴대폰 앱에서 출근하면 정확해요.">PC라 위치 부정확</span>
+                ) : <>
                 <a href={`https://map.kakao.com/link/map/${encodeURIComponent(s.name)},${s.lat},${s.lng}`} target="_blank" rel="noreferrer"
                   className="h-8 w-8 rounded-full flex items-center justify-center text-primary hover:bg-primary/10" aria-label={`${s.name} 위치 지도에서 보기`}>
                   <MapPin className="h-4 w-4" />
@@ -59,6 +66,7 @@ export function LiveStaffPanel() {
                   className="h-8 w-8 rounded-full flex items-center justify-center text-primary hover:bg-primary/10" aria-label={`${s.name}에게 길찾기`}>
                   <Navigation className="h-4 w-4" />
                 </a>
+                </>}
               </li>
             );
           })}

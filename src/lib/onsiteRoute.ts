@@ -64,6 +64,17 @@ export function distanceKm(a: LatLng, b: LatLng): number {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
+/**
+ * PC 브라우저는 GPS가 없어서 인터넷 회선 위치(대개 서울)로 잡힌다.
+ * 오차가 1km를 넘으면서 두 지점 어디서든 60km 넘게 떨어진 위치는 엉뚱한 곳이라 지도에 찍지 않는다.
+ */
+export const ROUGH_FIX_M = 1000;
+export const FAR_FROM_BRANCH_KM = 60;
+export function isRoughFarFix(p: { lat: number; lng: number; accuracy?: number | null }): boolean {
+  if (p.accuracy == null || p.accuracy <= ROUGH_FIX_M) return false;
+  return Object.values(BRANCH_ORIGIN).every((b) => distanceKm(b, p) > FAR_FROM_BRANCH_KM);
+}
+
 /** 출발점에서 가장 가까운 곳부터 차례로 (갈 곳이 수십 곳이라 이 정도면 충분) */
 export function nearestOrder<T extends Partial<LatLng>>(from: LatLng, stops: T[]): { stop: T; km: number }[] {
   const left = stops.filter((s): s is T & LatLng => typeof s.lat === "number" && typeof s.lng === "number");
