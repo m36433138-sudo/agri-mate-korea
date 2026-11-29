@@ -1,3 +1,4 @@
+import { attachmentFitWarning } from "@/lib/attachments";
 import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -408,7 +409,7 @@ export default function MachineDetail() {
       <SaleDialog open={saleOpen} onOpenChange={setSaleOpen} machineId={machine.id} entryDate={machine.entry_date} isSale={machine.machine_type !== "타사기계"} />
       <RepairInputModal open={repairOpen} onOpenChange={setRepairOpen} machineId={machine.id} machineName={`${machine.model_name} (${machine.serial_number})`} />
       <EditMachineDialog open={editOpen} onOpenChange={setEditOpen} machine={machine} />
-      <AttachmentDialog open={attachOpen} onOpenChange={setAttachOpen} machineId={machine.id} />
+      <AttachmentDialog open={attachOpen} onOpenChange={setAttachOpen} machineId={machine.id} hostModel={machine.model_name} />
       <TradeInDialog open={tradeInOpen} onOpenChange={setTradeInOpen} machine={machine} />
       <ChangeHistory table="machines" rowId={machine.id} className="mt-6" />
     </div>
@@ -424,7 +425,7 @@ function InfoItem({ label, value, bold, primary }: { label: string; value: any; 
   );
 }
 
-function AttachmentDialog({ open, onOpenChange, machineId }: { open: boolean; onOpenChange: (v: boolean) => void; machineId: string }) {
+function AttachmentDialog({ open, onOpenChange, machineId, hostModel }: { open: boolean; onOpenChange: (v: boolean) => void; machineId: string; hostModel?: string | null }) {
   const { toast } = useToast();
   const qc = useQueryClient();
   const [mode, setMode] = useState<"catalog" | "manual">("catalog");
@@ -520,6 +521,7 @@ function AttachmentDialog({ open, onOpenChange, machineId }: { open: boolean; on
   });
 
   const canSubmit = mode === "catalog" ? !!catalogId : !!form.name;
+  const fitWarning = attachmentFitWarning(hostModel, mode === "catalog" ? selected?.model : form.model);
 
   return (
     <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) reset(); }}>
@@ -619,6 +621,7 @@ function AttachmentDialog({ open, onOpenChange, machineId }: { open: boolean; on
             </div>
           </div>
         )}
+        {fitWarning && <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">{fitWarning}</p>}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>취소</Button>
           <Button onClick={() => mutation.mutate()} disabled={!canSubmit || mutation.isPending}>

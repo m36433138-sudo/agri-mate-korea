@@ -25,6 +25,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import type { MachineWithCustomer } from "@/types/database";
 import { validateMachineTypeClassification } from "@/lib/machineValidation";
 import { fetchAllRows } from "@/lib/pagination";
+import { planterAttachment } from "@/lib/attachments";
 
 const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "존디어", "펜트", "도이치바", "기타"];
 const CLASSIFICATIONS = ["농업용트랙터", "콤바인", "이앙기", "기타"];
@@ -300,7 +301,9 @@ function AddMachineDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
               <SelectContent>{CLASSIFICATIONS.map(c => <SelectItem key={c} value={c}>{c === "농업용트랙터" ? "트랙터" : c}</SelectItem>)}</SelectContent>
             </Select>
           </div>
-          <div><Label>모델명 *</Label><Input value={form.model_name} onChange={e => setForm(f => ({...f, model_name: e.target.value}))} placeholder="예: YT5101" /></div>
+          <div><Label>모델명 *</Label><Input value={form.model_name} onChange={e => setForm(f => ({...f, model_name: e.target.value}))} placeholder="예: YT5101" />
+            <AttachmentHint model={form.model_name} />
+          </div>
           <div><Label>제조번호 *</Label><Input value={form.serial_number} onChange={e => setForm(f => ({...f, serial_number: e.target.value}))} placeholder="예: YT5101-2023001" /></div>
           <div>
             <Label>구분 * <span className="text-xs text-muted-foreground">(새기계/중고기계)</span></Label>
@@ -519,7 +522,9 @@ function BulkMachineDialog({ open, onOpenChange }: { open: boolean; onOpenChange
           <Button variant="outline" size="sm" className="mt-3" onClick={addRow}><Plus className="h-3.5 w-3.5 mr-1" /> 행 추가</Button>
         </ScrollArea>
         <DialogFooter className="pt-4 border-t">
-          <span className="text-sm text-muted-foreground mr-auto">유효: {validRows.length} / {rows.length}</span>
+          <span className="text-sm text-muted-foreground mr-auto">유효: {validRows.length} / {rows.length}
+            {validRows.some(r => planterAttachment(r.model_name)) && <span className="block text-xs text-amber-700 dark:text-amber-300">작업기(PS·TS 6D/8D)가 섞여 있어요 — 이앙기 상세 → 작업기에서 등록하는 게 맞아요</span>}
+          </span>
           <Button variant="outline" onClick={() => onOpenChange(false)}>취소</Button>
           <Button onClick={() => mutation.mutate()} disabled={validRows.length === 0 || mutation.isPending}>
             {mutation.isPending ? "등록 중..." : `${validRows.length}대 일괄 등록`}
@@ -527,5 +532,16 @@ function BulkMachineDialog({ open, onOpenChange }: { open: boolean; onOpenChange
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** 약제살포기(PS6D·PS8D)·묘매트살포기(TS6DH·TS8DH)는 기계가 아니라 이앙기 작업기 */
+function AttachmentHint({ model }: { model: string }) {
+  const att = planterAttachment(model);
+  if (!att) return null;
+  return (
+    <p className="mt-1 rounded-xl bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-800 dark:text-amber-300">
+      {att.name}는 작업기예요. 기계로 등록하지 말고 고객의 {att.rows}조 이앙기(YR{att.rows}D) 상세 → 「작업기 추가」에서 등록해 주세요.
+    </p>
   );
 }

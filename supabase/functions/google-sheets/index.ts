@@ -538,8 +538,27 @@ serve(async (req) => {
       }
 
       // 4. Insert machines — skip duplicates by serial_number
-      const existingMachines = await fetchAll("machines?select=serial_number");
+      const existingMachines = await fetchAll("machines?select=id,serial_number,model_name,customer_id,sale_date,entry_date");
       const existSerials = new Set(existingMachines.map((m: any) => m.serial_number));
+      // 작업기(이앙기용 약제살포기 PS6D·PS8D, 묘매트살포기 TS6DH·TS8DH)는 기계가 아니라 같은 고객의 같은 조 이앙기(YR6D·YR8D)에 단다
+      const existingAttachments = await fetchAll("machine_attachments?select=serial_number");
+      existingAttachments.forEach((a: any) => a.serial_number && existSerials.add(a.serial_number));
+      const attachKind = (model: string) => {
+        const m = model.trim().toUpperCase().match(/^(PS|TS)([68])D/);
+        return m ? { name: m[1] === "PS" ? "약제살포기" : "묘매트살포기", rows: m[2] } : null;
+      };
+      const ricePlanters = new Map<string, any[]>();
+      for (const m of existingMachines) {
+        if (!m.customer_id || !/^YR[68]D/i.test(m.model_name ?? "")) continue;
+        ricePlanters.set(m.customer_id, [...(ricePlanters.get(m.customer_id) ?? []), m]);
+      }
+      const pickHost = (customerId: string | null, rows: string, date: string | null) => {
+        const hosts = (customerId ? ricePlanters.get(customerId) ?? [] : []).filter((m: any) => new RegExp(`^YR${rows}D`, "i").test(m.model_name));
+        const t = date ? Date.parse(date) : NaN;
+        const gap = (m: any) => { const v = Math.abs(Date.parse(m.sale_date ?? m.entry_date ?? "") - t); return Number.isFinite(v) ? v : Infinity; };
+        return [...hosts].sort((x, y) => gap(x) - gap(y))[0]?.id ?? null;
+      };
+      const attachToInsert: any[] = [];
 
       let machInserted = 0;
       let machSkipped = 0;
@@ -561,6 +580,14 @@ serve(async (req) => {
           if (existSerials.has(serialNumber)) { machSkipped++; continue; }
 
           const customerId = sheetIdToUuid.get(sheetCustId) || null;
+
+          const kind = attachKind(modelName);
+          const hostId = kind ? pickHost(customerId, kind.rows, saleDate) : null;
+          if (kind && hostId) {
+            attachToInsert.push({ machine_id: hostId, name: kind.name, model: modelName.toUpperCase(), serial_number: serialNumber, brand: "얀마", notes: saleDate ? `판매 ${saleDate}` : null });
+            existSerials.add(serialNumber);
+            continue;
+          }
 
           toInsert.push({
             customer_id: customerId,
@@ -593,8 +620,20 @@ serve(async (req) => {
         }
       }
 
+      let attachInserted = 0;
+      if (attachToInsert.length > 0) {
+        const attRes = await fetch(`${supabaseUrl}/rest/v1/machine_attachments`, {
+          method: "POST",
+          headers: { ...headers, "Prefer": "return=minimal" },
+          body: JSON.stringify(attachToInsert),
+        });
+        if (attRes.ok) attachInserted = attachToInsert.length;
+        else console.error("Attachment insert error:", await attRes.text());
+      }
+
       return new Response(JSON.stringify({
         success: true,
+        attachments: { inserted: attachInserted },
         customers: { inserted: custInserted, skipped: custSkipped, total: custRows.length },
         machines: { inserted: machInserted, skipped: machSkipped, total: machRows.length },
       }), {
