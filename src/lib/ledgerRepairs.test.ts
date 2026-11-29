@@ -72,3 +72,18 @@ describe("중복·누락 거르기", () => {
     expect(missingInLedger([r({ id: "a" }), r({ id: "b", customer_id: "c9" }), r({ id: "c", customer_id: "c9", accounting_posted: true })], [g]).map((x) => x.id)).toEqual(["b"]);
   });
 });
+
+describe("직원이 넣고 빼기", () => {
+  it("줄을 빼면 금액·내용을 다시 센다, 기계 판매 줄은 처음부터 뺀다", async () => {
+    const { summarize, defaultExcluded, holdReasons } = await import("./ledgerRepairs");
+    const machineLine = L({ item_code: "009", item_name: "YT5113A", unit_price: 48_000_000, total_amount: 48_000_000 });
+    const [g] = groupLedger([...day, machineLine]);
+    expect([...defaultExcluded(g)]).toEqual([4]);
+    const kept = g.lines.filter((_, i) => i !== 0 && i !== 4);
+    const s = summarize(g.key, g.customer_id, g.date, kept);
+    expect(s.total).toBe(105000);
+    expect(repairContent(s)).toBe("공임비 / 부품: 하우스, 슬랫 피더 ×2");
+    expect(holdReasons(g, { existing: null, machineCount: 2, machineId: null })).toEqual(["기계 판매 줄이 있어 그 줄은 뺐어요", "기계가 여러 대라 어느 기계인지 골라야 해요"]);
+    expect(holdReasons(groupLedger([day[0]])[0], { existing: null, machineCount: 0, machineId: null })).toEqual(["공임·출장 줄이 없어 부품 판매로 봤어요", "이 고객 기계가 앱에 없어요"]);
+  });
+});

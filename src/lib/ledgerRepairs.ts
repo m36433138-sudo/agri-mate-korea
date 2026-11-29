@@ -49,6 +49,17 @@ const sum = (ls: LedgerLine[]) => ls.reduce((s, l) => s + amt(l), 0);
 
 export const ledgerKey = (book: string, customerId: string, date: string) => `mj:${book}:${customerId}:${date}`;
 
+/** 한 묶음(고객·날짜)의 줄들로 수리 내용을 다시 계산한다. 직원이 줄을 빼면 이걸로 다시 센다. */
+export function summarize(key: string, customer_id: string, date: string, ls: LedgerLine[]): LedgerGroup {
+  const by = (k: LineKind) => ls.filter((l) => lineKind(l) === k);
+  const labor = by("labor"), parts = by("part"), others = by("other"), discounts = by("discount"), machines = by("machine");
+  return {
+    key, customer_id, date, lines: ls, labor, parts, others, discounts, machines,
+    laborCost: sum(labor), total: sum(ls) - sum(machines), technicians: techniciansOf(ls),
+    isRepair: labor.length > 0, free: ls.length > 0 && ls.every((l) => !!l.is_free),
+  };
+}
+
 export function groupLedger(lines: LedgerLine[], book = "new"): LedgerGroup[] {
   const map = new Map<string, LedgerLine[]>();
   for (const l of lines) {
@@ -56,15 +67,25 @@ export function groupLedger(lines: LedgerLine[], book = "new"): LedgerGroup[] {
     const k = ledgerKey(book, l.customer_id, l.entry_date);
     map.set(k, [...(map.get(k) ?? []), l]);
   }
-  return [...map.entries()].map(([key, ls]) => {
-    const by = (k: LineKind) => ls.filter((l) => lineKind(l) === k);
-    const labor = by("labor"), parts = by("part"), others = by("other"), discounts = by("discount"), machines = by("machine");
-    return {
-      key, customer_id: ls[0].customer_id!, date: ls[0].entry_date, lines: ls, labor, parts, others, discounts, machines,
-      laborCost: sum(labor), total: sum(ls) - sum(machines), technicians: techniciansOf(ls),
-      isRepair: labor.length > 0, free: ls.every((l) => !!l.is_free),
-    };
-  }).sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
+  return [...map.entries()].map(([key, ls]) => summarize(key, ls[0].customer_id!, ls[0].entry_date, ls))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
+}
+
+export const LINE_KIND_LABEL: Record<LineKind, string> = { labor: "공임·출장", part: "부품", other: "기타", discount: "할인", machine: "기계 판매" };
+
+/** 묶음 안에서 처음부터 뺄 줄: 기계 판매 줄 (공임과 같은 날 팔았어도 수리 금액이 아니다) */
+export const defaultExcluded = (g: LedgerGroup) => new Set(g.lines.map((l, i) => (lineKind(l) === "machine" ? i : -1)).filter((i) => i >= 0));
+
+/** 이 묶음이 왜 바로 안 들어가는지 (화면에 이유로 보여 준다) */
+export function holdReasons(g: LedgerGroup, o: { existing: AppRepair | null; machineCount: number; machineId: string | null }): string[] {
+  const out: string[] = [];
+  if (o.existing?.ledger_key === g.key) out.push("이미 가져온 날이에요");
+  else if (o.existing) out.push(`앱에 ${o.existing.repair_date} 수리가 있어요 (같은 고객 ±${NEAR_DAYS}일)`);
+  if (!g.isRepair) out.push("공임·출장 줄이 없어 부품 판매로 봤어요");
+  if (g.machines.length) out.push("기계 판매 줄이 있어 그 줄은 뺐어요");
+  if (o.machineCount === 0) out.push("이 고객 기계가 앱에 없어요");
+  else if (!o.machineId) out.push("기계가 여러 대라 어느 기계인지 골라야 해요");
+  return out;
 }
 
 const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;

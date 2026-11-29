@@ -11,10 +11,10 @@ import { useToast } from "@/hooks/use-toast";
 import { fetchAllRows } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
 import {
-  existingFor, groupLedger, missingInLedger, pickMachine, repairContent, repairNotes, repairPartsOf,
+  LINE_KIND_LABEL, defaultExcluded, existingFor, groupLedger, holdReasons, lineKind, missingInLedger, pickMachine, repairContent, repairNotes, repairPartsOf, summarize,
   type AppRepair, type CustomerMachine, type LedgerGroup, type LedgerLine,
 } from "@/lib/ledgerRepairs";
-import { BookOpen, Loader2 } from "lucide-react";
+import { BookOpen, ChevronDown, ChevronUp, Info, Loader2 } from "lucide-react";
 
 const db = supabase as any;
 const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
@@ -23,8 +23,14 @@ const shift = (d: string, days: number) => new Date(Date.parse(d) + days * 86_40
 const chunks = <T,>(xs: T[], n = 200) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
 type Customer = { id: string; name: string; branch: string | null };
-type Cand = { g: LedgerGroup; customer: Customer | null; machines: CustomerMachine[]; machineId: string | null; existing: AppRepair | null; checked: boolean };
-type Loaded = { cands: Cand[]; partsOnly: number; missing: (AppRepair & { customer: string })[]; latest: string | null };
+/** g = 원장 그대로, excluded = 직원이 뺀 줄 번호, eff = 뺀 줄을 빼고 다시 센 묶음 (등록되는 내용) */
+type Cand = { g: LedgerGroup; excluded: Set<number>; customer: Customer | null; machines: CustomerMachine[]; machineId: string | null; existing: AppRepair | null; checked: boolean; open?: boolean };
+type Loaded = { cands: Cand[]; missing: (AppRepair & { customer: string })[]; latest: string | null };
+const effOf = (c: Cand) => summarize(c.g.key, c.g.customer_id, c.g.date, c.g.lines.filter((_, i) => !c.excluded.has(i)));
+const KIND_STYLE: Record<string, string> = {
+  labor: "bg-sky-500/15 text-sky-700 dark:text-sky-300", part: "bg-muted text-foreground", other: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+  discount: "bg-rose-500/15 text-rose-700 dark:text-rose-300", machine: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
+};
 
 async function load(from: string, to: string): Promise<Loaded> {
   const lines = await fetchAllRows<LedgerLine>((a, b) => db.from("ledger_entries")
@@ -52,8 +58,7 @@ async function load(from: string, to: string): Promise<Loaded> {
   }
 
   // 부품이 나오는 도면 기종 → 어느 기계 수리인지 맞추는 데 쓴다
-  const repairGroups = groups.filter((g) => g.isRepair);
-  const codes = [...new Set(repairGroups.flatMap((g) => repairPartsOf(g).map((p) => p.code).filter(Boolean) as string[]))];
+  const codes = [...new Set(groups.flatMap((g) => repairPartsOf(g).map((p) => p.code).filter(Boolean) as string[]))];
   const diagramOf = new Map<string, Set<string>>();
   for (const cs of chunks(codes)) {
     const { data } = await db.from("diagram_hotspots").select("part_code, diagram_id").in("part_code", cs).limit(5000);
@@ -67,14 +72,15 @@ async function load(from: string, to: string): Promise<Loaded> {
   }
   const modelsByCode = new Map([...diagramOf.entries()].map(([code, ids]) => [code, [...ids].map((id) => modelOfDiagram.get(id)).filter(Boolean) as string[]]));
 
-  const cands: Cand[] = repairGroups.map((g) => {
+  // 공임 있는 날은 바로 고를 수 있게, 부품만 판 날·이미 있는 날은 보이되 처음엔 안 고른다
+  const cands: Cand[] = groups.map((g) => {
     const ms = machines.get(g.customer_id) ?? [];
     const machineId = pickMachine(ms, repairPartsOf(g).map((p) => p.code).filter(Boolean) as string[], modelsByCode);
     const existing = existingFor(g, repairs);
-    return { g, customer: customers.get(g.customer_id) ?? null, machines: ms, machineId, existing, checked: !existing && !!machineId && g.machines.length === 0 };
+    return { g, excluded: defaultExcluded(g), customer: customers.get(g.customer_id) ?? null, machines: ms, machineId, existing, checked: g.isRepair && !existing && !!machineId };
   });
   const inRange = repairs.filter((r) => r.repair_date >= from && r.repair_date <= to);
-  return { cands, partsOnly: groups.length - repairGroups.length, missing: missingInLedger(inRange, groups) as (AppRepair & { customer: string })[], latest: last?.[0]?.entry_date ?? null };
+  return { cands, missing: missingInLedger(inRange, groups) as (AppRepair & { customer: string })[], latest: last?.[0]?.entry_date ?? null };
 }
 
 /** 수리이력 → 「천년경영 원장에서 가져오기」 */
@@ -87,7 +93,8 @@ export default function LedgerRepairImportDialog({ open, onOpenChange }: { open:
   const [busy, setBusy] = useState<"load" | "save" | null>(null);
   const [data, setData] = useState<Loaded | null>(null);
   const [cands, setCands] = useState<Cand[]>([]);
-  const [tab, setTab] = useState<"new" | "dup" | "missing">("new");
+  const [tab, setTab] = useState<"new" | "dup" | "parts" | "missing">("new");
+  const [help, setHelp] = useState(false);
   const [progress, setProgress] = useState(0);
 
   useEffect(() => { if (!open) { setData(null); setCands([]); setTab("new"); } }, [open]);
@@ -102,16 +109,22 @@ export default function LedgerRepairImportDialog({ open, onOpenChange }: { open:
     } finally { setBusy(null); }
   };
 
-  const fresh = cands.filter((c) => !c.existing);
+  const fresh = cands.filter((c) => c.g.isRepair && !c.existing);
   const dups = cands.filter((c) => c.existing);
-  const picked = cands.filter((c) => c.checked && c.machineId);
+  const partsOnly = cands.filter((c) => !c.g.isRepair && !c.existing);
+  const picked = cands.filter((c) => c.checked && c.machineId && effOf(c).lines.length > 0);
+  const toggleLine = (c: Cand, i: number) => {
+    const ex = new Set(c.excluded);
+    if (ex.has(i)) ex.delete(i); else ex.add(i);
+    set(c.g.key, { excluded: ex });
+  };
   const set = (key: string, patch: Partial<Cand>) => setCands((cs) => cs.map((c) => (c.g.key === key ? { ...c, ...patch } : c)));
 
   const save = async () => {
     setBusy("save"); setProgress(0);
     let made = 0, skipped = 0; const failed: string[] = [];
     for (const c of picked) {
-      const { g } = c;
+      const g = effOf(c);
       const { data: id, error } = await db.rpc("create_ledger_repair", { p: {
         ledger_key: g.key, machine_id: c.machineId, repair_date: g.date, repair_content: repairContent(g), technician: g.technicians.join(", "),
         labor_cost: g.laborCost, total_cost: g.total, is_free: g.free, notes: repairNotes(g), branch: c.customer?.branch === "강진" ? "강진" : "장흥",
@@ -132,33 +145,49 @@ export default function LedgerRepairImportDialog({ open, onOpenChange }: { open:
     else void run();
   };
 
-  const list = tab === "new" ? fresh : tab === "dup" ? dups : [];
+  const list = tab === "new" ? fresh : tab === "dup" ? dups : tab === "parts" ? partsOnly : [];
+  const ready = list.filter((c) => c.machineId && c.g.lines.length > c.excluded.size);
+  const allReady = ready.length > 0 && ready.every((c) => c.checked);
   const machineLabel = (m: CustomerMachine) => `${m.model_name}${m.sale_date ? ` (${m.sale_date.slice(0, 4)})` : ""}`;
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!busy) onOpenChange(v); }}>
-      <DialogContent className="sm:max-w-3xl max-h-[92vh] overflow-y-auto">
+      <DialogContent className="w-[calc(100vw-1rem)] sm:max-w-3xl max-h-[92vh] overflow-y-auto overflow-x-hidden">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><BookOpen className="h-5 w-5 text-primary" /> 천년경영 원장에서 수리 이력 가져오기</DialogTitle>
-          <p className="text-sm text-muted-foreground">공임·출장비가 들어간 매출을 고객·날짜별로 묶어 수리 이력으로 만들어요. 앱에 이미 있는 수리(같은 고객 ±3일)는 걸러요. 기표완료로 들어가고 미수금·재고는 바꾸지 않아요(천년경영 기준).</p>
+          <p className="text-sm text-muted-foreground">천년경영 매출을 고객·날짜별로 묶어 수리 이력 후보로 보여 줘요. 무엇을 넣고 뺄지는 직접 고르고, 줄 단위로도 뺄 수 있어요. 기표완료로 들어가고 미수금·재고는 바꾸지 않아요(천년경영 기준).</p>
+          <button type="button" onClick={() => setHelp((v) => !v)} className="self-start inline-flex items-center gap-1 text-xs font-semibold text-primary">
+            <Info className="h-3.5 w-3.5" /> 어떻게 거르나요? {help ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+          </button>
+          {help && (
+            <ul className="text-xs text-muted-foreground list-disc pl-5 space-y-0.5 rounded-xl bg-muted/50 py-2 pr-2">
+              <li><b>새로 등록</b>: 공임비·출장비·출장공임·본사유상수리 줄이 있는 날. 기계가 정해진 것은 처음부터 골라 둬요.</li>
+              <li><b>이미 있음</b>: 앱에 같은 고객 수리가 ±3일 안에 있거나 이미 가져온 날. 처음엔 안 고르지만, 다른 수리면 골라서 넣을 수 있어요.</li>
+              <li><b>부품만</b>: 공임 없이 부품만 판 날 (카운터 판매일 때가 많아요). 수리였다면 골라서 넣으세요.</li>
+              <li><b>줄 보기</b>에서 줄마다 넣고 뺄 수 있어요. 기계 판매 줄(300만원 이상)은 처음부터 빼 두고, 할인(사장님 서비스 등)·택배비 같은 기타 줄은 메모로 들어가요.</li>
+              <li><b>어느 기계</b>: 기계가 한 대면 그 기계, 여러 대면 부품이 나오는 도면 기종으로 맞추고, 모르면 직접 골라요. 기계가 없는 고객은 고객 상세에서 기계부터 등록해요.</li>
+              <li><b>천년경영에 없음</b>: 앱에만 있고 천년경영 매출이 없는 미기표 수리예요. 매출을 빠뜨렸는지 확인하세요.</li>
+            </ul>
+          )}
         </DialogHeader>
 
         <div className="flex flex-wrap items-end gap-2">
-          <div><Label className="text-xs">시작</Label><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" /></div>
-          <div><Label className="text-xs">끝</Label><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" /></div>
+          <div className="flex-1 min-w-[8.5rem] sm:flex-none"><Label className="text-xs">시작</Label><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="sm:w-40" /></div>
+          <div className="flex-1 min-w-[8.5rem] sm:flex-none"><Label className="text-xs">끝</Label><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="sm:w-40" /></div>
           <Button onClick={run} disabled={busy !== null || !from || !to || from > to}>{busy === "load" && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}불러오기</Button>
           {data?.latest && <p className="text-xs text-muted-foreground w-full">원장은 {data.latest}까지 들어와 있어요. 그 뒤 날짜는 먼저 고객관리 ⋯ → 천년경영 원장 가져오기로 원장을 올려 주세요.</p>}
         </div>
 
         {data && (
           <>
-            <div className="flex flex-wrap items-center gap-2">
-              <Segmented<typeof tab> label="보기" value={tab} onChange={setTab} options={[
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <div className="max-w-full overflow-x-auto"><Segmented<typeof tab> label="보기" value={tab} onChange={setTab} options={[
                 { value: "new", label: `새로 등록 ${fresh.length}` },
                 { value: "dup", label: `이미 있음 ${dups.length}` },
+                { value: "parts", label: `부품만 ${partsOnly.length}` },
                 { value: "missing", label: `천년경영에 없음 ${data.missing.length}` },
-              ]} />
-              <span className="text-xs text-muted-foreground">공임 없이 부품만 판 날 {data.partsOnly}건은 부품 판매로 보고 가져오지 않아요.</span>
+              ]} /></div>
+              <span className="text-xs text-muted-foreground">고른 것 {picked.length}건{cands.filter((c) => c.checked && !c.machineId).length ? ` · 기계를 골라야 하는 것 ${cands.filter((c) => c.checked && !c.machineId).length}건` : ""}</span>
             </div>
 
             {tab === "missing" ? (
@@ -173,38 +202,68 @@ export default function LedgerRepairImportDialog({ open, onOpenChange }: { open:
               </div>
             ) : (
               <div className="space-y-1.5">
-                {tab === "new" && fresh.length > 0 && (
+                {ready.length > 0 && (
                   <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Checkbox checked={fresh.every((c) => c.checked || !c.machineId)} onCheckedChange={(v) => setCands((cs) => cs.map((c) => (c.existing ? c : { ...c, checked: !!v && !!c.machineId })))} />
-                    기계가 정해진 것 모두 고르기
+                    <Checkbox checked={allReady} onCheckedChange={(v) => { const keys = new Set(ready.map((c) => c.g.key)); setCands((cs) => cs.map((c) => (keys.has(c.g.key) ? { ...c, checked: !!v } : c))); }} />
+                    이 목록에서 기계가 정해진 {ready.length}건 모두 {allReady ? "빼기" : "고르기"}
                   </label>
                 )}
-                {list.length === 0 ? <p className="rounded-2xl border border-dashed p-4 text-sm text-muted-foreground text-center">{tab === "new" ? "새로 가져올 수리가 없어요" : "겹치는 수리가 없어요"}</p> : list.map((c) => (
+                {list.length === 0 ? <p className="rounded-2xl border border-dashed p-4 text-sm text-muted-foreground text-center">{tab === "new" ? "새로 가져올 수리가 없어요" : tab === "dup" ? "겹치는 수리가 없어요" : "부품만 판 날이 없어요"}</p> : list.map((c) => {
+                  const eff = effOf(c);
+                  const reasons = holdReasons(c.g, { existing: c.existing, machineCount: c.machines.length, machineId: c.machineId });
+                  return (
                   <div key={c.g.key} className={cn("rounded-xl border px-3 py-2.5 text-sm space-y-1.5", c.checked && "border-primary/50 bg-primary/5")}>
                     <div className="flex items-start gap-2">
-                      <Checkbox className="mt-0.5" checked={c.checked} disabled={!c.machineId} onCheckedChange={(v) => set(c.g.key, { checked: !!v })} />
+                      <Checkbox className="mt-0.5" checked={c.checked} disabled={!c.machineId || eff.lines.length === 0} onCheckedChange={(v) => set(c.g.key, { checked: !!v })} aria-label="등록할지 고르기" />
                       <div className="flex-1 min-w-0">
                         <p><span className="tabular-nums text-muted-foreground mr-2">{c.g.date}</span><b>{c.customer?.name ?? "고객"}</b>
-                          <span className="text-muted-foreground">{c.customer?.branch ? ` · ${c.customer.branch}` : ""}{c.g.technicians.length ? ` · ${c.g.technicians.join(", ")}` : ""}</span></p>
-                        <p className="text-muted-foreground break-words">{repairContent(c.g)}</p>
-                        {c.existing && <p className="text-xs text-sky-700 dark:text-sky-300">앱에 이미 있음: {c.existing.repair_date} · {c.existing.repair_content.slice(0, 60)}</p>}
-                        {c.g.machines.length > 0 && <p className="text-xs text-amber-700 dark:text-amber-300">기계 판매 줄이 같이 있어요 (판매 때 공임이면 빼 주세요)</p>}
+                          <span className="text-muted-foreground">{c.customer?.branch ? ` · ${c.customer.branch}` : ""}{eff.technicians.length ? ` · ${eff.technicians.join(", ")}` : ""}</span></p>
+                        <p className="text-muted-foreground break-words">{repairContent(eff)}</p>
+                        {c.existing && <p className="text-xs text-sky-700 dark:text-sky-300">앱에 있는 수리: {c.existing.repair_date} · {c.existing.repair_content.slice(0, 60)}{c.existing.technician ? ` · ${c.existing.technician}` : ""}</p>}
+                        {reasons.length > 0 && (
+                          <div className="flex flex-wrap gap-1 pt-0.5">
+                            {reasons.map((r) => <span key={r} className="rounded-full bg-amber-500/10 text-amber-800 dark:text-amber-300 px-2 py-0.5 text-[11px]">{r}</span>)}
+                          </div>
+                        )}
                       </div>
-                      <span className="font-semibold tabular-nums shrink-0">{won(c.g.total)}</span>
+                      <div className="text-right shrink-0">
+                        <p className="font-semibold tabular-nums">{won(eff.total)}</p>
+                        <button type="button" onClick={() => set(c.g.key, { open: !c.open })} className="text-[11px] text-primary inline-flex items-center gap-0.5">
+                          줄 보기 {c.g.lines.length}{c.excluded.size ? ` (뺀 것 ${c.excluded.size})` : ""} {c.open ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                        </button>
+                      </div>
                     </div>
+                    {c.open && (
+                      <ul className="ml-6 rounded-lg border divide-y text-xs">
+                        {c.g.lines.map((l, i) => {
+                          const k = lineKind(l);
+                          const off = c.excluded.has(i);
+                          return (
+                            <li key={i} className={cn("flex items-center gap-2 px-2 py-1.5", off && "opacity-50")}>
+                              <Checkbox checked={!off} onCheckedChange={() => toggleLine(c, i)} aria-label="이 줄 넣기" />
+                              <span className={cn("rounded px-1.5 py-0.5 text-[10px] font-semibold shrink-0", KIND_STYLE[k])}>{LINE_KIND_LABEL[k]}</span>
+                              <span className={cn("flex-1 min-w-0 truncate", off && "line-through")}>{l.item_name}{l.spec ? <span className="text-muted-foreground"> · {l.spec}</span> : null}</span>
+                              <span className="tabular-nums text-muted-foreground shrink-0">{Number(l.quantity ?? 1)}개</span>
+                              <span className="tabular-nums w-24 text-right shrink-0">{won(Number(l.total_amount ?? 0))}</span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
                     <div className="pl-6">
                       {c.machines.length === 0 ? (
                         <p className="text-xs text-rose-700 dark:text-rose-300">이 고객 기계가 앱에 없어요. 고객 상세에서 기계를 먼저 등록해 주세요.</p>
                       ) : (
                         <select className={cn("h-8 rounded-lg border bg-card px-2 text-xs", !c.machineId && "border-amber-500")} value={c.machineId ?? ""}
-                          onChange={(e) => set(c.g.key, { machineId: e.target.value || null, checked: !!e.target.value && !c.existing })} aria-label="수리한 기계">
+                          onChange={(e) => set(c.g.key, { machineId: e.target.value || null, checked: !!e.target.value && (c.checked || (c.g.isRepair && !c.existing)) })} aria-label="수리한 기계">
                           <option value="">어느 기계인지 골라 주세요</option>
                           {c.machines.map((m) => <option key={m.id} value={m.id}>{machineLabel(m)}</option>)}
                         </select>
                       )}
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </>
