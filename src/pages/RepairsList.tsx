@@ -25,7 +25,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { formatPrice, formatDate } from "@/lib/formatters";
-import { Search, Plus, Trash2, Check, ChevronDown, RotateCcw, Pencil, FileUp, AlertTriangle, Map as MapIcon, MoreHorizontal, Printer, Gift } from "lucide-react";
+import { Search, Plus, Trash2, Check, ChevronDown, RotateCcw, Pencil, FileUp, AlertTriangle, Map as MapIcon, MoreHorizontal, Printer, Gift, BookOpen } from "lucide-react";
 import { RepairStatementDialog } from "@/components/print/RepairStatementDialog";
 import RepairDiagramDialog from "@/components/diagrams/RepairDiagramDialog";
 import { cn } from "@/lib/utils";
@@ -34,6 +34,8 @@ import RepairInputModal from "@/components/RepairInputModal";
 import RepairEditDialog from "@/components/RepairEditDialog";
 import RepairErrorCodeDialog from "@/components/RepairErrorCodeDialog";
 import BillingPdfImportDialog from "@/components/BillingPdfImportDialog";
+import LedgerRepairImportDialog from "@/components/repairs/LedgerRepairImportDialog";
+import { useUserRole } from "@/hooks/useUserRole";
 
 import MechanicRepairForm from "@/components/MechanicRepairForm";
 import RepairLogHistory from "@/components/RepairLogHistory";
@@ -201,6 +203,9 @@ export default function RepairsList() {
   });
 
   const activeFilters = technicianFilter || accountingFilter !== "all" || search;
+  const { hasPermission } = useUserRole();
+  const canImportLedger = hasPermission("manage_repairs");
+  const [ledgerOpen, setLedgerOpen] = useState(false);
 
   return (
     <div>
@@ -226,6 +231,11 @@ export default function RepairsList() {
           )}
         </div>
         <div className="flex gap-2">
+          {canImportLedger && (
+            <Button variant="outline" className="h-11 rounded-xl flex-1 sm:flex-none" onClick={() => setLedgerOpen(true)}>
+              <BookOpen className="h-4 w-4 mr-1.5" /> 천년경영 원장
+            </Button>
+          )}
           <Button variant="outline" className="h-11 rounded-xl flex-1 sm:flex-none" onClick={() => setImportOpen(true)}>
             <FileUp className="h-4 w-4 mr-1.5" /> 청구서 PDF
           </Button>
@@ -489,6 +499,7 @@ export default function RepairsList() {
       </Tabs>
 
       <RepairInputModal open={repairOpen} onOpenChange={setRepairOpen} onSaved={(id) => setStatementId(id)} />
+      <LedgerRepairImportDialog open={ledgerOpen} onOpenChange={setLedgerOpen} />
       <BillingPdfImportDialog open={importOpen} onOpenChange={setImportOpen} />
 
       <RepairEditDialog

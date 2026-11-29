@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -6,6 +6,10 @@ import { useRepairNotes, RepairNote } from "@/hooks/useRepairNotes";
 import { SheetRow } from "@/types/operations";
 import { Plus, Trash2, CheckCircle2, Circle, Package } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { StaffPicker } from "@/components/StaffPicker";
+import { useStaffDirectory } from "@/hooks/useTechnicians";
+import { useMe } from "@/hooks/useMyAttendance";
+import { notifyProcure, procureNotice, rememberProcureTo, rememberedProcureTo } from "@/lib/procureNotify";
 
 interface Props {
   open: boolean;
@@ -17,6 +21,11 @@ export function RepairNoteModal({ open, onClose, row }: Props) {
   const { getNotesForRow, addNote, toggleDone, deleteNote } = useRepairNotes();
   const [input, setInput] = useState("");
   const { toast } = useToast();
+  const { data: staff } = useStaffDirectory();
+  const { data: me } = useMe();
+  // 적으면 알림이 가는 사람: 처음엔 사무팀, 바꾸면 이 기기에 기억
+  const [notifyTo, setNotifyTo] = useState<string | null>(null);
+  useEffect(() => { if (notifyTo == null && staff) setNotifyTo(rememberedProcureTo(staff)); }, [staff, notifyTo]);
 
   const notes = getNotesForRow(row._branch, row._rowIndex);
   const pending = notes.filter(n => !n.is_done);
@@ -28,6 +37,11 @@ export function RepairNoteModal({ open, onClose, row }: Props) {
     try {
       await addNote.mutateAsync({ branch: row._branch, rowIndex: row._rowIndex, content });
       setInput("");
+      if (notifyTo) {
+        const res = await notifyProcure(notifyTo, procureNotice({ branch: row._branch, rowIndex: row._rowIndex, customer: row.손님성명, machine: row.기계, model: row.품목 }, content, me?.name));
+        if (res && !res.ok) toast({ title: "적었어요. 알림은 못 보냈어요", description: res.error, variant: "destructive" });
+        else if (res) toast({ title: `${notifyTo}에게 알림을 보냈어요` });
+      }
     } catch (e: any) {
       toast({ title: "추가 실패", description: e?.message || "Supabase 테이블이 없을 수 있습니다.", variant: "destructive" });
     }
@@ -61,6 +75,11 @@ export function RepairNoteModal({ open, onClose, row }: Props) {
             {row.손님성명} · {row.기계} {row.품목} · {row._branch}
           </p>
         </DialogHeader>
+
+        <div className="space-y-1">
+          <p className="text-xs text-muted-foreground">적으면 알림 받을 사람</p>
+          <StaffPicker multiple value={notifyTo ?? ""} onChange={(v) => { setNotifyTo(v); rememberProcureTo(v); }} placeholder="알림 안 보냄" className="h-9" />
+        </div>
 
         {/* 입력 */}
         <div className="flex gap-2">

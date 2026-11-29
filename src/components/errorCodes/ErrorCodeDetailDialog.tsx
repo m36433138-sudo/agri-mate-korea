@@ -8,6 +8,7 @@ import ErrorCodePhotos from "@/components/ErrorCodePhotos";
 import type { CatalogEntry } from "@/lib/errorCodeCatalog";
 import type { ErrorCodeLogRow } from "./types";
 import { ResolutionLines } from "./ResolutionLines";
+import { RecordFeedback, useRecordFeedback } from "./RecordFeedback";
 import { recordDate, recordMachine, recordTech } from "@/lib/errorCodeRecords";
 
 type Props = {
@@ -31,6 +32,7 @@ function Field({ label, value, tone }: { label: string; value: string | null; to
 }
 
 export default function ErrorCodeDetailDialog({ entry, siblings, records, onOpenChange, onPickSibling, onAddRecord }: Props) {
+  const { data: feedback } = useRecordFeedback(records.map((r) => r.id));
   const sorted = [...records].sort((a, b) =>
     recordDate(b).localeCompare(recordDate(a)),
   );
@@ -135,6 +137,7 @@ export default function ErrorCodeDetailDialog({ entry, siblings, records, onOpen
                         <ResolutionLines r={r} />
                         {r.notes && <p className="text-xs text-muted-foreground break-words">{r.notes}</p>}
                         <ErrorCodePhotos paths={r.photo_paths ?? []} />
+                        <RecordFeedback recordId={r.id} data={feedback} />
                       </div>
                     );
                   })}

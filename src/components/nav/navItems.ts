@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, Tractor, Users, Wrench, Sparkles, Package, ListChecks, UserCog, User, Home,
   MessageSquare, ClipboardList, BarChart3, Clock, Truck, Briefcase, Building2, MapPin, Landmark,
-  FileText, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane, History, Megaphone,
+  FileText, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane, History, Megaphone, Gauge,
 } from "lucide-react";
 
 export type NavItem = { title: string; url: string; icon: LucideIcon; badge?: number };
@@ -30,6 +30,7 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, un
       items: [
         ...pick(can("view_operations"), { title: "작업현황판", url: "/dashboard/operations", icon: ClipboardList }),
         ...pick(can("view_onsite"), { title: "방문수리", url: "/onsite-repairs", icon: Truck }),
+        ...pick(can("view_repairs"), { title: "50시간 A/S", url: "/first-service", icon: Gauge }),
         ...pick(can("view_repairs") || can("manage_repairs"), { title: "수리이력", url: "/repairs", icon: Wrench }),
         ...pick(can("view_insurance"), { title: "보험수리", url: "/insurance-repairs", icon: ShieldCheck }),
         ...pick(can("view_repairs"), { title: "에러코드 기록", url: "/error-codes", icon: AlertTriangle }),

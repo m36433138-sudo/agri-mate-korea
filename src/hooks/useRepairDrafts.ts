@@ -8,6 +8,8 @@ export type RepairDraftPart = {
   part_name: string;
   quantity: number;
   unit_price: number;
+  /** 수리에 실제로 들어간 수량. null = 아직 확인 전, 0 = 안 씀(다시 넣을 것) */
+  used_qty?: number | null;
   created_at: string;
 };
 
@@ -126,6 +128,14 @@ export function useRepairDrafts() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["repair-drafts"] }),
   });
 
+  const setDraftPartUsed = useMutation({
+    mutationFn: async ({ id, used_qty }: { id: string; used_qty: number | null }) => {
+      const { error } = await (supabase as any).from("operation_repair_draft_parts").update({ used_qty }).eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["repair-drafts"] }),
+  });
+
   const removeDraftPart = useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase.from("operation_repair_draft_parts").delete().eq("id", id);
@@ -148,6 +158,7 @@ export function useRepairDrafts() {
   return {
     drafts,
     isLoading,
+    setDraftPartUsed,
     getDraftForRow,
     fetchDraftWithParts,
     upsertDraft,

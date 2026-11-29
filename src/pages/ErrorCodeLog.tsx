@@ -21,6 +21,7 @@ import { formatDate } from "@/lib/formatters";
 import ErrorCodePhotos from "@/components/ErrorCodePhotos";
 import ErrorCodeRecordDialog from "@/components/errorCodes/ErrorCodeRecordDialog";
 import { ResolutionLines } from "@/components/errorCodes/ResolutionLines";
+import { RecordFeedback, useRecordFeedback } from "@/components/errorCodes/RecordFeedback";
 import { SELECT_ERROR_RECORDS, recordDate, recordMachine, recordMachineText, recordTech } from "@/lib/errorCodeRecords";
 
 type Row = ErrorCodeLogRow;
@@ -112,6 +113,7 @@ export default function ErrorCodeLog() {
       return hay.includes(kw);
     });
   }, [rows, q, onlyUnresolved]);
+  const { data: feedback } = useRecordFeedback(filtered.map((r) => r.id));
 
   const topCodes = useMemo(() => {
     const map = new Map<string, number>();
@@ -260,6 +262,7 @@ export default function ErrorCodeLog() {
                 <ResolutionLines r={r} />
                 {r.notes && <p className="text-xs text-muted-foreground break-words">{r.notes}</p>}
                 <ErrorCodePhotos paths={r.photo_paths ?? []} />
+                <RecordFeedback recordId={r.id} data={feedback} />
               </CardContent>
             </Card>
           ))}
