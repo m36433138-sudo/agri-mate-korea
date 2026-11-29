@@ -51,6 +51,8 @@ const ExpensesPage = lazy(() => import("@/pages/ExpensesPage"));
 const PartSalesPage = lazy(() => import("@/pages/PartSalesPage"));
 const HRPage = lazy(() => import("@/pages/HRPage"));
 const MyLeave = lazy(() => import("@/pages/MyLeave"));
+const AuditLog = lazy(() => import("@/pages/AuditLog"));
+const AppUpdates = lazy(() => import("@/pages/AppUpdates"));
 
 // QueryClient - 캐시 설정으로 페이지 이동 시 재요청 최소화
 const queryClient = new QueryClient({
@@ -100,6 +102,8 @@ const App = () => (
                         <Route path="/dashboard/operations" element={<ProtectedRoute requiredPermission="view_operations"><OperationsDashboard /></ProtectedRoute>} />
                         <Route path="/dashboard/stats" element={<ProtectedRoute requiredPermission="view_stats"><RepairStats /></ProtectedRoute>} />
                         <Route path="/hr" element={<ProtectedRoute allowedRoles={["admin"]}><HRPage /></ProtectedRoute>} />
+                        <Route path="/audit" element={<ProtectedRoute allowedRoles={["admin"]}><AuditLog /></ProtectedRoute>} />
+                        <Route path="/updates" element={<ProtectedRoute allowedRoles={["admin", "employee"]}><AppUpdates /></ProtectedRoute>} />
                         <Route path="/leave" element={<ProtectedRoute allowedRoles={["admin", "employee"]}><MyLeave /></ProtectedRoute>} />
                         <Route path="/dashboard/overtime" element={<ProtectedRoute requiredPermission="view_overtime"><OvertimeDashboard /></ProtectedRoute>} />
                         <Route path="/onsite-repairs" element={<ProtectedRoute requiredPermission="view_onsite"><OnsiteRepairs /></ProtectedRoute>} />

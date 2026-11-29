@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Plus, Search, FileSpreadsheet, Trash2, Download, Pencil, Package, AlertTriangle, CloudDownload, Boxes, Lightbulb, MapPin, MoreHorizontal } from "lucide-react";
+import { Plus, Search, FileSpreadsheet, Trash2, Download, Pencil, Package, AlertTriangle, CloudDownload, Boxes, Lightbulb, MapPin, MoreHorizontal, GitBranch } from "lucide-react";
 import { SearchField, Segmented } from "@/components/page/PageParts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { inventorySearchFilter } from "@/lib/partSearch";
@@ -20,6 +20,8 @@ import * as XLSX from "xlsx";
 import PartTipsDialog from "@/components/parts/PartTipsDialog";
 import { useSearchParams } from "react-router-dom";
 import { heldQtyByCode, usePartHolds } from "@/lib/partHolds";
+import { CodeFlags, PartFamilyDialog, usePartCodeFlags } from "@/components/parts/PartFamily";
+import { ChangeHistory } from "@/components/audit/ChangeHistory";
 
 type InventoryItem = {
   id: string;
@@ -93,6 +95,9 @@ export default function InventoryManagement() {
     staleTime: 1000 * 60 * 3,
   });
 
+  // 관련 품번(설계 변경·YNK·사제) 창과 목록 표시
+  const [familyCode, setFamilyCode] = useState<string | null>(null);
+
   // 빼놓은 부품(아직 안 쓴 것) 수량 — 재고 숫자 옆 「빼놓음 N」
   const { data: holds = [] } = usePartHolds("held");
   const heldQty = heldQtyByCode(holds, branch);
@@ -117,6 +122,7 @@ export default function InventoryManagement() {
 
   // ③ 검색 결과 부품들의 팁 개수 (부품코드 기준, 지점 공통)
   const partCodes = (searchResults || []).map((i) => i.part_code);
+  const { data: codeFlags } = usePartCodeFlags(partCodes);
   const { data: tipCounts = {} } = useQuery({
     queryKey: ["part-tip-counts", partCodes],
     enabled: hasSearch && partCodes.length > 0,
@@ -276,7 +282,7 @@ export default function InventoryManagement() {
                 <CardContent className="p-4 space-y-3">
                   <div className="flex items-start gap-2">
                     <div className="min-w-0 flex-1">
-                      <p className="font-mono text-xs text-muted-foreground">{item.part_code}{item.alt_part_code ? ` · ${item.alt_part_code}` : ""}</p>
+                      <p className="font-mono text-xs text-muted-foreground">{item.part_code}{item.alt_part_code ? ` · ${item.alt_part_code}` : ""}<CodeFlags code={item.part_code} flags={codeFlags} /></p>
                       <p className="font-medium leading-snug">{item.part_name}</p>
                       {item.part_name_en && item.part_name_en !== item.part_name && <p className="text-xs text-muted-foreground leading-snug">{item.part_name_en}</p>}
                     </div>
@@ -291,6 +297,9 @@ export default function InventoryManagement() {
                       <MapPin className="h-4 w-4 shrink-0" />
                       <span className="text-sm font-semibold truncate">{loc.length ? loc.join(" · ") : "위치 미지정"}</span>
                     </div>
+                    <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" onClick={() => setFamilyCode(item.part_code)} aria-label="관련 품번">
+                      <GitBranch className="h-4 w-4 text-muted-foreground" />
+                    </Button>
                     <Button variant="ghost" size="icon" className="h-9 w-9 relative shrink-0" onClick={() => setTipsItem(item)} aria-label="부품 팁·사진">
                       <Lightbulb className={`h-4 w-4 ${tipCounts[item.part_code] ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`} />
                     </Button>
@@ -327,7 +336,7 @@ export default function InventoryManagement() {
                       key={item.id}
                       className={`border-b border-border/60 last:border-0 transition-colors ${isLow ? "bg-destructive/5 hover:bg-destructive/10" : "hover:bg-foreground/[0.03]"}`}
                     >
-                      <td className="p-3 pl-5 font-mono text-xs">{item.part_code}</td>
+                      <td className="p-3 pl-5 font-mono text-xs">{item.part_code}<CodeFlags code={item.part_code} flags={codeFlags} /></td>
                       <td className="p-3 font-medium">
                         <span>{item.part_name}</span>
                         {isLow && (
@@ -355,6 +364,9 @@ export default function InventoryManagement() {
                       </td>
                       <td className="p-3">
                         <div className="flex gap-1">
+                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setFamilyCode(item.part_code)} title="관련 품번 (설계 변경·YNK·사제)">
+                            <GitBranch className="h-3.5 w-3.5 text-muted-foreground" />
+                          </Button>
                           <Button variant="ghost" size="icon" className="h-8 w-8 relative" onClick={() => setTipsItem(item)} title="부품 팁·사진">
                             <Lightbulb className={`h-3.5 w-3.5 ${tipCounts[item.part_code] ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`} />
                             {!!tipCounts[item.part_code] && (
@@ -381,6 +393,7 @@ export default function InventoryManagement() {
         </>
       )}
 
+      <PartFamilyDialog code={familyCode} onClose={() => setFamilyCode(null)} />
       <AddInventoryDialog open={addOpen} onOpenChange={setAddOpen} branch={branch} />
       {editItem && (
         <EditInventoryDialog item={editItem} onOpenChange={(v) => !v && setEditItem(null)} />
@@ -685,6 +698,7 @@ function EditInventoryDialog({ item, onOpenChange }: { item: InventoryItem; onOp
               <Input value={form.location_sub} onChange={(e) => setForm((f) => ({ ...f, location_sub: e.target.value }))} />
             </div>
           </div>
+          <ChangeHistory table="inventory" rowId={item.id} />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>취소</Button>

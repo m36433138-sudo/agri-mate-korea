@@ -10,9 +10,10 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { VendorPayables } from "@/components/vendors/VendorPayables";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { ArrowLeft, Plus, Trash2, Pencil, Package, FileSpreadsheet, Download, Truck } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Pencil, Package, FileSpreadsheet, Download, Truck, Banknote } from "lucide-react";
 import * as XLSX from "xlsx";
 
 const BRANCHES = ["장흥", "강진"] as const;
@@ -201,11 +202,14 @@ export default function VendorDetail() {
         </div>
       </div>
 
-      <Tabs defaultValue="items">
+      <Tabs defaultValue="payables">
         <TabsList>
+          <TabsTrigger value="payables" className="gap-1.5"><Banknote className="h-4 w-4" /> 미지급·입금</TabsTrigger>
           <TabsTrigger value="items" className="gap-1.5"><Package className="h-4 w-4" /> 취급품목</TabsTrigger>
           <TabsTrigger value="purchases" className="gap-1.5"><Truck className="h-4 w-4" /> 매입내역</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="payables"><VendorPayables vendor={vendor} /></TabsContent>
 
         <TabsContent value="items" className="space-y-3">
           <div className="flex flex-wrap gap-2 justify-end">

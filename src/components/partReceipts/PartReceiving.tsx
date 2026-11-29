@@ -17,6 +17,7 @@ import { CheckCircle2, FileText, MapPin, MoreHorizontal, PackageCheck, PackageOp
 import { yanmarSalesPrice } from "@/lib/partPricing";
 import { defaultLocation } from "@/lib/partReceipts";
 import { LocationPhotos } from "./LocationPhotos";
+import { ArrivalPhotos } from "./ArrivalPhotos";
 import { RECEIPT_BUCKET, db, loadStockFor, type PartReceipt, type PartReceiptItem } from "./receiptData";
 
 const won = (n: number | null | undefined) => (n == null ? "-" : `${Math.round(n).toLocaleString("ko-KR")}원`);
@@ -67,7 +68,7 @@ export default function PartReceiving() {
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <Segmented<"open" | "done"> label="입고 상태" value={view} onChange={setView}
           options={[{ value: "open", label: `입고 대기${view === "open" && pendingLines ? ` ${pendingLines}줄` : ""}` }, { value: "done", label: "끝난 입고" }]} />
-        <p className="text-xs text-muted-foreground">지출 관리에 거래명세서를 올리면 여기 쌓여요. 창고에서 확인하고 「입고 완료」해야 재고가 늘어요.</p>
+        <p className="text-xs text-muted-foreground">지출 관리에 거래명세서를 올리면 여기 쌓여요. 물건이 오면 「입고하기」에서 사진을 찍고 수량·위치를 확인해 「입고 완료」하면 재고에 등록돼요.</p>
       </div>
 
       {isLoading ? (
@@ -98,7 +99,7 @@ export default function PartReceiving() {
                       {r.status === "cancelled" && <Badge variant="secondary" className="rounded-full">취소</Badge>}
                     </div>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      {r.doc_number ? `${r.doc_number} · ` : ""}{r.doc_date} · {items.length}줄 {qty}개{r.total_amount ? ` · ${won(r.total_amount)}` : ""}
+                      {r.doc_number ? `${r.doc_number} · ` : ""}{r.doc_date} · {items.length}줄 {qty}개{r.total_amount ? ` · ${won(r.total_amount)}` : ""}{r.photo_paths?.length ? ` · 📷 ${r.photo_paths.length}` : ""}{r.payment_status === "외상" ? " · 외상" : ""}
                     </p>
                   </div>
                   <DropdownMenu>
@@ -258,6 +259,7 @@ function ReceiveDialog({ receipt, onClose }: { receipt: PartReceipt; onClose: ()
             <div className="space-y-2 pt-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-28 rounded-2xl" />)}</div>
           ) : (
             <>
+              <div className="pt-2"><ArrivalPhotos receiptId={receipt.id} paths={receipt.photo_paths ?? []} /></div>
               {pending.length > 0 && (
                 <label className="flex items-center gap-2 pt-2 text-sm font-medium cursor-pointer w-fit">
                   <Checkbox checked={allOn} onCheckedChange={(c) => setDrafts((d) => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, { ...v, selected: !!c }])))} />

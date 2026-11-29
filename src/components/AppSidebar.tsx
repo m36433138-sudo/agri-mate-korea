@@ -19,6 +19,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { customerNavItems, isActivePath, staffNavGroups, type NavGroup, type NavItem } from "@/components/nav/navItems";
+import { useUnseenUpdates } from "@/lib/appUpdates";
 
 const OPEN_KEY = "agrimate-nav-open";
 
@@ -37,6 +38,7 @@ export function AppSidebar() {
   const { pathname } = useLocation();
   const { role, isAdmin, isCustomer, hasPermission, profile } = useUserRole();
   const unreadMessages = useUnreadCount();
+  const unseenUpdates = useUnseenUpdates();
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -45,7 +47,7 @@ export function AppSidebar() {
 
   const groups: NavGroup[] = isCustomer
     ? [{ id: "customer", label: "메뉴", items: customerNavItems }]
-    : staffNavGroups({ isAdmin, hasPermission, unreadMessages });
+    : staffNavGroups({ isAdmin, hasPermission, unreadMessages, unseenUpdates });
 
   // 묶음 펼침 상태는 기기에 기억한다. 처음엔 홈·수리 묶음만 펼친다.
   const [open, setOpen] = useState<Record<string, boolean>>(() => ({ home: true, field: true, customer: true, ...readOpenGroups() }));

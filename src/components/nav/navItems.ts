@@ -2,16 +2,16 @@ import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, Tractor, Users, Wrench, Sparkles, Package, ListChecks, UserCog, User, Home,
   MessageSquare, ClipboardList, BarChart3, Clock, Truck, Briefcase, Building2, MapPin, Landmark,
-  FileText, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane,
+  FileText, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane, History, Megaphone,
 } from "lucide-react";
 
 export type NavItem = { title: string; url: string; icon: LucideIcon; badge?: number };
 export type NavGroup = { id: string; label: string; items: NavItem[] };
 
-type Access = { isAdmin: boolean; hasPermission: (key: string) => boolean; unreadMessages: number };
+type Access = { isAdmin: boolean; hasPermission: (key: string) => boolean; unreadMessages: number; unseenUpdates?: number };
 
 /** 직원 메뉴. 하는 일 기준으로 묶어 긴 목록 대신 접히는 묶음으로 보여 준다. 권한 없는 메뉴는 빠진다. */
-export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages }: Access): NavGroup[] {
+export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, unseenUpdates = 0 }: Access): NavGroup[] {
   const pick = (cond: boolean, item: NavItem) => (cond ? [item] : []);
   const groups: NavGroup[] = [
     {
@@ -73,9 +73,11 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages }: 
       label: "도구 · 설정",
       items: [
         { title: "AI 어시스턴트", url: "/chat", icon: Sparkles },
+        { title: "업데이트 소식", url: "/updates", icon: Megaphone, badge: unseenUpdates },
         { title: "앱·알림 설정", url: "/app-settings", icon: Smartphone },
         ...pick(can("view_knowledge"), { title: "지식베이스", url: "/knowledge", icon: BookOpen }),
         ...pick(isAdmin, { title: "위치 이력", url: "/location-history", icon: MapPin }),
+        ...pick(isAdmin, { title: "변경 기록", url: "/audit", icon: History }),
         ...pick(isAdmin, { title: "사용자 관리", url: "/users", icon: UserCog }),
       ],
     },

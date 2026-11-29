@@ -34,3 +34,17 @@ describe("영수증 → 지출 표", () => {
     expect(sheet[sheet.length - 1][7]).toBe(3500);
   });
 });
+
+describe("카드명세서", () => {
+  it("줄마다 이용일·가맹점을 쓴다", async () => {
+    const { receiptToRows } = await import("./expenses");
+    const rows = receiptToRows({
+      doc_type: "카드명세서", vendor: "농협카드", business_number: null, date: "2026-11-25", payment_method: "카드", total: 63000, vat: null,
+      items: [
+        { date: "2026-11-03", merchant: "장흥주유소", description: "장흥주유소", quantity: null, unit_price: null, amount: 50000, category: "유류비" },
+        { date: null, merchant: null, description: "연회비", quantity: null, unit_price: null, amount: 13000, category: "세금·수수료" },
+      ],
+    }, "2026-11-29", { receipt_path: null, receipt_group: "g" });
+    expect(rows.map((r) => [r.expense_date, r.vendor])).toEqual([["2026-11-03", "장흥주유소"], ["2026-11-25", "농협카드"]]);
+  });
+});

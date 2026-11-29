@@ -13,6 +13,7 @@ import { ChevronRight } from "lucide-react";
 import { useMessengerNotifications } from "@/hooks/useMessengerNotifications";
 import { useReceivablesAlert } from "@/hooks/useReceivablesAlert";
 import { listenNativeTaps } from "@/lib/nativePush";
+import { useUnseenUpdates } from "@/lib/appUpdates";
 
 // 경로 → 페이지 이름 매핑
 const PAGE_LABELS: Record<string, string> = {
@@ -101,14 +102,15 @@ const TAB_PREFERENCE: [string, string][] = [
 function useBottomTabs(): NavItem[] {
   const { isAdmin, isCustomer, hasPermission } = useUserRole();
   const unreadMessages = useUnreadCount();
+  const unseenUpdates = useUnseenUpdates();
   return useMemo(() => {
     if (isCustomer) return [];
-    const all = staffNavGroups({ isAdmin, hasPermission, unreadMessages }).flatMap((g) => g.items);
+    const all = staffNavGroups({ isAdmin, hasPermission, unreadMessages, unseenUpdates }).flatMap((g) => g.items);
     return TAB_PREFERENCE.flatMap(([url, title]) => {
       const it = all.find((x) => x.url === url);
       return it ? [{ ...it, title }] : [];
     }).slice(0, 4);
-  }, [isAdmin, isCustomer, hasPermission, unreadMessages]);
+  }, [isAdmin, isCustomer, hasPermission, unreadMessages, unseenUpdates]);
 }
 
 export default function Layout({ children }: { children: React.ReactNode }) {

@@ -11,9 +11,10 @@ import BulkPriceUpdate from "@/components/BulkPriceUpdate";
 import PartProcurement from "@/components/PartProcurement";
 import PartHolds from "@/components/partHolds/PartHolds";
 import PartTransfers from "@/components/partTransfers/PartTransfers";
+import PartCodesTab from "@/components/parts/PartCodesTab";
 import { usePartHolds } from "@/lib/partHolds";
 import { PageHeader } from "@/components/page/PageParts";
-import { PackageCheck, Package, ArrowUpDown, AlertTriangle, GitCompare, Tag, Truck, PackageOpen, ArrowLeftRight } from "lucide-react";
+import { PackageCheck, Package, ArrowUpDown, AlertTriangle, GitCompare, Tag, Truck, PackageOpen, ArrowLeftRight, GitBranch } from "lucide-react";
 
 export default function PartsList() {
   const [params, setParams] = useSearchParams();
@@ -31,7 +32,7 @@ export default function PartsList() {
   const { data: held = [] } = usePartHolds("held");
   return (
     <div>
-      <PageHeader title="부품관리" sub="재고 찾기 · 빼놓은 부품 · 창고 이동 · 조달 · 재고조정" className="mb-5" />
+      <PageHeader title="부품관리" sub="재고 찾기 · 빼놓은 부품 · 창고 이동 · 품번 변경 · 조달 · 재고조정" className="mb-5" />
       <Tabs value={tab} onValueChange={(v) => setParams(v === "inventory" ? {} : { tab: v }, { replace: true })} className="w-full">
         <TabsList className="mb-5">
           <TabsTrigger value="inventory" className="gap-1.5">
@@ -47,6 +48,9 @@ export default function PartsList() {
           </TabsTrigger>
           <TabsTrigger value="transfer" className="gap-1.5">
             <ArrowLeftRight className="h-4 w-4" /> 창고 이동
+          </TabsTrigger>
+          <TabsTrigger value="codes" className="gap-1.5">
+            <GitBranch className="h-4 w-4" /> 품번 변경
           </TabsTrigger>
           <TabsTrigger value="procurement" className="gap-1.5">
             <Truck className="h-4 w-4" /> 부품조달
@@ -75,6 +79,9 @@ export default function PartsList() {
         </TabsContent>
         <TabsContent value="transfer">
           <PartTransfers />
+        </TabsContent>
+        <TabsContent value="codes">
+          <PartCodesTab />
         </TabsContent>
         <TabsContent value="procurement">
           <PartProcurement />

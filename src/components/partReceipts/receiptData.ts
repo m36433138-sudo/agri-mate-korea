@@ -35,6 +35,10 @@ export type PartReceipt = {
   notes: string | null;
   created_at: string;
   completed_at: string | null;
+  /** 명세서에 찍힌 거래처 잔액, 외상/결제완료(미지급 계산), 입고 사진 */
+  statement_balance?: number | null;
+  payment_status?: "외상" | "결제완료";
+  photo_paths?: string[];
   part_receipt_items?: { id: string; status: string; quantity: number }[];
 };
 

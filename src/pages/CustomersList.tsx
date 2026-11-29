@@ -10,7 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Plus, Upload, Trash2, FileSpreadsheet, CloudDownload, Loader2, ChevronRight, UserMinus, Phone, MoreHorizontal } from "lucide-react";
-import { PageHeader, SearchField, ShowMore } from "@/components/page/PageParts";
+import { PageHeader, SearchField, Segmented, ShowMore } from "@/components/page/PageParts";
+import { FavoriteStar } from "@/components/customers/FavoriteStar";
+import { useFavorites } from "@/lib/favorites";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -151,7 +153,14 @@ export default function CustomersList() {
   // 이름 이니셜용 색상
   // 천 명이 넘어도 휴대폰에서 가볍게: 100명씩 그린다
   const [shown, setShown] = useState(100);
-  useEffect(() => setShown(100), [search]);
+  // 나만의 고객: ☆ 로 고른 고객만 (메모 포함)
+  const [mine, setMine] = useState<"all" | "mine">(() => { try { return localStorage.getItem("customers.view") === "mine" ? "mine" : "all"; } catch { return "all"; } });
+  const { data: favs = [] } = useFavorites();
+  const favSet = new Set(favs.map((f) => f.customer_id));
+  const noteOf = new Map(favs.map((f) => [f.customer_id, f.note]));
+  const list = mine === "mine" ? (filtered ?? []).filter((c) => favSet.has(c.id)) : filtered;
+  useEffect(() => setShown(100), [search, mine]);
+  useEffect(() => { try { localStorage.setItem("customers.view", mine); } catch { /* 무시 */ } }, [mine]);
 
   const getAvatarColor = (name: string) => {
     const colors = ["bg-primary/80", "bg-info/80", "bg-warning/80", "bg-success/80", "bg-purple-500/80", "bg-pink-500/80"];
@@ -191,19 +200,22 @@ export default function CustomersList() {
         }
       />
 
-      <SearchField value={search} onChange={setSearch} placeholder="이름, 연락처, 주소로 찾기" className="max-w-xl" />
+      <div className="flex flex-wrap items-center gap-2">
+        <Segmented<"all" | "mine"> label="보기" value={mine} onChange={setMine} options={[{ value: "all", label: "전체 고객" }, { value: "mine", label: `★ 내 고객 ${favs.length}` }]} />
+        <SearchField value={search} onChange={setSearch} placeholder="이름, 연락처, 주소로 찾기" className="max-w-xl" />
+      </div>
 
       {/* 고객 목록 */}
       {isLoading ? (
         <div className="space-y-2">{[1,2,3,4,5].map(i => <Skeleton key={i} className="h-16 w-full rounded-2xl" />)}</div>
-      ) : filtered?.length === 0 ? (
+      ) : list?.length === 0 ? (
         <div className="rounded-3xl border border-border/70 bg-card py-16 text-center text-muted-foreground text-sm">
-          {search ? `"${search}"에 해당하는 고객이 없습니다.` : "등록된 고객이 없습니다."}
+          {mine === "mine" && !search ? "아직 내 고객이 없어요. 고객 옆 ☆ 를 누르면 여기 모여요." : search ? `"${search}"에 해당하는 고객이 없습니다.` : "등록된 고객이 없습니다."}
         </div>
       ) : (
         <>
           <div className="rounded-3xl border border-border/70 bg-card card-shadow overflow-hidden p-1.5 sm:p-2 grid lg:grid-cols-2 gap-x-2">
-            {filtered?.slice(0, shown).map((c) => (
+            {list?.slice(0, shown).map((c) => (
               <div key={c.id} className="flex items-center gap-2 px-2.5 py-2.5 rounded-2xl hover:bg-foreground/[0.04] transition-colors group">
                 <Link to={`/customers/${c.id}`} className="flex items-center gap-3 flex-1 min-w-0">
                   <div className={`w-10 h-10 rounded-full flex items-center justify-center text-white text-[15px] font-bold shrink-0 ${getAvatarColor(c.name)}`}>
@@ -218,9 +230,11 @@ export default function CustomersList() {
                       {c.phone}
                       {c.address ? ` · ${c.address}` : ""}
                     </p>
+                    {noteOf.get(c.id) && <p className="text-[12px] text-amber-700 dark:text-amber-300 truncate">★ {noteOf.get(c.id)}</p>}
                   </div>
                   <ChevronRight className="h-4 w-4 text-muted-foreground/0 group-hover:text-muted-foreground/60 transition-colors shrink-0 hidden sm:block" />
                 </Link>
+                <FavoriteStar customerId={c.id} size="sm" />
                 {c.phone && (
                   <a
                     href={`tel:${c.phone}`}
@@ -248,7 +262,7 @@ export default function CustomersList() {
               </div>
             ))}
           </div>
-          <ShowMore shown={shown} total={filtered?.length ?? 0} onMore={() => setShown((n) => n + 100)} />
+          <ShowMore shown={shown} total={list?.length ?? 0} onMore={() => setShown((n) => n + 100)} />
         </>
       )}
 
