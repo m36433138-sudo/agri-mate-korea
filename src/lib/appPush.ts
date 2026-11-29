@@ -10,7 +10,7 @@ export const TOPIC_LABELS: Record<PushTopic, { label: string; desc: string }> = 
   onsite: { label: "방문수리 배정", desc: "내 이름으로 방문수리가 잡히거나 바뀌면" },
   chat: { label: "사내 메신저", desc: "내가 있는 대화방에 새 메시지가 오면" },
   deposit: { label: "입금 문자", desc: "입금 문자가 들어오면 (관리자)" },
-  repair: { label: "수리 완료", desc: "누가 수리 이력을 저장하면서 나를 알림 받을 사람으로 골랐을 때" },
+  repair: { label: "수리 완료·부품 조달", desc: "누가 수리 이력을 저장하거나 작업현황판에 필요 부품을 적으면서 나를 알림 받을 사람으로 골랐을 때" },
   general: { label: "공지·기타", desc: "회사 공지와 시험 알림" },
 };
 

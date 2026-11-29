@@ -28,6 +28,7 @@ const OperationsDashboard = lazy(() => import("@/pages/OperationsDashboard"));
 const OvertimeDashboard = lazy(() => import("@/pages/OvertimeDashboard"));
 const RepairStats = lazy(() => import("@/pages/RepairStats"));
 const OnsiteRepairs = lazy(() => import("@/pages/OnsiteRepairs"));
+const FirstServicePage = lazy(() => import("@/pages/FirstServicePage"));
 const NotFound = lazy(() => import("@/pages/NotFound"));
 const WorkspacePage = lazy(() => import("@/components/workspace/WorkspacePage"));
 const VendorsList = lazy(() => import("@/pages/VendorsList"));
@@ -114,6 +115,7 @@ const App = () => (
                         <Route path="/customers/:id" element={<ProtectedRoute requiredPermission="view_customers"><CustomerDetail /></ProtectedRoute>} />
                         <Route path="/repairs" element={<ProtectedRoute requiredPermission="view_repairs"><RepairsList /></ProtectedRoute>} />
                         <Route path="/error-codes" element={<ProtectedRoute requiredPermission="view_repairs"><ErrorCodeLog /></ProtectedRoute>} />
+                        <Route path="/first-service" element={<ProtectedRoute requiredPermission="view_repairs"><FirstServicePage /></ProtectedRoute>} />
                         <Route path="/blades" element={<ProtectedRoute><BladeSharpening /></ProtectedRoute>} />
                         <Route path="/receivables" element={<ProtectedRoute requiredPermission="view_receivables"><ReceivablesPage /></ProtectedRoute>} />
                         <Route path="/expenses" element={<ProtectedRoute requiredPermission="view_expenses"><ExpensesPage /></ProtectedRoute>} />

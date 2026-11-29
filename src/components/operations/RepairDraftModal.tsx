@@ -14,6 +14,8 @@ import { Separator } from "@/components/ui/separator";
 import PartCodeAutocomplete from "@/components/PartCodeAutocomplete";
 import { Trash2, Save, Plus, Package, Wrench, ArrowRightCircle, GripVertical } from "lucide-react";
 import type { DraftPrefill } from "@/components/RepairInputModal";
+import { leftoverText, partsForRepair, uncheckedCount, usedQty } from "@/lib/draftParts";
+import { cn } from "@/lib/utils";
 
 interface Props {
   open: boolean;
@@ -30,7 +32,7 @@ const reorderList = <T,>(items: T[], fromIndex: number, toIndex: number) => {
 };
 
 export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Props) {
-  const { fetchDraftWithParts, upsertDraft, addDraftPart, removeDraftPart } = useRepairDrafts();
+  const { fetchDraftWithParts, upsertDraft, addDraftPart, removeDraftPart, setDraftPartUsed } = useRepairDrafts();
   const { toast } = useToast();
 
   const [loading, setLoading] = useState(true);
@@ -155,6 +157,17 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
     }
   };
 
+  /** 가져간 부품 중 수리에 들어간 수량 체크 (null = 확인 전) */
+  const markUsed = async (part: RepairDraftPart, used_qty: number | null) => {
+    setParts((prev) => prev.map((x) => (x.id === part.id ? { ...x, used_qty } : x)));
+    try {
+      await setDraftPartUsed.mutateAsync({ id: part.id, used_qty });
+    } catch (err: any) {
+      setParts((prev) => prev.map((x) => (x.id === part.id ? { ...x, used_qty: part.used_qty ?? null } : x)));
+      toast({ title: "체크를 저장하지 못했어요", description: err.message, variant: "destructive" });
+    }
+  };
+
   const handlePartSelect = (item: { part_code: string; part_name: string }) => {
     setNewPartCode(item.part_code);
     setNewPartName(item.part_name);
@@ -170,7 +183,7 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
     setDraggedPartIndex(null);
   };
 
-  const partsCost = parts.reduce((sum, part) => sum + part.quantity * part.unit_price, 0);
+  const partsCost = parts.reduce((sum, part) => sum + usedQty(part) * part.unit_price, 0); // 안 쓴 부품은 빼고
   const totalCost = partsCost + laborCost;
 
   return (
@@ -223,7 +236,7 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
             <div>
               <div className="flex items-center justify-between gap-2 mb-2">
                 <Label className="text-xs font-semibold flex items-center gap-1.5">
-                  <Package className="h-3.5 w-3.5" /> 사용 부품
+                  <Package className="h-3.5 w-3.5" /> 가져간 부품
                 </Label>
                 {parts.length > 0 && (
                   <span className="text-[11px] text-muted-foreground">핸들을 드래그해서 순서를 바꿀 수 있습니다</span>
@@ -237,10 +250,11 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
                       key={part.id}
                       onDragOver={(event) => event.preventDefault()}
                       onDrop={() => handlePartDrop(index)}
-                      className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
+                      className={`flex flex-col gap-1.5 rounded-lg border px-3 py-2 text-sm ${
                         draggedPartIndex === index ? "bg-accent/60 border-primary/30" : "bg-muted/40"
                       }`}
                     >
+                      <div className="flex items-center gap-2">
                       <div
                         draggable
                         onDragStart={() => setDraggedPartIndex(index)}
@@ -259,15 +273,41 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
                       <span className="text-xs text-muted-foreground whitespace-nowrap">
                         {part.quantity}개 × {part.unit_price.toLocaleString()}원
                       </span>
-                      <span className="text-xs font-medium whitespace-nowrap">
-                        = {(part.quantity * part.unit_price).toLocaleString()}원
-                      </span>
                       <button onClick={() => handleRemovePart(part.id)} className="p-1 hover:bg-destructive/10 rounded">
                         <Trash2 className="h-3.5 w-3.5 text-destructive" />
                       </button>
+                      </div>
+                      <div className="flex items-center gap-1.5 pl-7 flex-wrap">
+                        <span className="text-[11px] text-muted-foreground mr-0.5">수리에</span>
+                        {([["들어감", part.quantity], ["안 씀", 0]] as const).map(([label, q]) => {
+                          const on = part.used_qty != null && (q === 0 ? part.used_qty === 0 : part.used_qty > 0);
+                          return (
+                            <button key={label} type="button" onClick={() => markUsed(part, on ? null : q)}
+                              className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold border",
+                                on ? (q === 0 ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/40" : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40") : "text-muted-foreground")}>
+                              {label}
+                            </button>
+                          );
+                        })}
+                        {part.quantity > 1 && part.used_qty != null && part.used_qty > 0 && (
+                          <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                            <Input type="number" min={1} max={part.quantity} value={part.used_qty}
+                              onChange={(e) => { const v = Math.max(1, Math.min(part.quantity, Number(e.target.value) || 1)); markUsed(part, v); }}
+                              className="h-7 w-14 text-xs px-1.5" aria-label="들어간 수량" />/ {part.quantity}개
+                          </span>
+                        )}
+                        {part.used_qty == null && <span className="text-[11px] text-muted-foreground">확인 전</span>}
+                      </div>
                     </div>
                   ))}
                 </div>
+              )}
+              {parts.length > 0 && (
+                <p className="text-[11px] text-muted-foreground mb-3 -mt-1">
+                  수리가 끝나면 들어간 것은 「들어감」, 안 쓴 것은 「안 씀」으로 체크하세요. 수리이력에는 들어간 수량만 넘어가요.
+                  {uncheckedCount(parts) > 0 && <> · 확인 전 {uncheckedCount(parts)}개</>}
+                  {leftoverText(parts) && <span className="block text-amber-700 dark:text-amber-300 font-medium">다시 넣을 부품: {leftoverText(parts)}</span>}
+                </p>
               )}
 
               <div className="border rounded-lg p-3 space-y-2 bg-muted/20">
@@ -360,14 +400,13 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
                   customerPhone: row.전화번호,
                   machineType: row.기계,
                   model: row.품목,
-                  parts: parts.map((part) => ({
-                    part_code: part.part_code || undefined,
-                    part_name: part.part_name,
-                    quantity: part.quantity,
-                    unit_price: part.unit_price,
-                  })),
+                  parts: partsForRepair(parts),
                 };
+                const unchecked = uncheckedCount(parts);
+                if (unchecked > 0 && !confirm(`확인 안 한 부품 ${unchecked}개는 다 들어간 것으로 넘길까요?`)) return;
+                const back = leftoverText(parts);
                 onTransferToRepair(prefill);
+                if (back) toast({ title: "안 쓴 부품은 창고에 다시 넣어 주세요", description: back });
                 onClose();
               }}
               disabled={loading}
