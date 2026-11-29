@@ -316,6 +316,13 @@
       "when": 1796200000008,
       "tag": "0044_error_code_direct",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796200000009,
+      "tag": "0045_yr06_yr08_photos",
+      "breakpoints": true
     }
   ]
 }
