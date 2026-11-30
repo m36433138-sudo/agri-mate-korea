@@ -386,6 +386,20 @@
       "when": 1796200000018,
       "tag": "0054_customer_details_resident",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796200000019,
+      "tag": "0055_diagram_trash_permissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796200000020,
+      "tag": "0056_error_code_record_permissions",
+      "breakpoints": true
     }
   ]
 }

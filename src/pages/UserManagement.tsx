@@ -15,11 +15,12 @@ import { useToast } from "@/hooks/use-toast";
 import {
   Search, Plus, Settings, Shield, ShieldCheck, User,
   Briefcase, Wrench, ClipboardList, Pencil, Trash2,
-  UserCheck, Calendar, MapPin, Phone, Banknote, Link2, UserPlus, Unlink,
+  UserCheck, Calendar, MapPin, Phone, Banknote, Link2, UserPlus, Unlink, Eye,
 } from "lucide-react";
 import type { AppRole } from "@/hooks/useUserRole";
 import type { Customer } from "@/types/database";
-import { PERMISSION_GROUPS, PERMISSION_LABELS, PERMISSION_PRESETS, ALL_PERMISSIONS, STAFF_SHARED_PERMISSIONS } from "@/lib/permissions";
+import { PERMISSION_GROUPS, PERMISSION_LABELS, PERMISSION_PRESETS, ALL_PERMISSIONS, STAFF_SHARED_PERMISSIONS, RISK_LABEL, riskSummary, type PermissionRisk } from "@/lib/permissions";
+import PermissionOverview, { RiskBadge, RISK_TONE } from "@/components/users/PermissionOverview";
 
 type TeamType = "영업팀" | "기사팀" | "사무팀";
 
@@ -56,7 +57,8 @@ type Employee = {
 
 // ─── 메인 컴포넌트 ────────────────────────────────────────────
 export default function UserManagement() {
-  const [tab, setTab] = useState<"accounts" | "employees">("accounts");
+  const [tab, setTab] = useState<"accounts" | "employees" | "overview">("accounts");
+  const [overviewPerm, setOverviewPerm] = useState<string | null>(null);
 
   return (
     <div className="space-y-5">
@@ -69,6 +71,9 @@ export default function UserManagement() {
           <TabsTrigger value="employees" className="gap-1.5">
             <UserCheck className="h-4 w-4" /> 직원 관리
           </TabsTrigger>
+          <TabsTrigger value="overview" className="gap-1.5">
+            <Eye className="h-4 w-4" /> 권한 한눈에
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="accounts" className="mt-4">
           <AccountsTab />
@@ -76,7 +81,11 @@ export default function UserManagement() {
         <TabsContent value="employees" className="mt-4">
           <EmployeesTab />
         </TabsContent>
+        <TabsContent value="overview" className="mt-4">
+          <PermissionOverview onOpen={setOverviewPerm} />
+        </TabsContent>
       </Tabs>
+      {overviewPerm && <PermissionsDialog employeeId={overviewPerm} onClose={() => setOverviewPerm(null)} />}
     </div>
   );
 }
@@ -126,7 +135,7 @@ function AccountsTab() {
         }
       }
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["all-users"] }); toast({ title: "역할이 변경되었습니다." }); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["all-users"] }); qc.invalidateQueries({ queryKey: ["permission-overview"] }); toast({ title: "역할이 변경되었습니다." }); },
     onError: (e: any) => toast({ title: "오류", description: e.message, variant: "destructive" }),
   });
 
@@ -248,7 +257,14 @@ function AccountsTab() {
                         ) : <span className="text-xs text-muted-foreground">-</span>}
                       </td>
                       <td className="p-3">
-                        <Select value={u.role} onValueChange={v => changeRoleMutation.mutate({ userId: u.id, newRole: v as AppRole })}>
+                        <Select value={u.role} onValueChange={v => {
+                          // 역할은 잘못 누르면 큰일이라 한 번 더 묻는다
+                          const who = u.linkedEmployee?.name || u.display_name || "이 계정";
+                          const msg = v === "admin" ? `${who}님을 관리자로 바꿀까요?\n관리자는 모든 권한이 있어요 (삭제·돈·개인정보·권한 바꾸기까지).`
+                            : v === "customer" ? `${who}님을 고객 계정으로 바꿀까요?\n직원 메뉴를 더 이상 못 써요.`
+                            : `${who}님을 직원으로 바꿀까요?\n권한은 「권한」에서 따로 켜야 해요.`;
+                          if (window.confirm(msg)) changeRoleMutation.mutate({ userId: u.id, newRole: v as AppRole });
+                        }}>
                           <SelectTrigger className="w-[100px] h-8 text-xs">
                             <div className="flex items-center gap-1.5"><RoleIcon className="h-3.5 w-3.5" /><SelectValue /></div>
                           </SelectTrigger>
@@ -1064,6 +1080,7 @@ function PermissionsDialog({ employeeId, onClose }: { employeeId: string; onClos
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["employee-perms", employeeId] });
       qc.invalidateQueries({ queryKey: ["user-permissions", employeeId] });
+      qc.invalidateQueries({ queryKey: ["permission-overview"] });
       toast({ title: "권한이 변경되었습니다." });
     },
     onError: (e: any) => toast({ title: "오류", description: e.message, variant: "destructive" }),
@@ -1078,6 +1095,8 @@ function PermissionsDialog({ employeeId, onClose }: { employeeId: string; onClos
   const toggle = (key: string, allowed: boolean) => {
     const changes = [{ permission_key: key, is_allowed: allowed }];
     const def = ALL_PERMISSIONS.find((p) => p.key === key);
+    // 지우기·돈·개인정보·재고 권한은 켤 때 한 번 더 묻는다
+    if (allowed && def?.risk && !window.confirm(`「${def.label}」 권한을 켤까요?\n주의 · ${RISK_LABEL[def.risk]}: ${def.hint ?? ""}`)) return;
     if (allowed && def?.requires && !permMap[def.requires]) {
       changes.push({ permission_key: def.requires, is_allowed: true });
     }
@@ -1096,17 +1115,23 @@ function PermissionsDialog({ employeeId, onClose }: { employeeId: string; onClos
     );
   };
 
-  const setAll = (allowed: boolean) =>
+  const setAll = (allowed: boolean) => {
+    if (allowed && !window.confirm("전체 허용하면 삭제·돈·개인정보 권한까지 모두 켜져요.\n보통은 팀 프리셋을 고른 뒤 필요한 것만 켜는 게 안전해요. 그래도 모두 켤까요?")) return;
     bulkMutation.mutate(ALL_PERMISSIONS.map((p) => ({ permission_key: p.key, is_allowed: allowed })));
+  };
 
-  const allowedCount = ALL_PERMISSIONS.filter((p) => permMap[p.key]).length;
+  // 모든 직원 공통 권한(고객·기계 조회)은 켜진 것으로 센다 (권한 한눈에와 같은 수)
+  const isOn = (k: string) => STAFF_SHARED_PERMISSIONS.includes(k) || !!permMap[k];
+  const allowedCount = ALL_PERMISSIONS.filter((p) => isOn(p.key)).length;
+  const risks = riskSummary((k) => !!permMap[k]);
+  const riskKinds = (Object.keys(risks) as PermissionRisk[]).filter((k) => risks[k].length);
 
   return (
     <Dialog open onOpenChange={() => onClose()}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            {profile?.display_name || "직원"} 권한 설정
+      <DialogContent className="w-[calc(100vw-1rem)] sm:max-w-2xl p-4 sm:p-6">
+        <DialogHeader className="text-left">
+          <DialogTitle className="flex items-center gap-2 flex-wrap">
+            {linkedEmployee?.name || profile?.display_name || "직원"} 권한 설정
             {teamCfg && (
               <span className={`text-xs px-2 py-0.5 rounded-full ${teamCfg.bg} ${teamCfg.color}`}>{profile?.team}</span>
             )}
@@ -1119,6 +1144,12 @@ function PermissionsDialog({ employeeId, onClose }: { employeeId: string; onClos
               <Link2 className="h-3 w-3" /> 직원 레코드: {linkedEmployee.name} {linkedEmployee.position ? `(${linkedEmployee.position})` : ""}
             </p>
           )}
+          <div className="flex flex-wrap items-center gap-1 mt-1 text-xs text-muted-foreground">
+            조심할 권한:
+            {riskKinds.length ? riskKinds.map((k) => (
+              <span key={k} className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${RISK_TONE[k]}`} title={risks[k].map((d) => d.label).join(", ")}>{RISK_LABEL[k]} {risks[k].length}</span>
+            )) : <span>없음</span>}
+          </div>
         </DialogHeader>
 
         <div className="flex flex-wrap items-center gap-2 pb-2 border-b">
@@ -1140,7 +1171,7 @@ function PermissionsDialog({ employeeId, onClose }: { employeeId: string; onClos
           <ScrollArea className="h-[55vh] pr-3">
             <div className="space-y-5">
               {PERMISSION_GROUPS.map((group) => {
-                const on = group.items.filter((i) => permMap[i.key]).length;
+                const on = group.items.filter((i) => isOn(i.key)).length;
                 return (
                   <div key={group.group} className="rounded-xl border bg-card/50 p-3">
                     <div className="flex items-center justify-between mb-2">
@@ -1156,12 +1187,17 @@ function PermissionsDialog({ employeeId, onClose }: { employeeId: string; onClos
                     </div>
                     <div className="space-y-2.5">
                       {group.items.map((item) => (
-                        <div key={item.key} className={`flex items-center justify-between ${item.requires ? "pl-4" : ""}`}>
-                          <Label className="text-sm font-normal flex items-center gap-2">
-                            {item.requires && <span className="text-muted-foreground text-xs">↳</span>}
-                            {item.label}
+                        <div key={item.key} className={`flex items-center justify-between gap-3 ${item.requires ? "pl-4" : ""}`}>
+                          <Label htmlFor={`perm-${item.key}`} className="text-sm font-normal flex items-start gap-2 min-w-0 cursor-pointer">
+                            {item.requires && <span className="text-muted-foreground text-xs pt-0.5">↳</span>}
+                            <span className="min-w-0">
+                              <span className="flex flex-wrap items-center gap-1.5">{item.label}{item.risk && <RiskBadge risk={item.risk} />}</span>
+                              {item.hint && <span className="block text-xs text-muted-foreground leading-snug mt-0.5">{item.hint}</span>}
+                            </span>
                           </Label>
                           <Switch
+                            id={`perm-${item.key}`}
+                            className="shrink-0"
                             checked={STAFF_SHARED_PERMISSIONS.includes(item.key) || (permMap[item.key] ?? false)}
                             disabled={bulkMutation.isPending || STAFF_SHARED_PERMISSIONS.includes(item.key)}
                             onCheckedChange={(checked) => toggle(item.key, checked)}

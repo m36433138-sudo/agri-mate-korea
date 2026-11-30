@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useUserRole } from "@/hooks/useUserRole";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -66,6 +67,10 @@ function useFirstService() {
 }
 
 export default function FirstServicePage() {
+  // 기록·출장 잡기는 「50시간 A/S 기록」 권한, 「출장 잡기」는 방문수리 등록 권한도 필요
+  const { hasPermission } = useUserRole();
+  const canManage = hasPermission("manage_first_service");
+  const canOnsite = canManage && hasPermission("manage_onsite");
   const { toast } = useToast();
   const qc = useQueryClient();
   const { data, isLoading, error } = useFirstService();
@@ -183,14 +188,14 @@ export default function FirstServicePage() {
                     <p className="text-xs text-muted-foreground">판매 {r.sale_date} · {r.days}일 전{r.late ? " · 늦음" : ""}</p>
                   </div>
                   <span className={cn("rounded-full px-2.5 py-1 text-xs font-bold shrink-0", r.late ? "bg-rose-600 text-white" : STATUS_STYLE[r.status])}>{FS_STATUS_LABEL[r.status]}</span>
-                  <DropdownMenu>
+                  {canManage && <DropdownMenu>
                     <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="더 보기"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem onClick={() => setDialog({ row: r, mode: "done" })}>{r.rec?.done_on ? "받은 내용 고치기" : "받음 기록"}</DropdownMenuItem>
                       {r.status !== "skip" && <DropdownMenuItem onClick={() => setDialog({ row: r, mode: "skip" })}>해당없음으로</DropdownMenuItem>}
                       {r.rec && (r.rec.done_on || r.rec.skipped) && <DropdownMenuItem onClick={() => reset(r)}>안 받음으로 되돌리기</DropdownMenuItem>}
                     </DropdownMenuContent>
-                  </DropdownMenu>
+                  </DropdownMenu>}
                 </div>
 
                 {r.hint && r.status !== "done" && (
@@ -206,13 +211,13 @@ export default function FirstServicePage() {
 
                 <div className="flex flex-wrap gap-1.5">
                   {r.customers?.phone && <Button asChild size="sm" variant="outline" className="h-8 gap-1"><a href={`tel:${r.customers.phone}`}><Phone className="h-3.5 w-3.5" /> 전화</a></Button>}
-                  {(r.status === "todo" || r.status === "scheduled") && (
+                  {canManage && (r.status === "todo" || r.status === "scheduled") && (
                     <Button size="sm" className="h-8 gap-1" onClick={() => setDialog({ row: r, mode: "done" })}><CheckCircle2 className="h-3.5 w-3.5" /> 받음 기록</Button>
                   )}
-                  {r.status === "todo" && (
+                  {canOnsite && r.status === "todo" && (
                     <Button size="sm" variant="outline" className="h-8 gap-1" disabled={schedule.isPending} onClick={() => schedule.mutate(r)}><Truck className="h-3.5 w-3.5" /> 출장 잡기</Button>
                   )}
-                  {r.status === "ycms" && (
+                  {canManage && r.status === "ycms" && (
                     <Button size="sm" className="h-8 gap-1 bg-amber-600 hover:bg-amber-700" onClick={() => upsert.mutate({ machine_id: r.id, ycms_done: true, ycms_done_on: today })}>YCMS 등록했어요</Button>
                   )}
                 </div>

@@ -114,14 +114,14 @@ const App = () => (
                         <Route path="/customers" element={<ProtectedRoute requiredPermission="view_customers"><CustomersList /></ProtectedRoute>} />
                         <Route path="/customers/:id" element={<ProtectedRoute requiredPermission="view_customers"><CustomerDetail /></ProtectedRoute>} />
                         <Route path="/repairs" element={<ProtectedRoute requiredPermission="view_repairs"><RepairsList /></ProtectedRoute>} />
-                        <Route path="/error-codes" element={<ProtectedRoute requiredPermission="view_repairs"><ErrorCodeLog /></ProtectedRoute>} />
-                        <Route path="/first-service" element={<ProtectedRoute requiredPermission="view_repairs"><FirstServicePage /></ProtectedRoute>} />
+                        <Route path="/error-codes" element={<ProtectedRoute requiredPermission="view_error_codes"><ErrorCodeLog /></ProtectedRoute>} />
+                        <Route path="/first-service" element={<ProtectedRoute requiredPermission="view_first_service"><FirstServicePage /></ProtectedRoute>} />
                         <Route path="/blades" element={<ProtectedRoute><BladeSharpening /></ProtectedRoute>} />
                         <Route path="/receivables" element={<ProtectedRoute requiredPermission="view_receivables"><ReceivablesPage /></ProtectedRoute>} />
                         <Route path="/expenses" element={<ProtectedRoute requiredPermission="view_expenses"><ExpensesPage /></ProtectedRoute>} />
                         <Route path="/parts" element={<ProtectedRoute requiredPermission="view_parts"><PartsList /></ProtectedRoute>} />
                         <Route path="/part-sales" element={<ProtectedRoute requiredPermission="view_part_sales"><PartSalesPage /></ProtectedRoute>} />
-                        <Route path="/diagrams" element={<ProtectedRoute requiredPermission="view_parts"><DiagramsPage /></ProtectedRoute>} />
+                        <Route path="/diagrams" element={<ProtectedRoute requiredPermission="view_diagrams"><DiagramsPage /></ProtectedRoute>} />
                         <Route path="/repair-templates" element={<ProtectedRoute requiredPermission="view_repair_templates"><RepairTemplates /></ProtectedRoute>} />
                         <Route path="/chat" element={<ChatBot />} />
                         <Route path="/knowledge" element={<ProtectedRoute requiredPermission="view_knowledge"><KnowledgeBase /></ProtectedRoute>} />

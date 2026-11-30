@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
 import { AlertTriangle, CheckCircle2, Plus, Trash2, Loader2, Camera, Images, X } from "lucide-react";
+import { useUserRole } from "@/hooks/useUserRole";
 import { formatDate } from "@/lib/formatters";
 import { compressErrorCodePhoto, parseErrorCodes } from "@/lib/errorCodes";
 import ErrorCodePhotos, { ERROR_CODE_PHOTO_BUCKET } from "@/components/ErrorCodePhotos";
@@ -44,6 +45,8 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 export default function RepairErrorCodeDialog({ open, onOpenChange, repair, initialCode }: Props) {
   const qc = useQueryClient();
+  // 완료 표시·삭제는 「에러코드 기록 관리」 권한 (새로 기록하는 건 수리 등록하는 사람 누구나)
+  const canManage = useUserRole().hasPermission("manage_error_codes");
   const repairId = repair?.id as string | undefined;
 
   const [code, setCode] = useState("");
@@ -296,7 +299,7 @@ export default function RepairErrorCodeDialog({ open, onOpenChange, repair, init
                     </Badge>
                   )}
                   <div className="flex-1" />
-                  <label className="flex items-center gap-1 text-xs text-muted-foreground cursor-pointer">
+                  {canManage && <label className="flex items-center gap-1 text-xs text-muted-foreground cursor-pointer">
                     <Checkbox
                       checked={r.is_resolved}
                       onCheckedChange={(v) =>
@@ -307,8 +310,8 @@ export default function RepairErrorCodeDialog({ open, onOpenChange, repair, init
                       }
                     />
                     완료
-                  </label>
-                  <Button
+                  </label>}
+                  {canManage && <Button
                     variant="ghost"
                     size="icon"
                     className="h-7 w-7 text-muted-foreground hover:text-destructive"
@@ -319,7 +322,7 @@ export default function RepairErrorCodeDialog({ open, onOpenChange, repair, init
                     }}
                   >
                     <Trash2 className="h-4 w-4" />
-                  </Button>
+                  </Button>}
                 </div>
                 <ResolutionLines r={r as unknown as ErrorCodeLogRow} />
                 {r.notes && <p className="text-xs text-muted-foreground break-words">{r.notes}</p>}

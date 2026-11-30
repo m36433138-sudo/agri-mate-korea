@@ -18,7 +18,8 @@ type Props = {
   records: ErrorCodeLogRow[];
   onOpenChange: (open: boolean) => void;
   onPickSibling: (entry: CatalogEntry) => void;
-  onAddRecord: (code: string) => void;
+  /** 기록 권한이 있을 때만 (없으면 「기록하기」 버튼이 빠진다) */
+  onAddRecord?: (code: string) => void;
 };
 
 function Field({ label, value, tone }: { label: string; value: string | null; tone?: "remedy" }) {
@@ -89,9 +90,9 @@ export default function ErrorCodeDetailDialog({ entry, siblings, records, onOpen
                 <h3 className="text-sm font-semibold flex items-center gap-1.5 flex-1">
                   <Wrench className="h-4 w-4 text-primary" /> 우리 수리 기록 {sorted.length}건
                 </h3>
-                <Button size="sm" className="gap-1" onClick={() => onAddRecord(entry.code)}>
+                {onAddRecord && (<Button size="sm" className="gap-1" onClick={() => onAddRecord(entry.code)}>
                   <Plus className="h-4 w-4" /> 기록 추가
-                </Button>
+                </Button>)}
               </div>
               {sorted.length === 0 ? (
                 <p className="text-sm text-muted-foreground py-4 text-center">

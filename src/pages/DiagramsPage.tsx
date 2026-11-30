@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -20,7 +21,9 @@ import PhotoPartFinderDialog from "@/components/diagrams/PhotoPartFinderDialog";
 import PdfDiagramImportDialog from "@/components/diagrams/PdfDiagramImportDialog";
 import PartOrderCartDialog from "@/components/diagrams/PartOrderCartDialog";
 import { useCart } from "@/lib/partOrderCart";
-import { ShoppingCart } from "lucide-react";
+import { ShoppingCart, ArchiveRestore } from "lucide-react";
+import { toast as sonner } from "sonner";
+import DiagramTrashDialog from "@/components/diagrams/DiagramTrashDialog";
 
 async function compressImage(file: File): Promise<Blob> {
   const img = await createImageBitmap(file);
@@ -40,7 +43,8 @@ function DiagramCard({ diagram, match, thumb, onClick, onDelete }: {
   thumb?: string | null;
   match?: { codes: string[]; count: number };
   onClick: () => void;
-  onDelete: () => void;
+  /** 지울 권한이 있을 때만 (휴지통으로 옮긴다) */
+  onDelete?: () => void;
 }) {
   const { data: url } = useDiagramImageUrl(diagram.kind === "photo" ? diagram.image_path : null);
   return (
@@ -67,17 +71,22 @@ function DiagramCard({ diagram, match, thumb, onClick, onDelete }: {
           )}
         </div>
       </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="absolute top-2 right-2 h-7 w-7 bg-background/70 backdrop-blur opacity-0 group-hover:opacity-100"
-        onClick={(e) => {
-          e.stopPropagation();
-          if (window.confirm(`"${diagram.title}" 도면을 삭제할까요?`)) onDelete();
-        }}
-      >
-        <Trash2 className="h-3.5 w-3.5 text-muted-foreground" />
-      </Button>
+      {/* 큰 화면에서 마우스를 올렸을 때만 보이고 눌린다 (휴대폰에서 안 보이는 버튼이 잘못 눌리지 않게). 휴대폰은 도면을 열어 「휴지통으로」 */}
+      {onDelete && (
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={`${diagram.title} 휴지통으로`}
+          title="휴지통으로"
+          className="absolute top-2 right-2 h-7 w-7 bg-background/70 backdrop-blur hidden md:flex opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelete();
+          }}
+        >
+          <Trash2 className="h-3.5 w-3.5 text-muted-foreground" />
+        </Button>
+      )}
     </div>
   );
 }
@@ -228,7 +237,29 @@ export default function DiagramsPage() {
     }
   }, [selectedId]);
 
-  const { isAdmin } = useUserRole();
+  const { isAdmin, hasPermission } = useUserRole();
+  const qc = useQueryClient();
+  // 도면 올리기·영역 편집은 「부품 도면 등록·편집」, 지우기는 「부품 도면 지우기」 권한 (관리자는 모두)
+  const canManage = hasPermission("manage_diagrams");
+  const canDelete = hasPermission("delete_diagrams");
+  const [trashOpen, setTrashOpen] = useState(false);
+  const trashDiagram = (d: Diagram, after?: () => void) => {
+    if (!window.confirm(`「${d.title}」을(를) 휴지통으로 옮길까요?\n휴지통에서 부품 상자까지 그대로 되살릴 수 있어요.`)) return;
+    deleteDiagram.mutate(d, {
+      onSuccess: (trashId) => {
+        after?.();
+        sonner.success(`「${d.title}」을(를) 휴지통으로 옮겼어요`, {
+          action: { label: "되살리기", onClick: () => {
+            void (supabase as any).rpc("restore_diagram", { p_trash: trashId }).then(({ error }: { error: { message: string } | null }) => {
+              if (error) sonner.error(error.message);
+              else { sonner.success("되살렸어요"); qc.invalidateQueries({ queryKey: ["diagrams"] }); qc.invalidateQueries({ queryKey: ["diagram-trash"] }); }
+            });
+          } },
+        });
+      },
+      onError: (e: any) => toast({ title: "지우지 못했어요", description: e.message, variant: "destructive" }),
+    });
+  };
   const [labelOpen, setLabelOpen] = useState(false);
   const [finderOpen, setFinderOpen] = useState(false);
   const [pdfOpen, setPdfOpen] = useState(false);
@@ -293,6 +324,7 @@ export default function DiagramsPage() {
       checkedCodes={checkedParam ? checkedParam.split(",").filter(Boolean) : undefined}
       onBack={closeDiagram}
       onOpenDiagram={pushDiagram}
+      onTrash={canDelete ? () => trashDiagram(selected, closeDiagram) : undefined}
     />
   ) : openIds.length > 0 && isLoading ? (
     <div className="space-y-3"><Skeleton className="h-8 w-48" /><Skeleton className="w-full aspect-[4/3] rounded-xl" /></div>
@@ -321,9 +353,16 @@ export default function DiagramsPage() {
             <FileUp className="h-4 w-4" /> PDF 자동 등록
           </Button>
         )}
-        <Button className="gap-1.5" onClick={() => setUploadOpen(true)}>
-          <Plus className="h-4 w-4" /> 도면 등록
-        </Button>
+        {canDelete && (
+          <Button variant="outline" className="gap-1.5" onClick={() => setTrashOpen(true)}>
+            <ArchiveRestore className="h-4 w-4" /> 휴지통
+          </Button>
+        )}
+        {canManage && (
+          <Button className="gap-1.5" onClick={() => setUploadOpen(true)}>
+            <Plus className="h-4 w-4" /> 도면 등록
+          </Button>
+        )}
       </div>
 
       <div className="relative mb-3">
@@ -444,9 +483,7 @@ export default function DiagramsPage() {
               thumb={thumbs ? (thumbs.get(r.diagram.image_path ?? "") ?? null) : thumbsFailed ? null : undefined}
               match={r.partCount > 0 ? { codes: r.partCodes, count: r.partCount } : undefined}
               onClick={() => openDiagram(r.diagram, r.partCodes[0])}
-              onDelete={() => deleteDiagram.mutate(r.diagram, {
-                onError: (e: any) => toast({ title: "삭제 실패", description: e.message, variant: "destructive" }),
-              })}
+              onDelete={canDelete ? () => trashDiagram(r.diagram) : undefined}
             />
           ))}
           {shown < results.length && <div ref={moreRef} className="col-span-full h-10" aria-hidden />}
@@ -529,6 +566,7 @@ export default function DiagramsPage() {
       </Dialog>
       <LabelPhotoDialog open={labelOpen} onOpenChange={setLabelOpen} />
       <PhotoPartFinderDialog open={finderOpen} onOpenChange={setFinderOpen} diagrams={diagrams} defaultModel={modelFilter} onOpen={openDiagram} />
+      {canDelete && <DiagramTrashDialog open={trashOpen} onOpenChange={setTrashOpen} isAdmin={isAdmin} />}
       {isAdmin && <PdfDiagramImportDialog open={pdfOpen} onOpenChange={setPdfOpen} modelNames={diagrams.map((d) => d.model_name)} />}
     </div>
     </>

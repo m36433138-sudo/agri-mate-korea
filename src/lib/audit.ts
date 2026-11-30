@@ -11,7 +11,7 @@ export const TABLE_LABEL: Record<string, string> = {
   customers: "고객", machines: "기계", repairs: "수리", inventory: "재고", finance_records: "미수금", finance_payments: "입금",
   expenses: "지출", quotes: "견적", part_sales: "부품 판매", onsite_visits: "방문수리", insurance_repairs: "보험수리",
   employees: "직원", vendors: "거래처", part_receipts: "부품 입고", attendance_records: "출퇴근", leave_requests: "휴가",
-  operation_rows: "작업현황판", vendor_payments: "거래처 입금", company_cards: "카드", part_code_links: "품번 변경", machine_50h_services: "50시간 A/S", receivable_promises: "입금 약속",
+  operation_rows: "작업현황판", vendor_payments: "거래처 입금", company_cards: "카드", part_code_links: "품번 변경", machine_50h_services: "50시간 A/S", receivable_promises: "입금 약속", diagrams: "부품 도면",
 };
 
 const FIELD_LABEL: Record<string, string> = {
