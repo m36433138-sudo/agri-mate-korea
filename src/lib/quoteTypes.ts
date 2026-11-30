@@ -25,6 +25,8 @@ export type QuoteProduct = {
   image_path?: string | null;
   highlights?: string | null;
   description?: string | null;
+  /** 단종: 더 이상 안 나오는 모델. 기계 등록에선 고르고 견적에선 뺀다 */
+  discontinued?: boolean | null;
 };
 
 export type QuoteItem = {

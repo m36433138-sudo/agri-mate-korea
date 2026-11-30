@@ -30,7 +30,9 @@ export function ProductDetail({ p, open, onOpenChange, footer }: { p: QuoteProdu
             <div className="p-5 space-y-4 flex-1">
               <SheetHeader className="text-left space-y-1">
                 <p className="text-xs text-muted-foreground">{[groupOf(p), p.category, p.brand].filter(Boolean).join(" · ")}</p>
-                <SheetTitle className="text-2xl font-extrabold">{p.name}</SheetTitle>
+                <SheetTitle className="text-2xl font-extrabold flex items-center gap-2 flex-wrap">{p.name}
+                  {p.discontinued && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-300">단종</span>}
+                </SheetTitle>
                 {p.spec && p.spec !== p.category && <p className="text-sm text-muted-foreground">{p.spec}</p>}
               </SheetHeader>
               <p className="text-2xl font-extrabold tabular-nums">{productPrice(p.unit_price)} <span className="text-xs font-medium text-muted-foreground">견적 기준가</span></p>

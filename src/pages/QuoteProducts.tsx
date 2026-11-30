@@ -42,6 +42,7 @@ function ProductEditDialog({ draft, onClose, categories, onSaved }: { draft: Dra
         category: d.category?.trim() || null, brand: d.brand?.trim() || null,
         highlights: d.highlights?.trim() || null, description: d.description?.trim() || null,
         notes: d.notes?.trim() || null, is_active: d.is_active ?? true, sort_order: Number(d.sort_order) || 0,
+        discontinued: !!d.discontinued,
       };
       let id = d.id;
       if (id) {
@@ -127,6 +128,11 @@ function ProductEditDialog({ draft, onClose, categories, onSaved }: { draft: Dra
             <div className="space-y-1.5"><Label>정렬 순서</Label><Input inputMode="numeric" value={d.sort_order ?? 0} onChange={(e) => set({ sort_order: Number(e.target.value.replace(/\D/g, "")) })} /></div>
           </div>
           <label className="flex items-center justify-between rounded-2xl border p-3"><span className="text-sm font-medium">견적에서 고를 수 있게 (판매 중)</span><Switch checked={d.is_active ?? true} onCheckedChange={(v) => set({ is_active: v })} /></label>
+          <label className="flex items-center justify-between gap-3 rounded-2xl border p-3">
+            <span className="min-w-0"><span className="block text-sm font-medium">단종 모델</span>
+              <span className="block text-xs text-muted-foreground">더 이상 안 나오는 모델. 기계 등록에선 고를 수 있고 견적에선 빠져요.</span></span>
+            <Switch checked={!!d.discontinued} onCheckedChange={(v) => set({ discontinued: v, is_active: !v })} />
+          </label>
         </div>
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={onClose} disabled={saving}>취소</Button>
@@ -158,7 +164,7 @@ export default function QuoteProducts() {
     <div className="space-y-5">
       <PageHeader
         title="제품 카탈로그"
-        sub={`견적서에 넣는 농기계·작업기 ${items.length}종 · 사진과 주요 사양을 함께 관리`}
+        sub={`견적에 넣는 농기계·작업기 ${items.filter((i) => !i.discontinued).length}종${items.some((i) => i.discontinued) ? ` · 단종 ${items.filter((i) => i.discontinued).length}종` : ""} · 기계 등록에서도 여기서 모델을 골라요`}
         actions={
           <>
             <ProductBulkUpload onDone={reload} />

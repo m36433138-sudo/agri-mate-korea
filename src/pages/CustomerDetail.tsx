@@ -30,6 +30,8 @@ import { PAYMENT_MODE_LABELS } from "@/components/partSales/types";
 import { CustomerLedgerCard } from "@/components/customers/CustomerLedgerCard";
 import { ChangeHistory } from "@/components/audit/ChangeHistory";
 import { FavoriteNote, FavoriteStar } from "@/components/customers/FavoriteStar";
+import { MachineModelField } from "@/components/machines/MachineModelField";
+import { classificationChoices, classificationLabel } from "@/lib/machineModels";
 
 const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "존디어", "펜트", "도이치바", "기타"];
 
@@ -708,21 +710,26 @@ function AddMachineForCustomerDialog({ open, onOpenChange, customerId }: { open:
       <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>기계 추가 (고객 연결)</DialogTitle></DialogHeader>
         <div className="space-y-3">
-          <div>
-            <Label>제조사</Label>
-            <Select value={form.manufacturer} onValueChange={v => setForm(f => ({ ...f, manufacturer: v }))}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>{MANUFACTURERS.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
-            </Select>
+          <div><Label>모델명 *</Label>
+            <MachineModelField value={form.model_name} onChange={v => setForm(f => ({ ...f, model_name: v }))}
+              onPick={m => setForm(f => ({ ...f, model_name: m.model, classification: m.classification, manufacturer: m.manufacturer && MANUFACTURERS.includes(m.manufacturer) ? m.manufacturer : f.manufacturer }))} />
           </div>
-          <div>
-            <Label>기종 *</Label>
-            <Select value={form.classification} onValueChange={classification => setForm(f => ({ ...f, classification }))}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>{["농업용트랙터", "콤바인", "이앙기", "기타"].map(c => <SelectItem key={c} value={c}>{c === "농업용트랙터" ? "트랙터" : c}</SelectItem>)}</SelectContent>
-            </Select>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label>제조사</Label>
+              <Select value={form.manufacturer} onValueChange={v => setForm(f => ({ ...f, manufacturer: v }))}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>{MANUFACTURERS.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>기종 *</Label>
+              <Select value={form.classification} onValueChange={classification => setForm(f => ({ ...f, classification }))}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>{classificationChoices(form.classification).map(c => <SelectItem key={c} value={c}>{classificationLabel(c)}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
           </div>
-          <div><Label>모델명 *</Label><Input value={form.model_name} onChange={e => setForm(f => ({ ...f, model_name: e.target.value }))} placeholder="예: YT5101" /></div>
           <div><Label>제조번호 *</Label><Input value={form.serial_number} onChange={e => setForm(f => ({ ...f, serial_number: e.target.value }))} placeholder="예: YT5101-001" /></div>
           <div>
             <Label>구분</Label>

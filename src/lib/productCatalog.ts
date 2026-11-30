@@ -54,11 +54,11 @@ export async function uploadProductImage(file: File, productId: string): Promise
   return path;
 }
 
-/** 대분류 → 소분류 → 정렬 순서 → 이름 */
+/** 대분류 → (단종은 뒤로) → 소분류 → 정렬 순서 → 이름 */
 export function sortProducts(list: QuoteProduct[]): QuoteProduct[] {
   const gi = (p: QuoteProduct) => MACHINE_GROUPS.indexOf(groupOf(p));
   return [...list].sort((a, b) =>
-    gi(a) - gi(b) || (a.category ?? "").localeCompare(b.category ?? "", "ko") || (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.name.localeCompare(b.name, "ko"));
+    gi(a) - gi(b) || Number(!!a.discontinued) - Number(!!b.discontinued) || (a.category ?? "").localeCompare(b.category ?? "", "ko") || (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.name.localeCompare(b.name, "ko", { numeric: true }));
 }
 
 export function searchProducts(list: QuoteProduct[], q: string): QuoteProduct[] {

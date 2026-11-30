@@ -22,9 +22,10 @@ import { validateMachineTypeClassification } from "@/lib/machineValidation";
 import LastModifiedInfo from "@/components/LastModifiedInfo";
 import MachinePhotoManager from "@/components/machines/MachinePhotoManager";
 import { ChangeHistory } from "@/components/audit/ChangeHistory";
+import { MachineModelField } from "@/components/machines/MachineModelField";
+import { classificationChoices, classificationLabel } from "@/lib/machineModels";
 
 const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "존디어", "펜트", "도이치바", "기타"];
-const CLASSIFICATIONS = ["농업용트랙터", "콤바인", "이앙기", "기타"];
 const MACHINE_TYPES = ["새기계", "중고기계", "타사기계"];
 
 export default function MachineDetail() {
@@ -848,14 +849,17 @@ function EditMachineDialog({ open, onOpenChange, machine }: { open: boolean; onO
               <SelectContent>{MANUFACTURERS.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
             </Select>
           </div>
-          <div><Label>모델명</Label><Input value={form.model_name} onChange={e => setForm(f => ({...f, model_name: e.target.value}))} /></div>
+          <div><Label>모델명</Label>
+            <MachineModelField value={form.model_name} onChange={v => setForm(f => ({...f, model_name: v}))}
+              onPick={m => setForm(f => ({ ...f, model_name: m.model, classification: m.classification, manufacturer: m.manufacturer && MANUFACTURERS.includes(m.manufacturer) ? m.manufacturer : f.manufacturer }))} />
+          </div>
           <div><Label>제조번호</Label><Input value={form.serial_number} onChange={e => setForm(f => ({...f, serial_number: e.target.value}))} /></div>
           <div><Label>엔진번호</Label><Input value={form.engine_number} onChange={e => setForm(f => ({...f, engine_number: e.target.value}))} placeholder="엔진번호 (선택)" /></div>
           <div>
             <Label>기종 <span className="text-xs text-muted-foreground">(트랙터/콤바인/이앙기)</span></Label>
             <Select value={form.classification} onValueChange={v => setForm(f => ({...f, classification: v}))}>
               <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>{CLASSIFICATIONS.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+              <SelectContent>{classificationChoices(form.classification).map(c => <SelectItem key={c} value={c}>{classificationLabel(c)}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           <div>
