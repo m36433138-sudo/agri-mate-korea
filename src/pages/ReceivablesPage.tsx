@@ -12,6 +12,8 @@ import { MjReceivables } from "@/components/receivables/MjReceivables";
 import { MjSyncBanner } from "@/components/receivables/MjSyncBanner";
 import { PromisesBoard } from "@/components/receivables/PromisesBoard";
 import { PromiseDialog } from "@/components/receivables/PromiseDialog";
+import { PaymentSlipDialog } from "@/components/receivables/PaymentSlipDialog";
+import { PaymentsBoard } from "@/components/receivables/PaymentsBoard";
 import { kstToday, useMjSyncState, usePromises } from "@/components/receivables/receivableData";
 import { ledgerRecordLine } from "@/lib/mjReconcile";
 import { monthSummary, nextPromise, STATE_LABEL, STATE_TONE } from "@/lib/promises";
@@ -40,8 +42,9 @@ export default function ReceivablesPage() {
   const canManage = hasPermission("manage_receivables");
 
   const [filter, setFilter] = useState<Filter>("all");
-  type Source = "app" | "promise" | "mj";
-  const [source, setSource] = useState<Source>(() => { try { const v = localStorage.getItem("receivables.source"); return v === "mj" || v === "promise" ? v : "app"; } catch { return "app"; } });
+  type Source = "app" | "payments" | "promise" | "mj";
+  const [source, setSource] = useState<Source>(() => { try { const v = localStorage.getItem("receivables.source"); return v === "mj" || v === "promise" || v === "payments" ? v : "app"; } catch { return "app"; } });
+  const [slipOpen, setSlipOpen] = useState(false);
   const pickSource = (v: Source) => { setSource(v); try { localStorage.setItem("receivables.source", v); } catch { /* 무시 */ } };
   const [modalOpen, setModalOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<FinanceRecord | undefined>();
@@ -84,7 +87,7 @@ export default function ReceivablesPage() {
     let sum = 0;
     finance.forEach((f) =>
       (f.finance_payments ?? []).forEach((p) => {
-        if (p.paid_date?.startsWith(thisMonth)) sum += Number(p.amount);
+        if (p.paid_date?.startsWith(thisMonth) && !p.is_discount) sum += Number(p.amount); // 할인은 들어온 돈이 아니다
       })
     );
     return sum;
@@ -129,21 +132,26 @@ export default function ReceivablesPage() {
       <PageHeader
         title="미수금 관리"
         sub={isLoading ? "불러오는 중…" : <>미결제 {unpaid.length}건{overdue.length > 0 && <> · <span className="text-destructive font-semibold">연체 {overdue.length}건</span></>}</>}
-        actions={canManage ? (
-          <Button onClick={openNew} className="h-11 rounded-full px-5">
-            <Plus className="h-4 w-4 mr-1" /> 미수금 등록
-          </Button>
+        actions={canManage || isAdmin ? (
+          <>
+            <Button onClick={() => setSlipOpen(true)} className="h-11 rounded-full px-5">
+              <Wallet className="h-4 w-4 mr-1" /> 입금 등록
+            </Button>
+            <Button variant="outline" onClick={openNew} className="h-11 rounded-full px-5">
+              <Plus className="h-4 w-4 mr-1" /> 미수금 등록
+            </Button>
+          </>
         ) : undefined}
       />
 
-      {source !== "promise" && <MjSyncBanner canManage={canManage || isAdmin} />}
+      {source !== "promise" && source !== "payments" && <MjSyncBanner canManage={canManage || isAdmin} />}
 
       <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
         <Segmented<Source> label="미수금 보기" value={source} onChange={pickSource}
-          options={[{ value: "app", label: "미수금" }, { value: "promise", label: `입금 약속${monthPromises.count ? ` ${monthPromises.count}` : ""}` }, { value: "mj", label: "천년경영 원장" }]} />
+          options={[{ value: "app", label: "미수금" }, { value: "payments", label: "입금 내역" }, { value: "promise", label: `입금 약속${monthPromises.count ? ` ${monthPromises.count}` : ""}` }, { value: "mj", label: "천년경영 원장" }]} />
       </div>
 
-      {source === "mj" ? <MjReceivables appOutstanding={appByCustomer} /> : source === "promise" ? <PromisesBoard /> : <>
+      {source === "mj" ? <MjReceivables appOutstanding={appByCustomer} /> : source === "promise" ? <PromisesBoard /> : source === "payments" ? <PaymentsBoard canManage={canManage || isAdmin} /> : <>
       {/* 요약 카드 (누르면 거르기) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {([
@@ -303,6 +311,7 @@ export default function ReceivablesPage() {
 
       </>}
 
+      {(canManage || isAdmin) && <PaymentSlipDialog open={slipOpen} onOpenChange={setSlipOpen} />}
       <PromiseDialog open={!!promiseFor} onOpenChange={(v) => !v && setPromiseFor(null)} customer={promiseFor} outstanding={promiseFor?.outstanding} />
 
       <FinanceModal

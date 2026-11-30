@@ -125,16 +125,21 @@ export function fromPartSale(s: AppPartSale): LedgerLine[] {
 
 export type AppPayment = {
   id: string; amount: number; paid_date: string; method: string | null; notes: string | null; created_at?: string | null;
+  is_discount?: boolean | null; bank_account?: string | null;
 };
 
 /** 앱에서 처리한 입금(천년경영 미수·직접 입력·원장 입력 미수금에 넣은 돈) → 입금 줄 */
 export function fromAppPayments(rows: AppPayment[]): LedgerLine[] {
-  return rows.filter((p) => n(p.amount) > 0).map((p) => ({
-    key: `fp:${p.id}`, date: p.paid_date, kind: "payment" as const, source: "app_pay" as const, group: `fp:${p.id}`, code: null,
-    name: `입금${p.method ? `(${p.method})` : ""}${p.notes && p.notes !== "거래 때 받은 돈" ? ` · ${p.notes}` : ""}`,
-    spec: null, qty: null, unit: null, unitPrice: 0, supply: 0, vat: 0, total: 0, paid: n(p.amount), discount: 0, isFree: false, waived: 0,
-    time: p.created_at ?? null, account: "app",
-  }));
+  return rows.filter((p) => n(p.amount) > 0).map((p) => {
+    const note = p.notes && p.notes !== "거래 때 받은 돈" ? ` · ${p.notes}` : "";
+    return {
+      key: `fp:${p.id}`, date: p.paid_date, kind: p.is_discount ? "discount" as const : "payment" as const, source: "app_pay" as const, group: `fp:${p.id}`, code: null,
+      name: p.is_discount ? `할인${note}` : `입금${p.method ? `(${p.method})` : ""}${p.bank_account ? ` ${p.bank_account}` : ""}${note}`,
+      spec: null, qty: null, unit: null, unitPrice: 0, supply: 0, vat: 0, total: 0,
+      paid: p.is_discount ? 0 : n(p.amount), discount: p.is_discount ? n(p.amount) : 0, isFree: false, waived: 0,
+      time: p.created_at ?? null, account: "app",
+    };
+  });
 }
 
 /** 천년경영을 가져온 마지막 날까지는 천년경영 기록이 정본 — 앱에서 넣은 줄은 그 다음 날부터만 보인다 */

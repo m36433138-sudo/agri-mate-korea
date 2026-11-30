@@ -7,7 +7,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BookOpenText, ChevronLeft, ChevronRight, Gift, Printer, Plus, Wallet, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { LedgerPaymentDialog, LedgerSlipDialog } from "@/components/customers/LedgerEntryDialogs";
+import { LedgerSlipDialog } from "@/components/customers/LedgerEntryDialogs";
+import { PaymentSlipDialog } from "@/components/receivables/PaymentSlipDialog";
 import { invalidateReceivables as refreshLedger } from "@/components/receivables/receivableData";
 import { cn } from "@/lib/utils";
 import { fetchAllRows } from "@/lib/pagination";
@@ -38,7 +39,7 @@ function useCustomerLedger(customerId: string, machineIds: string[]) {
       const cutoff: string | null = last?.[0]?.entry_date ?? null;
       const lines = fromLedgerEntries(entries);
       // 앱에서 처리한 입금 (천년경영 미수·직접 입력·원장 입력 미수금). 수리·부품 판매 입금은 그 줄에 이미 들어 있다
-      let pq = db.from("finance_payments").select("id, amount, paid_date, method, notes, created_at, finance_records!inner(customer_id, source_type)")
+      let pq = db.from("finance_payments").select("id, amount, paid_date, method, notes, created_at, is_discount, bank_account, finance_records!inner(customer_id, source_type)")
         .eq("finance_records.customer_id", customerId).in("finance_records.source_type", ["ledger", "manual", "app_ledger"]);
       if (cutoff) pq = pq.gt("paid_date", cutoff);
       const { data: pays } = await pq;
@@ -106,7 +107,7 @@ export function CustomerLedgerCard({ customer, machineIds, canManage = false }: 
   /** 앱에서 넣은 거래(전표째)·입금 지우기 */
   const removeLine = async (l: LedgerLine) => {
     const slip = l.source === "app" ? appSlipOf(l.key) : null;
-    if (!confirm(slip ? "이 거래(전표 전체)를 지울까요? 외상 미수금도 같이 지워져요." : `입금 ${won(l.paid)}원을 지울까요? 미수금이 다시 늘어나요.`)) return;
+    if (!confirm(slip ? "이 거래(전표 전체)를 지울까요? 외상 미수금도 같이 지워져요." : `이 입금(같이 받은 할인 포함)을 지울까요? 미수금이 다시 늘어나요.`)) return;
     const { error } = slip ? await db.rpc("delete_ledger_slip", { p_slip: slip }) : await db.rpc("delete_customer_payment", { p_payment: l.key.slice(3) });
     if (error) return toast.error(error.message);
     toast.success("지웠어요");
@@ -206,7 +207,7 @@ export function CustomerLedgerCard({ customer, machineIds, canManage = false }: 
         </div>
       </CardContent>
       {doc && <StatementPrintDialog doc={doc} open={printOpen} onOpenChange={setPrintOpen} />}
-      {canManage && <LedgerPaymentDialog open={payOpen} onOpenChange={setPayOpen} customer={customer} balance={Math.max(0, nowBalance)} />}
+      {canManage && <PaymentSlipDialog open={payOpen} onOpenChange={setPayOpen} customer={customer} balance={Math.max(0, nowBalance)} />}
       {canManage && <LedgerSlipDialog open={slipOpen} onOpenChange={setSlipOpen} customer={customer} />}
     </Card>
   );

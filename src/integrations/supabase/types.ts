@@ -758,7 +758,12 @@ export type Database = {
       customers: {
         Row: {
           address: string | null
+          address_detail: string | null
           branch: string | null
+          business_number: string | null
+          email: string | null
+          phone2: string | null
+          zip_code: string | null
           created_at: string
           grade: string | null
           id: string
@@ -773,7 +778,12 @@ export type Database = {
         }
         Insert: {
           address?: string | null
+          address_detail?: string | null
           branch?: string | null
+          business_number?: string | null
+          email?: string | null
+          phone2?: string | null
+          zip_code?: string | null
           created_at?: string
           grade?: string | null
           id?: string
@@ -788,7 +798,12 @@ export type Database = {
         }
         Update: {
           address?: string | null
+          address_detail?: string | null
           branch?: string | null
+          business_number?: string | null
+          email?: string | null
+          phone2?: string | null
+          zip_code?: string | null
           created_at?: string
           grade?: string | null
           id?: string

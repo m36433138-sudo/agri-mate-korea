@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -20,7 +20,7 @@ import LastModifiedInfo from "@/components/LastModifiedInfo";
 import { FinanceModal } from "@/components/workspace/modals/FinanceModal";
 import type { FinanceRecord } from "@/types/workspace";
 import { outstandingOf, SOURCE_TYPE_LABELS } from "@/types/workspace";
-import { validateMachineTypeClassification } from "@/lib/machineValidation";
+import { isYanmar, machineFormReady, serialForSave, validateMachineTypeClassification } from "@/lib/machineValidation";
 import { useUserRole } from "@/hooks/useUserRole";
 import { PartSaleDialog } from "@/components/partSales/PartSaleDialog";
 import { PartSaleDetailDialog } from "@/components/partSales/PartSaleDetailDialog";
@@ -31,6 +31,8 @@ import { CustomerLedgerCard } from "@/components/customers/CustomerLedgerCard";
 import { ChangeHistory } from "@/components/audit/ChangeHistory";
 import { FavoriteNote, FavoriteStar } from "@/components/customers/FavoriteStar";
 import { MachineModelField } from "@/components/machines/MachineModelField";
+import { CustomerInfoFields, customerFormFrom, customerRowFrom, saveResident, useResidentAccess, type CustomerFormValue } from "@/components/customers/CustomerInfoFields";
+import { CustomerExtraInfo, useResidentInfo } from "@/components/customers/CustomerExtraInfo";
 import { PromiseDialog } from "@/components/receivables/PromiseDialog";
 import { PromiseRowItem } from "@/components/receivables/PromiseRowItem";
 import { useMjSyncState, usePromises } from "@/components/receivables/receivableData";
@@ -46,6 +48,7 @@ export default function CustomerDetail() {
   const [machineOpen, setMachineOpen] = useState(false);
   const [financeOpen, setFinanceOpen] = useState(false);
   const [promiseOpen, setPromiseOpen] = useState(false);
+  const { data: residentInfo } = useResidentInfo(id);
   const { data: mjSync } = useMjSyncState();
   const { data: promiseData } = usePromises(id);
   // 지난 약속은 뒤로: 아직 못 받은 것 → 날짜 가까운 순
@@ -312,8 +315,8 @@ export default function CustomerDetail() {
             <div className="flex items-center gap-3 rounded-2xl bg-muted/60 px-4 py-3 min-w-0">
               <MapPin className="h-4 w-4 text-primary shrink-0" />
               <span className="min-w-0">
-                <span className="block text-xs text-muted-foreground">주소</span>
-                <span className="block font-semibold truncate">{customer.address || "-"}</span>
+                <span className="block text-xs text-muted-foreground">주소{customer.zip_code ? ` (${customer.zip_code})` : ""}</span>
+                <span className="block font-semibold truncate" title={customer.address ?? undefined}>{customer.address || "-"}</span>
               </span>
             </div>
             <div className="flex items-center gap-3 rounded-2xl bg-muted/60 px-4 py-3 min-w-0">
@@ -324,6 +327,7 @@ export default function CustomerDetail() {
               </span>
             </div>
           </div>
+          <CustomerExtraInfo customer={customer} resident={residentInfo} />
           {customer.notes && (
             <p className="mt-3 text-sm text-muted-foreground rounded-2xl border border-dashed px-4 py-3 whitespace-pre-wrap">{customer.notes}</p>
           )}
@@ -614,7 +618,7 @@ export default function CustomerDetail() {
         </CardContent>
       </Card>
 
-      {customer && <EditCustomerDialog open={editOpen} onOpenChange={setEditOpen} customer={customer} />}
+      {customer && <EditCustomerDialog open={editOpen} onOpenChange={setEditOpen} customer={customer} residentMasked={residentInfo?.masked} />}
       <AddDriveLinkDialog open={linkOpen} onOpenChange={setLinkOpen} customerId={id!} />
       <AddMachineForCustomerDialog open={machineOpen} onOpenChange={setMachineOpen} customerId={id!} />
       <FinanceModal
@@ -707,14 +711,17 @@ function AddMachineForCustomerDialog({ open, onOpenChange, customerId }: { open:
     entry_date: "", purchase_price: "", notes: "",
   });
 
-  const valid = form.model_name && form.serial_number && form.entry_date && form.purchase_price;
+  const valid = machineFormReady(form, true);
+  const yanmar = isYanmar(form.manufacturer);
 
   const mutation = useMutation({
     mutationFn: async () => {
       const check = validateMachineTypeClassification(form);
       if (check.ok === false) throw new Error(check.message);
+      const serial = serialForSave(form.serial_number, form.manufacturer);
+      if (!serial) throw new Error("얀마 기계는 제조번호를 적어 주세요");
       const { error } = await supabase.from("machines").insert({
-        model_name: form.model_name, serial_number: form.serial_number,
+        model_name: form.model_name, serial_number: serial,
         machine_type: form.machine_type, manufacturer: form.manufacturer, classification: form.classification,
         entry_date: form.entry_date, purchase_price: parseInt(form.purchase_price),
         notes: form.notes || null, customer_id: customerId, status: "판매완료",
@@ -756,7 +763,7 @@ function AddMachineForCustomerDialog({ open, onOpenChange, customerId }: { open:
               </Select>
             </div>
           </div>
-          <div><Label>제조번호 *</Label><Input value={form.serial_number} onChange={e => setForm(f => ({ ...f, serial_number: e.target.value }))} placeholder="예: YT5101-001" /></div>
+          <div><Label>제조번호 {yanmar ? "*" : <span className="text-xs font-normal text-muted-foreground">(다른 회사 기계·중고는 모르면 비워 두세요)</span>}</Label><Input value={form.serial_number} onChange={e => setForm(f => ({ ...f, serial_number: e.target.value }))} placeholder={yanmar ? "예: YT5101-001" : "모르면 비워 두면 「미확인-…」으로 들어가요"} /></div>
           <div>
             <Label>구분</Label>
             <Select value={form.machine_type} onValueChange={v => setForm(f => ({ ...f, machine_type: v }))}>
@@ -791,26 +798,23 @@ const GRADE_STYLES: Record<string, string> = {
   SILVER: "bg-gradient-to-r from-slate-400 to-gray-400 text-white",
 };
 
-function EditCustomerDialog({ open, onOpenChange, customer }: { open: boolean; onOpenChange: (v: boolean) => void; customer: Customer }) {
+function EditCustomerDialog({ open, onOpenChange, customer, residentMasked }: { open: boolean; onOpenChange: (v: boolean) => void; customer: Customer; residentMasked?: string | null }) {
   const { toast } = useToast();
   const qc = useQueryClient();
-  const [form, setForm] = useState({
-    name: customer.name,
-    phone: customer.phone,
-    address: customer.address || "",
-    notes: customer.notes || "",
-    grade: customer.grade || "",
-  });
+  const canResident = useResidentAccess();
+  const [info, setInfo] = useState<CustomerFormValue>(customerFormFrom(customer));
+  const [form, setForm] = useState({ grade: customer.grade || "" });
+  useEffect(() => { if (open) { setInfo(customerFormFrom(customer)); setForm({ grade: customer.grade || "" }); } }, [open, customer]);
 
   const mutation = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase.from("customers").update({
-        name: form.name, phone: form.phone, address: form.address || null, notes: form.notes || null,
-        grade: form.grade || null,
-      }).eq("id", customer.id);
+      if (!info.name.trim() || !info.phone.trim()) throw new Error("고객명과 연락처를 적어 주세요");
+      const { error } = await supabase.from("customers").update({ ...customerRowFrom(info), grade: form.grade || null }).eq("id", customer.id);
       if (error) throw error;
+      if (canResident) await saveResident(customer.id, info.resident);
     },
     onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["customer-resident", customer.id] });
       qc.invalidateQueries({ queryKey: ["customer", customer.id] });
       qc.invalidateQueries({ queryKey: ["customers"] });
       toast({ title: "고객 정보가 수정되었습니다." });
@@ -821,13 +825,10 @@ function EditCustomerDialog({ open, onOpenChange, customer }: { open: boolean; o
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="w-[calc(100vw-1rem)] sm:max-w-lg max-h-[92vh] overflow-y-auto overflow-x-hidden" onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader><DialogTitle>고객 정보 수정</DialogTitle></DialogHeader>
         <div className="space-y-4">
-          <div><Label>고객명</Label><Input value={form.name} onChange={e => setForm(f => ({...f, name: e.target.value}))} /></div>
-          <div><Label>연락처</Label><Input value={form.phone} onChange={e => setForm(f => ({...f, phone: e.target.value}))} /></div>
-          <div><Label>주소</Label><Input value={form.address} onChange={e => setForm(f => ({...f, address: e.target.value}))} /></div>
-          <div><Label>비고</Label><Input value={form.notes} onChange={e => setForm(f => ({...f, notes: e.target.value}))} /></div>
+          <CustomerInfoFields value={info} onChange={setInfo} canResident={canResident} residentMasked={residentMasked} />
           <div>
             <Label>고객 등급</Label>
             <div className="flex gap-2 mt-1.5 flex-wrap">

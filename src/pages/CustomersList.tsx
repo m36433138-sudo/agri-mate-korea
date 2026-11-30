@@ -27,6 +27,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import type { Customer } from "@/types/database";
 import { useUserRole } from "@/hooks/useUserRole";
 import { MjLedgerImportDialog } from "@/components/customers/MjLedgerImportDialog";
+import { CustomerInfoFields, customerRowFrom, emptyCustomerForm, saveResident, useResidentAccess, type CustomerFormValue } from "@/components/customers/CustomerInfoFields";
 
 export default function CustomersList() {
   const [open, setOpen] = useState(false);
@@ -338,40 +339,32 @@ export function CustomerGradeBadge({ grade }: { grade: string }) {
 function AddCustomerDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const { toast } = useToast();
   const qc = useQueryClient();
-  const [form, setForm] = useState({ name: "", phone: "", address: "", notes: "" });
+  const canResident = useResidentAccess();
+  const [form, setForm] = useState<CustomerFormValue>(emptyCustomerForm());
 
   const mutation = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase.from("customers").insert({
-        name: form.name,
-        phone: form.phone,
-        address: form.address || null,
-        notes: form.notes || null,
-      });
+      const { data, error } = await supabase.from("customers").insert(customerRowFrom(form)).select("id").single();
       if (error) throw error;
+      if (canResident) await saveResident(data.id, form.resident);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["customers"] });
       toast({ title: "고객이 등록되었습니다." });
       onOpenChange(false);
-      setForm({ name: "", phone: "", address: "", notes: "" });
+      setForm(emptyCustomerForm());
     },
     onError: (e: any) => toast({ title: "오류", description: e.message, variant: "destructive" }),
   });
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="w-[calc(100vw-1rem)] sm:max-w-lg max-h-[92vh] overflow-y-auto overflow-x-hidden" onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader><DialogTitle>고객 등록</DialogTitle></DialogHeader>
-        <div className="space-y-4">
-          <div><Label>고객명 *</Label><Input value={form.name} onChange={e => setForm(f => ({...f, name: e.target.value}))} /></div>
-          <div><Label>연락처 *</Label><Input value={form.phone} onChange={e => setForm(f => ({...f, phone: e.target.value}))} placeholder="010-0000-0000" /></div>
-          <div><Label>주소</Label><Input value={form.address} onChange={e => setForm(f => ({...f, address: e.target.value}))} /></div>
-          <div><Label>비고</Label><Input value={form.notes} onChange={e => setForm(f => ({...f, notes: e.target.value}))} /></div>
-        </div>
+        <CustomerInfoFields value={form} onChange={setForm} canResident={canResident} />
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>취소</Button>
-          <Button onClick={() => mutation.mutate()} disabled={!(form.name && form.phone) || mutation.isPending}>{mutation.isPending ? "등록 중..." : "등록"}</Button>
+          <Button onClick={() => mutation.mutate()} disabled={!(form.name.trim() && form.phone.trim()) || mutation.isPending}>{mutation.isPending ? "등록 중..." : "등록"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

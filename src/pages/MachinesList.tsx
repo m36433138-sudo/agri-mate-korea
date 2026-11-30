@@ -23,7 +23,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { MachineWithCustomer } from "@/types/database";
-import { validateMachineTypeClassification } from "@/lib/machineValidation";
+import { isYanmar, machineFormReady, serialForSave, validateMachineTypeClassification } from "@/lib/machineValidation";
 import { fetchAllRows } from "@/lib/pagination";
 import { planterAttachment } from "@/lib/attachments";
 import { MachineModelField } from "@/components/machines/MachineModelField";
@@ -265,8 +265,10 @@ function AddMachineDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
       const check = validateMachineTypeClassification({ machine_type: form.machine_type, classification: form.classification });
       if (check.ok === false) throw new Error(check.message);
       const price = form.purchase_price ? parseInt(form.purchase_price) : null;
+      const serial = serialForSave(form.serial_number, form.manufacturer);
+      if (!serial) throw new Error("얀마 기계는 제조번호를 적어 주세요");
       const { error } = await supabase.from("machines").insert({
-        model_name: form.model_name, serial_number: form.serial_number,
+        model_name: form.model_name, serial_number: serial,
         machine_type: form.machine_type, classification: form.classification, manufacturer: form.manufacturer,
         entry_date: form.entry_date,
         purchase_price: price, notes: form.notes || null,
@@ -282,7 +284,8 @@ function AddMachineDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
     onError: (e: any) => toast({ title: "오류 발생", description: e.message, variant: "destructive" }),
   });
 
-  const valid = form.model_name && form.serial_number && form.entry_date;
+  const valid = machineFormReady(form);
+  const yanmar = isYanmar(form.manufacturer);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -310,7 +313,7 @@ function AddMachineDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
               </Select>
             </div>
           </div>
-          <div><Label>제조번호 *</Label><Input value={form.serial_number} onChange={e => setForm(f => ({...f, serial_number: e.target.value}))} placeholder="예: YT5101-2023001" /></div>
+          <div><Label>제조번호 {yanmar ? "*" : <span className="text-xs font-normal text-muted-foreground">(다른 회사 기계는 모르면 비워 두세요)</span>}</Label><Input value={form.serial_number} onChange={e => setForm(f => ({...f, serial_number: e.target.value}))} placeholder={yanmar ? "예: YT5101-2023001" : "모르면 비워 두면 「미확인-…」으로 들어가요"} /></div>
           <div>
             <Label>구분 * <span className="text-xs text-muted-foreground">(새기계/중고기계)</span></Label>
             <Select value={form.machine_type} onValueChange={v => setForm(f => ({...f, machine_type: v}))}>
@@ -319,7 +322,7 @@ function AddMachineDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
             </Select>
           </div>
           <div><Label>입고일 *</Label><Input type="date" value={form.entry_date} onChange={e => setForm(f => ({...f, entry_date: e.target.value}))} /></div>
-          <div><Label>매입가 (원)</Label><Input type="number" value={form.purchase_price} onChange={e => setForm(f => ({...f, purchase_price: e.target.value}))} placeholder="선택 사항" /></div>
+          <div><Label>매입가 (원) {!yanmar && "*"}</Label><Input type="number" value={form.purchase_price} onChange={e => setForm(f => ({...f, purchase_price: e.target.value}))} placeholder={yanmar ? "선택 사항" : "예: 15000000"} /></div>
           <div><Label>특이사항</Label><Input value={form.notes} onChange={e => setForm(f => ({...f, notes: e.target.value}))} /></div>
         </div>
         <DialogFooter>

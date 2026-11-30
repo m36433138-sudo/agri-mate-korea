@@ -116,3 +116,17 @@ describe("거래 원장에서 바로 넣은 거래·입금", () => {
     expect(v.sum.paid).toBe(126000);
   });
 });
+
+describe("입금전표 할인", () => {
+  it("할인은 할인 줄로, 통장은 입금 줄에", async () => {
+    const { fromAppPayments, buildLedger } = await import("./customerLedger");
+    const ls = fromAppPayments([
+      { id: "a", amount: 1000000, paid_date: "2026-12-01", method: "계좌이체", notes: null, bank_account: "농협 301-0151", is_discount: false },
+      { id: "b", amount: 50000, paid_date: "2026-12-01", method: "할인", notes: "끝전", is_discount: true },
+    ]);
+    expect(ls.map((l) => [l.kind, l.name, l.paid, l.discount])).toEqual([["payment", "입금(계좌이체) 농협 301-0151", 1000000, 0], ["discount", "할인 · 끝전", 0, 50000]]);
+    const v = buildLedger(ls, "2026-01-01", "2026-12-31");
+    expect(v.sum.paid).toBe(1000000);
+    expect(v.sum.discount).toBe(50000);
+  });
+});

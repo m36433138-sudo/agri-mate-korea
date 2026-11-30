@@ -28,67 +28,6 @@ function MethodChips({ value, onChange }: { value: string; onChange: (v: string)
   );
 }
 
-/**
- * 입금 처리: 받은 돈을 이 고객의 미수금에 넣는다 (천년경영 미수 → 직접·원장 입력 → 나머지 순).
- * 원장에는 「입금」 줄로 보이고 미수금 관리 잔액이 바로 줄어든다.
- */
-export function LedgerPaymentDialog({ open, onOpenChange, customer, balance }: {
-  open: boolean; onOpenChange: (v: boolean) => void; customer: { id: string; name: string }; balance: number;
-}) {
-  const qc = useQueryClient();
-  const [date, setDate] = useState(kstToday());
-  const [amount, setAmount] = useState("");
-  const [method, setMethod] = useState("계좌이체");
-  const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  useEffect(() => { if (open) { setDate(kstToday()); setAmount(""); setMethod("계좌이체"); setNote(""); } }, [open]);
-  const amt = digits(amount);
-
-  const save = async () => {
-    setBusy(true);
-    try {
-      const { data, error } = await db.rpc("record_customer_payment", { p: { customer_id: customer.id, amount: amt, paid_date: date, method, note } });
-      if (error) throw new Error(error.message);
-      toast.success(`${customer.name}님 입금 ${won(amt)} 처리했어요`, { description: `남은 미수 ${won(Number((data as { remaining: number }).remaining))} · 천년경영에도 입금을 넣어 주세요.` });
-      refreshLedger(qc);
-      onOpenChange(false);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={(v) => !busy && onOpenChange(v)}>
-      <DialogContent className="w-[calc(100vw-1rem)] sm:max-w-md" onOpenAutoFocus={(e) => e.preventDefault()}>
-        <DialogHeader className="text-left">
-          <DialogTitle>입금 처리 · {customer.name}</DialogTitle>
-          <DialogDescription>받은 돈을 미수금에서 빼요. 지금 잔액 <b className="text-foreground tabular-nums">{won(balance)}</b></DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div className="space-y-1.5">
-            <Label>받은 금액</Label>
-            <Input inputMode="numeric" value={amt ? amt.toLocaleString("ko-KR") : ""} onChange={(e) => setAmount(e.target.value)} placeholder="예: 1,000,000" />
-            {balance > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                <button type="button" onClick={() => setAmount(String(balance))} className="h-8 px-3 rounded-full border text-xs">잔액 전부 {won(balance)}</button>
-              </div>
-            )}
-          </div>
-          <div className="space-y-1.5"><Label>받은 날</Label><Input type="date" value={date} max={kstToday()} onChange={(e) => setDate(e.target.value)} /></div>
-          <div className="space-y-1.5"><Label>방법</Label><MethodChips value={method} onChange={setMethod} /></div>
-          <div className="space-y-1.5"><Label>메모</Label><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="예: 농협 입금, 아들 이름으로" /></div>
-        </div>
-        <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>취소</Button>
-          <Button onClick={save} disabled={busy || amt <= 0} className="gap-1.5">{busy && <Loader2 className="h-4 w-4 animate-spin" />}입금 처리</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 type SlipLine = { name: string; spec: string; qty: string; price: string };
 const emptyLine = (): SlipLine => ({ name: "", spec: "", qty: "1", price: "" });
 const QUICK = ["공임", "출장비", "부품", "엔진오일", "기계 잔금", "기타"];

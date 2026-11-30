@@ -53,7 +53,7 @@ export function usePromises(customerId?: string) {
         const chunk = ids.slice(i, i + 200);
         const [{ data: l }, { data: a }] = await Promise.all([
           db.from("ledger_entries").select("customer_id, entry_date, paid_amount").eq("book", "new").eq("kind", "payment").gt("paid_amount", 0).gte("entry_date", since).in("customer_id", chunk),
-          db.from("finance_payments").select("amount, paid_date, created_at, finance_records!inner(customer_id)").gte("paid_date", since).in("finance_records.customer_id", chunk),
+          db.from("finance_payments").select("amount, paid_date, created_at, finance_records!inner(customer_id)").eq("is_discount", false).gte("paid_date", since).in("finance_records.customer_id", chunk),
         ]);
         ledger.push(...((l ?? []) as typeof ledger));
         for (const p of (a ?? []) as { amount: number; paid_date: string; created_at: string | null; finance_records: { customer_id: string } }[]) app.push({ customer_id: p.finance_records.customer_id, paid_date: p.paid_date, amount: p.amount, created_at: p.created_at });

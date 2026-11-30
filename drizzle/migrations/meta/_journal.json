@@ -372,6 +372,20 @@
       "when": 1796200000016,
       "tag": "0052_app_ledger_entries",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796200000017,
+      "tag": "0053_payment_slip_discount",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796200000018,
+      "tag": "0054_customer_details_resident",
+      "breakpoints": true
     }
   ]
 }

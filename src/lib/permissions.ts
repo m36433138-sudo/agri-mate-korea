@@ -36,6 +36,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       { key: "view_customers", label: "고객 목록 조회 (모든 직원)" },
       { key: "edit_customers", label: "고객 등록·수정", requires: "view_customers" },
       { key: "delete_customers", label: "고객 삭제", requires: "view_customers" },
+      { key: "view_resident_numbers", label: "주민등록번호 보기·입력 (암호화 보관, 볼 때마다 기록)", requires: "view_customers" },
     ],
   },
   {

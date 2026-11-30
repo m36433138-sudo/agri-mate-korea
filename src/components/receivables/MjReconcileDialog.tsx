@@ -64,7 +64,7 @@ async function load(): Promise<Loaded> {
 
   // 앱에서 받은 입금 중 천년경영 원장에 안 보이는 것 (지난번 맞춘 기준일 뒤 ~ 이번 기준일)
   const { data: pays } = await db.from("finance_payments").select("id, amount, paid_date, finance_records!inner(customer_id, record_type, customers(name))")
-    .lte("paid_date", asOf).gt("paid_date", lastAsOf ?? "1900-01-01").eq("finance_records.record_type", "receivable");
+    .lte("paid_date", asOf).gt("paid_date", lastAsOf ?? "1900-01-01").eq("finance_records.record_type", "receivable").eq("is_discount", false);
   type PayRow = { id: string; amount: number; paid_date: string; finance_records: { customer_id: string | null; customers: { name: string } | null } };
   const appPays: AppPayment[] = ((pays ?? []) as PayRow[]).filter((p) => p.finance_records.customer_id && balances.has(p.finance_records.customer_id))
     .map((p) => ({ id: p.id, customer_id: p.finance_records.customer_id as string, customer_name: p.finance_records.customers?.name ?? null, amount: Number(p.amount), paid_date: p.paid_date }));

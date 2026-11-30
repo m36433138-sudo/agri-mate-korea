@@ -71,6 +71,12 @@ export interface FinancePayment {
   notes: string | null;
   created_by: string | null;
   created_at: string;
+  /** 할인(깎아 준 돈): 미수는 줄지만 들어온 돈은 아니다 */
+  is_discount?: boolean;
+  /** 받은 통장 (결제정보) */
+  bank_account?: string | null;
+  /** 한 번에 받은 입금전표 묶음 */
+  batch_id?: string | null;
 }
 
 export interface FinanceRecord {
