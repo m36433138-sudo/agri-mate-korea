@@ -113,7 +113,7 @@ export async function sendPush(topic: PushTopic, to: PushTarget, msg: { title: s
   try {
     const { data, error } = await supabase.functions.invoke("send-push", { body: { topic, to, ...msg } });
     if (error) return { ok: false as const, error: error.message };
-    return { ok: true as const, ...(data as { sent: number; failed: number; devices: number }) };
+    return { ok: true as const, ...(data as { sent: number; failed: number; devices: number; errors?: string[]; version?: string; error?: string }) };
   } catch (e) {
     return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
   }

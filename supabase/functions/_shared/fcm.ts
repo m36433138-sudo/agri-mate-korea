@@ -6,7 +6,8 @@ export type ServiceAccount = { project_id: string; client_email: string; private
 const enc = new TextEncoder();
 
 function pemToPkcs8(pem: string): Uint8Array {
-  const body = pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s+/g, "");
+  // 비밀값을 붙여 넣다 줄바꿈이 「\n」 글자 그대로 남은 경우도 읽는다
+  const body = pem.replace(/\\n/g, "\n").replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s+/g, "");
   return Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
 }
 
@@ -45,15 +46,35 @@ export function fcmTokenGone(status: number, body: string): boolean {
 
 let cached: { sa: ServiceAccount; token: string; exp: number } | null = null;
 
-/** 함수 비밀값(JSON 글자)을 서비스 계정으로 읽는다. 모자라면 null */
+/**
+ * 함수 비밀값(JSON 글자)을 서비스 계정으로 읽는다. 모자라면 null.
+ * 붙여 넣으며 키 안의 줄바꿈이 진짜 줄바꿈이 되어 JSON이 깨졌어도 세 값만 골라 읽는다.
+ */
 export function parseServiceAccount(raw: string | undefined | null): ServiceAccount | null {
   if (!raw) return null;
+  const ok = (sa: Partial<ServiceAccount> | null | undefined) => (sa?.project_id && sa?.client_email && sa?.private_key ? (sa as ServiceAccount) : null);
+  const text = raw.trim().replace(/^'([\s\S]*)'$/, "$1");
   try {
-    const sa = JSON.parse(raw);
-    return sa?.project_id && sa?.client_email && sa?.private_key ? sa : null;
+    return ok(JSON.parse(text));
   } catch {
-    return null;
+    const pick = (k: string) => new RegExp(`"${k}"\\s*:\\s*"([^"]+)"`).exec(text)?.[1];
+    const key = /-----BEGIN PRIVATE KEY-----[\s\S]*?-----END PRIVATE KEY-----/.exec(text)?.[0];
+    return ok({ project_id: pick("project_id"), client_email: pick("client_email"), private_key: key });
   }
+}
+
+/** 비밀값 상태 (값은 드러내지 않고 있는지·읽히는지만) */
+export const fcmConfigState = (raw: string | undefined | null): "ok" | "missing" | "invalid" => (!raw ? "missing" : parseServiceAccount(raw) ? "ok" : "invalid");
+
+/** 구글이 돌려준 오류를 짧게: 「403 PERMISSION_DENIED: …」 */
+export function googleError(status: number, body: string): string {
+  try {
+    const j = JSON.parse(body);
+    const e = j.error;
+    if (typeof e === "string") return `${status} ${e}${j.error_description ? `: ${j.error_description}` : ""}`.slice(0, 200);
+    if (e) return `${status} ${e.status ?? ""}${e.message ? `: ${e.message}` : ""}`.trim().slice(0, 200);
+  } catch { /* 글자 그대로 */ }
+  return `${status} ${body.slice(0, 160)}`.trim();
 }
 
 async function accessToken(sa: ServiceAccount): Promise<string> {
@@ -63,18 +84,18 @@ async function accessToken(sa: ServiceAccount): Promise<string> {
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: await serviceAccountJwt(sa) }),
   });
-  if (!res.ok) throw new Error(`FCM 인증 실패 ${res.status}`);
+  if (!res.ok) throw new Error(`FCM 인증 실패 ${googleError(res.status, await res.text())}`);
   const j = await res.json();
   cached = { sa, token: j.access_token, exp: Date.now() + (j.expires_in ?? 3600) * 1000 };
   return cached.token;
 }
 
-export async function sendFcm(sa: ServiceAccount, token: string, msg: PushMessage): Promise<{ ok: boolean; status: number; gone: boolean }> {
+export async function sendFcm(sa: ServiceAccount, token: string, msg: PushMessage): Promise<{ ok: boolean; status: number; gone: boolean; error?: string }> {
   const res = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
     method: "POST",
     headers: { Authorization: `Bearer ${await accessToken(sa)}`, "Content-Type": "application/json" },
     body: JSON.stringify(fcmMessage(token, msg)),
   });
   const body = res.ok ? "" : await res.text();
-  return { ok: res.ok, status: res.status, gone: !res.ok && fcmTokenGone(res.status, body) };
+  return { ok: res.ok, status: res.status, gone: !res.ok && fcmTokenGone(res.status, body), error: res.ok ? undefined : `FCM 발송 ${googleError(res.status, body)}` };
 }

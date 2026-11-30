@@ -66,8 +66,7 @@ export default function AppSettings() {
     const r = await sendPush("general", { self: true }, { title: "알림 시험", body: "이 휴대폰으로 알림이 잘 와요 👍", url: "/app-settings", tag: "test" });
     setBusy(false);
     if (!r.ok) return err(new Error(r.error));
-    toast(r.sent > 0 ? { title: `알림을 보냈어요 (${r.sent}대)`, description: "몇 초 안에 휴대폰 알림창에 떠요." }
-      : { title: "보낼 기기가 없어요", description: "「이 휴대폰에서 알림 받기」를 먼저 켜 주세요.", variant: "destructive" });
+    toast(testResultToast(r));
   };
 
   return (
@@ -157,4 +156,16 @@ export default function AppSettings() {
       )}
     </div>
   );
+}
+
+/** 시험 알림 결과: 기기가 없는 것과, 기기는 있는데 못 보낸 것을 나눠서 이유까지 보여 준다 */
+export function testResultToast(r: { sent: number; failed: number; devices: number; errors?: string[]; version?: string; error?: string }) {
+  if (r.sent > 0) return { title: `알림을 보냈어요 (${r.sent}대)`, description: r.failed ? `${r.failed}대는 못 보냈어요: ${(r.errors ?? []).join(" / ")}` : "몇 초 안에 휴대폰 알림창에 떠요." };
+  if (!r.devices) return { title: "보낼 기기가 없어요", description: "「이 휴대폰에서 알림 받기」를 껐다가 다시 켜 주세요.", variant: "destructive" as const };
+  const why = [...(r.errors ?? []), r.error].filter(Boolean).join(" / ");
+  return {
+    title: `기기 ${r.devices}대가 등록돼 있는데 보내지 못했어요`,
+    description: why || "알림 서버가 이전 버전이에요. 관리자에게 「앱 업데이트(Publish)」를 부탁해 주세요.",
+    variant: "destructive" as const,
+  };
 }
