@@ -188,7 +188,7 @@ export default function RepairPhotoPartsDialog({ open, onOpenChange, machineMode
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) close(); }}>
       <DialogContent onInteractOutside={(e) => e.preventDefault()} onEscapeKeyDown={(e) => e.preventDefault()}
-        className="max-w-none w-screen h-[100dvh] sm:rounded-none p-0 gap-0 flex flex-col overflow-hidden">
+        className="max-w-none w-screen h-[100dvh] sm:rounded-none p-0 pt-[var(--sat)] pb-[var(--sab)] gap-0 flex flex-col overflow-hidden">
         <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5">
           <div className="mx-auto max-w-3xl space-y-4">
             <DialogHeader className="space-y-1 pr-8 text-left">

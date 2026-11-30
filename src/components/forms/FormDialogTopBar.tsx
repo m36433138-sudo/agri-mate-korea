@@ -11,7 +11,7 @@ import { Check, X } from "lucide-react";
 export const formDialogContentClass = cn(
   "max-sm:inset-0 max-sm:left-0 max-sm:top-0 max-sm:translate-x-0 max-sm:translate-y-0",
   "max-sm:h-[100dvh] max-sm:max-h-none max-sm:w-full max-sm:max-w-none max-sm:rounded-none max-sm:border-0",
-  "max-sm:px-4 max-sm:pt-0 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:gap-3",
+  "max-sm:px-4 max-sm:pt-0 max-sm:pb-[max(1rem,var(--sab))] max-sm:gap-3",
   "max-sm:data-[state=open]:slide-in-from-left-0 max-sm:data-[state=open]:slide-in-from-top-0",
   "max-sm:data-[state=closed]:slide-out-to-left-0 max-sm:data-[state=closed]:slide-out-to-top-0",
   "max-sm:data-[state=open]:zoom-in-100 max-sm:data-[state=closed]:zoom-out-100",
@@ -38,7 +38,7 @@ export function FormDialogTopBar({
   extra?: ReactNode;
 }) {
   return (
-    <div className="-mx-6 -mt-6 px-6 pt-4 pb-3 border-b bg-background sm:rounded-t-lg max-sm:-mx-4 max-sm:mt-0 max-sm:px-3 max-sm:pt-[max(0.5rem,env(safe-area-inset-top))] max-sm:pb-2">
+    <div className="-mx-6 -mt-6 px-6 pt-4 pb-3 border-b bg-background sm:rounded-t-lg max-sm:-mx-4 max-sm:mt-0 max-sm:px-3 max-sm:pt-[max(0.5rem,var(--sat))] max-sm:pb-2">
       <div className="flex items-center gap-2">
         <Button type="button" variant="outline" size="lg" className="h-11 px-3 gap-1 shrink-0" onClick={onClose}>
           <X className="h-5 w-5" /> 닫기
