@@ -9,6 +9,18 @@ import { sendPush } from "@/lib/appPush";
 const KEY = ["onsite-visits"];
 const db = supabase as any;
 
+/** 출장기사가 새로 정해지거나 바뀌면 그 기사 휴대폰에 알림 */
+export function notifyVisitTechnician(saved: OnsiteVisit, prevTech: string | null) {
+  const tech = saved.technician?.trim();
+  if (!tech || tech === prevTech || saved.status === "완료") return;
+  void sendPush("onsite", { employee_names: tech.split(/[,·/\s]+/).filter(Boolean) }, {
+    title: `방문수리 배정 · ${saved.customer_name}`,
+    body: [[saved.machine, saved.model].filter(Boolean).join(" "), saved.detail, saved.address].filter(Boolean).join(" · ").slice(0, 200),
+    url: "/onsite-repairs",
+    tag: `onsite-${saved.id}`,
+  });
+}
+
 /** 방문수리 목록 (앱 DB). 표가 비어 있으면 처음 한 번 시트에서 가져온다. 다른 사람이 고치면 바로 반영. */
 export function useOnsiteVisits(canManage: boolean) {
   const qc = useQueryClient();
@@ -62,16 +74,7 @@ export function useOnsiteVisits(canManage: boolean) {
     onSuccess: ({ saved, prevName, prevTech }) => {
       qc.invalidateQueries({ queryKey: KEY });
       void mirrorVisit(saved, prevName).then((ok) => { if (!ok) backupFailed(); });
-      // 출장기사가 새로 정해지거나 바뀌면 그 기사 휴대폰에 알림
-      const tech = saved.technician?.trim();
-      if (tech && tech !== prevTech && saved.status !== "완료") {
-        void sendPush("onsite", { employee_names: tech.split(/[,·/\s]+/).filter(Boolean) }, {
-          title: `방문수리 배정 · ${saved.customer_name}`,
-          body: [[saved.machine, saved.model].filter(Boolean).join(" "), saved.detail, saved.address].filter(Boolean).join(" · ").slice(0, 200),
-          url: "/onsite-repairs",
-          tag: `onsite-${saved.id}`,
-        });
-      }
+      notifyVisitTechnician(saved, prevTech);
     },
     onError: (e: Error) => toast({ title: "저장 실패", description: e.message, variant: "destructive" }),
   });

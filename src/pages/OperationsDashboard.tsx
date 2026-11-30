@@ -21,8 +21,15 @@ import {
 } from "@/components/ui/alert-dialog";
 import {
   RefreshCw, AlertCircle, Plus, Wrench, Package, Phone, MapPin, Pencil, FileText,
-  ArrowRight, ChevronDown, ChevronUp, Scissors, Download, MoreHorizontal,
+  ArrowRight, ChevronDown, ChevronUp, Scissors, Download, MoreHorizontal, Truck,
 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { OnsiteRowFormModal } from "@/components/onsite/OnsiteRowFormModal";
+import { notifyVisitTechnician } from "@/hooks/useOnsiteVisits";
+import { mirrorVisit, type OnsiteVisit, type VisitInput } from "@/lib/onsiteVisits";
+import { mirrorToSheet, sheetNameOf } from "@/lib/operationRows";
+import { db } from "@/components/partReceipts/receiptData";
+import { canMoveToOnsite, onsiteDefaultsFromRow, phoneDigits, pickCustomerByPhone, type OnsiteDefaults } from "@/lib/onsiteMove";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -85,10 +92,12 @@ function TechBadge({ name }: { name?: string }) {
 
 /** 행 동작: 조달 · 수리내역 · 수정 + 다음 단계 버튼 (표와 카드가 같이 쓴다) */
 function RowActions({
-  status, pendingCount, hasDraft, onNote, onDraft, onEdit, onNext, wide,
+  status, pendingCount, hasDraft, onNote, onDraft, onEdit, onNext, onOnsite, wide,
 }: {
   status: OperationStatus; pendingCount: number; hasDraft: boolean;
-  onNote: () => void; onDraft: () => void; onEdit: () => void; onNext: () => void; wide?: boolean;
+  onNote: () => void; onDraft: () => void; onEdit: () => void; onNext: () => void;
+  /** 기계를 들이지 않고 방문수리로 옮기기 (방문수리 쓰기 권한이 있을 때만) */
+  onOnsite?: () => void; wide?: boolean;
 }) {
   const meta = STATUS_META[status];
   const transition = STATUS_TRANSITIONS[status];
@@ -124,6 +133,11 @@ function RowActions({
         <button onClick={onEdit} className={cn(iconBtn, "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground")} title="수정" aria-label="수정">
           <Pencil className="h-4 w-4" />
         </button>
+        {onOnsite && canMoveToOnsite(status) && (
+          <button onClick={onOnsite} className={cn(iconBtn, "text-violet-700 dark:text-violet-300 hover:bg-violet-500/15")} title="방문수리로 옮기기" aria-label="방문수리로 옮기기">
+            <Truck className="h-4 w-4" />
+          </button>
+        )}
       </div>
       {transition && (
         <button
@@ -142,8 +156,11 @@ function RowActions({
 
 export default function OperationsDashboard() {
   const { allData: rawData, isLoading, error, lastUpdated, refresh } = useGoogleSheets();
-  const { isAdmin } = useUserRole();
+  const { isAdmin, hasPermission } = useUserRole();
+  const canMoveOnsite = isAdmin || hasPermission("manage_onsite");
+  const qc = useQueryClient();
   const [importing, setImporting] = useState(false);
+  const [onsiteRow, setOnsiteRow] = useState<{ row: SheetRow; defaults: OnsiteDefaults } | null>(null);
   const handleImportSheet = async () => {
     if (!confirm("구글시트 내용을 앱으로 다시 가져올까요? 시트에 있는 값으로 앱 내용이 덮어써져요 (S/N은 유지).")) return;
     setImporting(true);
@@ -260,6 +277,42 @@ export default function OperationsDashboard() {
     }
   };
 
+  /** 방문수리로 옮기기: 입력 칸을 채워 열고(같은 전화번호 고객이 한 명이면 이어 둔다), 저장하면 한 번에 옮긴다 */
+  const openOnsite = async (row: SheetRow) => {
+    const pending = getNotesForRow(row._branch, row._rowIndex).filter((n) => !n.is_done).map((n) => n.content);
+    const defaults = onsiteDefaultsFromRow(row, pending);
+    const digits = phoneDigits(row.전화번호);
+    if (digits.length >= 9) {
+      try {
+        const tail = digits.slice(-4);
+        const { data } = await db.from("customers").select("id, phone, address").ilike("phone", `%${tail}`).limit(50);
+        const c = pickCustomerByPhone(row.전화번호, (data ?? []) as { id: string; phone: string | null; address: string | null }[]);
+        if (c) { defaults.customer_id = c.id; if (!defaults.address && c.address) defaults.address = c.address; }
+      } catch { /* 고객 연결은 못 해도 옮길 수 있다 */ }
+    }
+    setOnsiteRow({ row, defaults });
+  };
+
+  const moveToOnsite = async (input: VisitInput) => {
+    if (!onsiteRow) return;
+    const { row } = onsiteRow;
+    const { data, error } = await db.rpc("move_operation_to_onsite", { p_branch: row._branch, p_row_index: row._rowIndex, p_visit: input });
+    if (error) {
+      const msg = /row-level|권한/.test(error.message) ? "방문수리를 잡을 권한이 없어요. 관리자에게 「방문수리 관리」 권한을 부탁해 주세요." : error.message;
+      toast({ title: "방문수리로 옮기지 못했어요", description: msg, variant: "destructive" });
+      throw new Error(msg);
+    }
+    const visit = data as OnsiteVisit;
+    toast({ title: `${visit.customer_name}님 작업을 방문수리로 옮겼어요`, description: "작업현황판에서는 빠지고, 방문수리 화면에서 일정·기사를 챙겨요." });
+    notifyVisitTechnician(visit, null);
+    // 구글시트 백업은 되는 만큼만 (앱 저장은 이미 끝났다)
+    void mirrorVisit(visit);
+    if (row._rowIndex > 0) void mirrorToSheet({ action: "clearRow", sheetName: sheetNameOf(row._branch), rowIndex: row._rowIndex });
+    qc.invalidateQueries({ queryKey: ["onsite-visits"] });
+    qc.invalidateQueries({ queryKey: ["repair-notes"] });
+    refresh();
+  };
+
   const toggleReq = (key: string) => {
     setExpandedReq(prev => {
       const next = new Set(prev);
@@ -285,7 +338,7 @@ export default function OperationsDashboard() {
 
   const formBranch = editRow?._branch ?? (branch === "전체" ? "장흥" : branch);
 
-  const GRID = "100px 56px 92px minmax(170px,1.1fr) minmax(170px,1fr) 104px 228px";
+  const GRID = "100px 56px 92px minmax(160px,1.1fr) minmax(160px,1fr) 104px 270px";
 
   return (
     <div className="space-y-5">
@@ -475,6 +528,7 @@ export default function OperationsDashboard() {
                     onDraft={() => setDraftRow(row)}
                     onEdit={() => { setEditRow(row); setFormOpen(true); }}
                     onNext={() => handleTransition(row)}
+                    onOnsite={canMoveOnsite ? () => void openOnsite(row) : undefined}
                   />
                 </div>
                 {reqExpanded && row.손님요구사항 && (
@@ -548,6 +602,7 @@ export default function OperationsDashboard() {
                     onDraft={() => setDraftRow(row)}
                     onEdit={() => { setEditRow(row); setFormOpen(true); }}
                     onNext={() => handleTransition(row)}
+                    onOnsite={canMoveOnsite ? () => void openOnsite(row) : undefined}
                   />
                 </div>
               </li>
@@ -585,6 +640,16 @@ export default function OperationsDashboard() {
         onSuccess={refresh}
         row={editRow}
         branch={formBranch as "장흥" | "강진"}
+      />
+
+      <OnsiteRowFormModal
+        open={!!onsiteRow}
+        onClose={() => setOnsiteRow(null)}
+        defaults={onsiteRow?.defaults}
+        title="방문수리로 옮기기"
+        saveLabel="방문수리로 옮기기"
+        notice={onsiteRow && <>기계를 들이지 않고 현장에서 고쳐요. 저장하면 <b>작업현황판에서 빠지고 방문수리에 들어가요</b>{onsiteRow.defaults.detail.includes("필요 부품") ? " (조달 메모는 요청 내용에 옮겨 적었어요)" : ""}.</>}
+        onSave={(input) => moveToOnsite(input)}
       />
 
       {noteRow && (
