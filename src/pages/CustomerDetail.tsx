@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/StatusBadge";
 import { formatPrice, formatDate } from "@/lib/formatters";
-import { ArrowLeft, Pencil, UserCheck, FolderOpen, Plus, Trash2, ExternalLink, History, Wallet, ShoppingCart, Phone, MapPin, Tractor } from "lucide-react";
+import { ArrowLeft, Pencil, UserCheck, FolderOpen, Plus, Trash2, ExternalLink, History, Wallet, ShoppingCart, Phone, MapPin, Tractor, Handshake } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
@@ -31,6 +31,10 @@ import { CustomerLedgerCard } from "@/components/customers/CustomerLedgerCard";
 import { ChangeHistory } from "@/components/audit/ChangeHistory";
 import { FavoriteNote, FavoriteStar } from "@/components/customers/FavoriteStar";
 import { MachineModelField } from "@/components/machines/MachineModelField";
+import { PromiseDialog } from "@/components/receivables/PromiseDialog";
+import { PromiseRowItem } from "@/components/receivables/PromiseRowItem";
+import { useMjSyncState, usePromises } from "@/components/receivables/receivableData";
+import { ledgerRecordLine } from "@/lib/mjReconcile";
 import { classificationChoices, classificationLabel } from "@/lib/machineModels";
 
 const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "존디어", "펜트", "도이치바", "기타"];
@@ -41,6 +45,12 @@ export default function CustomerDetail() {
   const [linkOpen, setLinkOpen] = useState(false);
   const [machineOpen, setMachineOpen] = useState(false);
   const [financeOpen, setFinanceOpen] = useState(false);
+  const [promiseOpen, setPromiseOpen] = useState(false);
+  const { data: mjSync } = useMjSyncState();
+  const { data: promiseData } = usePromises(id);
+  // 지난 약속은 뒤로: 아직 못 받은 것 → 날짜 가까운 순
+  const customerPromises = (promiseData?.views ?? []).filter((v) => v.status !== "cancelled")
+    .sort((a, b) => Number(a.received >= a.amount || a.status !== "open") - Number(b.received >= b.amount || b.status !== "open") || a.promised_on.localeCompare(b.promised_on));
   const { hasPermission } = useUserRole();
   const canViewPartSales = hasPermission("view_part_sales");
   const canManagePartSales = hasPermission("manage_part_sales");
@@ -436,14 +446,18 @@ export default function CustomerDetail() {
               </Badge>
             )}
           </CardTitle>
-          <Button
-            size="sm"
-            variant="outline"
-            className="shrink-0"
-            onClick={() => { setEditFinance(undefined); setFinanceOpen(true); }}
-          >
-            <Plus className="h-4 w-4 mr-1" /> 미수금 등록
-          </Button>
+          <div className="flex gap-2 shrink-0">
+            <Button size="sm" variant="outline" onClick={() => setPromiseOpen(true)}>
+              <Handshake className="h-4 w-4 mr-1" /> 입금 약속
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => { setEditFinance(undefined); setFinanceOpen(true); }}
+            >
+              <Plus className="h-4 w-4 mr-1" /> 미수금 등록
+            </Button>
+          </div>
         </CardHeader>
         <CardContent>
           {!receivables || receivables.length === 0 ? (
@@ -463,14 +477,16 @@ export default function CustomerDetail() {
                   >
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium truncate">
-                        {r.documents?.title || r.notes || `${SOURCE_TYPE_LABELS[r.source_type] ?? "미수금"} 미수금`}
+                        {r.source_type === "ledger" ? "천년경영 미수" : r.documents?.title || r.notes || `${SOURCE_TYPE_LABELS[r.source_type] ?? "미수금"} 미수금`}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {r.due_date ? `만기 ${r.due_date}` : `등록 ${r.created_at?.slice(0, 10)}`}
+                        {r.source_type === "ledger" ? `${ledgerRecordLine(r, mjSync?.last?.as_of ?? null)}${r.due_date ? ` · 만기 ${r.due_date}` : ""}` : r.due_date ? `만기 ${r.due_date}` : `등록 ${r.created_at?.slice(0, 10)}`}
                         {(r.finance_payments?.length ?? 0) > 0 ? ` · 입금 ${r.finance_payments!.length}회` : ""}
                       </p>
                     </div>
-                    {r.is_paid ? (
+                    {r.merged_into ? (
+                      <Badge variant="secondary" className="text-[11px] shrink-0">천년경영 미수로 합침</Badge>
+                    ) : r.is_paid ? (
                       <Badge className="text-[11px] bg-green-500/15 text-green-700 dark:text-green-400 shrink-0">완납</Badge>
                     ) : overdue ? (
                       <Badge className="text-[11px] bg-destructive/15 text-destructive shrink-0">연체</Badge>
@@ -483,8 +499,18 @@ export default function CustomerDetail() {
               })}
             </div>
           )}
+          {customerPromises.length > 0 && (
+            <div className="mt-4 space-y-1.5">
+              <p className="text-sm font-semibold flex items-center gap-1.5"><Handshake className="h-4 w-4 text-muted-foreground" />입금 약속</p>
+              <ul className="rounded-2xl border divide-y">
+                {customerPromises.slice(0, 6).map((v) => <PromiseRowItem key={v.id} v={v} showCustomer={false} />)}
+              </ul>
+            </div>
+          )}
         </CardContent>
       </Card>
+      <PromiseDialog open={promiseOpen} onOpenChange={setPromiseOpen} customer={customer ? { id: customer.id, name: customer.name } : null}
+        outstanding={(receivables ?? []).filter((r) => !r.is_paid).reduce((s, r) => s + outstandingOf(r), 0)} />
 
       <Card className="mb-6">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 pb-3">

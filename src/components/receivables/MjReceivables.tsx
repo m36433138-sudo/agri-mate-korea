@@ -93,8 +93,8 @@ export function MjReceivables({ appOutstanding }: { appOutstanding: Map<string, 
         ))}
       </div>
       <p className="text-xs text-muted-foreground rounded-2xl bg-muted/50 px-4 py-2.5">
-        천년경영에서 가져온 신천년 원장 기준이에요. 앱에서 만든 미수금(수리·부품 판매)은 천년경영에 기표되면 여기에도 들어가서, 두 금액을 더하지 않고 「앱 미수금」을 옆에 따로 보여 줘요.
-        새 거래가 있으면 고객관리 ⋯ → 천년경영 거래 원장 가져오기로 최신 파일을 올려 주세요.
+        천년경영에서 가져온 신천년 원장 그대로예요. 옆의 「앱 미수금」은 「미수금」 탭 금액(천년경영 잔액 − 원장 기준일 뒤 앱 입금 + 아직 천년경영에 없는 앱 미수금)이라 두 금액을 더하지 않아요.
+        새 거래가 있으면 고객관리 ⋯ → 천년경영 거래 원장 가져오기로 최신 파일을 올리고 「천년경영 미수와 맞추기」를 눌러 주세요.
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Segmented<Sort> label="정렬" value={sort} onChange={setSort} options={[{ value: "balance", label: "잔액 큰 순" }, { value: "stale", label: "입금 오래된 순" }]} />
