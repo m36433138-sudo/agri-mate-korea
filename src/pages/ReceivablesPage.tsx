@@ -6,13 +6,22 @@ import { Badge } from "@/components/ui/badge";
 import { useFinance } from "@/hooks/useFinance";
 import { useUserRole } from "@/hooks/useUserRole";
 import { FinanceModal } from "@/components/workspace/modals/FinanceModal";
-import { PageHeader, Segmented } from "@/components/page/PageParts";
+import { PageHeader, SearchField, Segmented, ShowMore } from "@/components/page/PageParts";
 import { DepositInbox } from "@/components/deposits/DepositInbox";
 import { MjReceivables } from "@/components/receivables/MjReceivables";
+import { MjSyncBanner } from "@/components/receivables/MjSyncBanner";
+import { PromisesBoard } from "@/components/receivables/PromisesBoard";
+import { PromiseDialog } from "@/components/receivables/PromiseDialog";
+import { PaymentSlipDialog } from "@/components/receivables/PaymentSlipDialog";
+import { PaymentsBoard } from "@/components/receivables/PaymentsBoard";
+import { kstToday, useMjSyncState, usePromises } from "@/components/receivables/receivableData";
+import { ledgerRecordLine } from "@/lib/mjReconcile";
+import { monthSummary, nextPromise, STATE_LABEL, STATE_TONE } from "@/lib/promises";
 import type { FinanceRecord } from "@/types/workspace";
 import { outstandingOf, SOURCE_TYPE_LABELS } from "@/types/workspace";
+import { cn } from "@/lib/utils";
 import {
-  Plus, Wallet, AlertTriangle, CalendarClock, CheckCircle2, ExternalLink, Users,
+  Plus, Wallet, AlertTriangle, CheckCircle2, ExternalLink, Users, Handshake,
 } from "lucide-react";
 
 const fmt = (n: number) => `₩${Math.round(Number(n)).toLocaleString("ko-KR")}`;
@@ -33,13 +42,22 @@ export default function ReceivablesPage() {
   const canManage = hasPermission("manage_receivables");
 
   const [filter, setFilter] = useState<Filter>("all");
-  const [source, setSource] = useState<"app" | "mj">(() => { try { return localStorage.getItem("receivables.source") === "mj" ? "mj" : "app"; } catch { return "app"; } });
-  const pickSource = (v: "app" | "mj") => { setSource(v); try { localStorage.setItem("receivables.source", v); } catch { /* 무시 */ } };
+  type Source = "app" | "payments" | "promise" | "mj";
+  const [source, setSource] = useState<Source>(() => { try { const v = localStorage.getItem("receivables.source"); return v === "mj" || v === "promise" || v === "payments" ? v : "app"; } catch { return "app"; } });
+  const [slipOpen, setSlipOpen] = useState(false);
+  const pickSource = (v: Source) => { setSource(v); try { localStorage.setItem("receivables.source", v); } catch { /* 무시 */ } };
   const [modalOpen, setModalOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<FinanceRecord | undefined>();
+  const [q, setQ] = useState("");
+  const [shown, setShown] = useState(100);
+  const [promiseFor, setPromiseFor] = useState<{ id: string; name: string; outstanding: number } | null>(null);
+  const { data: sync } = useMjSyncState();
+  const { data: promiseData } = usePromises();
+  const promiseViews = useMemo(() => promiseData?.views ?? [], [promiseData]);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = kstToday();
   const thisMonth = today.slice(0, 7);
+  const monthPromises = monthSummary(promiseViews, thisMonth);
 
   const receivables = useMemo(
     () => finance.filter((f) => f.record_type === "receivable"),
@@ -55,7 +73,7 @@ export default function ReceivablesPage() {
     const d = dayDiff(f.due_date, today);
     return d !== null && d >= 0 && d <= 3;
   });
-  const paid = receivables.filter((f) => f.is_paid);
+  const paid = receivables.filter((f) => f.is_paid && !f.merged_into); // 천년경영 미수로 합친 건은 완납이 아니다
 
   const totalOutstanding = unpaid.reduce((s, f) => s + outstandingOf(f), 0);
   const appByCustomer = useMemo(() => {
@@ -69,7 +87,7 @@ export default function ReceivablesPage() {
     let sum = 0;
     finance.forEach((f) =>
       (f.finance_payments ?? []).forEach((p) => {
-        if (p.paid_date?.startsWith(thisMonth)) sum += Number(p.amount);
+        if (p.paid_date?.startsWith(thisMonth) && !p.is_discount) sum += Number(p.amount); // 할인은 들어온 돈이 아니다
       })
     );
     return sum;
@@ -82,7 +100,7 @@ export default function ReceivablesPage() {
     : paid;
 
   // 고객별 그룹 (잔액 큰 순)
-  const groups = useMemo(() => {
+  const allGroups = useMemo(() => {
     const map = new Map<string, { name: string; customerId: string | null; rows: FinanceRecord[]; total: number }>();
     filtered.forEach((f) => {
       const key = f.customer_id ?? "none";
@@ -98,41 +116,54 @@ export default function ReceivablesPage() {
     });
     return Array.from(map.values()).sort((a, b) => b.total - a.total);
   }, [filtered]);
+  const groups = useMemo(() => {
+    const t = q.trim();
+    return t ? allGroups.filter((g) => g.name.includes(t) || g.rows.some((r) => (r.notes ?? "").includes(t) || (r.assignee ?? "").includes(t))) : allGroups;
+  }, [allGroups, q]);
 
   const openNew = () => { setEditTarget(undefined); setModalOpen(true); };
   const openEdit = (r: FinanceRecord) => { setEditTarget(r); setModalOpen(true); };
 
   const recordTitle = (r: FinanceRecord) =>
-    r.documents?.title || r.notes || `${SOURCE_TYPE_LABELS[r.source_type] ?? "미수금"} 미수금`;
+    r.source_type === "ledger" ? "천년경영 원장 잔액" : r.documents?.title || r.notes || `${SOURCE_TYPE_LABELS[r.source_type] ?? "미수금"} 미수금`;
 
   return (
     <div className="space-y-5">
       <PageHeader
         title="미수금 관리"
         sub={isLoading ? "불러오는 중…" : <>미결제 {unpaid.length}건{overdue.length > 0 && <> · <span className="text-destructive font-semibold">연체 {overdue.length}건</span></>}</>}
-        actions={canManage ? (
-          <Button onClick={openNew} className="h-11 rounded-full px-5">
-            <Plus className="h-4 w-4 mr-1" /> 미수금 등록
-          </Button>
+        actions={canManage || isAdmin ? (
+          <>
+            <Button onClick={() => setSlipOpen(true)} className="h-11 rounded-full px-5">
+              <Wallet className="h-4 w-4 mr-1" /> 입금 등록
+            </Button>
+            <Button variant="outline" onClick={openNew} className="h-11 rounded-full px-5">
+              <Plus className="h-4 w-4 mr-1" /> 미수금 등록
+            </Button>
+          </>
         ) : undefined}
       />
 
-      <Segmented<"app" | "mj"> label="미수금 출처" value={source} onChange={pickSource}
-        options={[{ value: "app", label: "앱 미수금 (수리·판매)" }, { value: "mj", label: "천년경영 원장 미수" }]} />
+      {source !== "promise" && source !== "payments" && <MjSyncBanner canManage={canManage || isAdmin} />}
 
-      {source === "mj" ? <MjReceivables appOutstanding={appByCustomer} /> : <>
+      <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
+        <Segmented<Source> label="미수금 보기" value={source} onChange={pickSource}
+          options={[{ value: "app", label: "미수금" }, { value: "payments", label: "입금 내역" }, { value: "promise", label: `입금 약속${monthPromises.count ? ` ${monthPromises.count}` : ""}` }, { value: "mj", label: "천년경영 원장" }]} />
+      </div>
+
+      {source === "mj" ? <MjReceivables appOutstanding={appByCustomer} /> : source === "promise" ? <PromisesBoard /> : source === "payments" ? <PaymentsBoard canManage={canManage || isAdmin} /> : <>
       {/* 요약 카드 (누르면 거르기) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {([
           { key: "all" as Filter, label: "총 미수 잔액", icon: Wallet, value: fmt(totalOutstanding), sub: `${unpaid.length}건`, tone: "" },
           { key: "overdue" as Filter, label: "연체", icon: AlertTriangle, value: fmt(overdueAmount), sub: `${overdue.length}건`, tone: overdueAmount > 0 ? "text-destructive" : "" },
-          { key: "soon" as Filter, label: "만기 임박 (3일)", icon: CalendarClock, value: `${soon.length}건`, sub: fmt(soon.reduce((sum, f) => sum + outstandingOf(f), 0)), tone: soon.length > 0 ? "text-amber-600 dark:text-amber-400" : "" },
+          { key: "promise" as const, label: "이번 달 약속", icon: Handshake, value: fmt(monthPromises.promised), sub: `${monthPromises.count}건 · 받음 ${fmt(monthPromises.received)}`, tone: "" },
           { key: "paid" as Filter, label: "이번 달 입금", icon: CheckCircle2, value: fmt(monthIncome), sub: `완납 ${paid.length}건`, tone: "text-up" },
         ]).map((c) => (
           <button
             key={c.key}
             type="button"
-            onClick={() => setFilter(c.key)}
+            onClick={() => (c.key === "promise" ? pickSource("promise") : setFilter(c.key))}
             aria-pressed={filter === c.key}
             className={`text-left rounded-3xl border bg-card card-shadow p-4 sm:p-5 transition-all ${
               filter === c.key ? "border-transparent ring-2 ring-primary" : "border-border/70 hover:border-foreground/20"
@@ -168,6 +199,8 @@ export default function ReceivablesPage() {
         />
       </div>
 
+      <SearchField value={q} onChange={(v) => { setQ(v); setShown(100); }} placeholder="고객 이름·메모·담당으로 찾기" className="max-w-md" />
+
       {/* 고객별 목록 */}
       {isLoading ? (
         <Card>
@@ -182,7 +215,9 @@ export default function ReceivablesPage() {
           </CardContent>
         </Card>
       ) : (
-        groups.map((g) => (
+        groups.slice(0, shown).map((g) => {
+          const np = g.customerId ? nextPromise(promiseViews, g.customerId) : null;
+          return (
           <Card key={g.customerId ?? "none"} className="overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 border-b border-border/40">
               <div className="flex items-center gap-2 min-w-0">
@@ -200,9 +235,21 @@ export default function ReceivablesPage() {
                 )}
                 <Badge variant="secondary" className="shrink-0 text-xs">{g.rows.length}건</Badge>
               </div>
-              <p className="text-sm font-bold tabular-nums">
-                {filter === "paid" ? `완납 ${fmt(g.total)}` : `잔액 ${fmt(g.total)}`}
-              </p>
+              <div className="flex items-center gap-2 ml-auto">
+                {np && (
+                  <span className={cn("text-[11px] rounded-full px-2 py-0.5 font-semibold tabular-nums", STATE_TONE[np.state])}>
+                    약속 {np.promised_on.slice(5)} {fmt(np.amount - np.received)}{np.state !== "upcoming" ? ` · ${STATE_LABEL[np.state]}` : ""}
+                  </span>
+                )}
+                {g.customerId && filter !== "paid" && (
+                  <Button size="sm" variant="outline" className="h-8 rounded-full gap-1" onClick={() => setPromiseFor({ id: g.customerId!, name: g.name, outstanding: g.total })}>
+                    <Handshake className="h-3.5 w-3.5" />약속
+                  </Button>
+                )}
+                <p className="text-sm font-bold tabular-nums">
+                  {filter === "paid" ? `완납 ${fmt(g.total)}` : `잔액 ${fmt(g.total)}`}
+                </p>
+              </div>
             </div>
             <CardContent className="p-0 divide-y divide-border/40">
               {g.rows.map((r) => {
@@ -237,7 +284,7 @@ export default function ReceivablesPage() {
                         ) : null}
                       </div>
                       <p className="text-xs text-muted-foreground mt-1">
-                        등록 {r.created_at?.slice(0, 10)}
+                        {r.source_type === "ledger" ? ledgerRecordLine(r, sync?.last?.as_of ?? null) : `등록 ${r.created_at?.slice(0, 10)}`}
                         {r.due_date ? ` · 만기 ${r.due_date}` : ""}
                         {(r.finance_payments?.length ?? 0) > 0
                           ? ` · 입금 ${r.finance_payments!.length}회`
@@ -246,19 +293,26 @@ export default function ReceivablesPage() {
                     </div>
                     <div className="text-right shrink-0">
                       <p className="text-sm font-bold tabular-nums">{fmt(balance)}</p>
-                      <p className="text-xs text-muted-foreground tabular-nums">
-                        {fmt(Number(r.amount))} 중 입금 {fmt(Number(r.paid_amount ?? 0))}
-                      </p>
+                      {r.source_type !== "ledger" && (
+                        <p className="text-xs text-muted-foreground tabular-nums">
+                          {fmt(Number(r.amount))} 중 입금 {fmt(Number(r.paid_amount ?? 0))}
+                        </p>
+                      )}
                     </div>
                   </button>
                 );
               })}
             </CardContent>
           </Card>
-        ))
+          );
+        })
       )}
+      <ShowMore shown={shown} total={groups.length} onMore={() => setShown((n) => n + 100)} />
 
       </>}
+
+      {(canManage || isAdmin) && <PaymentSlipDialog open={slipOpen} onOpenChange={setSlipOpen} />}
+      <PromiseDialog open={!!promiseFor} onOpenChange={(v) => !v && setPromiseFor(null)} customer={promiseFor} outstanding={promiseFor?.outstanding} />
 
       <FinanceModal
         open={modalOpen}

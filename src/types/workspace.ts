@@ -60,7 +60,7 @@ export interface Document {
   machines?: { id: string; model_name: string; serial_number: string } | null;
 }
 
-export type FinanceSourceType = 'quotation' | 'repair' | 'parts' | 'manual';
+export type FinanceSourceType = 'quotation' | 'repair' | 'parts' | 'manual' | 'ledger' | 'app_ledger';
 
 export interface FinancePayment {
   id: string;
@@ -71,6 +71,12 @@ export interface FinancePayment {
   notes: string | null;
   created_by: string | null;
   created_at: string;
+  /** 할인(깎아 준 돈): 미수는 줄지만 들어온 돈은 아니다 */
+  is_discount?: boolean;
+  /** 받은 통장 (결제정보) */
+  bank_account?: string | null;
+  /** 한 번에 받은 입금전표 묶음 */
+  batch_id?: string | null;
 }
 
 export interface FinanceRecord {
@@ -91,6 +97,10 @@ export interface FinanceRecord {
   notes: string | null;
   created_at: string;
   updated_at: string;
+  /** 천년경영 미수 건(source_type ledger)의 천년경영 잔액 (마지막으로 맞춘 원장 기준) */
+  mj_balance?: number | null;
+  /** 「천년경영 미수」로 합쳐진 앱 미수금이면 그 건 id */
+  merged_into?: string | null;
   // joined
   customers?: { id: string; name: string } | null;
   documents?: { id: string; title: string; doc_type: string } | null;
@@ -244,6 +254,8 @@ export const SOURCE_TYPE_LABELS: Record<FinanceSourceType, string> = {
   repair:    '수리비',
   parts:     '부품 판매',
   manual:    '직접 입력',
+  ledger:    '천년경영 미수',
+  app_ledger: '원장 입력',
 };
 
 export const PAYMENT_METHODS = ['계좌이체', '현금', '카드', '상품권', '기타'];

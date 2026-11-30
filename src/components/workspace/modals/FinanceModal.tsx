@@ -213,7 +213,7 @@ export function FinanceModal({ open, onClose, initialData, defaultDocumentId, de
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {Object.entries(SOURCE_TYPE_LABELS).map(([v, l]) => (
+                  {Object.entries(SOURCE_TYPE_LABELS).filter(([v]) => (v !== "ledger" && v !== "app_ledger") || form.source_type === v).map(([v, l]) => (
                     <SelectItem key={v} value={v}>{l}</SelectItem>
                   ))}
                 </SelectContent>
@@ -243,7 +243,11 @@ export function FinanceModal({ open, onClose, initialData, defaultDocumentId, de
                 value={form.amount}
                 onChange={(e) => set("amount", e.target.value)}
                 placeholder="예: 5000000"
+                disabled={form.source_type === "ledger"}
               />
+              {form.source_type === "ledger" && (
+                <p className="text-[11px] text-muted-foreground">천년경영 잔액으로 맞춰지는 금액이라 「천년경영 미수와 맞추기」로만 바뀌어요. 입금·담당·만기·메모는 여기서 적어요.</p>
+              )}
             </div>
             <div className="space-y-1.5">
               <Label>만기일</Label>

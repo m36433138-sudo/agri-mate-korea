@@ -14,6 +14,7 @@ import { printCheckedDiagram } from "@/lib/printDiagram";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isRevisionCallout } from "@/lib/partCodes";
+import { useUserRole } from "@/hooks/useUserRole";
 
 type Rect = { x: number; y: number; w: number; h: number };
 
@@ -30,11 +31,13 @@ type Props = {
   onPickParts?: (parts: PickedPart[]) => void;
   /** 담는 곳 이름 (예: 견적, 수리 부품) */
   pickTarget?: string;
+  /** 지울 권한이 있을 때만: 이 도면을 휴지통으로 */
+  onTrash?: () => void;
 };
 
 export type PickedPart = { code: string; name: string | null; qtyNote: string | null };
 
-export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpenDiagram, initialPartCode, checkedCodes, onPickParts, pickTarget = "견적" }: Props) {
+export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpenDiagram, initialPartCode, checkedCodes, onPickParts, pickTarget = "견적", onTrash }: Props) {
   const [stockOpen, setStockOpen] = useState(false);
   // 체크한 부품: 수리에 들어간 부품을 표시하고 그 도면만 체크된 채로 인쇄한다
   const [checked, setChecked] = useState<Set<string>>(() => new Set(checkedCodes ?? []));
@@ -91,6 +94,8 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
     );
   };
   const { toast } = useToast();
+  // 영역(부품 상자) 편집은 「부품 도면 등록·편집」 권한이 있는 사람만
+  const canEdit = useUserRole().hasPermission("manage_diagrams");
   const { data: imageUrl, isLoading: imgLoading } = useDiagramImageUrl(diagram.image_path);
   const { hotspots: rawHotspots, isLoading, addHotspot, deleteHotspot, updateHotspot } = useHotspots(diagram.id);
   // 드래그 중 위치 (저장 전 미리보기)
@@ -244,6 +249,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
   // 같은 도면에 n 과 n-1 이 둘 다 있으면 n-1 은 설계 변경품 (구품번 n → 신품번 n-1)
   const calloutNos = new Set([...calloutOf.values()]);
   const pageParts = uniqueCodes.filter((h) => h.part_code.trim());
+  const trashShown = !!onTrash && !onPickParts && !editing;
 
   return (
     <div className="space-y-3">
@@ -301,15 +307,22 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
             <Printer className="h-4 w-4" /> 인쇄
           </Button>
         )}
-        <Button
-          variant={editing ? "default" : "outline"}
-          size="sm"
-          className={`${isPhoto ? "ml-auto " : ""}gap-1.5 shrink-0`}
-          onClick={() => { setEditing((v) => !v); setCheckMode(false); }}
-        >
-          {editing ? <Check className="h-4 w-4" /> : <Pencil className="h-4 w-4" />}
-          {editing ? "편집 완료" : "영역 편집"}
-        </Button>
+        {trashShown && (
+          <Button variant="ghost" size="sm" className={`${isPhoto ? "ml-auto " : ""}gap-1.5 shrink-0 text-muted-foreground hover:text-destructive`} onClick={onTrash}>
+            <Trash2 className="h-4 w-4" /> 휴지통으로
+          </Button>
+        )}
+        {canEdit && (
+          <Button
+            variant={editing ? "default" : "outline"}
+            size="sm"
+            className={`${isPhoto && !trashShown ? "ml-auto " : ""}gap-1.5 shrink-0`}
+            onClick={() => { setEditing((v) => !v); setCheckMode(false); }}
+          >
+            {editing ? <Check className="h-4 w-4" /> : <Pencil className="h-4 w-4" />}
+            {editing ? "편집 완료" : "영역 편집"}
+          </Button>
+        )}
       </div>
 
       {editing && (
@@ -492,7 +505,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
       )}
       {!isLoading && hotspots.length === 0 && !editing && (
         <p className="text-sm text-muted-foreground">
-          아직 누를 수 있는 영역이 없습니다. 위의 「영역 편집」을 눌러 추가하세요.
+          {canEdit ? "아직 누를 수 있는 영역이 없습니다. 위의 「영역 편집」을 눌러 추가하세요." : "아직 누를 수 있는 영역이 없습니다. 도면 편집 권한이 있는 사람이 추가할 수 있어요."}
         </p>
       )}
 

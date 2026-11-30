@@ -11,7 +11,7 @@ export const TABLE_LABEL: Record<string, string> = {
   customers: "고객", machines: "기계", repairs: "수리", inventory: "재고", finance_records: "미수금", finance_payments: "입금",
   expenses: "지출", quotes: "견적", part_sales: "부품 판매", onsite_visits: "방문수리", insurance_repairs: "보험수리",
   employees: "직원", vendors: "거래처", part_receipts: "부품 입고", attendance_records: "출퇴근", leave_requests: "휴가",
-  operation_rows: "작업현황판", vendor_payments: "거래처 입금", company_cards: "카드", part_code_links: "품번 변경", machine_50h_services: "50시간 A/S",
+  operation_rows: "작업현황판", vendor_payments: "거래처 입금", company_cards: "카드", part_code_links: "품번 변경", machine_50h_services: "50시간 A/S", receivable_promises: "입금 약속", diagrams: "부품 도면",
 };
 
 const FIELD_LABEL: Record<string, string> = {
@@ -28,6 +28,9 @@ const FIELD_LABEL: Record<string, string> = {
   scheduled_on: "예정일", technician_name: "기사", requirements: "요청 사항", status_label: "상태", is_completed: "완료",
   old_code: "구품번", new_code: "신품번", holder: "사용자", last4: "카드 끝 4자리", issuer: "카드사",
   done_on: "받은 날", hours: "사용시간", ycms_done: "YCMS 등록", ycms_done_on: "YCMS 등록일", skipped: "해당없음", skip_reason: "해당없음 이유", onsite_visit_id: "방문수리", ledger_key: "천년경영 원장",
+  zip_code: "우편번호", address_detail: "상세주소", phone2: "다른 연락처", email: "이메일", business_number: "사업자번호",
+  is_discount: "할인", bank_account: "받은 통장",
+  promised_on: "약속일", made_on: "약속 받은 날", note: "메모", mj_balance: "천년경영 잔액", merged_into: "합친 곳",
 };
 export const fieldLabel = (k: string) => FIELD_LABEL[k] ?? k;
 

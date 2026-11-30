@@ -69,6 +69,10 @@ interface Props {
   canDelete?: boolean;
   onSave: (input: VisitInput, prev: OnsiteVisit | null) => Promise<void>;
   onDelete?: (v: OnsiteVisit) => Promise<void>;
+  /** 작업현황판에서 옮길 때처럼 제목·저장 단추·안내를 바꾼다 */
+  title?: string;
+  saveLabel?: string;
+  notice?: React.ReactNode;
 }
 
 function Chips({ value, options, onChange, label }: { value: string; options: readonly string[]; onChange: (v: string) => void; label: string }) {
@@ -84,7 +88,7 @@ function Chips({ value, options, onChange, label }: { value: string; options: re
   );
 }
 
-export function OnsiteRowFormModal({ open, onClose, visit, defaults, canDelete, onSave, onDelete }: Props) {
+export function OnsiteRowFormModal({ open, onClose, visit, defaults, canDelete, onSave, onDelete, title, saveLabel, notice }: Props) {
   const [form, setForm] = useState<Form>(toForm(visit, defaults));
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -102,6 +106,8 @@ export function OnsiteRowFormModal({ open, onClose, visit, defaults, canDelete, 
     try {
       await onSave(formToInput(form, visit), visit ?? null);
       onClose();
+    } catch {
+      // 저장한 쪽에서 이유를 알렸다 — 창은 그대로 둔다
     } finally {
       setSaving(false);
     }
@@ -117,8 +123,9 @@ export function OnsiteRowFormModal({ open, onClose, visit, defaults, canDelete, 
     <Dialog open={open} onOpenChange={(v) => !v && !saving && onClose()}>
       <DialogContent className="max-w-lg max-h-[92vh] overflow-y-auto overflow-x-hidden" onOpenAutoFocus={(e) => e.preventDefault()} onInteractOutside={(e) => e.preventDefault()}>
         <DialogHeader>
-          <DialogTitle>{isEdit ? "방문수리 수정" : "방문수리 추가"}</DialogTitle>
+          <DialogTitle>{title ?? (isEdit ? "방문수리 수정" : "방문수리 추가")}</DialogTitle>
         </DialogHeader>
+        {notice && <div className="rounded-2xl bg-primary/10 px-3.5 py-2.5 text-sm">{notice}</div>}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
           <div className="sm:col-span-2 space-y-1.5">
             <Label>상태</Label>
@@ -209,7 +216,7 @@ export function OnsiteRowFormModal({ open, onClose, visit, defaults, canDelete, 
             </div>
           )}
           <Button variant="outline" onClick={onClose} disabled={saving}>취소</Button>
-          <Button onClick={save} disabled={saving || !form.customer_name.trim()}>{saving ? "저장 중..." : isEdit ? "저장" : "추가"}</Button>
+          <Button onClick={save} disabled={saving || !form.customer_name.trim()}>{saving ? "저장 중..." : saveLabel ?? (isEdit ? "저장" : "추가")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

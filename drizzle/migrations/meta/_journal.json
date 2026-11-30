@@ -344,6 +344,62 @@
       "when": 1796200000012,
       "tag": "0048_diagram_models",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796200000013,
+      "tag": "0049_mj_receivable_sync_promises",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796200000014,
+      "tag": "0050_move_operation_to_onsite",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1796200000015,
+      "tag": "0051_repair_template_fit",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796200000016,
+      "tag": "0052_app_ledger_entries",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796200000017,
+      "tag": "0053_payment_slip_discount",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796200000018,
+      "tag": "0054_customer_details_resident",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796200000019,
+      "tag": "0055_diagram_trash_permissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796200000020,
+      "tag": "0056_error_code_record_permissions",
+      "breakpoints": true
     }
   ]
 }

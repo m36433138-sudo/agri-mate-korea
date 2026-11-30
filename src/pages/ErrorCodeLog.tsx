@@ -20,6 +20,7 @@ import type { ErrorCodeLogRow } from "@/components/errorCodes/types";
 import { formatDate } from "@/lib/formatters";
 import ErrorCodePhotos from "@/components/ErrorCodePhotos";
 import ErrorCodeRecordDialog from "@/components/errorCodes/ErrorCodeRecordDialog";
+import { useUserRole } from "@/hooks/useUserRole";
 import { ResolutionLines } from "@/components/errorCodes/ResolutionLines";
 import { RecordFeedback, useRecordFeedback } from "@/components/errorCodes/RecordFeedback";
 import { SELECT_ERROR_RECORDS, recordDate, recordMachine, recordMachineText, recordTech } from "@/lib/errorCodeRecords";
@@ -28,6 +29,8 @@ type Row = ErrorCodeLogRow;
 
 export default function ErrorCodeLog() {
   const qc = useQueryClient();
+  // 매뉴얼·기록 보기는 「에러코드 조회」, 기록·완료 표시는 「에러코드 기록 관리」
+  const canManage = useUserRole().hasPermission("manage_error_codes");
   const [q, setQ] = useState("");
   const [onlyUnresolved, setOnlyUnresolved] = useState(false);
   const [recordOpen, setRecordOpen] = useState(false);
@@ -128,11 +131,11 @@ export default function ErrorCodeLog() {
       <PageHeader
         title="에러코드"
         sub={<>얀마 TTS 2025·QR 자료 {catalog.length.toLocaleString()}개<span className="hidden sm:inline"> · 코드를 누르면 매뉴얼 조치와 우리 수리 기록을 함께 봐요</span></>}
-        actions={
+        actions={canManage ? (
           <Button className="h-11 rounded-full px-5 gap-1.5" onClick={() => startAdd("")}>
             <Plus className="h-4 w-4" /> 에러코드 등록
           </Button>
-        }
+        ) : undefined}
       />
 
       <Tabs value={tab} onValueChange={setTab}>
@@ -202,9 +205,11 @@ export default function ErrorCodeLog() {
         <Card>
           <CardContent className="py-12 text-center space-y-3">
             <p className="text-muted-foreground text-sm">기록된 에러코드가 없습니다.</p>
-            <Button className="gap-1.5" onClick={() => startAdd("")}>
-              <Plus className="h-4 w-4" /> 에러코드 등록
-            </Button>
+            {canManage && (
+              <Button className="gap-1.5" onClick={() => startAdd("")}>
+                <Plus className="h-4 w-4" /> 에러코드 등록
+              </Button>
+            )}
           </CardContent>
         </Card>
 
@@ -233,13 +238,15 @@ export default function ErrorCodeLog() {
                     {!r.repair_id && " · 바로 기록"}
                   </span>
                   <div className="flex-1" />
-                  <label className="flex items-center gap-1 text-xs text-muted-foreground cursor-pointer">
-                    <Checkbox
-                      checked={r.is_resolved}
-                      onCheckedChange={(v) => toggle.mutate({ id: r.id, value: !!v })}
-                    />
-                    완료
-                  </label>
+                  {canManage && (
+                    <label className="flex items-center gap-1 text-xs text-muted-foreground cursor-pointer">
+                      <Checkbox
+                        checked={r.is_resolved}
+                        onCheckedChange={(v) => toggle.mutate({ id: r.id, value: !!v })}
+                      />
+                      완료
+                    </label>
+                  )}
                 </div>
 
                 <div className="text-sm">
@@ -278,7 +285,7 @@ export default function ErrorCodeLog() {
         records={detailRecords}
         onOpenChange={(v) => { if (!v) setDetail(null); }}
         onPickSibling={setDetail}
-        onAddRecord={startAdd}
+        onAddRecord={canManage ? startAdd : undefined}
       />
 
       <ErrorCodeRecordDialog open={recordOpen} onOpenChange={setRecordOpen} initialCode={pendingCode} catalog={catalog} />

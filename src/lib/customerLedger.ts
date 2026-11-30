@@ -8,7 +8,8 @@ import type { StatementDoc, StatementLine } from "./printPartSale";
 
 /** adjust = 신천년 이월 조정 (화면에서만 만든다) */
 export type LedgerKind = "sale" | "payment" | "discount" | "memo" | "carry" | "adjust";
-export type LedgerSource = "mjsoft" | "repair" | "part_sale";
+/** app = 거래 원장에서 바로 넣은 거래(장부 app), app_pay = 앱에서 처리한 입금(미수금 입금) */
+export type LedgerSource = "mjsoft" | "repair" | "part_sale" | "app" | "app_pay";
 export type LedgerLine = {
   key: string;
   date: string;
@@ -47,11 +48,14 @@ export type LedgerEntryRow = {
   total_amount: number | null; paid_amount: number | null; discount_amount: number | null; is_free: boolean | null; recorded_at: string | null;
 };
 
+/** 앱 입력 전표 줄의 source_key 「app:전표:순번」 → 전표 번호 */
+export const appSlipOf = (sourceKey: string) => (sourceKey.startsWith("app:") ? sourceKey.split(":")[1] ?? null : null);
+
 export function fromLedgerEntries(rows: LedgerEntryRow[]): LedgerLine[] {
   return rows.map((r) => ({
-    key: r.source_key, date: r.entry_date, kind: r.kind, source: "mjsoft",
-    // 천년경영 전표번호는 「날짜-순번」이라 같은 날 매출은 하나로 묶는다
-    group: r.kind === "sale" || r.kind === "memo" ? `mj:${r.book ?? ""}:${r.entry_date}` : r.source_key,
+    key: r.source_key, date: r.entry_date, kind: r.kind, source: r.book === "app" ? "app" as const : "mjsoft" as const,
+    // 천년경영 전표번호는 「날짜-순번」이라 같은 날 매출은 하나로 묶는다. 앱 입력은 전표 하나씩
+    group: r.book === "app" ? `app:${appSlipOf(r.source_key)}` : r.kind === "sale" || r.kind === "memo" ? `mj:${r.book ?? ""}:${r.entry_date}` : r.source_key,
     code: r.item_code, name: r.item_name, spec: r.spec, qty: r.quantity, unit: r.unit, unitPrice: n(r.unit_price),
     supply: n(r.supply_amount), vat: n(r.vat_amount), total: r.kind === "carry" || r.kind === "sale" ? n(r.total_amount) : 0,
     paid: n(r.paid_amount), discount: n(r.discount_amount), isFree: !!r.is_free, waived: 0, time: r.recorded_at, book: r.book ?? null,
@@ -118,6 +122,29 @@ export function fromPartSale(s: AppPartSale): LedgerLine[] {
   if (n(s.paid_amount) > 0) lines.push({ ...base, key: `${g}:paid`, kind: "payment", code: null, name: `입금${s.payment_method ? `(${s.payment_method})` : ""}`, qty: null, unitPrice: 0, supply: 0, vat: 0, total: 0, paid: n(s.paid_amount) });
   return lines;
 }
+
+export type AppPayment = {
+  id: string; amount: number; paid_date: string; method: string | null; notes: string | null; created_at?: string | null;
+  is_discount?: boolean | null; bank_account?: string | null;
+};
+
+/** 앱에서 처리한 입금(천년경영 미수·직접 입력·원장 입력 미수금에 넣은 돈) → 입금 줄 */
+export function fromAppPayments(rows: AppPayment[]): LedgerLine[] {
+  return rows.filter((p) => n(p.amount) > 0).map((p) => {
+    const note = p.notes && p.notes !== "거래 때 받은 돈" ? ` · ${p.notes}` : "";
+    return {
+      key: `fp:${p.id}`, date: p.paid_date, kind: p.is_discount ? "discount" as const : "payment" as const, source: "app_pay" as const, group: `fp:${p.id}`, code: null,
+      name: p.is_discount ? `할인${note}` : `입금${p.method ? `(${p.method})` : ""}${p.bank_account ? ` ${p.bank_account}` : ""}${note}`,
+      spec: null, qty: null, unit: null, unitPrice: 0, supply: 0, vat: 0, total: 0,
+      paid: p.is_discount ? 0 : n(p.amount), discount: p.is_discount ? n(p.amount) : 0, isFree: false, waived: 0,
+      time: p.created_at ?? null, account: "app",
+    };
+  });
+}
+
+/** 천년경영을 가져온 마지막 날까지는 천년경영 기록이 정본 — 앱에서 넣은 줄은 그 다음 날부터만 보인다 */
+export const afterCutoff = (lines: LedgerLine[], cutoff: string | null) =>
+  lines.filter((l) => !cutoff || (l.source !== "app" && l.source !== "app_pay") || l.date > cutoff);
 
 /** 이 줄이 잔액을 얼마나 바꾸는지 */
 export const lineDelta = (l: LedgerLine) => (l.kind === "sale" || l.kind === "adjust" ? l.total : 0) - l.paid - l.discount;

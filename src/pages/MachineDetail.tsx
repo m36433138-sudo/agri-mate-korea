@@ -18,7 +18,7 @@ import { ArrowLeft, Plus, Pencil, Printer, ChevronDown, ChevronUp, Tractor, Tras
 import { Textarea } from "@/components/ui/textarea";
 import RepairInputModal from "@/components/RepairInputModal";
 import type { Machine, Customer, Repair } from "@/types/database";
-import { validateMachineTypeClassification } from "@/lib/machineValidation";
+import { serialForSave, validateMachineTypeClassification } from "@/lib/machineValidation";
 import LastModifiedInfo from "@/components/LastModifiedInfo";
 import MachinePhotoManager from "@/components/machines/MachinePhotoManager";
 import { ChangeHistory } from "@/components/audit/ChangeHistory";
@@ -815,8 +815,10 @@ function EditMachineDialog({ open, onOpenChange, machine }: { open: boolean; onO
     mutationFn: async () => {
       const check = validateMachineTypeClassification({ machine_type: form.machine_type, classification: form.classification });
       if (check.ok === false) throw new Error(check.message);
+      const serial = serialForSave(form.serial_number, form.manufacturer);
+      if (!serial) throw new Error("얀마 기계는 제조번호를 적어 주세요");
       const { error } = await supabase.from("machines").update({
-        model_name: form.model_name, serial_number: form.serial_number,
+        model_name: form.model_name, serial_number: serial,
         machine_type: form.machine_type, manufacturer: form.manufacturer,
         classification: form.classification,
         entry_date: form.entry_date,

@@ -758,7 +758,12 @@ export type Database = {
       customers: {
         Row: {
           address: string | null
+          address_detail: string | null
           branch: string | null
+          business_number: string | null
+          email: string | null
+          phone2: string | null
+          zip_code: string | null
           created_at: string
           grade: string | null
           id: string
@@ -773,7 +778,12 @@ export type Database = {
         }
         Insert: {
           address?: string | null
+          address_detail?: string | null
           branch?: string | null
+          business_number?: string | null
+          email?: string | null
+          phone2?: string | null
+          zip_code?: string | null
           created_at?: string
           grade?: string | null
           id?: string
@@ -788,7 +798,12 @@ export type Database = {
         }
         Update: {
           address?: string | null
+          address_detail?: string | null
           branch?: string | null
+          business_number?: string | null
+          email?: string | null
+          phone2?: string | null
+          zip_code?: string | null
           created_at?: string
           grade?: string | null
           id?: string
@@ -3760,22 +3775,34 @@ export type Database = {
       }
       repair_templates: {
         Row: {
+          category: string | null
           created_at: string
           description: string | null
           id: string
+          machine_types: string[]
+          models: string[]
           template_name: string
+          updated_at: string
         }
         Insert: {
+          category?: string | null
           created_at?: string
           description?: string | null
           id?: string
+          machine_types?: string[]
+          models?: string[]
           template_name: string
+          updated_at?: string
         }
         Update: {
+          category?: string | null
           created_at?: string
           description?: string | null
           id?: string
+          machine_types?: string[]
+          models?: string[]
           template_name?: string
+          updated_at?: string
         }
         Relationships: []
       }

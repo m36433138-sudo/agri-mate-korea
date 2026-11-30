@@ -105,13 +105,17 @@ export function useDiagrams() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["diagrams"] }),
   });
 
+  // 지우면 휴지통으로 (부품 상자·연결·견적 연결까지 함께 보관, 되살릴 수 있다). 사진 파일은 완전 삭제 때만 지운다.
   const deleteDiagram = useMutation({
     mutationFn: async (d: Diagram) => {
-      const { error } = await db.from("diagrams").delete().eq("id", d.id);
+      const { data, error } = await db.rpc("trash_diagram", { p_id: d.id });
       if (error) throw error;
-      if (!isBundledDiagramImage(d.image_path)) await supabase.storage.from(DIAGRAM_BUCKET).remove([d.image_path]);
+      return data as string;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["diagrams"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["diagrams"] });
+      qc.invalidateQueries({ queryKey: ["diagram-trash"] });
+    },
   });
 
   return { diagrams, isLoading, addDiagram, deleteDiagram };

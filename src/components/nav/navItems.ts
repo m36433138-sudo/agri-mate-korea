@@ -30,10 +30,10 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, un
       items: [
         ...pick(can("view_operations"), { title: "작업현황판", url: "/dashboard/operations", icon: ClipboardList }),
         ...pick(can("view_onsite"), { title: "방문수리", url: "/onsite-repairs", icon: Truck }),
-        ...pick(can("view_repairs"), { title: "50시간 A/S", url: "/first-service", icon: Gauge }),
+        ...pick(can("view_first_service"), { title: "50시간 A/S", url: "/first-service", icon: Gauge }),
         ...pick(can("view_repairs") || can("manage_repairs"), { title: "수리이력", url: "/repairs", icon: Wrench }),
         ...pick(can("view_insurance"), { title: "보험수리", url: "/insurance-repairs", icon: ShieldCheck }),
-        ...pick(can("view_repairs"), { title: "에러코드 기록", url: "/error-codes", icon: AlertTriangle }),
+        ...pick(can("view_error_codes"), { title: "에러코드 기록", url: "/error-codes", icon: AlertTriangle }),
         ...pick(can("view_repair_templates"), { title: "수리 템플릿", url: "/repair-templates", icon: ListChecks }),
       ],
     },
@@ -52,7 +52,7 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, un
       items: [
         ...pick(can("view_parts"), { title: "부품관리", url: "/parts", icon: Package }),
         ...pick(can("view_part_sales"), { title: "부품 판매", url: "/part-sales", icon: ShoppingCart }),
-        ...pick(can("view_parts"), { title: "부품 도면", url: "/diagrams", icon: Map }),
+        ...pick(can("view_diagrams"), { title: "부품 도면", url: "/diagrams", icon: Map }),
       ],
     },
     {

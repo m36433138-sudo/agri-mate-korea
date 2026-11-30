@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { ErrorCodePicker, type PickedErrorCode } from "@/components/errorCodes/ErrorCodePicker";
 import { planRepairReceivable, type RepairPaymentMode } from "@/lib/repairBilling";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -20,6 +20,8 @@ import type { EstimateItem } from "@/lib/insuranceEstimate";
 import EstimateDiagramPicker from "@/components/insurance/EstimateDiagramPicker";
 import { fetchPartPrices } from "@/lib/diagramInventory";
 import { mergeDiagramParts, modelFromMachineLabel, rowsToPanelItems } from "@/lib/repairDiagramParts";
+import { useDiagramModelOptions, useMachineProducts } from "@/components/machines/modelData";
+import { matchesTemplate, seriesOptions, templateFit, typeOfModel } from "@/lib/repairTemplates";
 import { formatPrice } from "@/lib/formatters";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { notifyRepairSaved, rememberNotifyTo, rememberedNotifyTo, repairNotice } from "@/lib/repairNotify";
@@ -236,6 +238,11 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
   };
 
   const [appliedTemplates, setAppliedTemplates] = useState<{ id: string; name: string }[]>([]);
+  const [tplQuery, setTplQuery] = useState("");
+  const [showOtherTpl, setShowOtherTpl] = useState(false);
+  const diagramModelOpts = useDiagramModelOptions(open);
+  const machineProducts = useMachineProducts(open);
+  const tplSeries = useMemo(() => seriesOptions(diagramModelOpts, machineProducts), [diagramModelOpts, machineProducts]);
 
   const { data: templates } = useQuery({
     queryKey: ["repair-templates-for-modal"],
@@ -249,6 +256,15 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
       return data;
     },
   });
+  // 고른 기계에 맞는 템플릿부터: 모델이 맞음 → 기종 공통 → 아무 기계나, 안 맞는 건 접어 둔다
+  const tplMachineModel = modelFromMachineLabel(selectedMachineName);
+  const rankedTemplates = useMemo(() => (templates ?? [])
+    .map((t) => ({ t, fit: templateFit(t, tplMachineModel, tplSeries) }))
+    .filter(({ t }) => matchesTemplate(t, tplQuery, tplSeries))
+    .sort((a, b) => b.fit - a.fit || a.t.template_name.localeCompare(b.t.template_name, "ko")),
+  [templates, tplMachineModel, tplSeries, tplQuery]);
+  const tplOthers = rankedTemplates.filter((x) => x.fit === 0).length;
+  const tplVisible = rankedTemplates.filter((x) => x.fit > 0 || showOtherTpl || tplQuery.trim());
 
   const searchCustomers = async (q: string) => {
     setCustomerSearch(q);
@@ -1081,13 +1097,21 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
                   <TabsTrigger value="manual" className="flex-1">부품 개별 추가</TabsTrigger>
                 </TabsList>
 
-                <TabsContent value="template" className="mt-3">
+                <TabsContent value="template" className="mt-3 space-y-2">
                   {!templates?.length ? (
                     <p className="text-sm text-muted-foreground text-center py-4">등록된 템플릿이 없습니다.</p>
                   ) : (
-                    <div className="max-h-[200px] overflow-y-auto pr-1">
+                    <>
+                    <div className="relative">
+                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                      <Input placeholder="템플릿 찾기 (이름·부품·부위, 예: 앞차축)" value={tplQuery} onChange={(e) => setTplQuery(e.target.value)} className="pl-9" />
+                    </div>
+                    {tplMachineModel && (
+                      <p className="text-xs text-muted-foreground">{tplMachineModel}{typeOfModel(tplMachineModel, tplSeries) ? ` (${typeOfModel(tplMachineModel, tplSeries)})` : ""}에 맞는 템플릿부터 보여요</p>
+                    )}
+                    <div className="max-h-[240px] overflow-y-auto pr-1">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {templates.map((template: any) => {
+                        {tplVisible.map(({ t: template, fit }) => {
                           const applied = appliedTemplates.some((item) => item.id === template.id);
 
                           return (
@@ -1110,6 +1134,14 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
                                 {template.template_name}
                                 {applied && <span className="text-[10px] text-destructive font-bold ml-auto">적용됨</span>}
                               </p>
+                              {(fit >= 2 || template.category || fit === 0) && (
+                                <p className="mt-1 flex flex-wrap gap-1 text-[10px]">
+                                  {tplMachineModel && fit === 3 && <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 font-semibold text-emerald-700 dark:text-emerald-300">맞는 모델</span>}
+                                  {tplMachineModel && fit === 2 && <span className="rounded-full bg-sky-500/15 px-1.5 py-0.5 font-semibold text-sky-700 dark:text-sky-300">기종 공통</span>}
+                                  {tplMachineModel && fit === 0 && <span className="rounded-full bg-muted px-1.5 py-0.5 text-muted-foreground">다른 기종</span>}
+                                  {template.category && <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-800 dark:text-amber-300">{template.category}</span>}
+                                </p>
+                              )}
                               <p className="text-xs text-muted-foreground mt-1">
                                 {(template.repair_template_items || [])
                                   .map((item: any) => item.parts?.part_name)
@@ -1120,7 +1152,14 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
                           );
                         })}
                       </div>
+                      {tplVisible.length === 0 && <p className="text-sm text-muted-foreground text-center py-3">맞는 템플릿이 없어요</p>}
                     </div>
+                    {tplOthers > 0 && !tplQuery.trim() && (
+                      <button type="button" onClick={() => setShowOtherTpl((v) => !v)} className="text-xs text-muted-foreground underline">
+                        {showOtherTpl ? "다른 기종 템플릿 접기" : `다른 기종 템플릿 ${tplOthers}개 보기`}
+                      </button>
+                    )}
+                    </>
                   )}
                 </TabsContent>
 
