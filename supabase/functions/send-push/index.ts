@@ -2,7 +2,8 @@
 // 받는 사람: 직원 이름(방문수리 출장기사), 대화방(보낸 사람 빼고), 관리자 전체, 또는 나 자신(시험).
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
-import { pushToUsers, PUSH_TOPICS, type PushTopic } from "../_shared/push.ts";
+import { pushToUsers, PUSH_TOPICS, PUSH_VERSION, type PushTopic } from "../_shared/push.ts";
+import { fcmConfigState } from "../_shared/fcm.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -10,6 +11,8 @@ const clip = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) :
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  // 상태 확인: 배포된 판과 FCM 비밀값이 있는지·읽히는지만 (값은 절대 돌려주지 않는다)
+  if (req.method === "GET") return json({ version: PUSH_VERSION, fcm: fcmConfigState(Deno.env.get("FCM_SERVICE_ACCOUNT")) });
   try {
     const url = Deno.env.get("SUPABASE_URL")!;
     const userClient = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } });

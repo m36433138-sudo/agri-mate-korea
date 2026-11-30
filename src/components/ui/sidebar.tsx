@@ -160,6 +160,9 @@ const Sidebar = React.forwardRef<
           style={
             {
               "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
+              // 안드로이드 앱에서 서랍 위·아래가 시계·홈 버튼 밑에 깔리지 않게
+              paddingTop: "var(--sat)",
+              paddingBottom: "var(--sab)",
             } as React.CSSProperties
           }
           side={side}

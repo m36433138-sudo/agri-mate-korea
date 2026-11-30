@@ -132,7 +132,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <AppSidebar />
         <div className="flex-1 flex flex-col min-w-0">
           {/* 헤더 */}
-          <header className="flex items-center px-3 sm:px-5 gap-2 sm:gap-3 sticky top-0 z-30 glass-header relative" style={{ height: 56 }}>
+          <header className="flex items-center px-3 sm:px-5 gap-2 sm:gap-3 sticky top-0 z-30 glass-header relative" style={{ height: "calc(56px + var(--sat))", paddingTop: "var(--sat)" }}>
             <RouteProgress path={location.pathname} />
             {/* 휴대폰은 아래 탭의 「전체 메뉴」로 연다 (탭이 없는 고객 화면은 여기서) */}
             <SidebarTrigger className={`shrink-0 ${tabs.length ? "hidden md:inline-flex" : ""}`} />

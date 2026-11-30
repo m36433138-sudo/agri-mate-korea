@@ -145,7 +145,7 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent onInteractOutside={(e) => e.preventDefault()} onEscapeKeyDown={(e) => e.preventDefault()}
-        className="max-w-none w-screen h-[100dvh] sm:rounded-none p-0 gap-0 flex flex-col lg:flex-row overflow-hidden">
+        className="max-w-none w-screen h-[100dvh] sm:rounded-none p-0 pt-[var(--sat)] pb-[var(--sab)] gap-0 flex flex-col lg:flex-row overflow-hidden">
         <div ref={scrollRef} className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-5">
         <DialogHeader className="space-y-2 pr-8">
           <DialogTitle className="flex items-center gap-2 flex-wrap">

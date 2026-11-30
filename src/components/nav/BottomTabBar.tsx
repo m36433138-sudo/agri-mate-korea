@@ -12,7 +12,7 @@ export function BottomTabBar({ items }: { items: NavItem[] }) {
   return (
     <nav
       className="md:hidden fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 print:hidden"
-      style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+      style={{ paddingBottom: "var(--sab)" }}
       aria-label="주요 메뉴"
     >
       <ul className="grid" style={{ gridTemplateColumns: `repeat(${items.length + 1}, minmax(0, 1fr))` }}>

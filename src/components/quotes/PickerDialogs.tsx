@@ -18,7 +18,7 @@ export function ProductPickerDialog({ open, onOpenChange, onPick }: {
   useEffect(() => {
     if (!open) return;
     (supabase as any).from("quote_products").select("*").eq("is_active", true).order("sort_order").order("name")
-      .then(({ data }: any) => setItems(data || []));
+      .then(({ data }: any) => setItems(((data || []) as QuoteProduct[]).filter((p) => !p.discontinued))); // 단종 모델은 견적에서 뺀다
   }, [open]);
 
   const choose = (p: QuoteProduct) => { onPick(p); setDetail(null); onOpenChange(false); };
