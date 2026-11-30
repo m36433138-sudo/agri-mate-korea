@@ -213,7 +213,7 @@ export function FinanceModal({ open, onClose, initialData, defaultDocumentId, de
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {Object.entries(SOURCE_TYPE_LABELS).filter(([v]) => v !== "ledger" || form.source_type === "ledger").map(([v, l]) => (
+                  {Object.entries(SOURCE_TYPE_LABELS).filter(([v]) => (v !== "ledger" && v !== "app_ledger") || form.source_type === v).map(([v, l]) => (
                     <SelectItem key={v} value={v}>{l}</SelectItem>
                   ))}
                 </SelectContent>

@@ -51,7 +51,7 @@ export default function CustomerDetail() {
   // 지난 약속은 뒤로: 아직 못 받은 것 → 날짜 가까운 순
   const customerPromises = (promiseData?.views ?? []).filter((v) => v.status !== "cancelled")
     .sort((a, b) => Number(a.received >= a.amount || a.status !== "open") - Number(b.received >= b.amount || b.status !== "open") || a.promised_on.localeCompare(b.promised_on));
-  const { hasPermission } = useUserRole();
+  const { hasPermission, isAdmin } = useUserRole();
   const canViewPartSales = hasPermission("view_part_sales");
   const canManagePartSales = hasPermission("manage_part_sales");
   const [partSaleOpen, setPartSaleOpen] = useState(false);
@@ -332,7 +332,7 @@ export default function CustomerDetail() {
       </Card>
 
       {/* 천년경영식 거래 원장 (해·달별) */}
-      <CustomerLedgerCard customer={customer} machineIds={machineIds} />
+      <CustomerLedgerCard customer={customer} machineIds={machineIds} canManage={hasPermission("manage_receivables") || isAdmin} />
 
       {/* 구글 드라이브 링크 */}
       <Card className="mb-6">

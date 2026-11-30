@@ -93,3 +93,26 @@ describe("미수는 신천년 기준", () => {
     expect(nov.closing).toBe(0);
   });
 });
+
+describe("거래 원장에서 바로 넣은 거래·입금", () => {
+  it("앱 입력 전표는 전표끼리 묶고, 앱 입금은 입금 줄, 천년경영 기간 안의 앱 줄은 뺀다", async () => {
+    const { fromLedgerEntries, fromAppPayments, afterCutoff, appSlipOf, buildLedger } = await import("./customerLedger");
+    const rows = [
+      { id: "a", book: "app", source_key: "app:s1:1", entry_date: "2026-12-01", kind: "sale" as const, item_name: "공임", spec: null, item_code: null, quantity: 1, unit: null, unit_price: 50000, supply_amount: 45455, vat_amount: 4545, total_amount: 50000, paid_amount: 0, discount_amount: 0, is_free: false, recorded_at: null },
+      { id: "b", book: "app", source_key: "app:s1:2", entry_date: "2026-12-01", kind: "sale" as const, item_name: "엔진오일", spec: "4L", item_code: null, quantity: 2, unit: null, unit_price: 38000, supply_amount: 69091, vat_amount: 6909, total_amount: 76000, paid_amount: 0, discount_amount: 0, is_free: false, recorded_at: null },
+      { id: "c", book: "app", source_key: "app:s0:1", entry_date: "2026-11-20", kind: "sale" as const, item_name: "이미 천년경영에", spec: null, item_code: null, quantity: 1, unit: null, unit_price: 9000, supply_amount: 0, vat_amount: 0, total_amount: 9000, paid_amount: 0, discount_amount: 0, is_free: false, recorded_at: null },
+    ];
+    const lines = fromLedgerEntries(rows);
+    expect(lines.map((l) => [l.source, l.group])).toEqual([["app", "app:s1"], ["app", "app:s1"], ["app", "app:s0"]]);
+    expect(appSlipOf("app:s1:memo")).toBe("s1");
+    expect(appSlipOf("new:mj:1")).toBeNull();
+    const pays = fromAppPayments([{ id: "p1", amount: 30000, paid_date: "2026-12-01", method: "현금", notes: "거래 때 받은 돈" }, { id: "p2", amount: 96000, paid_date: "2026-12-05", method: "계좌이체", notes: "농협" }]);
+    expect(pays.map((p) => p.name)).toEqual(["입금(현금)", "입금(계좌이체) · 농협"]);
+    const shown = afterCutoff([...lines, ...pays], "2026-11-26");
+    expect(shown.map((l) => l.key)).toEqual(["app:s1:1", "app:s1:2", "fp:p1", "fp:p2"]);
+    const v = buildLedger(shown, "2026-01-01", "2026-12-31");
+    expect(v.closing).toBe(0);
+    expect(v.sum.total).toBe(126000);
+    expect(v.sum.paid).toBe(126000);
+  });
+});

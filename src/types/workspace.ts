@@ -60,7 +60,7 @@ export interface Document {
   machines?: { id: string; model_name: string; serial_number: string } | null;
 }
 
-export type FinanceSourceType = 'quotation' | 'repair' | 'parts' | 'manual' | 'ledger';
+export type FinanceSourceType = 'quotation' | 'repair' | 'parts' | 'manual' | 'ledger' | 'app_ledger';
 
 export interface FinancePayment {
   id: string;
@@ -249,6 +249,7 @@ export const SOURCE_TYPE_LABELS: Record<FinanceSourceType, string> = {
   parts:     '부품 판매',
   manual:    '직접 입력',
   ledger:    '천년경영 미수',
+  app_ledger: '원장 입력',
 };
 
 export const PAYMENT_METHODS = ['계좌이체', '현금', '카드', '상품권', '기타'];
