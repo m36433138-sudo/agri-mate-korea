@@ -1,47 +1,16 @@
-import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { LayoutGrid, BookOpen } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ProductGrid } from "@/components/quotes/ProductGrid";
-import { useQuoteProducts } from "@/components/quotes/ProductDetail";
+import { useDiagramModelOptions, useMachineProducts } from "@/components/machines/modelData";
 import type { QuoteProduct } from "@/lib/quoteTypes";
 import { groupOf } from "@/lib/productCatalog";
-import { planterAttachment } from "@/lib/attachments";
-import {
-  MACHINE_PRODUCT_GROUPS, classificationForProduct, matchProducts, modelOptionsFromDiagrams, optionFor, productByName,
-  type DiagramModelRow, type ModelOption,
-} from "@/lib/machineModels";
+import { classificationForProduct, matchProducts, optionFor, productByName } from "@/lib/machineModels";
 import { cn } from "@/lib/utils";
 
 export type PickedModel = { model: string; classification: string; manufacturer: string | null };
-
-/** 부품 도면 기종 (카드에 「도면 N장」). 못 읽어도 고르기는 된다 */
-function useDiagramModelOptions(enabled: boolean) {
-  const { data = [] } = useQuery<ModelOption[]>({
-    queryKey: ["diagram-models"],
-    enabled,
-    staleTime: 10 * 60_000,
-    queryFn: async () => {
-      const db = supabase as unknown as { rpc: (fn: string) => PromiseLike<{ data: DiagramModelRow[] | null; error: unknown }> };
-      const { data, error } = await db.rpc("diagram_models");
-      if (error) return [];
-      return modelOptionsFromDiagrams(data ?? []);
-    },
-  });
-  return data;
-}
-
-/** 카탈로그 중 기계로 등록하는 것 (작업기·옵션, PS·TS 살포기는 빼고) */
-function useMachineProducts(enabled = true) {
-  const { data = [] } = useQuoteProducts();
-  return useMemo(
-    () => (enabled ? data.filter((p) => (MACHINE_PRODUCT_GROUPS as readonly string[]).includes(groupOf(p)) && !planterAttachment(p.name)) : []),
-    [data, enabled],
-  );
-}
 
 const toPicked = (p: QuoteProduct): PickedModel => ({
   model: p.name.trim().toUpperCase(),

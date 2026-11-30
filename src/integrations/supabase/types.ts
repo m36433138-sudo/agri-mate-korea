@@ -3760,22 +3760,34 @@ export type Database = {
       }
       repair_templates: {
         Row: {
+          category: string | null
           created_at: string
           description: string | null
           id: string
+          machine_types: string[]
+          models: string[]
           template_name: string
+          updated_at: string
         }
         Insert: {
+          category?: string | null
           created_at?: string
           description?: string | null
           id?: string
+          machine_types?: string[]
+          models?: string[]
           template_name: string
+          updated_at?: string
         }
         Update: {
+          category?: string | null
           created_at?: string
           description?: string | null
           id?: string
+          machine_types?: string[]
+          models?: string[]
           template_name?: string
+          updated_at?: string
         }
         Relationships: []
       }
