@@ -1,0 +1,282 @@
+/**
+ * 매입관리: 매입 전표(purchases) 하나가 부품 입고 대기·기계(작업기) 재고·지출·거래처 미지급을 함께 맞춘다 (DB create_purchase).
+ * 여기는 화면에서 쓰는 계산: 출금이 어느 외상을 갚았는지(오래된 것부터), 거래처 원장, 기간 합계, 등록 칸 계산.
+ */
+import { vatSplit } from "./printInsuranceEstimate";
+import { codeFromDescription, generalPartCode } from "./partReceipts";
+import type { ReceiptRead } from "./expenses";
+
+export type PurchaseKind = "parts" | "machine" | "attachment" | "other";
+export const PURCHASE_KINDS: PurchaseKind[] = ["parts", "machine", "attachment", "other"];
+export const KIND_LABEL: Record<PurchaseKind, string> = { parts: "부품", machine: "기계", attachment: "작업기", other: "기타" };
+export const PAY_METHODS = ["외상", "현금", "계좌이체", "카드", "어음", "기타"] as const;
+export type PayMethod = (typeof PAY_METHODS)[number];
+/** 나중에 갚을 돈 (미지급에 들어간다) */
+export const isCredit = (m: string | null | undefined) => m === "외상" || m === "어음";
+export const SOURCE_LABEL: Record<string, string> = { manual: "직접 등록", yanmar: "얀마 명세서", statement: "명세서 판독", legacy: "예전 명세서" };
+
+export type PurchaseItemRow = {
+  id: string; line_no: number; item_kind: "부품" | "기계" | "작업기" | "기타";
+  part_code: string | null; name: string; spec?: string | null; quantity: number; unit_price: number; amount: number;
+  machine_id?: string | null; catalog_id?: string | null; expense_category?: string | null;
+  machines?: { id: string; model_name: string; serial_number: string | null; status: string | null } | null;
+};
+
+export type PurchaseRow = {
+  id: string; purchase_date: string; vendor_id: string | null; vendor_name: string; business_number?: string | null;
+  kind: PurchaseKind; source: string; doc_number: string | null; branch: string | null;
+  supply_amount: number | null; vat_amount: number | null; total_amount: number;
+  payment_method: string; card_id?: string | null; due_date: string | null; tax_invoice: boolean; statement_balance?: number | null;
+  file_path?: string | null; photo_paths: string[]; part_receipt_id?: string | null; expense_group?: string | null;
+  owns_expenses?: boolean; memo: string | null; created_at: string;
+  purchase_items?: PurchaseItemRow[];
+  part_receipts?: { status: string } | null;
+};
+
+export type VendorPaymentRow = {
+  id: string; vendor_id: string; paid_date: string; amount: number; method: string | null; bank_account?: string | null;
+  notes: string | null; photo_paths?: string[] | null; created_at?: string;
+};
+
+export type VendorInfo = { id: string; name: string; opening_balance?: number | null; opening_date?: string | null; business_number?: string | null; phone?: string | null };
+
+const byDate = <T extends { created_at?: string | null }>(d: (x: T) => string) => (a: T, b: T) =>
+  d(a).localeCompare(d(b)) || (a.created_at ?? "").localeCompare(b.created_at ?? "");
+
+export type Allocation = { paid: number; remaining: number; state: "미지급" | "일부" | "완납" };
+
+/**
+ * 거래처마다 출금을 오래된 빚부터 채운다: 먼저 기초 잔액, 그다음 외상·어음 매입을 날짜순으로.
+ * (기초 기준일 이전 매입·출금은 기초 잔액에 이미 들어 있어 뺀다)
+ */
+export function allocatePayments(vendors: VendorInfo[], purchases: PurchaseRow[], payments: VendorPaymentRow[]): Map<string, Allocation> {
+  const out = new Map<string, Allocation>();
+  const vById = new Map(vendors.map((v) => [v.id, v]));
+  const after = (vid: string | null, date: string) => { const od = vid ? vById.get(vid)?.opening_date : null; return !od || date > od; };
+  const credit = purchases.filter((p) => isCredit(p.payment_method) && p.vendor_id && after(p.vendor_id, p.purchase_date));
+  const groups = new Map<string, PurchaseRow[]>();
+  for (const p of credit) groups.set(p.vendor_id!, [...(groups.get(p.vendor_id!) ?? []), p]);
+  const paidBy = new Map<string, number>();
+  for (const x of payments) if (after(x.vendor_id, x.paid_date)) paidBy.set(x.vendor_id, (paidBy.get(x.vendor_id) ?? 0) + Number(x.amount || 0));
+  for (const [vid, list] of groups) {
+    let left = (paidBy.get(vid) ?? 0) - Math.max(0, Number(vById.get(vid)?.opening_balance ?? 0));
+    for (const p of [...list].sort(byDate((r) => r.purchase_date))) {
+      const amt = Number(p.total_amount || 0);
+      const paid = Math.max(0, Math.min(amt, left));
+      left -= paid;
+      out.set(p.id, { paid, remaining: amt - paid, state: paid >= amt ? "완납" : paid > 0 ? "일부" : "미지급" });
+    }
+  }
+  return out;
+}
+
+/** 거래처 미지급 = 기초 + 외상·어음 매입 − 출금 (기준일 뒤만) */
+export function vendorBalance(v: VendorInfo, purchases: PurchaseRow[], payments: VendorPaymentRow[]) {
+  const od = v.opening_date;
+  const credit = purchases.filter((p) => p.vendor_id === v.id && isCredit(p.payment_method) && (!od || p.purchase_date > od));
+  const pays = payments.filter((x) => x.vendor_id === v.id && (!od || x.paid_date > od));
+  const purchased = credit.reduce((s, p) => s + Number(p.total_amount || 0), 0);
+  const paid = pays.reduce((s, x) => s + Number(x.amount || 0), 0);
+  return { purchased, paid, balance: Number(v.opening_balance ?? 0) + purchased - paid, lastPaid: pays.map((x) => x.paid_date).sort().pop() ?? null };
+}
+
+export type PayBadge = { label: string; tone: "credit" | "partial" | "done" | "paid" | "late"; overdue: boolean; remaining: number };
+
+/** 목록 배지: 즉시 결제 / 미지급 / 일부 남음 / 완납 / 결제일 지남 */
+export function payBadge(p: Pick<PurchaseRow, "id" | "payment_method" | "due_date" | "total_amount">, alloc: Map<string, Allocation>, today: string): PayBadge {
+  if (!isCredit(p.payment_method)) return { label: p.payment_method === "기타" ? "결제 완료" : `${p.payment_method} 결제`, tone: "paid", overdue: false, remaining: 0 };
+  const a = alloc.get(p.id) ?? { paid: 0, remaining: Number(p.total_amount || 0), state: "미지급" as const };
+  const overdue = a.remaining > 0 && !!p.due_date && p.due_date < today;
+  if (a.state === "완납") return { label: "완납", tone: "done", overdue: false, remaining: 0 };
+  if (overdue) return { label: "결제일 지남", tone: "late", overdue, remaining: a.remaining };
+  return { label: a.state === "일부" ? "일부 남음" : p.payment_method === "어음" ? "어음" : "외상", tone: a.state === "일부" ? "partial" : "credit", overdue, remaining: a.remaining };
+}
+
+export type LedgerLine = { date: string; kind: "기초" | "매입" | "출금"; text: string; purchase: number; payment: number; balance: number; ref?: string };
+
+/**
+ * 거래처 원장: 기초 → 매입(외상·어음은 잔액에 더하고, 현금·카드 등은 같은 날 출금으로 바로 뺀다) → 출금. 날짜순 누적 잔액.
+ */
+export function vendorLedger(v: VendorInfo, purchases: PurchaseRow[], payments: VendorPaymentRow[]): LedgerLine[] {
+  const od = v.opening_date ?? null;
+  type Ev = { date: string; at: string; order: number; line: Omit<LedgerLine, "balance"> };
+  const ev: Ev[] = [];
+  for (const p of purchases) {
+    if (p.vendor_id !== v.id || (od && p.purchase_date <= od)) continue;
+    const t = purchaseTitle(p.purchase_items ?? [], p.kind);
+    const amt = Number(p.total_amount || 0);
+    ev.push({ date: p.purchase_date, at: p.created_at, order: 0, line: { date: p.purchase_date, kind: "매입", text: [KIND_LABEL[p.kind], t, p.doc_number].filter(Boolean).join(" · "), purchase: amt, payment: 0, ref: p.id } });
+    if (!isCredit(p.payment_method)) {
+      ev.push({ date: p.purchase_date, at: p.created_at, order: 1, line: { date: p.purchase_date, kind: "출금", text: `${p.payment_method === "기타" ? "결제 완료" : p.payment_method} (바로 결제)`, purchase: 0, payment: amt, ref: p.id } });
+    }
+  }
+  for (const x of payments) {
+    if (x.vendor_id !== v.id || (od && x.paid_date <= od)) continue;
+    ev.push({ date: x.paid_date, at: x.created_at ?? "", order: 2, line: { date: x.paid_date, kind: "출금", text: [x.method || "출금", x.bank_account, x.notes].filter(Boolean).join(" · "), purchase: 0, payment: Number(x.amount || 0), ref: x.id } });
+  }
+  ev.sort((a, b) => a.date.localeCompare(b.date) || a.at.localeCompare(b.at) || a.order - b.order);
+  let bal = Number(v.opening_balance ?? 0);
+  const lines: LedgerLine[] = [{ date: od ?? "", kind: "기초", text: od ? `${od} 기준 기초 잔액` : "기초 잔액", purchase: 0, payment: 0, balance: bal }];
+  for (const e of ev) {
+    bal += e.line.purchase - e.line.payment;
+    lines.push({ ...e.line, balance: bal });
+  }
+  return lines;
+}
+
+/** 「써레 안전핀 외 2」 */
+export function purchaseTitle(items: Pick<PurchaseItemRow, "name" | "part_code" | "item_kind">[], kind: PurchaseKind): string {
+  const main = items.filter((i) => i.item_kind !== "기타" || kind === "other");
+  const list = main.length ? main : items;
+  if (!list.length) return KIND_LABEL[kind];
+  const first = list[0].name || list[0].part_code || KIND_LABEL[kind];
+  return list.length > 1 ? `${first} 외 ${list.length - 1}` : first;
+}
+
+/** 기간 합계: 종류별·거래처별, 외상, 계산서 안 받은 것 */
+export function summarize(rows: PurchaseRow[]) {
+  const total = rows.reduce((s, r) => s + Number(r.total_amount || 0), 0);
+  const credit = rows.filter((r) => isCredit(r.payment_method)).reduce((s, r) => s + Number(r.total_amount || 0), 0);
+  const vat = rows.reduce((s, r) => s + Number(r.vat_amount ?? vatSplit(Number(r.total_amount || 0)).vat), 0);
+  const byKind = new Map<PurchaseKind, { amount: number; count: number }>();
+  const byVendor = new Map<string, { amount: number; count: number }>();
+  for (const r of rows) {
+    const k = byKind.get(r.kind) ?? { amount: 0, count: 0 };
+    k.amount += Number(r.total_amount || 0); k.count += 1; byKind.set(r.kind, k);
+    const v = byVendor.get(r.vendor_name) ?? { amount: 0, count: 0 };
+    v.amount += Number(r.total_amount || 0); v.count += 1; byVendor.set(r.vendor_name, v);
+  }
+  return {
+    total, credit, vat, supply: total - vat, count: rows.length,
+    taxMissing: rows.filter((r) => !r.tax_invoice && Number(r.total_amount) > 0).length,
+    byKind: PURCHASE_KINDS.filter((k) => byKind.has(k)).map((k) => ({ kind: k, ...byKind.get(k)! })),
+    byVendor: [...byVendor.entries()].map(([vendor, v]) => ({ vendor, ...v })).sort((a, b) => b.amount - a.amount),
+  };
+}
+
+/** 결제 예정: 아직 남은 외상 중 결제일이 지났거나 days일 안에 오는 것 (지난 것 먼저) */
+export function dueSoon(rows: PurchaseRow[], alloc: Map<string, Allocation>, today: string, days = 14) {
+  const until = new Date(Date.parse(`${today}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+  return rows
+    .filter((r) => isCredit(r.payment_method) && r.due_date && r.due_date <= until && (alloc.get(r.id)?.remaining ?? Number(r.total_amount)) > 0)
+    .map((r) => ({ ...r, remaining: alloc.get(r.id)?.remaining ?? Number(r.total_amount), overdue: r.due_date! < today }))
+    .sort((a, b) => a.due_date!.localeCompare(b.due_date!));
+}
+
+/** 결제 예정일 빠른 선택: 이달 말 / 다음 달 10일 / 다음 달 말 */
+export function dueChoices(today: string): { label: string; date: string }[] {
+  const [y, m] = today.split("-").map(Number);
+  const last = (yy: number, mm: number) => new Date(Date.UTC(yy, mm, 0)).toISOString().slice(0, 10); // mm: 1~12
+  const ny = m === 12 ? y + 1 : y, nm = m === 12 ? 1 : m + 1;
+  return [
+    { label: "이달 말", date: last(y, m) },
+    { label: "다음 달 10일", date: `${ny}-${String(nm).padStart(2, "0")}-10` },
+    { label: "다음 달 말", date: last(ny, nm) },
+  ];
+}
+
+// ───────── 등록 칸 ─────────
+
+export type DraftItem = {
+  key: string;
+  item_kind: "부품" | "기계" | "작업기" | "기타";
+  part_code: string;
+  name: string;
+  spec: string;
+  quantity: number;
+  unit_price: number;
+  serials: string[];
+  manufacturer: string;
+  classification: string;
+  machine_type: string;
+  catalog_id: string | null;
+  expense_category: string;
+};
+
+export const newDraftItem = (kind: PurchaseKind, patch: Partial<DraftItem> = {}): DraftItem => ({
+  key: Math.random().toString(36).slice(2, 10),
+  item_kind: kind === "parts" ? "부품" : kind === "machine" ? "기계" : kind === "attachment" ? "작업기" : "기타",
+  part_code: "", name: "", spec: "", quantity: 1, unit_price: 0, serials: [], manufacturer: kind === "machine" ? "얀마" : "", classification: kind === "machine" ? "농업용트랙터" : "기타",
+  machine_type: "새기계", catalog_id: null, expense_category: "기타", ...patch,
+});
+
+export const lineAmount = (i: Pick<DraftItem, "quantity" | "unit_price">) => Math.round((Number(i.quantity) || 0) * (Number(i.unit_price) || 0));
+
+/** 단가가 부가세 별도면 합계에 10%를 얹는다. 합계는 원 단위 */
+export function draftTotals(items: DraftItem[], vatExcluded: boolean) {
+  const sum = items.reduce((s, i) => s + lineAmount(i), 0);
+  if (vatExcluded) { const vat = Math.round(sum * 0.1); return { supply: sum, vat, total: sum + vat }; }
+  const { supply, vat } = vatSplit(sum);
+  return { supply, vat, total: sum };
+}
+
+/** 저장 전에 막을 것 (없으면 null) */
+export function draftProblem(d: { kind: PurchaseKind; vendorName: string; date: string; items: DraftItem[]; payment: string; cardId: string | null }): string | null {
+  if (!d.vendorName.trim()) return "거래처를 골라 주세요";
+  if (!d.date) return "매입일을 적어 주세요";
+  const items = d.items.filter((i) => i.name.trim() || i.part_code.trim() || i.unit_price);
+  if (!items.length) return "품목을 한 줄 이상 넣어 주세요";
+  for (const [n, i] of items.entries()) {
+    const no = `${n + 1}번째 줄`;
+    if (!(Number(i.quantity) > 0)) return `${no} 수량을 적어 주세요`;
+    if (i.item_kind === "부품" && !i.part_code.trim() && !i.name.trim()) return `${no} 부품번호나 품명을 적어 주세요`;
+    if ((i.item_kind === "기계" || i.item_kind === "작업기")) {
+      if (!i.name.trim()) return `${no} 모델명을 적어 주세요`;
+      if (!Number.isInteger(Number(i.quantity)) || i.quantity > 50) return `${no} 대수는 1~50 사이 정수로 적어 주세요`;
+      if (i.item_kind === "기계" && i.manufacturer === "얀마" && i.serials.slice(0, i.quantity).some((s) => !s.trim())) return `${no} 얀마 기계는 제조번호를 다 적어야 해요`;
+      const typed = i.serials.slice(0, i.quantity).map((s) => s.trim()).filter(Boolean);
+      if (new Set(typed).size !== typed.length) return `${no} 같은 제조번호를 두 번 적었어요`;
+    }
+  }
+  if (d.payment === "카드" && !d.cardId) return "어느 카드로 냈는지 골라 주세요";
+  return null;
+}
+
+/** create_purchase 에 보낼 줄 (부품번호 없는 일반 부품은 거래처+품명으로 번호를 만든다) */
+export function draftItemsPayload(items: DraftItem[], vendorName: string, vatExcluded: boolean) {
+  const mul = vatExcluded ? 1.1 : 1;
+  return items
+    .filter((i) => i.name.trim() || i.part_code.trim() || i.unit_price)
+    .map((i) => {
+      const unit = Math.round((Number(i.unit_price) || 0) * mul);
+      const qty = Number(i.quantity) || 1;
+      const base = { item_kind: i.item_kind, name: i.name.trim(), spec: i.spec.trim() || null, quantity: qty, unit_price: unit, amount: Math.round(qty * unit) };
+      if (i.item_kind === "부품") {
+        const code = i.part_code.trim().toUpperCase() || codeFromDescription(i.name) || generalPartCode(vendorName, i.name);
+        return { ...base, part_code: code, name: i.name.trim() || code };
+      }
+      if (i.item_kind === "기계" || i.item_kind === "작업기") {
+        return { ...base, model: i.name.trim().toUpperCase(), serials: i.serials.slice(0, qty).map((s) => s.trim()),
+          manufacturer: i.manufacturer.trim() || null, classification: i.item_kind === "작업기" ? "기타" : i.classification || "기타",
+          machine_type: i.machine_type || "새기계", catalog_id: i.catalog_id };
+      }
+      return { ...base, expense_category: i.expense_category || "기타" };
+    });
+}
+
+/** AI가 읽은 명세서·영수증 → 매입 등록 칸 (부품 매입 줄이 많으면 부품 매입으로) */
+export function draftFromReceipt(r: ReceiptRead, today: string) {
+  const items = r.items.filter((i) => Number.isFinite(i.amount) && i.amount !== 0);
+  const partLines = items.filter((i) => i.category === "부품 매입").length;
+  const kind: PurchaseKind = items.length && partLines * 2 >= items.length ? "parts" : "other";
+  const date = r.date && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : today;
+  const rows = (items.length ? items : r.total ? [{ description: r.vendor ? `${r.vendor} 매입` : "매입", quantity: 1, unit_price: r.total, amount: r.total, category: "기타" }] : [])
+    .map((i) => {
+      const qty = Math.max(1, Number(i.quantity) || 1);
+      const isPart = kind === "parts" && i.category === "부품 매입";
+      return newDraftItem(kind, {
+        item_kind: isPart ? "부품" : "기타",
+        part_code: isPart ? codeFromDescription(i.description) ?? "" : "",
+        name: i.description.trim(), quantity: qty,
+        unit_price: Math.round(Number(i.unit_price) || Number(i.amount) / qty),
+        expense_category: i.category || "기타",
+      });
+    });
+  return {
+    kind, date, vendorName: r.vendor ?? "", businessNumber: r.business_number ?? "", items: rows,
+    statementBalance: typeof r.statement_balance === "number" ? r.statement_balance : null,
+    payment: (/카드/.test(r.payment_method ?? "") || r.card_last4 ? "카드" : /현금/.test(r.payment_method ?? "") ? "현금" : "외상") as PayMethod,
+    cardLast4: r.card_last4 ?? null,
+    total: r.total ?? null,
+  };
+}

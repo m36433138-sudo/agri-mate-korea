@@ -11,13 +11,13 @@ import { ToastAction } from "@/components/ui/toast";
 import { AlertTriangle, Building2, CheckCircle2, MapPin, PackagePlus } from "lucide-react";
 import type { YanmarStatement } from "@/lib/yanmarStatement";
 import { findYanmarVendor, guessBranch, type Branch } from "@/lib/partReceipts";
-import { RECEIPT_BUCKET, createPartReceipt, db, ensureVendor, loadStockFor, loadVendors } from "./receiptData";
+import { RECEIPT_BUCKET, db, loadStockFor, loadVendors } from "./receiptData";
 
 const won = (n: number | null | undefined) => (n == null ? "-" : `${Math.round(n).toLocaleString("ko-KR")}원`);
 
 /**
  * 얀마 거래명세서를 올리면 보이는 확인 창.
- * 저장하면 ① 지출 1줄(부품 매입) ② 얀마 거래처(없으면 등록) ③ 부품 입고 대기가 함께 만들어진다.
+ * 저장하면 매입 전표(create_purchase)로 ① 지출 1줄(부품 매입) ② 얀마 거래처(없으면 등록) ③ 부품 입고 대기 ④ 외상 미지급이 함께 만들어진다.
  * 재고는 여기서 늘지 않는다 — 부품창고에서 「입고 완료」할 때 늘어난다.
  */
 export default function YanmarStatementDialog({
@@ -65,45 +65,32 @@ export default function YanmarStatementDialog({
     if (!data || unreadable.length) return;
     setSaving(true);
     let path: string | null = null;
-    let receiptId: string | null = null;
     try {
       const { data: u } = await supabase.auth.getUser();
       path = `${u.user?.id ?? "anon"}/${date}-yanmar-${statement.docNumber ?? "doc"}-${Math.random().toString(36).slice(2, 8)}.pdf`;
       const up = await supabase.storage.from(RECEIPT_BUCKET).upload(path, file, { contentType: "application/pdf" });
       if (up.error) throw up.error;
-
-      const vendor = await ensureVendor(data.vendors, { name: "얀마", business_number: null, yanmar: true });
-      const group = crypto.randomUUID();
-      receiptId = await createPartReceipt(
-        {
-          source: "yanmar", vendor_id: vendor?.id ?? null, vendor_name: vendor?.name ?? "얀마", business_number: vendor?.business_number ?? null,
-          doc_number: statement.docNumber, doc_date: date, branch: chosen,
+      // 매입 전표 하나로: 얀마 거래처(없으면 등록) · 부품 입고 대기 · 지출 1줄 · 외상 미지급 (create_purchase, 한 트랜잭션)
+      const { error } = await db.rpc("create_purchase", {
+        p: {
+          kind: "parts", source: "yanmar", vendor_id: yanmarVendor?.id ?? null, vendor_name: yanmarVendor?.name ?? "얀마",
+          purchase_date: date, doc_number: statement.docNumber, branch: chosen,
           supply_amount: statement.supplyTotal, vat_amount: statement.vatTotal, total_amount: total,
-          expense_group: group, file_path: path, notes: statement.problems.length ? statement.problems.join(" / ") : null,
+          payment_method: "외상", file_path: path, memo: statement.problems.length ? statement.problems.join(" / ") : null,
+          items: statement.lines.map((l) => ({
+            item_kind: "부품", part_code: l.partCode, alt_part_code: l.altCode, name: nameOf(l.partCode, l.nameHint) ?? "",
+            quantity: l.quantity, unit_price: l.unitPrice, amount: l.amount, location: l.location,
+          })),
         },
-        statement.lines.map((l) => ({
-          line_no: l.lineNo, part_code: l.partCode, alt_part_code: l.altCode, part_name: nameOf(l.partCode, l.nameHint) ?? "",
-          quantity: l.quantity, unit_price: l.unitPrice, amount: l.amount, location: l.location,
-        })),
-      );
-
-      const { error } = await db.from("expenses").insert({
-        expense_date: date, vendor: vendor?.name ?? "얀마", category: "부품 매입",
-        description: `얀마 부품 매입 ${statement.docNumber ?? ""} (${statement.lines.length}품목)`.replace("  ", " "),
-        amount: total, vat: statement.vatTotal, quantity: null, unit_price: null,
-        branch: chosen, receipt_path: path, receipt_group: group, source: "yanmar",
-        notes: "부품 입고 대기로 함께 등록됨",
       });
-      if (error) throw error;
-
+      if (error) throw new Error(error.message);
       toast({
         title: `얀마 명세서 ${statement.docNumber ?? ""} 등록`,
-        description: `지출 ${won(total)} · ${chosen} 부품 입고 대기 ${statement.lines.length}줄`,
+        description: `매입·지출 ${won(total)} · ${chosen} 부품 입고 대기 ${statement.lines.length}줄 · 외상 미지급에 더함`,
         action: <ToastAction altText="부품 입고로 가기" onClick={() => navigate("/parts?tab=receiving")}>입고하러 가기</ToastAction>,
       });
       onDone({ month: date.slice(0, 7) });
     } catch (e: any) {
-      if (receiptId) await db.from("part_receipts").delete().eq("id", receiptId);
       if (path) await supabase.storage.from(RECEIPT_BUCKET).remove([path]);
       toast({ title: "저장하지 못했어요", description: e.message, variant: "destructive" });
     } finally {

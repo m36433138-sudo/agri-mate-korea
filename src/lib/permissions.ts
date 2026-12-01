@@ -101,7 +101,9 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     group: "업체 · 매입",
     items: [
       { key: "view_vendors", label: "업체 조회", hint: "거래처·미지급 잔액을 봐요" },
-      { key: "manage_vendors", label: "업체·매입 등록", requires: "view_vendors", hint: "거래처 등록, 매입·지급 기록", risk: "money" },
+      { key: "manage_vendors", label: "업체 등록·수정", requires: "view_vendors", hint: "거래처 등록, 기초 잔액, 거래 품목", risk: "money" },
+      { key: "view_purchases", label: "매입·미지급 조회", hint: "매입 내역, 거래처 미지급·출금 내역·원장을 봐요" },
+      { key: "manage_purchases", label: "매입 등록·출금 처리", requires: "view_purchases", hint: "매입 등록(부품 입고 대기·기계 재고·지출이 같이 생김), 명세서 올리기, 출금, 매입 지우기", risk: "money" },
     ],
   },
   {
@@ -126,7 +128,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       { key: "view_receivables", label: "미수금 조회", hint: "미수금·입금 약속·천년경영 원장 미수를 봐요", risk: "money" },
       { key: "manage_receivables", label: "미수금 등록·입금 처리", requires: "view_receivables", hint: "입금·할인 처리, 거래 입력, 천년경영 미수 맞추기", risk: "money" },
       { key: "view_expenses", label: "지출 조회", hint: "지출·카드 사용 내역을 봐요", risk: "money" },
-      { key: "manage_expenses", label: "지출 등록 (영수증 AI 판독)", requires: "view_expenses", hint: "지출 등록, 영수증 AI 판독, 부품 입고 전표", risk: "money" },
+      { key: "manage_expenses", label: "지출 등록 (영수증 AI 판독)", requires: "view_expenses", hint: "지출 등록, 영수증 AI 판독. 명세서로 부품 입고 대기까지 만들려면 「매입 등록·출금 처리」도 켜요", risk: "money" },
     ],
   },
   {
@@ -190,7 +192,7 @@ export const PERMISSION_PRESETS: Record<string, { label: string; keys: Permissio
       "view_parts", "edit_parts", "adjust_inventory",
       "view_diagrams", "manage_diagrams", "view_first_service", "manage_first_service", "view_error_codes",
       "view_part_sales", "manage_part_sales",
-      "view_vendors", "manage_vendors",
+      "view_vendors", "manage_vendors", "view_purchases", "manage_purchases",
       "view_insurance", "manage_insurance",
       "view_quotes", "manage_quotes",
       "view_assets", "manage_assets",
