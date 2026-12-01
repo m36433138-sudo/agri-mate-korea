@@ -36,7 +36,10 @@ export function stockCell(s: BranchStock | undefined): string {
 }
 
 export type EstimatePrintInfo = {
+  /** insurance: 보험사 제출용 수리 견적서 (기본), parts: 고객에게 주는 부품 견적서 */
+  kind?: "insurance" | "parts";
   customerName: string;
+  customerAddress?: string | null;
   customerPhone?: string | null;
   machine?: string | null;
   insuranceCompany?: string | null;
@@ -52,6 +55,8 @@ export type EstimatePrintInfo = {
   /** 도면 옆 부품표에 장흥·강진 창고 위치를 붙인다 (부품번호 대문자 → 지점별 위치) */
   partLocations?: PartLocations | null;
   printedAt?: Date;
+  /** 견적 전체 할인 (부가세 포함 금액에서 뺀다) */
+  discount?: number | null;
 };
 
 const DIGITS = ["", "일", "이", "삼", "사", "오", "육", "칠", "팔", "구"];
@@ -85,14 +90,17 @@ export function vatSplit(total: number) {
 
 const ymd = (d: Date) => `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
 
-/** 보험사 제출용 수리 견적서 HTML (1쪽 견적서 + 부품 위치 도면들) */
+/** 견적서 HTML (1쪽 견적서 + 부품 위치 도면들): 보험사 제출용 수리 견적서, 또는 고객용 부품 견적서 */
 export function insuranceEstimateHtml(items: EstimateItem[], info: EstimatePrintInfo) {
+  const isParts = info.kind === "parts";
   const d = info.printedAt ?? new Date();
   const until = new Date(d.getTime() + 30 * 86400_000);
   const t = estimateTotals(items);
-  const { supply, vat } = vatSplit(t.total);
+  const disc = Math.min(Math.max(0, Math.round(Number(info.discount) || 0)), t.total);
+  const net = t.total - disc;
+  const { supply, vat } = vatSplit(net);
   const c = info.company ?? {};
-  const docNo = info.docNumber || `EST-${d.getFullYear() % 100}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+  const docNo = info.docNumber || `${isParts ? "PQ" : "EST"}-${d.getFullYear() % 100}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
   const sheets = (info.diagrams ?? []).filter((s) => s.marks.length);
   // 견적 줄 번호 → 어느 도면에 표시됐는지
   const onSheet = new Map<number, number>();
@@ -196,7 +204,7 @@ tr{page-break-inside:avoid}
 </style></head><body>
 <div class="bar"></div>
 <div class="head">
-  <div class="title"><h1>견 적 서</h1><p>REPAIR ESTIMATE · 보험수리</p></div>
+  <div class="title"><h1>견 적 서</h1><p>${isParts ? "PARTS ESTIMATE · 부품 견적" : "REPAIR ESTIMATE · 보험수리"}</p></div>
   <div><div class="brand">YANMAR</div><div class="dealer">얀마 농기계 공식 대리점 · ${esc(companyName)}</div></div>
 </div>
 <div class="meta">
@@ -207,11 +215,12 @@ tr{page-break-inside:avoid}
 </div>
 <div class="cards">
   <div class="card"><h3>수 신</h3>
-    ${kv("보험사", info.insuranceCompany)}
+    ${isParts ? "" : kv("보험사", info.insuranceCompany)}
     ${kv("고객", info.customerName + (info.customerPhone ? ` (${info.customerPhone})` : ""))}
+    ${isParts ? kv("주소", info.customerAddress) : ""}
     ${kv("기계", info.machine)}
-    ${kv("접수번호", info.claimNumber)}
-    ${kv("사고일", info.accidentDate)}
+    ${isParts ? "" : kv("접수번호", info.claimNumber)}
+    ${isParts ? "" : kv("사고일", info.accidentDate)}
   </div>
   <div class="card"><h3>공 급 자</h3>
     <div class="kv"><span>상호</span><b>${esc(companyName)}${info.branch ? ` <small style="color:#6b7280;font-weight:500">(${esc(info.branch)})</small>` : ""}</b></div>
@@ -222,23 +231,24 @@ tr{page-break-inside:avoid}
   </div>
 </div>
 <div class="amount">
-  <div><span>견적금액 (부가세 포함)</span><div class="ko">일금 ${koreanAmount(t.total)}원정</div></div>
-  <div class="num">₩${won(t.total)}</div>
+  <div><span>견적금액 (부가세 포함)</span><div class="ko">일금 ${koreanAmount(net)}원정</div></div>
+  <div class="num">₩${won(net)}</div>
 </div>
 <table class="items"><thead><tr><th style="width:34px">No</th><th style="width:46px">구분</th><th style="width:118px">부품번호</th><th>품명</th><th style="width:40px">수량</th><th style="width:76px">단가</th><th style="width:86px">금액</th></tr></thead>
 <tbody>${rows || `<tr><td colspan="7" class="c">항목 없음</td></tr>`}</tbody></table>
 <div class="bottom">
-  <div class="note"><h3>수 리 내 용</h3>${esc(info.description || "")}${sheets.length ? `\n\n※ 빨간 번호가 붙은 부품은 뒤에 붙인 부품 위치 도면 ${sheets.length}장에 형광펜으로 표시했습니다.` : ""}</div>
+  <div class="note"><h3>${isParts ? "비 고" : "수 리 내 용"}</h3>${esc(info.description || "")}${sheets.length ? `\n\n※ 빨간 번호가 붙은 부품은 뒤에 붙인 부품 위치 도면 ${sheets.length}장에 형광펜으로 표시했습니다.` : ""}</div>
   <div class="sum">
     <div><span>부품비</span><b>${won(t.parts)}원</b></div>
     <div><span>공임</span><b>${won(t.labor)}원</b></div>
     ${t.other ? `<div><span>기타</span><b>${won(t.other)}원</b></div>` : ""}
+    ${disc ? `<div><span>할인</span><b>-${won(disc)}원</b></div>` : ""}
     <div><span>공급가액</span><b>${won(supply)}원</b></div>
     <div><span>부가세 (10%)</span><b>${won(vat)}원</b></div>
-    <div class="total"><span>합계</span><b>${won(t.total)}원</b></div>
+    <div class="total"><span>합계</span><b>${won(net)}원</b></div>
   </div>
 </div>
-<p class="terms">· 위 금액은 부가세가 포함된 금액입니다. · 본 견적은 견적일로부터 30일간 유효합니다. · 분해 점검 중 추가 손상이 확인되면 별도로 알려드립니다.</p>
+<p class="terms">· 위 금액은 부가세가 포함된 금액입니다. · 본 견적은 견적일로부터 30일간 유효합니다. · ${isParts ? "부품 재고와 입고 일정에 따라 받으시는 날이 달라질 수 있습니다." : "분해 점검 중 추가 손상이 확인되면 별도로 알려드립니다."}</p>
 <div class="foot"><span>${footer}</span><span>${esc(docNo)}</span></div>
 ${diagramPages}
 </body></html>`;

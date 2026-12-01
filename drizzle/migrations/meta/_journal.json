@@ -407,6 +407,13 @@
       "when": 1796200000021,
       "tag": "0057_attachment_units",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796200000022,
+      "tag": "0058_parts_quotes",
+      "breakpoints": true
     }
   ]
 }

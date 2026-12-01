@@ -86,6 +86,8 @@ export default function QuoteEditor() {
     (async () => {
       const { data: q } = await (supabase as any).from("quotes").select("*").eq("id", id).maybeSingle();
       if (!q) return;
+      // 부품 견적서는 부품 견적 화면에서 연다 (알림·내 업무의 예전 주소로 와도)
+      if (q.quote_type === "parts") { navigate(`/quotes/parts/${id}`, { replace: true }); return; }
       setCompanyId(q.company_id || "");
       setQuoteNumber(q.quote_number);
       setQuoteDate(q.quote_date);

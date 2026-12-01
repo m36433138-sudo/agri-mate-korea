@@ -37,6 +37,7 @@ const AssetsPage = lazy(() => import("@/pages/AssetsPage"));
 const LocationHistory = lazy(() => import("@/pages/LocationHistory"));
 const QuotesList = lazy(() => import("@/pages/QuotesList"));
 const QuoteEditor = lazy(() => import("@/pages/QuoteEditor"));
+const PartsQuoteEditor = lazy(() => import("@/pages/PartsQuoteEditor"));
 const QuoteProducts = lazy(() => import("@/pages/QuoteProducts"));
 const QuoteCompanies = lazy(() => import("@/pages/QuoteCompanies"));
 const AttachmentsCatalog = lazy(() => import("@/pages/AttachmentsCatalog"));
@@ -146,6 +147,8 @@ const App = () => (
                         <Route path="/insurance-repairs" element={<ProtectedRoute requiredPermission="view_insurance"><InsuranceRepairs /></ProtectedRoute>} />
                         <Route path="/quotes" element={<ProtectedRoute requiredPermission="view_quotes"><QuotesList /></ProtectedRoute>} />
                         <Route path="/quotes/new" element={<ProtectedRoute requiredPermission="manage_quotes"><QuoteEditor /></ProtectedRoute>} />
+                        <Route path="/quotes/parts/new" element={<ProtectedRoute requiredPermission="manage_quotes"><PartsQuoteEditor /></ProtectedRoute>} />
+                        <Route path="/quotes/parts/:id" element={<ProtectedRoute requiredPermission="view_quotes"><PartsQuoteEditor /></ProtectedRoute>} />
                         <Route path="/quotes/products" element={<ProtectedRoute requiredPermission="manage_quotes"><QuoteProducts /></ProtectedRoute>} />
                         <Route path="/quotes/companies" element={
                           <ProtectedRoute allowedRoles={["admin"]}><QuoteCompanies /></ProtectedRoute>

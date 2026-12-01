@@ -12,30 +12,37 @@ import { loadEstimateSheets, loadPartLocations } from "@/lib/estimateDiagrams";
 
 const LAST_KEY = "insuranceEstimate.companyId";
 const LOC_KEY = "insuranceEstimate.withLocations";
-const readLoc = () => { try { return localStorage.getItem(LOC_KEY) !== "false"; } catch { return true; } };
+const readLoc = (key: string, def: boolean) => { try { const v = localStorage.getItem(key); return v == null ? def : v !== "false"; } catch { return def; } };
 
 /** 견적서 인쇄 전: 어느 사업장 이름으로 낼지, 부품 위치 도면을 붙일지 고른다 */
 export default function EstimatePrintDialog({
-  open, onOpenChange, items, info,
+  open, onOpenChange, items, info, rememberKey = LAST_KEY, preferCompanyId, locKey = LOC_KEY,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   items: EstimateItem[];
   info: Omit<EstimatePrintInfo, "company" | "diagrams">;
+  /** 고른 사업장을 기억할 이름 (보험·부품 견적이 따로) */
+  rememberKey?: string;
+  /** 견적서에 정해 둔 발행 사업자 */
+  preferCompanyId?: string | null;
+  /** 창고 위치 칸을 켤지 기억할 이름 (고객용 부품 견적은 처음엔 끈다) */
+  locKey?: string;
 }) {
+  const isParts = info.kind === "parts";
   const { toast } = useToast();
   const [companyId, setCompanyId] = useState<string | null>(null);
   const [company, setCompany] = useState<PrintCompany | null>(null);
   const [withDiagrams, setWithDiagrams] = useState(true);
-  const [withLocations, setWithLocations] = useState(readLoc);
+  const [withLocations, setWithLocations] = useState(() => readLoc(locKey, !isParts));
   const [busy, setBusy] = useState(false);
   const diagramCount = useMemo(() => new Set(items.map((i) => i.diagram_id).filter(Boolean)).size, [items]);
 
   const print = async () => {
     setBusy(true);
     try {
-      rememberCompany(LAST_KEY, companyId);
-      try { localStorage.setItem(LOC_KEY, String(withLocations)); } catch { /* 저장 못 해도 인쇄는 한다 */ }
+      rememberCompany(rememberKey, companyId);
+      try { localStorage.setItem(locKey, String(withLocations)); } catch { /* 저장 못 해도 인쇄는 한다 */ }
       let diagrams: EstimatePrintInfo["diagrams"] = [];
       let partLocations: EstimatePrintInfo["partLocations"] = null;
       if (withDiagrams && diagramCount) {
@@ -63,11 +70,11 @@ export default function EstimatePrintDialog({
       <DialogContent className="sm:max-w-lg max-h-[92vh] overflow-y-auto overflow-x-hidden">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><Printer className="h-5 w-5 text-primary" /> 견적서 인쇄</DialogTitle>
-          <DialogDescription>{items.length}줄 · 보험사 제출용</DialogDescription>
+          <DialogDescription>{items.length}줄 · {isParts ? "고객에게 드리는 부품 견적서" : "보험사 제출용"}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 min-w-0">
-          <CompanyPicker open={open} value={companyId} rememberKey={LAST_KEY} branch={info.branch}
+          <CompanyPicker open={open} value={companyId} rememberKey={rememberKey} branch={info.branch} preferId={preferCompanyId}
             onChange={(id, c) => { setCompanyId(id); setCompany(c); }} />
 
           <label className={cn("flex items-start gap-3 rounded-2xl border p-3", diagramCount ? "cursor-pointer" : "opacity-60")}>
@@ -86,7 +93,7 @@ export default function EstimatePrintDialog({
             <Checkbox className="mt-0.5" checked={withLocations && withDiagrams && diagramCount > 0} disabled={!withDiagrams || !diagramCount} onCheckedChange={(v) => setWithLocations(!!v)} />
             <span className="text-sm min-w-0">
               <span className="font-semibold flex items-center gap-1.5"><MapPin className="h-4 w-4 text-primary" /> 도면 옆에 장흥·강진 창고 위치</span>
-              <span className="block text-xs text-muted-foreground mt-0.5">부품표에 두 창고의 보관 위치와 재고 수량을 같이 적어요. 보험사에 낼 때는 끄세요.</span>
+              <span className="block text-xs text-muted-foreground mt-0.5">부품표에 두 창고의 보관 위치와 재고 수량을 같이 적어요. {isParts ? "고객에게 드릴 때는 끄세요." : "보험사에 낼 때는 끄세요."}</span>
             </span>
           </label>
         </div>

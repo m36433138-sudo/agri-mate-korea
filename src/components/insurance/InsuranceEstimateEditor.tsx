@@ -21,16 +21,31 @@ type Props = {
   setItems: Dispatch<SetStateAction<EstimateItem[]>>;
   machineModel: string | null;
   onPrint: () => void;
+  /** 머리 제목 (기본: 보험 견적서) */
+  title?: string;
+  subtitle?: string;
+  /** 자동 공임 설정을 기억할 이름 (보험·부품 견적이 따로 기억한다) */
+  prefsKey?: string;
+  /** 처음 쓸 때 자동 공임을 켤지 */
+  defaultAutoLabor?: boolean;
 };
 
-/** 보험사에 낼 수리 견적서: 도면에서 눌러 담거나 직접 입력 */
-export default function InsuranceEstimateEditor({ items, setItems, machineModel, onPrint }: Props) {
+const readPref = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+
+/** 견적 줄 편집: 도면에서 눌러 담거나 부품번호로 찾거나 직접 입력 (보험 견적서·부품 견적서 공용) */
+export default function InsuranceEstimateEditor({
+  items, setItems, machineModel, onPrint,
+  title = "보험 견적서", subtitle = "보험사 제출용 · 소비자 판매 견적서와 따로 저장돼요",
+  prefsKey = "insuranceEstimate", defaultAutoLabor = true,
+}: Props) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [stockOpen, setStockOpen] = useState(false);
   const totals = estimateTotals(items);
-  const [autoLabor, setAutoLabor] = useState(() => localStorage.getItem("insuranceEstimate.autoLabor") !== "off");
-  const [laborRate, setLaborRate] = useState(() => Number(localStorage.getItem("insuranceEstimate.laborRate")) || 20);
-  useEffect(() => { localStorage.setItem("insuranceEstimate.autoLabor", autoLabor ? "on" : "off"); localStorage.setItem("insuranceEstimate.laborRate", String(laborRate)); }, [autoLabor, laborRate]);
+  const [autoLabor, setAutoLabor] = useState(() => { const v = readPref(`${prefsKey}.autoLabor`); return v == null ? defaultAutoLabor : v !== "off"; });
+  const [laborRate, setLaborRate] = useState(() => Number(readPref(`${prefsKey}.laborRate`)) || 20);
+  useEffect(() => {
+    try { localStorage.setItem(`${prefsKey}.autoLabor`, autoLabor ? "on" : "off"); localStorage.setItem(`${prefsKey}.laborRate`, String(laborRate)); } catch { /* 기억 못 해도 쓴다 */ }
+  }, [autoLabor, laborRate, prefsKey]);
   // 부품이 바뀔 때마다 자동 공임 줄(부품가 × 비율)을 다시 맞춘다
   const partsSig = items.filter((i) => i.item_type === "부품").map((i) => `${i.quantity}x${i.unit_price}`).join(",");
   useEffect(() => {
@@ -54,8 +69,8 @@ export default function InsuranceEstimateEditor({ items, setItems, machineModel,
   return (
     <div className="rounded-xl border p-3 space-y-3 bg-muted/20">
       <div className="flex items-center gap-2 flex-wrap">
-        <Label className="text-sm font-semibold flex items-center gap-1.5"><FileText className="h-4 w-4 text-primary" /> 보험 견적서</Label>
-        <span className="text-[11px] text-muted-foreground">보험사 제출용 · 소비자 판매 견적서와 따로 저장돼요</span>
+        <Label className="text-sm font-semibold flex items-center gap-1.5"><FileText className="h-4 w-4 text-primary" /> {title}</Label>
+        {subtitle && <span className="text-[11px] text-muted-foreground">{subtitle}</span>}
         <div className="ml-auto flex gap-1.5 flex-wrap">
           <Button size="sm" variant="outline" className="gap-1" disabled={!partCodes.length} onClick={() => setStockOpen(true)}><MapPin className="h-3.5 w-3.5" /> 재고·위치</Button>
           <Button size="sm" variant="outline" className="gap-1" disabled={!items.length} onClick={onPrint}><Printer className="h-3.5 w-3.5" /> 인쇄</Button>
