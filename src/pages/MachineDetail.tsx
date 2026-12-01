@@ -1,6 +1,7 @@
 import { attachmentFitWarning } from "@/lib/attachments";
 import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
+import { useUserRole } from "@/hooks/useUserRole";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,7 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CustomerSearchInput } from "@/components/CustomerSearchInput";
-import { ArrowLeft, Plus, Pencil, Printer, ChevronDown, ChevronUp, Tractor, Trash2, Zap, Undo2, History, ArrowRight, Images } from "lucide-react";
+import { ArrowLeft, Plus, Pencil, Printer, ChevronDown, ChevronUp, Tractor, Trash2, Zap, Undo2, History, ArrowRight, Images, Cog } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import RepairInputModal from "@/components/RepairInputModal";
 import type { Machine, Customer, Repair } from "@/types/database";
@@ -38,11 +39,12 @@ export default function MachineDetail() {
   const [expandedRepair, setExpandedRepair] = useState<string | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
   const [tradeInOpen, setTradeInOpen] = useState(false);
+  const canSeeAttachments = useUserRole().hasPermission("view_attachments");
 
   const { data: machine, isLoading } = useQuery({
     queryKey: ["machine", id],
     queryFn: async () => {
-      const { data, error } = await supabase.from("machines").select("*, customers(id, name, phone)").eq("id", id!).single();
+      const { data, error } = await supabase.from("machines").select("*, customers(id, name, phone), attachment_catalog(id, brand, name)").eq("id", id!).single();
       if (error) throw error;
       return data;
     },
@@ -136,9 +138,16 @@ export default function MachineDetail() {
                 updatedAt={(machine as any).updated_at}
                 className="mt-1 print:hidden"
               />
-              <div className="flex gap-1.5 items-center mt-2">
+              <div className="flex gap-1.5 items-center mt-2 flex-wrap">
                 <TypeBadge type={machine.machine_type} />
                 <StatusBadge status={machine.status} />
+                {canSeeAttachments && (machine as any).attachment_catalog && (
+                  // 작업기 관리의 모델과 이어진 작업기: 같은 모델 재고·판매를 한눈에
+                  <Link to={`/attachments?item=${(machine as any).attachment_catalog.id}`}
+                    className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/10 print:hidden">
+                    <Cog className="h-3 w-3" />작업기 관리: {(machine as any).attachment_catalog.brand} {(machine as any).attachment_catalog.name}
+                  </Link>
+                )}
               </div>
             </div>
             <Button variant="outline" onClick={() => setEditOpen(true)} className="h-11 w-11 p-0 rounded-full shrink-0 print:hidden" aria-label="기계 정보 수정" title="수정">

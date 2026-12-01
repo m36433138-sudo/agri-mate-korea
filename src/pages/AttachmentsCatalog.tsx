@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,23 +9,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { Plus, Pencil, Trash2, Tractor, Search, Tags } from "lucide-react";
 import { useUserRole } from "@/hooks/useUserRole";
-
-type CatalogItem = {
-  id: string;
-  brand: string;
-  name: string;
-  model: string | null;
-  category: string | null;
-  notes: string | null;
-  is_active: boolean;
-  created_at: string;
-  rotary_blade_options: string[] | null;
-};
-
+import { useSearchParams } from "react-router-dom";
+import { ATTACHMENT_CATEGORIES, summariesByCatalog } from "@/lib/attachmentUnits";
+import { invalidateAttachmentUnits, useAttachmentUnits, type CatalogItem } from "@/components/attachments/attachmentData";
+import AttachmentDetailDialog from "@/components/attachments/AttachmentDetailDialog";
 
 type Brand = {
   id: string;
@@ -34,13 +24,16 @@ type Brand = {
   is_active: boolean;
 };
 
-const CATEGORIES = ["로터리", "쟁기", "파종기", "제초기", "베일러", "살포기", "적재기", "붐스프레이어", "기타"];
+const CATEGORIES = ATTACHMENT_CATEGORIES;
 
 export default function AttachmentsCatalog() {
   const { toast } = useToast();
   const qc = useQueryClient();
-  const { isAdmin, isEmployee } = useUserRole();
-  const canEdit = isAdmin || isEmployee;
+  const { isAdmin, hasPermission } = useUserRole();
+  // 작업기 모델 등록·수정은 「작업기 카탈로그 관리」, 입고·기계 잇기는 「기계 등록」 권한 (DB도 같은 규칙)
+  const canEdit = hasPermission("manage_attachments");
+  const canStockIn = hasPermission("add_machines");
+  const [params, setParams] = useSearchParams();
 
   const [search, setSearch] = useState("");
   const [brandTab, setBrandTab] = useState<string>("전체");
@@ -74,10 +67,19 @@ export default function AttachmentsCatalog() {
     },
   });
 
+  const { data: unitData } = useAttachmentUnits();
+  const summaries = useMemo(() => summariesByCatalog(unitData?.units ?? [], unitData?.mounted ?? []), [unitData]);
+
   const activeBrandNames = useMemo(
     () => brands.filter(b => b.is_active).map(b => b.name),
     [brands]
   );
+
+  const brandCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    items.forEach(i => m.set(i.brand, (m.get(i.brand) ?? 0) + 1));
+    return m;
+  }, [items]);
 
   const brandTabs = useMemo(() => {
     const set = new Set<string>(activeBrandNames);
@@ -101,6 +103,15 @@ export default function AttachmentsCatalog() {
     });
   }, [items, search, brandTab]);
 
+  // 열린 작업기는 주소(?item=)에 남겨 뒤로가기로 닫히고, 기계 상세의 「작업기 관리에서 보기」로 바로 열린다
+  const openId = params.get("item");
+  const openItem = openId ? items.find(i => i.id === openId) ?? null : null;
+  const openDetail = (id: string | null) => {
+    const next = new URLSearchParams(params);
+    if (id) next.set("item", id); else next.delete("item");
+    setParams(next, { replace: !id });
+  };
+
   const deleteMut = useMutation({
     mutationFn: async (id: string) => {
       const { error } = await (supabase as any).from("attachment_catalog").delete().eq("id", id);
@@ -108,6 +119,7 @@ export default function AttachmentsCatalog() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["attachment-catalog"] });
+      invalidateAttachmentUnits(qc);
       toast({ title: "삭제되었습니다." });
     },
     onError: (e: any) => toast({ title: "오류", description: e.message, variant: "destructive" }),
@@ -144,50 +156,66 @@ export default function AttachmentsCatalog() {
               />
             </div>
           </div>
-          <Tabs value={brandTab} onValueChange={setBrandTab}>
-            <TabsList className="flex flex-wrap h-auto">
-              {brandTabs.map(b => (
-                <TabsTrigger key={b} value={b}>{b}</TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
+          <div className="flex gap-1 overflow-x-auto pb-0.5" role="tablist" aria-label="브랜드">
+            {brandTabs.map(b => (
+              <button
+                key={b}
+                type="button"
+                role="tab"
+                aria-selected={brandTab === b}
+                onClick={() => setBrandTab(b)}
+                className={`shrink-0 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${brandTab === b ? "border-primary bg-primary/15 text-primary" : "text-muted-foreground hover:bg-muted"}`}
+              >
+                {b} <span className="text-[11px] opacity-70">{b === "전체" ? items.length : (brandCounts.get(b) ?? 0)}</span>
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">작업기를 누르면 재고·판매·입고일·매입가·판매가와 천년경영 원장 판매 기록이 보여요.</p>
         </CardHeader>
         <CardContent>
           {isLoading ? (
             <p className="text-sm text-muted-foreground text-center py-8">로딩 중...</p>
           ) : filtered.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-8">등록된 작업기가 없습니다.</p>
+            <p className="text-sm text-muted-foreground text-center py-8">
+              {brandTab !== "전체" && !search.trim() ? `${brandTab} 작업기가 아직 없어요.${canEdit ? " 「작업기 등록」으로 모델을 넣어 주세요." : ""}` : "등록된 작업기가 없습니다."}
+            </p>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-              {filtered.map(item => (
-                <div key={item.id} className="border rounded-lg p-3 hover:bg-muted/40 transition-colors">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 mb-1 flex-wrap">
+              {filtered.map(item => {
+                const sm = summaries.get(item.id);
+                return (
+                  <div key={item.id} className="border rounded-xl p-3 hover:border-primary/60 hover:bg-muted/30 transition-colors flex items-start gap-2">
+                    <button type="button" className="min-w-0 flex-1 text-left" onClick={() => openDetail(item.id)} aria-label={`${item.name} 자세히`}>
+                      <div className="flex items-center gap-1.5 mb-1 flex-wrap">
                         <Badge variant="outline">{item.brand}</Badge>
                         {item.category && <Badge variant="secondary" className="text-xs">{item.category}</Badge>}
                         {!item.is_active && <Badge variant="destructive" className="text-xs">비활성</Badge>}
                       </div>
-                      <div className="font-medium truncate">{item.name}</div>
-                      {item.model && <div className="text-xs text-muted-foreground">모델: {item.model}</div>}
+                      <div className="font-semibold truncate">{item.name}</div>
+                      {item.model && <div className="text-xs text-muted-foreground font-mono">{item.model}</div>}
                       {item.rotary_blade_options && item.rotary_blade_options.length > 0 && (
                         <div className="text-xs text-muted-foreground mt-1">
                           로터리 발: <span className="text-foreground">{item.rotary_blade_options.join(", ")}</span>
                         </div>
                       )}
-                      {item.notes && <div className="text-xs text-muted-foreground mt-1 line-clamp-2">{item.notes}</div>}
-
-                    </div>
+                      <div className="flex flex-wrap items-center gap-1 mt-2 text-xs">
+                        {sm && sm.stock > 0 && <span className="rounded-full bg-primary/15 text-primary px-2 py-0.5 font-semibold">재고 {sm.stock}</span>}
+                        <span className="rounded-full bg-muted px-2 py-0.5">판매 {sm?.sold ?? 0}</span>
+                        {sm && sm.mounted > 0 && <span className="rounded-full bg-muted px-2 py-0.5">기계에 단 것 {sm.mounted}</span>}
+                        {sm?.lastSale && <span className="text-muted-foreground">마지막 판매 {sm.lastSale}</span>}
+                      </div>
+                    </button>
                     {canEdit && (
                       <div className="flex flex-col gap-1">
-                        <Button size="icon" variant="ghost" className="h-7 w-7"
+                        <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="작업기 수정"
                           onClick={() => { setEditing(item); setDialogOpen(true); }}>
                           <Pencil className="h-3.5 w-3.5" />
                         </Button>
                         {isAdmin && (
-                          <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive"
+                          <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive" aria-label="작업기 삭제"
                             onClick={() => {
-                              if (confirm(`"${item.name}" 을(를) 삭제하시겠습니까?`)) deleteMut.mutate(item.id);
+                              const n = sm?.total ?? 0;
+                              if (confirm(`"${item.name}" 을(를) 삭제하시겠습니까?${n ? `\n이어진 기계 ${n}대는 그대로 남고 연결만 풀려요.` : ""}`)) deleteMut.mutate(item.id);
                             }}>
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>
@@ -195,8 +223,8 @@ export default function AttachmentsCatalog() {
                       </div>
                     )}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </CardContent>
@@ -214,6 +242,19 @@ export default function AttachmentsCatalog() {
         brands={brands}
         canDelete={isAdmin}
       />
+      {openItem && (
+        <AttachmentDetailDialog
+          key={openItem.id}
+          item={openItem}
+          open
+          onOpenChange={(v) => { if (!v) openDetail(null); }}
+          units={(unitData?.units ?? []).filter(u => u.catalog_id === openItem.id)}
+          mounted={(unitData?.mounted ?? []).filter(m => m.catalog_id === openItem.id)}
+          canStockIn={canStockIn}
+          canLink={canStockIn}
+          onEdit={canEdit ? () => { setEditing(openItem); setDialogOpen(true); } : undefined}
+        />
+      )}
     </div>
   );
 }
@@ -268,6 +309,7 @@ function CatalogFormDialog({ open, onOpenChange, editing, brandOptions }: {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["attachment-catalog"] });
+      invalidateAttachmentUnits(qc); // 모델을 적으면 같은 모델 기계가 저절로 이어진다
       toast({ title: editing ? "수정되었습니다." : "등록되었습니다." });
       onOpenChange(false);
     },
@@ -307,7 +349,8 @@ function CatalogFormDialog({ open, onOpenChange, editing, brandOptions }: {
           </div>
           <div>
             <Label>모델명</Label>
-            <Input value={form.model} onChange={e => setForm(f => ({ ...f, model: e.target.value }))} />
+            <Input value={form.model} onChange={e => setForm(f => ({ ...f, model: e.target.value }))} placeholder="예: KR5500++" />
+            <p className="text-xs text-muted-foreground mt-1">기계관리에 같은 모델명으로 들어온 작업기가 저절로 이어져요.</p>
           </div>
           <div>
             <Label>종류</Label>
