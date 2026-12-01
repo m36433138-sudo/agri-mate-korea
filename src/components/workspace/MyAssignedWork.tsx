@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { quotePath } from "@/lib/partsQuote";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -45,7 +46,7 @@ export function useMyAssignedWork() {
           .ilike("technician", like).neq("status", "완료").limit(200)),
         safe<any>(db.from("insurance_repairs").select("id, status, technician, claim_number, description, customers(name), machines(model_name)")
           .ilike("technician", like).neq("status", "완료").limit(200)),
-        safe<any>(db.from("quotes").select("id, quote_number, quote_date, customer_name, total_amount, assignee")
+        safe<any>(db.from("quotes").select("id, quote_number, quote_date, customer_name, total_amount, assignee, quote_type")
           .ilike("assignee", like).order("quote_date", { ascending: false }).limit(100)),
         safe<any>(db.from("finance_records").select("id, amount, paid_amount, due_date, assignee, is_paid, record_type, customers(name)")
           .ilike("assignee", like).eq("is_paid", false).eq("record_type", "receivable").limit(200)),
@@ -67,7 +68,7 @@ export function useMyAssignedWork() {
       });
       for (const r of quotes) if (isMine(r.assignee, name)) out.push({
         id: `qt-${r.id}`, kind: "quote", title: r.customer_name ?? "-", badge: r.quote_number, date: r.quote_date,
-        sub: won(Number(r.total_amount) || 0), to: `/quotes/${r.id}`,
+        sub: won(Number(r.total_amount) || 0), to: quotePath(r),
       });
       for (const r of recv) if (isMine(r.assignee, name)) {
         const left = Number(r.amount) - Number(r.paid_amount || 0);

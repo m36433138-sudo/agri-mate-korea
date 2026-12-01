@@ -17,7 +17,7 @@ import { readPdfText } from "@/lib/pdfText";
 import { isYanmarStatement, parseYanmarStatement, type YanmarStatement } from "@/lib/yanmarStatement";
 import YanmarStatementDialog from "@/components/partReceipts/YanmarStatementDialog";
 import { codeFromDescription, generalPartCode, matchVendor, type Branch } from "@/lib/partReceipts";
-import { createPartReceipt, ensureVendor, loadVendors } from "@/components/partReceipts/receiptData";
+import { loadVendors } from "@/components/partReceipts/receiptData";
 import { ToastAction } from "@/components/ui/toast";
 import { useNavigate } from "react-router-dom";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -25,34 +25,12 @@ import { CardsPanel, PayInfoDialog, cardByLast4, cardLabel, useCards } from "@/c
 import { StaffPicker } from "@/components/StaffPicker";
 import { useVendorBalances } from "@/components/vendors/VendorPayables";
 import { useMe } from "@/hooks/useMyAttendance";
+import { isPdf, toDataUrl } from "@/lib/receiptFile";
 
 const db = supabase as any;
 const BUCKET = "receipts";
 const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
 const todayStr = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
-
-/** 휴대폰 파일 선택기는 PDF 종류를 비워 보내기도 해서 확장자로도 본다 */
-const isPdf = (file: File) => file.type === "application/pdf" || /\.pdf$/i.test(file.name);
-
-async function toDataUrl(file: File): Promise<{ dataUrl: string; blob: Blob; ext: string; type: string }> {
-  if (isPdf(file)) {
-    const buf = await file.arrayBuffer();
-    let bin = "";
-    const bytes = new Uint8Array(buf);
-    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    return { dataUrl: `data:application/pdf;base64,${btoa(bin)}`, blob: file, ext: "pdf", type: "application/pdf" };
-  }
-  // 사진은 2000px로 줄여 올린다 (글자는 그대로 읽힘)
-  const img = await createImageBitmap(file);
-  const scale = Math.min(1, 2000 / Math.max(img.width, img.height));
-  const c = document.createElement("canvas");
-  c.width = Math.round(img.width * scale);
-  c.height = Math.round(img.height * scale);
-  c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-  const dataUrl = c.toDataURL("image/jpeg", 0.85);
-  const blob: Blob = await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("사진 변환 실패"))), "image/jpeg", 0.85));
-  return { dataUrl, blob, ext: "jpg", type: "image/jpeg" };
-}
 
 type Draft = ReturnType<typeof receiptToRows>[number];
 
@@ -194,31 +172,26 @@ export default function ExpensesPage() {
     if (error) { toast({ title: "저장 실패", description: error.message, variant: "destructive" }); return; }
     let receivingNote = "";
     if (toReceiving && partRows.length > 0) {
-      // 거래처를 찾거나 등록하고, 부품 매입 줄을 부품 입고 대기로 (모두 재고에 등록되는 일반 부품)
+      // 부품 매입 줄을 매입 전표로: 거래처(없으면 등록) · 부품 입고 대기 · 미지급. 지출은 방금 넣은 줄을 그대로 쓴다 (expense_group)
       try {
         const first = partRows[0];
-        const vendor = await ensureVendor(vendorList, {
-          name: first.vendor, business_number: first.business_number,
-          itemsHint: partRows.map((r) => r.description).slice(0, 3).join(", "),
-        });
-        await createPartReceipt(
-          {
-            source: "general", vendor_id: vendor?.id ?? null, vendor_name: vendor?.name ?? first.vendor, business_number: first.business_number,
-            doc_number: null, doc_date: first.expense_date, branch: receiveBranch,
-            supply_amount: null, vat_amount: null, total_amount: partRows.reduce((s, r) => s + Number(r.amount), 0),
-            expense_group: first.receipt_group, file_path: first.receipt_path, notes: null,
-            statement_balance: review.statementBalance, payment_status: review.payStatus,
+        const total = partRows.reduce((s, r) => s + Number(r.amount), 0);
+        const { error: pErr } = await db.rpc("create_purchase", {
+          p: {
+            kind: "parts", source: "statement", vendor_name: first.vendor || "거래처", business_number: first.business_number,
+            purchase_date: first.expense_date, branch: receiveBranch, total_amount: total,
+            payment_method: card ? "카드" : review.payStatus === "외상" ? "외상" : "기타", card_id: card?.id ?? null,
+            statement_balance: review.statementBalance, file_path: first.receipt_path, expense_group: first.receipt_group,
+            items: partRows.map((r) => {
+              const qty = Math.max(1, Math.round(Number(r.quantity) || 1));
+              return {
+                item_kind: "부품", part_code: codeFromDescription(r.description) ?? generalPartCode(first.vendor, r.description),
+                name: r.description.trim(), quantity: qty, unit_price: Math.round(Number(r.unit_price) || Number(r.amount) / qty), amount: Math.round(Number(r.amount)),
+              };
+            }),
           },
-          partRows.map((r, i) => {
-            const qty = Math.max(1, Math.round(Number(r.quantity) || 1));
-            return {
-              line_no: i + 1,
-              part_code: codeFromDescription(r.description) ?? generalPartCode(vendor?.name ?? first.vendor, r.description),
-              alt_part_code: null, part_name: r.description.trim(), quantity: qty,
-              unit_price: Math.round(Number(r.unit_price) || Number(r.amount) / qty), amount: Math.round(Number(r.amount)), location: null,
-            };
-          }),
-        );
+        });
+        if (pErr) throw new Error(pErr.message);
         receivingNote = ` · ${receiveBranch} 부품 입고 대기 ${partRows.length}줄`;
         qc.invalidateQueries({ queryKey: ["vendors-for-expenses"] });
         qc.invalidateQueries({ queryKey: ["vendor-balances"] });

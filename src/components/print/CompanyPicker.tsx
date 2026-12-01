@@ -34,21 +34,24 @@ const readLast = (key: string) => { try { return localStorage.getItem(key); } ca
 export const rememberCompany = (key: string, id: string | null) => { try { if (id) localStorage.setItem(key, id); } catch { /* 저장 못 해도 인쇄는 한다 */ } };
 
 /** 인쇄할 문서의 공급자(사업장) 고르기 — 견적서·거래명세서 공용 */
-export function CompanyPicker({ open, value, onChange, rememberKey, branch }: {
+export function CompanyPicker({ open, value, onChange, rememberKey, branch, preferId }: {
   open: boolean;
   value: string | null;
   onChange: (id: string, company: PrintCompany) => void;
   rememberKey: string;
   branch?: string | null;
+  /** 문서에 이미 정해 둔 사업장 (예: 견적서의 발행 사업자) — 지난번 고른 것보다 먼저 */
+  preferId?: string | null;
 }) {
   const { data: companies = [], isLoading } = useCompanies(open);
 
   useEffect(() => {
     if (!open || !companies.length) return;
-    const pick = defaultCompany(companies, readLast(rememberKey), branch);
+    const prefer = preferId ? companies.find((c) => c.id === preferId) : undefined;
+    const pick = prefer ?? defaultCompany(companies, readLast(rememberKey), branch);
     if (pick) onChange(pick.id, pick);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, companies, rememberKey, branch]);
+  }, [open, companies, rememberKey, branch, preferId]);
 
   const company = companies.find((c) => c.id === value) ?? null;
 

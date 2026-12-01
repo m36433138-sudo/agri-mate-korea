@@ -37,6 +37,7 @@ const AssetsPage = lazy(() => import("@/pages/AssetsPage"));
 const LocationHistory = lazy(() => import("@/pages/LocationHistory"));
 const QuotesList = lazy(() => import("@/pages/QuotesList"));
 const QuoteEditor = lazy(() => import("@/pages/QuoteEditor"));
+const PartsQuoteEditor = lazy(() => import("@/pages/PartsQuoteEditor"));
 const QuoteProducts = lazy(() => import("@/pages/QuoteProducts"));
 const QuoteCompanies = lazy(() => import("@/pages/QuoteCompanies"));
 const AttachmentsCatalog = lazy(() => import("@/pages/AttachmentsCatalog"));
@@ -49,6 +50,7 @@ const BladeSharpening = lazy(() => import("@/pages/BladeSharpening"));
 const ReceivablesPage = lazy(() => import("@/pages/ReceivablesPage"));
 const DiagramsPage = lazy(() => import("@/pages/DiagramsPage"));
 const ExpensesPage = lazy(() => import("@/pages/ExpensesPage"));
+const PurchasesPage = lazy(() => import("@/pages/PurchasesPage"));
 const PartSalesPage = lazy(() => import("@/pages/PartSalesPage"));
 const HRPage = lazy(() => import("@/pages/HRPage"));
 const MyLeave = lazy(() => import("@/pages/MyLeave"));
@@ -119,6 +121,7 @@ const App = () => (
                         <Route path="/blades" element={<ProtectedRoute><BladeSharpening /></ProtectedRoute>} />
                         <Route path="/receivables" element={<ProtectedRoute requiredPermission="view_receivables"><ReceivablesPage /></ProtectedRoute>} />
                         <Route path="/expenses" element={<ProtectedRoute requiredPermission="view_expenses"><ExpensesPage /></ProtectedRoute>} />
+                        <Route path="/purchases" element={<ProtectedRoute requiredPermission="view_purchases"><PurchasesPage /></ProtectedRoute>} />
                         <Route path="/parts" element={<ProtectedRoute requiredPermission="view_parts"><PartsList /></ProtectedRoute>} />
                         <Route path="/part-sales" element={<ProtectedRoute requiredPermission="view_part_sales"><PartSalesPage /></ProtectedRoute>} />
                         <Route path="/diagrams" element={<ProtectedRoute requiredPermission="view_diagrams"><DiagramsPage /></ProtectedRoute>} />
@@ -146,6 +149,8 @@ const App = () => (
                         <Route path="/insurance-repairs" element={<ProtectedRoute requiredPermission="view_insurance"><InsuranceRepairs /></ProtectedRoute>} />
                         <Route path="/quotes" element={<ProtectedRoute requiredPermission="view_quotes"><QuotesList /></ProtectedRoute>} />
                         <Route path="/quotes/new" element={<ProtectedRoute requiredPermission="manage_quotes"><QuoteEditor /></ProtectedRoute>} />
+                        <Route path="/quotes/parts/new" element={<ProtectedRoute requiredPermission="manage_quotes"><PartsQuoteEditor /></ProtectedRoute>} />
+                        <Route path="/quotes/parts/:id" element={<ProtectedRoute requiredPermission="view_quotes"><PartsQuoteEditor /></ProtectedRoute>} />
                         <Route path="/quotes/products" element={<ProtectedRoute requiredPermission="manage_quotes"><QuoteProducts /></ProtectedRoute>} />
                         <Route path="/quotes/companies" element={
                           <ProtectedRoute allowedRoles={["admin"]}><QuoteCompanies /></ProtectedRoute>

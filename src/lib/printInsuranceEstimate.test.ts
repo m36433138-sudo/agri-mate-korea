@@ -49,3 +49,27 @@ describe("견적서 HTML", () => {
     expect(h).toContain("<em>(인)</em>");
   });
 });
+
+describe("부품 견적서 HTML", () => {
+  const items: EstimateItem[] = [
+    { key: "a", item_type: "부품", part_code: "1E6680-14200", part_name: "체인", quantity: 2, unit_price: 45000 },
+    { key: "b", item_type: "공임", part_code: "", part_name: "교체 공임", quantity: 1, unit_price: 30000 },
+  ];
+  const html = insuranceEstimateHtml(items, {
+    kind: "parts", customerName: "박철민", customerPhone: "010-1234-5678", customerAddress: "장흥군 장흥읍", machine: "YT5113A",
+    insuranceCompany: "보험사가 보이면 안 됨", discount: 10000, docNumber: "261201-003", printedAt: new Date(2026, 11, 1),
+  });
+  it("부품 견적 문구와 고객 주소, 보험 칸 없음", () => {
+    expect(html).toContain("PARTS ESTIMATE · 부품 견적");
+    expect(html).toContain("장흥군 장흥읍");
+    expect(html).toContain("<h3>비 고</h3>");
+    expect(html).not.toContain("보험사가 보이면 안 됨");
+    expect(html).not.toContain("접수번호");
+  });
+  it("할인을 빼고 한글 금액·합계·부가세를 낸다", () => {
+    expect(html).toContain("<span>할인</span><b>-10,000원</b>");
+    expect(html).toContain("일금 일십일만원정"); // 120,000 - 10,000
+    expect(html).toContain('<div class="total"><span>합계</span><b>110,000원</b></div>');
+    expect(html).toContain("<span>공급가액</span><b>100,000원</b>");
+  });
+});

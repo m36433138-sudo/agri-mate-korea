@@ -44,16 +44,31 @@ export function CustomerPickerDialog({ open, onOpenChange, onPick }: {
 }) {
   const [items, setItems] = useState<any[]>([]);
   const [q, setQ] = useState("");
+  const [loading, setLoading] = useState(false);
 
+  // 고객이 천 명이 넘어 서버에서 이름·전화로 찾는다 (예전엔 앞 500명만 불러와 뒤쪽 고객이 안 찾아졌다)
   useEffect(() => {
     if (!open) return;
-    (supabase as any).from("customers").select("id,name,phone,address").order("name").limit(500)
-      .then(({ data }: any) => setItems(data || []));
-  }, [open]);
-
-  const filtered = items.filter((i) =>
-    !q || (i.name || "").toLowerCase().includes(q.toLowerCase()) || (i.phone || "").includes(q)
-  );
+    let alive = true;
+    const term = q.trim().replace(/[%,()]/g, "");
+    const digits = term.replace(/\D/g, "");
+    const t = window.setTimeout(async () => {
+      setLoading(true);
+      let query = (supabase as any).from("customers").select("id,name,phone,address").order("name").limit(100);
+      if (term) {
+        const ors = [`name.ilike.%${term}%`];
+        if (digits.length >= 3) ors.push(`phone.ilike.%${digits.slice(-4)}%`);
+        query = query.or(ors.join(","));
+      }
+      const { data } = await query;
+      if (!alive) return;
+      const rows = (data || []) as any[];
+      // 전화번호는 하이픈을 빼고 다시 맞춰 본다
+      setItems(digits.length >= 3 ? rows.filter((r) => (r.name || "").includes(term) || (r.phone || "").replace(/\D/g, "").includes(digits)) : rows);
+      setLoading(false);
+    }, term ? 250 : 0);
+    return () => { alive = false; window.clearTimeout(t); };
+  }, [open, q]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -64,14 +79,15 @@ export function CustomerPickerDialog({ open, onOpenChange, onPick }: {
           <Input autoFocus placeholder="이름/전화번호 검색" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />
         </div>
         <div className="max-h-[50vh] overflow-y-auto space-y-1">
-          {filtered.map((c) => (
+          {items.map((c) => (
             <button key={c.id} onClick={() => { onPick(c); onOpenChange(false); }}
               className="w-full text-left p-3 rounded-lg hover:bg-accent">
               <div className="font-medium">{c.name}</div>
-              <div className="text-xs text-muted-foreground">{c.phone} · {c.address}</div>
+              <div className="text-xs text-muted-foreground">{[c.phone, c.address].filter(Boolean).join(" · ")}</div>
             </button>
           ))}
-          {filtered.length === 0 && <div className="text-center text-muted-foreground py-8 text-sm">검색 결과 없음</div>}
+          {!loading && items.length === 0 && <div className="text-center text-muted-foreground py-8 text-sm">검색 결과 없음</div>}
+          {!q.trim() && items.length >= 100 && <div className="text-center text-muted-foreground py-2 text-xs">이름이나 전화번호를 치면 모든 고객에서 찾아요</div>}
         </div>
       </DialogContent>
     </Dialog>
