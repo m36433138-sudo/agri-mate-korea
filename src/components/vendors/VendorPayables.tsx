@@ -56,7 +56,7 @@ export function VendorPayables({ vendor }: { vendor: { id: string; name: string;
     queryKey: ["vendor-purchases", vendor.id],
     queryFn: async () => {
       const { data, error } = await db.from("purchases")
-        .select("id, vendor_id, vendor_name, purchase_date, doc_number, total_amount, payment_method, kind, branch, due_date, photo_paths, created_at, tax_invoice, purchase_items(name, part_code, item_kind, line_no)")
+        .select("id, vendor_id, vendor_name, purchase_date, doc_number, total_amount, payment_method, kind, branch, due_date, photo_paths, created_at, tax_invoice, is_return, return_of, purchase_items(name, part_code, item_kind, line_no)")
         .eq("vendor_id", vendor.id).order("purchase_date", { ascending: false }).limit(500);
       if (error) throw new Error(error.message);
       return ((data ?? []) as PurchaseRow[]).map((p) => ({ ...p, total_amount: Number(p.total_amount), photo_paths: p.photo_paths ?? [] }));
@@ -159,8 +159,8 @@ export function VendorPayables({ vendor }: { vendor: { id: string; name: string;
                 <Link to={`/purchases?purchase=${r.id}`} className="flex items-center gap-2 px-3 py-2 text-sm flex-wrap hover:bg-muted/40">
                   <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
                   <span className="tabular-nums w-24 shrink-0">{r.purchase_date}</span>
-                  <span className="text-muted-foreground truncate flex-1 min-w-0">{KIND_LABEL[r.kind]} · {purchaseTitle(r.purchase_items ?? [], r.kind)}{r.doc_number ? ` · ${r.doc_number}` : ""}{r.photo_paths?.length ? ` · 사진 ${r.photo_paths.length}장` : ""}</span>
-                  <span className="font-semibold tabular-nums">{won(r.total_amount)}</span>
+                  <span className="text-muted-foreground truncate flex-1 min-w-0">{r.is_return ? `${KIND_LABEL[r.kind]} 반품` : KIND_LABEL[r.kind]} · {purchaseTitle(r.purchase_items ?? [], r.kind)}{r.doc_number ? ` · ${r.doc_number}` : ""}{r.photo_paths?.length ? ` · 사진 ${r.photo_paths.length}장` : ""}</span>
+                  <span className={cn("font-semibold tabular-nums", r.is_return && "text-violet-700 dark:text-violet-300")}>{r.is_return ? "−" : ""}{won(r.total_amount)}</span>
                   <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", BADGE_TONE[pb.tone])}>{pb.label}</span>
                 </Link>
               </li>

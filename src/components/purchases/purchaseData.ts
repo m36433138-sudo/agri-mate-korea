@@ -11,7 +11,7 @@ export const kstToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().
 export const won = (n: number | null | undefined) => (n == null ? "-" : `${Math.round(Number(n)).toLocaleString("ko-KR")}원`);
 
 const ITEM_SELECT = "purchase_items(id, line_no, item_kind, part_code, name, spec, quantity, unit_price, amount, machine_id, catalog_id, expense_category, machines(id, model_name, serial_number, status))";
-const ROW_SELECT = `*, ${ITEM_SELECT}, part_receipts(status)`;
+const ROW_SELECT = `*, ${ITEM_SELECT}, part_receipts(status, branch)`;
 
 const num = <T extends Record<string, unknown>>(r: T, keys: (keyof T)[]) => {
   const o = { ...r } as Record<string, unknown>;

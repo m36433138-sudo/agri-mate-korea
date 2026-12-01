@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  lastPartPrice, monthlyReport, priceHistory, priceKeys, reportYears, returnableLines, vendorMonthly,
   allocatePayments, draftFromReceipt, draftItemsPayload, draftProblem, draftTotals, dueChoices, dueSoon, newDraftItem,
   payBadge, purchaseTitle, summarize, vendorBalance, vendorLedger, type PurchaseRow, type VendorPaymentRow,
 } from "./purchases";
@@ -119,5 +120,73 @@ describe("등록 칸", () => {
     }, "2026-12-01");
     expect(d).toMatchObject({ kind: "parts", date: "2026-11-28", vendorName: "대호 농기", statementBalance: 1_200_000, payment: "외상" });
     expect(d.items.map((i) => [i.item_kind, i.part_code, i.quantity, i.unit_price])).toEqual([["부품", "KR-01", 10, 3_500], ["기타", "", 1, 20_000]]);
+  });
+});
+
+describe("반품", () => {
+  const item = (p: Partial<NonNullable<PurchaseRow["purchase_items"]>[number]>) => ({ id: Math.random().toString(36), line_no: 1, item_kind: "부품" as const, part_code: "H-1", name: "호스", quantity: 5, unit_price: 10_000, amount: 50_000, ...p });
+  const orig = P({ id: "o1", purchase_date: "2026-11-02", total_amount: 4_652_000, purchase_items: [
+    item({ part_code: "H-1", quantity: 5, amount: 50_000 }),
+    item({ part_code: "h-1", quantity: 1, amount: 10_000 }),
+    item({ item_kind: "작업기", part_code: null, name: "KR5500++", quantity: 1, unit_price: 2_300_000, amount: 2_300_000, machine_id: "m1", machines: { id: "m1", model_name: "KR5500++", serial_number: "S1", status: "재고중" } }),
+    item({ item_kind: "작업기", part_code: null, name: "KR5500++", quantity: 1, unit_price: 2_300_000, amount: 2_300_000, machine_id: "m2", machines: { id: "m2", model_name: "KR5500++", serial_number: "S2", status: "판매완료" } }),
+  ] });
+  const ret = P({ id: "r1", is_return: true, return_of: "o1", purchase_date: "2026-11-10", total_amount: 30_000, purchase_items: [item({ part_code: "H-1", quantity: 3, amount: 30_000 })] });
+  it("반품할 수 있는 것: 같은 번호는 합쳐 남은 수량, 판 기계는 뺀다", () => {
+    const lines = returnableLines(orig, [orig, ret]);
+    expect(lines[0]).toMatchObject({ kind: "부품", part_code: "H-1", bought: 6, returned: 3, left: 3, unit_price: 10_000 });
+    expect(lines.filter((l) => l.kind === "작업기").map((l) => l.kind === "작업기" && l.machine_id)).toEqual(["m1"]);
+  });
+  it("외상 반품은 갚은 것처럼, 미지급·합계·원장에서 뺀다", () => {
+    const m = allocatePayments([{ ...vendor, opening_balance: 0, opening_date: null }], [orig, ret], []);
+    expect(m.get("o1")).toMatchObject({ paid: 30_000, state: "일부" });
+    expect(vendorBalance({ ...vendor, opening_balance: 0, opening_date: null }, [orig, ret], [])).toMatchObject({ purchased: 4_652_000, returned: 30_000, balance: 4_622_000 });
+    expect(summarize([orig, ret])).toMatchObject({ total: 4_622_000, returns: 30_000, returnCount: 1 });
+    expect(payBadge(ret, m, "2026-12-01")).toMatchObject({ label: "반품 · 미지급에서 뺌", tone: "return" });
+    const refund = { ...ret, id: "r2", payment_method: "계좌이체" };
+    const lines = vendorLedger({ ...vendor, opening_balance: 0, opening_date: null }, [orig, refund], []);
+    expect(lines.map((l) => [l.kind, l.purchase, l.payment, l.balance])).toEqual([
+      ["기초", 0, 0, 0], ["매입", 4_652_000, 0, 4_652_000], ["반품", -30_000, 0, 4_622_000], ["환불", 0, -30_000, 4_652_000],
+    ]);
+  });
+});
+
+describe("단가 이력", () => {
+  const buy = (date: string, vendor_name: string, code: string, unit: number, qty = 1) => P({ id: `${date}${vendor_name}${code}`, purchase_date: date, vendor_name, purchase_items: [{ id: "i", line_no: 1, item_kind: "부품", part_code: code, name: "연료 필터", quantity: qty, unit_price: unit, amount: unit * qty }] });
+  const rows = [buy("2026-09-01", "얀마", "119802-55710", 20_000, 10), buy("2026-11-05", "얀마", "119802-55710", 21_000, 10), buy("2026-10-01", "장흥 유압", "119802-55710", 19_000, 5), buy("2026-10-02", "얀마", "A-1", 5_000)];
+  it("찾을 말로 부품을 고르고 많이 산 순", () => {
+    const keys = priceKeys(rows, "55710");
+    expect(keys).toHaveLength(1);
+    expect(keys[0]).toMatchObject({ code: "119802-55710", count: 3, last: { date: "2026-11-05", unit_price: 21_000 } });
+    expect(priceKeys(rows, "").map((k) => k.code)).toEqual(["119802-55710", "A-1"]);
+    expect(priceKeys(rows, "필터")).toHaveLength(2);
+  });
+  it("최저·최고·가중 평균·거래처별 최근", () => {
+    const h = priceHistory(rows, "P:119802-55710");
+    expect(h).toMatchObject({ min: 19_000, max: 21_000, qty: 25, avg: 20_200, last: { vendor: "얀마", unit_price: 21_000 } });
+    expect(h.vendors.map((v) => [v.vendor, v.unit_price])).toEqual([["장흥 유압", 19_000], ["얀마", 21_000]]);
+    expect(lastPartPrice(rows, " 119802-55710 ")?.unit_price).toBe(21_000);
+    expect(lastPartPrice(rows, "없음")).toBeNull();
+  });
+});
+
+describe("월별·거래처별 현황", () => {
+  const rows = [
+    P({ purchase_date: "2026-11-02", kind: "parts", total_amount: 100_000 }),
+    P({ purchase_date: "2026-11-20", kind: "machine", vendor_name: "얀마", total_amount: 30_000_000 }),
+    P({ purchase_date: "2026-11-25", kind: "parts", total_amount: 20_000, is_return: true }),
+    P({ purchase_date: "2025-11-05", kind: "parts", total_amount: 50_000 }),
+  ];
+  it("월별 종류·반품·합계와 작년 같은 달", () => {
+    const r = monthlyReport(rows, 2026);
+    expect(r.months[10]).toMatchObject({ month: 11, byKind: { parts: 100_000, machine: 30_000_000, attachment: 0, other: 0 }, returns: 20_000, total: 30_080_000, prevTotal: 50_000 });
+    expect(r.total.total).toBe(30_080_000);
+    expect(r.total.prevTotal).toBe(50_000);
+  });
+  it("거래처별 월 매입, 고를 해", () => {
+    const v = vendorMonthly(rows, 2026);
+    expect(v.map((x) => [x.vendor, x.total])).toEqual([["얀마", 30_000_000], ["대호", 80_000]]);
+    expect(v[1].months[10]).toBe(80_000);
+    expect(reportYears(rows, 2027)).toEqual([2027, 2026, 2025]);
   });
 });

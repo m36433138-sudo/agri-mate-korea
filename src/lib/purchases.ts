@@ -29,8 +29,10 @@ export type PurchaseRow = {
   payment_method: string; card_id?: string | null; due_date: string | null; tax_invoice: boolean; statement_balance?: number | null;
   file_path?: string | null; photo_paths: string[]; part_receipt_id?: string | null; expense_group?: string | null;
   owns_expenses?: boolean; memo: string | null; created_at: string;
+  /** 반품 전표 (금액은 양수로 두고 계산에서 뺀다), 어느 매입의 반품인지 */
+  is_return?: boolean; return_of?: string | null;
   purchase_items?: PurchaseItemRow[];
-  part_receipts?: { status: string } | null;
+  part_receipts?: { status: string; branch?: string | null } | null;
 };
 
 export type VendorPaymentRow = {
@@ -55,9 +57,11 @@ export function allocatePayments(vendors: VendorInfo[], purchases: PurchaseRow[]
   const after = (vid: string | null, date: string) => { const od = vid ? vById.get(vid)?.opening_date : null; return !od || date > od; };
   const credit = purchases.filter((p) => isCredit(p.payment_method) && p.vendor_id && after(p.vendor_id, p.purchase_date));
   const groups = new Map<string, PurchaseRow[]>();
-  for (const p of credit) groups.set(p.vendor_id!, [...(groups.get(p.vendor_id!) ?? []), p]);
+  for (const p of credit) if (!p.is_return) groups.set(p.vendor_id!, [...(groups.get(p.vendor_id!) ?? []), p]);
   const paidBy = new Map<string, number>();
   for (const x of payments) if (after(x.vendor_id, x.paid_date)) paidBy.set(x.vendor_id, (paidBy.get(x.vendor_id) ?? 0) + Number(x.amount || 0));
+  // 외상으로 정산한 반품은 그만큼 갚은 것과 같다
+  for (const r of credit) if (r.is_return) paidBy.set(r.vendor_id!, (paidBy.get(r.vendor_id!) ?? 0) + Number(r.total_amount || 0));
   for (const [vid, list] of groups) {
     let left = (paidBy.get(vid) ?? 0) - Math.max(0, Number(vById.get(vid)?.opening_balance ?? 0));
     for (const p of [...list].sort(byDate((r) => r.purchase_date))) {
@@ -70,20 +74,25 @@ export function allocatePayments(vendors: VendorInfo[], purchases: PurchaseRow[]
   return out;
 }
 
-/** 거래처 미지급 = 기초 + 외상·어음 매입 − 출금 (기준일 뒤만) */
+/** 반품은 마이너스로 센다 */
+export const signedTotal = (p: Pick<PurchaseRow, "total_amount" | "is_return">) => (p.is_return ? -1 : 1) * Number(p.total_amount || 0);
+
+/** 거래처 미지급 = 기초 + 외상·어음 매입 − 외상 반품 − 출금 (기준일 뒤만) */
 export function vendorBalance(v: VendorInfo, purchases: PurchaseRow[], payments: VendorPaymentRow[]) {
   const od = v.opening_date;
   const credit = purchases.filter((p) => p.vendor_id === v.id && isCredit(p.payment_method) && (!od || p.purchase_date > od));
   const pays = payments.filter((x) => x.vendor_id === v.id && (!od || x.paid_date > od));
-  const purchased = credit.reduce((s, p) => s + Number(p.total_amount || 0), 0);
+  const purchased = credit.filter((p) => !p.is_return).reduce((s, p) => s + Number(p.total_amount || 0), 0);
+  const returned = credit.filter((p) => p.is_return).reduce((s, p) => s + Number(p.total_amount || 0), 0);
   const paid = pays.reduce((s, x) => s + Number(x.amount || 0), 0);
-  return { purchased, paid, balance: Number(v.opening_balance ?? 0) + purchased - paid, lastPaid: pays.map((x) => x.paid_date).sort().pop() ?? null };
+  return { purchased, returned, paid, balance: Number(v.opening_balance ?? 0) + purchased - returned - paid, lastPaid: pays.map((x) => x.paid_date).sort().pop() ?? null };
 }
 
-export type PayBadge = { label: string; tone: "credit" | "partial" | "done" | "paid" | "late"; overdue: boolean; remaining: number };
+export type PayBadge = { label: string; tone: "credit" | "partial" | "done" | "paid" | "late" | "return"; overdue: boolean; remaining: number };
 
 /** 목록 배지: 즉시 결제 / 미지급 / 일부 남음 / 완납 / 결제일 지남 */
-export function payBadge(p: Pick<PurchaseRow, "id" | "payment_method" | "due_date" | "total_amount">, alloc: Map<string, Allocation>, today: string): PayBadge {
+export function payBadge(p: Pick<PurchaseRow, "id" | "payment_method" | "due_date" | "total_amount" | "is_return">, alloc: Map<string, Allocation>, today: string): PayBadge {
+  if (p.is_return) return { label: isCredit(p.payment_method) ? "반품 · 미지급에서 뺌" : "반품 · 돌려받음", tone: "return", overdue: false, remaining: 0 };
   if (!isCredit(p.payment_method)) return { label: p.payment_method === "기타" ? "결제 완료" : `${p.payment_method} 결제`, tone: "paid", overdue: false, remaining: 0 };
   const a = alloc.get(p.id) ?? { paid: 0, remaining: Number(p.total_amount || 0), state: "미지급" as const };
   const overdue = a.remaining > 0 && !!p.due_date && p.due_date < today;
@@ -92,7 +101,7 @@ export function payBadge(p: Pick<PurchaseRow, "id" | "payment_method" | "due_dat
   return { label: a.state === "일부" ? "일부 남음" : p.payment_method === "어음" ? "어음" : "외상", tone: a.state === "일부" ? "partial" : "credit", overdue, remaining: a.remaining };
 }
 
-export type LedgerLine = { date: string; kind: "기초" | "매입" | "출금"; text: string; purchase: number; payment: number; balance: number; ref?: string };
+export type LedgerLine = { date: string; kind: "기초" | "매입" | "출금" | "반품" | "환불"; text: string; purchase: number; payment: number; balance: number; ref?: string };
 
 /**
  * 거래처 원장: 기초 → 매입(외상·어음은 잔액에 더하고, 현금·카드 등은 같은 날 출금으로 바로 뺀다) → 출금. 날짜순 누적 잔액.
@@ -105,6 +114,14 @@ export function vendorLedger(v: VendorInfo, purchases: PurchaseRow[], payments: 
     if (p.vendor_id !== v.id || (od && p.purchase_date <= od)) continue;
     const t = purchaseTitle(p.purchase_items ?? [], p.kind);
     const amt = Number(p.total_amount || 0);
+    if (p.is_return) {
+      // 반품: 매입을 빼고, 돈으로 돌려받았으면 같은 날 출금도 되돌린다
+      ev.push({ date: p.purchase_date, at: p.created_at, order: 0, line: { date: p.purchase_date, kind: "반품", text: [KIND_LABEL[p.kind], t, p.doc_number].filter(Boolean).join(" · "), purchase: -amt, payment: 0, ref: p.id } });
+      if (!isCredit(p.payment_method)) {
+        ev.push({ date: p.purchase_date, at: p.created_at, order: 1, line: { date: p.purchase_date, kind: "환불", text: `${p.payment_method === "기타" ? "돌려받음" : p.payment_method}으로 돌려받음`, purchase: 0, payment: -amt, ref: p.id } });
+      }
+      continue;
+    }
     ev.push({ date: p.purchase_date, at: p.created_at, order: 0, line: { date: p.purchase_date, kind: "매입", text: [KIND_LABEL[p.kind], t, p.doc_number].filter(Boolean).join(" · "), purchase: amt, payment: 0, ref: p.id } });
     if (!isCredit(p.payment_method)) {
       ev.push({ date: p.purchase_date, at: p.created_at, order: 1, line: { date: p.purchase_date, kind: "출금", text: `${p.payment_method === "기타" ? "결제 완료" : p.payment_method} (바로 결제)`, purchase: 0, payment: amt, ref: p.id } });
@@ -135,20 +152,21 @@ export function purchaseTitle(items: Pick<PurchaseItemRow, "name" | "part_code" 
 
 /** 기간 합계: 종류별·거래처별, 외상, 계산서 안 받은 것 */
 export function summarize(rows: PurchaseRow[]) {
-  const total = rows.reduce((s, r) => s + Number(r.total_amount || 0), 0);
-  const credit = rows.filter((r) => isCredit(r.payment_method)).reduce((s, r) => s + Number(r.total_amount || 0), 0);
-  const vat = rows.reduce((s, r) => s + Number(r.vat_amount ?? vatSplit(Number(r.total_amount || 0)).vat), 0);
+  const total = rows.reduce((s, r) => s + signedTotal(r), 0);
+  const credit = rows.filter((r) => isCredit(r.payment_method)).reduce((s, r) => s + signedTotal(r), 0);
+  const returns = rows.filter((r) => r.is_return).reduce((s, r) => s + Number(r.total_amount || 0), 0);
+  const vat = rows.reduce((s, r) => s + (r.is_return ? -1 : 1) * Number(r.vat_amount ?? vatSplit(Number(r.total_amount || 0)).vat), 0);
   const byKind = new Map<PurchaseKind, { amount: number; count: number }>();
   const byVendor = new Map<string, { amount: number; count: number }>();
   for (const r of rows) {
     const k = byKind.get(r.kind) ?? { amount: 0, count: 0 };
-    k.amount += Number(r.total_amount || 0); k.count += 1; byKind.set(r.kind, k);
+    k.amount += signedTotal(r); k.count += 1; byKind.set(r.kind, k);
     const v = byVendor.get(r.vendor_name) ?? { amount: 0, count: 0 };
-    v.amount += Number(r.total_amount || 0); v.count += 1; byVendor.set(r.vendor_name, v);
+    v.amount += signedTotal(r); v.count += 1; byVendor.set(r.vendor_name, v);
   }
   return {
-    total, credit, vat, supply: total - vat, count: rows.length,
-    taxMissing: rows.filter((r) => !r.tax_invoice && Number(r.total_amount) > 0).length,
+    total, credit, vat, supply: total - vat, count: rows.length, returns, returnCount: rows.filter((r) => r.is_return).length,
+    taxMissing: rows.filter((r) => !r.is_return && !r.tax_invoice && Number(r.total_amount) > 0).length,
     byKind: PURCHASE_KINDS.filter((k) => byKind.has(k)).map((k) => ({ kind: k, ...byKind.get(k)! })),
     byVendor: [...byVendor.entries()].map(([vendor, v]) => ({ vendor, ...v })).sort((a, b) => b.amount - a.amount),
   };
@@ -158,7 +176,7 @@ export function summarize(rows: PurchaseRow[]) {
 export function dueSoon(rows: PurchaseRow[], alloc: Map<string, Allocation>, today: string, days = 14) {
   const until = new Date(Date.parse(`${today}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
   return rows
-    .filter((r) => isCredit(r.payment_method) && r.due_date && r.due_date <= until && (alloc.get(r.id)?.remaining ?? Number(r.total_amount)) > 0)
+    .filter((r) => !r.is_return && isCredit(r.payment_method) && r.due_date && r.due_date <= until && (alloc.get(r.id)?.remaining ?? Number(r.total_amount)) > 0)
     .map((r) => ({ ...r, remaining: alloc.get(r.id)?.remaining ?? Number(r.total_amount), overdue: r.due_date! < today }))
     .sort((a, b) => a.due_date!.localeCompare(b.due_date!));
 }
@@ -279,4 +297,147 @@ export function draftFromReceipt(r: ReceiptRead, today: string) {
     cardLast4: r.card_last4 ?? null,
     total: r.total ?? null,
   };
+}
+
+// ───────── 반품 ─────────
+
+export type ReturnableLine =
+  | { kind: "부품"; part_code: string; name: string; unit_price: number; bought: number; returned: number; left: number }
+  | { kind: "기계" | "작업기"; machine_id: string; name: string; serial: string | null; unit_price: number }
+  | { kind: "기타"; name: string; unit_price: number; amount: number };
+
+/** 이 매입에서 아직 반품할 수 있는 것: 부품은 산 수량 − 반품한 수량, 기계·작업기는 아직 재고인 것 */
+export function returnableLines(orig: PurchaseRow, all: PurchaseRow[]): ReturnableLine[] {
+  const returns = all.filter((p) => p.is_return && p.return_of === orig.id);
+  const returnedQty = new Map<string, number>();
+  for (const r of returns) for (const i of r.purchase_items ?? []) {
+    if (i.item_kind === "부품" && i.part_code) returnedQty.set(i.part_code.toUpperCase(), (returnedQty.get(i.part_code.toUpperCase()) ?? 0) + Number(i.quantity));
+  }
+  const parts = new Map<string, { name: string; bought: number; amount: number }>();
+  const out: ReturnableLine[] = [];
+  for (const i of orig.purchase_items ?? []) {
+    if (i.item_kind === "부품" && i.part_code) {
+      const k = i.part_code.toUpperCase();
+      const x = parts.get(k) ?? { name: i.name, bought: 0, amount: 0 };
+      x.bought += Number(i.quantity); x.amount += Number(i.amount); parts.set(k, x);
+    } else if ((i.item_kind === "기계" || i.item_kind === "작업기") && i.machine_id && (i.machines?.status ?? "재고중") === "재고중") {
+      out.push({ kind: i.item_kind, machine_id: i.machine_id, name: i.name, serial: i.machines?.serial_number ?? null, unit_price: Number(i.amount) });
+    } else if (i.item_kind === "기타") {
+      out.push({ kind: "기타", name: i.name, unit_price: Number(i.unit_price), amount: Number(i.amount) });
+    }
+  }
+  const partLines: ReturnableLine[] = [...parts.entries()].map(([code, x]) => {
+    const returned = returnedQty.get(code) ?? 0;
+    return { kind: "부품" as const, part_code: code, name: x.name, unit_price: x.bought ? Math.round(x.amount / x.bought) : 0, bought: x.bought, returned, left: Math.max(0, x.bought - returned) };
+  });
+  return [...partLines.filter((l) => l.kind === "부품" && l.left > 0), ...out];
+}
+
+// ───────── 단가 이력 ─────────
+
+export type PriceRow = { date: string; vendor: string; quantity: number; unit_price: number; purchase_id: string; is_return: boolean };
+export type PriceKey = { key: string; code: string | null; name: string; kind: PurchaseItemRow["item_kind"]; count: number; last: PriceRow };
+
+const keyOf = (i: Pick<PurchaseItemRow, "item_kind" | "part_code" | "name">) =>
+  i.item_kind === "부품" && i.part_code ? `P:${i.part_code.toUpperCase()}` : i.item_kind === "기계" || i.item_kind === "작업기" ? `M:${i.name.toUpperCase()}` : null;
+
+/** 같은 부품번호(또는 기계 모델)를 언제 어느 거래처에서 얼마에 샀는지 — 찾을 말이 없으면 많이 산 순 */
+export function priceKeys(purchases: PurchaseRow[], query: string, limit = 30): PriceKey[] {
+  const q = query.trim().toUpperCase().replace(/\s+/g, "");
+  const map = new Map<string, PriceKey>();
+  for (const p of purchases) {
+    if (p.is_return) continue;
+    for (const i of p.purchase_items ?? []) {
+      const k = keyOf(i);
+      if (!k) continue;
+      const row: PriceRow = { date: p.purchase_date, vendor: p.vendor_name, quantity: Number(i.quantity), unit_price: Number(i.unit_price), purchase_id: p.id, is_return: false };
+      const cur = map.get(k);
+      if (!cur) map.set(k, { key: k, code: i.item_kind === "부품" ? i.part_code : null, name: i.name || i.part_code || "", kind: i.item_kind, count: 1, last: row });
+      else { cur.count += 1; if (row.date > cur.last.date) cur.last = row; }
+    }
+  }
+  const all = [...map.values()];
+  const hit = q ? all.filter((k) => `${k.code ?? ""}${k.name}`.toUpperCase().replace(/\s+/g, "").includes(q)) : all;
+  return hit.sort((a, b) => b.count - a.count || b.last.date.localeCompare(a.last.date)).slice(0, limit);
+}
+
+/** 한 부품(모델)의 매입 줄과 최저·최고·평균·최근, 거래처별 최근 단가 */
+export function priceHistory(purchases: PurchaseRow[], key: string) {
+  const rows: PriceRow[] = [];
+  for (const p of purchases) {
+    if (p.is_return) continue;
+    for (const i of p.purchase_items ?? []) if (keyOf(i) === key) rows.push({ date: p.purchase_date, vendor: p.vendor_name, quantity: Number(i.quantity), unit_price: Number(i.unit_price), purchase_id: p.id, is_return: false });
+  }
+  rows.sort((a, b) => b.date.localeCompare(a.date));
+  const prices = rows.map((r) => r.unit_price).filter((n) => n > 0);
+  const qty = rows.reduce((s, r) => s + r.quantity, 0);
+  const avg = qty ? Math.round(rows.reduce((s, r) => s + r.unit_price * r.quantity, 0) / qty) : null;
+  const byVendor = new Map<string, PriceRow>();
+  for (const r of rows) if (!byVendor.has(r.vendor)) byVendor.set(r.vendor, r);
+  return {
+    rows, qty, avg,
+    min: prices.length ? Math.min(...prices) : null, max: prices.length ? Math.max(...prices) : null,
+    last: rows[0] ?? null,
+    vendors: [...byVendor.values()].sort((a, b) => a.unit_price - b.unit_price),
+  };
+}
+
+/** 등록 창에서 보여 줄 「지난번 매입가」 (같은 부품번호의 가장 최근 매입) */
+export function lastPartPrice(purchases: PurchaseRow[], code: string): PriceRow | null {
+  const k = code.trim() ? `P:${code.trim().toUpperCase()}` : "";
+  if (!k) return null;
+  let best: PriceRow | null = null;
+  for (const p of purchases) {
+    if (p.is_return) continue;
+    for (const i of p.purchase_items ?? []) {
+      if (keyOf(i) !== k) continue;
+      if (!best || p.purchase_date > best.date) best = { date: p.purchase_date, vendor: p.vendor_name, quantity: Number(i.quantity), unit_price: Number(i.unit_price), purchase_id: p.id, is_return: false };
+    }
+  }
+  return best;
+}
+
+// ───────── 월별·거래처별 현황 ─────────
+
+export type MonthRow = { month: number; byKind: Record<PurchaseKind, number>; returns: number; total: number; prevTotal: number };
+
+/** 한 해 월별: 종류별 매입, 반품(빼기), 합계, 작년 같은 달 */
+export function monthlyReport(purchases: PurchaseRow[], year: number): { months: MonthRow[]; total: MonthRow } {
+  const blank = (month: number): MonthRow => ({ month, byKind: { parts: 0, machine: 0, attachment: 0, other: 0 }, returns: 0, total: 0, prevTotal: 0 });
+  const months = Array.from({ length: 12 }, (_, i) => blank(i + 1));
+  for (const p of purchases) {
+    const y = Number(p.purchase_date.slice(0, 4));
+    const m = Number(p.purchase_date.slice(5, 7));
+    if (!m) continue;
+    const row = months[m - 1];
+    if (y === year) {
+      if (p.is_return) row.returns += Number(p.total_amount || 0);
+      else row.byKind[p.kind] += Number(p.total_amount || 0);
+      row.total += signedTotal(p);
+    } else if (y === year - 1) row.prevTotal += signedTotal(p);
+  }
+  const total = blank(0);
+  for (const r of months) {
+    for (const k of PURCHASE_KINDS) total.byKind[k] += r.byKind[k];
+    total.returns += r.returns; total.total += r.total; total.prevTotal += r.prevTotal;
+  }
+  return { months, total };
+}
+
+/** 한 해 거래처별 월 매입 (많이 산 거래처부터) */
+export function vendorMonthly(purchases: PurchaseRow[], year: number) {
+  const map = new Map<string, { vendor: string; months: number[]; total: number; count: number }>();
+  for (const p of purchases) {
+    if (Number(p.purchase_date.slice(0, 4)) !== year) continue;
+    const m = Number(p.purchase_date.slice(5, 7));
+    const v = map.get(p.vendor_name) ?? { vendor: p.vendor_name, months: Array(12).fill(0), total: 0, count: 0 };
+    v.months[m - 1] += signedTotal(p); v.total += signedTotal(p); v.count += 1;
+    map.set(p.vendor_name, v);
+  }
+  return [...map.values()].sort((a, b) => b.total - a.total);
+}
+
+/** 현황표에 고를 해 (매입이 있는 해 + 올해) */
+export function reportYears(purchases: PurchaseRow[], thisYear: number): number[] {
+  return [...new Set([thisYear, ...purchases.map((p) => Number(p.purchase_date.slice(0, 4))).filter(Boolean)])].sort((a, b) => b - a);
 }

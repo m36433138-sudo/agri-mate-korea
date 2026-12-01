@@ -17,6 +17,7 @@ import YanmarStatementDialog from "@/components/partReceipts/YanmarStatementDial
 import PurchaseFormDialog, { type PurchaseFormInitial } from "@/components/purchases/PurchaseFormDialog";
 import PurchaseDetailDialog, { BADGE_TONE } from "@/components/purchases/PurchaseDetailDialog";
 import VendorPaymentDialog from "@/components/purchases/VendorPaymentDialog";
+import { PriceHistoryBoard, PurchaseReportBoard } from "@/components/purchases/PurchaseReports";
 import { PHOTO_BUCKET, RECEIPT_BUCKET, db, invalidatePurchases, kstToday, useAllPurchases, useVendorPayments, useVendorsInfo, won } from "@/components/purchases/purchaseData";
 import { readPdfText } from "@/lib/pdfText";
 import { isYanmarStatement, parseYanmarStatement, type YanmarStatement } from "@/lib/yanmarStatement";
@@ -24,12 +25,12 @@ import { isPdf, toDataUrl } from "@/lib/receiptFile";
 import { printHtmlDocument } from "@/lib/printInsuranceEstimate";
 import type { ReceiptRead } from "@/lib/expenses";
 import {
-  KIND_LABEL, PURCHASE_KINDS, allocatePayments, draftFromReceipt, dueSoon, isCredit, payBadge, purchaseTitle, summarize, vendorBalance, vendorLedger,
+  KIND_LABEL, PURCHASE_KINDS, allocatePayments, draftFromReceipt, dueSoon, isCredit, payBadge, purchaseTitle, signedTotal, summarize, vendorBalance, vendorLedger,
   type PurchaseKind, type PurchaseRow, type VendorInfo, type VendorPaymentRow,
 } from "@/lib/purchases";
 import { cn } from "@/lib/utils";
 
-type Tab = "list" | "payable" | "payments" | "ledger";
+type Tab = "list" | "payable" | "payments" | "ledger" | "prices" | "report";
 const monthEnd = (m: string) => { const [y, mm] = m.split("-").map(Number); return new Date(Date.UTC(y, mm, 0)).toISOString().slice(0, 10); };
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 
@@ -174,6 +175,7 @@ export default function PurchasesPage() {
       <div className="overflow-x-auto -mx-1 px-1">
         <Segmented<Tab> label="보기" value={tab} onChange={setTab} options={[
           { value: "list", label: "매입" }, { value: "payable", label: "미지급" }, { value: "payments", label: "출금 내역" }, { value: "ledger", label: "거래처 원장" },
+          { value: "prices", label: "단가 이력" }, { value: "report", label: "현황" },
         ]} />
       </div>
 
@@ -181,12 +183,14 @@ export default function PurchasesPage() {
         : tab === "list" ? <PurchaseList rows={purchases} alloc={alloc} onOpen={setDetailId} />
         : tab === "payable" ? <PayableBoard payable={payable} purchases={purchases} alloc={alloc} canManage={canManage} onPayAny={() => setPayOpen({ vendorId: null })}
             onPay={(vendorId) => setPayOpen({ vendorId })} onLedger={(id) => { const n = new URLSearchParams(params); n.set("tab", "ledger"); n.set("vendor", id); setParams(n, { replace: true }); }} onOpen={setDetailId} />
+        : tab === "prices" ? <PriceHistoryBoard purchases={purchases} onOpen={setDetailId} />
+        : tab === "report" ? <PurchaseReportBoard purchases={purchases} />
         : tab === "payments" ? <PaymentsList vendors={vendors} payments={payments} canManage={canManage} onChanged={() => invalidatePurchases(qc)} />
         : <LedgerBoard vendors={vendors} purchases={purchases} payments={payments} vendorId={params.get("vendor")}
             onVendor={(id) => { const n = new URLSearchParams(params); n.set("vendor", id); setParams(n, { replace: true }); }} onOpen={setDetailId} />}
 
       <PurchaseFormDialog open={formOpen} onOpenChange={setFormOpen} initial={initial} onSaved={(id) => setDetailId(id)} />
-      {detail && <PurchaseDetailDialog purchase={detail} alloc={alloc} canEdit={canManage} onOpenChange={(v) => !v && setDetailId(null)} />}
+      {detail && <PurchaseDetailDialog purchase={detail} purchases={purchases} alloc={alloc} canEdit={canManage} onOpenChange={(v) => !v && setDetailId(null)} onOpenPurchase={setDetailId} />}
       <VendorPaymentDialog open={!!payOpen} onOpenChange={(v) => !v && setPayOpen(null)} vendors={vendors} purchases={purchases} payments={payments} vendorId={payOpen?.vendorId ?? null} />
       {yanmar && <YanmarStatementDialog file={yanmar.file} statement={yanmar.statement} onDone={(saved) => { setYanmar(null); if (saved) invalidatePurchases(qc); }} />}
     </div>
@@ -209,17 +213,18 @@ function PurchaseList({ rows, alloc, onOpen }: { rows: PurchaseRow[]; alloc: Ret
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
     return inPeriod.filter((r) => (kind === "all" || r.kind === kind)
-      && (!onlyCredit || (isCredit(r.payment_method) && (alloc.get(r.id)?.remaining ?? r.total_amount) > 0))
-      && (!noTax || !r.tax_invoice)
+      && (!onlyCredit || (!r.is_return && isCredit(r.payment_method) && (alloc.get(r.id)?.remaining ?? r.total_amount) > 0))
+      && (!noTax || (!r.tax_invoice && !r.is_return))
       && (!t || [r.vendor_name, r.doc_number, r.memo, ...(r.purchase_items ?? []).flatMap((i) => [i.name, i.part_code])].some((v) => (v ?? "").toLowerCase().includes(t))));
   }, [inPeriod, kind, q, onlyCredit, noTax, alloc]);
   const s = summarize(inPeriod);
-  const shownSum = shown.reduce((a, r) => a + Number(r.total_amount), 0);
+  const shownSum = shown.reduce((a, r) => a + signedTotal(r), 0);
 
   const exportXlsx = () => {
     const aoa = [["매입일", "거래처", "종류", "품목", "명세서 번호", "지점", "공급가액", "부가세", "합계", "결제", "남은 돈", "결제 예정일", "세금계산서", "메모"],
-      ...shown.map((r) => [r.purchase_date, r.vendor_name, KIND_LABEL[r.kind], purchaseTitle(r.purchase_items ?? [], r.kind), r.doc_number ?? "", r.branch ?? "",
-        r.supply_amount ?? "", r.vat_amount ?? "", r.total_amount, r.payment_method, isCredit(r.payment_method) ? alloc.get(r.id)?.remaining ?? r.total_amount : 0,
+      ...shown.map((r) => [r.purchase_date, r.vendor_name, r.is_return ? `${KIND_LABEL[r.kind]} 반품` : KIND_LABEL[r.kind], purchaseTitle(r.purchase_items ?? [], r.kind), r.doc_number ?? "", r.branch ?? "",
+        r.supply_amount ?? "", r.vat_amount ?? "", signedTotal(r), r.is_return ? (isCredit(r.payment_method) ? "미지급에서 뺌" : `${r.payment_method} 환불`) : r.payment_method,
+        !r.is_return && isCredit(r.payment_method) ? alloc.get(r.id)?.remaining ?? r.total_amount : 0,
         r.due_date ?? "", r.tax_invoice ? "받음" : "", r.memo ?? ""])];
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     ws["!cols"] = [11, 16, 6, 28, 14, 6, 12, 10, 12, 8, 12, 11, 8, 24].map((wch) => ({ wch }));
@@ -250,7 +255,7 @@ function PurchaseList({ rows, alloc, onOpen }: { rows: PurchaseRow[]; alloc: Ret
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
         {[
-          [allTime ? "전체 매입" : `${month.replace("-", "년 ")}월 매입`, won(s.total), `${s.count}건 · 부가세 ${won(s.vat)}`],
+          [allTime ? "전체 매입" : `${month.replace("-", "년 ")}월 매입`, won(s.total), `${s.count}건 · 부가세 ${won(s.vat)}${s.returnCount ? ` · 반품 ${s.returnCount}건 뺌` : ""}`],
           ["외상·어음", won(s.credit), "나중에 출금할 매입"],
           ["세금계산서 안 받음", `${s.taxMissing}건`, "받으면 매입 상세에서 체크"],
           ["많이 산 거래처", s.byVendor[0]?.vendor ?? "-", s.byVendor[0] ? won(s.byVendor[0].amount) : ""],
@@ -274,18 +279,18 @@ function PurchaseList({ rows, alloc, onOpen }: { rows: PurchaseRow[]; alloc: Ret
               <button key={r.id} type="button" onClick={() => onOpen(r.id)} className="w-full text-left flex items-center gap-3 px-2.5 py-3 rounded-2xl hover:bg-foreground/[0.04] transition-colors">
                 <span className="w-12 shrink-0 text-center">
                   <span className="block text-[11px] text-muted-foreground tabular-nums">{r.purchase_date.slice(5).replace("-", "/")}</span>
-                  <span className="block rounded-full bg-muted text-[11px] font-semibold mt-0.5">{KIND_LABEL[r.kind]}</span>
+                  <span className={cn("block rounded-full text-[11px] font-semibold mt-0.5", r.is_return ? BADGE_TONE.return : "bg-muted")}>{r.is_return ? "반품" : KIND_LABEL[r.kind]}</span>
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold truncate">{r.vendor_name}</span>
                   <span className="block text-xs text-muted-foreground truncate">
                     {purchaseTitle(r.purchase_items ?? [], r.kind)}{r.doc_number ? ` · ${r.doc_number}` : ""}{r.branch ? ` · ${r.branch}` : ""}
                     {r.photo_paths.length ? <span className="inline-flex items-center gap-0.5 ml-1"><ImageIcon className="h-3 w-3" />{r.photo_paths.length}</span> : null}
-                    {!r.tax_invoice && <span className="ml-1 text-amber-700 dark:text-amber-400">· 계산서 아직</span>}
+                    {!r.tax_invoice && !r.is_return && <span className="ml-1 text-amber-700 dark:text-amber-400">· 계산서 아직</span>}
                   </span>
                 </span>
                 <span className="text-right shrink-0">
-                  <span className="block font-bold tabular-nums">{won(r.total_amount)}</span>
+                  <span className={cn("block font-bold tabular-nums", r.is_return && "text-violet-700 dark:text-violet-300")}>{r.is_return ? "−" : ""}{won(r.total_amount)}</span>
                   <span className={cn("inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold mt-0.5", BADGE_TONE[b.tone])}>{b.label}</span>
                 </span>
               </button>
@@ -449,13 +454,13 @@ function LedgerBoard({ vendors, purchases, payments, vendorId, onVendor, onOpen 
   };
   const print = () => {
     if (!vendor) return;
-    const n = (x: number) => (x ? Math.round(x).toLocaleString("ko-KR") : "");
+    const n = (x: number) => (x ? `${x < 0 ? "−" : ""}${Math.round(Math.abs(x)).toLocaleString("ko-KR")}` : "");
     printHtmlDocument(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>거래처 원장 - ${esc(vendor.name)}</title><style>
 @page{size:A4;margin:12mm}body{font-family:"Pretendard Variable",Pretendard,"Malgun Gothic",sans-serif;font-size:11px;color:#111}
 h1{font-size:20px;margin:0 0 2px}p{margin:0 0 10px;color:#555}table{width:100%;border-collapse:collapse}
 th{background:#111827;color:#fff;padding:5px;font-weight:600}td{padding:5px;border-bottom:1px solid #e5e7eb}td.r{text-align:right;white-space:nowrap}
 tfoot td{font-weight:700;border-top:2px solid #111}</style></head><body>
-<h1>거래처 원장 · ${esc(vendor.name)}</h1><p>${kstToday()} 출력 · 기초 → 매입 → 출금 순 누적 잔액 (매입관리)</p>
+<h1>거래처 원장 · ${esc(vendor.name)}</h1><p>${kstToday()} 출력 · 기초 → 매입·반품 → 출금 순 누적 잔액 (매입관리)</p>
 <table><thead><tr><th>일자</th><th>구분</th><th>적요</th><th>매입</th><th>출금</th><th>잔액</th></tr></thead><tbody>
 ${lines.map((l) => `<tr><td>${esc(l.date)}</td><td>${l.kind}</td><td>${esc(l.text)}</td><td class="r">${n(l.purchase)}</td><td class="r">${n(l.payment)}</td><td class="r">${Math.round(l.balance).toLocaleString("ko-KR")}</td></tr>`).join("")}
 </tbody><tfoot><tr><td colspan="3">합계</td><td class="r">${n(sumP)}</td><td class="r">${n(sumX)}</td><td class="r">${Math.round(lines.at(-1)?.balance ?? 0).toLocaleString("ko-KR")}</td></tr></tfoot></table></body></html>`);
@@ -492,12 +497,12 @@ ${lines.map((l) => `<tr><td>${esc(l.date)}</td><td>${l.kind}</td><td>${esc(l.tex
                 </tr></thead>
                 <tbody>
                   {lines.map((l, i) => (
-                    <tr key={`${l.ref ?? "o"}-${i}`} className={cn("border-b last:border-0", l.kind === "매입" && l.ref && "cursor-pointer hover:bg-muted/40")}
-                      onClick={() => l.kind === "매입" && l.ref && onOpen(l.ref)}>
+                    <tr key={`${l.ref ?? "o"}-${i}`} className={cn("border-b last:border-0", (l.kind === "매입" || l.kind === "반품") && l.ref && "cursor-pointer hover:bg-muted/40")}
+                      onClick={() => (l.kind === "매입" || l.kind === "반품") && l.ref && onOpen(l.ref)}>
                       <td className="p-2.5 tabular-nums text-xs whitespace-nowrap">{l.date || "-"}</td>
-                      <td className="p-2.5"><span className={cn("mr-1.5 rounded px-1.5 text-[11px] font-semibold", l.kind === "출금" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : l.kind === "매입" ? "bg-amber-500/15 text-amber-800 dark:text-amber-300" : "bg-muted")}>{l.kind}</span>{l.text}</td>
-                      <td className="p-2.5 text-right tabular-nums whitespace-nowrap">{l.purchase ? won(l.purchase) : ""}</td>
-                      <td className="p-2.5 text-right tabular-nums whitespace-nowrap">{l.payment ? won(l.payment) : ""}</td>
+                      <td className="p-2.5"><span className={cn("mr-1.5 rounded px-1.5 text-[11px] font-semibold", l.kind === "출금" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : l.kind === "매입" ? "bg-amber-500/15 text-amber-800 dark:text-amber-300" : l.kind === "반품" || l.kind === "환불" ? BADGE_TONE.return : "bg-muted")}>{l.kind}</span>{l.text}</td>
+                      <td className="p-2.5 text-right tabular-nums whitespace-nowrap">{l.purchase ? (l.purchase < 0 ? `−${won(-l.purchase)}` : won(l.purchase)) : ""}</td>
+                      <td className="p-2.5 text-right tabular-nums whitespace-nowrap">{l.payment ? (l.payment < 0 ? `−${won(-l.payment)}` : won(l.payment)) : ""}</td>
                       <td className="p-2.5 text-right tabular-nums whitespace-nowrap font-semibold">{won(l.balance)}</td>
                     </tr>
                   ))}

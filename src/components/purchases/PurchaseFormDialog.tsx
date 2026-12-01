@@ -18,12 +18,12 @@ import { useUnsavedGuard } from "@/hooks/useUnsavedGuard";
 import { EXPENSE_CATEGORIES } from "@/lib/expenses";
 import { classificationChoices, classificationLabel } from "@/lib/machineModels";
 import {
-  KIND_LABEL, PAY_METHODS, PURCHASE_KINDS, draftItemsPayload, draftProblem, draftTotals, dueChoices, isCredit, lineAmount, newDraftItem,
-  type DraftItem, type PayMethod, type PurchaseKind,
+  KIND_LABEL, PAY_METHODS, PURCHASE_KINDS, draftItemsPayload, draftProblem, draftTotals, dueChoices, isCredit, lastPartPrice, lineAmount, newDraftItem,
+  type DraftItem, type PayMethod, type PriceRow, type PurchaseKind,
 } from "@/lib/purchases";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
-import { PHOTO_BUCKET, db, invalidatePurchases, kstToday, uploadPurchasePhotos, useVendorsInfo, won } from "./purchaseData";
+import { PHOTO_BUCKET, db, invalidatePurchases, kstToday, uploadPurchasePhotos, useAllPurchases, useVendorsInfo, won } from "./purchaseData";
 
 const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "존디어", "펜트", "도이치바", "기타"];
 const digits = (s: string) => s.replace(/[^\d]/g, "");
@@ -46,6 +46,8 @@ export default function PurchaseFormDialog({ open, onOpenChange, initial, onSave
 }) {
   const qc = useQueryClient();
   const { data: vendors = [] } = useVendorsInfo(open);
+  // 「지난번 매입가」: 매입관리에서 이미 읽어 둔 매입을 같이 쓴다
+  const { data: pastPurchases = [] } = useAllPurchases(open);
   const { data: cards = [] } = useCards();
   const [kind, setKind] = useState<PurchaseKind>("parts");
   const [vendorId, setVendorId] = useState<string | null>(null);
@@ -122,6 +124,7 @@ export default function PurchaseFormDialog({ open, onOpenChange, initial, onSave
       const { data } = await db.from("inventory").select("purchase_price").eq("part_code", p.part_code).not("purchase_price", "is", null).limit(1);
       price = Number(data?.[0]?.purchase_price) || 0;
     } catch { /* 매입가 없이 담는다 */ }
+    if (!price) price = lastPartPrice(pastPurchases, p.part_code)?.unit_price ?? 0;
     add({ item_kind: "부품", part_code: p.part_code, name: p.part_name, unit_price: price });
   };
 
@@ -237,7 +240,8 @@ export default function PurchaseFormDialog({ open, onOpenChange, initial, onSave
             )}
             <div className="space-y-2">
               {items.map((it, n) => (
-                <ItemRow key={it.key} no={n + 1} it={it} catalog={catalog} onChange={(p) => update(it.key, p)} onRemove={() => remove(it.key)} />
+                <ItemRow key={it.key} no={n + 1} it={it} catalog={catalog} onChange={(p) => update(it.key, p)} onRemove={() => remove(it.key)}
+                  last={it.item_kind === "부품" && it.part_code.trim().length >= 3 ? lastPartPrice(pastPurchases, it.part_code) : null} />
               ))}
             </div>
             <Button type="button" variant="outline" size="sm" className="gap-1" onClick={() => add()}>
@@ -311,8 +315,9 @@ function Qty({ value, onChange, int }: { value: number; onChange: (n: number) =>
 }
 
 /** 한 줄: 종류마다 칸이 다르다 */
-function ItemRow({ no, it, catalog, onChange, onRemove }: {
+function ItemRow({ no, it, catalog, onChange, onRemove, last }: {
   no: number; it: DraftItem; catalog: CatalogOption[]; onChange: (p: Partial<DraftItem>) => void; onRemove: () => void;
+  /** 같은 부품번호의 가장 최근 매입 */ last?: PriceRow | null;
 }) {
   const unit = it.item_kind === "기계" || it.item_kind === "작업기";
   const head = (
@@ -335,6 +340,17 @@ function ItemRow({ no, it, catalog, onChange, onRemove }: {
           <MoneyInput label="단가" value={it.unit_price} onChange={(n) => onChange({ unit_price: n })} placeholder="매입 단가" />
         </div>
         {!it.part_code.trim() && it.name.trim() && <p className="text-[11px] text-muted-foreground">부품번호가 없으면 거래처+품명으로 번호를 만들어 재고에 넣어요.</p>}
+        {last && (
+          <p className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-x-1.5">
+            <span>지난번 매입가 <b className="text-foreground tabular-nums">{won(last.unit_price)}</b> ({last.vendor} · {last.date})</span>
+            {it.unit_price > 0 && it.unit_price !== last.unit_price && (
+              <span className={cn("font-semibold tabular-nums", it.unit_price > last.unit_price ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400")}>
+                {it.unit_price > last.unit_price ? "▲" : "▼"} {won(Math.abs(it.unit_price - last.unit_price))}
+              </span>
+            )}
+            {!it.unit_price && <button type="button" className="text-primary font-semibold" onClick={() => onChange({ unit_price: last.unit_price })}>그 값으로</button>}
+          </p>
+        )}
       </div>
     );
   }
