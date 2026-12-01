@@ -190,3 +190,21 @@ describe("월별·거래처별 현황", () => {
     expect(reportYears(rows, 2027)).toEqual([2027, 2026, 2025]);
   });
 });
+
+describe("반품은 실제로 받은 수량까지", () => {
+  const items = [
+    { id: "a", line_no: 1, item_kind: "부품" as const, part_code: "Q-1", name: "큐", quantity: 5, unit_price: 1000, amount: 5000 },
+    { id: "b", line_no: 2, item_kind: "부품" as const, part_code: "Q-2", name: "큐2", quantity: 2, unit_price: 500, amount: 1000 },
+  ];
+  const receiptItems = [{ part_code: "Q-1", received_qty: 3, status: "received" }, { part_code: "Q-2", received_qty: 0, status: "missing" }];
+  it("부분 입고: 받은 3개까지, 안 온 부품은 빠진다", () => {
+    const orig = P({ id: "o", purchase_items: items, part_receipts: { status: "done", part_receipt_items: receiptItems } });
+    const ret = P({ id: "r", is_return: true, return_of: "o", purchase_items: [{ ...items[0], id: "c", quantity: 1, amount: 1000 }] });
+    expect(returnableLines(orig, [orig])).toEqual([expect.objectContaining({ part_code: "Q-1", bought: 5, received: 3, left: 3 })]);
+    expect(returnableLines(orig, [orig, ret])[0]).toMatchObject({ received: 3, returned: 1, left: 2 });
+  });
+  it("입고 취소면 부품 반품 없음, 입고 기록이 없으면 산 수량 기준", () => {
+    expect(returnableLines(P({ purchase_items: items, part_receipts: { status: "cancelled", part_receipt_items: [] } }), [])).toEqual([]);
+    expect(returnableLines(P({ purchase_items: items, part_receipts: null }), []).map((l) => l.kind === "부품" && l.left)).toEqual([5, 2]);
+  });
+});

@@ -101,7 +101,7 @@ export default function PurchaseReturnDialog({ orig, purchases, open, onOpenChan
               부품이 아직 입고 전이에요. 안 받을 부품은 부품 입고에서 「안 들어옴」으로 처리하거나 이 매입을 고쳐 주세요.
             </p>
           )}
-          {lines.length === 0 && <p className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground">반품할 수 있는 것이 없어요. (이미 다 반품했거나 판 기계예요)</p>}
+          {lines.length === 0 && <p className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground">반품할 수 있는 것이 없어요. (이미 다 반품했거나, 안 들어온 부품이거나, 판 기계예요)</p>}
 
           {lines.some((l) => l.kind === "부품") && !pending && (
             <section className="space-y-2">
@@ -117,7 +117,7 @@ export default function PurchaseReturnDialog({ orig, purchases, open, onOpenChan
                       <div className="flex items-center gap-2">
                         <span className="min-w-0 flex-1">
                           <span className="block text-sm font-medium truncate">{l.name}</span>
-                          <span className="block text-xs text-muted-foreground"><span className="font-mono">{l.part_code}</span> · 산 것 {l.bought}{l.returned ? ` · 반품 ${l.returned}` : ""} · 창고 {have ?? "…"}개</span>
+                          <span className="block text-xs text-muted-foreground"><span className="font-mono">{l.part_code}</span> · 산 것 {l.bought}{l.received !== l.bought ? ` · 받은 것 ${l.received}` : ""}{l.returned ? ` · 반품 ${l.returned}` : ""} · 창고 {have ?? "…"}개</span>
                         </span>
                         <div className="flex items-center gap-1 shrink-0">
                           <Button type="button" size="icon" variant="outline" className="h-9 w-9" aria-label="하나 빼기" onClick={() => set(n - 1)} disabled={n <= 0}><Minus className="h-4 w-4" /></Button>

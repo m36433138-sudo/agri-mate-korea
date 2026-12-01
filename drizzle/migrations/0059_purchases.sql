@@ -333,7 +333,7 @@ INSERT INTO public.purchases (purchase_date, vendor_id, vendor_name, business_nu
 SELECT coalesce(r.doc_date, r.created_at::date), r.vendor_id, coalesce(r.vendor_name, v.name, '거래처'), r.business_number, 'parts',
        CASE WHEN r.source = 'yanmar' THEN 'yanmar' ELSE 'legacy' END, r.doc_number, r.branch, r.supply_amount, r.vat_amount, coalesce(r.total_amount, 0),
        CASE WHEN r.payment_status = '외상' THEN '외상' ELSE '기타' END, r.statement_balance, r.file_path, coalesce(r.photo_paths, '{}'), r.id,
-       r.expense_group, true, r.notes, r.created_by, r.created_at
+       r.expense_group, r.source = 'yanmar', r.notes, r.created_by, r.created_at
   FROM public.part_receipts r LEFT JOIN public.vendors v ON v.id = r.vendor_id
  WHERE r.status <> 'cancelled' AND NOT EXISTS (SELECT 1 FROM public.purchases x WHERE x.part_receipt_id = r.id);
 INSERT INTO public.purchase_items (purchase_id, line_no, item_kind, part_code, alt_part_code, name, quantity, unit_price, amount)

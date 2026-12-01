@@ -32,7 +32,11 @@ export type PurchaseRow = {
   /** 반품 전표 (금액은 양수로 두고 계산에서 뺀다), 어느 매입의 반품인지 */
   is_return?: boolean; return_of?: string | null;
   purchase_items?: PurchaseItemRow[];
-  part_receipts?: { status: string; branch?: string | null } | null;
+  part_receipts?: {
+    status: string; branch?: string | null;
+    /** 입고 처리한 줄 (반품은 실제로 받은 수량까지만) */
+    part_receipt_items?: { part_code: string | null; received_qty: number | null; status: string }[] | null;
+  } | null;
 };
 
 export type VendorPaymentRow = {
@@ -302,12 +306,20 @@ export function draftFromReceipt(r: ReceiptRead, today: string) {
 // ───────── 반품 ─────────
 
 export type ReturnableLine =
-  | { kind: "부품"; part_code: string; name: string; unit_price: number; bought: number; returned: number; left: number }
+  | { kind: "부품"; part_code: string; name: string; unit_price: number; bought: number; received: number; returned: number; left: number }
   | { kind: "기계" | "작업기"; machine_id: string; name: string; serial: string | null; unit_price: number }
   | { kind: "기타"; name: string; unit_price: number; amount: number };
 
-/** 이 매입에서 아직 반품할 수 있는 것: 부품은 산 수량 − 반품한 수량, 기계·작업기는 아직 재고인 것 */
+/**
+ * 이 매입에서 아직 반품할 수 있는 것: 부품은 실제로 받은 수량(입고 처리한 줄) − 반품한 수량, 기계·작업기는 아직 재고인 것.
+ * 입고를 취소한 매입은 부품이 없다. 입고 기록이 없으면 산 수량 기준 (DB create_purchase_return과 같은 규칙)
+ */
 export function returnableLines(orig: PurchaseRow, all: PurchaseRow[]): ReturnableLine[] {
+  const receipt = orig.part_receipts ?? null;
+  const receivedQty = receipt?.part_receipt_items ? new Map<string, number>() : null;
+  for (const r of receipt?.part_receipt_items ?? []) {
+    if (r.status === "received" && r.part_code) receivedQty!.set(r.part_code.toUpperCase(), (receivedQty!.get(r.part_code.toUpperCase()) ?? 0) + Number(r.received_qty ?? 0));
+  }
   const returns = all.filter((p) => p.is_return && p.return_of === orig.id);
   const returnedQty = new Map<string, number>();
   for (const r of returns) for (const i of r.purchase_items ?? []) {
@@ -326,9 +338,10 @@ export function returnableLines(orig: PurchaseRow, all: PurchaseRow[]): Returnab
       out.push({ kind: "기타", name: i.name, unit_price: Number(i.unit_price), amount: Number(i.amount) });
     }
   }
-  const partLines: ReturnableLine[] = [...parts.entries()].map(([code, x]) => {
+  const partLines: ReturnableLine[] = receipt?.status === "cancelled" ? [] : [...parts.entries()].map(([code, x]) => {
     const returned = returnedQty.get(code) ?? 0;
-    return { kind: "부품" as const, part_code: code, name: x.name, unit_price: x.bought ? Math.round(x.amount / x.bought) : 0, bought: x.bought, returned, left: Math.max(0, x.bought - returned) };
+    const received = receivedQty ? receivedQty.get(code) ?? 0 : x.bought;
+    return { kind: "부품" as const, part_code: code, name: x.name, unit_price: x.bought ? Math.round(x.amount / x.bought) : 0, bought: x.bought, received, returned, left: Math.max(0, received - returned) };
   });
   return [...partLines.filter((l) => l.kind === "부품" && l.left > 0), ...out];
 }
