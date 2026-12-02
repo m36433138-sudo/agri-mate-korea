@@ -2,7 +2,9 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { Check, X } from "lucide-react";
+import { Check, CircleHelp, X } from "lucide-react";
+import { toast } from "sonner";
+import { openHelp } from "@/lib/helpContext";
 
 /**
  * 휴대폰에서는 전체 화면, PC에서는 기존 크기의 입력 창.
@@ -28,6 +30,8 @@ export function FormDialogTopBar({
   saveDisabled,
   saveLabel = "저장",
   extra,
+  blockedReasons,
+  help = true,
 }: {
   title: ReactNode;
   onClose: () => void;
@@ -36,7 +40,13 @@ export function FormDialogTopBar({
   saveDisabled?: boolean;
   saveLabel?: string;
   extra?: ReactNode;
+  /** 저장이 안 되는 이유: 있으면 흐린 저장 버튼을 눌렀을 때 무엇이 빠졌는지 알려 준다 */
+  blockedReasons?: string[];
+  /** 「도우미」 버튼 (기본 켜짐) */
+  help?: boolean;
 }) {
+  const blocked = !!saveDisabled && !saving && !!blockedReasons?.length;
+  const screen = typeof title === "string" ? title : undefined;
   return (
     <div className="-mx-6 -mt-6 px-6 pt-4 pb-3 border-b bg-background sm:rounded-t-lg max-sm:-mx-4 max-sm:mt-0 max-sm:px-3 max-sm:pt-[max(0.5rem,var(--sat))] max-sm:pb-2">
       <div className="flex items-center gap-2">
@@ -46,7 +56,18 @@ export function FormDialogTopBar({
         <DialogTitle className="flex-1 min-w-0 truncate text-center text-base sm:text-lg flex items-center justify-center gap-2">
           {title}
         </DialogTitle>
-        <Button type="button" size="lg" className="h-11 px-4 gap-1 shrink-0" onClick={onSave} disabled={saveDisabled || saving}>
+        {help && (
+          <Button type="button" variant="ghost" size="icon" className="h-11 w-11 shrink-0 text-muted-foreground" aria-label="도우미에게 묻기" title="잘 안 되면 도우미에게 물어보세요"
+            onClick={() => openHelp({ from: screen, problems: blockedReasons })}>
+            <CircleHelp className="h-5 w-5" />
+          </Button>
+        )}
+        <Button type="button" size="lg" className={cn("h-11 px-4 gap-1 shrink-0", blocked && "opacity-50")}
+          onClick={blocked ? () => toast.error("아직 저장할 수 없어요", {
+            description: blockedReasons!.join("\n"),
+            action: { label: "도우미", onClick: () => openHelp({ from: screen, problems: blockedReasons, question: "왜 저장이 안 돼요?" }) },
+          }) : onSave}
+          disabled={blocked ? false : saveDisabled || saving} aria-disabled={blocked || undefined}>
           <Check className="h-5 w-5" /> {saving ? "저장 중..." : saveLabel}
         </Button>
       </div>

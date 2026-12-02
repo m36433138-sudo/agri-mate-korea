@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { StaffPicker } from "@/components/StaffPicker";
 import { functionErrorMessage } from "@/lib/functionError";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -22,18 +23,6 @@ export default function MechanicRepairForm() {
   const { toast } = useToast();
   const qc = useQueryClient();
 
-  const { data: employees } = useQuery({
-    queryKey: ["employees-list"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("employees")
-        .select("id, name")
-        .order("name");
-      if (error) throw error;
-      return data || [];
-    },
-    staleTime: 1000 * 60 * 5,
-  });
 
   const [mechanicName, setMechanicName] = useState("");
   const [branch, setBranch] = useState<"장흥" | "강진">("장흥");
@@ -220,16 +209,7 @@ export default function MechanicRepairForm() {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <Label>수리기사 *</Label>
-              <select
-                value={mechanicName}
-                onChange={(e) => setMechanicName(e.target.value)}
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <option value="">선택하세요</option>
-                {employees?.map((emp: any) => (
-                  <option key={emp.id} value={emp.name}>{emp.name}</option>
-                ))}
-              </select>
+              <StaffPicker value={mechanicName} onChange={setMechanicName} placeholder="선택하세요" />
             </div>
             <div>
               <Label>지점</Label>

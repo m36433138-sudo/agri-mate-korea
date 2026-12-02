@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
 import { Toaster } from "@/components/ui/toaster";
+import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import Layout from "@/components/Layout";
 import ProtectedRoute from "@/components/ProtectedRoute";
@@ -89,6 +90,8 @@ const App = () => (
    <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} storageKey="agrimate-theme">
     <TooltipProvider>
       <Toaster />
+      {/* sonner 알림(매입·미수금 등 여러 화면의 저장·오류 안내) — 없으면 toast.error가 아무것도 안 보인다 */}
+      <Sonner position="top-center" richColors closeButton offset="calc(12px + var(--sat, 0px))" />
       <BrowserRouter>
         <BackendHealthMonitor />
         <Suspense fallback={<PageLoader />}>

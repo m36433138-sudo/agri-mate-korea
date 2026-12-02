@@ -9,7 +9,9 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { useUnreadCount } from "@/hooks/useMessenger";
 import { useLocation, Link } from "react-router-dom";
 import { useEffect, useMemo, useRef } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, CircleHelp } from "lucide-react";
+import { HelpAssistant } from "@/components/help/HelpAssistant";
+import { openHelp } from "@/lib/helpContext";
 import { useMessengerNotifications } from "@/hooks/useMessengerNotifications";
 import { useReceivablesAlert } from "@/hooks/useReceivablesAlert";
 import { listenNativeTaps } from "@/lib/nativePush";
@@ -119,6 +121,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   useLiveLocationRunner();
   // 안드로이드 앱: 알림을 누르면 그 화면으로
   useEffect(() => { listenNativeTaps(); }, []);
+  const { isCustomer } = useUserRole();
   const location = useLocation();
   const mainRef = useRef<HTMLElement>(null);
   const tabs = useBottomTabs();
@@ -143,6 +146,12 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <Breadcrumb />
             <div className="flex-1 hidden sm:block" />
             <GlobalSearch />
+            {!isCustomer && (
+              <button type="button" onClick={() => openHelp()} aria-label="도우미에게 묻기" title="잘 안 되는 게 있으면 물어보세요"
+                className="shrink-0 h-9 rounded-lg px-2 md:px-3 flex items-center gap-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">
+                <CircleHelp className="h-5 w-5" /><span className="hidden md:inline">도우미</span>
+              </button>
+            )}
             <ThemeToggle />
           </header>
 
@@ -156,6 +165,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             </div>
           </main>
           {tabs.length > 0 && <BottomTabBar items={tabs} />}
+          <HelpAssistant />
         </div>
       </div>
     </SidebarProvider>
