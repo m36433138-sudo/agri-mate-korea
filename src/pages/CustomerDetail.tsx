@@ -538,7 +538,9 @@ export default function CustomerDetail() {
                   status === "sale" ? "판매완료" :
                   status === "trade_in" ? "중고 인수" :
                   status === "customer_link" ? "고객 연결" :
-                  status === "transfer" ? "소유권 이전" : "-";
+                  status === "transfer" ? "소유권 이전" :
+                  status === "return" ? "판매 취소(반납)" :
+                  status === "trade_in_back" ? "보상 중고 돌려받음" : "-";
                 const statusColor =
                   status === "current" ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20" :
                   status === "sale" ? "bg-blue-500/10 text-blue-500 border-blue-500/20" :

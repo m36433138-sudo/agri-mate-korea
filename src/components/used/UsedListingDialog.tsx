@@ -129,7 +129,7 @@ export default function UsedListingDialog({ row, canEdit, onOpenChange }: { row:
           <section className="space-y-2">
             <h3 className="text-sm font-bold">판매 상태</h3>
             {sold ? (
-              <p className="text-sm rounded-xl bg-muted/60 px-3 py-2">판매완료 {row.sold_at?.slice(0, 10)}{m?.customers?.name ? ` · ${m.customers.name}` : ""}{m?.sale_price ? ` · ${won(m.sale_price)}` : ""}. 다시 팔려면 기계 상세에서 「중고 인수」를 해요.</p>
+              <p className="text-sm rounded-xl bg-muted/60 px-3 py-2">판매완료 {row.sold_at?.slice(0, 10)}{m?.customers?.name ? ` · ${m.customers.name}` : ""}{m?.sale_price ? ` · ${won(m.sale_price)}` : ""}. 손님이 바로 돌려줬으면 기계 상세의 「판매 취소(반납)」, 쓰다가 다시 파는 거면 「중고 인수」를 해요.</p>
             ) : (
               <>
                 <div className="flex flex-wrap gap-1.5">

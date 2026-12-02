@@ -14,8 +14,10 @@ import { formatPrice, formatDate } from "@/lib/formatters";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ArrowLeft, Plus, Pencil, Printer, ChevronDown, ChevronUp, Tractor, Trash2, Zap, Undo2, History, ArrowRight, Images, Cog, Recycle, Globe, UserPlus } from "lucide-react";
+import { ArrowLeft, Plus, Pencil, Printer, ChevronDown, ChevronUp, Tractor, Trash2, Zap, Undo2, History, ArrowRight, Images, Cog, Recycle, Globe, UserPlus, RotateCcw } from "lucide-react";
 import MachineSaleDialog, { LinkBuyerDialog } from "@/components/machines/MachineSaleDialog";
+import MachineReturnDialog from "@/components/machines/MachineReturnDialog";
+import { saleEventLabel } from "@/lib/machineSale";
 import { useUsedListingFor, manwon } from "@/components/used/usedData";
 import { USED_STATUS_LABEL, USED_STATUS_TONE } from "@/lib/usedMachines";
 import { Textarea } from "@/components/ui/textarea";
@@ -44,6 +46,7 @@ export default function MachineDetail() {
   const [attachOpen, setAttachOpen] = useState(false);
   const [tradeInOpen, setTradeInOpen] = useState(false);
   const [linkBuyerOpen, setLinkBuyerOpen] = useState(false);
+  const [returnOpen, setReturnOpen] = useState(false);
   // 중고 매물 「판매 처리」에서 넘어오면(?sell=1&price=) 판매 창을 바로 연다
   const [params, setParams] = useSearchParams();
   const [salePrice, setSalePrice] = useState<string>("");
@@ -54,7 +57,10 @@ export default function MachineDetail() {
     const n = new URLSearchParams(params); n.delete("sell"); n.delete("price");
     setParams(n, { replace: true });
   }, [params, setParams]);
-  const canSeeAttachments = useUserRole().hasPermission("view_attachments");
+  const { hasPermission } = useUserRole();
+  const canSeeAttachments = hasPermission("view_attachments");
+  // 판매 취소는 판매 실적이 바뀌어서 기계 수정 권한만
+  const canCancelSale = hasPermission("edit_machines");
 
   const { data: machine, isLoading } = useQuery({
     queryKey: ["machine", id],
@@ -218,6 +224,11 @@ export default function MachineDetail() {
               <Button variant="outline" onClick={() => setTradeInOpen(true)}>
                 <Undo2 className="h-4 w-4 mr-1.5" /> 중고 인수 (재고 편입)
               </Button>
+              {canCancelSale && machine.machine_type !== "타사기계" && (
+                <Button variant="outline" className="text-destructive hover:text-destructive" onClick={() => setReturnOpen(true)}>
+                  <RotateCcw className="h-4 w-4 mr-1.5" /> 판매 취소(반납)
+                </Button>
+              )}
             </div>
           )}
         </CardContent>
@@ -265,11 +276,7 @@ export default function MachineDetail() {
               <div className="absolute left-3 top-0 bottom-0 w-px bg-border" />
               <div className="space-y-4 pl-8">
                 {salesHistory.map((h: any) => {
-                  const eventLabel =
-                    h.event_type === "sale" ? "판매" :
-                    h.event_type === "trade_in" ? "중고 인수" :
-                    h.event_type === "transfer" ? "이전" :
-                    h.event_type === "customer_link" ? "고객 연결" : h.event_type;
+                  const eventLabel = saleEventLabel(h.event_type);
                   return (
                     <div key={h.id} className="relative">
                       <div className="absolute -left-[22px] top-1.5 w-2.5 h-2.5 rounded-full bg-primary ring-2 ring-card" />
@@ -451,6 +458,7 @@ export default function MachineDetail() {
 
       <MachineSaleDialog open={saleOpen && machine.status === "재고중"} onOpenChange={setSaleOpen} machine={machine} initialPrice={salePrice} />
       {machine.status === "판매완료" && !machine.customer_id && <LinkBuyerDialog open={linkBuyerOpen} onOpenChange={setLinkBuyerOpen} machine={machine} />}
+      {machine.status === "판매완료" && <MachineReturnDialog open={returnOpen} onOpenChange={setReturnOpen} machine={machine} onUseTradeIn={() => setTradeInOpen(true)} />}
       <RepairInputModal open={repairOpen} onOpenChange={setRepairOpen} machineId={machine.id} machineName={`${machine.model_name} (${machine.serial_number})`} />
       <EditMachineDialog open={editOpen} onOpenChange={setEditOpen} machine={machine} />
       <AttachmentDialog open={attachOpen} onOpenChange={setAttachOpen} machineId={machine.id} hostModel={machine.model_name} />
