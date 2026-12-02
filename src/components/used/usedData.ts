@@ -27,8 +27,9 @@ export function useUsedListingFor(machineId: string | undefined) {
     queryKey: ["used-listing", machineId],
     enabled: !!machineId,
     queryFn: async () => {
-      const { data } = await db.from("used_listings").select("id, status, publish_market, asking_price, public_id").eq("machine_id", machineId).maybeSingle();
-      return data as { id: string; status: UsedRow["status"]; publish_market: boolean; asking_price: number | null; public_id: string } | null;
+      const { data } = await db.from("used_listings")
+        .select("id, status, publish_market, asking_price, public_id, prev_owner_customer_id, prev_owner_name, prev_owner_phone, fuel_card_status").eq("machine_id", machineId).maybeSingle();
+      return data as Pick<UsedRow, "id" | "status" | "publish_market" | "asking_price" | "public_id" | "prev_owner_customer_id" | "prev_owner_name" | "prev_owner_phone" | "fuel_card_status"> | null;
     },
   });
 }

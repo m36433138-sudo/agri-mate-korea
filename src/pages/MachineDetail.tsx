@@ -14,8 +14,8 @@ import { formatPrice, formatDate } from "@/lib/formatters";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { CustomerSearchInput } from "@/components/CustomerSearchInput";
-import { ArrowLeft, Plus, Pencil, Printer, ChevronDown, ChevronUp, Tractor, Trash2, Zap, Undo2, History, ArrowRight, Images, Cog, Recycle, Globe } from "lucide-react";
+import { ArrowLeft, Plus, Pencil, Printer, ChevronDown, ChevronUp, Tractor, Trash2, Zap, Undo2, History, ArrowRight, Images, Cog, Recycle, Globe, UserPlus } from "lucide-react";
+import MachineSaleDialog, { LinkBuyerDialog } from "@/components/machines/MachineSaleDialog";
 import { useUsedListingFor, manwon } from "@/components/used/usedData";
 import { USED_STATUS_LABEL, USED_STATUS_TONE } from "@/lib/usedMachines";
 import { Textarea } from "@/components/ui/textarea";
@@ -43,6 +43,7 @@ export default function MachineDetail() {
   const [expandedRepair, setExpandedRepair] = useState<string | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
   const [tradeInOpen, setTradeInOpen] = useState(false);
+  const [linkBuyerOpen, setLinkBuyerOpen] = useState(false);
   // 중고 매물 「판매 처리」에서 넘어오면(?sell=1&price=) 판매 창을 바로 연다
   const [params, setParams] = useSearchParams();
   const [salePrice, setSalePrice] = useState<string>("");
@@ -208,7 +209,12 @@ export default function MachineDetail() {
             </div>
           )}
           {machine.status === "판매완료" && (
-            <div className="mt-6 pt-4 border-t print:hidden flex gap-2">
+            <div className="mt-6 pt-4 border-t print:hidden flex flex-wrap gap-2">
+              {!machine.customer_id && (
+                <Button onClick={() => setLinkBuyerOpen(true)}>
+                  <UserPlus className="h-4 w-4 mr-1.5" /> 구매자 고객 연결
+                </Button>
+              )}
               <Button variant="outline" onClick={() => setTradeInOpen(true)}>
                 <Undo2 className="h-4 w-4 mr-1.5" /> 중고 인수 (재고 편입)
               </Button>
@@ -443,7 +449,8 @@ export default function MachineDetail() {
         </CardContent>
       </Card>
 
-      <SaleDialog open={saleOpen && machine.status === "재고중"} onOpenChange={setSaleOpen} machineId={machine.id} entryDate={machine.entry_date} isSale={machine.machine_type !== "타사기계"} initialPrice={salePrice} />
+      <MachineSaleDialog open={saleOpen && machine.status === "재고중"} onOpenChange={setSaleOpen} machine={machine} initialPrice={salePrice} />
+      {machine.status === "판매완료" && !machine.customer_id && <LinkBuyerDialog open={linkBuyerOpen} onOpenChange={setLinkBuyerOpen} machine={machine} />}
       <RepairInputModal open={repairOpen} onOpenChange={setRepairOpen} machineId={machine.id} machineName={`${machine.model_name} (${machine.serial_number})`} />
       <EditMachineDialog open={editOpen} onOpenChange={setEditOpen} machine={machine} />
       <AttachmentDialog open={attachOpen} onOpenChange={setAttachOpen} machineId={machine.id} hostModel={machine.model_name} />
@@ -667,175 +674,6 @@ function AttachmentDialog({ open, onOpenChange, machineId, hostModel }: { open: 
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function SaleDialog({ open, onOpenChange, machineId, entryDate, isSale = true, initialPrice = "" }: { open: boolean; onOpenChange: (v: boolean) => void; machineId: string; entryDate: string; isSale?: boolean; initialPrice?: string }) {
-  const { toast } = useToast();
-  const qc = useQueryClient();
-  const [step, setStep] = useState<"form" | "confirm">("form");
-  const [mode, setMode] = useState<"existing" | "new">("existing");
-  const [form, setForm] = useState({ customer_id: "", customer_name: "", sale_price: "", sale_date: "" });
-  const [newCustomer, setNewCustomer] = useState({ name: "", phone: "", address: "" });
-  // 중고 매물의 판매 가격을 미리 채운다 (고칠 수 있음)
-  useEffect(() => {
-    if (open && initialPrice) setForm((f) => (f.sale_price ? f : { ...f, sale_price: initialPrice, sale_date: f.sale_date || new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10) }));
-  }, [open, initialPrice]);
-
-  const daysInStock = Math.floor((new Date().getTime() - new Date(entryDate).getTime()) / (1000 * 60 * 60 * 24));
-
-  const formValid = mode === "existing"
-    ? form.customer_id && (!isSale || (form.sale_price && form.sale_date))
-    : newCustomer.name && newCustomer.phone && (!isSale || (form.sale_price && form.sale_date));
-
-  const createCustomerAndSell = useMutation({
-    mutationFn: async () => {
-      let customerId = form.customer_id;
-      if (mode === "new") {
-        const { data, error } = await supabase.from("customers").insert({
-          name: newCustomer.name, phone: newCustomer.phone, address: newCustomer.address || null,
-        }).select("id").single();
-        if (error) throw error;
-        customerId = data.id;
-      }
-
-      // 판매/연결 이전 소유자(있으면 from_customer로 기록)
-      const { data: prev } = await supabase.from("machines").select("customer_id").eq("id", machineId).single();
-      const fromCustomerId = prev?.customer_id ?? null;
-
-      const salePrice = isSale && form.sale_price ? parseInt(form.sale_price) : null;
-      const saleDate = isSale && form.sale_date ? form.sale_date : new Date().toISOString().slice(0, 10);
-
-      const { error } = await supabase.from("machines").update({
-        status: "판매완료", customer_id: customerId,
-        sale_price: salePrice,
-        sale_date: isSale && form.sale_date ? form.sale_date : null,
-      }).eq("id", machineId);
-      if (error) throw error;
-
-      // 이력 기록
-      const { error: histErr } = await supabase.from("machine_sales_history").insert({
-        machine_id: machineId,
-        event_type: isSale ? "sale" : "customer_link",
-        event_date: saleDate,
-        from_customer_id: fromCustomerId,
-        to_customer_id: customerId,
-        price: salePrice,
-        notes: null,
-      } as any);
-      if (histErr) console.error("이력 저장 실패:", histErr);
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["machine", machineId] });
-      qc.invalidateQueries({ queryKey: ["machines"] });
-      // 판매·인수는 DB 트리거가 중고 매물 상태도 바꾼다
-      qc.invalidateQueries({ queryKey: ["used-listing"] });
-      qc.invalidateQueries({ queryKey: ["used-listings"] });
-      qc.invalidateQueries({ queryKey: ["customers"] });
-      qc.invalidateQueries({ queryKey: ["machine-sales-history", machineId] });
-      qc.invalidateQueries({ queryKey: ["customer-machines"] });
-      qc.invalidateQueries({ queryKey: ["customer-machine-history"] });
-      toast({ title: isSale ? "판매 처리가 완료되었습니다." : "고객 연결이 완료되었습니다." });
-      handleClose();
-    },
-    onError: (e: any) => toast({ title: "오류", description: e.message, variant: "destructive" }),
-  });
-
-  const handleClose = () => {
-    setStep("form"); setMode("existing");
-    setForm({ customer_id: "", customer_name: "", sale_price: "", sale_date: "" });
-    setNewCustomer({ name: "", phone: "", address: "" });
-    onOpenChange(false);
-  };
-
-  const customerDisplayName = mode === "existing"
-    ? form.customer_name || ""
-    : `${newCustomer.name} (${newCustomer.phone}) — 신규`;
-
-  return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader><DialogTitle>{isSale ? "판매 처리" : "고객 연결 (타사기계 기계)"}</DialogTitle></DialogHeader>
-        <div className="flex items-center gap-2 rounded-md bg-muted px-3 py-2 text-sm">
-          <span className="text-muted-foreground">재고 보유 기간:</span>
-          <span className="font-semibold text-foreground">{daysInStock}일</span>
-        </div>
-
-        {step === "form" ? (
-          <div className="space-y-4">
-            <div>
-              <Label className="mb-2 block">고객 선택 *</Label>
-              <div className="flex gap-2 mb-3">
-                <Button type="button" size="sm" variant={mode === "existing" ? "default" : "outline"} onClick={() => setMode("existing")}>기존 고객</Button>
-                <Button type="button" size="sm" variant={mode === "new" ? "default" : "outline"} onClick={() => setMode("new")}>
-                  <Plus className="h-3.5 w-3.5 mr-1" /> 신규 고객
-                </Button>
-              </div>
-              {mode === "existing" ? (
-                <CustomerSearchInput
-                  value={form.customer_name}
-                  onChange={(name) => setForm(f => ({ ...f, customer_name: name, customer_id: "" }))}
-                  onSelect={(c) => setForm(f => ({ ...f, customer_id: c.id, customer_name: `${c.name} (${c.phone})` }))}
-                  placeholder="고객 이름 검색..."
-                />
-              ) : (
-                <div className="space-y-3 rounded-md border p-3 bg-background">
-                  <div><Label className="text-xs">이름 *</Label><Input value={newCustomer.name} onChange={(e) => setNewCustomer((p) => ({ ...p, name: e.target.value }))} /></div>
-                  <div><Label className="text-xs">연락처 *</Label><Input value={newCustomer.phone} onChange={(e) => setNewCustomer((p) => ({ ...p, phone: e.target.value }))} placeholder="010-0000-0000" /></div>
-                  <div><Label className="text-xs">주소</Label><Input value={newCustomer.address} onChange={(e) => setNewCustomer((p) => ({ ...p, address: e.target.value }))} /></div>
-                </div>
-              )}
-            </div>
-            {isSale && (
-              <>
-                <div><Label>판매가 (원) *</Label><Input type="number" value={form.sale_price} onChange={(e) => setForm((f) => ({ ...f, sale_price: e.target.value }))} /></div>
-                <div><Label>판매일 *</Label><Input type="date" value={form.sale_date} onChange={(e) => setForm((f) => ({ ...f, sale_date: e.target.value }))} /></div>
-              </>
-            )}
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <p className="text-sm text-muted-foreground">
-              {isSale ? "아래 내용으로 판매를 처리합니다." : "아래 고객에게 기계를 연결합니다. (영업실적 제외)"}
-            </p>
-            <div className="rounded-md border bg-muted/50 p-4 space-y-2 text-sm">
-              <ConfirmRow label="고객" value={customerDisplayName} />
-              {isSale && (
-                <>
-                  <ConfirmRow label="판매가" value={formatPrice(parseInt(form.sale_price))} />
-                  <ConfirmRow label="판매일" value={formatDate(form.sale_date)} />
-                </>
-              )}
-            </div>
-          </div>
-        )}
-
-        <DialogFooter>
-          {step === "form" ? (
-            <>
-              <Button variant="outline" onClick={handleClose}>취소</Button>
-              <Button onClick={() => setStep("confirm")} disabled={!formValid}>다음</Button>
-            </>
-          ) : (
-            <>
-              <Button variant="outline" onClick={() => setStep("form")}>이전</Button>
-              <Button onClick={() => createCustomerAndSell.mutate()} disabled={createCustomerAndSell.isPending}>
-                {createCustomerAndSell.isPending ? "처리 중..." : "판매 완료"}
-              </Button>
-            </>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function ConfirmRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex justify-between">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="font-medium text-foreground">{value}</span>
-    </div>
   );
 }
 

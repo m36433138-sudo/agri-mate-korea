@@ -1,0 +1,345 @@
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Fuel, HandCoins, Recycle, UserRound } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { FormDialogTopBar, formDialogBodyClass, formDialogContentClass } from "@/components/forms/FormDialogTopBar";
+import { CustomerSearchInput } from "@/components/CustomerSearchInput";
+import { MachineModelField } from "@/components/machines/MachineModelField";
+import { useUsedListingFor, invalidateUsed, kstToday, manwon, won } from "@/components/used/usedData";
+import { classificationChoices, classificationLabel } from "@/lib/machineModels";
+import { isUnknownSerial, isYanmar } from "@/lib/machineValidation";
+import { FUEL_CARD_LABEL, daysInStock, type FuelCardStatus } from "@/lib/usedMachines";
+import { emptySaleForm, salePayload, saleProblems, saleSummary, type BuyerMode, type SaleForm } from "@/lib/machineSale";
+import { useHelpForm } from "@/lib/helpContext";
+import { cn } from "@/lib/utils";
+
+const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "국제", "존디어", "기타"];
+const digits = (s: string) => s.replace(/[^\d]/g, "");
+const money = (s: string) => (digits(s) ? Number(digits(s)).toLocaleString("ko-KR") : "");
+
+export type SaleMachine = {
+  id: string; model_name: string | null; serial_number: string | null; manufacturer: string | null; machine_type: string | null;
+  entry_date: string | null; purchase_price: number | null;
+};
+
+/**
+ * 판매 처리 한 창 (기계 상세·중고 매물에서 같이 쓴다).
+ * 구매자: 기존 고객 / 새 고객(연락처 몰라도 등록) / 이름 모름 · 판매가·판매일 · 중고면 전 주인·면세유(전 주인 고객 등록)
+ * · 보상으로 받은 손님 기계를 중고 재고로. 저장은 sell_machine 한 번 (중간에 실패하면 아무것도 안 남는다).
+ * 타사기계는 판매가 없이 「고객 연결」만 한다.
+ */
+export default function MachineSaleDialog({ open, onOpenChange, machine, initialPrice = "", onSold }: {
+  open: boolean; onOpenChange: (v: boolean) => void; machine: SaleMachine; initialPrice?: string; onSold?: () => void;
+}) {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const linkOnly = machine.machine_type === "타사기계";
+  const { data: listing } = useUsedListingFor(open ? machine.id : undefined);
+  const [f, setF] = useState<SaleForm>(() => emptySaleForm(kstToday(), initialPrice));
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => { if (open) setF(emptySaleForm(kstToday(), digits(initialPrice))); }, [open, initialPrice]);
+  // 중고 매물이 있으면 전 주인·면세유를 채워 둔다 (고칠 수 있음)
+  useEffect(() => {
+    if (!open || !listing) return;
+    setF((x) => x.prevOwner ? x : {
+      ...x,
+      price: x.price || (listing.asking_price ? String(listing.asking_price) : ""),
+      prevOwner: { name: listing.prev_owner_name ?? "", phone: listing.prev_owner_phone ?? "", fuel: listing.fuel_card_status ?? "pending", register: false, linked: !!listing.prev_owner_customer_id },
+    });
+  }, [open, listing]);
+
+  // 보상으로 받을 수 있는 구매자 기계 (기존 고객일 때만)
+  const { data: buyerMachines = [] } = useQuery({
+    queryKey: ["sale-buyer-machines", f.customerId],
+    enabled: open && !linkOnly && f.buyerMode === "existing" && !!f.customerId,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("machines").select("id, model_name, serial_number, manufacturer, classification, sale_date")
+        .eq("customer_id", f.customerId).neq("id", machine.id).order("sale_date", { ascending: false, nullsFirst: false });
+      if (error) throw error;
+      return data as { id: string; model_name: string; serial_number: string; manufacturer: string | null; classification: string | null; sale_date: string | null }[];
+    },
+  });
+
+  const problems = saleProblems(f, linkOnly);
+  const set = <K extends keyof SaleForm>(k: K, v: SaleForm[K]) => setF((x) => ({ ...x, [k]: v }));
+  const setTrade = (p: Partial<SaleForm["tradeIn"]>) => setF((x) => ({ ...x, tradeIn: { ...x.tradeIn, ...p } }));
+  const setPo = (p: Partial<NonNullable<SaleForm["prevOwner"]>>) => setF((x) => (x.prevOwner ? { ...x, prevOwner: { ...x.prevOwner, ...p } } : x));
+  const days = daysInStock(machine.entry_date, null, kstToday());
+  const price = Number(digits(f.price)) || 0;
+  const margin = !linkOnly && price && machine.purchase_price ? price - machine.purchase_price : null;
+  const pickedTrade = buyerMachines.find((m) => m.id === f.tradeIn.machineId);
+
+  useHelpForm("machine-sale", {
+    screen: linkOnly ? "고객 연결" : "판매 처리",
+    fields: {
+      기계: machine.model_name, 구매자: f.buyerMode === "existing" ? (f.customerLabel || "안 고름") : f.buyerMode === "new" ? `새 고객 ${f.newName}` : "이름 모름",
+      "판매가": f.price, "판매일": f.date, "보상 중고": f.tradeIn.on ? (f.tradeIn.mode === "existing" ? "구매자 기계에서 고르기" : "새로 적기") : "없음",
+      "면세유 카드": f.prevOwner ? FUEL_CARD_LABEL[f.prevOwner.fuel] : "중고 매물 아님",
+    },
+    problems,
+  });
+
+  const save = async () => {
+    setSaving(true);
+    const { data, error } = await supabase.rpc("sell_machine" as never, { p: salePayload(f, machine.id, linkOnly) } as never);
+    setSaving(false);
+    if (error) { toast.error(linkOnly ? "고객 연결을 못 했어요" : "판매 처리를 못 했어요", { description: error.message }); return; }
+    const r = (data ?? {}) as { buyer_customer_id?: string | null; trade_in_machine_id?: string | null };
+    for (const k of ["machine", "machines", "machine-sales-history", "customers", "customers-search", "customer-machines", "customer-machine-history", "sale-buyer-machines"]) qc.invalidateQueries({ queryKey: [k] });
+    invalidateUsed(qc);
+    toast.success(linkOnly ? "고객에게 연결했어요" : "판매 처리했어요", {
+      description: saleSummary(f, linkOnly),
+      ...(r.trade_in_machine_id ? { action: { label: "보상 중고 열기", onClick: () => navigate(`/used-machines?machine=${r.trade_in_machine_id}`) } } : {}),
+    });
+    onOpenChange(false);
+    onSold?.();
+  };
+
+  const chip = (on: boolean, text: string, onClick: () => void, key?: string) => (
+    <button key={key ?? text} type="button" onClick={onClick} aria-pressed={on}
+      className={cn("rounded-full border px-3 py-1.5 text-sm", on ? "border-primary bg-primary/15 text-primary font-semibold" : "text-muted-foreground hover:bg-muted")}>{text}</button>
+  );
+  const buyerModes: [BuyerMode, string][] = linkOnly ? [["existing", "기존 고객"], ["new", "새 고객"]] : [["existing", "기존 고객"], ["new", "새 고객 등록"], ["unknown", "이름 모름"]];
+  const steps = useMemo(() => {
+    const out: string[] = [];
+    const who = f.buyerMode === "existing" ? (f.customerLabel.split(" (")[0] || "고른 고객") : f.buyerMode === "new" ? `「${f.newName.trim() || "새 고객"}」` : "";
+    if (f.buyerMode === "new") out.push(`새 고객 ${who}을(를) 고객관리에 등록해요${f.newPhone.trim() ? "" : " (연락처는 나중에 넣어도 돼요)"}`);
+    if (linkOnly) out.push(`기계를 ${who} 고객에게 연결해요 (판매 실적에는 안 들어가요)`);
+    else if (f.buyerMode === "unknown") out.push(`고객 없이 판매만 남겨요 · 기계 메모와 판매 이력에 「구매자: ${f.unknownName.trim() || "이름 모름"}」`);
+    else out.push(`기계가 ${who} 고객 기계가 되고 판매완료로 바뀌어요`);
+    if (listing) out.push("중고 매물은 판매완료가 되고, 마켓에 올렸으면 마켓에서도 판매완료로 바뀌어요");
+    if (f.prevOwner?.register && !f.prevOwner.linked && f.prevOwner.name.trim()) out.push(`전 주인 「${f.prevOwner.name.trim()}」을(를) 고객으로 등록해요`);
+    if (!linkOnly && f.tradeIn.on) {
+      const t = f.tradeIn.mode === "existing" ? (pickedTrade ? `${pickedTrade.model_name}` : "고른 손님 기계") : (f.tradeIn.model.trim().toUpperCase() || "보상 기계");
+      out.push(`보상 중고 ${t}을(를) 중고 재고(판매 준비)로 넣어요 · 매입가 ${f.tradeIn.price ? won(Number(digits(f.tradeIn.price))) : "-"}, 전 주인은 구매자`);
+    }
+    return out;
+  }, [f, linkOnly, listing, pickedTrade]);
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent hideClose className={`sm:max-w-2xl max-h-[92vh] flex flex-col ${formDialogContentClass}`} onInteractOutside={(e) => e.preventDefault()} onOpenAutoFocus={(e) => e.preventDefault()}>
+        <FormDialogTopBar title={linkOnly ? "고객 연결" : "판매 처리"} onClose={() => onOpenChange(false)} onSave={save} saving={saving}
+          saveLabel={linkOnly ? "연결" : "판매 완료"} saveDisabled={problems.length > 0} blockedReasons={problems} />
+        <div className={`flex-1 overflow-y-auto space-y-5 pb-4 ${formDialogBodyClass}`}>
+          <DialogDescription asChild>
+            <div className="rounded-2xl bg-muted/60 p-3 text-sm flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span className="text-base font-bold text-foreground">{machine.manufacturer} {machine.model_name}</span>
+              <span className="text-xs">{machine.machine_type} · 제조번호 {machine.serial_number && !isUnknownSerial(machine.serial_number) ? machine.serial_number : "없음"}</span>
+              <span className="text-xs">재고 {days ?? "-"}일째{machine.purchase_price ? ` · 매입가 ${won(machine.purchase_price)}` : ""}</span>
+            </div>
+          </DialogDescription>
+
+          <section className="space-y-3">
+            <h3 className="text-sm font-bold">{linkOnly ? "어느 고객 기계예요?" : "누구에게 팔아요?"}</h3>
+            <div className="flex flex-wrap gap-1.5">{buyerModes.map(([v, t]) => chip(f.buyerMode === v, t, () => setF((x) => ({ ...x, buyerMode: v, tradeIn: v !== "existing" && x.tradeIn.mode === "existing" ? { ...x.tradeIn, mode: "new", machineId: "" } : x.tradeIn })), v))}</div>
+            {f.buyerMode === "existing" && (
+              <CustomerSearchInput value={f.customerLabel} placeholder="고객 이름·전화번호로 찾기"
+                onChange={(v) => setF((x) => ({ ...x, customerLabel: v, customerId: "", tradeIn: { ...x.tradeIn, machineId: "" } }))}
+                onSelect={(c) => setF((x) => ({ ...x, customerId: c.id, customerLabel: c.phone ? `${c.name} (${c.phone})` : c.name, tradeIn: { ...x.tradeIn, machineId: "" } }))} />
+            )}
+            {f.buyerMode === "existing" && f.customerLabel && !f.customerId && <p className="text-xs text-amber-700 dark:text-amber-300">목록에서 고객을 눌러 골라 주세요. 없는 분이면 「새 고객 등록」을 쓰세요.</p>}
+            {f.buyerMode === "new" && (
+              <div className="grid gap-3 sm:grid-cols-2 rounded-2xl border p-3">
+                <div className="space-y-1"><Label className="text-xs">이름 *</Label><Input value={f.newName} onChange={(e) => set("newName", e.target.value)} placeholder="예: 박영호" maxLength={40} /></div>
+                <div className="space-y-1"><Label className="text-xs">연락처 <span className="text-muted-foreground font-normal">(몰라도 돼요)</span></Label><Input inputMode="tel" value={f.newPhone} onChange={(e) => set("newPhone", e.target.value)} placeholder="010-" maxLength={30} /></div>
+                <div className="space-y-1 sm:col-span-2"><Label className="text-xs">주소</Label><Input value={f.newAddress} onChange={(e) => set("newAddress", e.target.value)} placeholder="예: 전남 장흥군 장흥읍 …" maxLength={200} /></div>
+                <p className="sm:col-span-2 text-[11px] text-muted-foreground">고객관리에 바로 등록돼요. 연락처·주소는 나중에 고객 정보에서 채워도 돼요.</p>
+              </div>
+            )}
+            {f.buyerMode === "unknown" && (
+              <div className="space-y-1 rounded-2xl border p-3">
+                <Label className="text-xs">누구인지 메모 <span className="text-muted-foreground font-normal">(선택)</span></Label>
+                <Input value={f.unknownName} onChange={(e) => set("unknownName", e.target.value)} placeholder="예: 장날 손님, 목포 중개상" maxLength={60} />
+                <p className="text-[11px] text-muted-foreground">고객을 만들지 않고 판매만 기록해요. 나중에 알게 되면 기계 상세의 「구매자 고객 연결」로 이어요.</p>
+              </div>
+            )}
+          </section>
+
+          {!linkOnly && (
+            <section className="space-y-2">
+              <h3 className="text-sm font-bold">판매가 · 판매일</h3>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1"><Label className="text-xs">판매가 (원) *</Label>
+                  <Input inputMode="numeric" className="text-right tabular-nums font-semibold" value={money(f.price)} onChange={(e) => set("price", digits(e.target.value))} placeholder="예: 23,000,000" />
+                  {price > 0 && <p className="text-[11px] text-muted-foreground">{manwon(price)}{margin != null ? ` · 매입가보다 ${margin >= 0 ? "+" : "−"}${manwon(Math.abs(margin))}` : ""}</p>}
+                </div>
+                <div className="space-y-1"><Label className="text-xs">판매일 *</Label><Input type="date" value={f.date} onChange={(e) => set("date", e.target.value)} /></div>
+              </div>
+            </section>
+          )}
+
+          {f.prevOwner && (
+            <section className="space-y-3 rounded-2xl border p-3">
+              <h3 className="text-sm font-bold flex items-center gap-1.5"><UserRound className="h-4 w-4" />전 주인 · 면세유 <span className="font-normal text-xs text-muted-foreground">팔기 전에 확인해요</span></h3>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1"><Label className="text-xs">전 주인 이름</Label><Input value={f.prevOwner.name} onChange={(e) => setPo({ name: e.target.value })} placeholder="예: 김영수" maxLength={40} /></div>
+                <div className="space-y-1"><Label className="text-xs">전 주인 연락처</Label><Input inputMode="tel" value={f.prevOwner.phone} onChange={(e) => setPo({ phone: e.target.value })} placeholder="010-" maxLength={30} /></div>
+              </div>
+              {f.prevOwner.linked
+                ? <p className="text-[11px] text-muted-foreground">전 주인은 고객관리에 있는 고객이에요.</p>
+                : <label className="flex items-center gap-2 text-sm cursor-pointer w-fit"><Checkbox checked={f.prevOwner.register} disabled={!f.prevOwner.name.trim()} onCheckedChange={(v) => setPo({ register: !!v })} />전 주인도 고객으로 등록</label>}
+              <div className="space-y-1">
+                <Label className="text-xs">면세유 카드</Label>
+                <div className="flex flex-wrap gap-1.5 items-center"><Fuel className="h-4 w-4 text-muted-foreground" />
+                  {(["pending", "done", "na"] as FuelCardStatus[]).map((s) => chip(f.prevOwner!.fuel === s, FUEL_CARD_LABEL[s].replace("면세유 ", ""), () => setPo({ fuel: s }), s))}
+                </div>
+                {f.prevOwner.fuel === "pending" && <p className="text-xs text-amber-700 dark:text-amber-300">전 주인 면세유 카드에서 이 기계를 빼야 새 주인이 면세유를 받을 수 있어요. 정리했으면 「정리 완료」를 눌러 주세요.</p>}
+              </div>
+            </section>
+          )}
+
+          {!linkOnly && (
+            <section className={cn("space-y-3 rounded-2xl border p-3", f.tradeIn.on && "border-primary/40 bg-primary/5")}>
+              <div className="flex items-center gap-3">
+                <Recycle className="h-5 w-5 text-primary shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold text-sm">보상으로 손님 기계를 받아요</p>
+                  <p className="text-[11px] text-muted-foreground">받은 기계는 중고 재고(판매 준비)로 들어가고 전 주인은 구매자로 적혀요.</p>
+                </div>
+                <Switch checked={f.tradeIn.on} onCheckedChange={(v) => setTrade({ on: v, mode: v && f.buyerMode === "existing" && buyerMachines.length ? "existing" : f.tradeIn.mode })} aria-label="보상 중고" />
+              </div>
+              {f.tradeIn.on && (
+                <>
+                  <div className="flex flex-wrap gap-1.5">
+                    {f.buyerMode === "existing" && f.customerId && chip(f.tradeIn.mode === "existing", `구매자 기계에서 고르기${buyerMachines.length ? ` (${buyerMachines.length})` : ""}`, () => setTrade({ mode: "existing" }), "ex")}
+                    {chip(f.tradeIn.mode === "new", "새로 적기", () => setTrade({ mode: "new", machineId: "" }), "new")}
+                  </div>
+                  {f.tradeIn.mode === "existing" ? (
+                    buyerMachines.length === 0
+                      ? <p className="text-sm text-muted-foreground rounded-xl border border-dashed p-3 text-center">이 고객 이름으로 등록된 기계가 없어요. 「새로 적기」로 넣어 주세요.</p>
+                      : <div className="grid gap-2 sm:grid-cols-2">
+                          {buyerMachines.map((bm) => (
+                            <button key={bm.id} type="button" onClick={() => setTrade({ machineId: bm.id })} aria-pressed={f.tradeIn.machineId === bm.id}
+                              className={cn("rounded-xl border px-3 py-2 text-left", f.tradeIn.machineId === bm.id ? "border-primary bg-primary/10" : "hover:bg-muted/60")}>
+                              <span className="block font-semibold text-sm">{bm.manufacturer} {bm.model_name}</span>
+                              <span className="block text-xs text-muted-foreground">{classificationLabel(bm.classification ?? "")} · {isUnknownSerial(bm.serial_number) ? "제조번호 없음" : bm.serial_number}{bm.sale_date ? ` · ${bm.sale_date.slice(0, 4)}년 판매` : ""}</span>
+                            </button>
+                          ))}
+                        </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <div className="space-y-1"><Label className="text-xs">모델명 *</Label>
+                        <MachineModelField value={f.tradeIn.model} onChange={(v) => setTrade({ model: v })}
+                          onPick={(m) => setTrade({ model: m.model, classification: m.classification, ...(m.manufacturer && MANUFACTURERS.includes(m.manufacturer) ? { manufacturer: m.manufacturer } : {}) })} />
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1"><Label className="text-xs">제조사</Label>
+                          <Select value={f.tradeIn.manufacturer} onValueChange={(v) => setTrade({ manufacturer: v })}>
+                            <SelectTrigger><SelectValue /></SelectTrigger>
+                            <SelectContent>{MANUFACTURERS.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-1"><Label className="text-xs">기종</Label>
+                          <Select value={f.tradeIn.classification} onValueChange={(v) => setTrade({ classification: v })}>
+                            <SelectTrigger><SelectValue /></SelectTrigger>
+                            <SelectContent>{classificationChoices(f.tradeIn.classification).map((c) => <SelectItem key={c} value={c}>{classificationLabel(c)}</SelectItem>)}</SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+                      <div className="space-y-1"><Label className="text-xs">제조번호 {isYanmar(f.tradeIn.manufacturer) ? "*" : <span className="font-normal text-muted-foreground">(모르면 비워 두세요)</span>}</Label>
+                        <Input value={f.tradeIn.serial} onChange={(e) => setTrade({ serial: e.target.value })} placeholder={isYanmar(f.tradeIn.manufacturer) ? "예: TJB14821" : "비우면 「미확인-…」으로 들어가요"} maxLength={60} />
+                      </div>
+                    </div>
+                  )}
+                  <div className="space-y-1 max-w-xs"><Label className="text-xs">보상가 (매입가, 원) *</Label>
+                    <Input inputMode="numeric" className="text-right tabular-nums" value={money(f.tradeIn.price)} onChange={(e) => setTrade({ price: digits(e.target.value) })} placeholder="예: 6,000,000" />
+                    {Number(digits(f.tradeIn.price)) > 0 && price > 0 && <p className="text-[11px] text-muted-foreground">받을 돈 {manwon(Math.max(0, price - Number(digits(f.tradeIn.price))))} (판매가 − 보상가)</p>}
+                  </div>
+                </>
+              )}
+            </section>
+          )}
+
+          <section className="space-y-1">
+            <Label className="text-xs">메모 <span className="text-muted-foreground font-normal">(판매 이력에 남아요)</span></Label>
+            <Textarea rows={2} value={f.notes} onChange={(e) => set("notes", e.target.value)} placeholder="할부·인도 조건, 같이 간 작업기 등" maxLength={1000} />
+          </section>
+
+          <section className="rounded-2xl bg-muted/60 p-3 space-y-1.5">
+            <p className="text-sm font-bold flex items-center gap-1.5"><HandCoins className="h-4 w-4" />이렇게 처리돼요</p>
+            <ul className="text-sm space-y-1">{steps.map((s) => <li key={s} className="flex gap-1.5"><span className="text-muted-foreground">•</span><span>{s}</span></li>)}</ul>
+            {problems.length > 0 && <p className="text-xs text-amber-700 dark:text-amber-300 pt-1">아직: {problems.join(" · ")}</p>}
+          </section>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * 「이름 모름」으로 판 기계(판매완료인데 고객 없음)를 나중에 고객에게 잇는다.
+ * 기존 고객을 고르거나 새 고객(연락처 몰라도 됨)을 등록하고, 판매 이력에 「고객 연결」을 남긴다.
+ */
+export function LinkBuyerDialog({ open, onOpenChange, machine }: { open: boolean; onOpenChange: (v: boolean) => void; machine: { id: string; model_name: string | null; sale_date: string | null } }) {
+  const qc = useQueryClient();
+  const [mode, setMode] = useState<"existing" | "new">("existing");
+  const [pick, setPick] = useState({ id: "", label: "" });
+  const [nw, setNw] = useState({ name: "", phone: "" });
+  const [saving, setSaving] = useState(false);
+  useEffect(() => { if (open) { setMode("existing"); setPick({ id: "", label: "" }); setNw({ name: "", phone: "" }); } }, [open]);
+  const ready = mode === "existing" ? !!pick.id : !!nw.name.trim();
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      let cid = pick.id;
+      if (mode === "new") {
+        const { data, error } = await supabase.from("customers").insert({ name: nw.name.trim(), phone: nw.phone.trim() }).select("id").single();
+        if (error) throw error;
+        cid = data.id;
+      }
+      const { data: upd, error } = await supabase.from("machines").update({ customer_id: cid }).eq("id", machine.id).is("customer_id", null).select("id");
+      if (error) throw error;
+      if (!upd?.length) throw new Error("이미 다른 고객에게 연결된 기계예요. 새로 고침해 보세요.");
+      await supabase.from("machine_sales_history").insert({ machine_id: machine.id, event_type: "customer_link", event_date: kstToday(), from_customer_id: null, to_customer_id: cid, price: null, notes: "이름 모름으로 판 기계의 구매자 연결" } as never);
+      for (const k of ["machine", "machines", "machine-sales-history", "customers", "customers-search", "customer-machines"]) qc.invalidateQueries({ queryKey: [k] });
+      toast.success("구매자를 고객으로 이었어요");
+      onOpenChange(false);
+    } catch (e) {
+      toast.error("연결하지 못했어요", { description: (e as Error).message });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>구매자 고객 연결</DialogTitle>
+          <DialogDescription className="text-xs">{machine.model_name} · {machine.sale_date ?? ""} 판매 · 이름 모름으로 판 기계를 고객에게 이어요.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="flex gap-1.5">
+            {([["existing", "기존 고객"], ["new", "새 고객 등록"]] as const).map(([v, t]) => (
+              <button key={v} type="button" onClick={() => setMode(v)} aria-pressed={mode === v}
+                className={cn("rounded-full border px-3 py-1.5 text-sm", mode === v ? "border-primary bg-primary/15 text-primary font-semibold" : "text-muted-foreground hover:bg-muted")}>{t}</button>
+            ))}
+          </div>
+          {mode === "existing"
+            ? <CustomerSearchInput value={pick.label} placeholder="고객 이름·전화번호로 찾기" onChange={(v) => setPick({ id: "", label: v })} onSelect={(c) => setPick({ id: c.id, label: c.phone ? `${c.name} (${c.phone})` : c.name })} />
+            : <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1"><Label className="text-xs">이름 *</Label><Input value={nw.name} onChange={(e) => setNw((x) => ({ ...x, name: e.target.value }))} maxLength={40} /></div>
+                <div className="space-y-1"><Label className="text-xs">연락처 (몰라도 돼요)</Label><Input inputMode="tel" value={nw.phone} onChange={(e) => setNw((x) => ({ ...x, phone: e.target.value }))} placeholder="010-" maxLength={30} /></div>
+              </div>}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>취소</Button>
+          <Button onClick={save} disabled={!ready || saving}>{saving ? "잇는 중…" : "연결"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

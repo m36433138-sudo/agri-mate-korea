@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ChevronDown, ExternalLink, Fuel, Globe, HandCoins, ImagePlus, Star, UserRound } from "lucide-react";
@@ -12,6 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { FormDialogTopBar, formDialogBodyClass, formDialogContentClass } from "@/components/forms/FormDialogTopBar";
 import MachinePhotoManager from "@/components/machines/MachinePhotoManager";
+import MachineSaleDialog from "@/components/machines/MachineSaleDialog";
 import { isUnknownSerial } from "@/lib/machineValidation";
 import { useHelpForm } from "@/lib/helpContext";
 import {
@@ -43,11 +44,11 @@ const formOf = (r: UsedRow): Form => ({
 
 /**
  * 중고 매물 한 대: 판매 상태, 마켓에 보일 정보(제목·가격·연식·시간·마력·조수·등급·타이어·지역·특징·설명·사진), 판매자, 내부 메모(최저가 포함).
- * 「마켓에 올리기」는 판매중·예약중이고 가격·사진이 있을 때만 켤 수 있다. 판매완료는 기계 상세의 「판매 처리」가 정한다.
+ * 「마켓에 올리기」는 판매중·예약중이고 가격·사진이 있을 때만 켤 수 있다. 판매완료는 「판매 처리」(MachineSaleDialog, 여기서 바로 연다)가 정한다.
  */
 export default function UsedListingDialog({ row, canEdit, onOpenChange }: { row: UsedRow; canEdit: boolean; onOpenChange: (v: boolean) => void }) {
   const qc = useQueryClient();
-  const navigate = useNavigate();
+  const [sellOpen, setSellOpen] = useState(false);
   const [f, setF] = useState<Form>(() => formOf(row));
   const [saving, setSaving] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
@@ -137,11 +138,10 @@ export default function UsedListingDialog({ row, canEdit, onOpenChange }: { row:
                 {canEdit && m && (
                   <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2">
                     <HandCoins className="h-4 w-4 text-primary shrink-0" />
-                    <span className="text-sm flex-1 min-w-0">손님이 정해졌으면 판매 처리하세요. 판매 가격이 미리 채워져요.</span>
+                    <span className="text-sm flex-1 min-w-0">손님이 정해졌으면 판매 처리하세요. 판매 가격·전 주인이 미리 채워지고, 보상으로 받는 손님 기계도 같이 넣을 수 있어요.</span>
                     <Button type="button" size="sm" className="gap-1" onClick={() => {
-                      if (changed && !window.confirm("고친 내용을 저장하지 않고 판매 처리로 갈까요?")) return;
-                      onOpenChange(false);
-                      navigate(`/machines/${m.id}?sell=1${draft.asking_price ? `&price=${draft.asking_price}` : ""}`);
+                      if (changed && !window.confirm("고친 내용을 저장하지 않고 판매 처리할까요?")) return;
+                      setSellOpen(true);
                     }}>판매 처리</Button>
                   </div>
                 )}
@@ -241,6 +241,11 @@ export default function UsedListingDialog({ row, canEdit, onOpenChange }: { row:
             <p className="text-[11px] text-muted-foreground">매입가·최저가·내부 메모·제조번호·고객 정보는 마켓에 나가지 않아요.</p>
           </section>
         </div>
+        {m && sellOpen && (
+          <MachineSaleDialog open={sellOpen} onOpenChange={setSellOpen} initialPrice={draft.asking_price ? String(draft.asking_price) : ""}
+            machine={{ id: m.id, model_name: m.model_name, serial_number: m.serial_number, manufacturer: m.manufacturer, machine_type: "중고기계", entry_date: m.entry_date, purchase_price: m.purchase_price }}
+            onSold={() => onOpenChange(false)} />
+        )}
       </DialogContent>
     </Dialog>
   );
