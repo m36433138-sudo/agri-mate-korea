@@ -48,6 +48,16 @@ serve(async (req) => {
     const { data: rows, error } = await q.limit(500);
     if (error) throw error;
 
+    // 지워진 사진은 빼고 내보낸다 (고른 뒤에 기계 사진에서 지운 경우)
+    const visible = (rows ?? []).filter((r: any) => isPublicListing(r, Date.now()));
+    const wanted = [...new Set(visible.flatMap((r: any) => r.photo_ids ?? []))];
+    const alive = new Set<string>();
+    for (let i = 0; i < wanted.length; i += 200) {
+      const { data: ph } = await db.from("machine_photos").select("id").in("id", wanted.slice(i, i + 200));
+      for (const p of ph ?? []) alive.add(p.id as string);
+    }
+    for (const r of rows ?? []) (r as any).photo_ids = ((r as any).photo_ids ?? []).filter((id: string) => alive.has(id));
+
     const { data: company } = await db.from("companies").select("company_name, phone").order("is_default", { ascending: false }).order("sort_order").limit(1).maybeSingle();
     const seller = { name: company?.company_name ?? "광문농기", phone: company?.phone ?? "" };
     const now = Date.now();

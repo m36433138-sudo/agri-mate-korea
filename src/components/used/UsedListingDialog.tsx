@@ -49,7 +49,7 @@ export default function UsedListingDialog({ row, canEdit, onOpenChange }: { row:
   const [saving, setSaving] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
   useEffect(() => setF(formOf(row)), [row]);
-  const { data: photos = [] } = useMachinePhotos(row.machine_id);
+  const { data: photos = [], isFetched: photosLoaded } = useMachinePhotos(row.machine_id);
   const { data: seller } = useDefaultSeller();
   const m = row.machines;
   const machine = { model_name: m?.model_name ?? null, manufacturer: m?.manufacturer ?? null, classification: m?.classification ?? null };
@@ -61,9 +61,9 @@ export default function UsedListingDialog({ row, canEdit, onOpenChange }: { row:
     ...row, status: f.status, publish_market: f.publish_market, title: f.title.trim() || null, asking_price: num(f.asking_price), min_price: num(f.min_price),
     price_negotiable: f.price_negotiable, model_year: num(f.model_year), hours: num(f.hours), horsepower: num(f.horsepower), rows_count: hasRows ? num(f.rows_count) : null,
     grade: f.grade || null, tire_condition: f.tire_condition.trim() || null, region: f.region.trim() || null, description: f.description.trim() || null,
-    highlights: f.highlights, photo_ids: f.photo_ids.filter((id) => photos.some((p) => p.id === id) || !photos.length), seller_name: f.seller_name.trim() || null,
+    highlights: f.highlights, photo_ids: f.photo_ids.filter((id) => !photosLoaded || photos.some((p) => p.id === id)), seller_name: f.seller_name.trim() || null,
     seller_phone: f.seller_phone.trim() || null, memo: f.memo.trim() || null,
-  }), [f, row, photos, hasRows]);
+  }), [f, row, photos, photosLoaded, hasRows]);
   const problems = publishProblems(draft, machine);
   const preview = marketItem(draft, machine, draft.photo_ids.map((id) => photos.find((p) => p.id === id)?.url ?? ""), seller ?? { name: "광문농기", phone: "" });
   const changed = JSON.stringify(formOf(row)) !== JSON.stringify(f);

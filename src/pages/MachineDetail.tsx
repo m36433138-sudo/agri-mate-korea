@@ -714,6 +714,9 @@ function SaleDialog({ open, onOpenChange, machineId, entryDate, isSale = true }:
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["machine", machineId] });
       qc.invalidateQueries({ queryKey: ["machines"] });
+      // 판매·인수는 DB 트리거가 중고 매물 상태도 바꾼다
+      qc.invalidateQueries({ queryKey: ["used-listing"] });
+      qc.invalidateQueries({ queryKey: ["used-listings"] });
       qc.invalidateQueries({ queryKey: ["customers"] });
       qc.invalidateQueries({ queryKey: ["machine-sales-history", machineId] });
       qc.invalidateQueries({ queryKey: ["customer-machines"] });
@@ -859,6 +862,8 @@ function EditMachineDialog({ open, onOpenChange, machine }: { open: boolean; onO
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["machine", machine.id] });
       qc.invalidateQueries({ queryKey: ["machines"] });
+      qc.invalidateQueries({ queryKey: ["used-listing"] });
+      qc.invalidateQueries({ queryKey: ["used-listings"] });
       toast({ title: "기계 정보가 수정되었습니다." });
       onOpenChange(false);
     },
@@ -991,6 +996,8 @@ function TradeInDialog({ open, onOpenChange, machine }: { open: boolean; onOpenC
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["machine", machine.id] });
       qc.invalidateQueries({ queryKey: ["machines"] });
+      qc.invalidateQueries({ queryKey: ["used-listing"] });
+      qc.invalidateQueries({ queryKey: ["used-listings"] });
       qc.invalidateQueries({ queryKey: ["customers"] });
       qc.invalidateQueries({ queryKey: ["machine-sales-history", machine.id] });
       toast({ title: "중고 인수 완료", description: "재고(중고기계)로 편입되었습니다. 수리 이력은 그대로 유지됩니다." });
