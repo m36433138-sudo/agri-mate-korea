@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  daysSince, emptyReturnForm, emptySaleForm, returnPayload, returnProblems, returnRefund, saleEventLabel, salePayload, saleProblems, saleSummary,
+  daysSince, emptyReturnForm, returnStats, emptySaleForm, returnPayload, returnProblems, returnRefund, saleEventLabel, salePayload, saleProblems, saleSummary,
   type ReturnForm, type SaleForm,
 } from "./machineSale";
 
@@ -76,5 +76,21 @@ describe("판매 취소(반납)", () => {
     expect(daysSince(null, "2026-12-05")).toBeNull();
     expect(saleEventLabel("return")).toBe("판매 취소(반납)");
     expect(saleEventLabel("trade_in_back")).toBe("보상 중고 돌려줌");
+  });
+});
+
+describe("판매 실적의 반납", () => {
+  it("기간 안 반납만, 최근 것부터, 환불·공제 합계", () => {
+    const rows = [
+      { event_date: "2026-11-30", price: 16_500_000, deduction: 500_000 },
+      { event_date: "2026-12-03", price: 8_000_000, deduction: null },
+      { event_date: "2026-12-01", price: 0, deduction: 300_000 },
+    ];
+    const s = returnStats(rows, "2026-12-01", "2026-12-31");
+    expect(s.count).toBe(2);
+    expect(s.refund).toBe(8_000_000);
+    expect(s.deduction).toBe(300_000);
+    expect(s.list.map((r) => r.event_date)).toEqual(["2026-12-03", "2026-12-01"]);
+    expect(returnStats([], "2026-01-01", "2026-12-31")).toMatchObject({ count: 0, refund: 0, deduction: 0 });
   });
 });

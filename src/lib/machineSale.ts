@@ -143,3 +143,15 @@ export function returnPayload(f: ReturnForm, machineId: string, salePrice: numbe
     trade_ins: tradeIns.map((t) => ({ machine_id: t.machineId, action: f.tradeIns[t.machineId] })),
   };
 }
+
+/** 판매 실적의 「반납」: 기간 안의 판매 취소 건수·환불액·공제액 (환불은 돈이 나간 것, 공제는 반납 때 받은 돈) */
+export type ReturnEvent = { event_date: string; price: number | null; deduction: number | null };
+export function returnStats<T extends ReturnEvent>(rows: T[], from: string, to: string) {
+  const list = rows.filter((r) => r.event_date >= from && r.event_date <= to).sort((a, b) => b.event_date.localeCompare(a.event_date));
+  return {
+    list,
+    count: list.length,
+    refund: list.reduce((s, r) => s + (r.price || 0), 0),
+    deduction: list.reduce((s, r) => s + (r.deduction || 0), 0),
+  };
+}
