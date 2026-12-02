@@ -242,12 +242,9 @@ export default function OperationsDashboard() {
       // sheet_assignments upsert — 수리기사가 있을 때만
       if (confirmRow.수리기사) {
         try {
-          // employees 테이블에서 해당 기사 ID 조회
-          const { data: emp } = await supabase
-            .from("employees")
-            .select("id")
-            .eq("name", confirmRow.수리기사)
-            .maybeSingle();
+          // 기사 ID: 직원 계정은 employees에서 다른 사람을 못 읽으므로 staff_directory에서 이름으로 찾는다
+          const { data: staff } = await (supabase as any).rpc("staff_directory");
+          const emp = ((staff ?? []) as { id: string; name: string }[]).find((s) => s.name === confirmRow.수리기사) ?? null;
 
           await (supabase as any)
             .from("sheet_assignments")

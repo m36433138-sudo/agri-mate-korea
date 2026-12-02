@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { StaffPicker } from "@/components/StaffPicker";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -70,15 +71,6 @@ export default function RepairEditDialog({ open, onOpenChange, repair }: Props) 
   // 기존 부품 목록을 다 불러온 뒤의 값을 "변경 없음" 기준으로 삼는다
   const [partsLoaded, setPartsLoaded] = useState(false);
 
-  const { data: employees } = useQuery({
-    queryKey: ["employees-list"],
-    enabled: open,
-    queryFn: async () => {
-      const { data, error } = await supabase.from("employees").select("id, name").order("name");
-      if (error) throw error;
-      return data || [];
-    },
-  });
 
   const { data: existingParts } = useQuery({
     queryKey: ["repair-parts-edit", repair?.id],
@@ -380,6 +372,7 @@ export default function RepairEditDialog({ open, onOpenChange, repair }: Props) 
           onSave={() => updateMutation.mutate()}
           saving={updateMutation.isPending}
           saveDisabled={!valid}
+          blockedReasons={[!repairDate && "수리일을 넣어 주세요", !repairContent && "수리 내용을 적어 주세요"].filter(Boolean) as string[]}
           extra={repair && (
             <LastModifiedInfo updatedBy={repair.updated_by} updatedAt={repair.updated_at} className="pt-1 text-center sm:text-left" />
           )}
@@ -400,16 +393,7 @@ export default function RepairEditDialog({ open, onOpenChange, repair }: Props) 
             </div>
             <div>
               <Label>담당 기사</Label>
-              <select
-                value={technician}
-                onChange={(e) => setTechnician(e.target.value)}
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-              >
-                <option value="">선택하세요</option>
-                {employees?.map((emp: any) => (
-                  <option key={emp.id} value={emp.name}>{emp.name}</option>
-                ))}
-              </select>
+              <StaffPicker value={technician} onChange={setTechnician} placeholder="선택하세요" />
             </div>
           </div>
 

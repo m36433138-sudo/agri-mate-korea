@@ -27,6 +27,10 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { notifyRepairSaved, rememberNotifyTo, rememberedNotifyTo, repairNotice } from "@/lib/repairNotify";
 import { partsText } from "@/lib/errorCodeRecords";
 import { StaffPicker } from "@/components/StaffPicker";
+import { AddMachineForCustomerDialog } from "@/components/machines/AddMachineForCustomerDialog";
+import { useUserRole } from "@/hooks/useUserRole";
+import { repairSaveProblems } from "@/lib/repairSaveHint";
+import { useHelpForm } from "@/lib/helpContext";
 
 type PartRow = {
   part_id: string;
@@ -173,18 +177,6 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
   const [notifyTo, setNotifyTo] = useState(rememberedNotifyTo);
   const [printAfter, setPrintAfter] = useState(() => { try { return localStorage.getItem(PRINT_AFTER_KEY) === "1"; } catch { return false; } });
 
-  const { data: employees } = useQuery({
-    queryKey: ["employees-list"],
-    enabled: open,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("employees")
-        .select("id, name")
-        .order("name");
-      if (error) throw error;
-      return data || [];
-    },
-  });
 
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>("");
   const [selectedCustomerName, setSelectedCustomerName] = useState<string>("");
@@ -200,6 +192,11 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
   const [selectedMachineId, setSelectedMachineId] = useState(machineId || "");
   const [selectedMachineName, setSelectedMachineName] = useState(machineName || "");
   const [machineResults, setMachineResults] = useState<any[]>([]);
+  // 검색이 끝난 글자 (결과 0건 안내를 검색 도중에 띄우지 않으려고)
+  const [machineSearchDone, setMachineSearchDone] = useState("");
+  const [addMachineOpen, setAddMachineOpen] = useState(false);
+  const { hasPermission } = useUserRole();
+  const canAddMachine = hasPermission("add_machines");
 
   const [partRows, setPartRows] = useState<PartRow[]>([]);
   const [defaultBranch, setDefaultBranch] = useState<"장흥" | "강진">("장흥");
@@ -332,6 +329,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
     }
     const { data } = await query;
     setMachineResults(data || []);
+    setMachineSearchDone(q);
   };
 
   const pickMachine = (m: any) => {
@@ -798,7 +796,30 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
     onError: (error: any) => toast({ title: "오류", description: error.message, variant: "destructive" }),
   });
 
-  const valid = selectedMachineId && repairDate && repairContent;
+  // 저장이 안 되는 이유를 콕 집어 (아래 안내·흐린 저장 버튼·도우미에 같이 쓴다)
+  const saveProblems = repairSaveProblems({
+    customerId: selectedCustomerId, machineId: selectedMachineId, machineSearch,
+    customerMachineCount: customerMachines.length, repairDate, repairContent,
+    machineResultCount: machineSearch.trim() && machineSearchDone === machineSearch ? machineResults.length : null,
+  });
+  const valid = saveProblems.length === 0;
+  useHelpForm("repair-input", open ? {
+    screen: "수리 이력 추가",
+    fields: {
+      고객: selectedCustomerId ? "골랐음" : machineId ? "(기계 화면에서 열어 고객 칸 없음)" : "안 고름",
+      "이 고객의 등록 기계 수": selectedCustomerId ? customerMachines.length : null,
+      기계: selectedMachineId ? selectedMachineName : "안 고름",
+      "기계 검색칸": machineSearch || "",
+      "기계 검색 결과 수": machineSearch ? machineResults.length : null,
+      수리일: repairDate || "",
+      "수리 내용": repairContent ? `${repairContent.length}자` : "비어 있음",
+      "담당 기사": technician || "안 고름",
+      "부품 줄 수": partRows.length,
+      결제: paymentMode,
+      "기계 등록 권한": canAddMachine,
+    },
+    problems: saveProblems,
+  } : null);
 
   // 기계 자동 매칭(작업표 초안)은 비동기로 채워지므로 비교에서 뺀다 — 사람이 입력한 값만 본다
   const snapshot = JSON.stringify({
@@ -825,6 +846,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
           onSave={() => saveMutation.mutate()}
           saving={saveMutation.isPending}
           saveDisabled={!valid}
+          blockedReasons={saveProblems}
         />
 
         <div
@@ -962,6 +984,21 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
                             className="pl-9"
                           />
                         </div>
+                        {(customerMachines.length === 0 || (machineSearch.trim() && machineSearchDone === machineSearch && machineResults.length === 0)) && (
+                          <div className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs space-y-1.5">
+                            <p className="text-amber-800 dark:text-amber-300">
+                              {machineSearch.trim() && machineSearchDone === machineSearch && machineResults.length === 0
+                                ? `이 고객 기계 중 「${machineSearch.trim()}」이(가) 없어요.`
+                                : "이 고객에게 등록된 기계가 없어요."}
+                              {" "}기계를 먼저 등록해야 수리 이력을 저장할 수 있어요.
+                            </p>
+                            {canAddMachine ? (
+                              <Button type="button" size="sm" variant="outline" className="h-8 gap-1 bg-background" onClick={() => setAddMachineOpen(true)}>
+                                <Plus className="h-3.5 w-3.5" />이 고객에게 기계 등록
+                              </Button>
+                            ) : <p className="text-muted-foreground">기계 등록 권한이 없어요. 관리자에게 등록을 부탁하세요.</p>}
+                          </div>
+                        )}
                         {machineResults.length > 0 && (
                           <div className="absolute top-full left-0 right-0 mt-1 bg-popover border rounded-md shadow-lg z-50 max-h-48 overflow-y-auto">
                             {machineResults.map((machine) => (
@@ -994,16 +1031,8 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
                 </div>
                 <div>
                   <Label>담당 기사</Label>
-                  <select
-                    value={technician}
-                    onChange={(e) => setTechnician(e.target.value)}
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <option value="">선택하세요</option>
-                    {employees?.map((emp: any) => (
-                      <option key={emp.id} value={emp.name}>{emp.name}</option>
-                    ))}
-                  </select>
+                  {/* 직원은 다른 직원 정보를 못 읽으니 이름·팀만 주는 staff_directory로 고른다 (사무실 직원이 기사 이름으로 올릴 때) */}
+                  <StaffPicker value={technician} onChange={setTechnician} placeholder="선택하세요" />
                 </div>
               </div>
 
@@ -1390,9 +1419,13 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
             </div>
           </div>
           {!valid && (
-            <p className="text-[11px] text-muted-foreground self-center">기계·수리일·수리 내용을 넣으면 저장할 수 있어요</p>
+            <p className="text-[11px] text-amber-700 dark:text-amber-300 self-center max-w-xs">저장하려면: {saveProblems.join(" · ")}</p>
           )}
         </DialogFooter>
+        {selectedCustomerId && (
+          <AddMachineForCustomerDialog open={addMachineOpen} onOpenChange={setAddMachineOpen} customerId={selectedCustomerId}
+            initialModel={machineSearch} onCreated={(m) => { setCustomerMachines((prev) => [...prev, m]); pickMachine(m); }} />
+        )}
       </DialogContent>
     </Dialog>
   );

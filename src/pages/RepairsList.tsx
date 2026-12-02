@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
+import { useTechnicians } from "@/hooks/useTechnicians";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
@@ -146,14 +147,8 @@ export default function RepairsList() {
     },
   });
 
-  const { data: employees } = useQuery({
-    queryKey: ["employees-list"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("employees").select("id, name").order("name");
-      if (error) throw error;
-      return data || [];
-    },
-  });
+  // 직원 계정도 기사 전체로 거를 수 있게 (employees는 본인 줄만 보인다)
+  const { data: employees } = useTechnicians();
 
   const { search, setSearch, filtered: searchFiltered } = useListFilter<RepairWithMachine>({
     data: repairs,
