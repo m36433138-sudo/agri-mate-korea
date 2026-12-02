@@ -8,6 +8,7 @@ describe("maskPersonal", () => {
     expect(maskPersonal("010-1234-5678 / 061-862-1234")).toBe("010-****-5678 / 061-****-1234");
     expect(maskPersonal("주민 800101-1234567, 8001011234567")).toBe("주민 ******-*******, *************");
     expect(maskPersonal("농협 301-0000-1234-11")).toBe("농협 301…11");
+    expect(maskPersonal("기업 30101234567 / 하나 1234567890")).toBe("기업 301…67 / 하나 123…90");
     expect(maskPersonal("119802-55710 · 1A7700-12345 · 2026-12-02 · 4,170,000원")).toBe("119802-55710 · 1A7700-12345 · 2026-12-02 · 4,170,000원");
   });
 });
@@ -23,6 +24,19 @@ describe("repairSaveProblems", () => {
       "고객을 먼저 고르고, 그 고객의 기계를 골라 주세요", "수리일을 넣어 주세요", "수리 내용을 적어 주세요",
     ]);
     expect(repairSaveProblems({ ...base, machineId: "m" })).toEqual([]);
+  });
+});
+
+describe("민감한 칸", () => {
+  it("통장·계좌 칸은 하이픈 둘로 나뉜 번호도 끝 2자리만 남긴다", () => {
+    document.body.innerHTML = `
+      <div role="dialog" data-state="open"><h2>출금 처리</h2>
+        <div><label>보낸 통장</label><input placeholder="예: 농협 301-…" value="농협 352-123456789"></div>
+        <div><label>메모</label><input value="119802-55710 2개"></div>
+      </div>`;
+    const s = screenSnapshot(document);
+    expect(s.lines).toContain("예: 농협 301-…: 「농협 ***-*******89」");
+    expect(s.lines).toContain("메모: 「119802-55710 2개」");
   });
 });
 

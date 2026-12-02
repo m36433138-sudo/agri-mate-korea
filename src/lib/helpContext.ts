@@ -50,8 +50,14 @@ export function maskPersonal(text: string): string {
     .replace(/\b\d{6}[1-8]\d{6}\b/g, "*************")
     // 계좌번호처럼 하이픈으로 셋 이상 나뉜 긴 숫자, 12자리 넘는 숫자 (부품번호 119802-55710·날짜는 그대로)
     .replace(/\b\d{2,6}(?:-\d{2,6}){2,}\b/g, (m) => (m.replace(/\D/g, "").length >= 10 ? `${m.slice(0, 3)}…${m.slice(-2)}` : m))
-    .replace(/\b\d{12,}\b/g, (m) => `${m.slice(0, 3)}…${m.slice(-2)}`);
+    .replace(/\b\d{12,}\b/g, (m) => `${m.slice(0, 3)}…${m.slice(-2)}`)
+    // 붙여 쓴 10~11자리 숫자(계좌 등, 전화번호는 위에서 이미 바뀜)
+    .replace(/\b\d{10,11}\b/g, (m) => `${m.slice(0, 3)}…${m.slice(-2)}`);
 }
+
+/** 계좌·통장·카드번호·주민·사업자번호 칸은 모양과 상관없이 숫자를 끝 2자리만 남긴다 */
+export const SENSITIVE_FIELD = /계좌|통장|은행|account|주민|카드\s*번호|사업자\s*번호|비밀/i;
+export const maskDigits = (v: string) => v.replace(/\d(?=(?:\D*\d){2})/g, "*");
 
 // ───────── 화면 읽기 ─────────
 
@@ -69,11 +75,17 @@ export function screenSnapshot(doc: Document = document, maxChars = 3500): { tit
   const described = new Set<Element>();
   const push = (s: string) => { const t = clean(s); if (t && !seen.has(t)) { seen.add(t); lines.push(t); } };
 
+  // 칸 이름(라벨·aria-label·placeholder·바로 위 라벨)으로 민감한 칸인지 본다
+  const fieldName = (el: Element) => [
+    el.getAttribute("aria-label"), el.getAttribute("placeholder"), el.getAttribute("name"), el.id ? doc.querySelector(`label[for="${el.id}"]`)?.textContent : null,
+    el.closest("label")?.textContent, el.parentElement?.querySelector("label")?.textContent, el.parentElement?.parentElement?.querySelector(":scope > label")?.textContent,
+  ].filter(Boolean).join(" ");
   const valueOf = (el: Element): string => {
     if (el instanceof HTMLInputElement) {
       if (el.type === "password") return "(비밀번호)";
       if (el.type === "checkbox" || el.type === "radio") return el.checked ? "켜짐" : "꺼짐";
-      return el.value ? `「${el.value}」` : `비어 있음${el.placeholder ? ` (안내: ${el.placeholder})` : ""}`;
+      const v = SENSITIVE_FIELD.test(fieldName(el)) ? maskDigits(el.value) : el.value;
+      return v ? `「${v}」` : `비어 있음${el.placeholder ? ` (안내: ${el.placeholder})` : ""}`;
     }
     if (el instanceof HTMLTextAreaElement) return el.value ? `「${el.value.slice(0, 200)}」` : "비어 있음";
     if (el instanceof HTMLSelectElement) return `「${clean(el.selectedOptions[0]?.textContent) || "선택 안 함"}」`;
@@ -98,7 +110,8 @@ export function screenSnapshot(doc: Document = document, maxChars = 3500): { tit
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
       const i = el as HTMLInputElement;
       if (i.type === "hidden" || i.type === "file" || described.has(el)) return;
-      const name = i.getAttribute("aria-label") || i.getAttribute("placeholder") || i.name || "입력칸";
+      const near = clean(el.parentElement?.querySelector(":scope > label")?.textContent);
+      const name = i.getAttribute("aria-label") || i.getAttribute("placeholder") || near || i.name || "입력칸";
       push(`${name}: ${valueOf(el)}`);
       return;
     }

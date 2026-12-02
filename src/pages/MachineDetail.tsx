@@ -15,7 +15,9 @@ import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CustomerSearchInput } from "@/components/CustomerSearchInput";
-import { ArrowLeft, Plus, Pencil, Printer, ChevronDown, ChevronUp, Tractor, Trash2, Zap, Undo2, History, ArrowRight, Images, Cog } from "lucide-react";
+import { ArrowLeft, Plus, Pencil, Printer, ChevronDown, ChevronUp, Tractor, Trash2, Zap, Undo2, History, ArrowRight, Images, Cog, Recycle, Globe } from "lucide-react";
+import { useUsedListingFor, manwon } from "@/components/used/usedData";
+import { USED_STATUS_LABEL, USED_STATUS_TONE } from "@/lib/usedMachines";
 import { Textarea } from "@/components/ui/textarea";
 import RepairInputModal from "@/components/RepairInputModal";
 import type { Machine, Customer, Repair } from "@/types/database";
@@ -31,6 +33,8 @@ const MACHINE_TYPES = ["새기계", "중고기계", "타사기계"];
 
 export default function MachineDetail() {
   const { id } = useParams<{ id: string }>();
+  // 중고 매물 (중고 재고가 되면 저절로 생긴다)
+  const { data: usedListing } = useUsedListingFor(id);
   const { toast } = useToast();
   const qc = useQueryClient();
   const [saleOpen, setSaleOpen] = useState(false);
@@ -202,6 +206,19 @@ export default function MachineDetail() {
           )}
         </CardContent>
       </Card>
+
+      {usedListing && (
+        <Link to={`/used-machines?machine=${machine.id}`} className="mb-4 flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 hover:bg-muted/40 print:hidden">
+          <Recycle className="h-5 w-5 text-primary shrink-0" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold">중고 매물</span>
+            <span className="block text-xs text-muted-foreground">판매 가격 {manwon(usedListing.asking_price)} · 사진·설명을 넣고 마켓에 올려요</span>
+          </span>
+          <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${USED_STATUS_TONE[usedListing.status]}`}>{USED_STATUS_LABEL[usedListing.status]}</span>
+          {usedListing.publish_market && <span className="rounded-full bg-primary text-primary-foreground px-2 py-0.5 text-[11px] font-semibold inline-flex items-center gap-1"><Globe className="h-3 w-3" />마켓</span>}
+          <ArrowRight className="h-4 w-4 text-muted-foreground shrink-0" />
+        </Link>
+      )}
 
       <Card className="mb-4 print:shadow-none print:border">
         <CardHeader className="pb-3">
