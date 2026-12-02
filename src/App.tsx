@@ -17,6 +17,7 @@ const Dashboard = lazy(() => import("@/pages/Index"));
 const CustomerHome = lazy(() => import("@/pages/CustomerHome"));
 const MachinesList = lazy(() => import("@/pages/MachinesList"));
 const MachineDetail = lazy(() => import("@/pages/MachineDetail"));
+const UsedMachinesPage = lazy(() => import("@/pages/UsedMachinesPage"));
 const CustomersList = lazy(() => import("@/pages/CustomersList"));
 const CustomerDetail = lazy(() => import("@/pages/CustomerDetail"));
 const RepairsList = lazy(() => import("@/pages/RepairsList"));
@@ -115,6 +116,7 @@ const App = () => (
                         <Route path="/onsite-repairs" element={<ProtectedRoute requiredPermission="view_onsite"><OnsiteRepairs /></ProtectedRoute>} />
                         <Route path="/machines" element={<ProtectedRoute requiredPermission="view_machines"><MachinesList /></ProtectedRoute>} />
                         <Route path="/machines/:id" element={<ProtectedRoute requiredPermission="view_machines"><MachineDetail /></ProtectedRoute>} />
+                        <Route path="/used-machines" element={<ProtectedRoute requiredPermission="view_machines"><UsedMachinesPage /></ProtectedRoute>} />
                         <Route path="/attachments" element={<ProtectedRoute requiredPermission="view_attachments"><AttachmentsCatalog /></ProtectedRoute>} />
                         <Route path="/customers" element={<ProtectedRoute requiredPermission="view_customers"><CustomersList /></ProtectedRoute>} />
                         <Route path="/customers/:id" element={<ProtectedRoute requiredPermission="view_customers"><CustomerDetail /></ProtectedRoute>} />

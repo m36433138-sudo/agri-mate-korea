@@ -1,0 +1,95 @@
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { MachineModelField } from "@/components/machines/MachineModelField";
+import { classificationChoices, classificationLabel } from "@/lib/machineModels";
+import { isYanmar, machineFormReady, serialForSave, validateMachineTypeClassification } from "@/lib/machineValidation";
+import { db, invalidateUsed, kstToday } from "./usedData";
+
+const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "국제", "존디어", "기타"];
+const blank = () => ({ manufacturer: "얀마", model_name: "", serial_number: "", classification: "농업용트랙터", entry_date: kstToday(), purchase_price: "", notes: "" });
+
+/**
+ * 중고 입고: 사 온 중고기계를 기계관리 재고(중고기계·재고중)로 등록한다 → 매물 「판매 준비」가 저절로 생기고 바로 연다.
+ * 손님 기계를 받아 오는 경우는 기계 상세의 「중고 인수」를 쓴다 (수리 이력이 이어진다).
+ */
+export default function AddUsedMachineDialog({ open, onOpenChange, onCreated }: {
+  open: boolean; onOpenChange: (v: boolean) => void; onCreated: (machineId: string) => void;
+}) {
+  const qc = useQueryClient();
+  const [f, setF] = useState(blank);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => { if (open) setF(blank()); }, [open]);
+  const ready = machineFormReady(f, true);
+  const yanmar = isYanmar(f.manufacturer);
+
+  const save = async () => {
+    const check = validateMachineTypeClassification({ machine_type: "중고기계", classification: f.classification });
+    if (check.ok === false) { toast.error(check.message); return; }
+    const serial = serialForSave(f.serial_number, f.manufacturer);
+    if (!serial) { toast.error("얀마 기계는 제조번호를 적어 주세요"); return; }
+    setSaving(true);
+    const { data, error } = await db.from("machines").insert({
+      model_name: f.model_name.trim().toUpperCase(), serial_number: serial, manufacturer: f.manufacturer, classification: f.classification,
+      machine_type: "중고기계", status: "재고중", entry_date: f.entry_date, purchase_price: Number(f.purchase_price) || 0, notes: f.notes.trim() || null,
+    }).select("id").single();
+    setSaving(false);
+    if (error) {
+      toast.error(/duplicate|unique/i.test(error.message) ? "같은 제조번호 기계가 이미 있어요. 손님 기계를 받아 온 거면 그 기계 상세에서 「중고 인수」를 해 주세요." : error.message);
+      return;
+    }
+    toast.success("중고 재고로 등록했어요", { description: "매물 정보와 사진을 넣어 주세요." });
+    invalidateUsed(qc);
+    onOpenChange(false);
+    onCreated(data.id as string);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>중고 입고</DialogTitle>
+          <DialogDescription className="text-xs">사 온 중고기계를 재고로 등록해요. 우리 손님 기계를 받아 온 경우는 그 기계 상세의 「중고 인수」를 쓰면 수리 이력이 이어져요.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div><Label>모델명 *</Label>
+            <MachineModelField value={f.model_name} onChange={(v) => setF((x) => ({ ...x, model_name: v }))}
+              onPick={(m) => setF((x) => ({ ...x, model_name: m.model, classification: m.classification, manufacturer: m.manufacturer && MANUFACTURERS.includes(m.manufacturer) ? m.manufacturer : x.manufacturer }))} />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><Label>제조사</Label>
+              <Select value={f.manufacturer} onValueChange={(v) => setF((x) => ({ ...x, manufacturer: v }))}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>{MANUFACTURERS.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <div><Label>기종 *</Label>
+              <Select value={f.classification} onValueChange={(v) => setF((x) => ({ ...x, classification: v }))}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>{classificationChoices(f.classification).map((c) => <SelectItem key={c} value={c}>{classificationLabel(c)}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+          </div>
+          <div><Label>제조번호 {yanmar ? "*" : <span className="text-xs font-normal text-muted-foreground">(모르면 비워 두세요)</span>}</Label>
+            <Input value={f.serial_number} onChange={(e) => setF((x) => ({ ...x, serial_number: e.target.value }))} placeholder={yanmar ? "예: TJB14821" : "비우면 「미확인-…」으로 들어가요"} />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><Label>입고일 *</Label><Input type="date" value={f.entry_date} onChange={(e) => setF((x) => ({ ...x, entry_date: e.target.value }))} /></div>
+            <div><Label>매입가 (원) *</Label><Input inputMode="numeric" className="text-right tabular-nums" value={f.purchase_price ? Number(f.purchase_price).toLocaleString("ko-KR") : ""}
+              onChange={(e) => setF((x) => ({ ...x, purchase_price: e.target.value.replace(/[^\d]/g, "") }))} placeholder="예: 15,000,000" /></div>
+          </div>
+          <div><Label>특이사항</Label><Input value={f.notes} onChange={(e) => setF((x) => ({ ...x, notes: e.target.value }))} placeholder="어디서 샀는지, 상태 등" /></div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>취소</Button>
+          <Button onClick={save} disabled={!ready || saving}>{saving ? "등록 중…" : "재고로 등록"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

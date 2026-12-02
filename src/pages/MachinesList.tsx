@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge, TypeBadge } from "@/components/StatusBadge";
 import { formatPrice, formatDate } from "@/lib/formatters";
-import { Plus, Upload, Trash2, FileSpreadsheet, Zap, MoreHorizontal, Tractor } from "lucide-react";
+import { Plus, Upload, Trash2, FileSpreadsheet, Zap, MoreHorizontal, Tractor, Recycle } from "lucide-react";
 import { PageHeader, SearchField, ShowMore, Segmented } from "@/components/page/PageParts";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
@@ -123,7 +123,10 @@ export default function MachinesList() {
         sub={isLoading ? "불러오는 중…" : <>전체 {(machines?.length ?? 0).toLocaleString("ko-KR")}대 · 재고 {inStockCount.toLocaleString("ko-KR")}대{filtered && filtered.length !== machines?.length && <> · 찾은 기계 {filtered.length.toLocaleString("ko-KR")}대</>}</>}
         actions={
           <>
-            <Button variant="outline" className="h-11 rounded-full bg-card" onClick={() => setBulkOpen(true)}>
+            <Button asChild variant="outline" className="h-11 rounded-full bg-card">
+              <Link to="/used-machines"><Recycle className="h-4 w-4 mr-1.5" /> 중고기계</Link>
+            </Button>
+            <Button variant="outline" className="h-11 rounded-full bg-card hidden sm:inline-flex" onClick={() => setBulkOpen(true)}>
               <Upload className="h-4 w-4 mr-1.5" /> 일괄 등록
             </Button>
             <Button className="h-11 rounded-full px-5" onClick={() => setOpen(true)}>

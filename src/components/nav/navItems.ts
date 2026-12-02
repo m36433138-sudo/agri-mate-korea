@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, Tractor, Users, Wrench, Sparkles, Package, ListChecks, UserCog, User, Home,
   MessageSquare, ClipboardList, BarChart3, Clock, Truck, Briefcase, Building2, MapPin, Landmark,
-  FileText, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane, History, Megaphone, Gauge, PackageOpen,
+  FileText, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane, History, Megaphone, Gauge, PackageOpen, Recycle,
 } from "lucide-react";
 
 export type NavItem = { title: string; url: string; icon: LucideIcon; badge?: number };
@@ -43,6 +43,7 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, un
       items: [
         ...pick(can("view_customers"), { title: "고객관리", url: "/customers", icon: Users }),
         ...pick(can("view_machines"), { title: "기계관리", url: "/machines", icon: Tractor }),
+        ...pick(can("view_machines"), { title: "중고기계", url: "/used-machines", icon: Recycle }),
         ...pick(can("view_attachments"), { title: "작업기 관리", url: "/attachments", icon: Cog }),
       ],
     },
