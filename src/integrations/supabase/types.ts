@@ -2641,6 +2641,7 @@ export type Database = {
       machine_sales_history: {
         Row: {
           created_at: string
+          deduction: number | null
           event_date: string
           event_type: string
           from_customer_id: string | null
@@ -2648,7 +2649,9 @@ export type Database = {
           machine_id: string
           mileage: number | null
           notes: string | null
+          prev_state: Json | null
           price: number | null
+          related_machine_id: string | null
           to_customer_id: string | null
           updated_at: string
           updated_by: string | null
@@ -2656,6 +2659,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           created_at?: string
+          deduction?: number | null
           event_date: string
           event_type: string
           from_customer_id?: string | null
@@ -2663,13 +2667,16 @@ export type Database = {
           machine_id: string
           mileage?: number | null
           notes?: string | null
+          prev_state?: Json | null
           price?: number | null
+          related_machine_id?: string | null
           to_customer_id?: string | null
           updated_at?: string
           updated_by?: string | null
         }
         Update: {
           created_at?: string
+          deduction?: number | null
           event_date?: string
           event_type?: string
           from_customer_id?: string | null
@@ -2677,7 +2684,9 @@ export type Database = {
           machine_id?: string
           mileage?: number | null
           notes?: string | null
+          prev_state?: Json | null
           price?: number | null
+          related_machine_id?: string | null
           to_customer_id?: string | null
           updated_at?: string
           updated_by?: string | null
@@ -5602,6 +5611,7 @@ export type Database = {
       }
       can_view_purchases: { Args: Record<PropertyKey, never>; Returns: boolean }
       cancel_leave: { Args: { _id: string }; Returns: undefined }
+      cancel_machine_sale: { Args: { p: Json }; Returns: Json }
       create_ledger_repair: { Args: { p: Json }; Returns: string }
       create_part_sale: { Args: { _items: Json; _sale: Json }; Returns: string }
       create_purchase: { Args: { p: Json }; Returns: string }
@@ -5802,6 +5812,7 @@ export type Database = {
         }[]
       }
       search_normalize: { Args: { value: string }; Returns: string }
+      sell_machine: { Args: { p: Json }; Returns: Json }
       set_customer_resident: {
         Args: { p_customer: string; p_value: string }
         Returns: string
