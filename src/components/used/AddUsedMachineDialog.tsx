@@ -12,7 +12,7 @@ import { isYanmar, machineFormReady, serialForSave, validateMachineTypeClassific
 import { db, invalidateUsed, kstToday } from "./usedData";
 
 const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "국제", "존디어", "기타"];
-const blank = () => ({ manufacturer: "얀마", model_name: "", serial_number: "", classification: "농업용트랙터", entry_date: kstToday(), purchase_price: "", notes: "" });
+const blank = () => ({ manufacturer: "얀마", model_name: "", serial_number: "", classification: "농업용트랙터", entry_date: kstToday(), purchase_price: "", notes: "", prev_owner_name: "", prev_owner_phone: "" });
 
 /**
  * 중고 입고: 사 온 중고기계를 기계관리 재고(중고기계·재고중)로 등록한다 → 매물 「판매 준비」가 저절로 생기고 바로 연다.
@@ -42,6 +42,11 @@ export default function AddUsedMachineDialog({ open, onOpenChange, onCreated }: 
     if (error) {
       toast.error(/duplicate|unique/i.test(error.message) ? "같은 제조번호 기계가 이미 있어요. 손님 기계를 받아 온 거면 그 기계 상세에서 「중고 인수」를 해 주세요." : error.message);
       return;
+    }
+    // 판 사람(전 주인)은 매물에 적는다 — 매물은 기계를 넣을 때 DB가 만들어 둔다
+    if (f.prev_owner_name.trim() || f.prev_owner_phone.trim()) {
+      const { error: e2 } = await db.from("used_listings").update({ prev_owner_name: f.prev_owner_name.trim() || null, prev_owner_phone: f.prev_owner_phone.trim() || null }).eq("machine_id", data.id);
+      if (e2) toast.error("전 주인을 저장하지 못했어요. 매물 창에서 다시 적어 주세요.");
     }
     toast.success("중고 재고로 등록했어요", { description: "매물 정보와 사진을 넣어 주세요." });
     invalidateUsed(qc);
@@ -82,6 +87,10 @@ export default function AddUsedMachineDialog({ open, onOpenChange, onCreated }: 
             <div><Label>입고일 *</Label><Input type="date" value={f.entry_date} onChange={(e) => setF((x) => ({ ...x, entry_date: e.target.value }))} /></div>
             <div><Label>매입가 (원) *</Label><Input inputMode="numeric" className="text-right tabular-nums" value={f.purchase_price ? Number(f.purchase_price).toLocaleString("ko-KR") : ""}
               onChange={(e) => setF((x) => ({ ...x, purchase_price: e.target.value.replace(/[^\d]/g, "") }))} placeholder="예: 15,000,000" /></div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><Label>전 주인 (판 사람)</Label><Input value={f.prev_owner_name} onChange={(e) => setF((x) => ({ ...x, prev_owner_name: e.target.value }))} placeholder="면세유 카드 정리용" maxLength={40} /></div>
+            <div><Label>전 주인 연락처</Label><Input inputMode="tel" value={f.prev_owner_phone} onChange={(e) => setF((x) => ({ ...x, prev_owner_phone: e.target.value }))} placeholder="010-" maxLength={30} /></div>
           </div>
           <div><Label>특이사항</Label><Input value={f.notes} onChange={(e) => setF((x) => ({ ...x, notes: e.target.value }))} placeholder="어디서 샀는지, 상태 등" /></div>
         </div>

@@ -1,0 +1,145 @@
+/**
+ * 판매 처리 창(MachineSaleDialog)의 계산: 빠진 것 찾기와 sell_machine에 넘길 값.
+ * 구매자는 기존 고객 / 새 고객(연락처 몰라도 됨) / 이름 모름, 중고기계면 전 주인·면세유, 보상으로 받은 손님 기계는 중고 재고로.
+ */
+import { isYanmar } from "./machineValidation";
+import type { FuelCardStatus } from "./usedMachines";
+
+export type BuyerMode = "existing" | "new" | "unknown";
+export type SaleForm = {
+  buyerMode: BuyerMode;
+  customerId: string; customerLabel: string;
+  newName: string; newPhone: string; newAddress: string;
+  unknownName: string;
+  price: string; date: string; notes: string;
+  /** 중고 매물이 있는 기계만 */
+  prevOwner: { name: string; phone: string; fuel: FuelCardStatus; register: boolean; linked: boolean } | null;
+  tradeIn: { on: boolean; mode: "existing" | "new"; machineId: string; model: string; manufacturer: string; classification: string; serial: string; price: string };
+};
+
+export const emptySaleForm = (today: string, price = ""): SaleForm => ({
+  buyerMode: "existing", customerId: "", customerLabel: "", newName: "", newPhone: "", newAddress: "", unknownName: "",
+  price, date: today, notes: "", prevOwner: null,
+  tradeIn: { on: false, mode: "new", machineId: "", model: "", manufacturer: "얀마", classification: "농업용트랙터", serial: "", price: "" },
+});
+
+const digits = (s: string) => s.replace(/[^\d]/g, "");
+
+/** 저장 전에 빠진 것 (고칠 순서대로) */
+export function saleProblems(f: SaleForm, linkOnly = false): string[] {
+  const out: string[] = [];
+  if (f.buyerMode === "existing" && !f.customerId) out.push("구매자(고객)를 골라 주세요");
+  if (f.buyerMode === "new" && !f.newName.trim()) out.push("새 고객 이름을 적어 주세요");
+  if (f.buyerMode === "unknown" && linkOnly) out.push("고객 연결은 고객을 골라야 해요");
+  if (!linkOnly) {
+    if (digits(f.price) === "") out.push("판매가를 넣어 주세요");
+    if (!f.date) out.push("판매일을 넣어 주세요");
+  }
+  const t = f.tradeIn;
+  if (!linkOnly && t.on) {
+    if (t.mode === "existing") {
+      if (f.buyerMode !== "existing") out.push("구매자 기계에서 고르려면 기존 고객을 골라 주세요");
+      else if (!t.machineId) out.push("보상으로 받을 손님 기계를 골라 주세요");
+    } else {
+      if (!t.model.trim()) out.push("보상 중고 모델명을 적어 주세요");
+      if (isYanmar(t.manufacturer) && !t.serial.trim()) out.push("얀마 보상 중고는 제조번호를 적어 주세요");
+    }
+    if (digits(t.price) === "") out.push("보상가(매입가)를 넣어 주세요");
+  }
+  return out;
+}
+
+/** sell_machine(p)에 넘기는 값 */
+export function salePayload(f: SaleForm, machineId: string, linkOnly = false) {
+  const buyer =
+    f.buyerMode === "existing" ? { mode: "existing", customer_id: f.customerId }
+    : f.buyerMode === "new" ? { mode: "new", name: f.newName.trim(), phone: f.newPhone.trim(), address: f.newAddress.trim() || null }
+    : { mode: "unknown", name: f.unknownName.trim() || null };
+  return {
+    machine_id: machineId,
+    link_only: linkOnly,
+    buyer,
+    sale_price: linkOnly ? null : Number(digits(f.price)),
+    sale_date: f.date,
+    notes: f.notes.trim() || null,
+    prev_owner: f.prevOwner
+      ? { name: f.prevOwner.name.trim() || null, phone: f.prevOwner.phone.trim() || null, fuel_card_status: f.prevOwner.fuel, register: f.prevOwner.register && !f.prevOwner.linked }
+      : null,
+    trade_in: !linkOnly && f.tradeIn.on
+      ? f.tradeIn.mode === "existing"
+        ? { mode: "existing", machine_id: f.tradeIn.machineId, price: Number(digits(f.tradeIn.price)) }
+        : { mode: "new", model_name: f.tradeIn.model.trim(), manufacturer: f.tradeIn.manufacturer, classification: f.tradeIn.classification,
+            serial_number: f.tradeIn.serial.trim() || null, price: Number(digits(f.tradeIn.price)) }
+      : null,
+  };
+}
+
+/** 저장 뒤 한 줄 요약: 「김영수 고객에게 2,300만원 판매 · 보상 중고 L5018 재고 등록」 */
+export function saleSummary(f: SaleForm, linkOnly = false): string {
+  const who = f.buyerMode === "existing" ? (f.customerLabel.split(" (")[0] || "고객") : f.buyerMode === "new" ? `${f.newName.trim()}(새 고객)` : (f.unknownName.trim() || "이름 모름");
+  const price = Number(digits(f.price));
+  const won = price >= 10000 ? `${(price / 10000).toLocaleString("ko-KR")}만원` : `${price.toLocaleString("ko-KR")}원`;
+  const head = linkOnly ? `${who} 고객에게 연결` : `${who}에게 ${won} 판매`;
+  const trade = !linkOnly && f.tradeIn.on ? ` · 보상 중고${f.tradeIn.mode === "new" && f.tradeIn.model ? ` ${f.tradeIn.model.trim().toUpperCase()}` : ""} 재고 등록` : "";
+  return head + trade;
+}
+
+/** 판매 이력 종류 → 화면 글자 */
+export const SALE_EVENT_LABEL: Record<string, string> = {
+  sale: "판매", trade_in: "중고 인수", transfer: "이전", customer_link: "고객 연결", return: "판매 취소(반납)", trade_in_back: "보상 중고 돌려줌",
+};
+export const saleEventLabel = (t: string | null | undefined) => (t ? SALE_EVENT_LABEL[t] ?? t : "-");
+
+/* ── 판매 취소(반납) ─────────────────────────────────────────────── */
+
+/** 판매 뒤 이만큼 지나면 「중고 인수가 맞지 않나요?」라고 묻는다 */
+export const RETURN_SUGGEST_DAYS = 30;
+export const daysSince = (date: string | null | undefined, today: string): number | null =>
+  date ? Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${date.slice(0, 10)}T00:00:00Z`)) / 86_400_000) : null;
+
+/** 그 판매 때 받은 보상 중고 */
+export type ReturnTradeIn = { machineId: string; model: string; price: number; status: string | null };
+export type FuelMoved = "yes" | "no" | "unknown";
+export type ReturnForm = {
+  date: string; deduction: string; refund: string; refundTouched: boolean; reason: string;
+  fuel: FuelMoved; tradeIns: Record<string, "" | "back" | "keep">;
+};
+export const emptyReturnForm = (today: string): ReturnForm => ({ date: today, deduction: "", refund: "", refundTouched: false, reason: "", fuel: "unknown", tradeIns: {} });
+
+/**
+ * 돌려줄 돈: 판매가 − 공제액 − 돌려주는 보상 중고값 (손님은 판매가에서 보상가를 뺀 만큼만 냈으니).
+ * 보상 중고를 우리가 가지면 그 값도 손님 몫이라 빼지 않는다.
+ */
+export function returnRefund(salePrice: number | null | undefined, deduction: string, tradeIns: ReturnTradeIn[], picks: ReturnForm["tradeIns"]): number {
+  const back = tradeIns.filter((t) => picks[t.machineId] === "back").reduce((s, t) => s + (t.price || 0), 0);
+  return Math.max(0, (salePrice || 0) - (Number(digits(deduction)) || 0) - back);
+}
+
+export function returnProblems(f: ReturnForm, tradeIns: ReturnTradeIn[], saleDate: string | null | undefined): string[] {
+  const out: string[] = [];
+  if (!f.reason.trim()) out.push("반납 사유를 적어 주세요");
+  if (!f.date) out.push("반납일을 넣어 주세요");
+  else if (saleDate && f.date < saleDate.slice(0, 10)) out.push(`반납일이 판매일(${saleDate.slice(0, 10)})보다 빨라요`);
+  if (f.refundTouched && digits(f.refund) === "") out.push("환불액을 넣어 주세요 (안 돌려주면 0)");
+  for (const t of tradeIns) {
+    const a = f.tradeIns[t.machineId];
+    if (!a) out.push(`보상 중고 ${t.model}을(를) 돌려줄지 우리가 가질지 골라 주세요`);
+    else if (a === "back" && t.status !== "재고중") out.push(`보상 중고 ${t.model}은(는) 이미 재고가 아니라 돌려줄 수 없어요`);
+  }
+  return out;
+}
+
+/** cancel_machine_sale(p)에 넘기는 값 */
+export function returnPayload(f: ReturnForm, machineId: string, salePrice: number | null | undefined, tradeIns: ReturnTradeIn[]) {
+  const refund = f.refundTouched ? Number(digits(f.refund)) : returnRefund(salePrice, f.deduction, tradeIns, f.tradeIns);
+  return {
+    machine_id: machineId,
+    return_date: f.date,
+    refund_amount: refund,
+    deduction: Number(digits(f.deduction)) || 0,
+    reason: f.reason.trim(),
+    // 모르면 「정리 전」으로 둬서 한 번 확인하게 한다
+    fuel_moved: f.fuel !== "no",
+    trade_ins: tradeIns.map((t) => ({ machine_id: t.machineId, action: f.tradeIns[t.machineId] })),
+  };
+}

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ChevronDown, ExternalLink, Globe, ImagePlus, Star } from "lucide-react";
+import { ChevronDown, ExternalLink, Fuel, Globe, HandCoins, ImagePlus, Star, UserRound } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,10 +12,11 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { FormDialogTopBar, formDialogBodyClass, formDialogContentClass } from "@/components/forms/FormDialogTopBar";
 import MachinePhotoManager from "@/components/machines/MachinePhotoManager";
+import MachineSaleDialog from "@/components/machines/MachineSaleDialog";
 import { isUnknownSerial } from "@/lib/machineValidation";
 import { useHelpForm } from "@/lib/helpContext";
 import {
-  USED_STATUS_LABEL, USED_STATUS_TONE, categoryName, daysInStock, defaultTitle, marketCategory, marketItem, publishProblems,
+  FUEL_CARD_LABEL, USED_STATUS_LABEL, USED_STATUS_TONE, categoryName, type FuelCardStatus, daysInStock, defaultTitle, marketCategory, marketItem, publishProblems,
   type UsedRow, type UsedStatus,
 } from "@/lib/usedMachines";
 import { cn } from "@/lib/utils";
@@ -31,25 +32,28 @@ type Form = {
   status: UsedStatus; publish_market: boolean; title: string; asking_price: string; min_price: string; price_negotiable: boolean;
   model_year: string; hours: string; horsepower: string; rows_count: string; grade: "" | "A" | "B" | "C"; tire_condition: string; region: string;
   description: string; highlights: string[]; photo_ids: string[]; seller_name: string; seller_phone: string; memo: string;
+  prev_owner_name: string; prev_owner_phone: string; fuel_card_status: FuelCardStatus;
 };
 const formOf = (r: UsedRow): Form => ({
   status: r.status, publish_market: r.publish_market, title: r.title ?? "", asking_price: r.asking_price ? String(r.asking_price) : "", min_price: r.min_price ? String(r.min_price) : "",
   price_negotiable: r.price_negotiable, model_year: r.model_year ? String(r.model_year) : "", hours: r.hours != null ? String(r.hours) : "", horsepower: r.horsepower ? String(r.horsepower) : "",
   rows_count: r.rows_count ? String(r.rows_count) : "", grade: r.grade ?? "", tire_condition: r.tire_condition ?? "", region: r.region ?? "", description: r.description ?? "",
   highlights: r.highlights ?? [], photo_ids: r.photo_ids ?? [], seller_name: r.seller_name ?? "", seller_phone: r.seller_phone ?? "", memo: r.memo ?? "",
+  prev_owner_name: r.prev_owner_name ?? "", prev_owner_phone: r.prev_owner_phone ?? "", fuel_card_status: r.fuel_card_status ?? "pending",
 });
 
 /**
  * 중고 매물 한 대: 판매 상태, 마켓에 보일 정보(제목·가격·연식·시간·마력·조수·등급·타이어·지역·특징·설명·사진), 판매자, 내부 메모(최저가 포함).
- * 「마켓에 올리기」는 판매중·예약중이고 가격·사진이 있을 때만 켤 수 있다. 판매완료는 기계 상세의 「판매 처리」가 정한다.
+ * 「마켓에 올리기」는 판매중·예약중이고 가격·사진이 있을 때만 켤 수 있다. 판매완료는 「판매 처리」(MachineSaleDialog, 여기서 바로 연다)가 정한다.
  */
 export default function UsedListingDialog({ row, canEdit, onOpenChange }: { row: UsedRow; canEdit: boolean; onOpenChange: (v: boolean) => void }) {
   const qc = useQueryClient();
+  const [sellOpen, setSellOpen] = useState(false);
   const [f, setF] = useState<Form>(() => formOf(row));
   const [saving, setSaving] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
   useEffect(() => setF(formOf(row)), [row]);
-  const { data: photos = [] } = useMachinePhotos(row.machine_id);
+  const { data: photos = [], isFetched: photosLoaded } = useMachinePhotos(row.machine_id);
   const { data: seller } = useDefaultSeller();
   const m = row.machines;
   const machine = { model_name: m?.model_name ?? null, manufacturer: m?.manufacturer ?? null, classification: m?.classification ?? null };
@@ -61,9 +65,9 @@ export default function UsedListingDialog({ row, canEdit, onOpenChange }: { row:
     ...row, status: f.status, publish_market: f.publish_market, title: f.title.trim() || null, asking_price: num(f.asking_price), min_price: num(f.min_price),
     price_negotiable: f.price_negotiable, model_year: num(f.model_year), hours: num(f.hours), horsepower: num(f.horsepower), rows_count: hasRows ? num(f.rows_count) : null,
     grade: f.grade || null, tire_condition: f.tire_condition.trim() || null, region: f.region.trim() || null, description: f.description.trim() || null,
-    highlights: f.highlights, photo_ids: f.photo_ids.filter((id) => photos.some((p) => p.id === id) || !photos.length), seller_name: f.seller_name.trim() || null,
+    highlights: f.highlights, photo_ids: f.photo_ids.filter((id) => !photosLoaded || photos.some((p) => p.id === id)), seller_name: f.seller_name.trim() || null,
     seller_phone: f.seller_phone.trim() || null, memo: f.memo.trim() || null,
-  }), [f, row, photos, hasRows]);
+  }), [f, row, photos, photosLoaded, hasRows]);
   const problems = publishProblems(draft, machine);
   const preview = marketItem(draft, machine, draft.photo_ids.map((id) => photos.find((p) => p.id === id)?.url ?? ""), seller ?? { name: "광문농기", phone: "" });
   const changed = JSON.stringify(formOf(row)) !== JSON.stringify(f);
@@ -88,6 +92,7 @@ export default function UsedListingDialog({ row, canEdit, onOpenChange }: { row:
       price_negotiable: draft.price_negotiable, model_year: draft.model_year, hours: draft.hours, horsepower: draft.horsepower, rows_count: draft.rows_count,
       grade: draft.grade, tire_condition: draft.tire_condition, region: draft.region, description: draft.description, highlights: draft.highlights,
       photo_ids: draft.photo_ids, seller_name: draft.seller_name, seller_phone: draft.seller_phone, memo: draft.memo,
+      prev_owner_name: f.prev_owner_name.trim() || null, prev_owner_phone: f.prev_owner_phone.trim() || null, fuel_card_status: f.fuel_card_status,
     }).eq("id", row.id);
     setSaving(false);
     if (error) { toast.error("저장하지 못했어요", { description: error.message }); return; }
@@ -124,13 +129,23 @@ export default function UsedListingDialog({ row, canEdit, onOpenChange }: { row:
           <section className="space-y-2">
             <h3 className="text-sm font-bold">판매 상태</h3>
             {sold ? (
-              <p className="text-sm rounded-xl bg-muted/60 px-3 py-2">판매완료 {row.sold_at?.slice(0, 10)}{m?.customers?.name ? ` · ${m.customers.name}` : ""}{m?.sale_price ? ` · ${won(m.sale_price)}` : ""}. 다시 팔려면 기계 상세에서 「중고 인수」를 해요.</p>
+              <p className="text-sm rounded-xl bg-muted/60 px-3 py-2">판매완료 {row.sold_at?.slice(0, 10)}{m?.customers?.name ? ` · ${m.customers.name}` : ""}{m?.sale_price ? ` · ${won(m.sale_price)}` : ""}. 손님이 바로 돌려줬으면 기계 상세의 「판매 취소(반납)」, 쓰다가 다시 파는 거면 「중고 인수」를 해요.</p>
             ) : (
               <>
                 <div className="flex flex-wrap gap-1.5">
                   {(["preparing", "listed", "reserved", "hidden"] as UsedStatus[]).map((s) => chip(f.status === s, USED_STATUS_LABEL[s], () => setF((x) => ({ ...x, status: s, publish_market: s === "listed" || s === "reserved" ? x.publish_market : false })), s))}
                 </div>
-                <p className="text-[11px] text-muted-foreground">판매완료는 기계 상세 「판매 처리」로 하면 저절로 바뀌고 마켓에서도 판매완료로 내려가요.</p>
+                {canEdit && m && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2">
+                    <HandCoins className="h-4 w-4 text-primary shrink-0" />
+                    <span className="text-sm flex-1 min-w-0">손님이 정해졌으면 판매 처리하세요. 판매 가격·전 주인이 미리 채워지고, 보상으로 받는 손님 기계도 같이 넣을 수 있어요.</span>
+                    <Button type="button" size="sm" className="gap-1" onClick={() => {
+                      if (changed && !window.confirm("고친 내용을 저장하지 않고 판매 처리할까요?")) return;
+                      setSellOpen(true);
+                    }}>판매 처리</Button>
+                  </div>
+                )}
+                <p className="text-[11px] text-muted-foreground">판매 처리를 하면 매물이 저절로 판매완료가 되고 마켓에서도 판매완료로 바뀌어요.</p>
               </>
             )}
           </section>
@@ -182,6 +197,18 @@ export default function UsedListingDialog({ row, canEdit, onOpenChange }: { row:
             {showUpload && <div className="rounded-2xl border p-3"><MachinePhotoManager machineId={row.machine_id} /></div>}
           </section>
 
+          <section className="space-y-3 rounded-2xl border p-3">
+            <h3 className="text-sm font-bold flex items-center gap-1.5"><UserRound className="h-4 w-4" />전 주인 · 면세유 <span className="font-normal text-xs text-muted-foreground">우리끼리만 봐요</span></h3>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {field("전 주인 이름", <Input disabled={!canEdit} value={f.prev_owner_name} onChange={(e) => set("prev_owner_name", e.target.value)} placeholder="예: 김영수" maxLength={40} />,
+                row.prev_owner_customer_id ? "중고 인수한 고객에서 가져왔어요" : "사 온 중고면 판 사람 이름을 적어 주세요")}
+              {field("전 주인 연락처", <Input disabled={!canEdit} inputMode="tel" value={f.prev_owner_phone} onChange={(e) => set("prev_owner_phone", e.target.value)} placeholder="010-" maxLength={30} />)}
+            </div>
+            {row.prev_owner_customer_id && <Link to={`/customers/${row.prev_owner_customer_id}`} onClick={() => onOpenChange(false)} className="text-xs text-primary inline-flex items-center gap-0.5">전 주인 고객 정보<ExternalLink className="h-3 w-3" /></Link>}
+            {field("면세유 카드", <div className="flex flex-wrap gap-1.5 items-center"><Fuel className="h-4 w-4 text-muted-foreground" />{(["pending", "done", "na"] as FuelCardStatus[]).map((s) => chip(f.fuel_card_status === s, FUEL_CARD_LABEL[s].replace("면세유 ", ""), () => set("fuel_card_status", s), s))}</div>,
+              "전 주인 면세유 카드에서 이 기계를 빼야 새 주인에게 넘길 수 있어요")}
+          </section>
+
           <section className="space-y-3">
             <h3 className="text-sm font-bold">판매자 · 내부 메모</h3>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -214,6 +241,11 @@ export default function UsedListingDialog({ row, canEdit, onOpenChange }: { row:
             <p className="text-[11px] text-muted-foreground">매입가·최저가·내부 메모·제조번호·고객 정보는 마켓에 나가지 않아요.</p>
           </section>
         </div>
+        {m && sellOpen && (
+          <MachineSaleDialog open={sellOpen} onOpenChange={setSellOpen} initialPrice={draft.asking_price ? String(draft.asking_price) : ""}
+            machine={{ id: m.id, model_name: m.model_name, serial_number: m.serial_number, manufacturer: m.manufacturer, machine_type: "중고기계", entry_date: m.entry_date, purchase_price: m.purchase_price }}
+            onSold={() => onOpenChange(false)} />
+        )}
       </DialogContent>
     </Dialog>
   );

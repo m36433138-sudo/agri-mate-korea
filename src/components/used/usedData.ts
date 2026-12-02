@@ -1,21 +1,22 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { UsedRow } from "@/lib/usedMachines";
+import { fetchAllRows } from "@/lib/pagination";
 
 export const db = supabase as any;
 const BUCKET = "machine-photos";
 
 const SELECT = "*, machines(id, model_name, manufacturer, classification, serial_number, status, entry_date, purchase_price, sale_price, sale_date, notes, customers(name))";
 
-/** 중고 매물 전부 (한 해 수십 대라 그대로 읽는다) */
+/** 중고 매물 전부 (1000줄씩 나눠 읽는다) */
 export function useUsedListings() {
   return useQuery({
     queryKey: ["used-listings"],
     staleTime: 30_000,
     queryFn: async () => {
-      const { data, error } = await db.from("used_listings").select(SELECT).order("updated_at", { ascending: false }).limit(2000);
-      if (error) throw new Error(error.message);
-      return ((data ?? []) as UsedRow[]).map((r) => ({ ...r, asking_price: r.asking_price == null ? null : Number(r.asking_price), min_price: r.min_price == null ? null : Number(r.min_price), highlights: r.highlights ?? [], photo_ids: r.photo_ids ?? [] }));
+      // Data API 한 번에 1000줄까지라 나눠서 다 읽는다 (판매완료가 쌓여도 빠지지 않게)
+      const data = await fetchAllRows<UsedRow>((a, b) => db.from("used_listings").select(SELECT).order("updated_at", { ascending: false }).order("id").range(a, b));
+      return data.map((r) => ({ ...r, asking_price: r.asking_price == null ? null : Number(r.asking_price), min_price: r.min_price == null ? null : Number(r.min_price), highlights: r.highlights ?? [], photo_ids: r.photo_ids ?? [] }));
     },
   });
 }
@@ -26,8 +27,9 @@ export function useUsedListingFor(machineId: string | undefined) {
     queryKey: ["used-listing", machineId],
     enabled: !!machineId,
     queryFn: async () => {
-      const { data } = await db.from("used_listings").select("id, status, publish_market, asking_price, public_id").eq("machine_id", machineId).maybeSingle();
-      return data as { id: string; status: UsedRow["status"]; publish_market: boolean; asking_price: number | null; public_id: string } | null;
+      const { data } = await db.from("used_listings")
+        .select("id, status, publish_market, asking_price, public_id, prev_owner_customer_id, prev_owner_name, prev_owner_phone, fuel_card_status").eq("machine_id", machineId).maybeSingle();
+      return data as Pick<UsedRow, "id" | "status" | "publish_market" | "asking_price" | "public_id" | "prev_owner_customer_id" | "prev_owner_name" | "prev_owner_phone" | "fuel_card_status"> | null;
     },
   });
 }
