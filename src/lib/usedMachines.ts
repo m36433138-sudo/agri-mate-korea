@@ -5,7 +5,12 @@
 export * from "../../supabase/functions/_shared/marketMap";
 import type { UsedListing, UsedStatus } from "../../supabase/functions/_shared/marketMap";
 
+export type FuelCardStatus = "pending" | "done" | "na";
+export const FUEL_CARD_LABEL: Record<FuelCardStatus, string> = { pending: "면세유 정리 전", done: "면세유 정리 완료", na: "면세유 해당 없음" };
+
 export type UsedRow = UsedListing & {
+  /** 전 주인 (내부용 — 마켓에 안 나감) */
+  prev_owner_customer_id?: string | null; prev_owner_name?: string | null; prev_owner_phone?: string | null; fuel_card_status?: FuelCardStatus;
   machines: {
     id: string; model_name: string | null; manufacturer: string | null; classification: string | null; serial_number: string | null;
     status: string | null; entry_date: string | null; purchase_price: number | null; sale_price: number | null; sale_date: string | null; notes: string | null;
@@ -33,7 +38,7 @@ export function daysInStock(entry: string | null | undefined, until: string | nu
 export function usedMatches(r: UsedRow, q: string): boolean {
   const t = q.trim().toLowerCase().replace(/\s+/g, "");
   if (!t) return true;
-  return [r.title, r.machines?.model_name, r.machines?.manufacturer, r.machines?.serial_number, r.region, r.public_id]
+  return [r.title, r.machines?.model_name, r.machines?.manufacturer, r.machines?.serial_number, r.region, r.public_id, r.prev_owner_name]
     .some((v) => (v ?? "").toLowerCase().replace(/\s+/g, "").includes(t));
 }
 

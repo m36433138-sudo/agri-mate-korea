@@ -449,6 +449,13 @@
       "when": 1796200000027,
       "tag": "0063_used_listings",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1796200000028,
+      "tag": "0064_used_prev_owner",
+      "breakpoints": true
     }
   ]
 }

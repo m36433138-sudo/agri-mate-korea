@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ChevronDown, ExternalLink, Globe, ImagePlus, Star } from "lucide-react";
+import { ChevronDown, ExternalLink, Fuel, Globe, HandCoins, ImagePlus, Star, UserRound } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +15,7 @@ import MachinePhotoManager from "@/components/machines/MachinePhotoManager";
 import { isUnknownSerial } from "@/lib/machineValidation";
 import { useHelpForm } from "@/lib/helpContext";
 import {
-  USED_STATUS_LABEL, USED_STATUS_TONE, categoryName, daysInStock, defaultTitle, marketCategory, marketItem, publishProblems,
+  FUEL_CARD_LABEL, USED_STATUS_LABEL, USED_STATUS_TONE, categoryName, type FuelCardStatus, daysInStock, defaultTitle, marketCategory, marketItem, publishProblems,
   type UsedRow, type UsedStatus,
 } from "@/lib/usedMachines";
 import { cn } from "@/lib/utils";
@@ -31,12 +31,14 @@ type Form = {
   status: UsedStatus; publish_market: boolean; title: string; asking_price: string; min_price: string; price_negotiable: boolean;
   model_year: string; hours: string; horsepower: string; rows_count: string; grade: "" | "A" | "B" | "C"; tire_condition: string; region: string;
   description: string; highlights: string[]; photo_ids: string[]; seller_name: string; seller_phone: string; memo: string;
+  prev_owner_name: string; prev_owner_phone: string; fuel_card_status: FuelCardStatus;
 };
 const formOf = (r: UsedRow): Form => ({
   status: r.status, publish_market: r.publish_market, title: r.title ?? "", asking_price: r.asking_price ? String(r.asking_price) : "", min_price: r.min_price ? String(r.min_price) : "",
   price_negotiable: r.price_negotiable, model_year: r.model_year ? String(r.model_year) : "", hours: r.hours != null ? String(r.hours) : "", horsepower: r.horsepower ? String(r.horsepower) : "",
   rows_count: r.rows_count ? String(r.rows_count) : "", grade: r.grade ?? "", tire_condition: r.tire_condition ?? "", region: r.region ?? "", description: r.description ?? "",
   highlights: r.highlights ?? [], photo_ids: r.photo_ids ?? [], seller_name: r.seller_name ?? "", seller_phone: r.seller_phone ?? "", memo: r.memo ?? "",
+  prev_owner_name: r.prev_owner_name ?? "", prev_owner_phone: r.prev_owner_phone ?? "", fuel_card_status: r.fuel_card_status ?? "pending",
 });
 
 /**
@@ -45,6 +47,7 @@ const formOf = (r: UsedRow): Form => ({
  */
 export default function UsedListingDialog({ row, canEdit, onOpenChange }: { row: UsedRow; canEdit: boolean; onOpenChange: (v: boolean) => void }) {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const [f, setF] = useState<Form>(() => formOf(row));
   const [saving, setSaving] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
@@ -88,6 +91,7 @@ export default function UsedListingDialog({ row, canEdit, onOpenChange }: { row:
       price_negotiable: draft.price_negotiable, model_year: draft.model_year, hours: draft.hours, horsepower: draft.horsepower, rows_count: draft.rows_count,
       grade: draft.grade, tire_condition: draft.tire_condition, region: draft.region, description: draft.description, highlights: draft.highlights,
       photo_ids: draft.photo_ids, seller_name: draft.seller_name, seller_phone: draft.seller_phone, memo: draft.memo,
+      prev_owner_name: f.prev_owner_name.trim() || null, prev_owner_phone: f.prev_owner_phone.trim() || null, fuel_card_status: f.fuel_card_status,
     }).eq("id", row.id);
     setSaving(false);
     if (error) { toast.error("저장하지 못했어요", { description: error.message }); return; }
@@ -130,7 +134,18 @@ export default function UsedListingDialog({ row, canEdit, onOpenChange }: { row:
                 <div className="flex flex-wrap gap-1.5">
                   {(["preparing", "listed", "reserved", "hidden"] as UsedStatus[]).map((s) => chip(f.status === s, USED_STATUS_LABEL[s], () => setF((x) => ({ ...x, status: s, publish_market: s === "listed" || s === "reserved" ? x.publish_market : false })), s))}
                 </div>
-                <p className="text-[11px] text-muted-foreground">판매완료는 기계 상세 「판매 처리」로 하면 저절로 바뀌고 마켓에서도 판매완료로 내려가요.</p>
+                {canEdit && m && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2">
+                    <HandCoins className="h-4 w-4 text-primary shrink-0" />
+                    <span className="text-sm flex-1 min-w-0">손님이 정해졌으면 판매 처리하세요. 판매 가격이 미리 채워져요.</span>
+                    <Button type="button" size="sm" className="gap-1" onClick={() => {
+                      if (changed && !window.confirm("고친 내용을 저장하지 않고 판매 처리로 갈까요?")) return;
+                      onOpenChange(false);
+                      navigate(`/machines/${m.id}?sell=1${draft.asking_price ? `&price=${draft.asking_price}` : ""}`);
+                    }}>판매 처리</Button>
+                  </div>
+                )}
+                <p className="text-[11px] text-muted-foreground">판매 처리를 하면 매물이 저절로 판매완료가 되고 마켓에서도 판매완료로 바뀌어요.</p>
               </>
             )}
           </section>
@@ -180,6 +195,18 @@ export default function UsedListingDialog({ row, canEdit, onOpenChange }: { row:
             )}
             <p className="text-[11px] text-muted-foreground">고른 사진만 마켓에 나가요. 사람 얼굴·차 번호판·고객 집이 보이는 사진은 고르지 마세요.</p>
             {showUpload && <div className="rounded-2xl border p-3"><MachinePhotoManager machineId={row.machine_id} /></div>}
+          </section>
+
+          <section className="space-y-3 rounded-2xl border p-3">
+            <h3 className="text-sm font-bold flex items-center gap-1.5"><UserRound className="h-4 w-4" />전 주인 · 면세유 <span className="font-normal text-xs text-muted-foreground">우리끼리만 봐요</span></h3>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {field("전 주인 이름", <Input disabled={!canEdit} value={f.prev_owner_name} onChange={(e) => set("prev_owner_name", e.target.value)} placeholder="예: 김영수" maxLength={40} />,
+                row.prev_owner_customer_id ? "중고 인수한 고객에서 가져왔어요" : "사 온 중고면 판 사람 이름을 적어 주세요")}
+              {field("전 주인 연락처", <Input disabled={!canEdit} inputMode="tel" value={f.prev_owner_phone} onChange={(e) => set("prev_owner_phone", e.target.value)} placeholder="010-" maxLength={30} />)}
+            </div>
+            {row.prev_owner_customer_id && <Link to={`/customers/${row.prev_owner_customer_id}`} onClick={() => onOpenChange(false)} className="text-xs text-primary inline-flex items-center gap-0.5">전 주인 고객 정보<ExternalLink className="h-3 w-3" /></Link>}
+            {field("면세유 카드", <div className="flex flex-wrap gap-1.5 items-center"><Fuel className="h-4 w-4 text-muted-foreground" />{(["pending", "done", "na"] as FuelCardStatus[]).map((s) => chip(f.fuel_card_status === s, FUEL_CARD_LABEL[s].replace("면세유 ", ""), () => set("fuel_card_status", s), s))}</div>,
+              "전 주인 면세유 카드에서 이 기계를 빼야 새 주인에게 넘길 수 있어요")}
           </section>
 
           <section className="space-y-3">

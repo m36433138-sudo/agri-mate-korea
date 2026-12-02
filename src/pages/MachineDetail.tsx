@@ -1,6 +1,6 @@
 import { attachmentFitWarning } from "@/lib/attachments";
-import { useState } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useParams, Link, useSearchParams } from "react-router-dom";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -43,6 +43,16 @@ export default function MachineDetail() {
   const [expandedRepair, setExpandedRepair] = useState<string | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
   const [tradeInOpen, setTradeInOpen] = useState(false);
+  // 중고 매물 「판매 처리」에서 넘어오면(?sell=1&price=) 판매 창을 바로 연다
+  const [params, setParams] = useSearchParams();
+  const [salePrice, setSalePrice] = useState<string>("");
+  useEffect(() => {
+    if (params.get("sell") !== "1") return;
+    setSalePrice(params.get("price") ?? "");
+    setSaleOpen(true);
+    const n = new URLSearchParams(params); n.delete("sell"); n.delete("price");
+    setParams(n, { replace: true });
+  }, [params, setParams]);
   const canSeeAttachments = useUserRole().hasPermission("view_attachments");
 
   const { data: machine, isLoading } = useQuery({
@@ -433,7 +443,7 @@ export default function MachineDetail() {
         </CardContent>
       </Card>
 
-      <SaleDialog open={saleOpen} onOpenChange={setSaleOpen} machineId={machine.id} entryDate={machine.entry_date} isSale={machine.machine_type !== "타사기계"} />
+      <SaleDialog open={saleOpen && machine.status === "재고중"} onOpenChange={setSaleOpen} machineId={machine.id} entryDate={machine.entry_date} isSale={machine.machine_type !== "타사기계"} initialPrice={salePrice} />
       <RepairInputModal open={repairOpen} onOpenChange={setRepairOpen} machineId={machine.id} machineName={`${machine.model_name} (${machine.serial_number})`} />
       <EditMachineDialog open={editOpen} onOpenChange={setEditOpen} machine={machine} />
       <AttachmentDialog open={attachOpen} onOpenChange={setAttachOpen} machineId={machine.id} hostModel={machine.model_name} />
@@ -660,13 +670,17 @@ function AttachmentDialog({ open, onOpenChange, machineId, hostModel }: { open: 
   );
 }
 
-function SaleDialog({ open, onOpenChange, machineId, entryDate, isSale = true }: { open: boolean; onOpenChange: (v: boolean) => void; machineId: string; entryDate: string; isSale?: boolean }) {
+function SaleDialog({ open, onOpenChange, machineId, entryDate, isSale = true, initialPrice = "" }: { open: boolean; onOpenChange: (v: boolean) => void; machineId: string; entryDate: string; isSale?: boolean; initialPrice?: string }) {
   const { toast } = useToast();
   const qc = useQueryClient();
   const [step, setStep] = useState<"form" | "confirm">("form");
   const [mode, setMode] = useState<"existing" | "new">("existing");
   const [form, setForm] = useState({ customer_id: "", customer_name: "", sale_price: "", sale_date: "" });
   const [newCustomer, setNewCustomer] = useState({ name: "", phone: "", address: "" });
+  // 중고 매물의 판매 가격을 미리 채운다 (고칠 수 있음)
+  useEffect(() => {
+    if (open && initialPrice) setForm((f) => (f.sale_price ? f : { ...f, sale_price: initialPrice, sale_date: f.sale_date || new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10) }));
+  }, [open, initialPrice]);
 
   const daysInStock = Math.floor((new Date().getTime() - new Date(entryDate).getTime()) / (1000 * 60 * 60 * 24));
 

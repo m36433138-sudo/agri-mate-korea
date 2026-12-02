@@ -9,7 +9,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import UsedListingDialog from "@/components/used/UsedListingDialog";
 import AddUsedMachineDialog from "@/components/used/AddUsedMachineDialog";
 import { MARKET_FEED_URL, kstToday, manwon, useCoverUrls, useUsedListings, won } from "@/components/used/usedData";
-import { USED_STATUS_LABEL, USED_STATUS_TONE, daysInStock, defaultTitle, usedMatches, usedSummary, type UsedRow } from "@/lib/usedMachines";
+import { FUEL_CARD_LABEL, USED_STATUS_LABEL, USED_STATUS_TONE, daysInStock, defaultTitle, usedMatches, usedSummary, type UsedRow } from "@/lib/usedMachines";
 import { cn } from "@/lib/utils";
 
 type Tab = "stock" | "preparing" | "listed" | "reserved" | "sold" | "hidden";
@@ -74,7 +74,7 @@ export default function UsedMachinesPage() {
       </div>
 
       <div className="flex flex-col xl:flex-row xl:items-center gap-2">
-        <SearchField value={q} onChange={setQ} placeholder="모델, 제조사, 제조번호, 제목" className="xl:max-w-md" />
+        <SearchField value={q} onChange={setQ} placeholder="모델, 제조번호, 제목, 전 주인" className="xl:max-w-md" />
         <div className="overflow-x-auto -mx-4 px-4 xl:mx-0 xl:px-0">
           <Segmented<Tab> label="상태" value={tab} onChange={setTab} options={[
             { value: "stock", label: `재고 ${s.inStock}` }, { value: "preparing", label: `판매 준비 ${s.by.preparing}` }, { value: "listed", label: `판매중 ${s.by.listed}` },
@@ -129,6 +129,10 @@ function UsedCard({ r, cover, today, onOpen }: { r: UsedRow; cover?: string; tod
         <p className="font-bold leading-snug line-clamp-2">{r.title?.trim() || defaultTitle(r, machine)}</p>
         <p className="text-lg font-extrabold text-primary tabular-nums">{manwon(r.asking_price)}{r.asking_price && r.price_negotiable ? <span className="ml-1 text-[11px] font-normal text-muted-foreground">협의</span> : null}</p>
         <p className="text-xs text-muted-foreground truncate">{specs.length ? specs.join(" · ") : "연식·시간 미입력"}</p>
+        <p className="text-xs truncate flex items-center gap-1.5">
+          <span className="text-muted-foreground">전 주인</span><span className="font-medium">{r.prev_owner_name || "미입력"}</span>
+          {r.status !== "sold" && r.fuel_card_status === "pending" && <span className="ml-auto shrink-0 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 px-1.5 py-0.5 text-[10px] font-semibold">{FUEL_CARD_LABEL.pending}</span>}
+        </p>
         <div className="flex items-center gap-2 text-[11px] text-muted-foreground pt-1">
           <span className={cn("tabular-nums", stale && "text-rose-600 dark:text-rose-400 font-semibold")}>{r.status === "sold" ? `판매 ${r.sold_at?.slice(0, 10) ?? ""}` : `입고 ${days ?? "-"}일째`}</span>
           <span>· 매입 {won(m?.purchase_price)}</span>
