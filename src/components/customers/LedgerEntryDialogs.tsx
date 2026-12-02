@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Loader2, Package, Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,7 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { db } from "@/components/partReceipts/receiptData";
-import { invalidateReceivables as refreshLedger } from "@/components/receivables/receivableData";
+import { invalidateReceivables as refreshLedger, useLedgerSwitchDate } from "@/components/receivables/receivableData";
+import { inventorySearchFilter } from "@/lib/partSearch";
 import { PAYMENT_METHODS } from "@/types/workspace";
 import { cn } from "@/lib/utils";
 
@@ -28,13 +29,18 @@ function MethodChips({ value, onChange }: { value: string; onChange: (v: string)
   );
 }
 
-type SlipLine = { name: string; spec: string; qty: string; price: string };
+/** code가 있으면 창고 부품 — 저장할 때 그 창고 재고에서 뺀다 */
+type SlipLine = { name: string; spec: string; qty: string; price: string; code?: string; stock?: number | null };
 const emptyLine = (): SlipLine => ({ name: "", spec: "", qty: "1", price: "" });
-const QUICK = ["공임", "출장비", "부품", "엔진오일", "기계 잔금", "기타"];
+const QUICK = ["공임", "출장비", "기계 잔금", "기타"];
+type Branch = "장흥" | "강진";
+const BRANCH_KEY = "ledger-slip.branch";
+type InvHit = { id: string; part_code: string; part_name: string; quantity: number | null; sales_price: number | null; location_main: string | null };
 
 /**
  * 거래 입력: 천년경영 매출 전표처럼 품목·규격·수량·단가를 줄마다 적는다.
- * 그 자리에서 받은 돈은 입금으로, 나머지는 외상(미수금)으로 남는다.
+ * 부품은 창고에서 찾아 넣으면 이름·단가가 채워지고 저장할 때 재고에서 빠진다 (부품 판매와 같다).
+ * 그 자리에서 받은 돈은 입금으로, 나머지는 외상으로 거래 원장 잔액에 더해진다.
  */
 export function LedgerSlipDialog({ open, onOpenChange, customer }: {
   open: boolean; onOpenChange: (v: boolean) => void; customer: { id: string; name: string };
@@ -46,7 +52,36 @@ export function LedgerSlipDialog({ open, onOpenChange, customer }: {
   const [paid, setPaid] = useState("");
   const [method, setMethod] = useState("현금");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (open) { setDate(kstToday()); setLines([emptyLine()]); setMemo(""); setPaid(""); setMethod("현금"); } }, [open]);
+  const [branch, setBranch] = useState<Branch>(() => { try { return localStorage.getItem(BRANCH_KEY) === "강진" ? "강진" : "장흥"; } catch { return "장흥"; } });
+  const [search, setSearch] = useState("");
+  const [debounced, setDebounced] = useState("");
+  const { data: switchDate } = useLedgerSwitchDate();
+  useEffect(() => { if (open) { setDate(kstToday()); setLines([emptyLine()]); setMemo(""); setPaid(""); setMethod("현금"); setSearch(""); } }, [open]);
+  useEffect(() => { const t = setTimeout(() => setDebounced(search.trim()), 250); return () => clearTimeout(t); }, [search]);
+  const pickBranch = (b: Branch) => { setBranch(b); try { localStorage.setItem(BRANCH_KEY, b); } catch { /* 기억 못 해도 된다 */ } };
+
+  const { data: hits = [], isFetching } = useQuery({
+    queryKey: ["ledger-slip-inventory", branch, debounced],
+    enabled: open && debounced.length >= 2,
+    staleTime: 30_000,
+    queryFn: async () => {
+      const { data, error } = await db.from("inventory").select("id, part_code, part_name, quantity, sales_price, location_main")
+        .eq("branch", branch).or(inventorySearchFilter(debounced)).order("part_code").limit(12);
+      if (error) throw new Error(error.message);
+      return (data ?? []) as InvHit[];
+    },
+  });
+  const addPart = (h: InvHit) => {
+    setLines((ls) => {
+      const same = ls.findIndex((l) => l.code === h.part_code);
+      if (same >= 0) return ls.map((l, k) => (k === same ? { ...l, qty: String((Number(l.qty) || 0) + 1) } : l));
+      const line: SlipLine = { name: h.part_name || h.part_code, spec: "", qty: "1", price: String(h.sales_price ?? ""), code: h.part_code, stock: h.quantity };
+      const empty = ls.findIndex((l) => !l.name.trim());
+      return empty >= 0 ? ls.map((l, k) => (k === empty ? line : l)) : [...ls, line];
+    });
+    setSearch("");
+  };
+  const beforeSwitch = !!switchDate && date < switchDate;
 
   const amountOf = (l: SlipLine) => Math.round((Number(l.qty) || 0) * digits(l.price));
   const filled = lines.filter((l) => l.name.trim());
@@ -61,14 +96,20 @@ export function LedgerSlipDialog({ open, onOpenChange, customer }: {
   const save = async () => {
     if (!filled.length) return toast.error("품목을 한 줄 이상 적어 주세요");
     if (filled.some((l) => !(Number(l.qty) > 0))) return toast.error("수량을 확인해 주세요");
+    if (filled.some((l) => l.code && !Number.isInteger(Number(l.qty)))) return toast.error("부품 수량은 정수로 적어 주세요");
+    if (beforeSwitch) return toast.error(`장부 전환일(${switchDate}) 전 거래는 천년경영 기간이라 넣을 수 없어요`);
     setBusy(true);
     try {
       const { error } = await db.rpc("post_ledger_slip", { p: {
-        customer_id: customer.id, entry_date: date, memo, paid: paidAmt, method,
-        lines: filled.map((l) => ({ name: l.name.trim(), spec: l.spec.trim(), qty: Number(l.qty), unit_price: digits(l.price) })),
+        customer_id: customer.id, entry_date: date, memo, paid: paidAmt, method, branch,
+        lines: filled.map((l) => ({ name: l.name.trim(), spec: l.spec.trim(), qty: Number(l.qty), unit_price: digits(l.price), part_code: l.code ?? null })),
       } });
       if (error) throw new Error(error.message);
-      toast.success(`${customer.name}님 거래 ${won(total)}을 넣었어요`, { description: total - paidAmt > 0 ? `외상 ${won(total - paidAmt)}은 미수금에 들어갔어요.` : "모두 받은 거래예요." });
+      const parts = filled.filter((l) => l.code).length;
+      toast.success(`${customer.name}님 거래 ${won(total)}을 넣었어요`, {
+        description: [total - paidAmt > 0 ? `외상 ${won(total - paidAmt)}은 거래 원장 잔액에 더해졌어요.` : "모두 받은 거래예요.", parts ? `부품 ${parts}가지를 ${branch} 재고에서 뺐어요.` : ""].filter(Boolean).join(" "),
+      });
+      qc.invalidateQueries({ queryKey: ["inventory"] });
       refreshLedger(qc);
       onOpenChange(false);
     } catch (e) {
@@ -83,10 +124,49 @@ export function LedgerSlipDialog({ open, onOpenChange, customer }: {
       <DialogContent className="w-[calc(100vw-1rem)] sm:max-w-2xl max-h-[92vh] overflow-y-auto overflow-x-hidden" onOpenAutoFocus={(e) => e.preventDefault()} onInteractOutside={(e) => e.preventDefault()}>
         <DialogHeader className="text-left">
           <DialogTitle>거래 입력 · {customer.name}</DialogTitle>
-          <DialogDescription>천년경영 매출 전표처럼 적어요. 받은 돈은 입금으로, 나머지는 외상(미수금)으로 남아요.</DialogDescription>
+          <DialogDescription>천년경영 매출 전표처럼 적어요. 받은 돈은 입금으로, 나머지는 외상으로 거래 원장 잔액에 더해져요.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4 min-w-0">
-          <div className="space-y-1.5"><Label>거래일</Label><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-44" /></div>
+          <div className="space-y-1.5"><Label>거래일</Label><Input type="date" value={date} min={switchDate ?? undefined} onChange={(e) => setDate(e.target.value)} className="w-44" />
+            {beforeSwitch && <p className="text-xs text-destructive">장부 전환일({switchDate}) 전 날짜예요. 그 전 거래는 천년경영에 넣어 주세요.</p>}
+          </div>
+
+          <div className="space-y-2 rounded-2xl border p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Label className="flex items-center gap-1.5"><Package className="h-4 w-4" />부품 넣기</Label>
+              <div className="ml-auto flex rounded-full border p-0.5" role="group" aria-label="창고">
+                {(["장흥", "강진"] as Branch[]).map((b) => (
+                  <button key={b} type="button" aria-pressed={branch === b} onClick={() => pickBranch(b)}
+                    className={cn("h-7 px-3 rounded-full text-xs", branch === b ? "bg-primary text-primary-foreground font-semibold" : "text-muted-foreground")}>{b}</button>
+                ))}
+              </div>
+            </div>
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={`${branch} 재고에서 부품번호(뒷자리만도) 또는 부품명`} className="pl-9 pr-9 h-10" />
+              {search && <button type="button" aria-label="검색어 지우기" onClick={() => setSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"><X className="h-4 w-4" /></button>}
+            </div>
+            {debounced.length >= 2 && (
+              <div className="rounded-lg border max-h-56 overflow-y-auto divide-y">
+                {hits.length === 0 ? (
+                  <p className="p-3 text-xs text-muted-foreground text-center">{isFetching ? "찾는 중..." : `${branch} 재고에 없어요. 아래 줄에 품목으로 직접 적어도 돼요 (재고는 안 빠져요).`}</p>
+                ) : hits.map((h) => (
+                  <button key={h.id} type="button" onClick={() => addPart(h)} className="w-full text-left px-3 py-2 hover:bg-muted/50 flex items-center gap-3">
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-sm truncate"><span className="font-mono text-xs text-muted-foreground mr-1.5">{h.part_code}</span>{h.part_name}</span>
+                      <span className="block text-xs text-muted-foreground truncate">위치 {h.location_main || "-"}</span>
+                    </span>
+                    <span className="text-right shrink-0">
+                      <span className="block text-sm font-semibold tabular-nums">{h.sales_price ? won(Number(h.sales_price)) : "가격 없음"}</span>
+                      <span className={cn("block text-xs tabular-nums", Number(h.quantity ?? 0) > 0 ? "text-muted-foreground" : "text-destructive")}>재고 {h.quantity ?? 0}</span>
+                    </span>
+                    <Plus className="h-4 w-4 shrink-0 text-primary" />
+                  </button>
+                ))}
+              </div>
+            )}
+            <p className="text-[11px] text-muted-foreground">찾아 넣은 부품은 저장할 때 {branch} 재고에서 빠지고, 이 거래를 지우면 다시 들어가요.</p>
+          </div>
 
           <div className="space-y-2">
             <div className="flex flex-wrap gap-1.5">
@@ -107,6 +187,13 @@ export function LedgerSlipDialog({ open, onOpenChange, customer }: {
                 </div>
                 <p className="col-span-2 sm:col-span-1 text-right text-sm font-semibold tabular-nums self-center">{won(amountOf(l))}</p>
                 <Button type="button" variant="ghost" size="icon" className="h-9 w-9 hidden sm:inline-flex" aria-label="줄 빼기" onClick={() => setLines((ls) => (ls.length > 1 ? ls.filter((_, k) => k !== i) : [emptyLine()]))}><Trash2 className="h-4 w-4" /></Button>
+                {l.code && (
+                  <p className="col-[1/-1] -mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted-foreground">
+                    <Package className="h-3 w-3" /><span className="font-mono">{l.code}</span>· {branch} 재고 {l.stock ?? "-"}개
+                    {l.stock != null && Number(l.qty) > l.stock && <span className="text-destructive">· 재고보다 많아요</span>}
+                    <button type="button" className="underline" onClick={() => set(i, { code: undefined, stock: undefined })}>재고와 연결 끊기</button>
+                  </p>
+                )}
               </div>
             ))}
             <Button type="button" variant="outline" size="sm" className="gap-1" onClick={() => setLines((ls) => [...ls, emptyLine()])}><Plus className="h-4 w-4" />줄 추가</Button>

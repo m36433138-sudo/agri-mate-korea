@@ -25,17 +25,11 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   return <div className="grid grid-cols-[5.5rem_1fr] items-center gap-2"><Label className="text-sm">{label}</Label><div className="min-w-0">{children}</div></div>;
 }
 
-/** 이 고객의 남은 미수 (앱 미수금 + 맞추기 전이면 천년경영 잔액) */
+/** 이 고객의 남은 미수 = 거래 원장 잔액 (고객 계정 한 건, 합쳐진 옛 미수금은 빼고) */
 async function outstandingOf(customerId: string): Promise<number> {
-  const { data: recs } = await db.from("finance_records").select("amount, paid_amount, is_paid, source_type").eq("customer_id", customerId).eq("record_type", "receivable");
-  const rows = (recs ?? []) as { amount: number; paid_amount: number; is_paid: boolean; source_type: string }[];
-  let open = rows.reduce((t, r) => t + (r.is_paid ? 0 : Math.max(0, Number(r.amount) - Number(r.paid_amount))), 0);
-  if (!rows.some((r) => r.source_type === "ledger")) {
-    const { data: mj } = await db.rpc("mj_receivables");
-    const bal = Number(((mj ?? []) as { customer_id: string; balance: number }[]).find((r) => r.customer_id === customerId)?.balance ?? 0);
-    if (bal > 0) open += bal;
-  }
-  return open;
+  const { data: recs } = await db.from("finance_records").select("amount, paid_amount, is_paid, merged_into").eq("customer_id", customerId).eq("record_type", "receivable");
+  const rows = (recs ?? []) as { amount: number; paid_amount: number; is_paid: boolean; merged_into: string | null }[];
+  return rows.reduce((t, r) => t + (r.is_paid || r.merged_into ? 0 : Math.max(0, Number(r.amount) - Number(r.paid_amount))), 0);
 }
 
 /**

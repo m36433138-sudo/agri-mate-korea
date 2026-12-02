@@ -22,8 +22,9 @@ const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
 const daysSince = (d: string | null, today: string) => (d ? Math.floor((Date.parse(today) - Date.parse(d)) / 86400_000) : null);
 
 /**
- * 천년경영(신천년) 원장 미수: 고객마다 마지막 전기이월 + 그 뒤 거래로 계산한 잔액.
- * 앱에서 만든 미수금(수리·판매)은 천년경영에 기표되면 여기에도 들어가므로 두 숫자를 더하지 않고 나란히 보여 준다.
+ * 천년경영 비교: 가져온 신천년 원장으로 계산한 잔액(고객마다 마지막 전기이월 + 그 뒤 거래)과
+ * CSGM 거래 원장 잔액(전환일 전날 천년경영 잔액 + 전환일부터 CSGM 거래)을 나란히 보여 준다.
+ * 두 곳에 같이 적는 동안 숫자가 다르면 한쪽에 빠진 거래가 있다는 뜻이다.
  */
 export function MjReceivables({ appOutstanding }: { appOutstanding: Map<string, number> }) {
   const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
@@ -72,12 +73,14 @@ export function MjReceivables({ appOutstanding }: { appOutstanding: Map<string, 
 
   const exportXlsx = () => {
     const ws = XLSX.utils.json_to_sheet(rows.map((r) => ({
-      고객: r.c?.name ?? "(미연결)", 연락처: r.c?.phone ?? "", 천년경영코드: r.legacy_codes, 잔액: r.balance,
-      최근입금: r.last_payment ?? "", 최근거래: r.last_date ?? "", 앱미수금: r.customer_id ? appOutstanding.get(r.customer_id) ?? 0 : 0,
+      고객: r.c?.name ?? "(미연결)", 연락처: r.c?.phone ?? "", 천년경영코드: r.legacy_codes, 천년경영잔액: r.balance,
+      CSGM잔액: r.customer_id ? appOutstanding.get(r.customer_id) ?? 0 : 0,
+      차이: r.balance - (r.customer_id ? appOutstanding.get(r.customer_id) ?? 0 : 0),
+      최근입금: r.last_payment ?? "", 최근거래: r.last_date ?? "",
     })));
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "천년경영 미수");
-    XLSX.writeFile(wb, `천년경영_미수_${data?.asOf ?? today}.xlsx`);
+    XLSX.utils.book_append_sheet(wb, ws, "천년경영 비교");
+    XLSX.writeFile(wb, `천년경영_비교_${data?.asOf ?? today}.xlsx`);
   };
 
   if (error) return <p className="text-sm text-destructive">천년경영 미수를 불러오지 못했어요: {(error as Error).message}</p>;
@@ -85,7 +88,7 @@ export function MjReceivables({ appOutstanding }: { appOutstanding: Map<string, 
     <div className="space-y-4">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {[
-          ["천년경영 미수 합계", isLoading ? "–" : won(total), `${pos.length}명`],
+          ["천년경영 잔액 합계", isLoading ? "–" : won(total), `${pos.length}명`],
           ["선수금(받을 것보다 더 받음)", isLoading ? "–" : won(-advance), `${(data?.list.length ?? 0) - pos.length}명`],
           ["기준일", data?.asOf ?? "–", "마지막으로 가져온 신천년 원장"],
           ["오래 입금 없는 고객", isLoading ? "–" : `${pos.filter((r) => (daysSince(r.last_payment, today) ?? 9999) > 180).length}명`, "미수 있고 6개월 넘게 입금 없음"],
@@ -98,8 +101,8 @@ export function MjReceivables({ appOutstanding }: { appOutstanding: Map<string, 
         ))}
       </div>
       <p className="text-xs text-muted-foreground rounded-2xl bg-muted/50 px-4 py-2.5">
-        천년경영에서 가져온 신천년 원장 그대로예요. 옆의 「앱 미수금」은 「미수금」 탭 금액(천년경영 잔액 − 원장 기준일 뒤 앱 입금 + 아직 천년경영에 없는 앱 미수금)이라 두 금액을 더하지 않아요.
-        새 거래가 있으면 고객관리 ⋯ → 천년경영 거래 원장 가져오기로 최신 파일을 올리고 「천년경영 미수와 맞추기」를 눌러 주세요.
+        왼쪽 큰 숫자는 가져온 천년경영(신천년) 원장 잔액, 아래 「CSGM」은 거래 원장 잔액(장부 전환일 전날 천년경영 잔액 + 그날부터 CSGM에서 넣은 거래)이에요.
+        두 곳에 같이 적는 동안 「차이」가 보이면 한쪽에 빠진 거래가 있어요. 천년경영 파일이 기준일까지만 있으면 그 뒤 CSGM 거래만큼은 차이가 나요.
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Segmented<Sort> label="정렬" value={sort} onChange={setSort} options={[{ value: "balance", label: "잔액 큰 순" }, { value: "stale", label: "입금 오래된 순" }]} />
@@ -126,7 +129,8 @@ export function MjReceivables({ appOutstanding }: { appOutstanding: Map<string, 
                   </div>
                   <div className="text-right shrink-0">
                     <p className={cn("font-extrabold tabular-nums", r.balance < 0 && "text-sky-600")}>{won(r.balance)}</p>
-                    {app > 0 && <p className="text-[11px] text-muted-foreground tabular-nums">앱 미수금 {won(app)}</p>}
+                    <p className="text-[11px] text-muted-foreground tabular-nums">CSGM {won(app)}</p>
+                    {r.customer_id && r.balance !== app && <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 tabular-nums">차이 {won(r.balance - app)}</p>}
                     {np && <p className={cn("mt-0.5 inline-block rounded-full px-1.5 text-[11px] font-semibold tabular-nums", STATE_TONE[np.state])}>약속 {np.promised_on.slice(5)} {won(np.amount - np.received)}{np.state !== "upcoming" ? ` · ${STATE_LABEL[np.state]}` : ""}</p>}
                   </div>
                   {r.customer_id && r.balance > 0 && (

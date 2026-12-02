@@ -9,61 +9,35 @@ import { BookOpenText, ChevronLeft, ChevronRight, Gift, Printer, Plus, Wallet, T
 import { toast } from "sonner";
 import { LedgerSlipDialog } from "@/components/customers/LedgerEntryDialogs";
 import { PaymentSlipDialog } from "@/components/receivables/PaymentSlipDialog";
-import { invalidateReceivables as refreshLedger } from "@/components/receivables/receivableData";
+import { invalidateReceivables as refreshLedger, useLedgerSwitchDate } from "@/components/receivables/receivableData";
 import { cn } from "@/lib/utils";
 import { fetchAllRows } from "@/lib/pagination";
 import {
-  afterCutoff, appSlipOf, buildLedger, fromAppPayments, fromLedgerEntries, fromPartSale, fromRepair, ledgerToStatement, ledgerYears, monthCounts, periodOf,
-  type AppPartSale, type AppPayment, type AppRepair, type LedgerEntryRow, type LedgerLine,
+  appSlipOf, bookLines, buildLedger, fromLedgerEntries, ledgerToStatement, ledgerYears, monthCounts, periodOf,
+  type LedgerEntryRow, type LedgerLine,
 } from "@/lib/customerLedger";
 import { StatementPrintDialog } from "@/components/print/StatementPrintDialog";
 import { mjBookLabel } from "@/components/customers/MjLedgerImportDialog";
 
 const db = supabase as any;
 const won = (v: number) => v.toLocaleString("ko-KR");
-const SOURCE_LABEL: Record<LedgerLine["source"], string> = { mjsoft: "천년경영", repair: "수리", part_sale: "부품판매", app: "앱 입력", app_pay: "앱 입금" };
+const SOURCE_LABEL: Record<LedgerLine["source"], string> = {
+  mjsoft: "천년경영", repair: "수리", part_sale: "부품판매", machine: "기계", manual: "직접 입력", app: "거래 입력", app_pay: "입금",
+};
 const DAYS_STEP = 60;
 
-/** 고객 한 명의 원장 줄 전부: 천년경영 가져온 줄 + (마지막 가져온 날 이후) 앱 수리·부품 판매 */
-function useCustomerLedger(customerId: string, machineIds: string[]) {
+/** 고객 한 명의 장부: 전환일 전은 천년경영에서 가져온 줄, 전환일부터는 CSGM이 적은 줄 (DB가 저장 순간에 적는다) */
+function useCustomerLedger(customerId: string) {
+  const { data: switchDate, isFetched } = useLedgerSwitchDate();
   return useQuery({
-    queryKey: ["customer-ledger", customerId, machineIds.join(",")],
+    queryKey: ["customer-ledger", customerId, switchDate ?? null],
+    enabled: isFetched,
     queryFn: async () => {
-      const [entries, { data: last }] = await Promise.all([
-        fetchAllRows<LedgerEntryRow>((from, to) => db.from("ledger_entries")
-          .select("id, book, legacy_customer_code, source_key, entry_date, kind, item_code, item_name, spec, quantity, unit, unit_price, supply_amount, vat_amount, total_amount, paid_amount, discount_amount, is_free, recorded_at")
-          .eq("customer_id", customerId).order("entry_date").order("source_key").range(from, to)),
-        db.from("ledger_entries").select("entry_date").neq("book", "app").order("entry_date", { ascending: false }).limit(1),
-      ]);
-      // 천년경영을 마지막으로 가져온 날까지는 천년경영 기록이 정본 — 앱 기록은 그 다음 날부터만 더한다
-      const cutoff: string | null = last?.[0]?.entry_date ?? null;
-      const lines = fromLedgerEntries(entries);
-      // 앱에서 처리한 입금 (천년경영 미수·직접 입력·원장 입력 미수금). 수리·부품 판매 입금은 그 줄에 이미 들어 있다
-      let pq = db.from("finance_payments").select("id, amount, paid_date, method, notes, created_at, is_discount, bank_account, finance_records!inner(customer_id, source_type)")
-        .eq("finance_records.customer_id", customerId).in("finance_records.source_type", ["ledger", "manual", "app_ledger"]);
-      if (cutoff) pq = pq.gt("paid_date", cutoff);
-      const { data: pays } = await pq;
-      lines.push(...fromAppPayments((pays ?? []) as AppPayment[]));
-
-      if (machineIds.length) {
-        let q = db.from("repairs")
-          .select("id, repair_date, repair_content, technician, labor_cost, total_cost, is_free_service, free_reason, waived_amount, created_at, machines(model_name), repair_parts(quantity, unit_price, parts(part_number, part_name))")
-          .in("machine_id", machineIds);
-        if (cutoff) q = q.gt("repair_date", cutoff);
-        const { data: repairs } = await q;
-        const ids = (repairs ?? []).map((r: AppRepair) => r.id);
-        const { data: recs } = ids.length
-          ? await db.from("finance_records").select("source_id, amount, paid_amount, is_paid").eq("source_type", "repair").in("source_id", ids)
-          : { data: [] };
-        const owe = new Map<string, number>((recs ?? []).map((f: any) => [f.source_id, f.is_paid ? 0 : Math.max(0, Number(f.amount) - Number(f.paid_amount))]));
-        for (const r of (repairs ?? []) as AppRepair[]) lines.push(...fromRepair(r, owe.get(r.id) ?? 0));
-      }
-      // 부품 판매는 권한이 없으면 RLS가 비워서 준다
-      let sq = db.from("part_sales").select("id, sale_date, subtotal, discount, total_amount, paid_amount, payment_method, created_at, part_sale_items(part_code, part_name, quantity, unit_price)").eq("customer_id", customerId);
-      if (cutoff) sq = sq.gt("sale_date", cutoff);
-      const { data: sales } = await sq;
-      for (const s of (sales ?? []) as AppPartSale[]) lines.push(...fromPartSale(s));
-      return { lines: afterCutoff(lines, cutoff), cutoff };
+      const entries = await fetchAllRows<LedgerEntryRow>((from, to) => db.from("ledger_entries")
+        .select("id, book, legacy_customer_code, source_key, entry_date, kind, item_code, item_name, spec, quantity, unit, unit_price, supply_amount, vat_amount, total_amount, paid_amount, discount_amount, is_free, recorded_at, origin_type, origin_id")
+        .eq("customer_id", customerId).order("entry_date").order("source_key").range(from, to));
+      const b = bookLines(entries, switchDate ?? null);
+      return { lines: fromLedgerEntries(b.rows), switchDate: switchDate ?? null, hiddenMj: b.hiddenMj };
     },
   });
 }
@@ -72,14 +46,13 @@ function useCustomerLedger(customerId: string, machineIds: string[]) {
  * 천년경영 「거래처 원장」처럼 고객의 거래를 해·달로 넘겨 본다.
  * 날짜를 골라 거래명세서를 바로 뽑을 수 있다.
  */
-export function CustomerLedgerCard({ customer, machineIds, canManage = false }: {
+export function CustomerLedgerCard({ customer, canManage = false }: {
   customer: { id: string; name: string; phone: string | null; address: string | null };
-  machineIds: string[];
   /** 미수금 관리 권한: 거래 입력·입금 처리 */
   canManage?: boolean;
 }) {
   const qc = useQueryClient();
-  const { data, isLoading } = useCustomerLedger(customer.id, machineIds);
+  const { data, isLoading } = useCustomerLedger(customer.id);
   const [payOpen, setPayOpen] = useState(false);
   const [slipOpen, setSlipOpen] = useState(false);
   const lines = useMemo(() => data?.lines ?? [], [data]);
@@ -104,11 +77,13 @@ export function CustomerLedgerCard({ customer, machineIds, canManage = false }: 
 
   const nowBalance = useMemo(() => buildLedger(lines, "0000-01-01", "9999-12-31").closing, [lines]);
 
-  /** 앱에서 넣은 거래(전표째)·입금 지우기 */
+  /** 거래 입력(전표째)·입금 지우기. 수리·판매 줄은 그 화면에서 고치거나 지우면 원장도 따라간다 */
   const removeLine = async (l: LedgerLine) => {
     const slip = l.source === "app" ? appSlipOf(l.key) : null;
-    if (!confirm(slip ? "이 거래(전표 전체)를 지울까요? 외상 미수금도 같이 지워져요." : `이 입금(같이 받은 할인 포함)을 지울까요? 미수금이 다시 늘어나요.`)) return;
-    const { error } = slip ? await db.rpc("delete_ledger_slip", { p_slip: slip }) : await db.rpc("delete_customer_payment", { p_payment: l.key.slice(3) });
+    const payment = l.source === "app_pay" ? l.originId : null;
+    if (!slip && !payment) return;
+    if (!confirm(slip ? "이 거래(전표 전체)를 지울까요? 거래 입력으로 뺀 재고는 다시 들어가요." : "이 입금(같이 받은 할인 포함)을 지울까요? 잔액이 다시 늘어나요.")) return;
+    const { error } = slip ? await db.rpc("delete_ledger_slip", { p_slip: slip }) : await db.rpc("delete_customer_payment", { p_payment: payment });
     if (error) return toast.error(error.message);
     toast.success("지웠어요");
     refreshLedger(qc);
@@ -194,7 +169,10 @@ export function CustomerLedgerCard({ customer, machineIds, canManage = false }: 
 
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <p className="text-xs text-muted-foreground mr-auto">
-            {data?.cutoff ? `${data.cutoff}까지는 천년경영 기록, 그 뒤는 앱에서 넣은 수리·부품 판매·거래·입금이에요. 앱에서 넣은 건 천년경영에도 넣어 주세요.` : "앱 수리·부품 판매·거래·입금 기록이에요."}
+            {data?.switchDate
+              ? <>{data.switchDate} 전은 천년경영 기록이에요. 그날부터는 수리·부품 판매·기계 판매·거래 입력·입금을 저장하는 순간 여기 적혀요.
+                  {data.hiddenMj > 0 && <> 그 뒤로 가져온 천년경영 줄 {data.hiddenMj}개는 비교용이라 미수금 관리 「천년경영 비교」에서 봐요.</>}</>
+              : "천년경영에서 가져온 기록과 CSGM에서 넣은 거래예요."}
           </p>
           {view.days.length > 0 && (
             <Button size="sm" variant="ghost" onClick={() => setPicked(picked.size === view.days.length ? new Set() : new Set(view.days.map((d) => d.date)))}>
@@ -259,7 +237,7 @@ function LedgerRow({ l, onRemove }: { l: LedgerLine; onRemove?: () => void }) {
     return (
       <li className="flex items-baseline gap-2 text-sm">
         <span className={cn("min-w-0 truncate", l.kind === "payment" ? "text-sky-700 dark:text-sky-300" : "text-muted-foreground")}>{l.name}</span>
-        {l.source === "app_pay" && <span className="shrink-0 rounded-full bg-primary/10 text-primary px-1.5 text-[10px]">{SOURCE_LABEL[l.source]}</span>}
+        {l.source !== "mjsoft" && <span className="shrink-0 rounded-full bg-primary/10 text-primary px-1.5 text-[10px]">{SOURCE_LABEL[l.source]}</span>}
         <span className="ml-auto tabular-nums font-medium">−{won(l.paid + l.discount)}</span>
         <RemoveBtn onRemove={onRemove} />
       </li>
@@ -272,7 +250,7 @@ function LedgerRow({ l, onRemove }: { l: LedgerLine; onRemove?: () => void }) {
         {l.spec && <span className="text-xs text-muted-foreground"> {l.spec}</span>}
         {l.isFree && <span className="ml-1 inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-1.5 text-[10px] font-semibold align-middle"><Gift className="h-2.5 w-2.5" />무상</span>}
         {l.source !== "mjsoft" && <span className="ml-1 rounded-full bg-primary/10 text-primary px-1.5 text-[10px] align-middle">{SOURCE_LABEL[l.source]}</span>}
-        {l.book && l.book !== "new" && <span className="ml-1 rounded-full bg-muted text-muted-foreground px-1.5 text-[10px] align-middle">{mjBookLabel(l.book)}</span>}
+        {l.source === "mjsoft" && l.book && l.book !== "new" && <span className="ml-1 rounded-full bg-muted text-muted-foreground px-1.5 text-[10px] align-middle">{mjBookLabel(l.book)}</span>}
         {l.qty != null && <span className="block text-[11px] text-muted-foreground tabular-nums">{l.code ? `${l.code} · ` : ""}{l.qty}{l.unit ?? ""} × {won(l.unitPrice)}</span>}
       </span>
       <span className="tabular-nums font-semibold shrink-0">

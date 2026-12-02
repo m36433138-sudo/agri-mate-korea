@@ -1,15 +1,14 @@
 /**
- * 고객 거래 원장 (천년경영 「거래처 원장」과 같은 보기).
- * 천년경영에서 가져온 줄(ledger_entries) + 앱에서 새로 생긴 수리·부품 판매를 한 줄 목록으로 합쳐
- * 연·월로 잘라 보여 주고, 이월 잔액·합계·잔액을 계산한다.
- * 천년경영과 앱에 같은 거래가 두 번 잡히지 않도록, 앱 기록은 천년경영을 마지막으로 가져온 날 이후 것만 넣는다.
+ * 고객 거래 원장 (천년경영 「거래처 원장」과 같은 보기) = 장부.
+ * 장부 전환일 전은 천년경영에서 가져온 줄, 전환일부터는 CSGM이 적은 줄(장부 app: 수리·부품 판매·기계 판매·거래 입력·입금)만 쓴다.
+ * CSGM 줄은 저장되는 순간 DB가 적어서(트리거) 미수금(고객 계정)과 같은 숫자가 된다.
  */
 import type { StatementDoc, StatementLine } from "./printPartSale";
 
 /** adjust = 신천년 이월 조정 (화면에서만 만든다) */
 export type LedgerKind = "sale" | "payment" | "discount" | "memo" | "carry" | "adjust";
-/** app = 거래 원장에서 바로 넣은 거래(장부 app), app_pay = 앱에서 처리한 입금(미수금 입금) */
-export type LedgerSource = "mjsoft" | "repair" | "part_sale" | "app" | "app_pay";
+/** app = 거래 입력, app_pay = 입금·할인, repair·part_sale·machine·manual = CSGM이 그 거래에서 적은 줄 */
+export type LedgerSource = "mjsoft" | "repair" | "part_sale" | "machine" | "manual" | "app" | "app_pay";
 export type LedgerLine = {
   key: string;
   date: string;
@@ -37,6 +36,9 @@ export type LedgerLine = {
   book?: string | null;
   /** 장부 안의 거래처 계정 「장부:거래처코드」 — 한 사람이 계정을 여러 개 가질 수 있다 */
   account?: string | null;
+  /** CSGM 줄이 어느 거래에서 왔는지 (수리 id, 입금 id 등) */
+  originType?: string | null;
+  originId?: string | null;
 };
 
 const n = (v: unknown) => Number(v) || 0;
@@ -46,16 +48,33 @@ export type LedgerEntryRow = {
   id: string; book?: string | null; legacy_customer_code?: string | null; source_key: string; entry_date: string; kind: LedgerKind; item_code: string | null; item_name: string; spec: string | null;
   quantity: number | null; unit: string | null; unit_price: number | null; supply_amount: number | null; vat_amount: number | null;
   total_amount: number | null; paid_amount: number | null; discount_amount: number | null; is_free: boolean | null; recorded_at: string | null;
+  origin_type?: string | null; origin_id?: string | null;
 };
+
+const ORIGIN_SOURCE: Record<string, LedgerSource> = { repair: "repair", part_sale: "part_sale", machine: "machine", manual: "manual", payment: "app_pay", slip: "app" };
+
+/**
+ * 장부에 쓰는 줄: 전환일 전은 천년경영 장부, 전환일부터는 CSGM 장부(app).
+ * 전환일 뒤로 가져온 천년경영 줄은 비교용이라 빼고(hiddenMj), 전환일 전 날짜의 CSGM 줄도 뺀다.
+ */
+export function bookLines<T extends { book?: string | null; entry_date: string }>(rows: T[], switchDate: string | null) {
+  if (!switchDate) return { rows, hiddenMj: 0 };
+  const keep = rows.filter((r) => (r.book === "app" ? r.entry_date >= switchDate : r.entry_date < switchDate));
+  return { rows: keep, hiddenMj: rows.filter((r) => r.book !== "app" && r.entry_date >= switchDate).length };
+}
 
 /** 앱 입력 전표 줄의 source_key 「app:전표:순번」 → 전표 번호 */
 export const appSlipOf = (sourceKey: string) => (sourceKey.startsWith("app:") ? sourceKey.split(":")[1] ?? null : null);
 
 export function fromLedgerEntries(rows: LedgerEntryRow[]): LedgerLine[] {
   return rows.map((r) => ({
-    key: r.source_key, date: r.entry_date, kind: r.kind, source: r.book === "app" ? "app" as const : "mjsoft" as const,
-    // 천년경영 전표번호는 「날짜-순번」이라 같은 날 매출은 하나로 묶는다. 앱 입력은 전표 하나씩
-    group: r.book === "app" ? `app:${appSlipOf(r.source_key)}` : r.kind === "sale" || r.kind === "memo" ? `mj:${r.book ?? ""}:${r.entry_date}` : r.source_key,
+    key: r.source_key, date: r.entry_date, kind: r.kind,
+    source: r.book === "app" ? ORIGIN_SOURCE[r.origin_type ?? "slip"] ?? "app" : "mjsoft",
+    // 천년경영 전표번호는 「날짜-순번」이라 같은 날 매출은 하나로 묶는다. CSGM 줄은 거래(수리 한 건·전표 한 장)마다
+    group: r.book === "app"
+      ? (r.origin_type && r.origin_type !== "slip" && r.origin_id ? `${r.origin_type}:${r.origin_id}` : `app:${appSlipOf(r.source_key)}`)
+      : r.kind === "sale" || r.kind === "memo" ? `mj:${r.book ?? ""}:${r.entry_date}` : r.source_key,
+    originType: r.origin_type ?? null, originId: r.origin_id ?? null,
     code: r.item_code, name: r.item_name, spec: r.spec, qty: r.quantity, unit: r.unit, unitPrice: n(r.unit_price),
     supply: n(r.supply_amount), vat: n(r.vat_amount), total: r.kind === "carry" || r.kind === "sale" ? n(r.total_amount) : 0,
     paid: n(r.paid_amount), discount: n(r.discount_amount), isFree: !!r.is_free, waived: 0, time: r.recorded_at, book: r.book ?? null,
@@ -158,8 +177,10 @@ export type LedgerView = {
 };
 
 const ORDER: Record<LedgerKind, number> = { carry: 0, adjust: 0, sale: 1, memo: 1, discount: 2, payment: 3 };
+/** 하루 안에서는 이월·매출(거래마다 묶음)·할인·입금 차례 — 천년경영 원장처럼 매출 뒤에 입금이 온다 */
+const KIND_RANK = (k: LedgerKind) => (k === "payment" ? 2 : k === "discount" ? 1 : 0);
 const sortLines = (a: LedgerLine, b: LedgerLine) =>
-  a.date.localeCompare(b.date) || a.group.localeCompare(b.group) || ORDER[a.kind] - ORDER[b.kind] || a.key.localeCompare(b.key);
+  a.date.localeCompare(b.date) || KIND_RANK(a.kind) - KIND_RANK(b.kind) || a.group.localeCompare(b.group) || ORDER[a.kind] - ORDER[b.kind] || a.key.localeCompare(b.key);
 
 /**
  * 기간 [from, to] (YYYY-MM-DD, to 포함)의 원장.

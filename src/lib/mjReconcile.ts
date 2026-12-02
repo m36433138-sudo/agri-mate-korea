@@ -101,3 +101,11 @@ export function ledgerRecordLine(rec: { mj_balance?: number | null; finance_paym
   const base = rec.mj_balance == null ? "천년경영 잔액" : `천년경영 잔액 ${won(Number(rec.mj_balance))}`;
   return `${base}${asOf ? ` (${asOf.slice(5)} 원장 기준)` : ""}${after > 0 ? ` · 그 뒤 앱 입금 ${won(after)}` : ""}`;
 }
+
+/** 고객 계정(거래 원장 잔액) 한 줄 설명: 「이월 1,234원 (11/30 천년경영) · 12월 1일부터 CSGM 거래」 */
+export function accountRecordLine(rec: { mj_balance?: number | null }, switchDate: string | null): string {
+  if (!switchDate) return rec.mj_balance == null ? "천년경영 잔액" : `천년경영 잔액 ${won(Number(rec.mj_balance))}`;
+  const [, m, d] = switchDate.split("-").map(Number);
+  const prev = new Date(Date.parse(`${switchDate}T00:00:00Z`) - 86_400_000).toISOString().slice(5, 10).replace("-", "/");
+  return `이월 ${won(Number(rec.mj_balance ?? 0))} (${prev} 천년경영) · ${m}월 ${d}일부터 CSGM 거래`;
+}

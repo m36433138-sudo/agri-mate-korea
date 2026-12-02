@@ -9,13 +9,15 @@ import { FinanceModal } from "@/components/workspace/modals/FinanceModal";
 import { PageHeader, SearchField, Segmented, ShowMore } from "@/components/page/PageParts";
 import { DepositInbox } from "@/components/deposits/DepositInbox";
 import { MjReceivables } from "@/components/receivables/MjReceivables";
-import { MjSyncBanner } from "@/components/receivables/MjSyncBanner";
 import { PromisesBoard } from "@/components/receivables/PromisesBoard";
 import { PromiseDialog } from "@/components/receivables/PromiseDialog";
 import { PaymentSlipDialog } from "@/components/receivables/PaymentSlipDialog";
 import { PaymentsBoard } from "@/components/receivables/PaymentsBoard";
-import { kstToday, useMjSyncState, usePromises } from "@/components/receivables/receivableData";
-import { ledgerRecordLine } from "@/lib/mjReconcile";
+import { kstToday, usePromises, useLedgerSwitchDate } from "@/components/receivables/receivableData";
+import { LedgerSlipDialog } from "@/components/customers/LedgerEntryDialogs";
+import { CustomerPickerDialog } from "@/components/quotes/PickerDialogs";
+import { LedgerSwitchChip } from "@/components/receivables/LedgerSwitchChip";
+import { accountRecordLine } from "@/lib/mjReconcile";
 import { monthSummary, nextPromise, STATE_LABEL, STATE_TONE } from "@/lib/promises";
 import type { FinanceRecord } from "@/types/workspace";
 import { outstandingOf, SOURCE_TYPE_LABELS } from "@/types/workspace";
@@ -51,8 +53,11 @@ export default function ReceivablesPage() {
   const [q, setQ] = useState("");
   const [shown, setShown] = useState(100);
   const [promiseFor, setPromiseFor] = useState<{ id: string; name: string; outstanding: number } | null>(null);
-  const { data: sync } = useMjSyncState();
+  const { data: switchDate } = useLedgerSwitchDate();
   const { data: promiseData } = usePromises();
+  // 「거래 입력」(예전 「미수금 등록」): 고객을 고르고 천년경영 매출 전표처럼 넣는다
+  const [pickOpen, setPickOpen] = useState(false);
+  const [slipFor, setSlipFor] = useState<{ id: string; name: string } | null>(null);
   const promiseViews = useMemo(() => promiseData?.views ?? [], [promiseData]);
 
   const today = kstToday();
@@ -76,12 +81,16 @@ export default function ReceivablesPage() {
   const paid = receivables.filter((f) => f.is_paid && !f.merged_into); // 천년경영 미수로 합친 건은 완납이 아니다
 
   const totalOutstanding = unpaid.reduce((s, f) => s + outstandingOf(f), 0);
-  const appByCustomer = useMemo(() => {
-    const m = new Map<string, number>();
-    unpaid.forEach((f) => { if (f.customer_id) m.set(f.customer_id, (m.get(f.customer_id) ?? 0) + outstandingOf(f)); });
-    return m;
-  }, [unpaid]);
   const overdueAmount = overdue.reduce((s, f) => s + outstandingOf(f), 0);
+  // 고객마다 CSGM 잔액 (선수금처럼 음수도 그대로) — 천년경영 비교에 쓴다
+  const csgmBalance = useMemo(() => {
+    const m = new Map<string, number>();
+    receivables.forEach((f) => {
+      if (!f.customer_id || f.merged_into || (f.source_type !== "ledger" && f.is_paid)) return;
+      m.set(f.customer_id, (m.get(f.customer_id) ?? 0) + Number(f.amount) - Number(f.paid_amount ?? 0));
+    });
+    return m;
+  }, [receivables]);
 
   const monthIncome = useMemo(() => {
     let sum = 0;
@@ -121,11 +130,10 @@ export default function ReceivablesPage() {
     return t ? allGroups.filter((g) => g.name.includes(t) || g.rows.some((r) => (r.notes ?? "").includes(t) || (r.assignee ?? "").includes(t))) : allGroups;
   }, [allGroups, q]);
 
-  const openNew = () => { setEditTarget(undefined); setModalOpen(true); };
   const openEdit = (r: FinanceRecord) => { setEditTarget(r); setModalOpen(true); };
 
   const recordTitle = (r: FinanceRecord) =>
-    r.source_type === "ledger" ? "천년경영 원장 잔액" : r.documents?.title || r.notes || `${SOURCE_TYPE_LABELS[r.source_type] ?? "미수금"} 미수금`;
+    r.source_type === "ledger" ? "거래 원장 잔액" : r.documents?.title || r.notes || `${SOURCE_TYPE_LABELS[r.source_type] ?? "미수금"} 미수금`;
 
   return (
     <div className="space-y-5">
@@ -137,21 +145,21 @@ export default function ReceivablesPage() {
             <Button onClick={() => setSlipOpen(true)} className="h-11 rounded-full px-5">
               <Wallet className="h-4 w-4 mr-1" /> 입금 등록
             </Button>
-            <Button variant="outline" onClick={openNew} className="h-11 rounded-full px-5">
-              <Plus className="h-4 w-4 mr-1" /> 미수금 등록
+            <Button variant="outline" onClick={() => setPickOpen(true)} className="h-11 rounded-full px-5" title="외상 거래를 고객 거래 원장에 넣어요">
+              <Plus className="h-4 w-4 mr-1" /> 거래 입력
             </Button>
           </>
         ) : undefined}
       />
 
-      {source !== "promise" && source !== "payments" && <MjSyncBanner canManage={canManage || isAdmin} />}
+      <LedgerSwitchChip isAdmin={isAdmin} />
 
       <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
         <Segmented<Source> label="미수금 보기" value={source} onChange={pickSource}
-          options={[{ value: "app", label: "미수금" }, { value: "payments", label: "입금 내역" }, { value: "promise", label: `입금 약속${monthPromises.count ? ` ${monthPromises.count}` : ""}` }, { value: "mj", label: "천년경영 원장" }]} />
+          options={[{ value: "app", label: "미수금" }, { value: "payments", label: "입금 내역" }, { value: "promise", label: `입금 약속${monthPromises.count ? ` ${monthPromises.count}` : ""}` }, { value: "mj", label: "천년경영 비교" }]} />
       </div>
 
-      {source === "mj" ? <MjReceivables appOutstanding={appByCustomer} /> : source === "promise" ? <PromisesBoard /> : source === "payments" ? <PaymentsBoard canManage={canManage || isAdmin} /> : <>
+      {source === "mj" ? <MjReceivables appOutstanding={csgmBalance} /> : source === "promise" ? <PromisesBoard /> : source === "payments" ? <PaymentsBoard canManage={canManage || isAdmin} /> : <>
       {/* 요약 카드 (누르면 거르기) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {([
@@ -284,7 +292,7 @@ export default function ReceivablesPage() {
                         ) : null}
                       </div>
                       <p className="text-xs text-muted-foreground mt-1">
-                        {r.source_type === "ledger" ? ledgerRecordLine(r, sync?.last?.as_of ?? null) : `등록 ${r.created_at?.slice(0, 10)}`}
+                        {r.source_type === "ledger" ? accountRecordLine(r, switchDate ?? null) : `등록 ${r.created_at?.slice(0, 10)}`}
                         {r.due_date ? ` · 만기 ${r.due_date}` : ""}
                         {(r.finance_payments?.length ?? 0) > 0
                           ? ` · 입금 ${r.finance_payments!.length}회`
@@ -312,6 +320,8 @@ export default function ReceivablesPage() {
       </>}
 
       {(canManage || isAdmin) && <PaymentSlipDialog open={slipOpen} onOpenChange={setSlipOpen} />}
+      {(canManage || isAdmin) && <CustomerPickerDialog open={pickOpen} onOpenChange={setPickOpen} onPick={(c) => { setPickOpen(false); setSlipFor({ id: c.id, name: c.name }); }} />}
+      {slipFor && <LedgerSlipDialog open={!!slipFor} onOpenChange={(v) => !v && setSlipFor(null)} customer={slipFor} />}
       <PromiseDialog open={!!promiseFor} onOpenChange={(v) => !v && setPromiseFor(null)} customer={promiseFor} outstanding={promiseFor?.outstanding} />
 
       <FinanceModal

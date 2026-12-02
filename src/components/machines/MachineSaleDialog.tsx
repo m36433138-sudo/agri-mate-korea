@@ -118,6 +118,7 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
     if (linkOnly) out.push(`기계를 ${who} 고객에게 연결해요 (판매 실적에는 안 들어가요)`);
     else if (f.buyerMode === "unknown") out.push(`고객 없이 판매만 남겨요 · 기계 메모와 판매 이력에 「구매자: ${f.unknownName.trim() || "이름 모름"}」`);
     else out.push(`기계가 ${who} 고객 기계가 되고 판매완료로 바뀌어요`);
+    if (!linkOnly) out.push(f.buyerMode === "unknown" ? "고객이 없어 거래 원장에는 안 적혀요 (나중에 고객을 이으면 판매 이력에 남아요)" : `고객 거래 원장에 판매가가 적혀 잔액(미수금)에 더해져요${f.tradeIn.on ? " · 보상가는 대물로 빠져요" : ""}`);
     if (listing) out.push("중고 매물은 판매완료가 되고, 마켓에 올렸으면 마켓에서도 판매완료로 바뀌어요");
     if (f.prevOwner?.register && !f.prevOwner.linked && f.prevOwner.name.trim()) out.push(`전 주인 「${f.prevOwner.name.trim()}」을(를) 고객으로 등록해요`);
     if (!linkOnly && f.tradeIn.on) {

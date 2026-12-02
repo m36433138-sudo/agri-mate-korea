@@ -130,3 +130,47 @@ describe("입금전표 할인", () => {
     expect(v.sum.discount).toBe(50000);
   });
 });
+
+describe("장부 전환일", () => {
+  const row = (p: Record<string, unknown>) => ({
+    id: String(p.source_key), book: "new", legacy_customer_code: "A1", item_name: "-", spec: null, item_code: null, quantity: null, unit: null, unit_price: 0,
+    supply_amount: 0, vat_amount: 0, total_amount: 0, paid_amount: 0, discount_amount: 0, is_free: false, recorded_at: null, ...p,
+  }) as never;
+
+  it("전환일 전은 천년경영, 전환일부터는 CSGM 줄만 — 잔액이 계정(이월 + CSGM 거래)과 같다", async () => {
+    const { bookLines, fromLedgerEntries, buildLedger } = await import("./customerLedger");
+    const rows = [
+      row({ source_key: "mj:1", entry_date: "2025-04-01", kind: "carry", total_amount: 5_000_000 }),
+      row({ source_key: "mj:2", entry_date: "2026-11-10", kind: "sale", total_amount: 1_000_000 }),
+      row({ source_key: "mj:3", entry_date: "2026-11-20", kind: "payment", paid_amount: 300_000 }),
+      // 병행 기간에 천년경영에도 적어 가져온 12월 줄: 비교용이라 장부에서 뺀다
+      row({ source_key: "mj:4", entry_date: "2026-12-01", kind: "sale", total_amount: 130_000 }),
+      // CSGM 줄 (수리 한 건 = 부품 + 공임, 그 자리 입금)
+      row({ source_key: "repair:r1:1", book: "app", entry_date: "2026-12-01", kind: "sale", item_name: "오일필터", item_code: "1A1000-40000", quantity: 2, unit_price: 15000, total_amount: 30_000, origin_type: "repair", origin_id: "r1" }),
+      row({ source_key: "repair:r1:2", book: "app", entry_date: "2026-12-01", kind: "sale", item_name: "공임", total_amount: 100_000, origin_type: "repair", origin_id: "r1" }),
+      row({ source_key: "payment:p1:1", book: "app", entry_date: "2026-12-01", kind: "payment", item_name: "입금(현금)", paid_amount: 30_000, origin_type: "payment", origin_id: "p1" }),
+      // 기계 판매 + 보상 대물
+      row({ source_key: "machine:h1:1", book: "app", entry_date: "2026-12-02", kind: "sale", item_name: "기계 판매 · 얀마 YT6145", total_amount: 100_000_000, origin_type: "machine", origin_id: "h1" }),
+      row({ source_key: "machine:h2:1", book: "app", entry_date: "2026-12-02", kind: "payment", item_name: "보상 중고 (대물)", paid_amount: 63_000_000, origin_type: "machine", origin_id: "h2" }),
+    ];
+    const b = bookLines(rows, "2026-12-01");
+    expect(b.hiddenMj).toBe(1);
+    const lines = fromLedgerEntries(b.rows);
+    expect(lines.filter((l) => l.source !== "mjsoft").map((l) => [l.source, l.group])).toEqual([
+      ["repair", "repair:r1"], ["repair", "repair:r1"], ["app_pay", "payment:p1"], ["machine", "machine:h1"], ["machine", "machine:h2"],
+    ]);
+    expect(lines.find((l) => l.source === "app_pay")?.originId).toBe("p1");
+    const all = buildLedger(lines, "0000-01-01", "9999-12-31");
+    // 이월 570만 (500만 + 100만 − 30만) + 수리 13만 − 입금 3만 + 기계 1억 − 대물 6,300만
+    expect(all.closing).toBe(5_700_000 + 130_000 - 30_000 + 100_000_000 - 63_000_000);
+    const dec = buildLedger(lines, "2026-12-01", "2026-12-31");
+    expect(dec.opening).toBe(5_700_000);
+    expect(dec.sum.total).toBe(100_130_000);
+  });
+
+  it("전환일을 모르면(예전 DB) 다 쓴다", async () => {
+    const { bookLines } = await import("./customerLedger");
+    const rows = [row({ source_key: "x", entry_date: "2026-12-05", kind: "sale" })];
+    expect(bookLines(rows, null)).toEqual({ rows, hiddenMj: 0 });
+  });
+});
