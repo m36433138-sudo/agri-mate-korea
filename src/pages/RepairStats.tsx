@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import {
@@ -13,7 +14,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Download, RefreshCw, Wrench, ShoppingCart, TrendingUp, User, Package } from "lucide-react";
+import { Download, RefreshCw, Wrench, ShoppingCart, TrendingUp, User, Package, RotateCcw } from "lucide-react";
+import { returnStats } from "@/lib/machineSale";
 import { PageHeader } from "@/components/page/PageParts";
 import { formatPrice, formatDate } from "@/lib/formatters";
 
@@ -100,6 +102,25 @@ export default function RepairStats() {
         .order("sale_date", { ascending: false });
       if (error) throw error;
       return data;
+    },
+    staleTime: 1000 * 60 * 3,
+  });
+
+  // 판매 취소(반납): 판매 대수·매출에서는 이미 빠져 있고, 환불액·공제액은 판매 이력에만 남는다
+  const { data: returnRows = [] } = useQuery({
+    queryKey: ["machine-returns"],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from("machine_sales_history")
+        .select("id, event_date, price, deduction, notes, machines!machine_sales_history_machine_id_fkey(id, model_name, machine_type, salesperson), from_customer:customers!machine_sales_history_from_customer_id_fkey(name)")
+        .eq("event_type", "return")
+        .order("event_date", { ascending: false });
+      if (error) throw error;
+      return data as {
+        id: string; event_date: string; price: number | null; deduction: number | null; notes: string | null;
+        machines: { id: string; model_name: string; machine_type: string | null; salesperson: string | null } | null;
+        from_customer: { name: string } | null;
+      }[];
     },
     staleTime: 1000 * 60 * 3,
   });
@@ -267,6 +288,10 @@ export default function RepairStats() {
   }, [filteredSales]);
 
   const totalSalesRevenue = filteredSales.reduce((s, m) => s + (m.sale_price ?? 0), 0);
+  const returns = useMemo(() => {
+    const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    return returnStats(returnRows, ymd(range.from), ymd(range.to));
+  }, [returnRows, range]);
 
   if (sheetsLoading) return (
     <div className="space-y-4">
@@ -608,7 +633,7 @@ export default function RepairStats() {
           ) : (
             <>
               {/* KPI 카드 */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <Card>
                   <CardContent className="p-4">
                     <div className="flex items-center gap-2 mb-2">
@@ -627,7 +652,7 @@ export default function RepairStats() {
                     <p className="text-2xl font-bold tabular-nums">{Math.round(totalSalesRevenue / 10000).toLocaleString()}<span className="text-sm font-normal text-muted-foreground ml-1">만원</span></p>
                   </CardContent>
                 </Card>
-                <Card className="sm:col-span-1 col-span-2">
+                <Card>
                   <CardContent className="p-4">
                     <div className="flex items-center gap-2 mb-2">
                       <div className="p-1.5 rounded-lg bg-info/10"><Package className="h-4 w-4 text-info" /></div>
@@ -637,6 +662,20 @@ export default function RepairStats() {
                       {filteredSales.filter(m => m.machine_type === "새기계").length}
                       <span className="text-sm font-normal text-muted-foreground ml-1">/ {filteredSales.filter(m => m.machine_type === "중고기계").length}</span>
                     </p>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardContent className="p-4">
+                    <div className="flex items-center gap-2 mb-2">
+                      <div className="p-1.5 rounded-lg bg-destructive/10"><RotateCcw className="h-4 w-4 text-destructive" /></div>
+                      <p className="text-xs text-muted-foreground">반납</p>
+                    </div>
+                    <p className="text-2xl font-bold tabular-nums">{returns.count}<span className="text-sm font-normal text-muted-foreground ml-1">건</span></p>
+                    {returns.count > 0 && (
+                      <p className="text-xs text-muted-foreground mt-1 tabular-nums">
+                        환불 {Math.round(returns.refund / 10000).toLocaleString()}만 · 공제 {Math.round(returns.deduction / 10000).toLocaleString()}만
+                      </p>
+                    )}
                   </CardContent>
                 </Card>
               </div>
@@ -741,6 +780,53 @@ export default function RepairStats() {
                   </div>
                 </Card>
               </div>
+
+              {/* 반납(판매 취소) 내역 */}
+              {returns.count > 0 && (
+                <div>
+                  <h3 className="text-base font-bold mb-1 flex items-center gap-2">
+                    <RotateCcw className="h-4 w-4 text-muted-foreground" /> 반납 내역
+                  </h3>
+                  <p className="text-xs text-muted-foreground mb-3">반납된 판매는 위 판매 대수·매출에서 이미 빠져 있어요. 공제액은 반납 때 받은 사용료·수리비예요. 돈은 천년경영 매출 취소 전표로 맞춰요.</p>
+                  <Card className="overflow-hidden">
+                    <div className="overflow-x-auto">
+                      <Table>
+                        <TableHeader>
+                          <TableRow className="bg-muted/40">
+                            <TableHead className="text-xs">반납일</TableHead>
+                            <TableHead className="text-xs">모델명</TableHead>
+                            <TableHead className="text-xs">구분</TableHead>
+                            <TableHead className="text-xs">손님</TableHead>
+                            <TableHead className="text-xs">영업사원</TableHead>
+                            <TableHead className="text-xs text-right">환불액</TableHead>
+                            <TableHead className="text-xs text-right">공제액</TableHead>
+                            <TableHead className="text-xs">사유</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {returns.list.map((r) => (
+                            <TableRow key={r.id} className="hover:bg-muted/20">
+                              <TableCell className="text-xs text-muted-foreground whitespace-nowrap">{formatDate(r.event_date)}</TableCell>
+                              <TableCell className="font-medium text-sm">
+                                {r.machines ? <Link to={`/machines/${r.machines.id}`} className="hover:underline">{r.machines.model_name}</Link> : "-"}
+                              </TableCell>
+                              <TableCell className="text-xs">{r.machines?.machine_type ?? "-"}</TableCell>
+                              <TableCell className="text-sm">{r.from_customer?.name ?? "이름 모름"}</TableCell>
+                              <TableCell className="text-sm">{r.machines?.salesperson ?? <span className="text-muted-foreground text-xs">-</span>}</TableCell>
+                              <TableCell className="text-right font-semibold tabular-nums text-sm">{formatPrice(r.price ?? 0)}</TableCell>
+                              <TableCell className="text-right tabular-nums text-sm">{r.deduction ? formatPrice(r.deduction) : "-"}</TableCell>
+                              <TableCell className="text-xs text-muted-foreground min-w-[12rem]">{r.notes ?? "-"}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                    <div className="px-4 py-2 border-t text-xs text-muted-foreground text-right tabular-nums">
+                      {returns.count}건 · 환불 {Math.round(returns.refund / 10000).toLocaleString()}만원 · 공제 {Math.round(returns.deduction / 10000).toLocaleString()}만원
+                    </div>
+                  </Card>
+                </div>
+              )}
             </>
           )}
         </TabsContent>
