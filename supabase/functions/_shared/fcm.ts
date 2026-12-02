@@ -5,10 +5,10 @@ export type ServiceAccount = { project_id: string; client_email: string; private
 
 const enc = new TextEncoder();
 
-function pemToPkcs8(pem: string): Uint8Array {
+function pemToPkcs8(pem: string): Uint8Array<ArrayBuffer> {
   // 비밀값을 붙여 넣다 줄바꿈이 「\n」 글자 그대로 남은 경우도 읽는다
   const body = pem.replace(/\\n/g, "\n").replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s+/g, "");
-  return Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
+  return new Uint8Array(Uint8Array.from(atob(body), (c) => c.charCodeAt(0)));
 }
 
 /** 구글 OAuth 토큰을 받기 위한 서명된 JWT (RS256) */
