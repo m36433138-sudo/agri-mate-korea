@@ -142,7 +142,9 @@ export type Database = {
           id: string
           maintenance_type: string
           mileage: number | null
+          next_inspection_due: string | null
           notes: string | null
+          prev_inspection_due: string | null
           vehicle_id: string
         }
         ComputedFields: never
@@ -153,7 +155,9 @@ export type Database = {
           id?: string
           maintenance_type: string
           mileage?: number | null
+          next_inspection_due?: string | null
           notes?: string | null
+          prev_inspection_due?: string | null
           vehicle_id: string
         }
         Update: {
@@ -163,7 +167,9 @@ export type Database = {
           id?: string
           maintenance_type?: string
           mileage?: number | null
+          next_inspection_due?: string | null
           notes?: string | null
+          prev_inspection_due?: string | null
           vehicle_id?: string
         }
         Relationships: [
@@ -181,6 +187,9 @@ export type Database = {
           created_at: string
           current_mileage: number | null
           id: string
+          inspection_cycle_months: number | null
+          inspection_due: string | null
+          inspection_notify: string | null
           name: string
           notes: string | null
           plate_number: string | null
@@ -193,6 +202,9 @@ export type Database = {
           created_at?: string
           current_mileage?: number | null
           id?: string
+          inspection_cycle_months?: number | null
+          inspection_due?: string | null
+          inspection_notify?: string | null
           name: string
           notes?: string | null
           plate_number?: string | null
@@ -204,6 +216,9 @@ export type Database = {
           created_at?: string
           current_mileage?: number | null
           id?: string
+          inspection_cycle_months?: number | null
+          inspection_due?: string | null
+          inspection_notify?: string | null
           name?: string
           notes?: string | null
           plate_number?: string | null
@@ -5324,6 +5339,48 @@ export type Database = {
         }
         Relationships: []
       }
+      vehicle_inspection_alerts: {
+        Row: {
+          delivered: number | null
+          devices: number | null
+          due: string
+          error: string | null
+          recipients: number
+          sent_at: string
+          stage: string
+          vehicle_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          delivered?: number | null
+          devices?: number | null
+          due: string
+          error?: string | null
+          recipients?: number
+          sent_at?: string
+          stage: string
+          vehicle_id: string
+        }
+        Update: {
+          delivered?: number | null
+          devices?: number | null
+          due?: string
+          error?: string | null
+          recipients?: number
+          sent_at?: string
+          stage?: string
+          vehicle_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_inspection_alerts_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "assets_vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       vendor_items: {
         Row: {
           created_at: string
@@ -5681,6 +5738,22 @@ export type Database = {
       can_view_purchases: { Args: Record<PropertyKey, never>; Returns: boolean }
       cancel_leave: { Args: { _id: string }; Returns: undefined }
       cancel_machine_sale: { Args: { p: Json }; Returns: Json }
+      check_cron_secret: {
+        Args: { p_name: string; p_secret: string }
+        Returns: boolean
+      }
+      claim_vehicle_inspection_alerts: {
+        Args: { p_today?: string }
+        Returns: {
+          days: number
+          due: string
+          name: string
+          plate_number: string
+          recipients: string[]
+          stage: string
+          vehicle_id: string
+        }[]
+      }
       create_ledger_repair: { Args: { p: Json }; Returns: string }
       create_part_sale: { Args: { _items: Json; _sale: Json }; Returns: string }
       create_purchase: { Args: { p: Json }; Returns: string }
@@ -5935,6 +6008,10 @@ export type Database = {
         Returns: string
       }
       trash_diagram: { Args: { p_id: string }; Returns: string }
+      vehicle_inspection_stage: {
+        Args: { p_due: string; p_today: string }
+        Returns: string
+      }
       vendor_balances: {
         Args: Record<PropertyKey, never>
         Returns: {
