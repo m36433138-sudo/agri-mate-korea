@@ -2492,6 +2492,34 @@ export type Database = {
           },
         ]
       }
+      ledger_overlap_dismissals: {
+        Row: {
+          amount: number | null
+          dismissed_at: string
+          dismissed_by: string | null
+          mj_date: string | null
+          origin_id: string
+          origin_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          dismissed_at?: string
+          dismissed_by?: string | null
+          mj_date?: string | null
+          origin_id: string
+          origin_type: string
+        }
+        Update: {
+          amount?: number | null
+          dismissed_at?: string
+          dismissed_by?: string | null
+          mj_date?: string | null
+          origin_id?: string
+          origin_type?: string
+        }
+        Relationships: []
+      }
       ledger_settings: {
         Row: {
           activated_at: string
@@ -2689,6 +2717,57 @@ export type Database = {
             columns: ["machine_id"]
             isOneToOne: false
             referencedRelation: "machines"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      machine_sale_costs: {
+        Row: {
+          created_at: string
+          history_id: string
+          id: string
+          labor_cost: number
+          machine_id: string
+          memo: string | null
+          other_cost: number
+          parts_cost: number
+          purchase_cost: number | null
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          history_id: string
+          id?: string
+          labor_cost?: number
+          machine_id: string
+          memo?: string | null
+          other_cost?: number
+          parts_cost?: number
+          purchase_cost?: number | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          history_id?: string
+          id?: string
+          labor_cost?: number
+          machine_id?: string
+          memo?: string | null
+          other_cost?: number
+          parts_cost?: number
+          purchase_cost?: number | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "machine_sale_costs_history_id_fkey"
+            columns: ["history_id"]
+            isOneToOne: true
+            referencedRelation: "machine_sales_history"
             referencedColumns: ["id"]
           },
         ]
@@ -5736,6 +5815,10 @@ export type Database = {
         Returns: boolean
       }
       can_view_purchases: { Args: Record<PropertyKey, never>; Returns: boolean }
+      can_view_sale_costs: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       cancel_leave: { Args: { _id: string }; Returns: undefined }
       cancel_machine_sale: { Args: { p: Json }; Returns: Json }
       check_cron_secret: {
@@ -5830,6 +5913,22 @@ export type Database = {
         Args: { _end: string; _kind: string; _start: string }
         Returns: number
       }
+      ledger_mj_overlaps: {
+        Args: { p_days?: number; p_include_dismissed?: boolean }
+        Returns: {
+          amount: number
+          app_date: string
+          app_names: string
+          customer_id: string
+          customer_name: string
+          dismissed: boolean
+          match_kind: string
+          mj_date: string
+          mj_names: string
+          origin_id: string
+          origin_type: string
+        }[]
+      }
       ledger_post_history: {
         Args: { p_id: string; p_refresh?: boolean }
         Returns: undefined
@@ -5852,6 +5951,31 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           team: string
           user_id: string
+        }[]
+      }
+      machine_sale_profits: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          buyer_id: string
+          buyer_name: string
+          classification: string
+          costs_updated_at: string
+          entry_date: string
+          has_costs: boolean
+          history_id: string
+          labor_cost: number
+          machine_id: string
+          machine_type: string
+          manufacturer: string
+          memo: string
+          model_name: string
+          other_cost: number
+          parts_cost: number
+          purchase_cost: number
+          purchase_hint: number
+          sale_date: string
+          sale_price: number
+          serial_number: string
         }[]
       }
       match_knowledge_chunks: {
@@ -5986,6 +6110,11 @@ export type Database = {
         Returns: string
       }
       set_ledger_switch_date: { Args: { p_date: string }; Returns: Json }
+      set_machine_sale_costs: { Args: { p: Json }; Returns: string }
+      set_machine_sale_date: {
+        Args: { p_date: string; p_history: string }
+        Returns: Json
+      }
       staff_directory: {
         Args: Record<PropertyKey, never>
         Returns: {
