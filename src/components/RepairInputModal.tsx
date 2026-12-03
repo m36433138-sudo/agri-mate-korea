@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { ErrorCodePicker, type PickedErrorCode } from "@/components/errorCodes/ErrorCodePicker";
-import { planRepairReceivable, type RepairPaymentMode } from "@/lib/repairBilling";
+import { type RepairPaymentMode } from "@/lib/repairBilling";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -729,35 +729,16 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
           });
         }
       }
-      // 결제 상태에 따라 미수금 자동 등록
-      const plan = planRepairReceivable(totalCost, paymentMode, parseInt(partialPaid) || 0, repairDate);
-      if (plan) {
-        const { data: mRow } = await supabase.from("machines").select("customer_id").eq("id", selectedMachineId).maybeSingle();
-        const { data: auth } = await supabase.auth.getUser();
-        const { data: fin, error: finErr } = await (supabase as any).from("finance_records").insert({
-          created_by: auth.user?.id,
-          record_type: "receivable",
-          customer_id: mRow?.customer_id ?? null,
-          source_type: "repair",
-          source_id: data.id,
-          amount: plan.amount,
-          paid_amount: plan.paidAmount,
-          is_paid: false,
-          due_date: plan.dueDate,
-          paid_date: plan.paidAmount > 0 ? repairDate : null,
-          notes: `수리비 · ${selectedMachineName || ""} · ${repairContent}`.slice(0, 200),
-        }).select("id").single();
-        if (finErr) {
-          toast({ title: "수리는 저장됐지만 미수금 등록에 실패했어요", description: finErr.message, variant: "destructive" });
-        } else if (plan.paidAmount > 0 && fin) {
-          await (supabase as any).from("finance_payments").insert({
-            finance_id: fin.id, amount: plan.paidAmount, paid_date: repairDate,
-            method: null, notes: "수리 등록 시 일부 입금", created_by: auth.user?.id,
-          });
-        }
-        return { id: data.id, receivable: plan.amount - plan.paidAmount };
+      // 거래 원장: 수리를 저장하는 순간 DB가 부품·공임 줄을 고객 거래 원장에 적었다 (장부 전환일부터, 고객 있는 기계만).
+      // 그 자리에서 받은 돈만 입금으로 남긴다. 나머지는 외상으로 원장 잔액(미수금)에 그대로 남는다.
+      const paidNow = isFree ? 0 : paymentMode === "paid" ? totalCost : paymentMode === "partial" ? Math.min(totalCost, Math.max(0, parseInt(partialPaid) || 0)) : 0;
+      const { count: posted } = await (supabase as any).from("ledger_entries").select("id", { count: "exact", head: true })
+        .eq("origin_type", "repair").eq("origin_id", data.id);
+      if (paidNow > 0 && posted) {
+        const { error: payErr } = await (supabase as any).rpc("record_sale_payment", { p: { origin_type: "repair", origin_id: data.id, amount: paidNow } });
+        if (payErr) toast({ title: "수리는 저장됐지만 받은 돈을 원장에 못 적었어요", description: `${payErr.message} — 고객 거래 원장의 「입금」으로 넣어 주세요.`, variant: "destructive" });
       }
-      return { id: data.id, receivable: 0 };
+      return { id: data.id, receivable: posted ? Math.max(0, (isFree ? 0 : totalCost) - paidNow) : 0, posted: !!posted };
     },
     onSuccess: (res: any) => {
       qc.invalidateQueries({ queryKey: ["finance"] });
@@ -774,8 +755,9 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
 
       toast({
         title: "수리 이력이 저장되었습니다.",
-        description: res?.receivable > 0 ? `미수금 ${formatPrice(res.receivable)}이 등록됐어요.`
-          : isFree && totalCost > 0 ? `무상(서비스) ${formatPrice(totalCost)} 처리로 기록했어요.` : undefined,
+        description: res?.receivable > 0 ? `외상 ${formatPrice(res.receivable)}이 거래 원장 잔액에 더해졌어요.`
+          : isFree && totalCost > 0 ? `무상(서비스) ${formatPrice(totalCost)} 처리로 기록했어요.`
+          : res?.posted ? "거래 원장에 올렸어요." : undefined,
       });
       try { localStorage.setItem(PRINT_AFTER_KEY, printAfter ? "1" : "0"); } catch { /* 기억 못 해도 저장은 끝났다 */ }
       rememberNotifyTo(notifyTo);
@@ -1374,7 +1356,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
               )}
               {(paymentMode === "unpaid" || paymentMode === "partial") && totalCost > 0 && (
                 <p className="text-xs text-muted-foreground">
-                  저장하면 미수금 {formatPrice(Math.max(0, totalCost - (paymentMode === "partial" ? parseInt(partialPaid) || 0 : 0)))}이 고객 미수금에 자동 등록돼요 (만기 30일).
+                  저장하면 외상 {formatPrice(Math.max(0, totalCost - (paymentMode === "partial" ? parseInt(partialPaid) || 0 : 0)))}이 고객 거래 원장 잔액(미수금)에 더해져요.
                 </p>
               )}
             </div>

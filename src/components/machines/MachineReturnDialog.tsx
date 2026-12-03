@@ -92,7 +92,7 @@ export default function MachineReturnDialog({ open, onOpenChange, machine, onUse
     if (error) { toast.error("판매 취소를 못 했어요", { description: error.message }); return; }
     for (const k of ["machine", "machines", "machine-sales-history", "customers", "customer-machines", "customer-machine-history", "sale-trade-ins", "sale-buyer-machines"]) qc.invalidateQueries({ queryKey: [k] });
     invalidateUsed(qc);
-    toast.success("판매를 취소했어요", { description: `환불 ${won(refund)} · 천년경영에 매출 취소 전표를 넣어 주세요`, duration: 8000 });
+    toast.success("판매를 취소했어요", { description: `환불 ${won(refund)} · 고객 거래 원장에 매출 취소·공제·환불이 적혔어요`, duration: 8000 });
     onOpenChange(false);
   };
 
@@ -172,7 +172,7 @@ export default function MachineReturnDialog({ open, onOpenChange, machine, onUse
                 </p>
               </div>
             </div>
-            <p className="text-xs text-muted-foreground">돈은 천년경영이 기록해요. 저장한 뒤 천년경영에 매출 취소(반품) 전표를 넣어 주세요.</p>
+            <p className="text-xs text-muted-foreground">저장하면 고객 거래 원장에 매출 취소(−판매가)·공제·환불 지급이 적혀 잔액이 맞춰져요. 천년경영도 같이 쓰는 동안은 그쪽에도 매출 취소 전표를 넣어 주세요.</p>
           </section>
 
           {used && (

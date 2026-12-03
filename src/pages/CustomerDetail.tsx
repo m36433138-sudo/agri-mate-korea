@@ -35,8 +35,8 @@ import { CustomerInfoFields, customerFormFrom, customerRowFrom, saveResident, us
 import { CustomerExtraInfo, useResidentInfo } from "@/components/customers/CustomerExtraInfo";
 import { PromiseDialog } from "@/components/receivables/PromiseDialog";
 import { PromiseRowItem } from "@/components/receivables/PromiseRowItem";
-import { useMjSyncState, usePromises } from "@/components/receivables/receivableData";
-import { ledgerRecordLine } from "@/lib/mjReconcile";
+import { useLedgerSwitchDate, usePromises } from "@/components/receivables/receivableData";
+import { accountRecordLine } from "@/lib/mjReconcile";
 import { classificationChoices, classificationLabel } from "@/lib/machineModels";
 
 const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "존디어", "펜트", "도이치바", "기타"];
@@ -49,7 +49,7 @@ export default function CustomerDetail() {
   const [financeOpen, setFinanceOpen] = useState(false);
   const [promiseOpen, setPromiseOpen] = useState(false);
   const { data: residentInfo } = useResidentInfo(id);
-  const { data: mjSync } = useMjSyncState();
+  const { data: ledgerSwitch } = useLedgerSwitchDate();
   const { data: promiseData } = usePromises(id);
   // 지난 약속은 뒤로: 아직 못 받은 것 → 날짜 가까운 순
   const customerPromises = (promiseData?.views ?? []).filter((v) => v.status !== "cancelled")
@@ -336,7 +336,7 @@ export default function CustomerDetail() {
       </Card>
 
       {/* 천년경영식 거래 원장 (해·달별) */}
-      <CustomerLedgerCard customer={customer} machineIds={machineIds} canManage={hasPermission("manage_receivables") || isAdmin} />
+      <CustomerLedgerCard customer={customer} canManage={hasPermission("manage_receivables") || isAdmin} />
 
       {/* 구글 드라이브 링크 */}
       <Card className="mb-6">
@@ -481,10 +481,10 @@ export default function CustomerDetail() {
                   >
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium truncate">
-                        {r.source_type === "ledger" ? "천년경영 미수" : r.documents?.title || r.notes || `${SOURCE_TYPE_LABELS[r.source_type] ?? "미수금"} 미수금`}
+                        {r.source_type === "ledger" ? "거래 원장 잔액" : r.documents?.title || r.notes || `${SOURCE_TYPE_LABELS[r.source_type] ?? "미수금"} 미수금`}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {r.source_type === "ledger" ? `${ledgerRecordLine(r, mjSync?.last?.as_of ?? null)}${r.due_date ? ` · 만기 ${r.due_date}` : ""}` : r.due_date ? `만기 ${r.due_date}` : `등록 ${r.created_at?.slice(0, 10)}`}
+                        {r.source_type === "ledger" ? `${accountRecordLine(r, ledgerSwitch ?? null)}${r.due_date ? ` · 만기 ${r.due_date}` : ""}` : r.due_date ? `만기 ${r.due_date}` : `등록 ${r.created_at?.slice(0, 10)}`}
                         {(r.finance_payments?.length ?? 0) > 0 ? ` · 입금 ${r.finance_payments!.length}회` : ""}
                       </p>
                     </div>

@@ -388,7 +388,7 @@ export function FinanceModal({ open, onClose, initialData, defaultDocumentId, de
 
         <DialogFooter className="flex justify-between">
           <div>
-            {live && isReceivable && !live.is_paid && (
+            {live && isReceivable && !live.is_paid && live.source_type !== "ledger" && (
               <Button
                 variant="outline"
                 type="button"

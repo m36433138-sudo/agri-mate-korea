@@ -787,7 +787,7 @@ export default function RepairStats() {
                   <h3 className="text-base font-bold mb-1 flex items-center gap-2">
                     <RotateCcw className="h-4 w-4 text-muted-foreground" /> 반납 내역
                   </h3>
-                  <p className="text-xs text-muted-foreground mb-3">반납된 판매는 위 판매 대수·매출에서 이미 빠져 있어요. 공제액은 반납 때 받은 사용료·수리비예요. 돈은 천년경영 매출 취소 전표로 맞춰요.</p>
+                  <p className="text-xs text-muted-foreground mb-3">반납된 판매는 위 판매 대수·매출에서 이미 빠져 있어요. 공제액은 반납 때 받은 사용료·수리비예요. 고객 거래 원장에는 매출 취소·공제·환불이 적혀요.</p>
                   <Card className="overflow-hidden">
                     <div className="overflow-x-auto">
                       <Table>

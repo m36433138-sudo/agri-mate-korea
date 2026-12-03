@@ -9,8 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { MjReconcileDialog } from "@/components/receivables/MjReconcileDialog";
-import { CheckCircle2, FileSpreadsheet, Loader2, UserPlus, Scale } from "lucide-react";
+import { CheckCircle2, FileSpreadsheet, Loader2, UserPlus } from "lucide-react";
 import { fetchAllRows } from "@/lib/pagination";
 import {
   MJ_BOOKS, groupNewCustomers, mergeMjExports, guessMjBook, matchCustomers, mjBook, parseMjLedger, usablePhone,
@@ -38,7 +37,6 @@ function describe(rows: unknown[][], book: MjBookId) {
  */
 export function MjLedgerImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const { toast } = useToast();
-  const [reconcile, setReconcile] = useState(false);
   const qc = useQueryClient();
   const [files, setFiles] = useState<Picked[]>([]);
   const [prep, setPrep] = useState<Prepared | null>(null);
@@ -169,8 +167,13 @@ export function MjLedgerImportDialog({ open, onOpenChange }: { open: boolean; on
       qc.invalidateQueries({ queryKey: ["customer-ledger"] });
       qc.invalidateQueries({ queryKey: ["mj-sync"] });
       qc.invalidateQueries({ queryKey: ["mj-receivables"] });
-      // 신천년 원장을 가져왔으면 미수금도 바로 맞춘다 (무엇을 합칠지는 직원이 확인)
-      if (rows.some((r) => r.book === "new")) setReconcile(true);
+      // 신천년 원장을 가져왔으면 고객 잔액(전환일 전날 천년경영 이월)을 다시 맞춘다. 전환일 뒤 줄은 비교용이라 잔액에 안 들어간다
+      if (rows.some((r) => r.book === "new")) {
+        const { data: sum, error: rErr } = await db.rpc("refresh_all_customer_accounts");
+        if (rErr) toast({ title: "원장은 넣었지만 미수금을 다시 맞추지 못했어요", description: rErr.message, variant: "destructive" });
+        else setResult((r) => `${r ?? ""} 미수금(거래 원장 잔액)도 다시 맞췄어요 — 미수 ${Number(sum?.customers ?? 0).toLocaleString("ko-KR")}명.`);
+        for (const k of ["finance", "promises", "customer-outstanding"]) qc.invalidateQueries({ queryKey: [k] });
+      }
     } catch (e) {
       toast({ title: "가져오기 중 멈췄어요", description: `${e instanceof Error ? e.message : String(e)} — 다시 가져오면 들어간 줄은 건너뛰고 이어서 넣어요.`, variant: "destructive" });
     } finally {
@@ -248,9 +251,6 @@ export function MjLedgerImportDialog({ open, onOpenChange }: { open: boolean; on
               </div>
             )}
             {result && <p className="rounded-2xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 p-3 flex gap-2"><CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />{result}</p>}
-            {result && files.some((f) => f.book === "new") && (
-              <Button variant="outline" className="w-full gap-1.5" onClick={() => setReconcile(true)}><Scale className="h-4 w-4" />미수금 관리도 천년경영 미수와 맞추기</Button>
-            )}
           </div>
         )}
 
@@ -261,7 +261,6 @@ export function MjLedgerImportDialog({ open, onOpenChange }: { open: boolean; on
           </Button>
         </DialogFooter>
       </DialogContent>
-      <MjReconcileDialog open={reconcile} onOpenChange={setReconcile} />
     </Dialog>
   );
 }

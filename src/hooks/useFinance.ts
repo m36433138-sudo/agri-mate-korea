@@ -125,17 +125,7 @@ export function useFinance() {
         created_by: input.created_by,
       });
       if (pErr) throw pErr;
-
-      const newPaid = Number(input.currentPaid) + Number(input.amount);
-      const { error: rErr } = await db
-        .from("finance_records")
-        .update({
-          paid_amount: newPaid,
-          is_paid: newPaid >= Number(input.totalAmount),
-          paid_date: input.paid_date,
-        })
-        .eq("id", input.finance_id);
-      if (rErr) throw rErr;
+      // 받은 돈 합계·완납·거래 원장 입금 줄은 DB(트리거)가 맞춘다
     },
     onSuccess: invalidate,
   });
@@ -145,31 +135,7 @@ export function useFinance() {
     mutationFn: async (payment: FinancePayment) => {
       const { error: dErr } = await db.from("finance_payments").delete().eq("id", payment.id);
       if (dErr) throw dErr;
-
-      const { data: rest, error: rErr } = await db
-        .from("finance_payments")
-        .select("amount, paid_date")
-        .eq("finance_id", payment.finance_id)
-        .order("paid_date", { ascending: false });
-      if (rErr) throw rErr;
-
-      const paid = (rest ?? []).reduce((s: number, p: any) => s + Number(p.amount), 0);
-      const { data: rec, error: recErr } = await db
-        .from("finance_records")
-        .select("amount")
-        .eq("id", payment.finance_id)
-        .single();
-      if (recErr) throw recErr;
-
-      const { error: uErr } = await db
-        .from("finance_records")
-        .update({
-          paid_amount: paid,
-          is_paid: paid >= Number(rec.amount),
-          paid_date: paid > 0 ? rest?.[0]?.paid_date ?? null : null,
-        })
-        .eq("id", payment.finance_id);
-      if (uErr) throw uErr;
+      // 남은 입금으로 받은 돈 합계·완납을 다시 맞추는 건 DB(트리거)가 한다
     },
     onSuccess: invalidate,
   });

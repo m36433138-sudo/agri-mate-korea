@@ -254,7 +254,7 @@ export const SOURCE_TYPE_LABELS: Record<FinanceSourceType, string> = {
   repair:    '수리비',
   parts:     '부품 판매',
   manual:    '직접 입력',
-  ledger:    '천년경영 미수',
+  ledger:    '거래 원장',
   app_ledger: '원장 입력',
 };
 

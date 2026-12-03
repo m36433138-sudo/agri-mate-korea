@@ -1,6 +1,7 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { db } from "@/components/partReceipts/receiptData";
 import { evaluatePromises, payEvents, type PaymentPromise, type PromiseView } from "@/lib/promises";
+import { nearbyRange, type NearbyLine } from "@/lib/customerLedger";
 
 export type MjSyncRow = {
   id: string; as_of: string; synced_at: string; synced_by_name: string | null;
@@ -26,18 +27,55 @@ export function useMjSyncState() {
 
 /** 맞춘 뒤·약속 바꾼 뒤 같이 새로 읽을 것 */
 export function invalidateReceivables(qc: QueryClient) {
-  for (const k of ["finance", "mj-sync", "mj-receivables", "customer-receivables", "promises", "customer-ledger", "mj-reconcile"]) qc.invalidateQueries({ queryKey: [k] });
+  for (const k of ["finance", "mj-sync", "mj-receivables", "customer-receivables", "promises", "customer-ledger", "mj-reconcile", "customer-outstanding", "ledger-switch"]) qc.invalidateQueries({ queryKey: [k] });
 }
+
+/**
+ * 장부 전환일: 이 날 전은 천년경영이 정본(고객마다 이월), 이 날부터는 CSGM 거래 원장이 장부.
+ * 아직 장부 설정이 없는 DB면 null (예전처럼 동작).
+ */
+export function useLedgerSwitchDate() {
+  return useQuery({
+    queryKey: ["ledger-switch"],
+    staleTime: 10 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await db.from("ledger_settings").select("switch_date").eq("id", 1).maybeSingle();
+      if (error) return null;
+      return (data?.switch_date as string | undefined) ?? null;
+    },
+  });
+}
+
+/** 이 고객 CSGM 원장(book app)에서 date 앞뒤 며칠의 매출 줄 — 같은 거래를 두 번 적는지 볼 때 */
+export function useNearbyLedgerLines(customerId: string | null | undefined, date: string, enabled = true) {
+  return useQuery({
+    queryKey: ["customer-ledger", "nearby", customerId, date],
+    enabled: enabled && !!customerId && /^\d{4}-\d{2}-\d{2}$/.test(date),
+    staleTime: 30_000,
+    queryFn: async () => {
+      const [from, to] = nearbyRange(date);
+      const { data, error } = await db.from("ledger_entries").select("entry_date, item_name, total_amount, origin_type, origin_id, kind")
+        .eq("customer_id", customerId).eq("book", "app").eq("kind", "sale").gte("entry_date", from).lte("entry_date", to).limit(200);
+      if (error) return [] as NearbyLine[];
+      return (data ?? []).map((r: NearbyLine) => ({ ...r, total_amount: Number(r.total_amount) || 0 })) as NearbyLine[];
+    },
+  });
+}
+
+/** 하루 전 (YYYY-MM-DD) */
+export const dayBefore = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 
 export type PromiseRow = PaymentPromise & { customers?: { id: string; name: string; phone: string | null } | null };
 
-/** 입금 약속 + 지켰는지 (천년경영 원장 입금 + 기준일 뒤 앱 입금) */
+/** 입금 약속 + 지켰는지 (전환일 전은 천년경영 원장 입금, 전환일부터는 CSGM 입금) */
 export function usePromises(customerId?: string) {
   const { data: sync } = useMjSyncState();
-  const asOf = sync?.asOf ?? null;
+  const { data: switchDate, isFetched: switchKnown } = useLedgerSwitchDate();
+  // 장부 전환 뒤에는 전환일 전날까지만 천년경영 입금을 본다 (그 뒤로 가져온 천년경영 줄은 비교용)
+  const asOf = switchDate ? dayBefore(switchDate) : sync?.asOf ?? null;
   return useQuery({
     queryKey: ["promises", customerId ?? "all", asOf],
-    enabled: !!sync,
+    enabled: !!sync && switchKnown,
     staleTime: 30_000,
     queryFn: async () => {
       let q = db.from("receivable_promises").select("*, customers(id, name, phone)").order("promised_on");
