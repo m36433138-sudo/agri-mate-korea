@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -20,8 +21,20 @@ import {
 } from "@/components/ui/alert-dialog";
 import {
   Plus, Pencil, Trash2, Laptop, Car, MapPin, Wrench, CalendarDays,
-  Gauge, Banknote, PackageOpen, Map, ChevronDown, ChevronUp, AlertCircle,
+  Gauge, Banknote, PackageOpen, Map, ChevronDown, ChevronUp, AlertCircle, ClipboardCheck, Bell,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { StaffPicker } from "@/components/StaffPicker";
+import { splitNames } from "@/hooks/useTechnicians";
+import {
+  CYCLE_CHOICES, INSPECTION_TONE_STYLE, INSPECTION_TYPE, WINDOW_AFTER, WINDOW_BEFORE, addDays, addMonths,
+  inInspectionWindow, inspectionStatus, localToday, needsAttention, nextDueBase, stageLabel, suggestNextDue,
+  type InspectionStatus,
+} from "@/lib/vehicleInspection";
+import {
+  MAINTENANCE_KEY, VEHICLES_KEY, useVehicleAlerts, useVehicles,
+  type InspectionAlert, type Maintenance, type Vehicle,
+} from "@/components/assets/vehicleData";
 
 // ── 타입 ─────────────────────────────────────────────────────
 
@@ -29,15 +42,6 @@ interface Equipment {
   id: string; name: string; category: string; serial_number: string | null;
   purchase_date: string | null; purchase_price: number | null; vendor: string | null;
   status: string; notes: string | null; created_at: string;
-}
-interface Vehicle {
-  id: string; name: string; plate_number: string | null;
-  purchase_date: string | null; purchase_price: number | null;
-  current_mileage: number | null; status: string; notes: string | null; created_at: string;
-}
-interface Maintenance {
-  id: string; vehicle_id: string; maintenance_type: string; date: string;
-  mileage: number | null; cost: number | null; notes: string | null; created_at: string;
 }
 interface Property {
   id: string; name: string; property_type: string; address: string | null;
@@ -52,7 +56,7 @@ const EQUIP_CATEGORIES = ["노트북", "디지털장비", "기타"];
 const EQUIP_STATUSES   = ["사용중", "보관", "폐기"];
 const VEHICLE_STATUSES = ["사용중", "매각", "폐차"];
 const PROPERTY_TYPES   = ["토지", "건물", "창고", "기타"];
-const MAINT_TYPES      = ["엔진오일교환", "타이어교환", "수리", "정기점검", "기타"];
+const MAINT_TYPES      = [INSPECTION_TYPE, "엔진오일교환", "타이어교환", "수리", "정기점검", "기타"];
 
 const EQUIP_STATUS_STYLE: Record<string, string> = {
   "사용중": "bg-green-100 dark:bg-green-500/15 text-green-700 dark:text-green-400",
@@ -171,7 +175,7 @@ function EquipmentTab() {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {items.map(item => (
-            <div key={item.id} className="bg-white rounded-2xl border border-border/50 shadow-sm hover:shadow-md transition-shadow p-4 space-y-3">
+            <div key={item.id} className="bg-card rounded-2xl border border-border/50 shadow-sm hover:shadow-md transition-shadow p-4 space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2 flex-1 min-w-0">
                   <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-500/15 flex items-center justify-center shrink-0">
@@ -273,6 +277,53 @@ function EquipmentTab() {
 // ── 차량 탭
 // ══════════════════════════════════════════════════════════════
 
+const chipClass = (active: boolean) => cn(
+  "rounded-full border px-3 py-1 text-xs font-semibold transition-colors disabled:opacity-50",
+  active ? "bg-primary text-primary-foreground border-primary" : "bg-background hover:bg-muted border-border",
+);
+
+/** 날짜·시각을 이 기기 시간으로 「12/16」 */
+const shortDay = (iso: string) => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()}`; };
+
+function alertText(a: InspectionAlert): { text: string; title?: string } {
+  const head = `${shortDay(a.sent_at)} ${stageLabel(a.stage)} 알림`;
+  if (a.devices === 0) return { text: `${head}: 받을 기기가 없어요 (앱·알림 설정에서 알림을 켜 주세요)` };
+  if (a.error && !a.delivered) return { text: `${head}을 보내지 못했어요`, title: a.error };
+  return { text: `${head} 보냄${a.delivered ? ` · 기기 ${a.delivered}대` : ""}`, title: a.error ?? undefined };
+}
+
+/** 차량 카드의 정기검사 칸: 상태·다음 할 일·알림 받는 사람·마지막 알림 */
+function InspectionBox({ v, s, lastAlert, onRecord, onSetDue }: {
+  v: Vehicle; s: InspectionStatus; lastAlert?: InspectionAlert; onRecord: () => void; onSetDue: () => void;
+}) {
+  const who = ["관리자", ...splitNames(v.inspection_notify)].join(", ");
+  const sent = lastAlert ? alertText(lastAlert) : null;
+  return (
+    <div className={cn("rounded-xl border px-3 py-2.5 space-y-2", INSPECTION_TONE_STYLE[s.tone])}>
+      <div className="flex items-start gap-2">
+        <ClipboardCheck className="h-4 w-4 mt-0.5 shrink-0" />
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-bold leading-snug">{s.title}</p>
+          <p className="text-xs leading-snug opacity-90 mt-0.5">{s.detail}</p>
+        </div>
+      </div>
+      <div className="flex items-end justify-between gap-2">
+        <div className="min-w-0 text-[11px] leading-snug opacity-80 space-y-0.5">
+          {s.tone !== "none" && <p className="truncate"><Bell className="inline h-3 w-3 mr-1 -mt-0.5" />알림 받는 사람: {who}</p>}
+          {sent && <p title={sent.title}>{sent.text}</p>}
+        </div>
+        {s.tone === "none" ? (
+          <Button size="sm" variant="outline" className="h-7 text-xs px-2.5 shrink-0" onClick={onSetDue}>만료일 넣기</Button>
+        ) : (
+          <Button size="sm" variant="outline" className="h-7 text-xs px-2.5 shrink-0" onClick={onRecord}>
+            <ClipboardCheck className="h-3 w-3 mr-1" /> 검사 받음
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function VehiclesTab() {
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -281,23 +332,23 @@ function VehiclesTab() {
   const [deleteTarget, setDeleteTarget] = useState<Vehicle | null>(null);
   const [maintOpen, setMaintOpen] = useState(false);
   const [maintVehicle, setMaintVehicle] = useState<Vehicle | null>(null);
+  const [maintPreset, setMaintPreset] = useState<string | undefined>(undefined);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [focusInspection, setFocusInspection] = useState(false);
+  const inspectionRef = useRef<HTMLDivElement>(null);
+  const today = localToday();
 
-  const emptyForm = () => ({ name: "", plate_number: "", purchase_date: "", purchase_price: "", current_mileage: "", status: "사용중", notes: "" });
+  const emptyForm = () => ({
+    name: "", plate_number: "", purchase_date: "", purchase_price: "", current_mileage: "", status: "사용중", notes: "",
+    inspection_due: "", inspection_cycle_months: "", inspection_notify: "",
+  });
   const [form, setForm] = useState(emptyForm());
   const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }));
 
-  const { data: vehicles = [], isLoading } = useQuery({
-    queryKey: ["assets_vehicles"],
-    queryFn: async () => {
-      const { data, error } = await (supabase as any).from("assets_vehicles").select("*").order("created_at", { ascending: false });
-      if (error) throw error;
-      return data as Vehicle[];
-    },
-  });
-
+  const { data: rawVehicles = [], isLoading } = useVehicles();
+  const { data: alerts = [] } = useVehicleAlerts();
   const { data: allMaint = [] } = useQuery({
-    queryKey: ["assets_vehicle_maintenance"],
+    queryKey: MAINTENANCE_KEY,
     queryFn: async () => {
       const { data, error } = await (supabase as any).from("assets_vehicle_maintenance").select("*").order("date", { ascending: false });
       if (error) throw error;
@@ -305,17 +356,32 @@ function VehiclesTab() {
     },
   });
 
-  const openAdd = () => { setEditTarget(null); setForm(emptyForm()); setFormOpen(true); };
-  const openEdit = (v: Vehicle) => {
+  // 정기검사가 급한 차량을 맨 앞으로
+  const vehicles = useMemo(() => {
+    const urgency = (v: Vehicle) => {
+      if (v.status !== "사용중") return Infinity;
+      const s = inspectionStatus(v.inspection_due, today);
+      return needsAttention(s.tone) ? (s.days ?? 0) : Infinity;
+    };
+    return rawVehicles.map((v, i) => ({ v, i, u: urgency(v) })).sort((a, b) => a.u - b.u || a.i - b.i).map(x => x.v);
+  }, [rawVehicles, today]);
+
+  const openAdd = () => { setEditTarget(null); setForm(emptyForm()); setFocusInspection(false); setFormOpen(true); };
+  const openEdit = (v: Vehicle, toInspection = false) => {
     setEditTarget(v);
+    setFocusInspection(toInspection);
     setForm({
       name: v.name, plate_number: v.plate_number || "", purchase_date: v.purchase_date || "",
       purchase_price: v.purchase_price ? String(v.purchase_price) : "",
       current_mileage: v.current_mileage ? String(v.current_mileage) : "",
       status: v.status, notes: v.notes || "",
+      inspection_due: v.inspection_due || "",
+      inspection_cycle_months: v.inspection_cycle_months ? String(v.inspection_cycle_months) : "",
+      inspection_notify: v.inspection_notify || "",
     });
     setFormOpen(true);
   };
+  const openMaint = (v: Vehicle, preset?: string) => { setMaintVehicle(v); setMaintPreset(preset); setMaintOpen(true); };
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -324,6 +390,9 @@ function VehiclesTab() {
         purchase_price: form.purchase_price ? parseInt(form.purchase_price) : null,
         current_mileage: form.current_mileage ? parseInt(form.current_mileage) : null,
         status: form.status, notes: form.notes || null,
+        inspection_due: form.inspection_due || null,
+        inspection_cycle_months: form.inspection_cycle_months ? parseInt(form.inspection_cycle_months) : null,
+        inspection_notify: form.inspection_notify.trim() || null,
       };
       if (editTarget) {
         const { error } = await (supabase as any).from("assets_vehicles").update(payload).eq("id", editTarget.id);
@@ -333,7 +402,7 @@ function VehiclesTab() {
         if (error) throw error;
       }
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["assets_vehicles"] }); toast({ title: editTarget ? "수정 완료" : "등록 완료" }); setFormOpen(false); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: VEHICLES_KEY }); toast({ title: editTarget ? "수정 완료" : "등록 완료" }); setFormOpen(false); },
     onError: (e: any) => toast({ title: "오류", description: e.message, variant: "destructive" }),
   });
 
@@ -342,9 +411,11 @@ function VehiclesTab() {
       const { error } = await (supabase as any).from("assets_vehicles").delete().eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["assets_vehicles"] }); toast({ title: "삭제되었습니다." }); setDeleteTarget(null); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: VEHICLES_KEY }); toast({ title: "삭제되었습니다." }); setDeleteTarget(null); },
     onError: (e: any) => toast({ title: "삭제 실패", description: e.message, variant: "destructive" }),
   });
+
+  const cycleHint = CYCLE_CHOICES.find(c => String(c.months) === form.inspection_cycle_months)?.hint;
 
   return (
     <div className="space-y-3">
@@ -363,8 +434,11 @@ function VehiclesTab() {
             const maint = allMaint.filter(m => m.vehicle_id === v.id);
             const lastMaint = maint[0];
             const expanded = expandedId === v.id;
+            const active = v.status === "사용중";
+            const ins = inspectionStatus(v.inspection_due, today);
+            const lastAlert = alerts.find(a => a.vehicle_id === v.id && a.due === v.inspection_due);
             return (
-              <div key={v.id} className="bg-white rounded-2xl border border-border/50 shadow-sm hover:shadow-md transition-shadow overflow-hidden">
+              <div key={v.id} className="bg-card rounded-2xl border border-border/50 shadow-sm hover:shadow-md transition-shadow overflow-hidden">
                 <div className="p-4 space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2 flex-1 min-w-0">
@@ -377,10 +451,10 @@ function VehiclesTab() {
                       </div>
                     </div>
                     <div className="flex gap-1 shrink-0">
-                      <button onClick={() => openEdit(v)} className="p-1.5 rounded-lg hover:bg-muted/60 transition-colors">
+                      <button onClick={() => openEdit(v)} aria-label="차량 수정" className="p-1.5 rounded-lg hover:bg-muted/60 transition-colors">
                         <Pencil className="h-3.5 w-3.5 text-muted-foreground" />
                       </button>
-                      <button onClick={() => setDeleteTarget(v)} className="p-1.5 rounded-lg hover:bg-red-50 transition-colors">
+                      <button onClick={() => setDeleteTarget(v)} aria-label="차량 삭제" className="p-1.5 rounded-lg hover:bg-red-500/10 transition-colors">
                         <Trash2 className="h-3.5 w-3.5 text-muted-foreground" />
                       </button>
                     </div>
@@ -402,12 +476,17 @@ function VehiclesTab() {
                     )}
                   </div>
 
+                  {active && (
+                    <InspectionBox v={v} s={ins} lastAlert={lastAlert}
+                      onRecord={() => openMaint(v, INSPECTION_TYPE)} onSetDue={() => openEdit(v, true)} />
+                  )}
+
                   {lastMaint && (
                     <div className="flex items-center gap-1.5 px-3 py-2 bg-amber-50 dark:bg-amber-500/15 rounded-xl">
-                      <Wrench className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                      <Wrench className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                       <div className="flex-1 min-w-0">
-                        <p className="text-xs font-semibold text-amber-800">마지막 정비: {lastMaint.maintenance_type}</p>
-                        <p className="text-[11px] text-amber-600">{formatDate(lastMaint.date)}{lastMaint.mileage ? ` · ${lastMaint.mileage.toLocaleString()}km` : ""}</p>
+                        <p className="text-xs font-semibold text-amber-800 dark:text-amber-200">마지막 정비: {lastMaint.maintenance_type}</p>
+                        <p className="text-[11px] text-amber-600 dark:text-amber-400">{formatDate(lastMaint.date)}{lastMaint.mileage ? ` · ${lastMaint.mileage.toLocaleString()}km` : ""}</p>
                       </div>
                     </div>
                   )}
@@ -415,8 +494,7 @@ function VehiclesTab() {
                   <div className="flex items-center justify-between pt-1">
                     <Badge text={v.status} style={VEHICLE_STATUS_STYLE[v.status] || "bg-gray-100 dark:bg-gray-500/15 text-gray-600 dark:text-gray-400"} />
                     <div className="flex gap-2">
-                      <Button size="sm" variant="outline" className="h-7 text-xs px-2.5"
-                        onClick={() => { setMaintVehicle(v); setMaintOpen(true); }}>
+                      <Button size="sm" variant="outline" className="h-7 text-xs px-2.5" onClick={() => openMaint(v)}>
                         <Plus className="h-3 w-3 mr-1" /> 정비 기록
                       </Button>
                       <Button size="sm" variant="ghost" className="h-7 text-xs px-2"
@@ -432,9 +510,7 @@ function VehiclesTab() {
                 {expanded && maint.length > 0 && (
                   <div className="border-t border-border/40 bg-muted/30 px-4 py-3 space-y-2">
                     <p className="text-xs font-semibold text-muted-foreground mb-2">정비 이력</p>
-                    {maint.map(m => (
-                      <MaintenanceRow key={m.id} m={m} onDelete={() => qc.invalidateQueries({ queryKey: ["assets_vehicle_maintenance"] })} />
-                    ))}
+                    {maint.map(m => <MaintenanceRow key={m.id} m={m} />)}
                   </div>
                 )}
                 {expanded && maint.length === 0 && (
@@ -450,7 +526,13 @@ function VehiclesTab() {
 
       {/* 차량 등록/수정 */}
       <Dialog open={formOpen} onOpenChange={v => !v && setFormOpen(false)}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto"
+          onOpenAutoFocus={e => {
+            // 휴대폰에서 열자마자 키보드가 올라오지 않게. 「만료일 넣기」로 열었으면 정기검사 칸으로 내려 준다
+            if (!editTarget) return;
+            e.preventDefault();
+            if (focusInspection) setTimeout(() => inspectionRef.current?.scrollIntoView({ block: "center" }), 60);
+          }}>
           <DialogHeader><DialogTitle>{editTarget ? "차량 수정" : "차량 등록"}</DialogTitle></DialogHeader>
           <div className="grid grid-cols-2 gap-3">
             <div className="col-span-2"><Label>차명 *</Label><Input value={form.name} onChange={e => set("name", e.target.value)} placeholder="현대 포터II" /></div>
@@ -465,6 +547,34 @@ function VehiclesTab() {
             <div><Label>현재 주행거리 (km)</Label><Input type="number" value={form.current_mileage} onChange={e => set("current_mileage", e.target.value)} /></div>
             <div><Label>구매일</Label><Input type="date" value={form.purchase_date} onChange={e => set("purchase_date", e.target.value)} /></div>
             <div><Label>구매가 (원)</Label><Input type="number" value={form.purchase_price} onChange={e => set("purchase_price", e.target.value)} /></div>
+
+            <div ref={inspectionRef} className="col-span-2 rounded-xl border border-border/60 bg-muted/20 p-3 space-y-3">
+              <p className="text-sm font-bold flex items-center gap-1.5"><ClipboardCheck className="h-4 w-4 text-primary" /> 자동차 정기검사</p>
+              <div>
+                <Label>검사 유효기간 만료일</Label>
+                <Input type="date" value={form.inspection_due} onChange={e => set("inspection_due", e.target.value)} />
+                <p className="text-[11px] text-muted-foreground mt-1 leading-snug">자동차등록증, 자동차365, 지난 검사 결과표에서 확인할 수 있어요. 만료일 90일 전부터 31일 뒤까지 받으면 돼요.</p>
+              </div>
+              <div>
+                <Label>검사 주기</Label>
+                <div className="flex gap-1.5 mt-1">
+                  {CYCLE_CHOICES.map(c => {
+                    const on = form.inspection_cycle_months === String(c.months);
+                    return (
+                      <button type="button" key={c.months} aria-pressed={on} className={chipClass(on)}
+                        onClick={() => set("inspection_cycle_months", on ? "" : String(c.months))}>{c.label}</button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-muted-foreground mt-1 leading-snug">{cycleHint ?? "검사받은 뒤 새 만료일을 추천할 때 써요. 모르면 비워 두세요."}</p>
+              </div>
+              <div>
+                <Label>알림 받을 사람</Label>
+                <StaffPicker multiple value={form.inspection_notify} onChange={v => set("inspection_notify", v)} placeholder="직원 고르기" />
+                <p className="text-[11px] text-muted-foreground mt-1 leading-snug">만료 30일 전·7일 전·만료일·검사 기간 끝나기 1주 전, 그 뒤엔 검사받을 때까지 매주 아침에 휴대폰 알림이 가요. 관리자는 늘 받아요.</p>
+              </div>
+            </div>
+
             <div className="col-span-2"><Label>비고</Label><Textarea value={form.notes} onChange={e => set("notes", e.target.value)} rows={2} /></div>
           </div>
           <DialogFooter>
@@ -482,7 +592,8 @@ function VehiclesTab() {
           open={maintOpen}
           onClose={() => setMaintOpen(false)}
           vehicle={maintVehicle}
-          onSuccess={() => qc.invalidateQueries({ queryKey: ["assets_vehicle_maintenance"] })}
+          presetType={maintPreset}
+          onSuccess={() => { qc.invalidateQueries({ queryKey: MAINTENANCE_KEY }); qc.invalidateQueries({ queryKey: VEHICLES_KEY }); }}
         />
       )}
 
@@ -504,40 +615,90 @@ function VehiclesTab() {
   );
 }
 
-function MaintenanceRow({ m, onDelete }: { m: Maintenance; onDelete: () => void }) {
+function MaintenanceRow({ m }: { m: Maintenance }) {
   const qc = useQueryClient();
   const { toast } = useToast();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const isInspection = m.maintenance_type === INSPECTION_TYPE;
   const deleteMut = useMutation({
     mutationFn: async () => {
       const { error } = await (supabase as any).from("assets_vehicle_maintenance").delete().eq("id", m.id);
       if (error) throw error;
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["assets_vehicle_maintenance"] }); toast({ title: "삭제되었습니다." }); onDelete(); },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: MAINTENANCE_KEY });
+      qc.invalidateQueries({ queryKey: VEHICLES_KEY });
+      toast({ title: "삭제되었습니다." });
+      setConfirmOpen(false);
+    },
     onError: (e: any) => toast({ title: "오류", description: e.message, variant: "destructive" }),
   });
   return (
     <div className="flex items-start gap-2 group">
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-x-2 gap-y-0.5 flex-wrap">
           <span className="text-xs font-bold">{m.maintenance_type}</span>
           <span className="text-[11px] text-muted-foreground">{formatDate(m.date)}</span>
           {m.mileage && <span className="text-[11px] text-muted-foreground">{m.mileage.toLocaleString()}km</span>}
           {m.cost && <span className="text-[11px] font-semibold">{formatPrice(m.cost)}</span>}
         </div>
+        {isInspection && m.next_inspection_due && (
+          <p className="text-[11px] text-sky-700 dark:text-sky-300 mt-0.5">다음 만료일 {m.next_inspection_due}{m.prev_inspection_due ? ` (전 만료일 ${m.prev_inspection_due})` : ""}</p>
+        )}
         {m.notes && <p className="text-[11px] text-muted-foreground mt-0.5">{m.notes}</p>}
       </div>
-      <button onClick={() => deleteMut.mutate()} className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded hover:bg-red-50">
+      <button onClick={() => setConfirmOpen(true)} aria-label="정비 기록 삭제"
+        className="p-1 rounded hover:bg-red-500/10 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100">
         <Trash2 className="h-3 w-3 text-destructive" />
       </button>
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{m.maintenance_type} 기록을 지울까요?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {isInspection && m.next_inspection_due
+                ? "정기검사 기록을 지우면 차량의 검사 만료일이 이 기록 전 날짜로 돌아가요."
+                : "지운 기록은 되돌릴 수 없어요."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>취소</AlertDialogCancel>
+            <AlertDialogAction onClick={(e) => { e.preventDefault(); deleteMut.mutate(); }} disabled={deleteMut.isPending}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90">삭제</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
 
-function MaintenanceDialog({ open, onClose, vehicle, onSuccess }: { open: boolean; onClose: () => void; vehicle: Vehicle; onSuccess: () => void }) {
+function MaintenanceDialog({ open, onClose, vehicle, presetType, onSuccess }: {
+  open: boolean; onClose: () => void; vehicle: Vehicle; presetType?: string; onSuccess: () => void;
+}) {
   const { toast } = useToast();
-  const emptyForm = () => ({ maintenance_type: "엔진오일교환", date: new Date().toISOString().split("T")[0], mileage: "", cost: "", notes: "" });
-  const [form, setForm] = useState(emptyForm());
+  const emptyForm = (type?: string) => ({ maintenance_type: type || "엔진오일교환", date: localToday(), mileage: "", cost: "", notes: "", next_due: "" });
+  const [form, setForm] = useState(() => emptyForm(presetType));
+  const [nextTouched, setNextTouched] = useState(false);
+  useEffect(() => {
+    if (open) { setForm(emptyForm(presetType)); setNextTouched(false); }
+  }, [open, presetType, vehicle.id]);
   const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }));
+
+  const isInspection = form.maintenance_type === INSPECTION_TYPE;
+  const prevDue = vehicle.inspection_due;
+  const base = form.date ? nextDueBase(prevDue, form.date) : "";
+  const inWindow = !!form.date && inInspectionWindow(prevDue, form.date);
+  const suggested = isInspection && form.date ? suggestNextDue(prevDue, form.date, vehicle.inspection_cycle_months) : "";
+  const nextDue = nextTouched ? form.next_due : suggested;
+  const nextProblem = !isInspection ? null
+    : !nextDue ? "검사 뒤 새 만료일을 넣어 주세요"
+    : nextDue <= form.date ? "새 만료일은 검사일보다 뒤여야 해요" : null;
+  const keepsOld = isInspection && !!nextDue && !!prevDue && nextDue <= prevDue;
+  const explain = !form.date ? "" : inWindow
+    ? `검사 기간(${addDays(prevDue!, -WINDOW_BEFORE)} ~ ${addDays(prevDue!, WINDOW_AFTER)}) 안에 받아서 전 만료일 ${prevDue}부터 늘어나요.`
+    : prevDue
+      ? `검사 기간(${addDays(prevDue, -WINDOW_BEFORE)} ~ ${addDays(prevDue, WINDOW_AFTER)}) 밖이라 검사일부터 세요.`
+      : "차량에 만료일이 없어 검사일부터 셌어요.";
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -545,35 +706,63 @@ function MaintenanceDialog({ open, onClose, vehicle, onSuccess }: { open: boolea
         vehicle_id: vehicle.id, maintenance_type: form.maintenance_type,
         date: form.date, mileage: form.mileage ? parseInt(form.mileage) : null,
         cost: form.cost ? parseInt(form.cost) : null, notes: form.notes || null,
+        next_inspection_due: isInspection ? nextDue : null,
       });
       if (error) throw error;
     },
-    onSuccess: () => { onSuccess(); toast({ title: "정비 기록이 추가되었습니다." }); onClose(); setForm(emptyForm()); },
+    onSuccess: () => {
+      onSuccess();
+      toast({ title: isInspection ? "정기검사 기록 완료" : "정비 기록이 추가되었습니다.", description: isInspection && !keepsOld ? `다음 만료일 ${nextDue} · 알림도 이 날짜로 맞춰져요` : undefined });
+      onClose();
+    },
     onError: (e: any) => toast({ title: "오류", description: e.message, variant: "destructive" }),
   });
 
   return (
     <Dialog open={open} onOpenChange={v => !v && onClose()}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader><DialogTitle>{vehicle.name} · 정비 기록 추가</DialogTitle></DialogHeader>
+      <DialogContent className="sm:max-w-sm max-h-[90vh] overflow-y-auto" onOpenAutoFocus={e => e.preventDefault()}>
+        <DialogHeader><DialogTitle>{vehicle.name} · {presetType === INSPECTION_TYPE ? "정기검사 받음" : "정비 기록 추가"}</DialogTitle></DialogHeader>
         <div className="space-y-3">
           <div>
             <Label>정비 유형</Label>
             <Select value={form.maintenance_type} onValueChange={v => set("maintenance_type", v)}>
               <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>{MAINT_TYPES.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
+              <SelectContent>{MAINT_TYPES.map(t => <SelectItem key={t} value={t}>{t === INSPECTION_TYPE ? "정기검사 (자동차 검사소)" : t}</SelectItem>)}</SelectContent>
             </Select>
+            {isInspection && <p className="text-[11px] text-muted-foreground mt-1 leading-snug">검사소에서 자동차 정기검사를 받았을 때 골라요. 저장하면 차량의 다음 만료일이 바뀌고 알림도 새 날짜로 맞춰져요.</p>}
           </div>
-          <div><Label>날짜 *</Label><Input type="date" value={form.date} onChange={e => set("date", e.target.value)} /></div>
+          <div><Label>{isInspection ? "검사 받은 날 *" : "날짜 *"}</Label><Input type="date" value={form.date} onChange={e => set("date", e.target.value)} /></div>
+          {isInspection && (
+            <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-3 space-y-2">
+              <div>
+                <Label>검사 뒤 새 만료일 *</Label>
+                <Input type="date" value={nextDue} onChange={e => { setNextTouched(true); set("next_due", e.target.value); }} />
+              </div>
+              <div className="flex gap-1.5 flex-wrap">
+                {CYCLE_CHOICES.map(c => {
+                  const d = base ? addMonths(base, c.months) : "";
+                  return (
+                    <button type="button" key={c.months} disabled={!d} aria-pressed={!!d && nextDue === d} className={chipClass(!!d && nextDue === d)}
+                      onClick={() => { setNextTouched(true); set("next_due", d); }}>
+                      {c.label} 뒤 {d && <span className="font-normal opacity-80">({d})</span>}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-muted-foreground leading-snug">{explain} 검사 결과표나 자동차등록증에 적힌 날짜가 다르면 그 날짜로 고쳐 주세요.</p>
+              {nextProblem && <p className="text-xs font-semibold text-destructive">{nextProblem}</p>}
+              {!nextProblem && keepsOld && <p className="text-xs text-amber-700 dark:text-amber-300">차량에 적힌 만료일({prevDue})보다 앞이라 차량 만료일은 그대로예요. 차량 만료일이 틀렸다면 차량 수정에서 고쳐 주세요.</p>}
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <div><Label>주행거리 (km)</Label><Input type="number" value={form.mileage} onChange={e => set("mileage", e.target.value)} /></div>
             <div><Label>비용 (원)</Label><Input type="number" value={form.cost} onChange={e => set("cost", e.target.value)} /></div>
           </div>
-          <div><Label>비고</Label><Input value={form.notes} onChange={e => set("notes", e.target.value)} /></div>
+          <div><Label>비고</Label><Input value={form.notes} onChange={e => set("notes", e.target.value)} placeholder={isInspection ? "검사소, 지적 사항 등" : undefined} /></div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>취소</Button>
-          <Button onClick={() => mutation.mutate()} disabled={!form.date || mutation.isPending}>
+          <Button onClick={() => mutation.mutate()} disabled={!form.date || !!nextProblem || mutation.isPending}>
             {mutation.isPending ? "저장 중..." : "추가"}
           </Button>
         </DialogFooter>
@@ -668,7 +857,7 @@ function PropertiesTab() {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {items.map(item => (
-            <div key={item.id} className="bg-white rounded-2xl border border-border/50 shadow-sm hover:shadow-md transition-shadow p-4 space-y-3">
+            <div key={item.id} className="bg-card rounded-2xl border border-border/50 shadow-sm hover:shadow-md transition-shadow p-4 space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2 flex-1 min-w-0">
                   <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 flex items-center justify-center shrink-0">
@@ -835,7 +1024,12 @@ function PropertiesTab() {
 // ── 메인 페이지
 // ══════════════════════════════════════════════════════════════
 
+const ASSET_TABS = ["equipment", "vehicles", "properties"];
+
 export default function AssetsPage() {
+  const [params, setParams] = useSearchParams();
+  const tab = ASSET_TABS.includes(params.get("tab") ?? "") ? params.get("tab")! : "equipment";
+  const changeTab = (v: string) => setParams(p => { const n = new URLSearchParams(p); n.set("tab", v); return n; }, { replace: true });
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-3">
@@ -848,7 +1042,7 @@ export default function AssetsPage() {
         </div>
       </div>
 
-      <Tabs defaultValue="equipment">
+      <Tabs value={tab} onValueChange={changeTab}>
         <TabsList className="w-full sm:w-auto">
           <TabsTrigger value="equipment" className="flex items-center gap-1.5">
             <Laptop className="h-4 w-4" /> 전자장비

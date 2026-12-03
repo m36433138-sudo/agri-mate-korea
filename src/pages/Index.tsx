@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import MessengerFeedCard from "@/components/dashboard/MessengerFeedCard";
 import { AttendanceCard } from "@/components/dashboard/AttendanceCard";
 import { InstallAppBanner } from "@/components/dashboard/InstallAppBanner";
+import { VehicleInspectionBanner } from "@/components/assets/VehicleInspectionBanner";
 import { LiveStaffPanel } from "@/components/dashboard/LiveStaffPanel";
 import { MyLeaveCard } from "@/pages/MyLeave";
 import { useAppUpdates, useUnseenUpdates } from "@/lib/appUpdates";
@@ -151,6 +152,7 @@ export default function Dashboard() {
 
       <InstallAppBanner />
       <UpdatesBanner />
+      <VehicleInspectionBanner />
 
       {/* 출퇴근 + 지금 근무 중(위치 공유) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">

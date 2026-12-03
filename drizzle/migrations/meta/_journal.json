@@ -477,6 +477,13 @@
       "when": 1796200000031,
       "tag": "0067_ledger_book",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796200000032,
+      "tag": "0068_vehicle_inspection",
+      "breakpoints": true
     }
   ]
 }
