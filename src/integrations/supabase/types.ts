@@ -1619,6 +1619,8 @@ export type Database = {
           is_discount: boolean
           method: string | null
           notes: string | null
+          origin_id: string | null
+          origin_type: string | null
           paid_date: string
         }
         ComputedFields: never
@@ -1633,6 +1635,8 @@ export type Database = {
           is_discount?: boolean
           method?: string | null
           notes?: string | null
+          origin_id?: string | null
+          origin_type?: string | null
           paid_date?: string
         }
         Update: {
@@ -1646,6 +1650,8 @@ export type Database = {
           is_discount?: boolean
           method?: string | null
           notes?: string | null
+          origin_id?: string | null
+          origin_type?: string | null
           paid_date?: string
         }
         Relationships: [
@@ -2386,6 +2392,8 @@ export type Database = {
           item_name: string
           kind: string
           legacy_customer_code: string | null
+          origin_id: string | null
+          origin_type: string | null
           paid_amount: number
           quantity: number | null
           recorded_at: string | null
@@ -2393,6 +2401,7 @@ export type Database = {
           source_key: string
           spec: string | null
           staff: string | null
+          stock_branch: string | null
           supply_amount: number
           total_amount: number
           unit: string | null
@@ -2413,6 +2422,8 @@ export type Database = {
           item_name?: string
           kind: string
           legacy_customer_code?: string | null
+          origin_id?: string | null
+          origin_type?: string | null
           paid_amount?: number
           quantity?: number | null
           recorded_at?: string | null
@@ -2420,6 +2431,7 @@ export type Database = {
           source_key: string
           spec?: string | null
           staff?: string | null
+          stock_branch?: string | null
           supply_amount?: number
           total_amount?: number
           unit?: string | null
@@ -2439,6 +2451,8 @@ export type Database = {
           item_name?: string
           kind?: string
           legacy_customer_code?: string | null
+          origin_id?: string | null
+          origin_type?: string | null
           paid_amount?: number
           quantity?: number | null
           recorded_at?: string | null
@@ -2446,6 +2460,7 @@ export type Database = {
           source_key?: string
           spec?: string | null
           staff?: string | null
+          stock_branch?: string | null
           supply_amount?: number
           total_amount?: number
           unit?: string | null
@@ -2461,6 +2476,31 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      ledger_settings: {
+        Row: {
+          activated_at: string
+          id: number
+          switch_date: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          activated_at?: string
+          id?: number
+          switch_date?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          activated_at?: string
+          id?: number
+          switch_date?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
       }
       machine_50h_services: {
         Row: {
@@ -5587,6 +5627,35 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      _ledger_line: {
+        Args: {
+          p_code: string
+          p_customer: string
+          p_date: string
+          p_discount: number
+          p_free: boolean
+          p_kind: string
+          p_n: number
+          p_name: string
+          p_origin: string
+          p_origin_id: string
+          p_paid: number
+          p_qty: number
+          p_spec: string
+          p_total: number
+          p_unit_price: number
+        }
+        Returns: undefined
+      }
+      _ledger_rebuild: { Args: Record<PropertyKey, never>; Returns: Json }
+      _refresh_all_customer_accounts: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      _refresh_customer_account: {
+        Args: { p_customer: string; p_force?: boolean }
+        Returns: string
+      }
       approve_bank_deposit: {
         Args: { _allocations: Json; _deposit_id: string }
         Returns: undefined
@@ -5688,6 +5757,20 @@ export type Database = {
         Args: { _end: string; _kind: string; _start: string }
         Returns: number
       }
+      ledger_post_history: {
+        Args: { p_id: string; p_refresh?: boolean }
+        Returns: undefined
+      }
+      ledger_post_part_sale: {
+        Args: { p_id: string; p_refresh?: boolean }
+        Returns: undefined
+      }
+      ledger_post_payment: { Args: { p_id: string }; Returns: undefined }
+      ledger_post_repair: {
+        Args: { p_follow?: boolean; p_id: string; p_refresh?: boolean }
+        Returns: undefined
+      }
+      ledger_switch_date: { Args: Record<PropertyKey, never>; Returns: string }
       list_chat_staff: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -5711,6 +5794,13 @@ export type Database = {
       merge_customers: {
         Args: { p_dst: string; p_reason?: string; p_src: string }
         Returns: Json
+      }
+      mj_balances_before: {
+        Args: { p_customer?: string; p_date: string }
+        Returns: {
+          balance: number
+          customer_id: string
+        }[]
       }
       mj_receivables: {
         Args: Record<PropertyKey, never>
@@ -5769,6 +5859,11 @@ export type Database = {
         Returns: Json
       }
       record_customer_payment: { Args: { p: Json }; Returns: Json }
+      record_sale_payment: { Args: { p: Json }; Returns: string }
+      refresh_all_customer_accounts: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       register_fcm_token: {
         Args: { _token: string; _topics?: string[]; _user_agent?: string }
         Returns: string
@@ -5817,6 +5912,7 @@ export type Database = {
         Args: { p_customer: string; p_value: string }
         Returns: string
       }
+      set_ledger_switch_date: { Args: { p_date: string }; Returns: Json }
       staff_directory: {
         Args: Record<PropertyKey, never>
         Returns: {
