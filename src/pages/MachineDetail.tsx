@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ArrowLeft, Plus, Pencil, Printer, ChevronDown, ChevronUp, Tractor, Trash2, Zap, Undo2, History, ArrowRight, Images, Cog, Recycle, Globe, UserPlus, RotateCcw } from "lucide-react";
 import MachineSaleDialog, { LinkBuyerDialog } from "@/components/machines/MachineSaleDialog";
 import MachineReturnDialog from "@/components/machines/MachineReturnDialog";
+import { SaleProfitCard } from "@/components/machines/SaleProfitCard";
 import { saleEventLabel } from "@/lib/machineSale";
 import { useUsedListingFor, manwon } from "@/components/used/usedData";
 import { USED_STATUS_LABEL, USED_STATUS_TONE } from "@/lib/usedMachines";
@@ -61,6 +62,10 @@ export default function MachineDetail() {
   const canSeeAttachments = hasPermission("view_attachments");
   // 판매 취소는 판매 실적이 바뀌어서 기계 수정 권한만
   const canCancelSale = hasPermission("edit_machines");
+  // 판매 손익(세금 관리용): 판매 처리하는 사람(기계 등록·수정)이 넣고, 매입 조회 권한도 볼 수 있다
+  const canEditSales = hasPermission("add_machines") || hasPermission("edit_machines");
+  const canSeeProfit = canEditSales || hasPermission("view_purchases") || hasPermission("manage_purchases");
+  const canFixSaleDate = canEditSales || hasPermission("manage_receivables");
 
   const { data: machine, isLoading } = useQuery({
     queryKey: ["machine", id],
@@ -257,6 +262,10 @@ export default function MachineDetail() {
           <MachinePhotoManager machineId={machine.id} />
         </CardContent>
       </Card>
+
+      {canSeeProfit && salesHistory && (
+        <SaleProfitCard machine={machine} history={salesHistory} canEdit={canEditSales} canFixDate={canFixSaleDate} />
+      )}
 
       {/* 소유 · 판매 이력 */}
       <Card className="mb-4 print:shadow-none print:border">

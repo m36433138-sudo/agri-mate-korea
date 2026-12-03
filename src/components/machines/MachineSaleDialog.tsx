@@ -22,7 +22,12 @@ import { FUEL_CARD_LABEL, daysInStock, type FuelCardStatus } from "@/lib/usedMac
 import { emptySaleForm, salePayload, saleProblems, saleSummary, type BuyerMode, type SaleForm } from "@/lib/machineSale";
 import { useHelpForm } from "@/lib/helpContext";
 import { similarLedgerLines } from "@/lib/customerLedger";
-import { useNearbyLedgerLines } from "@/components/receivables/receivableData";
+import { useLedgerSwitchDate, useMjWindowLines, useNearbyLedgerLines } from "@/components/receivables/receivableData";
+import { MjOverlapAlert } from "@/components/receivables/MjOverlapAlert";
+import { mjOverlaps } from "@/lib/mjOverlap";
+import { costTotal, costsPayload, emptyCostForm, profitOf, type CostForm } from "@/lib/saleProfit";
+import { signedWon } from "@/lib/ledgerSlip";
+import { SaleProfitFields, SaleProfitHeading } from "@/components/machines/SaleProfitFields";
 import { cn } from "@/lib/utils";
 
 const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "국제", "존디어", "기타"];
@@ -50,8 +55,12 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
   const [f, setF] = useState<SaleForm>(() => emptySaleForm(kstToday(), initialPrice));
   const [saving, setSaving] = useState(false);
   const [dupOk, setDupOk] = useState(false);
+  const [mjOk, setMjOk] = useState(false);
+  const [costs, setCosts] = useState<CostForm>(() => emptyCostForm(machine.purchase_price));
 
-  useEffect(() => { if (open) { setF(emptySaleForm(kstToday(), digits(initialPrice))); setDupOk(false); } }, [open, initialPrice]);
+  useEffect(() => {
+    if (open) { setF(emptySaleForm(kstToday(), digits(initialPrice))); setDupOk(false); setMjOk(false); setCosts(emptyCostForm(machine.purchase_price)); }
+  }, [open, initialPrice, machine.purchase_price]);
   // 중고 매물이 있으면 전 주인·면세유를 채워 둔다 (고칠 수 있음)
   useEffect(() => {
     if (!open || !listing) return;
@@ -78,12 +87,23 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
   // 같은 거래를 「거래 입력」으로 먼저 적었으면 판매 처리 때 원장에 또 적혀 두 번 잡힌다
   const { data: nearby = [] } = useNearbyLedgerLines(f.buyerMode === "existing" ? f.customerId : null, f.date, open && !linkOnly);
   const dupes = linkOnly || f.buyerMode !== "existing" ? [] : similarLedgerLines(nearby, [price]);
-  const problems = [...saleProblems(f, linkOnly), ...(dupes.length && !dupOk ? ["원장에 같은 금액 거래가 이미 있어요 (판매가 아래에서 확인)"] : [])];
+  // 천년경영(장부 전환일 전)에 이미 적힌 판매를 전환일 뒤 날짜로 또 처리하면 원장에 두 번 잡힌다
+  const { data: switchDate } = useLedgerSwitchDate();
+  const beforeSwitch = !!switchDate && !!f.date && f.date < switchDate;
+  const { data: mjLines = [] } = useMjWindowLines(f.buyerMode === "existing" ? f.customerId : null, open && !linkOnly);
+  const mjHits = linkOnly || f.buyerMode !== "existing" || beforeSwitch ? [] : mjOverlaps(mjLines, [price], undefined, switchDate);
+  const mjDates = [...new Set(mjHits.map((h) => h.date))].slice(0, 3);
+  const problems = [
+    ...saleProblems(f, linkOnly),
+    ...(dupes.length && !dupOk ? ["원장에 같은 금액 거래가 이미 있어요 (판매가 아래에서 확인)"] : []),
+    ...(mjHits.length && !mjOk ? ["천년경영에 같은 금액 판매가 이미 있어요 (판매가 아래에서 확인)"] : []),
+  ];
+  const costPayload = linkOnly ? null : costsPayload(costs);
+  const profit = profitOf(price, costTotal(costs)).profit;
   const set = <K extends keyof SaleForm>(k: K, v: SaleForm[K]) => setF((x) => ({ ...x, [k]: v }));
   const setTrade = (p: Partial<SaleForm["tradeIn"]>) => setF((x) => ({ ...x, tradeIn: { ...x.tradeIn, ...p } }));
   const setPo = (p: Partial<NonNullable<SaleForm["prevOwner"]>>) => setF((x) => (x.prevOwner ? { ...x, prevOwner: { ...x.prevOwner, ...p } } : x));
   const days = daysInStock(machine.entry_date, null, kstToday());
-  const margin = !linkOnly && price && machine.purchase_price ? price - machine.purchase_price : null;
   const pickedTrade = buyerMachines.find((m) => m.id === f.tradeIn.machineId);
 
   useHelpForm("machine-sale", {
@@ -98,14 +118,14 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
 
   const save = async () => {
     setSaving(true);
-    const { data, error } = await supabase.rpc("sell_machine" as never, { p: salePayload(f, machine.id, linkOnly) } as never);
+    const { data, error } = await supabase.rpc("sell_machine" as never, { p: { ...salePayload(f, machine.id, linkOnly), costs: costPayload } } as never);
     setSaving(false);
     if (error) { toast.error(linkOnly ? "고객 연결을 못 했어요" : "판매 처리를 못 했어요", { description: error.message }); return; }
     const r = (data ?? {}) as { buyer_customer_id?: string | null; trade_in_machine_id?: string | null };
-    for (const k of ["machine", "machines", "machine-sales-history", "customers", "customers-search", "customer-machines", "customer-machine-history", "sale-buyer-machines"]) qc.invalidateQueries({ queryKey: [k] });
+    for (const k of ["machine", "machines", "machine-sales-history", "customers", "customers-search", "customer-machines", "customer-machine-history", "sale-buyer-machines", "sale-costs", "sale-profits", "customer-ledger", "finance", "ledger-overlaps"]) qc.invalidateQueries({ queryKey: [k] });
     invalidateUsed(qc);
     toast.success(linkOnly ? "고객에게 연결했어요" : "판매 처리했어요", {
-      description: saleSummary(f, linkOnly),
+      description: saleSummary(f, linkOnly) + (costPayload?.purchase_cost != null ? ` · 남는 돈 ${signedWon(profit)}` : ""),
       ...(r.trade_in_machine_id ? { action: { label: "보상 중고 열기", onClick: () => navigate(`/used-machines?machine=${r.trade_in_machine_id}`) } } : {}),
     });
     onOpenChange(false);
@@ -124,7 +144,12 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
     if (linkOnly) out.push(`기계를 ${who} 고객에게 연결해요 (판매 실적에는 안 들어가요)`);
     else if (f.buyerMode === "unknown") out.push(`고객 없이 판매만 남겨요 · 기계 메모와 판매 이력에 「구매자: ${f.unknownName.trim() || "이름 모름"}」`);
     else out.push(`기계가 ${who} 고객 기계가 되고 판매완료로 바뀌어요`);
-    if (!linkOnly) out.push(f.buyerMode === "unknown" ? "고객이 없어 거래 원장에는 안 적혀요 (나중에 고객을 이으면 판매 이력에 남아요)" : `고객 거래 원장에 판매가가 적혀 잔액(미수금)에 더해져요${f.tradeIn.on ? " · 보상가는 대물로 빠져요" : ""}`);
+    if (!linkOnly) {
+      out.push(f.buyerMode === "unknown" ? "고객이 없어 거래 원장에는 안 적혀요 (나중에 고객을 이으면 판매 이력에 남아요)"
+        : beforeSwitch ? `판매일이 장부 전환일(${switchDate}) 전이라 고객 거래 원장에는 안 적혀요 (그때 거래는 천년경영 원장이 장부예요)`
+        : `고객 거래 원장에 판매가가 적혀 잔액(미수금)에 더해져요${f.tradeIn.on ? " · 보상가는 대물로 빠져요" : ""}`);
+      if (costPayload) out.push(costPayload.purchase_cost != null ? `판매 손익을 남겨요 · 남는 돈 ${signedWon(profit)}` : "판매 손익을 남겨요 (매입가는 나중에 넣어도 돼요)");
+    }
     if (listing) out.push("중고 매물은 판매완료가 되고, 마켓에 올렸으면 마켓에서도 판매완료로 바뀌어요");
     if (f.prevOwner?.register && !f.prevOwner.linked && f.prevOwner.name.trim()) out.push(`전 주인 「${f.prevOwner.name.trim()}」을(를) 고객으로 등록해요`);
     if (!linkOnly && f.tradeIn.on) {
@@ -132,7 +157,7 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
       out.push(`보상 중고 ${t}을(를) 중고 재고(판매 준비)로 넣어요 · 매입가 ${f.tradeIn.price ? won(Number(digits(f.tradeIn.price))) : "-"}, 전 주인은 구매자`);
     }
     return out;
-  }, [f, linkOnly, listing, pickedTrade]);
+  }, [f, linkOnly, listing, pickedTrade, beforeSwitch, switchDate, costPayload, profit]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -180,7 +205,7 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1"><Label className="text-xs">판매가 (원) *</Label>
                   <Input inputMode="numeric" className="text-right tabular-nums font-semibold" value={money(f.price)} onChange={(e) => set("price", digits(e.target.value))} placeholder="예: 23,000,000" />
-                  {price > 0 && <p className="text-[11px] text-muted-foreground">{manwon(price)}{margin != null ? ` · 매입가보다 ${margin >= 0 ? "+" : "−"}${manwon(Math.abs(margin))}` : ""}</p>}
+                  {price > 0 && <p className="text-[11px] text-muted-foreground">{manwon(price)}</p>}
                 </div>
                 <div className="space-y-1"><Label className="text-xs">판매일 *</Label><Input type="date" value={f.date} onChange={(e) => set("date", e.target.value)} /></div>
               </div>
@@ -192,6 +217,25 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
                   <label className="flex items-center gap-2 text-sm cursor-pointer w-fit"><Checkbox checked={dupOk} onCheckedChange={(v) => setDupOk(!!v)} />다른 거래예요 (그래도 판매 처리)</label>
                 </div>
               )}
+              <MjOverlapAlert hits={mjHits} switchDate={switchDate} ok={mjOk} onOk={setMjOk}
+                advice="같은 판매면 판매일을 천년경영 날짜로 하세요. 그러면 판매 기록·실적은 남고 원장에는 또 적히지 않아요."
+                okLabel="다른 판매예요 (그래도 이 날짜로)">
+                <div className="flex flex-wrap gap-1.5">
+                  {mjDates.map((d) => (
+                    <button key={d} type="button" onClick={() => set("date", d)} className="h-8 px-3 rounded-full border border-primary/40 text-xs font-semibold text-primary hover:bg-primary/10">판매일을 {d}로</button>
+                  ))}
+                </div>
+              </MjOverlapAlert>
+              {beforeSwitch && f.buyerMode !== "unknown" && (
+                <p className="text-xs text-muted-foreground">판매일이 장부 전환일({switchDate}) 전이에요. 천년경영에 이미 적힌 판매라 고객 거래 원장에는 또 적지 않아요.</p>
+              )}
+            </section>
+          )}
+
+          {!linkOnly && (
+            <section className="space-y-3 rounded-2xl border p-3">
+              <SaleProfitHeading />
+              <SaleProfitFields value={costs} onChange={setCosts} price={price} />
             </section>
           )}
 

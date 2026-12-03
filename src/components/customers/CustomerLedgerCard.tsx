@@ -97,7 +97,8 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 pb-3">
         <CardTitle className="min-w-0 text-base font-semibold flex items-center gap-2">
           <BookOpenText className="h-4 w-4 shrink-0 text-muted-foreground" /> 거래 원장
-          <span className={cn("text-xs font-semibold tabular-nums rounded-full px-2 py-0.5", nowBalance > 0 ? "bg-rose-500/15 text-rose-700 dark:text-rose-300" : "bg-muted text-muted-foreground")}>지금 잔액 {won(nowBalance)}</span>
+          <span className={cn("text-xs font-semibold tabular-nums rounded-full px-2 py-0.5", nowBalance > 0 ? "bg-rose-500/15 text-rose-700 dark:text-rose-300" : nowBalance < 0 ? "bg-sky-500/15 text-sky-700 dark:text-sky-300" : "bg-muted text-muted-foreground")}
+            title={nowBalance < 0 ? "잔액이 0보다 작으면 손님에게 줄 돈(선수금)이에요. 다음 거래에서 빠져요." : undefined}>지금 잔액 {won(nowBalance)}{nowBalance < 0 ? " (선수)" : ""}</span>
         </CardTitle>
         {canManage && (
           <div className="flex gap-2 w-full sm:w-auto sm:ml-auto">
@@ -251,11 +252,12 @@ function LedgerRow({ l, onRemove }: { l: LedgerLine; onRemove?: () => void }) {
         {l.isFree && <span className="ml-1 inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-1.5 text-[10px] font-semibold align-middle"><Gift className="h-2.5 w-2.5" />무상</span>}
         {l.source !== "mjsoft" && <span className="ml-1 rounded-full bg-primary/10 text-primary px-1.5 text-[10px] align-middle">{SOURCE_LABEL[l.source]}</span>}
         {l.source === "mjsoft" && l.book && l.book !== "new" && <span className="ml-1 rounded-full bg-muted text-muted-foreground px-1.5 text-[10px] align-middle">{mjBookLabel(l.book)}</span>}
-        {l.qty != null && <span className="block text-[11px] text-muted-foreground tabular-nums">{l.code ? `${l.code} · ` : ""}{l.qty}{l.unit ?? ""} × {won(l.unitPrice)}</span>}
+        {l.qty != null && <span className="block text-[11px] text-muted-foreground tabular-nums">{l.code ? `${l.code} · ` : ""}{l.qty < 0 ? `−${-l.qty}` : l.qty}{l.unit ?? ""} × {won(l.unitPrice)}</span>}
       </span>
-      <span className="tabular-nums font-semibold shrink-0">
+      {/* 빼기 줄(반납·반품·에누리·겹친 거래 취소)은 잔액에서 빠진다 */}
+      <span className={cn("tabular-nums font-semibold shrink-0", l.total < 0 && "text-sky-700 dark:text-sky-300")}>
         {l.isFree && l.waived ? <span className="text-xs text-muted-foreground line-through mr-1">{won(l.waived)}</span> : null}
-        {won(l.total)}
+        {l.total < 0 ? `−${won(-l.total)}` : won(l.total)}
       </span>
       <RemoveBtn onRemove={onRemove} />
     </li>

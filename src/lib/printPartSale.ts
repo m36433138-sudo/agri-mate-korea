@@ -45,6 +45,8 @@ export function statementHtml(d: StatementDoc, opt: PartSalePrintOptions = {}) {
   const total = Number(d.total) || 0;
   const paid = Number(d.paid) || 0;
   const due = Math.max(0, total - paid);
+  // 빼기(반납·반품) 전표: 합계가 음수면 「차감」으로 찍는다
+  const neg = total < 0;
   const { supply, vat } = vatSplit(total);
   const docNo = d.docNo;
   const companyName = c.company_name || `광문농기${d.branch ? ` ${d.branch}` : ""}`;
@@ -90,8 +92,8 @@ ${copy ? `<div class="copy">${copy}</div>` : ""}
   </div>
 </div>
 <div class="amount">
-  <div><span>합계금액 (부가세 포함)</span><div class="ko">일금 ${koreanAmount(total)}원정</div></div>
-  <div class="num">₩${won(total)}</div>
+  <div><span>${neg ? "차감 금액" : "합계금액"} (부가세 포함)</span><div class="ko">일금 ${koreanAmount(total)}원정${neg ? " 차감" : ""}</div></div>
+  <div class="num">${neg ? "−" : ""}₩${won(Math.abs(total))}</div>
 </div>
 <table class="items"><thead><tr><th style="width:34px">No</th><th style="width:130px">부품번호</th><th>품명</th><th style="width:44px">수량</th><th style="width:84px">단가</th><th style="width:94px">금액</th></tr></thead>
 <tbody>${rows}${blanks}</tbody></table>
@@ -115,7 +117,7 @@ ${copy ? `<div class="copy">${copy}</div>` : ""}
   </div>
 </div>
 <div class="sign">
-  <span>위 금액을 정히 ${due > 0 ? "청구" : "영수"}합니다.</span>
+  <span>위 금액을 정히 ${neg ? "차감" : due > 0 ? "청구" : "영수"}합니다.</span>
   <span class="who">인수자 <i></i> (인)</span>
 </div>
 <div class="foot"><span>${footer}</span><span>${esc(docNo)}</span></div>

@@ -484,6 +484,13 @@
       "when": 1796200000032,
       "tag": "0068_vehicle_inspection",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796200000033,
+      "tag": "0069_ledger_minus_overlap_sale_profit",
+      "breakpoints": true
     }
   ]
 }
