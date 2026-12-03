@@ -8,3 +8,5 @@ verify_jwt = false
 verify_jwt = false
 [functions.market-feed]
 verify_jwt = false
+[functions.vehicle-reminders]
+verify_jwt = false
