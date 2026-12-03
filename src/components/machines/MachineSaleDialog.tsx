@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Fuel, HandCoins, Recycle, UserRound } from "lucide-react";
+import { AlertTriangle, Fuel, HandCoins, Recycle, UserRound } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,8 @@ import { isUnknownSerial, isYanmar } from "@/lib/machineValidation";
 import { FUEL_CARD_LABEL, daysInStock, type FuelCardStatus } from "@/lib/usedMachines";
 import { emptySaleForm, salePayload, saleProblems, saleSummary, type BuyerMode, type SaleForm } from "@/lib/machineSale";
 import { useHelpForm } from "@/lib/helpContext";
+import { similarLedgerLines } from "@/lib/customerLedger";
+import { useNearbyLedgerLines } from "@/components/receivables/receivableData";
 import { cn } from "@/lib/utils";
 
 const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "국제", "존디어", "기타"];
@@ -47,8 +49,9 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
   const { data: listing } = useUsedListingFor(open ? machine.id : undefined);
   const [f, setF] = useState<SaleForm>(() => emptySaleForm(kstToday(), initialPrice));
   const [saving, setSaving] = useState(false);
+  const [dupOk, setDupOk] = useState(false);
 
-  useEffect(() => { if (open) setF(emptySaleForm(kstToday(), digits(initialPrice))); }, [open, initialPrice]);
+  useEffect(() => { if (open) { setF(emptySaleForm(kstToday(), digits(initialPrice))); setDupOk(false); } }, [open, initialPrice]);
   // 중고 매물이 있으면 전 주인·면세유를 채워 둔다 (고칠 수 있음)
   useEffect(() => {
     if (!open || !listing) return;
@@ -71,12 +74,15 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
     },
   });
 
-  const problems = saleProblems(f, linkOnly);
+  const price = Number(digits(f.price)) || 0;
+  // 같은 거래를 「거래 입력」으로 먼저 적었으면 판매 처리 때 원장에 또 적혀 두 번 잡힌다
+  const { data: nearby = [] } = useNearbyLedgerLines(f.buyerMode === "existing" ? f.customerId : null, f.date, open && !linkOnly);
+  const dupes = linkOnly || f.buyerMode !== "existing" ? [] : similarLedgerLines(nearby, [price]);
+  const problems = [...saleProblems(f, linkOnly), ...(dupes.length && !dupOk ? ["원장에 같은 금액 거래가 이미 있어요 (판매가 아래에서 확인)"] : [])];
   const set = <K extends keyof SaleForm>(k: K, v: SaleForm[K]) => setF((x) => ({ ...x, [k]: v }));
   const setTrade = (p: Partial<SaleForm["tradeIn"]>) => setF((x) => ({ ...x, tradeIn: { ...x.tradeIn, ...p } }));
   const setPo = (p: Partial<NonNullable<SaleForm["prevOwner"]>>) => setF((x) => (x.prevOwner ? { ...x, prevOwner: { ...x.prevOwner, ...p } } : x));
   const days = daysInStock(machine.entry_date, null, kstToday());
-  const price = Number(digits(f.price)) || 0;
   const margin = !linkOnly && price && machine.purchase_price ? price - machine.purchase_price : null;
   const pickedTrade = buyerMachines.find((m) => m.id === f.tradeIn.machineId);
 
@@ -178,6 +184,14 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
                 </div>
                 <div className="space-y-1"><Label className="text-xs">판매일 *</Label><Input type="date" value={f.date} onChange={(e) => set("date", e.target.value)} /></div>
               </div>
+              {dupes.length > 0 && (
+                <div role="alert" className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 space-y-2 text-sm">
+                  <p className="font-semibold flex items-center gap-1.5 text-amber-800 dark:text-amber-200"><AlertTriangle className="h-4 w-4" />이 고객 원장에 같은 금액이 이미 있어요</p>
+                  <ul className="space-y-0.5 text-xs">{dupes.map((d) => <li key={d}>· {d}</li>)}</ul>
+                  <p className="text-xs text-muted-foreground">판매 처리하면 판매가가 원장에 저절로 적혀요. 같은 거래를 「거래 입력」으로 먼저 적었다면 고객 거래 원장에서 그 줄을 지운 뒤 판매 처리해 주세요.</p>
+                  <label className="flex items-center gap-2 text-sm cursor-pointer w-fit"><Checkbox checked={dupOk} onCheckedChange={(v) => setDupOk(!!v)} />다른 거래예요 (그래도 판매 처리)</label>
+                </div>
+              )}
             </section>
           )}
 

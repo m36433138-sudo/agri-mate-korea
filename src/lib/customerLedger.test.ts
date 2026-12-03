@@ -174,3 +174,20 @@ describe("장부 전환일", () => {
     expect(bookLines(rows, null)).toEqual({ rows, hiddenMj: 0 });
   });
 });
+
+describe("두 번 적기 막기", () => {
+  it("같은 금액 줄이나 거래 합계를 찾고, 작은 금액은 건너뛴다", async () => {
+    const { similarLedgerLines, nearbyRange } = await import("./customerLedger");
+    const rows = [
+      { entry_date: "2026-12-01", item_name: "기계 판매 · 기타 TR36", total_amount: 12_000_000, origin_type: "machine", origin_id: "h1", kind: "sale" },
+      { entry_date: "2026-12-01", item_name: "SENSOR,HEADER-UNIT", total_amount: 1_845_000, origin_type: "repair", origin_id: "r1", kind: "sale" },
+      { entry_date: "2026-12-01", item_name: "요소수", total_amount: 15_000, origin_type: "repair", origin_id: "r1", kind: "sale" },
+      { entry_date: "2026-12-01", item_name: "공임", total_amount: 150_000, origin_type: "repair", origin_id: "r1", kind: "sale" },
+    ];
+    expect(similarLedgerLines(rows, [12_000_000])).toEqual(["12/01 기계 판매 「기계 판매 · 기타 TR36」 12,000,000원"]);
+    expect(similarLedgerLines(rows, [2_010_000])).toEqual(["12/01 수리 「SENSOR,HEADER-UNIT 외 2줄」 2,010,000원"]);
+    expect(similarLedgerLines(rows, [15_000])).toEqual([]);
+    expect(similarLedgerLines(rows, [999_000])).toEqual([]);
+    expect(nearbyRange("2026-12-01")).toEqual(["2026-11-24", "2026-12-08"]);
+  });
+});

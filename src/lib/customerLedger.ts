@@ -336,3 +336,44 @@ export function ledgerToStatement(
     freeService: waived > 0 ? { waived } : null,
   };
 }
+
+/* ── 두 번 적기 막기 ─────────────────────────────────────────────
+ * 병행 기간에는 같은 거래를 「거래 입력」과 기계 판매·수리로 두 번 넣기 쉽다
+ * (예: 로타베이터 1,200만원을 거래 입력으로 적고 기계 판매로도 처리).
+ * 같은 고객 원장에 며칠 안에 같은 금액(줄 하나 또는 거래 한 건 합계)이 있으면 알려 준다. */
+export type NearbyLine = { entry_date: string; item_name: string; total_amount: number; origin_type: string | null; origin_id: string | null; kind?: string };
+export const ORIGIN_LABEL: Record<string, string> = { repair: "수리", part_sale: "부품 판매", machine: "기계 판매", slip: "거래 입력", manual: "직접 입력" };
+/** 이 금액보다 작은 줄은 우연히 같은 일이 많아 (요소수·공임 등) 비교하지 않는다 */
+export const SIMILAR_MIN = 100_000;
+export const SIMILAR_DAYS = 7;
+
+export function nearbyRange(date: string, days = SIMILAR_DAYS): [string, string] {
+  const t = Date.parse(`${date}T00:00:00Z`);
+  const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  return [iso(t - days * 86_400_000), iso(t + days * 86_400_000)];
+}
+
+/** amounts 중 하나와 금액이 같은 원장 줄·거래(같은 출처 합계)를 「12/01 기계 판매 · 기타 TR36 12,000,000원」 꼴로 */
+export function similarLedgerLines(rows: NearbyLine[], amounts: number[]): string[] {
+  const want = new Set(amounts.filter((a) => a >= SIMILAR_MIN));
+  if (!want.size) return [];
+  const sales = rows.filter((r) => (r.kind ?? "sale") === "sale");
+  const fmt = (d: string, origin: string | null, name: string, amt: number) =>
+    `${d.slice(5).replace("-", "/")} ${ORIGIN_LABEL[origin ?? ""] ?? "원장"} 「${name}」 ${amt.toLocaleString("ko-KR")}원`;
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const groups = new Map<string, NearbyLine[]>();
+  for (const r of sales) {
+    if (want.has(r.total_amount)) {
+      const k = `${r.origin_type}:${r.origin_id}`;
+      if (!seen.has(k)) { seen.add(k); out.push(fmt(r.entry_date, r.origin_type, r.item_name, r.total_amount)); }
+    }
+    if (r.origin_id) groups.set(`${r.origin_type}:${r.origin_id}`, [...(groups.get(`${r.origin_type}:${r.origin_id}`) ?? []), r]);
+  }
+  for (const [k, ls] of groups) {
+    if (seen.has(k) || ls.length < 2) continue;
+    const sum = ls.reduce((s, l) => s + l.total_amount, 0);
+    if (want.has(sum)) { seen.add(k); out.push(fmt(ls[0].entry_date, ls[0].origin_type, `${ls[0].item_name} 외 ${ls.length - 1}줄`, sum)); }
+  }
+  return out;
+}

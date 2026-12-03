@@ -1,6 +1,7 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { db } from "@/components/partReceipts/receiptData";
 import { evaluatePromises, payEvents, type PaymentPromise, type PromiseView } from "@/lib/promises";
+import { nearbyRange, type NearbyLine } from "@/lib/customerLedger";
 
 export type MjSyncRow = {
   id: string; as_of: string; synced_at: string; synced_by_name: string | null;
@@ -41,6 +42,22 @@ export function useLedgerSwitchDate() {
       const { data, error } = await db.from("ledger_settings").select("switch_date").eq("id", 1).maybeSingle();
       if (error) return null;
       return (data?.switch_date as string | undefined) ?? null;
+    },
+  });
+}
+
+/** 이 고객 CSGM 원장(book app)에서 date 앞뒤 며칠의 매출 줄 — 같은 거래를 두 번 적는지 볼 때 */
+export function useNearbyLedgerLines(customerId: string | null | undefined, date: string, enabled = true) {
+  return useQuery({
+    queryKey: ["customer-ledger", "nearby", customerId, date],
+    enabled: enabled && !!customerId && /^\d{4}-\d{2}-\d{2}$/.test(date),
+    staleTime: 30_000,
+    queryFn: async () => {
+      const [from, to] = nearbyRange(date);
+      const { data, error } = await db.from("ledger_entries").select("entry_date, item_name, total_amount, origin_type, origin_id, kind")
+        .eq("customer_id", customerId).eq("book", "app").eq("kind", "sale").gte("entry_date", from).lte("entry_date", to).limit(200);
+      if (error) return [] as NearbyLine[];
+      return (data ?? []).map((r: NearbyLine) => ({ ...r, total_amount: Number(r.total_amount) || 0 })) as NearbyLine[];
     },
   });
 }

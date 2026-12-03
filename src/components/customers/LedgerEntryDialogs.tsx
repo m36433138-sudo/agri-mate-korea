@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Package, Plus, Search, Trash2, X } from "lucide-react";
+import { AlertTriangle, Loader2, Package, Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,7 +8,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { db } from "@/components/partReceipts/receiptData";
-import { invalidateReceivables as refreshLedger, useLedgerSwitchDate } from "@/components/receivables/receivableData";
+import { invalidateReceivables as refreshLedger, useLedgerSwitchDate, useNearbyLedgerLines } from "@/components/receivables/receivableData";
+import { similarLedgerLines } from "@/lib/customerLedger";
+import { Checkbox } from "@/components/ui/checkbox";
 import { inventorySearchFilter } from "@/lib/partSearch";
 import { PAYMENT_METHODS } from "@/types/workspace";
 import { cn } from "@/lib/utils";
@@ -32,7 +34,7 @@ function MethodChips({ value, onChange }: { value: string; onChange: (v: string)
 /** code가 있으면 창고 부품 — 저장할 때 그 창고 재고에서 뺀다 */
 type SlipLine = { name: string; spec: string; qty: string; price: string; code?: string; stock?: number | null };
 const emptyLine = (): SlipLine => ({ name: "", spec: "", qty: "1", price: "" });
-const QUICK = ["공임", "출장비", "기계 잔금", "기타"];
+const QUICK = ["공임", "출장비", "운반비", "기타"];
 type Branch = "장흥" | "강진";
 const BRANCH_KEY = "ledger-slip.branch";
 type InvHit = { id: string; part_code: string; part_name: string; quantity: number | null; sales_price: number | null; location_main: string | null };
@@ -56,7 +58,9 @@ export function LedgerSlipDialog({ open, onOpenChange, customer }: {
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
   const { data: switchDate } = useLedgerSwitchDate();
-  useEffect(() => { if (open) { setDate(kstToday()); setLines([emptyLine()]); setMemo(""); setPaid(""); setMethod("현금"); setSearch(""); } }, [open]);
+  const [dupOk, setDupOk] = useState(false);
+  const { data: nearby = [] } = useNearbyLedgerLines(customer.id, date, open);
+  useEffect(() => { if (open) { setDate(kstToday()); setLines([emptyLine()]); setMemo(""); setPaid(""); setMethod("현금"); setSearch(""); setDupOk(false); } }, [open]);
   useEffect(() => { const t = setTimeout(() => setDebounced(search.trim()), 250); return () => clearTimeout(t); }, [search]);
   const pickBranch = (b: Branch) => { setBranch(b); try { localStorage.setItem(BRANCH_KEY, b); } catch { /* 기억 못 해도 된다 */ } };
 
@@ -87,6 +91,9 @@ export function LedgerSlipDialog({ open, onOpenChange, customer }: {
   const filled = lines.filter((l) => l.name.trim());
   const total = filled.reduce((s, l) => s + amountOf(l), 0);
   const paidAmt = Math.min(digits(paid), total);
+  // 같은 거래를 기계 판매·수리로 이미 적었는지 (병행 기간에 두 번 잡히기 쉽다)
+  const dupes = similarLedgerLines(nearby, [total, ...filled.map(amountOf)]);
+  const dupBlocked = dupes.length > 0 && !dupOk;
   const set = (i: number, patch: Partial<SlipLine>) => setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
   const quick = (name: string) => {
     const i = lines.findIndex((l) => !l.name.trim());
@@ -98,6 +105,7 @@ export function LedgerSlipDialog({ open, onOpenChange, customer }: {
     if (filled.some((l) => !(Number(l.qty) > 0))) return toast.error("수량을 확인해 주세요");
     if (filled.some((l) => l.code && !Number.isInteger(Number(l.qty)))) return toast.error("부품 수량은 정수로 적어 주세요");
     if (beforeSwitch) return toast.error(`장부 전환일(${switchDate}) 전 거래는 천년경영 기간이라 넣을 수 없어요`);
+    if (dupBlocked) return toast.error("원장에 같은 금액 거래가 이미 있어요", { description: "같은 거래면 넣지 마세요. 다른 거래가 맞으면 「다른 거래예요」에 표시하고 넣어 주세요." });
     setBusy(true);
     try {
       const { error } = await db.rpc("post_ledger_slip", { p: {
@@ -172,6 +180,7 @@ export function LedgerSlipDialog({ open, onOpenChange, customer }: {
             <div className="flex flex-wrap gap-1.5">
               {QUICK.map((q) => <button key={q} type="button" onClick={() => quick(q)} className="h-8 px-3 rounded-full border text-xs text-muted-foreground hover:text-foreground">+ {q}</button>)}
             </div>
+            <p className="text-[11px] text-muted-foreground">수리·부품 판매·기계 판매는 그 화면에서 저장하면 원장에 저절로 적혀요. 여기엔 그 밖의 거래만 넣어 주세요 (또 적으면 두 번 잡혀요).</p>
             <div className="hidden sm:grid grid-cols-[1fr_7rem_4.5rem_7rem_6.5rem_2.25rem] gap-2 px-1 text-xs text-muted-foreground">
               <span>품목</span><span>규격</span><span>수량</span><span>단가</span><span className="text-right">금액</span><span />
             </div>
@@ -214,10 +223,19 @@ export function LedgerSlipDialog({ open, onOpenChange, customer }: {
           </div>
 
           <div className="space-y-1.5"><Label>메모</Label><Textarea rows={2} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="예: YT5113A 엔진오일 교환, 다음 달 10일에 주기로 함" /></div>
+
+          {dupes.length > 0 && (
+            <div role="alert" className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 space-y-2 text-sm">
+              <p className="font-semibold flex items-center gap-1.5 text-amber-800 dark:text-amber-200"><AlertTriangle className="h-4 w-4" />이 고객 원장에 같은 금액이 이미 있어요</p>
+              <ul className="space-y-0.5 text-xs">{dupes.map((d) => <li key={d}>· {d}</li>)}</ul>
+              <p className="text-xs text-muted-foreground">같은 거래면 넣지 마세요. 두 번 잡혀서 미수금이 늘어나요.</p>
+              <label className="flex items-center gap-2 text-sm cursor-pointer w-fit"><Checkbox checked={dupOk} onCheckedChange={(v) => setDupOk(!!v)} />다른 거래예요 (그래도 넣기)</label>
+            </div>
+          )}
         </div>
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>취소</Button>
-          <Button onClick={save} disabled={busy || !filled.length} className="gap-1.5">{busy && <Loader2 className="h-4 w-4 animate-spin" />}거래 넣기</Button>
+          <Button onClick={save} disabled={busy || !filled.length || dupBlocked} className="gap-1.5">{busy && <Loader2 className="h-4 w-4 animate-spin" />}거래 넣기</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
