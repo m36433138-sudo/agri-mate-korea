@@ -12,6 +12,7 @@ export const TABLE_LABEL: Record<string, string> = {
   expenses: "지출", quotes: "견적", part_sales: "부품 판매", onsite_visits: "방문수리", insurance_repairs: "보험수리",
   employees: "직원", vendors: "거래처", part_receipts: "부품 입고", attendance_records: "출퇴근", leave_requests: "휴가",
   operation_rows: "작업현황판", vendor_payments: "거래처 입금", company_cards: "카드", part_code_links: "품번 변경", machine_50h_services: "50시간 A/S", receivable_promises: "입금 약속", diagrams: "부품 도면",
+  machine_sale_costs: "판매 손익",
 };
 
 const FIELD_LABEL: Record<string, string> = {
@@ -31,6 +32,7 @@ const FIELD_LABEL: Record<string, string> = {
   zip_code: "우편번호", address_detail: "상세주소", phone2: "다른 연락처", email: "이메일", business_number: "사업자번호",
   is_discount: "할인", bank_account: "받은 통장",
   promised_on: "약속일", made_on: "약속 받은 날", note: "메모", mj_balance: "천년경영 잔액", merged_into: "합친 곳",
+  purchase_cost: "매입가", parts_cost: "부품대금", other_cost: "기타 비용", memo: "메모", history_id: "판매 기록",
 };
 export const fieldLabel = (k: string) => FIELD_LABEL[k] ?? k;
 

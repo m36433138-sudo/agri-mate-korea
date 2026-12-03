@@ -331,7 +331,8 @@ export function ledgerToStatement(
     subtitle: first === last ? "거래 원장" : `거래 원장 ${first} ~ ${last}`,
     buyerName: customer.name, buyerPhone: customer.phone, buyerAddress: customer.address,
     lines: items, subtotal, discount: discount || undefined, total, paid,
-    payLabel: paid >= total ? "완납" : paid > 0 ? "일부 입금" : "외상",
+    // 빼기(반납·반품) 전표는 합계가 음수: 받을 돈이 아니라 잔액에서 빠지는 돈
+    payLabel: total < 0 ? "차감 (반납·반품)" : paid >= total ? "완납" : paid > 0 ? "일부 입금" : "외상",
     notes: [memos.length ? memos.join(" · ") : null, balanceAfter != null ? `거래 후 잔액 ${balanceAfter.toLocaleString("ko-KR")}원` : null].filter(Boolean).join("\n") || null,
     freeService: waived > 0 ? { waived } : null,
   };

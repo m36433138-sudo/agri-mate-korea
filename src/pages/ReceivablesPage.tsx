@@ -13,7 +13,8 @@ import { PromisesBoard } from "@/components/receivables/PromisesBoard";
 import { PromiseDialog } from "@/components/receivables/PromiseDialog";
 import { PaymentSlipDialog } from "@/components/receivables/PaymentSlipDialog";
 import { PaymentsBoard } from "@/components/receivables/PaymentsBoard";
-import { kstToday, usePromises, useLedgerSwitchDate } from "@/components/receivables/receivableData";
+import { LedgerOverlapBoard } from "@/components/receivables/LedgerOverlapBoard";
+import { kstToday, useLedgerOverlaps, usePromises, useLedgerSwitchDate } from "@/components/receivables/receivableData";
 import { LedgerSlipDialog } from "@/components/customers/LedgerEntryDialogs";
 import { CustomerPickerDialog } from "@/components/quotes/PickerDialogs";
 import { LedgerSwitchChip } from "@/components/receivables/LedgerSwitchChip";
@@ -44,8 +45,8 @@ export default function ReceivablesPage() {
   const canManage = hasPermission("manage_receivables");
 
   const [filter, setFilter] = useState<Filter>("all");
-  type Source = "app" | "payments" | "promise" | "mj";
-  const [source, setSource] = useState<Source>(() => { try { const v = localStorage.getItem("receivables.source"); return v === "mj" || v === "promise" || v === "payments" ? v : "app"; } catch { return "app"; } });
+  type Source = "app" | "payments" | "promise" | "overlap" | "mj";
+  const [source, setSource] = useState<Source>(() => { try { const v = localStorage.getItem("receivables.source"); return v === "mj" || v === "promise" || v === "payments" || v === "overlap" ? v : "app"; } catch { return "app"; } });
   const [slipOpen, setSlipOpen] = useState(false);
   const pickSource = (v: Source) => { setSource(v); try { localStorage.setItem("receivables.source", v); } catch { /* 무시 */ } };
   const [modalOpen, setModalOpen] = useState(false);
@@ -55,6 +56,10 @@ export default function ReceivablesPage() {
   const [promiseFor, setPromiseFor] = useState<{ id: string; name: string; outstanding: number } | null>(null);
   const { data: switchDate } = useLedgerSwitchDate();
   const { data: promiseData } = usePromises();
+  // 천년경영(장부 전환 전)과 두 번 잡힌 것 같은 거래 수 — 탭에 숫자로
+  const { data: overlaps = [] } = useLedgerOverlaps(false);
+  const overlapCount = new Set(overlaps.map((o) => `${o.origin_type}:${o.origin_id}`)).size;
+  const canFixSaleDate = canManage || isAdmin || hasPermission("add_machines") || hasPermission("edit_machines");
   // 「거래 입력」(예전 「미수금 등록」): 고객을 고르고 천년경영 매출 전표처럼 넣는다
   const [pickOpen, setPickOpen] = useState(false);
   const [slipFor, setSlipFor] = useState<{ id: string; name: string } | null>(null);
@@ -156,10 +161,12 @@ export default function ReceivablesPage() {
 
       <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
         <Segmented<Source> label="미수금 보기" value={source} onChange={pickSource}
-          options={[{ value: "app", label: "미수금" }, { value: "payments", label: "입금 내역" }, { value: "promise", label: `입금 약속${monthPromises.count ? ` ${monthPromises.count}` : ""}` }, { value: "mj", label: "천년경영 비교" }]} />
+          options={[{ value: "app", label: "미수금" }, { value: "payments", label: "입금 내역" }, { value: "promise", label: `입금 약속${monthPromises.count ? ` ${monthPromises.count}` : ""}` },
+            { value: "overlap", label: `겹침 검토${overlapCount ? ` ${overlapCount}` : ""}` }, { value: "mj", label: "천년경영 비교" }]} />
       </div>
 
-      {source === "mj" ? <MjReceivables appOutstanding={csgmBalance} /> : source === "promise" ? <PromisesBoard /> : source === "payments" ? <PaymentsBoard canManage={canManage || isAdmin} /> : <>
+      {source === "mj" ? <MjReceivables appOutstanding={csgmBalance} /> : source === "promise" ? <PromisesBoard /> : source === "payments" ? <PaymentsBoard canManage={canManage || isAdmin} />
+        : source === "overlap" ? <LedgerOverlapBoard canManage={canManage || isAdmin} canFixDate={canFixSaleDate} /> : <>
       {/* 요약 카드 (누르면 거르기) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {([

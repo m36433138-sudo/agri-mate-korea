@@ -8,11 +8,13 @@ import { PageHeader, SearchField, Segmented, ShowMore } from "@/components/page/
 import { useUserRole } from "@/hooks/useUserRole";
 import UsedListingDialog from "@/components/used/UsedListingDialog";
 import AddUsedMachineDialog from "@/components/used/AddUsedMachineDialog";
+import { SaleProfitBoard } from "@/components/used/SaleProfitBoard";
 import { MARKET_FEED_URL, kstToday, manwon, useCoverUrls, useUsedListings, won } from "@/components/used/usedData";
 import { FUEL_CARD_LABEL, USED_STATUS_LABEL, USED_STATUS_TONE, daysInStock, defaultTitle, usedMatches, usedSummary, type UsedRow } from "@/lib/usedMachines";
 import { cn } from "@/lib/utils";
 
 type Tab = "stock" | "preparing" | "listed" | "reserved" | "sold" | "hidden";
+type View = "listings" | "profit";
 
 /**
  * 중고기계: 중고 재고마다 매물(판매 준비 → 판매중 → 예약 → 판매완료)을 관리하고,
@@ -21,7 +23,15 @@ type Tab = "stock" | "preparing" | "listed" | "reserved" | "sold" | "hidden";
 export default function UsedMachinesPage() {
   const { isAdmin, hasPermission } = useUserRole();
   const canEdit = isAdmin || hasPermission("add_machines") || hasPermission("edit_machines");
+  // 판매 손익(세금 관리용)은 판매 처리하는 사람과 매입 조회 권한이 본다
+  const canSeeProfit = canEdit || hasPermission("view_purchases") || hasPermission("manage_purchases");
   const [params, setParams] = useSearchParams();
+  const view: View = canSeeProfit && params.get("view") === "profit" ? "profit" : "listings";
+  const setView = (v: View) => {
+    const n = new URLSearchParams(params);
+    if (v === "profit") n.set("view", "profit"); else n.delete("view");
+    setParams(n, { replace: true });
+  };
   const [tab, setTab] = useState<Tab>("stock");
   const [q, setQ] = useState("");
   const [limit, setLimit] = useState(60);
@@ -51,13 +61,20 @@ export default function UsedMachinesPage() {
     <div className="space-y-4">
       <PageHeader
         title="중고기계"
-        sub={isLoading ? "불러오는 중…" : <>재고 {s.inStock}대 · 판매중 {s.by.listed}대 · 마켓에 올림 {s.onMarket}대</>}
+        sub={view === "profit" ? "판매가 − (매입가 + 부품대금 + 공임 + 기타) = 남는 돈" : isLoading ? "불러오는 중…" : <>재고 {s.inStock}대 · 판매중 {s.by.listed}대 · 마켓에 올림 {s.onMarket}대</>}
         actions={<>
           <Button asChild variant="outline" className="h-11 rounded-full bg-card gap-1.5 hidden sm:inline-flex"><Link to="/machines"><Tractor className="h-4 w-4" />기계관리</Link></Button>
           {canEdit && <Button className="h-11 rounded-full px-5 gap-1.5" onClick={() => setAddOpen(true)}><Plus className="h-4 w-4" />중고 입고</Button>}
         </>}
       />
 
+      {canSeeProfit && (
+        <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
+          <Segmented<View> label="보기" value={view} onChange={setView} options={[{ value: "listings", label: "매물" }, { value: "profit", label: "판매 손익" }]} />
+        </div>
+      )}
+
+      {view === "profit" ? <SaleProfitBoard canEdit={canEdit} /> : <>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
         {[
           ["중고 재고", `${s.inStock}대`, `판매 준비 ${s.by.preparing} · 판매중 ${s.by.listed} · 예약 ${s.by.reserved}`],
@@ -104,6 +121,7 @@ export default function UsedMachinesPage() {
         </div>
         {isAdmin && <Button variant="outline" size="sm" className="gap-1 shrink-0" onClick={copyFeed}><Copy className="h-4 w-4" />공개 목록 주소 복사</Button>}
       </section>
+      </>}
 
       {open && <UsedListingDialog row={open} canEdit={canEdit} onOpenChange={(v) => !v && setOpen(null)} />}
       <AddUsedMachineDialog open={addOpen} onOpenChange={setAddOpen} onCreated={(id) => setOpen(id)} />

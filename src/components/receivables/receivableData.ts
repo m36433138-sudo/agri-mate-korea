@@ -2,6 +2,8 @@ import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { db } from "@/components/partReceipts/receiptData";
 import { evaluatePromises, payEvents, type PaymentPromise, type PromiseView } from "@/lib/promises";
 import { nearbyRange, type NearbyLine } from "@/lib/customerLedger";
+import { mjWindow, MJ_OVERLAP_DAYS, type MjSaleLine, type OverlapRow } from "@/lib/mjOverlap";
+import { fetchAllRows } from "@/lib/pagination";
 
 export type MjSyncRow = {
   id: string; as_of: string; synced_at: string; synced_by_name: string | null;
@@ -27,7 +29,7 @@ export function useMjSyncState() {
 
 /** 맞춘 뒤·약속 바꾼 뒤 같이 새로 읽을 것 */
 export function invalidateReceivables(qc: QueryClient) {
-  for (const k of ["finance", "mj-sync", "mj-receivables", "customer-receivables", "promises", "customer-ledger", "mj-reconcile", "customer-outstanding", "ledger-switch"]) qc.invalidateQueries({ queryKey: [k] });
+  for (const k of ["finance", "mj-sync", "mj-receivables", "customer-receivables", "promises", "customer-ledger", "mj-reconcile", "customer-outstanding", "ledger-switch", "ledger-overlaps"]) qc.invalidateQueries({ queryKey: [k] });
 }
 
 /**
@@ -58,6 +60,39 @@ export function useNearbyLedgerLines(customerId: string | null | undefined, date
         .eq("customer_id", customerId).eq("book", "app").eq("kind", "sale").gte("entry_date", from).lte("entry_date", to).limit(200);
       if (error) return [] as NearbyLine[];
       return (data ?? []).map((r: NearbyLine) => ({ ...r, total_amount: Number(r.total_amount) || 0 })) as NearbyLine[];
+    },
+  });
+}
+
+/**
+ * 이 고객 천년경영(신천년) 매출 줄 — 장부 전환일 전 1년.
+ * 전환일 전 거래는 천년경영 원장이 장부라, 같은 거래를 앱에서 또 저장하면 두 번 잡힌다 (저장 전에 견준다).
+ */
+export function useMjWindowLines(customerId: string | null | undefined, enabled = true) {
+  const { data: switchDate } = useLedgerSwitchDate();
+  return useQuery({
+    queryKey: ["customer-ledger", "mj-window", customerId, switchDate ?? null],
+    enabled: enabled && !!customerId && !!switchDate,
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const [from, to] = mjWindow(switchDate!);
+      const rows = await fetchAllRows<MjSaleLine>((a, b) => db.from("ledger_entries").select("entry_date, item_name, total_amount")
+        .eq("customer_id", customerId).eq("book", "new").eq("kind", "sale").gte("entry_date", from).lt("entry_date", to)
+        .order("entry_date").order("source_key").range(a, b));
+      return rows.map((r) => ({ ...r, total_amount: Number(r.total_amount) || 0 }));
+    },
+  });
+}
+
+/** 천년경영 겹침 검토: 전환일 뒤 앱 거래 중 전환일 전 1년 안 천년경영 매출과 같은 고객·같은 금액인 것 */
+export function useLedgerOverlaps(includeDismissed = false) {
+  return useQuery({
+    queryKey: ["ledger-overlaps", includeDismissed],
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await db.rpc("ledger_mj_overlaps", { p_days: MJ_OVERLAP_DAYS, p_include_dismissed: includeDismissed });
+      if (error) throw new Error(error.message);
+      return ((data ?? []) as OverlapRow[]).map((r) => ({ ...r, amount: Number(r.amount) || 0 }));
     },
   });
 }
