@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import {
   RefreshCw, AlertCircle, Plus, Wrench, Package, Phone, MapPin, Pencil, FileText,
-  ArrowRight, ChevronDown, ChevronUp, Scissors, Download, MoreHorizontal, Truck,
+  ArrowRight, ChevronDown, ChevronUp, Scissors, Download, MoreHorizontal, Truck, History,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { OnsiteRowFormModal } from "@/components/onsite/OnsiteRowFormModal";
@@ -34,19 +34,10 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { OP_STATUS_META as STATUS_META, OP_STATUS_ORDER as STATUS_ORDER, oddStatusLabel } from "@/lib/operationStatus";
+import { OperationLogDialog } from "@/components/operations/OperationLogDialog";
 
 type Branch = "전체" | "장흥" | "강진";
-
-const STATUS_META: Record<OperationStatus, { label: string; color: string; rowBg: string; badge: string }> = {
-  입고대기: { label: "입고대기", color: "#f97316", rowBg: "hsl(25 80% 50% / 0.06)", badge: "bg-orange-500/15 text-orange-700 dark:text-orange-400 ring-orange-500/30" },
-  수리대기: { label: "수리대기", color: "#eab308", rowBg: "hsl(48 96% 50% / 0.05)", badge: "bg-yellow-500/15 text-yellow-700 dark:text-yellow-400 ring-yellow-500/30" },
-  수리중:   { label: "수리중",   color: "#3b82f6", rowBg: "hsl(217 91% 58% / 0.06)", badge: "bg-blue-500/15 text-blue-700 dark:text-blue-400 ring-blue-500/30" },
-  수리완료: { label: "수리완료", color: "#14b8a6", rowBg: "hsl(174 84% 40% / 0.06)", badge: "bg-teal-500/15 text-teal-700 dark:text-teal-400 ring-teal-500/30" },
-  출고대기: { label: "출고대기", color: "#16a34a", rowBg: "hsl(142 71% 45% / 0.06)", badge: "bg-green-500/15 text-green-700 dark:text-green-400 ring-green-500/30" },
-  보류:     { label: "보류",     color: "#6b7280", rowBg: "hsl(220 9% 46% / 0.05)", badge: "bg-zinc-500/15 text-zinc-600 dark:text-zinc-400 ring-zinc-500/30" },
-};
-
-const STATUS_ORDER: OperationStatus[] = ["입고대기", "수리대기", "수리중", "수리완료", "출고대기", "보류"];
 
 const STATUS_TRANSITIONS: Record<OperationStatus, { label: string; next: OperationStatus | "완료" } | null> = {
   입고대기: { label: "입고완료", next: "수리대기" },
@@ -57,11 +48,16 @@ const STATUS_TRANSITIONS: Record<OperationStatus, { label: string; next: Operati
   보류:     null,
 };
 
-function StatusBadge({ status }: { status: OperationStatus }) {
+/** 단계 배지. 시트에서 온 판의 단계가 아닌 글자(「부품대기」 등)는 옆에 작게 같이 보여 준다 */
+function StatusBadge({ status, label }: { status: OperationStatus; label?: string }) {
   const m = STATUS_META[status];
+  const odd = oddStatusLabel(label);
   return (
-    <span className={`inline-flex items-center text-xs font-bold px-2.5 py-1 rounded-full ring-1 ring-inset whitespace-nowrap ${m.badge}`}>
-      {m.label}
+    <span className="inline-flex items-center gap-1 min-w-0">
+      <span className={`inline-flex items-center text-xs font-bold px-2.5 py-1 rounded-full ring-1 ring-inset whitespace-nowrap ${m.badge}`}>
+        {m.label}
+      </span>
+      {odd && <span className="text-[11px] font-medium text-muted-foreground whitespace-nowrap truncate" title={`적힌 상태: ${odd}`}>{odd}</span>}
     </span>
   );
 }
@@ -190,6 +186,7 @@ export default function OperationsDashboard() {
   const [repairModalOpen, setRepairModalOpen] = useState(false);
   const [draftPrefill, setDraftPrefill] = useState<DraftPrefill | null>(null);
   const [expandedReq, setExpandedReq] = useState<Set<string>>(new Set());
+  const [logOpen, setLogOpen] = useState(false);
   const { getNotesForRow, pendingCount } = useRepairNotes();
   const { getDraftForRow, finalizeDraft } = useRepairDrafts();
   const { toast } = useToast();
@@ -335,7 +332,7 @@ export default function OperationsDashboard() {
 
   const formBranch = editRow?._branch ?? (branch === "전체" ? "장흥" : branch);
 
-  const GRID = "100px 56px 92px minmax(160px,1.1fr) minmax(160px,1fr) 104px 270px";
+  const GRID = "132px 56px 92px minmax(160px,1.1fr) minmax(160px,1fr) 104px 270px";
 
   return (
     <div className="space-y-5">
@@ -352,6 +349,9 @@ export default function OperationsDashboard() {
         <div className="flex items-center gap-2 flex-wrap">
           <Button onClick={() => { setEditRow(null); setFormOpen(true); }} className="h-11 rounded-full px-5">
             <Plus className="h-4 w-4 mr-1" /> 작업 추가
+          </Button>
+          <Button onClick={() => setLogOpen(true)} variant="outline" className="h-11 w-11 p-0 sm:w-auto sm:px-4 rounded-full bg-card" aria-label="변경 기록" title="누가 올리고·고치고·지웠는지">
+            <History className="h-4 w-4 sm:mr-1.5" /><span className="hidden sm:inline">변경 기록</span>
           </Button>
           <Button asChild variant="outline" className="h-11 rounded-full bg-card hidden sm:inline-flex">
             <a href="/blades"><Scissors className="h-4 w-4 mr-1.5" />예취 칼날</a>
@@ -478,7 +478,7 @@ export default function OperationsDashboard() {
                 style={{ boxShadow: `inset 3px 0 0 ${meta.color}` }}
               >
                 <div className="grid items-center px-5 py-3" style={{ gridTemplateColumns: GRID }}>
-                  <div><StatusBadge status={status} /></div>
+                  <div className="min-w-0 pr-1"><StatusBadge status={status} label={row.status_label} /></div>
                   <div><BranchBadge branch={row._branch} /></div>
                   <div className="font-bold text-[15px] truncate pr-2">{row.손님성명 || "-"}</div>
                   <div className="min-w-0 pr-3">
@@ -529,7 +529,7 @@ export default function OperationsDashboard() {
                   />
                 </div>
                 {reqExpanded && row.손님요구사항 && (
-                  <div className="px-5 pb-3 pl-[calc(100px+56px+20px)]">
+                  <div className="px-5 pb-3 pl-[calc(132px+56px+20px)]">
                     <div className="text-sm text-foreground/85 bg-muted/60 rounded-xl px-3.5 py-2.5 leading-relaxed whitespace-pre-wrap">
                       {row.손님요구사항}
                     </div>
@@ -559,8 +559,8 @@ export default function OperationsDashboard() {
                 style={{ boxShadow: `inset 0 3px 0 ${meta.color}` }}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <StatusBadge status={status} />
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <StatusBadge status={status} label={row.status_label} />
                     <BranchBadge branch={row._branch} />
                   </div>
                   <TechBadge name={row.수리기사} />
@@ -638,6 +638,8 @@ export default function OperationsDashboard() {
         row={editRow}
         branch={formBranch as "장흥" | "강진"}
       />
+
+      <OperationLogDialog open={logOpen} onOpenChange={setLogOpen} />
 
       <OnsiteRowFormModal
         open={!!onsiteRow}

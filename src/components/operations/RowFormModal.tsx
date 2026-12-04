@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { SheetRow, OperationStatus } from "@/types/operations";
+import { SheetRow } from "@/types/operations";
 import { supabase } from "@/integrations/supabase/client";
 import { StaffPicker } from "@/components/StaffPicker";
 import { notifyAssignees } from "@/lib/assignments";
@@ -14,17 +14,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { Trash2 } from "lucide-react";
-import { mirrorToSheet, localRowIndex, sheetNameOf } from "@/lib/operationRows";
+import { Check, Trash2 } from "lucide-react";
+import { mirrorToSheet, localRowIndex, sheetNameOf, recordToSheetValues, sheetRowIndexFrom } from "@/lib/operationRows";
+import { OP_STATUS_META, OP_STATUS_ORDER, boardStatus, oddStatusLabel, sheetDateToday } from "@/lib/operationStatus";
+import { RowAuthorship } from "@/components/operations/RowAuthorship";
+import { cn } from "@/lib/utils";
 
-function rowIndexFrom(data: any): number | undefined {
-  const r = data?.result?.updates?.updatedRange as string | undefined;
-  const m = r?.match(/!(?:[A-Z]+)(\d+):/);
-  return m ? Number(m[1]) : undefined;
-}
-
-const STATUSES: OperationStatus[] = ["입고대기", "수리중", "출고대기", "보류"];
 const MACHINE_TYPES = ["농업용 트랙터", "콤바인", "이앙기", "기타"];
+const GONE = "이 작업을 찾지 못했어요. 다른 사람이 지웠거나 옮겼을 수 있으니 새로고침해 주세요.";
 
 interface FormData {
   status: string;
@@ -44,7 +41,6 @@ interface FormData {
   contact: string;
   contactNote: string;
   note: string;
-  writer: string;
 }
 
 function rowToForm(row?: SheetRow): FormData {
@@ -52,10 +48,11 @@ function rowToForm(row?: SheetRow): FormData {
     status: "입고대기", name: "", machine: "", model: "", serial_number: "",
     phone: "", address: "", location: "", technician: "", request: "",
     entryDate: "", repairStart: "", repairDone: "", exitDate: "",
-    contact: "", contactNote: "", note: "", writer: "",
+    contact: "", contactNote: "", note: "",
   };
   return {
-    status: row.status_label || "입고대기",
+    // 적힌 글자 그대로 둔다 (「입고대기중」「부품대기」 등). 단계를 누를 때만 바뀐다
+    status: row.status_label || "",
     name: row.손님성명,
     machine: row.기계,
     model: row.품목,
@@ -72,31 +69,26 @@ function rowToForm(row?: SheetRow): FormData {
     contact: row.연락여부,
     contactNote: row.연락사항,
     note: row.비고,
-    writer: row.입력자 || "",
   };
 }
 
-function formToValues(f: FormData): string[] {
-  return [
-    f.status,       // 0: 진행사항
-    f.name,         // 1: 손님성명
-    f.machine,      // 2: 기계 (농업용 트랙터 / 콤바인 / 이앙기 / 기타)
-    f.model,        // 3: 품목 (모델명)
-    f.phone,        // 4: 전화번호
-    f.address,      // 5: 주소
-    f.location,     // 6: 위치
-    f.technician,   // 7: 수리기사
-    f.request,      // 8: 손님요구사항
-    "",             // 9: S/N은 앱에서만 관리하며 시트에는 쓰지 않음
-    f.entryDate,    // 10: 입고일
-    f.repairStart,  // 11: 수리시작일
-    f.repairDone,   // 12: 수리완료일
-    f.exitDate,     // 13: 출고일
-    f.contact,      // 14: 연락여부
-    f.contactNote,  // 15: 연락사항
-    "",             // 16: (빈칸)
-    f.note,         // 17: 비고
-  ];
+/** 날짜 칸: 시트와 같은 모양(2026. 12. 4)으로 「오늘」을 한 번에 넣는다 */
+function DateField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <div>
+      <Label>{label}</Label>
+      <div className="relative">
+        <Input value={value} onChange={e => onChange(e.target.value)} placeholder="날짜 없음" className={cn(!value && "pr-16")} aria-label={label} />
+        {!value && (
+          <button
+            type="button"
+            onClick={() => onChange(sheetDateToday())}
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 h-8 px-2.5 rounded-lg text-xs font-semibold text-primary hover:bg-primary/10"
+          >오늘</button>
+        )}
+      </div>
+    </div>
+  );
 }
 
 interface Props {
@@ -135,9 +127,8 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
     }
     setSaving(true);
     try {
-      const sheetName = formBranch === "강진" ? "강진(입출수)" : "장흥(입출수)";
-      const values = formToValues(form);
-
+      const sheetName = sheetNameOf(formBranch);
+      // 입력자(올린 사람)·마지막 수정한 사람은 DB가 로그인한 계정으로 적는다 — 여기서 보내지 않는다
       const record = {
         branch: formBranch,
         source_tab: "active" as const,
@@ -158,25 +149,38 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
         contacted: form.contact || null,
         contact_note: form.contactNote || null,
         notes: form.note || null,
-        writer: form.writer || null,
       };
+      const values = recordToSheetValues(record);
 
       let backupOk = true;
       if (isEdit && row) {
-        // 지점이 바뀐 경우: 새 지점 행으로 옮김
         if (row._branch !== formBranch) {
-          await supabase.from("operation_rows").delete()
-            .eq("branch", row._branch).eq("source_tab", "active").eq("row_index", row._rowIndex);
-          if (row._rowIndex > 0) await mirrorToSheet({ action: "clearRow", sheetName: sheetNameOf(row._branch), rowIndex: row._rowIndex });
+          // 지점 옮기기: 지우고 새로 넣지 않고 같은 작업을 옮긴다 (변경 기록·조달 메모·수리내역이 따라감).
+          // 시트 백업은 새 지점에 붙인 뒤, 앱 저장이 되면 옛 지점 줄을 비운다.
           const add = await mirrorToSheet({ action: "addRow", sheetName, values });
-          const idx = rowIndexFrom(add.data) ?? localRowIndex();
+          const sheetIdx = add.ok ? sheetRowIndexFrom(add.data) : undefined;
+          const dropNewSheetRow = async () => { if (sheetIdx && sheetIdx > 0) await mirrorToSheet({ action: "clearRow", sheetName, rowIndex: sheetIdx }); };
           backupOk = add.ok;
-          const { error } = await (supabase as any).from("operation_rows").insert({ ...record, row_index: idx });
-          if (error) throw new Error(error.message);
+          const move = (ri: number) => (supabase as any).from("operation_rows").update({ ...record, row_index: ri })
+            .eq("branch", row._branch).eq("source_tab", "active").eq("row_index", row._rowIndex).select("id");
+          let { data: moved, error } = await move(sheetIdx ?? localRowIndex());
+          // 새 지점에서 그 행 번호를 다른 작업이 쓰고 있으면 앱 전용 번호로 옮긴다 (시트 줄은 비움)
+          if (error?.code === "23505" && sheetIdx) {
+            await dropNewSheetRow();
+            backupOk = false;
+            ({ data: moved, error } = await move(localRowIndex()));
+          }
+          if (!error && !moved?.length) error = { message: GONE };
+          if (error) {
+            if (backupOk) await dropNewSheetRow();
+            throw new Error(error.message);
+          }
+          if (row._rowIndex > 0) await mirrorToSheet({ action: "clearRow", sheetName: sheetNameOf(row._branch), rowIndex: row._rowIndex });
         } else {
-          const { error } = await (supabase as any).from("operation_rows").update(record)
-            .eq("branch", row._branch).eq("source_tab", "active").eq("row_index", row._rowIndex);
+          const { data: updated, error } = await (supabase as any).from("operation_rows").update(record)
+            .eq("branch", row._branch).eq("source_tab", "active").eq("row_index", row._rowIndex).select("id");
           if (error) throw new Error(error.message);
+          if (!updated?.length) throw new Error(GONE);
           if (row._rowIndex > 0) {
             backupOk = (await mirrorToSheet({ action: "updateRowWithoutSerial", sheetName, rowIndex: row._rowIndex, values })).ok;
           }
@@ -184,17 +188,24 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
         toast({ title: "수정 완료", description: backupOk ? undefined : "앱에는 저장됐고, 구글시트 백업만 실패했어요." });
       } else {
         const add = await mirrorToSheet({ action: "addRow", sheetName, values });
+        const sheetIdx = add.ok ? sheetRowIndexFrom(add.data) : undefined;
+        const dropNewSheetRow = async () => { if (sheetIdx && sheetIdx > 0) await mirrorToSheet({ action: "clearRow", sheetName, rowIndex: sheetIdx }); };
         backupOk = add.ok;
-        const idx = rowIndexFrom(add.data) ?? localRowIndex();
-        const { error } = await (supabase as any).from("operation_rows")
-          .upsert({ ...record, row_index: idx }, { onConflict: "branch,source_tab,row_index" });
-        if (error) throw new Error(error.message);
-        if (!backupOk) toast({ title: "앱에 저장됐어요", description: "구글시트 백업은 실패했어요." });
+        const insert = (ri: number) => (supabase as any).from("operation_rows").insert({ ...record, row_index: ri });
+        let { error } = await insert(sheetIdx ?? localRowIndex());
+        // 같은 행 번호가 앱에 이미 있으면(시트를 손으로 고친 경우) 남의 작업을 덮어쓰지 않고 앱 전용 번호로 넣는다 (시트 줄은 비움)
+        if (error?.code === "23505" && sheetIdx) {
+          await dropNewSheetRow();
+          backupOk = false;
+          ({ error } = await insert(localRowIndex()));
+        }
+        if (error) {
+          if (backupOk) await dropNewSheetRow();
+          throw new Error(error.message);
+        }
+        toast(backupOk ? { title: "추가 완료" } : { title: "앱에 저장됐어요", description: "구글시트 백업은 실패했어요." });
       }
 
-      if (!isEdit) {
-        toast({ title: "추가 완료" });
-      }
       void notifyAssignees(form.technician, isEdit ? row?.수리기사 : null, {
         title: `작업 배정 · ${form.name}`,
         body: [form.machine, form.model, form.request].filter(Boolean).join(" · ").slice(0, 160),
@@ -213,7 +224,6 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
     if (!row) return;
     setDeleting(true);
     try {
-      const sheetName = row._branch === "강진" ? "강진(입출수)" : "장흥(입출수)";
       const { error: operationDeleteError } = await supabase
         .from("operation_rows")
         .delete()
@@ -221,8 +231,8 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
         .eq("source_tab", "active")
         .eq("row_index", row._rowIndex);
       if (operationDeleteError) throw operationDeleteError;
-      if (row._rowIndex > 0) await mirrorToSheet({ action: "clearRow", sheetName, rowIndex: row._rowIndex });
-      toast({ title: "삭제 완료" });
+      if (row._rowIndex > 0) await mirrorToSheet({ action: "clearRow", sheetName: sheetNameOf(row._branch), rowIndex: row._rowIndex });
+      toast({ title: "삭제 완료", description: "누가 지웠는지는 「변경 기록」에 남고, 거기서 되살릴 수 있어요." });
       onSuccess();
       onClose();
     } catch (err: any) {
@@ -232,6 +242,10 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
       setConfirmDelete(false);
     }
   };
+
+  // 판에서 보일 단계: 적힌 글자(「입고대기중」「부품대기」…)와 날짜로 판과 같은 규칙
+  const shownStatus = boardStatus(form.status, { 입고일: form.entryDate, 수리시작일: form.repairStart, 수리완료일: form.repairDone, 출고일: form.exitDate });
+  const oddLabel = oddStatusLabel(form.status);
 
   return (
     <Dialog open={open} onOpenChange={v => !v && onClose()}>
@@ -254,15 +268,36 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
             </div>
           </div>
 
-          {/* 진행상태 */}
+          {/* 진행상태: 판 위 상태 카드와 같은 6단계·같은 색. 판에서 보이는 단계가 골라진 채로 열린다 */}
           <div className="col-span-2">
-            <Label>진행상태</Label>
-            <Select value={form.status} onValueChange={v => set("status", v)}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {STATUSES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <Label id="op-status-label">진행상태</Label>
+            <div role="radiogroup" aria-labelledby="op-status-label" className="mt-1 grid grid-cols-3 gap-1.5">
+              {OP_STATUS_ORDER.map(st => {
+                const m = OP_STATUS_META[st];
+                const on = shownStatus === st;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => set("status", st)}
+                    className={cn(
+                      "h-11 rounded-xl text-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors",
+                      on ? cn(m.badge, "ring-2 ring-inset font-bold") : "border border-border/70 bg-card text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {on ? <Check className="h-3.5 w-3.5" /> : <i className="w-2 h-2 rounded-full shrink-0" style={{ background: m.color }} />}
+                    {st}
+                  </button>
+                );
+              })}
+            </div>
+            {oddLabel && (
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                지금 적힌 상태: 「{oddLabel}」 — 판에서는 「{shownStatus}」 칸에 보여요. 맞는 단계를 누르면 바뀌어요.
+              </p>
+            )}
           </div>
 
           {/* 손님 성함 */}
@@ -358,22 +393,10 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
           </div>
 
           {/* 날짜 필드들 */}
-          <div>
-            <Label>입고일</Label>
-            <Input value={form.entryDate} onChange={e => set("entryDate", e.target.value)} placeholder="2026-01-01" />
-          </div>
-          <div>
-            <Label>수리시작일</Label>
-            <Input value={form.repairStart} onChange={e => set("repairStart", e.target.value)} placeholder="2026-01-01" />
-          </div>
-          <div>
-            <Label>수리완료일</Label>
-            <Input value={form.repairDone} onChange={e => set("repairDone", e.target.value)} placeholder="2026-01-01" />
-          </div>
-          <div>
-            <Label>출고일</Label>
-            <Input value={form.exitDate} onChange={e => set("exitDate", e.target.value)} placeholder="2026-01-01" />
-          </div>
+          <DateField label="입고일" value={form.entryDate} onChange={v => set("entryDate", v)} />
+          <DateField label="수리시작일" value={form.repairStart} onChange={v => set("repairStart", v)} />
+          <DateField label="수리완료일" value={form.repairDone} onChange={v => set("repairDone", v)} />
+          <DateField label="출고일" value={form.exitDate} onChange={v => set("exitDate", v)} />
 
           {/* 연락사항 / 견적 */}
           <div className="col-span-2">
@@ -387,10 +410,9 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
             <Input value={form.note} onChange={e => set("note", e.target.value)} />
           </div>
 
-          {/* 입력자 */}
+          {/* 입력자: 직접 쓰지 않고 자동 — 올린 사람·마지막 수정·변경 기록 */}
           <div className="col-span-2">
-            <Label>입력자</Label>
-            <Input value={form.writer} onChange={e => set("writer", e.target.value)} placeholder="이름을 입력하세요" />
+            <RowAuthorship row={isEdit ? row ?? null : null} />
           </div>
         </div>
 
