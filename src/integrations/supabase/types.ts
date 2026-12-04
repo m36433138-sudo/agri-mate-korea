@@ -3159,6 +3159,7 @@ export type Database = {
           contact_note: string | null
           contacted: string | null
           created_at: string
+          created_by: string | null
           customer_name: string | null
           dispatch_date: string | null
           entry_date: string | null
@@ -3189,6 +3190,7 @@ export type Database = {
           contact_note?: string | null
           contacted?: string | null
           created_at?: string
+          created_by?: string | null
           customer_name?: string | null
           dispatch_date?: string | null
           entry_date?: string | null
@@ -3218,6 +3220,7 @@ export type Database = {
           contact_note?: string | null
           contacted?: string | null
           created_at?: string
+          created_by?: string | null
           customer_name?: string | null
           dispatch_date?: string | null
           entry_date?: string | null
@@ -6048,6 +6051,24 @@ export type Database = {
       my_employee_name: { Args: Record<PropertyKey, never>; Returns: string }
       next_quote_number: { Args: Record<PropertyKey, never>; Returns: string }
       norm_model: { Args: { p: string }; Returns: string }
+      operation_log: {
+        Args: { p_action?: string; p_before?: string; p_limit?: number }
+        Returns: {
+          action: string
+          at: string
+          branch: string
+          changed: Json
+          customer_name: string
+          id: number
+          machine: string
+          model: string
+          moved_to_onsite: boolean
+          row_alive: boolean
+          row_id: string
+          status_label: string
+          user_id: string
+        }[]
+      }
       post_ledger_slip: { Args: { p: Json }; Returns: string }
       purge_diagram: { Args: { p_trash: string }; Returns: string }
       push_vapid_private: { Args: Record<PropertyKey, never>; Returns: string }
@@ -6090,6 +6111,45 @@ export type Database = {
         Returns: string
       }
       restore_diagram: { Args: { p_trash: string }; Returns: string }
+      restore_operation_row: {
+        Args: { p_log_id: number; p_row_index: number }
+        Returns: {
+          address: string | null
+          branch: string
+          contact_note: string | null
+          contacted: string | null
+          created_at: string
+          created_by: string | null
+          customer_name: string | null
+          dispatch_date: string | null
+          entry_date: string | null
+          id: string
+          is_completed: boolean
+          location: string | null
+          machine: string | null
+          model: string | null
+          notes: string | null
+          phone: string | null
+          priority: string
+          repair_done_date: string | null
+          repair_start_date: string | null
+          requirements: string | null
+          row_index: number
+          serial_number: string | null
+          source_tab: string
+          status_label: string | null
+          technician: string | null
+          updated_at: string
+          updated_by: string | null
+          writer: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "operation_rows"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       revert_bank_deposit: { Args: { _deposit_id: string }; Returns: undefined }
       save_parts_quote: {
         Args: { p_items: Json; p_quote: Json }
