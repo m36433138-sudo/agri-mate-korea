@@ -22,6 +22,9 @@ export interface SheetRow {
   _branch: "장흥" | "강진";
   _rowIndex: number;
   _doneCol: string; // Column letter for 전체완료 (for write-back)
+  /** 앱(operation_rows)에서 읽은 줄만: 변경 기록을 찾을 id와 처음 올린 시각 */
+  _id?: string;
+  _createdAt?: string;
 }
 
 export type OperationStatus = "입고대기" | "수리대기" | "수리중" | "수리완료" | "출고대기" | "보류";
@@ -29,7 +32,7 @@ export type OperationStatus = "입고대기" | "수리대기" | "수리중" | "�
 const VALID_STATUSES: OperationStatus[] = ["입고대기", "수리대기", "수리중", "수리완료", "출고대기", "보류"];
 
 // Normalize status label variations (e.g. 강진 uses "입고대기중" instead of "입고대기")
-function normalizeStatus(label: string): OperationStatus | null {
+export function normalizeStatus(label: string): OperationStatus | null {
   if (!label) return null;
   if (VALID_STATUSES.includes(label as OperationStatus)) return label as OperationStatus;
   // Handle common variations

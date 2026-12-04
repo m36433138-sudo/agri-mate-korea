@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { SheetRow, parseRows, isCompleted } from "@/types/operations";
+import type { OpLogEntry } from "@/lib/operationLog";
 
 /** 작업현황판의 원본은 operation_rows. 구글시트는 백업으로만 따라 씀. */
 export type Branch = "장흥" | "강진";
@@ -57,6 +58,8 @@ export function dbToSheetRow(r: any): SheetRow {
     _branch: r.branch,
     _rowIndex: r.row_index,
     _doneCol: "P",
+    _id: r.id || undefined,
+    _createdAt: r.created_at || undefined,
   };
 }
 
@@ -83,8 +86,31 @@ export function sheetRowToDb(row: SheetRow): OperationRowRecord {
     contact_note: n(row.연락사항),
     is_completed: isCompleted(row.전체완료),
     notes: n(row.비고),
-    writer: n(row.입력자),
+    // 시트에 입력자 칸이 없으면 「구글시트」 — 가져온 관리자가 올린 사람으로 적히지 않게 (이미 적힌 입력자는 DB가 지킨다)
+    writer: n(row.입력자) ?? "구글시트",
   };
+}
+
+/** 시트 백업 한 줄(A~R열)의 값: 진행사항 · 성함 · 기계 · 품목 · 전화 · 주소 · 위치 · 기사 · 요구사항 · (S/N 안 씀) · 날짜 4개 · 연락 · 견적 · (빈칸) · 비고 */
+export function recordToSheetValues(r: {
+  status_label?: string | null; customer_name?: string | null; machine?: string | null; model?: string | null; phone?: string | null;
+  address?: string | null; location?: string | null; technician?: string | null; requirements?: string | null; entry_date?: string | null;
+  repair_start_date?: string | null; repair_done_date?: string | null; dispatch_date?: string | null; contacted?: string | null;
+  contact_note?: string | null; notes?: string | null;
+}): string[] {
+  const v = (x: string | null | undefined) => x ?? "";
+  return [
+    v(r.status_label), v(r.customer_name), v(r.machine), v(r.model), v(r.phone), v(r.address), v(r.location), v(r.technician),
+    v(r.requirements), "", v(r.entry_date), v(r.repair_start_date), v(r.repair_done_date), v(r.dispatch_date), v(r.contacted),
+    v(r.contact_note), "", v(r.notes),
+  ];
+}
+
+/** 시트에 줄을 붙인 응답에서 행 번호 */
+export function sheetRowIndexFrom(data: unknown): number | undefined {
+  const r = (data as { result?: { updates?: { updatedRange?: string } } } | null | undefined)?.result?.updates?.updatedRange;
+  const m = r?.match(/!(?:[A-Z]+)(\d+):/);
+  return m ? Number(m[1]) : undefined;
 }
 
 /** 시트에 없는 앱 전용 행 번호(음수). 시트 백업이 실패해도 저장되게 함. */
@@ -125,6 +151,24 @@ export async function mirrorToSheet(body: Record<string, unknown>): Promise<{ ok
     return { ok: true, data };
   } catch {
     return { ok: false };
+  }
+}
+
+/**
+ * 지운 작업 되살리기: 시트 백업에 줄을 새로 붙여 행 번호를 받고(안 되면 앱 전용 번호), 삭제 기록의 값으로 같은 작업을 다시 넣는다.
+ * DB가 거절하면 방금 붙인 시트 줄은 다시 비운다.
+ */
+export async function restoreDeletedRow(e: Pick<OpLogEntry, "id" | "changed">): Promise<void> {
+  const snap = (e.changed ?? {}) as Record<string, string | null>;
+  const branch: Branch = snap.branch === "강진" ? "강진" : "장흥";
+  const sheetName = sheetNameOf(branch);
+  const add = await mirrorToSheet({ action: "addRow", sheetName, values: recordToSheetValues(snap) });
+  const idx = (add.ok ? sheetRowIndexFrom(add.data) : undefined) ?? localRowIndex();
+  const rpc = supabase.rpc as unknown as (fn: string, args: Record<string, unknown>) => PromiseLike<{ error: { message: string } | null }>;
+  const { error } = await rpc.call(supabase, "restore_operation_row", { p_log_id: e.id, p_row_index: idx });
+  if (error) {
+    if (add.ok && idx > 0) await mirrorToSheet({ action: "clearRow", sheetName, rowIndex: idx });
+    throw new Error(error.message);
   }
 }
 
