@@ -1,14 +1,3 @@
-User-agent: Googlebot
-Allow: /
-
-User-agent: Bingbot
-Allow: /
-
-User-agent: Twitterbot
-Allow: /
-
-User-agent: facebookexternalhit
-Allow: /
-
+# 직원 전용 사이트라 검색엔진이 가져가지 않게 막는다.
 User-agent: *
-Allow: /
+Disallow: /
