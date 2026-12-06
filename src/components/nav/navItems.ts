@@ -81,6 +81,7 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, un
         ...pick(can("view_knowledge"), { title: "지식베이스", url: "/knowledge", icon: BookOpen }),
         ...pick(isAdmin, { title: "위치 이력", url: "/location-history", icon: MapPin }),
         ...pick(isAdmin, { title: "변경 기록", url: "/audit", icon: History }),
+        ...pick(isAdmin, { title: "AI 사용량", url: "/ai-usage", icon: Gauge }),
         ...pick(isAdmin, { title: "사용자 관리", url: "/users", icon: UserCog }),
       ],
     },

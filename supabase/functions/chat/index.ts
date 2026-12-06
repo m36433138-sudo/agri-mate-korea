@@ -1,6 +1,6 @@
 import { requireCaller } from "../_shared/auth.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.99.1";
+import { chatTurns, runAi, streamChat } from "../_shared/claude.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -21,11 +21,12 @@ serve(async (req) => {
       .filter((m: any) => (m?.role === "user" || m?.role === "assistant") && typeof m?.content === "string")
       .slice(-30)
       .map((m: any) => ({ role: m.role, content: String(m.content).slice(0, 8000) }));
+    if (!messages.length || messages.at(-1).role !== "user") {
+      return new Response(JSON.stringify({ error: "질문을 적어 주세요." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+    // 문서 검색(지식베이스)용 임베딩만 기존 게이트웨이를 쓴다. 없거나 실패하면 검색 없이 답한다.
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
 
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     // Read business data as the caller so row rules decide what they may see.
     const supabase = caller.userClient;
 
@@ -74,7 +75,7 @@ ${repairs.map((r) => {
     let knowledgeContext = "";
     try {
       const lastUserMsg = [...messages].reverse().find((m: any) => m.role === "user")?.content;
-      if (lastUserMsg && typeof lastUserMsg === "string") {
+      if (LOVABLE_API_KEY && lastUserMsg && typeof lastUserMsg === "string") {
         const embResp = await fetch("https://ai.gateway.lovable.dev/v1/embeddings", {
           method: "POST",
           headers: {
@@ -108,55 +109,27 @@ ${repairs.map((r) => {
       console.error("RAG search failed:", e);
     }
 
-    const systemPrompt = `당신은 농기계 관리 시스템 "AgriManager"의 AI 어시스턴트입니다.
+    const instructions = `당신은 광문농기 농기계 관리 전산의 AI 어시스턴트입니다.
 사용자가 재고 현황, 수리 이력, 고객 정보, 매출 분석 등에 대해 질문하면 아래 데이터를 기반으로 정확하고 친절하게 답변해 주세요.
 답변은 항상 한국어로 해주세요. 숫자는 천 단위 구분자를 사용하세요.
 분석이나 요약을 요청받으면 표나 목록 형태로 깔끔하게 정리해 주세요.
+데이터에 없는 내용은 지어내지 말고 모른다고 말해 주세요.
 "참고 자료" 섹션이 있으면 해당 내용을 우선 근거로 활용하고, 답변 끝에 "📎 참고: [자료명]" 형식으로 출처를 밝혀 주세요.
 
-${contextSummary}
-${knowledgeContext}`;
+${contextSummary}`;
 
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
-        messages: [
-          { role: "system", content: systemPrompt },
-          ...messages,
+    // 데이터 요약은 대화 동안 그대로라 캐시해 두고, 질문마다 바뀌는 참고 자료는 뒤에 붙인다
+    return await runAi(caller.userId, "chat", corsHeaders, async (run) =>
+      streamChat(run, {
+        max_tokens: 8000,
+        output_config: { effort: "low" },
+        system: [
+          { type: "text", text: instructions, cache_control: { type: "ephemeral" } },
+          ...(knowledgeContext ? [{ type: "text" as const, text: knowledgeContext.trim() }] : []),
         ],
-        stream: true,
-      }),
-    });
-
-    if (!response.ok) {
-      if (response.status === 429) {
-        return new Response(JSON.stringify({ error: "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요." }), {
-          status: 429,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      if (response.status === 402) {
-        return new Response(JSON.stringify({ error: "AI 크레딧이 부족합니다." }), {
-          status: 402,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      const t = await response.text();
-      console.error("AI gateway error:", response.status, t);
-      return new Response(JSON.stringify({ error: "AI 서비스 오류가 발생했습니다." }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    return new Response(response.body, {
-      headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
-    });
+        messages: chatTurns(messages),
+      }, req.signal, corsHeaders),
+      "AI 서비스 오류가 발생했습니다.");
   } catch (e) {
     console.error("chat error:", e);
     return new Response(JSON.stringify({ error: e instanceof Error ? e.message : "Unknown error" }), {

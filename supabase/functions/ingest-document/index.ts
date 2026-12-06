@@ -1,6 +1,7 @@
 import { requireCaller } from "../_shared/auth.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { aiErrorMessage } from "../_shared/aiError.ts";
+import { aiFailure, askClaude, imageBlock, pdfBlock, startAi, textOf, type AiRun } from "../_shared/claude.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.99.1";
 
 const corsHeaders = {
@@ -33,53 +34,17 @@ function toBase64(buf: Uint8Array): string {
   return btoa(binary);
 }
 
-async function extractTextViaGemini(
-  apiKey: string,
-  mime: string,
-  base64: string,
-): Promise<string> {
-  const isImage = mime.startsWith("image/");
-  const contentBlock = isImage
-    ? { type: "image_url", image_url: { url: `data:${mime};base64,${base64}` } }
-    : {
-        type: "file",
-        file: {
-          filename: "document.pdf",
-          file_data: `data:${mime};base64,${base64}`,
-        },
-      };
-
-  const resp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: "google/gemini-3.5-flash",
-      messages: [
-        {
-          role: "system",
-          content:
-            "당신은 문서 텍스트 추출기입니다. 첨부 파일에 있는 모든 텍스트를 원본 순서대로, 표/목록/헤더를 자연스러운 마크다운으로 유지하며 추출하세요. 절대 요약하거나 설명을 덧붙이지 마세요. 텍스트가 없으면 빈 문자열만 반환하세요.",
-        },
-        {
-          role: "user",
-          content: [
-            { type: "text", text: "이 파일의 모든 텍스트를 추출해 주세요." },
-            contentBlock,
-          ],
-        },
-      ],
-    }),
+/** 파일 글자 뽑기 (Claude). 표·목록은 마크다운으로 */
+async function extractText(run: AiRun, mime: string, base64: string): Promise<string> {
+  const block = mime.startsWith("image/") ? imageBlock(`data:${mime};base64,${base64}`) : pdfBlock(base64);
+  const msg = await askClaude(run, {
+    max_tokens: 64000,
+    output_config: { effort: "low" },
+    system:
+      "당신은 문서 텍스트 추출기입니다. 첨부 파일에 있는 모든 텍스트를 원본 순서대로, 표/목록/헤더를 자연스러운 마크다운으로 유지하며 추출하세요. 절대 요약하거나 설명을 덧붙이지 마세요. 텍스트가 없으면 아무것도 쓰지 마세요.",
+    messages: [{ role: "user", content: [block, { type: "text", text: "이 파일의 모든 텍스트를 추출해 주세요." }] }],
   });
-
-  if (!resp.ok) {
-    const t = await resp.text();
-    throw new Error(aiErrorMessage(resp.status) ?? `Text extraction failed: ${resp.status} ${t}`);
-  }
-  const data = await resp.json();
-  return data.choices?.[0]?.message?.content ?? "";
+  return textOf(msg);
 }
 
 async function embedBatch(apiKey: string, inputs: string[]): Promise<number[][]> {
@@ -108,6 +73,7 @@ async function processDocument(
   admin: any,
   apiKey: string,
   documentId: string,
+  run: AiRun,
 ): Promise<void> {
   try {
     const { data: doc, error: docErr } = await admin
@@ -129,7 +95,8 @@ async function processDocument(
     // Clear old chunks
     await admin.from("knowledge_chunks").delete().eq("document_id", documentId);
 
-    const text = await extractTextViaGemini(apiKey, mime, base64);
+    const text = await extractText(run, mime, base64);
+    await run.finish("ok");
     const chunks = chunkText(text);
     let totalChunks = 0;
 
@@ -168,7 +135,8 @@ async function processDocument(
       .eq("id", documentId);
   } catch (e) {
     console.error("ingest-document error:", e);
-    const message = e instanceof Error ? e.message : "Unknown error";
+    await run.finish("error", e instanceof Error ? e.message : String(e));
+    const message = aiFailure(e, e instanceof Error ? e.message : "Unknown error").message;
     await admin
       .from("knowledge_documents")
       .update({ status: "error", error_message: message })
@@ -188,9 +156,17 @@ serve(async (req) => {
   const admin = createClient(supabaseUrl, serviceKey);
 
   try {
-    if (!apiKey) throw new Error("LOVABLE_API_KEY is not configured");
+    // 글자 뽑기는 Claude, 검색용 임베딩은 기존 게이트웨이 (Claude에는 임베딩이 없다)
+    if (!apiKey) throw new Error("문서 검색용 키(LOVABLE_API_KEY)가 없습니다.");
     const { document_id } = await req.json();
     if (!document_id) throw new Error("document_id required");
+    let run: AiRun;
+    try {
+      run = await startAi(caller.userId, "ingest-document");
+    } catch (e) {
+      const f = aiFailure(e);
+      return new Response(JSON.stringify({ error: f.message }), { status: f.status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
 
     await admin
       .from("knowledge_documents")
@@ -204,7 +180,7 @@ serve(async (req) => {
 
     // Run the heavy work in the background so the request never idles out (150s cap)
     // @ts-ignore EdgeRuntime is provided by the Supabase edge runtime
-    EdgeRuntime.waitUntil(processDocument(admin, apiKey, document_id));
+    EdgeRuntime.waitUntil(processDocument(admin, apiKey, document_id, run));
 
     return new Response(
       JSON.stringify({ ok: true, status: "processing" }),

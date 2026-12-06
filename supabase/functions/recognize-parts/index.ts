@@ -1,6 +1,6 @@
 import { requireCaller } from "../_shared/auth.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { aiErrorMessage } from "../_shared/aiError.ts";
+import { askClaude, imageBlock, jsonFormat, jsonOf, runAi } from "../_shared/claude.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.99.1";
 
 const corsHeaders = {
@@ -18,9 +18,6 @@ serve(async (req) => {
   try {
     const { image, branch } = await req.json();
     if (!image) throw new Error("image is required");
-
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
 
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -51,45 +48,21 @@ ${catalog || "(재고 없음)"}
 응답 형식(JSON만, 다른 텍스트 금지):
 {"parts":[{"part_code":"...","part_name":"...","quantity":1,"confidence":0.0}]}`;
 
-    const aiRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
+    return await runAi(caller.userId, "recognize-parts", corsHeaders, async (run) => {
+    const msg = await askClaude(run, {
+      max_tokens: 8000,
+      output_config: {
+        effort: "low",
+        ...jsonFormat({
+          type: "object", additionalProperties: false, required: ["parts"],
+          properties: { parts: { type: "array", items: { type: "object", additionalProperties: false, required: ["part_code", "part_name", "quantity", "confidence"],
+            properties: { part_code: { type: "string" }, part_name: { type: "string" }, quantity: { type: "integer" }, confidence: { type: "number" } } } } },
+        }),
       },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [
-          { role: "system", content: systemPrompt },
-          {
-            role: "user",
-            content: [
-              { type: "text", text: "이 사진에 있는 부품을 식별해서 카탈로그의 part_code로 매칭해 주세요." },
-              { type: "image_url", image_url: { url: imageUrl } },
-            ],
-          },
-        ],
-        response_format: { type: "json_object" },
-      }),
-    });
-
-    if (!aiRes.ok) {
-      const errText = await aiRes.text();
-      return new Response(
-        JSON.stringify({ error: aiErrorMessage(aiRes.status) ?? `AI 호출 실패 (${aiRes.status}): ${errText}` }),
-        { status: aiRes.status, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
-    }
-
-    const aiData = await aiRes.json();
-    const content = aiData.choices?.[0]?.message?.content || "{}";
-    let parsed: any = {};
-    try {
-      parsed = JSON.parse(content);
-    } catch {
-      const m = content.match(/\{[\s\S]*\}/);
-      parsed = m ? JSON.parse(m[0]) : { parts: [] };
-    }
+      system: [{ type: "text", text: systemPrompt, cache_control: { type: "ephemeral" } }],
+      messages: [{ role: "user", content: [imageBlock(imageUrl), { type: "text", text: "이 사진에 있는 부품을 식별해서 카탈로그의 part_code로 매칭해 주세요." }] }],
+    }, req.signal);
+    const parsed: any = jsonOf(msg);
 
     // Validate against inventory
     const validCodes = new Set((inventory || []).map((p: any) => p.part_code));
@@ -103,10 +76,8 @@ ${catalog || "(재고 없음)"}
         confidence: p.confidence ?? null,
       }));
 
-    return new Response(
-      JSON.stringify({ parts: validated }),
-      { headers: { ...corsHeaders, "Content-Type": "application/json" } },
-    );
+    return { parts: validated };
+    }, "사진 인식 실패");
   } catch (e: any) {
     return new Response(
       JSON.stringify({ error: e.message }),

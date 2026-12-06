@@ -1,5 +1,6 @@
 import { requireCaller } from "../_shared/auth.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { askClaude, imageBlock, jsonFormat, jsonOf, pdfBlock, runAi } from "../_shared/claude.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -29,7 +30,7 @@ const SYSTEM_PROMPT = `당신은 한국 농기계 대리점(광문농기)의 "�
 - "YT470/1213H" → model "YT470", operating_hours 1213
 - "YH1150/" → model "YH1150"
 
-반드시 아래 JSON 만 출력하세요(설명·마크다운 금지):
+출력 예시:
 {
   "customer_name": "고객명",
   "period": "2026",
@@ -49,80 +50,40 @@ const SYSTEM_PROMPT = `당신은 한국 농기계 대리점(광문농기)의 "�
   ]
 }`;
 
+const N = (type: string) => ({ anyOf: [{ type }, { type: "null" }] });
+const obj = (properties: Record<string, unknown>) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
+const SCHEMA = obj({
+  customer_name: { type: "string" },
+  period: { type: "string" },
+  groups: { type: "array", items: obj({
+    date: { type: "string" }, machine_type: { type: "string" }, model: { type: "string" }, serial: { type: "string" },
+    operating_hours: N("number"), technician: { type: "string" }, labor_cost: { type: "number" },
+    description: { type: "string" }, notes: { type: "string" },
+    parts: { type: "array", items: obj({ part_code: { type: "string" }, part_name: { type: "string" }, quantity: { type: "number" }, unit_price: { type: "number" } }) },
+  }) },
+});
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   const caller = await requireCaller(req, corsHeaders, { staff: true });
   if (caller instanceof Response) return caller;
 
 
-  try {
-    const apiKey = Deno.env.get("LOVABLE_API_KEY");
-    if (!apiKey) throw new Error("LOVABLE_API_KEY is not configured");
-
-    const { file, mime, filename } = await req.json();
-    if (!file || typeof file !== "string") throw new Error("file (data URL) required");
-
+  const { file, mime } = await req.json().catch(() => ({}));
+  if (!file || typeof file !== "string") {
+    return new Response(JSON.stringify({ error: "파일을 올려 주세요." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  }
+  return await runAi(caller.userId, "parse-billing-pdf", corsHeaders, async (run) => {
     const base64 = file.includes(",") ? file.split(",")[1] : file;
-    const fileMime = mime || "application/pdf";
-    const isImage = fileMime.startsWith("image/");
-
-    const contentBlock = isImage
-      ? { type: "image_url", image_url: { url: `data:${fileMime};base64,${base64}` } }
-      : {
-          type: "file",
-          file: {
-            filename: filename || "billing.pdf",
-            file_data: `data:${fileMime};base64,${base64}`,
-          },
-        };
-
-    const resp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "google/gemini-3.5-flash",
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          {
-            role: "user",
-            content: [
-              { type: "text", text: "이 청구서를 규칙에 따라 JSON 으로 변환해 주세요." },
-              contentBlock,
-            ],
-          },
-        ],
-        response_format: { type: "json_object" },
-      }),
-    });
-
-    if (!resp.ok) {
-      const t = await resp.text();
-      const status = resp.status === 429 || resp.status === 402 ? resp.status : 500;
-      return new Response(
-        JSON.stringify({
-          error:
-            resp.status === 429
-              ? "요청이 많습니다. 잠시 후 다시 시도해 주세요."
-              : resp.status === 402
-                ? "AI 사용 크레딧이 부족합니다."
-                : `분석 실패: ${resp.status} ${t}`,
-        }),
-        { status, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
-    }
-
-    const data = await resp.json();
-    const raw = data.choices?.[0]?.message?.content ?? "";
-    const jsonText = raw.replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
-
-    let parsed: any;
-    try {
-      parsed = JSON.parse(jsonText);
-    } catch {
-      const m = jsonText.match(/\{[\s\S]*\}/);
-      if (!m) throw new Error("AI 응답을 해석할 수 없습니다.");
-      parsed = JSON.parse(m[0]);
-    }
+    const fileMime = typeof mime === "string" && mime ? mime : "application/pdf";
+    const block = fileMime.startsWith("image/") ? imageBlock(`data:${fileMime};base64,${base64}`) : pdfBlock(base64);
+    const msg = await askClaude(run, {
+      max_tokens: 32000,
+      output_config: { effort: "medium", ...jsonFormat(SCHEMA) },
+      system: SYSTEM_PROMPT,
+      messages: [{ role: "user", content: [block, { type: "text", text: "이 청구서를 규칙에 따라 JSON 으로 변환해 주세요." }] }],
+    }, req.signal);
+    const parsed: any = jsonOf(msg);
 
     const groups = Array.isArray(parsed.groups) ? parsed.groups : [];
     const normalized = groups.map((g: any) => ({
@@ -143,19 +104,6 @@ serve(async (req) => {
       })),
     }));
 
-    return new Response(
-      JSON.stringify({
-        customer_name: parsed.customer_name || "",
-        period: parsed.period || "",
-        groups: normalized,
-      }),
-      { headers: { ...corsHeaders, "Content-Type": "application/json" } },
-    );
-  } catch (e) {
-    console.error("parse-billing-pdf error:", e);
-    return new Response(
-      JSON.stringify({ error: e instanceof Error ? e.message : "Unknown error" }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-    );
-  }
+    return { customer_name: parsed.customer_name || "", period: parsed.period || "", groups: normalized };
+  }, "청구서를 분석하지 못했습니다.");
 });

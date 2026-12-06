@@ -1,0 +1,101 @@
+/** AI 사용량 화면 계산 (관리자 「AI 사용량」) */
+
+export const AI_FEATURE_LABELS: Record<string, string> = {
+  "help-chat": "도우미",
+  chat: "AI 어시스턴트",
+  "accounting-chat": "회계 AI",
+  "read-receipt": "영수증·명세서 읽기",
+  "read-part-label": "부품 라벨 읽기",
+  "find-part-by-photo": "사진으로 부품 찾기",
+  "recognize-parts": "사진 부품 인식(정비)",
+  "parse-billing-pdf": "청구서 PDF 읽기",
+  "ingest-document": "지식베이스 문서 읽기",
+};
+
+export const featureLabel = (f: string) => AI_FEATURE_LABELS[f] ?? f;
+
+export type AiUsageRow = {
+  id: string;
+  created_at: string;
+  day: string;
+  user_id: string | null;
+  user_name: string | null;
+  feature: string;
+  status: "running" | "ok" | "error" | "refused";
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
+  cost_usd: number | string;
+  error: string | null;
+};
+
+export type AiSettings = {
+  enabled: boolean;
+  per_user_daily: number;
+  daily_budget_krw: number;
+  usd_krw: number | string;
+  updated_at?: string;
+};
+
+export type UsageGroup = { key: string; label: string; calls: number; refused: number; errors: number; costKrw: number; tokens: number };
+
+/** 원 표시: 10원 미만은 소수 한 자리 */
+export function formatKrw(v: number): string {
+  if (!Number.isFinite(v) || v === 0) return "0원";
+  if (Math.abs(v) < 10) return `${v.toFixed(1)}원`;
+  return `${Math.round(v).toLocaleString("ko-KR")}원`;
+}
+
+const emptyGroup = (key: string, label: string): UsageGroup => ({ key, label, calls: 0, refused: 0, errors: 0, costKrw: 0, tokens: 0 });
+
+function add(g: UsageGroup, r: AiUsageRow, rate: number) {
+  if (r.status === "refused") g.refused += 1;
+  else g.calls += 1; // 한도에 세는 것: 진행 중·성공·실패 (실패는 따로도 센다)
+  if (r.status === "error") g.errors += 1;
+  g.costKrw += Number(r.cost_usd || 0) * rate;
+  g.tokens += (r.input_tokens || 0) + (r.output_tokens || 0) + (r.cache_read_tokens || 0) + (r.cache_write_tokens || 0);
+}
+
+/** 기록을 사람별·기능별·날짜별로 묶는다 (많이 쓴 순, 날짜는 최근 순) */
+export function summarizeAiUsage(rows: AiUsageRow[], usdKrw: number) {
+  const rate = Number(usdKrw) || 0;
+  const total = emptyGroup("all", "전체");
+  const people = new Map<string, UsageGroup>();
+  const features = new Map<string, UsageGroup>();
+  const days = new Map<string, UsageGroup>();
+  for (const r of rows) {
+    add(total, r, rate);
+    const pk = r.user_id ?? "-";
+    if (!people.has(pk)) people.set(pk, emptyGroup(pk, r.user_name || "이름 없음"));
+    add(people.get(pk)!, r, rate);
+    if (!features.has(r.feature)) features.set(r.feature, emptyGroup(r.feature, featureLabel(r.feature)));
+    add(features.get(r.feature)!, r, rate);
+    if (!days.has(r.day)) days.set(r.day, emptyGroup(r.day, r.day));
+    add(days.get(r.day)!, r, rate);
+  }
+  const byUse = (a: UsageGroup, b: UsageGroup) => b.costKrw - a.costKrw || b.calls - a.calls;
+  return {
+    total,
+    people: [...people.values()].sort(byUse),
+    features: [...features.values()].sort(byUse),
+    days: [...days.values()].sort((a, b) => b.key.localeCompare(a.key)),
+  };
+}
+
+/** 한국 날짜(YYYY-MM-DD) — 오늘에서 n일 전 */
+export function kstDay(now: Date, daysAgo = 0): string {
+  const t = new Date(now.getTime() + 9 * 3600_000 - daysAgo * 86_400_000);
+  return t.toISOString().slice(0, 10);
+}
+
+/** 설정 입력 확인: 문제 문구 목록 (없으면 저장 가능) */
+export function aiSettingsProblems(s: { per_user_daily: string; daily_budget_krw: string; usd_krw: string }): string[] {
+  const out: string[] = [];
+  const n = (v: string) => (v.trim() === "" ? NaN : Number(v.replace(/,/g, "")));
+  const per = n(s.per_user_daily), budget = n(s.daily_budget_krw), rate = n(s.usd_krw);
+  if (!Number.isInteger(per) || per < 0) out.push("한 사람 하루 횟수는 0 이상 정수로 적어 주세요");
+  if (!Number.isInteger(budget) || budget < 0) out.push("회사 하루 금액은 0 이상 원 단위로 적어 주세요");
+  if (!Number.isFinite(rate) || rate <= 0) out.push("환율은 0보다 큰 숫자로 적어 주세요");
+  return out;
+}
