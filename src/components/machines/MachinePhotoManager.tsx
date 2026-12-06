@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
+import { isPurchasePhoto, ownsFile } from "@/lib/machinePhotos";
+import { signMachinePhotos } from "@/components/machines/machinePhotoUrls";
 
 const BUCKET = "machine-photos";
 const MAX_EDGE = 1600;
@@ -20,6 +22,8 @@ type MachinePhoto = {
   original_size: number | null;
   compressed_size: number | null;
   created_at: string;
+  bucket?: string | null;
+  purchase_id?: string | null;
   url?: string;
 };
 
@@ -117,19 +121,18 @@ export default function MachinePhotoManager({ machineId }: { machineId: string }
         .eq("machine_id", machineId)
         .order("created_at", { ascending: false });
       if (error) throw error;
-
-      return Promise.all(((data || []) as MachinePhoto[]).map(async (photo) => {
-        const { data: signed } = await supabase.storage.from(BUCKET).createSignedUrl(photo.file_path, 60 * 60);
-        return { ...photo, url: signed?.signedUrl };
-      }));
+      return signMachinePhotos((data || []) as MachinePhoto[]);
     },
     staleTime: 1000 * 60 * 10,
   });
 
   const deletePhoto = useMutation({
     mutationFn: async (photo: MachinePhoto) => {
-      const { error: storageError } = await supabase.storage.from(BUCKET).remove([photo.file_path]);
-      if (storageError) throw storageError;
+      // 매입 사진은 매입관리에 그대로 남겨 두고 이 기계에서만 뺀다
+      if (ownsFile(photo)) {
+        const { error: storageError } = await supabase.storage.from(BUCKET).remove([photo.file_path]);
+        if (storageError) throw storageError;
+      }
       const { error } = await (supabase as any).from("machine_photos").delete().eq("id", photo.id);
       if (error) throw error;
     },
@@ -190,7 +193,7 @@ export default function MachinePhotoManager({ machineId }: { machineId: string }
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <p className="text-xs text-muted-foreground">사진은 최대 1600px로 줄여 저장됩니다.</p>
+        <p className="text-xs text-muted-foreground">사진은 최대 1600px로 줄여 저장됩니다. 매입관리에서 올린 사진도 여기 함께 보여요.</p>
         <div className="flex gap-2 print:hidden">
           <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => handleFiles(e.target.files)} />
           <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => handleFiles(e.target.files)} />
@@ -224,7 +227,9 @@ export default function MachinePhotoManager({ machineId }: { machineId: string }
                       <img src={photo.url} alt={`${photo.file_name} 기계 사진`} loading="lazy" className="h-full w-full object-cover" />
                     </button>
                     <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 bg-background/80 px-2 py-1.5">
-                      <span className="min-w-0 truncate text-[11px] text-muted-foreground">{formatBytes(photo.compressed_size)}</span>
+                      {isPurchasePhoto(photo)
+                        ? <span className="min-w-0 truncate rounded bg-sky-500/15 px-1.5 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-300" title="매입관리에서 올린 사진이에요">매입 사진</span>
+                        : <span className="min-w-0 truncate text-[11px] text-muted-foreground">{formatBytes(photo.compressed_size)}</span>}
                       <Button
                         type="button"
                         size="icon"
@@ -232,7 +237,7 @@ export default function MachinePhotoManager({ machineId }: { machineId: string }
                         className="h-7 w-7 shrink-0 text-destructive print:hidden"
                         disabled={deletePhoto.isPending}
                         onClick={() => {
-                          if (confirm("이 사진을 삭제할까요?")) deletePhoto.mutate(photo);
+                          if (confirm(isPurchasePhoto(photo) ? "이 기계에서 이 사진을 뺄까요? (매입관리의 사진은 그대로 남아요)" : "이 사진을 삭제할까요?")) deletePhoto.mutate(photo);
                         }}
                         title="사진 삭제"
                       >

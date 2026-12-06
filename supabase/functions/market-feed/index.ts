@@ -34,9 +34,12 @@ serve(async (req) => {
       const { data: l } = await db.from("used_listings").select("machine_id, status, publish_market, sold_at, photo_ids").eq("public_id", m[1]).maybeSingle();
       const photoId = l && isPublicListing(l) ? (l.photo_ids ?? [])[Number(m[2])] : null;
       if (!photoId) return json({ error: "not found" }, 404, 0);
-      const { data: p } = await db.from("machine_photos").select("file_path, mime_type").eq("id", photoId).eq("machine_id", l!.machine_id).maybeSingle();
+      const { data: p } = await db.from("machine_photos").select("file_path, mime_type, bucket").eq("id", photoId).eq("machine_id", l!.machine_id).maybeSingle();
       if (!p) return json({ error: "not found" }, 404, 0);
-      const { data: blob, error } = await db.storage.from("machine-photos").download(p.file_path);
+      // 기계 사진, 또는 매입관리에서 올린 매입 사진(part-photos/purchases/…)만 내보낸다
+      const bucket = p.bucket || "machine-photos";
+      if (bucket !== "machine-photos" && !(bucket === "part-photos" && String(p.file_path).startsWith("purchases/"))) return json({ error: "not found" }, 404, 0);
+      const { data: blob, error } = await db.storage.from(bucket).download(p.file_path);
       if (error || !blob) return json({ error: "not found" }, 404, 0);
       return new Response(blob, { headers: { ...cors, "Content-Type": p.mime_type || "image/jpeg", "Cache-Control": "public, max-age=3600" } });
     }

@@ -4,7 +4,7 @@ import { useSidebar } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
 import { isActivePath, type NavItem } from "./navItems";
 
-/** 휴대폰 아래쪽 탭. 자주 쓰는 4개 + 전체 메뉴(서랍) */
+/** 휴대폰 아래쪽 탭. 홈 + 즐겨찾기 앞의 4개 + 전체 메뉴(서랍) */
 export function BottomTabBar({ items }: { items: NavItem[] }) {
   const { pathname } = useLocation();
   const { setOpenMobile } = useSidebar();
@@ -28,7 +28,7 @@ export function BottomTabBar({ items }: { items: NavItem[] }) {
                 )}
               >
                 <it.icon className="h-[22px] w-[22px]" strokeWidth={active ? 2.2 : 1.8} />
-                <span className="truncate max-w-full px-1">{it.title}</span>
+                <span className="truncate max-w-full px-0.5">{it.short ?? it.title}</span>
                 {!!it.badge && it.badge > 0 && (
                   <span className="absolute top-1.5 left-1/2 ml-2 min-w-[16px] h-4 px-1 rounded-full bg-destructive text-[10px] font-bold text-white flex items-center justify-center">
                     {it.badge > 99 ? "99+" : it.badge}

@@ -4,7 +4,9 @@ import { AppSidebar } from "@/components/AppSidebar";
 import GlobalSearch from "@/components/GlobalSearch";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { BottomTabBar } from "@/components/nav/BottomTabBar";
-import { staffNavGroups, type NavItem } from "@/components/nav/navItems";
+import { type NavItem } from "@/components/nav/navItems";
+import { useStaffNav } from "@/components/nav/useNavFavorites";
+import { favoriteTabs } from "@/lib/navFavorites";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useUnreadCount } from "@/hooks/useMessenger";
 import { useLocation, Link } from "react-router-dom";
@@ -91,28 +93,14 @@ function RouteProgress({ path }: { path: string }) {
   return <div key={path} className="route-progress" aria-hidden />;
 }
 
-// 휴대폰 아래쪽 탭에 올릴 메뉴 (권한 있는 것 중 앞에서 4개)와 짧은 이름
-const TAB_PREFERENCE: [string, string][] = [
-  ["/", "홈"],
-  ["/dashboard/operations", "작업현황"],
-  ["/repairs", "수리"],
-  ["/customers", "고객"],
-  ["/messenger", "메신저"],
-  ["/workspace", "내 업무"],
-];
-
+// 휴대폰 아래쪽 탭: 홈 + 내 즐겨찾기 앞의 4개 (즐겨찾기는 메뉴 맨 위 「고르기」에서 바꾼다)
 function useBottomTabs(): NavItem[] {
-  const { isAdmin, isCustomer, hasPermission } = useUserRole();
-  const unreadMessages = useUnreadCount();
-  const unseenUpdates = useUnseenUpdates();
+  const { groups, favorites, isCustomer } = useStaffNav();
   return useMemo(() => {
     if (isCustomer) return [];
-    const all = staffNavGroups({ isAdmin, hasPermission, unreadMessages, unseenUpdates }).flatMap((g) => g.items);
-    return TAB_PREFERENCE.flatMap(([url, title]) => {
-      const it = all.find((x) => x.url === url);
-      return it ? [{ ...it, title }] : [];
-    }).slice(0, 4);
-  }, [isAdmin, isCustomer, hasPermission, unreadMessages, unseenUpdates]);
+    const home = groups.flatMap((g) => g.items).find((it) => it.url === "/");
+    return favoriteTabs(favorites, home);
+  }, [groups, favorites, isCustomer]);
 }
 
 export default function Layout({ children }: { children: React.ReactNode }) {
