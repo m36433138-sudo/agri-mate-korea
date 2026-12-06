@@ -14,6 +14,92 @@ export type Database = {
   }
   public: {
     Tables: {
+      ai_settings: {
+        Row: {
+          daily_budget_krw: number
+          enabled: boolean
+          id: boolean
+          per_user_daily: number
+          updated_at: string
+          updated_by: string | null
+          usd_krw: number
+        }
+        ComputedFields: never
+        Insert: {
+          daily_budget_krw?: number
+          enabled?: boolean
+          id?: boolean
+          per_user_daily?: number
+          updated_at?: string
+          updated_by?: string | null
+          usd_krw?: number
+        }
+        Update: {
+          daily_budget_krw?: number
+          enabled?: boolean
+          id?: boolean
+          per_user_daily?: number
+          updated_at?: string
+          updated_by?: string | null
+          usd_krw?: number
+        }
+        Relationships: []
+      }
+      ai_usage: {
+        Row: {
+          cache_read_tokens: number
+          cache_write_tokens: number
+          cost_usd: number
+          created_at: string
+          day: string
+          error: string | null
+          feature: string
+          finished_at: string | null
+          id: string
+          input_tokens: number
+          model: string | null
+          output_tokens: number
+          status: string
+          user_id: string | null
+          user_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          cache_read_tokens?: number
+          cache_write_tokens?: number
+          cost_usd?: number
+          created_at?: string
+          day?: string
+          error?: string | null
+          feature: string
+          finished_at?: string | null
+          id?: string
+          input_tokens?: number
+          model?: string | null
+          output_tokens?: number
+          status?: string
+          user_id?: string | null
+          user_name?: string | null
+        }
+        Update: {
+          cache_read_tokens?: number
+          cache_write_tokens?: number
+          cost_usd?: number
+          created_at?: string
+          day?: string
+          error?: string | null
+          feature?: string
+          finished_at?: string | null
+          id?: string
+          input_tokens?: number
+          model?: string | null
+          output_tokens?: number
+          status?: string
+          user_id?: string | null
+          user_name?: string | null
+        }
+        Relationships: []
+      }
       app_updates: {
         Row: {
           area: string | null
@@ -5867,6 +5953,22 @@ export type Database = {
         Args: { p_customer: string; p_force?: boolean }
         Returns: string
       }
+      ai_claim: { Args: { p_feature: string; p_user: string }; Returns: Json }
+      ai_finish: {
+        Args: {
+          p_cache_read: number
+          p_cache_write: number
+          p_cost: number
+          p_error: string
+          p_id: string
+          p_input: number
+          p_model: string
+          p_output: number
+          p_status: string
+        }
+        Returns: undefined
+      }
+      ai_my_today: { Args: Record<PropertyKey, never>; Returns: Json }
       approve_bank_deposit: {
         Args: { _allocations: Json; _deposit_id: string }
         Returns: undefined
