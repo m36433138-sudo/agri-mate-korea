@@ -3,19 +3,19 @@ import { parseDepositSms, splitSmsBatch, pickSmsText } from "./depositSms";
 import { suggestMatches, allocateDeposit, normalizePersonName, type OpenReceivable } from "./depositMatch";
 
 const NOW = new Date("2026-11-20T12:00:00+09:00");
-const NH = "농협 입금610,000원\n11/20 11:26 301-****-1052-31 최영필 잔액128,549,964원";
+const NH = "농협 입금610,000원\n11/20 11:26 301-****-1052-31 손님최 잔액128,549,964원";
 
 describe("입금 문자 읽기", () => {
   it("실제 농협 문자에서 금액·시각·입금자·잔액을 읽는다", () => {
     const p = parseDepositSms(NH, NOW)!;
     expect(p.bank).toBe("농협");
     expect(p.amount).toBe(610000);
-    expect(p.depositorName).toBe("최영필");
+    expect(p.depositorName).toBe("손님최");
     expect(p.depositedAt).toBe("2026-11-20T11:26:00+09:00");
     expect(p.balance).toBe(128549964);
   });
   it("[Web발신] 머리말이 붙어도 같다", () => {
-    expect(parseDepositSms(`[Web발신]\n${NH}`, NOW)?.depositorName).toBe("최영필");
+    expect(parseDepositSms(`[Web발신]\n${NH}`, NOW)?.depositorName).toBe("손님최");
   });
   it("수협 문자 형식도 읽는다", () => {
     const p = parseDepositSms("[수협]11/19 09:05\n입금 1,250,000원\n김창용\n잔액 3,000,000원", NOW)!;
@@ -41,19 +41,19 @@ const recv = (id: string, cid: string, name: string, outstanding: number, due: s
 
 describe("미수금 후보 추천", () => {
   const list = [
-    recv("a1", "c1", "최영필", 400000, "2026-10-01"),
-    recv("a2", "c1", "최영필", 210000, "2026-11-01"),
+    recv("a1", "c1", "손님최", 400000, "2026-10-01"),
+    recv("a2", "c1", "손님최", 210000, "2026-11-01"),
     recv("b1", "c2", "(도암)김창용", 610000, "2026-11-10"),
     recv("d1", "c3", "박말순", 90000, "2026-11-05"),
   ];
   it("이름이 같고 미수금 합계와 금액이 맞으면 그 고객이 1순위, 두 건 모두 채운다", () => {
-    const [top] = suggestMatches({ amount: 610000, depositorName: "최영필" }, list);
+    const [top] = suggestMatches({ amount: 610000, depositorName: "손님최" }, list);
     expect(top.customerId).toBe("c1");
     expect(top.allocations).toEqual([{ finance_id: "a1", amount: 400000 }, { finance_id: "a2", amount: 210000 }]);
     expect(top.unallocated).toBe(0);
   });
   it("이름이 달라도 금액이 딱 맞는 미수금은 낮은 순위 후보로 보인다", () => {
-    const c = suggestMatches({ amount: 610000, depositorName: "최영필" }, list);
+    const c = suggestMatches({ amount: 610000, depositorName: "손님최" }, list);
     expect(c.find((x) => x.customerId === "c2")?.score).toBe(25);
   });
   it("지역 괄호가 붙은 고객 이름도 같은 사람으로 본다", () => {
@@ -81,7 +81,7 @@ describe("미수금 후보 추천", () => {
 });
 
 describe("pickSmsText (전달 앱마다 다른 본문 칸)", () => {
-  const sms = "[Web발신]\n농협 입금610,000원\n11/20 11:26 301-****-1052-31 최영필 잔액128,549,964원";
+  const sms = "[Web발신]\n농협 입금610,000원\n11/20 11:26 301-****-1052-31 손님최 잔액128,549,964원";
   it("흔한 칸 이름", () => {
     expect(pickSmsText({ msg: sms })).toBe(sms);
     expect(pickSmsText({ smsBody: sms, from: "15882100" })).toBe(sms);
