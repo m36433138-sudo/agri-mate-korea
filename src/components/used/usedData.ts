@@ -2,10 +2,10 @@ import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { UsedRow } from "@/lib/usedMachines";
 import { fetchAllRows } from "@/lib/pagination";
+import { photoKey } from "@/lib/machinePhotos";
+import { signMachinePhotos } from "@/components/machines/machinePhotoUrls";
 
 export const db = supabase as any;
-const BUCKET = "machine-photos";
-
 const SELECT = "*, machines(id, model_name, manufacturer, classification, serial_number, status, entry_date, purchase_price, sale_price, sale_date, notes, customers(name))";
 
 /** 중고 매물 전부 (1000줄씩 나눠 읽는다) */
@@ -38,7 +38,7 @@ export function invalidateUsed(qc: QueryClient) {
   for (const k of ["used-listings", "used-listing", "used-covers", "machines", "machine"]) qc.invalidateQueries({ queryKey: [k] });
 }
 
-export type MachinePhoto = { id: string; machine_id: string; file_path: string; file_name: string; created_at: string; url?: string };
+export type MachinePhoto = { id: string; machine_id: string; file_path: string; file_name: string; created_at: string; bucket?: string | null; purchase_id?: string | null; url?: string };
 
 /** 기계 사진 (MachinePhotoManager와 같은 캐시: 같은 키·같은 모양) */
 export function useMachinePhotos(machineId: string | undefined) {
@@ -49,10 +49,7 @@ export function useMachinePhotos(machineId: string | undefined) {
     queryFn: async () => {
       const { data, error } = await db.from("machine_photos").select("*").eq("machine_id", machineId).order("created_at", { ascending: false });
       if (error) throw error;
-      return Promise.all(((data || []) as MachinePhoto[]).map(async (photo) => {
-        const { data: signed } = await supabase.storage.from(BUCKET).createSignedUrl(photo.file_path, 60 * 60);
-        return { ...photo, url: signed?.signedUrl };
-      }));
+      return signMachinePhotos((data || []) as MachinePhoto[]);
     },
   });
 }
@@ -66,19 +63,18 @@ export function useCoverUrls(rows: UsedRow[]) {
     staleTime: 30 * 60_000,
     queryFn: async () => {
       const machineIds = rows.map((r) => r.machine_id);
-      const { data } = await db.from("machine_photos").select("id, machine_id, file_path, created_at").in("machine_id", machineIds).order("created_at", { ascending: false });
-      const photos = (data ?? []) as { id: string; machine_id: string; file_path: string }[];
-      const pick = new Map<string, string>();
+      const { data } = await db.from("machine_photos").select("id, machine_id, file_path, bucket, created_at").in("machine_id", machineIds).order("created_at", { ascending: false });
+      const photos = (data ?? []) as { id: string; machine_id: string; file_path: string; bucket: string | null }[];
+      const pick = new Map<string, (typeof photos)[number]>();
       for (const r of rows) {
         const chosen = r.photo_ids[0] ? photos.find((p) => p.id === r.photo_ids[0]) : undefined;
         const any = chosen ?? photos.find((p) => p.machine_id === r.machine_id);
-        if (any) pick.set(r.machine_id, any.file_path);
+        if (any) pick.set(r.machine_id, any);
       }
-      const paths = [...new Set(pick.values())];
-      if (!paths.length) return new Map<string, string>();
-      const { data: signed } = await supabase.storage.from(BUCKET).createSignedUrls(paths, 3600);
-      const urlOf = new Map((signed ?? []).filter((s) => s.signedUrl).map((s) => [s.path as string, s.signedUrl]));
-      return new Map([...pick.entries()].flatMap(([mid, path]) => (urlOf.get(path) ? [[mid, urlOf.get(path)!] as [string, string]] : [])));
+      if (!pick.size) return new Map<string, string>();
+      const signed = await signMachinePhotos([...new Map([...pick.values()].map((p) => [photoKey(p), p])).values()]);
+      const urlOf = new Map(signed.filter((p) => p.url).map((p) => [photoKey(p), p.url!]));
+      return new Map([...pick.entries()].flatMap(([mid, p]) => (urlOf.get(photoKey(p)) ? [[mid, urlOf.get(photoKey(p))!] as [string, string]] : [])));
     },
   });
 }

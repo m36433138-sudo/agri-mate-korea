@@ -1,10 +1,9 @@
 import { useState } from "react";
-import { LogOut, ChevronDown } from "lucide-react";
+import { LogOut, ChevronDown, Pencil, Star } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useUserRole } from "@/hooks/useUserRole";
-import { useUnreadCount } from "@/hooks/useMessenger";
 import { cn } from "@/lib/utils";
 import {
   Sidebar,
@@ -18,10 +17,12 @@ import {
   SidebarHeader,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { customerNavItems, isActivePath, staffNavGroups, type NavGroup, type NavItem } from "@/components/nav/navItems";
-import { useUnseenUpdates } from "@/lib/appUpdates";
+import { customerNavItems, isActivePath, type NavGroup, type NavItem } from "@/components/nav/navItems";
+import { useStaffNav } from "@/components/nav/useNavFavorites";
+import { NavFavoritesDialog } from "@/components/nav/NavFavoritesDialog";
 
-const OPEN_KEY = "agrimate-nav-open";
+// v2: 즐겨찾기가 생기면서 처음엔 즐겨찾기만 펼친다 (예전 펼침 기억은 쓰지 않는다)
+const OPEN_KEY = "agrimate-nav-open-v2";
 
 function readOpenGroups(): Record<string, boolean> {
   try {
@@ -36,21 +37,22 @@ export function AppSidebar() {
   const collapsed = state === "collapsed";
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const { role, isAdmin, isCustomer, hasPermission, profile } = useUserRole();
-  const unreadMessages = useUnreadCount();
-  const unseenUpdates = useUnseenUpdates();
+  const { role, isCustomer, profile } = useUserRole();
+  const nav = useStaffNav();
+  const [editFav, setEditFav] = useState(false);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
     navigate("/auth");
   };
 
+  // 직원: 맨 위에 즐겨찾기(항상 펼침), 그 아래 하는 일별 묶음
   const groups: NavGroup[] = isCustomer
     ? [{ id: "customer", label: "메뉴", items: customerNavItems }]
-    : staffNavGroups({ isAdmin, hasPermission, unreadMessages, unseenUpdates });
+    : [{ id: "fav", label: "즐겨찾기", items: nav.favorites }, ...nav.groups];
 
-  // 묶음 펼침 상태는 기기에 기억한다. 처음엔 홈·수리 묶음만 펼친다.
-  const [open, setOpen] = useState<Record<string, boolean>>(() => ({ home: true, field: true, customer: true, ...readOpenGroups() }));
+  // 묶음 펼침 상태는 기기에 기억한다. 처음엔 즐겨찾기만 펼친다.
+  const [open, setOpen] = useState<Record<string, boolean>>(() => ({ fav: true, customer: true, ...readOpenGroups() }));
   const toggle = (id: string) =>
     setOpen((prev) => {
       const next = { ...prev, [id]: !prev[id] };
@@ -58,8 +60,18 @@ export function AppSidebar() {
       return next;
     });
 
-  // 지금 보고 있는 화면이 든 묶음은 항상 펼친다 (접어도 지금 화면 메뉴가 사라지지 않게)
+  // 지금 보고 있는 화면이 든 묶음은 항상 펼친다 (접어도 지금 화면 메뉴가 사라지지 않게). 즐겨찾기에 있으면 즐겨찾기로 충분하다.
   const activeGroup = groups.find((g) => g.items.some((it) => isActivePath(pathname, it.url)))?.id;
+  const favAction = (
+    <button
+      type="button"
+      onClick={(e) => { e.stopPropagation(); setEditFav(true); }}
+      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground hover:bg-foreground/[0.06] hover:text-sidebar-foreground"
+      aria-label="즐겨찾기 고르기"
+    >
+      <Pencil className="h-3 w-3" />고르기
+    </button>
+  );
 
   return (
     <Sidebar collapsible="icon" variant="floating" className="p-3 pr-0">
@@ -72,12 +84,19 @@ export function AppSidebar() {
             key={g.id}
             group={g}
             collapsed={collapsed}
-            open={!!open[g.id] || g.id === activeGroup || groups.length === 1}
-            locked={g.id === activeGroup || groups.length === 1}
+            open={g.id === "fav" || !!open[g.id] || g.id === activeGroup || groups.length === 1}
+            locked={g.id === "fav" || g.id === activeGroup || groups.length === 1}
             onToggle={() => toggle(g.id)}
             first={i === 0}
+            action={g.id === "fav" ? favAction : undefined}
+            empty={g.id === "fav" && !collapsed ? (
+              <button type="button" onClick={() => setEditFav(true)} className="flex w-full items-center gap-2 rounded-full px-3 py-2 text-[13px] text-muted-foreground hover:bg-foreground/[0.05]">
+                <Star className="h-4 w-4" />자주 쓰는 메뉴 고르기
+              </button>
+            ) : undefined}
           />
         ))}
+        {!isCustomer && <NavFavoritesDialog open={editFav} onOpenChange={setEditFav} />}
       </SidebarContent>
       <SidebarFooter className="p-3">
         <FooterMenu collapsed={collapsed} profile={profile} role={role} onLogout={handleLogout} />
@@ -103,15 +122,21 @@ function LogoHeader({ collapsed }: { collapsed: boolean }) {
   );
 }
 
-function NavSection({ group, collapsed, open, locked, onToggle, first }: {
+function NavSection({ group, collapsed, open, locked, onToggle, first, action, empty }: {
   group: NavGroup; collapsed: boolean; open: boolean; locked: boolean; onToggle: () => void; first: boolean;
+  action?: React.ReactNode; empty?: React.ReactNode;
 }) {
   // 핸드폰에서는 메뉴를 고르면 서랍을 닫아 바뀐 화면이 바로 보이게 한다
   const { isMobile, setOpenMobile } = useSidebar();
   const showItems = collapsed || open;
   return (
     <SidebarGroup className={cn("py-0.5", !first && collapsed && "border-t border-sidebar-border mt-1 pt-1.5")}>
-      {!collapsed && (
+      {!collapsed && (action ? (
+        <div className="flex w-full items-center justify-between px-3 py-1.5 text-[12px] font-semibold text-muted-foreground">
+          <span className="inline-flex items-center gap-1"><Star className="h-3 w-3 fill-amber-400 text-amber-500" />{group.label}</span>
+          {action}
+        </div>
+      ) : (
         <button
           type="button"
           onClick={locked ? undefined : onToggle}
@@ -123,8 +148,9 @@ function NavSection({ group, collapsed, open, locked, onToggle, first }: {
           {group.label}
           {!locked && <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", !open && "-rotate-90")} />}
         </button>
-      )}
-      {showItems && (
+      ))}
+      {showItems && group.items.length === 0 && empty}
+      {showItems && group.items.length > 0 && (
         <SidebarGroupContent>
           <SidebarMenu className="gap-0.5">
             {group.items.map((item) => (
