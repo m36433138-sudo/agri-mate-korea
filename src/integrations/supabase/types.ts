@@ -980,10 +980,63 @@ export type Database = {
         }
         Relationships: []
       }
+      customer_relations: {
+        Row: {
+          a_role: string
+          b_role: string
+          created_at: string
+          created_by: string | null
+          customer_a: string
+          customer_b: string
+          id: string
+          note: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          a_role?: string
+          b_role?: string
+          created_at?: string
+          created_by?: string | null
+          customer_a: string
+          customer_b: string
+          id?: string
+          note?: string | null
+          updated_at?: string
+        }
+        Update: {
+          a_role?: string
+          b_role?: string
+          created_at?: string
+          created_by?: string | null
+          customer_a?: string
+          customer_b?: string
+          id?: string
+          note?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_relations_customer_a_fkey"
+            columns: ["customer_a"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customer_relations_customer_b_fkey"
+            columns: ["customer_b"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       customers: {
         Row: {
           address: string | null
           address_detail: string | null
+          bill_to: string | null
           branch: string | null
           business_number: string | null
           created_at: string
@@ -1005,6 +1058,7 @@ export type Database = {
         Insert: {
           address?: string | null
           address_detail?: string | null
+          bill_to?: string | null
           branch?: string | null
           business_number?: string | null
           created_at?: string
@@ -1025,6 +1079,7 @@ export type Database = {
         Update: {
           address?: string | null
           address_detail?: string | null
+          bill_to?: string | null
           branch?: string | null
           business_number?: string | null
           created_at?: string
@@ -1042,7 +1097,15 @@ export type Database = {
           user_id?: string | null
           zip_code?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "customers_bill_to_fkey"
+            columns: ["bill_to"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       deposit_sms_inbox: {
         Row: {
@@ -2400,6 +2463,7 @@ export type Database = {
           customer_id: string
           discount_amount: number
           entry_date: string
+          for_customer_id: string | null
           id: string
           imported_by: string | null
           is_free: boolean
@@ -2430,6 +2494,7 @@ export type Database = {
           customer_id: string
           discount_amount?: number
           entry_date: string
+          for_customer_id?: string | null
           id?: string
           imported_by?: string | null
           is_free?: boolean
@@ -2459,6 +2524,7 @@ export type Database = {
           customer_id?: string
           discount_amount?: number
           entry_date?: string
+          for_customer_id?: string | null
           id?: string
           imported_by?: string | null
           is_free?: boolean
@@ -5762,10 +5828,16 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      _bill_customer: { Args: { p_customer: string }; Returns: string }
+      _can_edit_customers: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       _can_manage_receivables: {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      _customer_rebill: { Args: { p_customer: string }; Returns: Json }
       _ledger_line: {
         Args: {
           p_code: string
@@ -5845,6 +5917,8 @@ export type Database = {
       create_purchase: { Args: { p: Json }; Returns: string }
       create_purchase_return: { Args: { p: Json }; Returns: string }
       current_employee_branch: { Args: { _user_id: string }; Returns: string }
+      customer_family: { Args: { p_customer: string }; Returns: Json }
+      customer_merge_preview: { Args: { p_ids: string[] }; Returns: Json }
       customer_resident_info: { Args: { p_customer: string }; Returns: Json }
       decide_leave: {
         Args: { _approve: boolean; _id: string; _note?: string }
@@ -5853,6 +5927,10 @@ export type Database = {
       delete_customer_payment: {
         Args: { p_payment: string }
         Returns: undefined
+      }
+      delete_customer_relation: {
+        Args: { p_id: string; p_separate?: boolean }
+        Returns: Json
       }
       delete_ledger_slip: { Args: { p_slip: string }; Returns: undefined }
       delete_part_sale: { Args: { _sale_id: string }; Returns: undefined }
@@ -5995,6 +6073,7 @@ export type Database = {
         Args: { p_dst: string; p_reason?: string; p_src: string }
         Returns: Json
       }
+      merge_customers_named: { Args: { p: Json }; Returns: Json }
       mj_balances_before: {
         Args: { p_customer?: string; p_date: string }
         Returns: {
@@ -6151,6 +6230,7 @@ export type Database = {
         }
       }
       revert_bank_deposit: { Args: { _deposit_id: string }; Returns: undefined }
+      save_customer_relation: { Args: { p: Json }; Returns: Json }
       save_parts_quote: {
         Args: { p_items: Json; p_quote: Json }
         Returns: string
@@ -6165,6 +6245,10 @@ export type Database = {
       }
       search_normalize: { Args: { value: string }; Returns: string }
       sell_machine: { Args: { p: Json }; Returns: Json }
+      set_customer_bill_to: {
+        Args: { p_bill_to: string; p_customer: string }
+        Returns: Json
+      }
       set_customer_resident: {
         Args: { p_customer: string; p_value: string }
         Returns: string
