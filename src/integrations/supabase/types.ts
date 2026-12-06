@@ -2827,6 +2827,7 @@ export type Database = {
       }
       machine_photos: {
         Row: {
+          bucket: string
           compressed_size: number | null
           created_at: string
           file_name: string
@@ -2835,11 +2836,13 @@ export type Database = {
           machine_id: string
           mime_type: string
           original_size: number | null
+          purchase_id: string | null
           updated_at: string
           uploaded_by: string | null
         }
         ComputedFields: never
         Insert: {
+          bucket?: string
           compressed_size?: number | null
           created_at?: string
           file_name: string
@@ -2848,10 +2851,12 @@ export type Database = {
           machine_id: string
           mime_type?: string
           original_size?: number | null
+          purchase_id?: string | null
           updated_at?: string
           uploaded_by?: string | null
         }
         Update: {
+          bucket?: string
           compressed_size?: number | null
           created_at?: string
           file_name?: string
@@ -2860,6 +2865,7 @@ export type Database = {
           machine_id?: string
           mime_type?: string
           original_size?: number | null
+          purchase_id?: string | null
           updated_at?: string
           uploaded_by?: string | null
         }
@@ -2869,6 +2875,13 @@ export type Database = {
             columns: ["machine_id"]
             isOneToOne: false
             referencedRelation: "machines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "machine_photos_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchases"
             referencedColumns: ["id"]
           },
         ]
@@ -3117,6 +3130,25 @@ export type Database = {
           synced_at?: string
           synced_by?: string | null
           synced_by_name?: string | null
+        }
+        Relationships: []
+      }
+      nav_favorites: {
+        Row: {
+          updated_at: string
+          urls: string[]
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          updated_at?: string
+          urls?: string[]
+          user_id?: string
+        }
+        Update: {
+          updated_at?: string
+          urls?: string[]
+          user_id?: string
         }
         Relationships: []
       }
@@ -5914,6 +5946,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      _attach_purchase_photos: {
+        Args: { p_machine?: string; p_paths: string[]; p_purchase: string }
+        Returns: number
+      }
       _bill_customer: { Args: { p_customer: string }; Returns: string }
       _can_edit_customers: {
         Args: Record<PropertyKey, never>
