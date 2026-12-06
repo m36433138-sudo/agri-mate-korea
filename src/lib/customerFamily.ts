@@ -86,7 +86,7 @@ export function splitParenName(name: string): { base: string; inner: string } | 
   return { base: m[1].trim(), inner: m[2].trim() };
 }
 
-/** 괄호 속 가족 말: 뒤에 붙으면(「김영찬동생」) A가 B의 그것, 앞에 붙으면(「자.김수현」) B가 A의 그것 */
+/** 괄호 속 가족 말: 뒤에 붙으면(「홍길순동생」) A가 B의 그것, 앞에 붙으면(「자.홍길동」) B가 A의 그것 */
 const KIN: { words: string[]; a: string; b: string }[] = [
   { words: ["아들", "자", "子"], a: "아들", b: "아버지" },
   { words: ["딸", "女"], a: "딸", b: "아버지" },
@@ -109,13 +109,13 @@ export function parseInner(inner: string): { name: string; kin: { word: string; 
   const t = inner.replace(/\s+/g, " ").trim();
   const out: { name: string; kin: { word: string; aRole: string; bRole: string } | null }[] = [{ name: t.replace(/\s/g, ""), kin: null }];
   for (const { w, k } of KIN_WORDS) {
-    // 앞: 「자.김수현」「처 김순자」 → 괄호 속 사람이 이 고객의 그것
+    // 앞: 「자.홍길동」「처 홍길순」 → 괄호 속 사람이 이 고객의 그것
     const pre = new RegExp(`^${w}\\s*[.·:]?\\s*(.+)$`).exec(t);
     if (pre && (w.length > 1 || /^.\s*[.·:]|^.\s/.test(t))) {
       const rest = pre[1].replace(/\s/g, "");
       if (rest.length >= 2) out.push({ name: rest, kin: { word: w, aRole: k.b, bRole: k.a } });
     }
-    // 뒤: 「김영찬동생」「김대삼 장인」 → 이 고객이 괄호 속 사람의 그것
+    // 뒤: 「홍길순동생」「홍판서 장인」 → 이 고객이 괄호 속 사람의 그것
     if (t.endsWith(w)) {
       const rest = t.slice(0, -w.length).replace(/[\s.·:]+$/, "").replace(/\s/g, "");
       if (rest.length >= 2) out.push({ name: rest, kin: { word: w, aRole: k.a, bRole: k.b } });
@@ -184,7 +184,7 @@ export function cleanupSuggestions(customers: CleanupPerson[], linked: Set<strin
     if (linked.has(key)) continue;
     const prev = out.get(key);
     if (prev) {
-      // 서로 괄호에 상대 이름을 적어 둔 사이 (「김영록(김영찬동생)」·「김영찬(김영록)」) → 한 줄, 둘 다 이름 정리
+      // 서로 괄호에 상대 이름을 적어 둔 사이 (「홍길동(홍길순동생)」·「홍길순(홍길동)」) → 한 줄, 둘 다 이름 정리
       const side = prev.a.id === a.id ? prev.a : prev.b;
       side.newName = p.base;
       if (side === prev.b) prev.bDupes = dupesOf(p.base, a.id, b.id);

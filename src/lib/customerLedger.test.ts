@@ -49,7 +49,7 @@ describe("고객 거래 원장", () => {
     const s = fromPartSale({ id: "s1", sale_date: "2026-11-21", subtotal: 50000, discount: 5000, total_amount: 45000, paid_amount: 20000, payment_method: "현금",
       part_sale_items: [{ part_code: "C3", part_name: "호스", quantity: 1, unit_price: 50000 }] });
     expect(buildLedger(s, ...periodOf(2026, 11)).closing).toBe(25000);
-    const d = ledgerToStatement([...mj.filter((l) => l.date === "2025-03-10")], { name: "김정균" }, 144000);
+    const d = ledgerToStatement([...mj.filter((l) => l.date === "2025-03-10")], { name: "손님정" }, 144000);
     expect(d.lines.map((l) => [l.name, l.amount, !!l.free])).toEqual([["엔진오일", 44000, false], ["필터", 0, true]]);
     expect(d).toMatchObject({ total: 44000, paid: 0, payLabel: "외상", date: "2025-03-10" });
     expect(d.notes).toContain("144,000");
