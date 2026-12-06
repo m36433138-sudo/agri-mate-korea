@@ -1,6 +1,6 @@
 import { requireCaller } from "../_shared/auth.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { aiErrorMessage } from "../_shared/aiError.ts";
+import { askClaude, chatTurns, runAi, textOf } from "../_shared/claude.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -13,12 +13,13 @@ serve(async (req) => {
   if (caller instanceof Response) return caller;
 
 
-  try {
-    const { messages } = await req.json();
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
+  const body = await req.json().catch(() => ({}));
+  const messages = (Array.isArray(body?.messages) ? body.messages : [])
+    .filter((m: any) => (m?.role === "user" || m?.role === "assistant") && typeof m?.content === "string")
+    .slice(-20)
+    .map((m: any) => ({ role: m.role, content: String(m.content).slice(0, 6000) }));
 
-    const systemPrompt = `당신은 광문농기(얀마/존디어 농기계 딜러십)의 회계 BPO AI 에이전트입니다.
+  const systemPrompt = `당신은 광문농기(얀마/존디어 농기계 딜러십)의 회계 BPO AI 에이전트입니다.
 이름: ManagerAgent
 역할: 법인 대표자(준혁)의 자금·회계·세무를 한눈에 컨트롤할 수 있도록 지원합니다.
 지점: 장흥, 강진
@@ -27,46 +28,15 @@ serve(async (req) => {
 응답은 간결하고 실무적으로. 분개가 필요하면 차변/대변 형식으로. 금액은 한국 원화 기준.
 응답은 항상 한국어로 해주세요.`;
 
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
-        messages: [
-          { role: "system", content: systemPrompt },
-          ...messages,
-        ],
-        stream: false,
-        max_tokens: 1000,
-      }),
-    });
-
-    if (!response.ok) {
-      const t = await response.text();
-      const friendly = aiErrorMessage(response.status);
-      if (friendly) {
-        return new Response(JSON.stringify({ error: friendly }), {
-          status: response.status,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      throw new Error(`AI gateway error ${response.status}: ${t}`);
-    }
-
-    const data = await response.json();
-    const reply = data.choices?.[0]?.message?.content || "처리 중 오류가 발생했습니다.";
-
-    return new Response(JSON.stringify({ reply }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-  } catch (e) {
-    console.error("accounting-chat error:", e);
-    return new Response(
-      JSON.stringify({ error: e instanceof Error ? e.message : "Unknown error" }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
-  }
+  return await runAi(caller.userId, "accounting-chat", corsHeaders, async (run) => {
+    const turns = chatTurns(messages);
+    if (!turns.length) return { reply: "질문을 적어 주세요." };
+    const msg = await askClaude(run, {
+      max_tokens: 4000,
+      output_config: { effort: "low" },
+      system: systemPrompt,
+      messages: turns,
+    }, req.signal);
+    return { reply: textOf(msg).trim() || "처리 중 오류가 발생했습니다." };
+  });
 });

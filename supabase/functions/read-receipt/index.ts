@@ -1,9 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
-import { createOpenAI } from "npm:@ai-sdk/openai@2";
-import { streamText, Output, jsonSchema } from "npm:ai@5";
-import { createLovableAiGatewayRunIdFetch, getLovableAiGatewayRunId } from "../_shared/run-id.ts";
-import { aiErrorMessage, aiStatusOf } from "../_shared/aiError.ts";
+import { askClaude, imageBlock, jsonFormat, jsonOf, pdfBlock, runAi } from "../_shared/claude.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -13,7 +10,7 @@ export const EXPENSE_CATEGORIES = [
   "통신비", "전기·수도·가스", "임대료", "보험료", "세금·수수료", "광고·인쇄", "기타",
 ];
 
-const nullable = (type: string) => ({ type: [type, "null"] });
+const nullable = (type: string) => ({ anyOf: [{ type }, { type: "null" }] });
 const SCHEMA = {
   type: "object",
   additionalProperties: false,
@@ -81,56 +78,22 @@ Deno.serve(async (req) => {
     const isPdf = file.startsWith("data:application/pdf;base64,");
     if ((!isImage && !isPdf) || file.length > 14_000_000) return json({ error: "사진(JPG·PNG) 또는 PDF만 올릴 수 있습니다. (10MB 이하)" }, 400);
 
-    const apiKey = Deno.env.get("LOVABLE_API_KEY");
-    if (!apiKey) return json({ error: "AI 설정이 없습니다." }, 500);
-
-    const runIdFetch = createLovableAiGatewayRunIdFetch(getLovableAiGatewayRunId(req));
-    const provider = createOpenAI({
-      baseURL: "https://ai.gateway.lovable.dev/v1",
-      apiKey,
-      headers: { "Lovable-API-Key": apiKey, "X-Lovable-AIG-SDK": "vercel-ai-sdk" },
-      fetch: runIdFetch.fetch,
-    });
-    const media = isImage
-      ? { type: "image" as const, image: new URL(file) }
-      : { type: "file" as const, data: file.slice("data:application/pdf;base64,".length), mediaType: "application/pdf", filename };
-    // streamText는 AI 호출 실패를 onError로만 넘기고 result.text는 다른 오류로 끝나서,
-    // 진짜 원인(402 크레딧 부족 등)을 여기서 잡아 둔다.
-    let aiError: unknown = null;
-    const result = streamText({
-      onError: ({ error }) => { aiError = error; console.error("[read-receipt] AI error", error); },
-      model: provider.responses("openai/gpt-6.1-sol"),
-      system: INSTRUCTIONS,
-      messages: [{ role: "user", content: [{ type: "text", text: "이 영수증/청구서의 지출 항목을 JSON으로 정리해 주세요." }, media] }],
-      experimental_output: Output.object({ schema: jsonSchema(SCHEMA as any) }),
-      abortSignal: req.signal,
-      providerOptions: {
-        openai: {
-          store: false,
-          strictJsonSchema: true,
-          forceReasoning: true,
-          reasoningEffort: "low",
-          reasoningSummary: "auto",
-          include: ["reasoning.encrypted_content"],
-        },
-      },
-    });
-    let text = "";
-    try {
-      text = await result.text;
-    } catch (e) {
-      const status = aiStatusOf(aiError) ?? aiStatusOf(e) ?? 502;
-      const msg = aiErrorMessage(status) ?? "영수증을 읽지 못했습니다.";
-      return json({ error: msg }, status);
-    }
-    if (!text.trim()) return json({ error: "영수증 내용을 읽지 못했습니다. 더 밝고 반듯하게 찍어 주세요." }, 422);
-    let parsed: any;
-    try { parsed = JSON.parse(text); } catch { return json({ error: "AI 응답을 해석하지 못했습니다." }, 502); }
-    const items = (Array.isArray(parsed.items) ? parsed.items : [])
-      .filter((i: any) => i && typeof i.amount === "number")
-      .map((i: any) => ({ ...i, category: EXPENSE_CATEGORIES.includes(i.category) ? i.category : "기타" }));
-    const last4 = typeof parsed.card_last4 === "string" ? (parsed.card_last4.match(/\d{4}$/)?.[0] ?? null) : null;
-    return json({ ...parsed, card_last4: last4, items });
+    return await runAi(u.user.id, "read-receipt", corsHeaders, async (run) => {
+      const media = isImage ? imageBlock(file) : pdfBlock(file.slice("data:application/pdf;base64,".length));
+      const msg = await askClaude(run, {
+        max_tokens: 16000,
+        output_config: { effort: "low", ...jsonFormat(SCHEMA as unknown as Record<string, unknown>) },
+        system: INSTRUCTIONS,
+        messages: [{ role: "user", content: [media, { type: "text", text: `이 영수증/청구서(${filename})의 지출 항목을 JSON으로 정리해 주세요.` }] }],
+      }, req.signal);
+      const parsed: any = jsonOf(msg);
+      const items = (Array.isArray(parsed.items) ? parsed.items : [])
+        .filter((i: any) => i && typeof i.amount === "number")
+        .map((i: any) => ({ ...i, category: EXPENSE_CATEGORIES.includes(i.category) ? i.category : "기타" }));
+      if (!items.length && parsed.total == null) return json({ error: "영수증 내용을 읽지 못했습니다. 더 밝고 반듯하게 찍어 주세요." }, 422);
+      const last4 = typeof parsed.card_last4 === "string" ? (parsed.card_last4.match(/\d{4}$/)?.[0] ?? null) : null;
+      return { ...parsed, card_last4: last4, items };
+    }, "영수증을 읽지 못했습니다.");
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : "판독 실패" }, 500);
   }

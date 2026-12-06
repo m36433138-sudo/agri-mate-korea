@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { StaffPicker } from "@/components/StaffPicker";
+import { toJpegDataUrl } from "@/lib/photoPartFinder";
 import { functionErrorMessage } from "@/lib/functionError";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -104,13 +105,8 @@ export default function MechanicRepairForm() {
     if (!file) return;
     setRecognizing(true);
     try {
-      // Convert to base64 data URL
-      const dataUrl: string = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result as string);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
+      // 1600px JPEG로 줄여 보낸다 (AI가 받는 사진 크기 한도 안)
+      const dataUrl = await toJpegDataUrl(file);
 
       const { data, error } = await supabase.functions.invoke("recognize-parts", {
         body: { image: dataUrl, branch },
