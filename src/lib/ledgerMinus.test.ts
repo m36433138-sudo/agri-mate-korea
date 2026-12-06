@@ -88,6 +88,16 @@ describe("천년경영 겹침", () => {
     expect(mjOverlaps(mj, [-48_000_000])).toEqual([]);
   });
 
+  it("미수 함께로 두 장부를 같이 볼 때 그날 합계는 장부마다 따로 낸다", () => {
+    const two = [
+      { entry_date: "2026-09-05", item_name: "오일", total_amount: 100_000, owner: "son" },
+      { entry_date: "2026-09-05", item_name: "필터", total_amount: 100_000, owner: "dad" },
+      { entry_date: "2026-09-06", item_name: "벨트", total_amount: 120_000, owner: "dad" },
+      { entry_date: "2026-09-06", item_name: "공임", total_amount: 80_000, owner: "dad" },
+    ];
+    expect(mjOverlaps(two, [200_000])).toEqual([{ date: "2026-09-06", names: "벨트 외 1줄 (그날 합계)", amount: 200_000, kind: "day" }]);
+  });
+
   it("비교 기간은 전환일 전 1년 (전환일은 빼고)", () => {
     expect(mjWindow("2026-12-01")).toEqual(["2025-12-01", "2026-12-01"]);
   });

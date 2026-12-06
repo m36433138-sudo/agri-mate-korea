@@ -39,6 +39,9 @@ export type LedgerLine = {
   /** CSGM 줄이 어느 거래에서 왔는지 (수리 id, 입금 id 등) */
   originType?: string | null;
   originId?: string | null;
+  /** 미수 함께: 가족 대표 장부에 적힌 줄이면 원래 고객 (이름표) */
+  forCustomerId?: string | null;
+  forName?: string | null;
 };
 
 const n = (v: unknown) => Number(v) || 0;
@@ -49,6 +52,7 @@ export type LedgerEntryRow = {
   quantity: number | null; unit: string | null; unit_price: number | null; supply_amount: number | null; vat_amount: number | null;
   total_amount: number | null; paid_amount: number | null; discount_amount: number | null; is_free: boolean | null; recorded_at: string | null;
   origin_type?: string | null; origin_id?: string | null;
+  for_customer_id?: string | null;
 };
 
 const ORIGIN_SOURCE: Record<string, LedgerSource> = { repair: "repair", part_sale: "part_sale", machine: "machine", manual: "manual", payment: "app_pay", slip: "app" };
@@ -66,7 +70,8 @@ export function bookLines<T extends { book?: string | null; entry_date: string }
 /** 앱 입력 전표 줄의 source_key 「app:전표:순번」 → 전표 번호 */
 export const appSlipOf = (sourceKey: string) => (sourceKey.startsWith("app:") ? sourceKey.split(":")[1] ?? null : null);
 
-export function fromLedgerEntries(rows: LedgerEntryRow[]): LedgerLine[] {
+/** names: 이름표(for_customer_id) → 고객 이름 */
+export function fromLedgerEntries(rows: LedgerEntryRow[], names?: Map<string, string>): LedgerLine[] {
   return rows.map((r) => ({
     key: r.source_key, date: r.entry_date, kind: r.kind,
     source: r.book === "app" ? ORIGIN_SOURCE[r.origin_type ?? "slip"] ?? "app" : "mjsoft",
@@ -79,6 +84,8 @@ export function fromLedgerEntries(rows: LedgerEntryRow[]): LedgerLine[] {
     supply: n(r.supply_amount), vat: n(r.vat_amount), total: r.kind === "carry" || r.kind === "sale" ? n(r.total_amount) : 0,
     paid: n(r.paid_amount), discount: n(r.discount_amount), isFree: !!r.is_free, waived: 0, time: r.recorded_at, book: r.book ?? null,
     account: `${r.book ?? ""}:${r.legacy_customer_code ?? ""}`,
+    forCustomerId: r.for_customer_id ?? null,
+    forName: r.for_customer_id ? names?.get(r.for_customer_id) ?? "가족" : null,
   }));
 }
 
@@ -314,10 +321,11 @@ export function ledgerToStatement(
 ): StatementDoc {
   const sorted = [...lines].sort(sortLines);
   const items: StatementLine[] = sorted.filter((l) => l.kind === "sale").map((l) => ({
-    code: l.code, name: l.name, spec: l.spec, qty: l.qty ?? 1, unit: l.unit, unitPrice: l.unitPrice,
+    // 가족 대표 장부: 누구 거래인지 이름표를 붙여 뽑는다
+    code: l.code, name: l.forName ? `[${l.forName}] ${l.name}` : l.name, spec: l.spec, qty: l.qty ?? 1, unit: l.unit, unitPrice: l.unitPrice,
     amount: l.total, free: l.isFree,
   }));
-  const memos = sorted.filter((l) => l.kind === "memo").map((l) => l.name);
+  const memos = sorted.filter((l) => l.kind === "memo").map((l) => (l.forName ? `[${l.forName}] ${l.name}` : l.name));
   const subtotal = items.reduce((s, l) => s + l.amount, 0);
   const discount = sorted.reduce((s, l) => s + l.discount, 0);
   const paid = sorted.reduce((s, l) => s + l.paid, 0);

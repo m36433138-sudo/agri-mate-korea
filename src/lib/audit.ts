@@ -12,7 +12,7 @@ export const TABLE_LABEL: Record<string, string> = {
   expenses: "지출", quotes: "견적", part_sales: "부품 판매", onsite_visits: "방문수리", insurance_repairs: "보험수리",
   employees: "직원", vendors: "거래처", part_receipts: "부품 입고", attendance_records: "출퇴근", leave_requests: "휴가",
   operation_rows: "작업현황판", vendor_payments: "거래처 입금", company_cards: "카드", part_code_links: "품번 변경", machine_50h_services: "50시간 A/S", receivable_promises: "입금 약속", diagrams: "부품 도면",
-  machine_sale_costs: "판매 손익",
+  machine_sale_costs: "판매 손익", customer_relations: "가족·관계",
 };
 
 const FIELD_LABEL: Record<string, string> = {
@@ -33,6 +33,7 @@ const FIELD_LABEL: Record<string, string> = {
   is_discount: "할인", bank_account: "받은 통장",
   promised_on: "약속일", made_on: "약속 받은 날", note: "메모", mj_balance: "천년경영 잔액", merged_into: "합친 곳",
   purchase_cost: "매입가", parts_cost: "부품대금", other_cost: "기타 비용", memo: "메모", history_id: "판매 기록",
+  bill_to: "미수 함께(대표 장부)", customer_a: "고객", customer_b: "가족", a_role: "관계", b_role: "상대 관계",
 };
 export const fieldLabel = (k: string) => FIELD_LABEL[k] ?? k;
 
@@ -60,7 +61,7 @@ export function changeLines(e: Pick<AuditEntry, "action" | "changed">): string[]
       return `${fieldLabel(k)}: ${formatValue(a)} → ${formatValue(b)}`;
     });
   }
-  const pick = ["name", "customer_name", "part_code", "part_name", "model_name", "serial_number", "repair_content", "description", "amount", "total_cost", "quantity", "kind", "start_date"];
+  const pick = ["name", "customer_name", "part_code", "part_name", "model_name", "serial_number", "repair_content", "description", "amount", "total_cost", "quantity", "kind", "start_date", "a_role", "b_role"];
   return pick.filter((k) => c[k] !== undefined && c[k] !== null && c[k] !== "").slice(0, 4).map((k) => `${fieldLabel(k)}: ${formatValue(c[k])}`);
 }
 

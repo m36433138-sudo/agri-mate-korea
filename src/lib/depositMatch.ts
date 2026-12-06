@@ -8,6 +8,8 @@ export interface OpenReceivable {
   due_date: string | null;
   created_at: string;
   label: string;
+  /** 미수 함께: 이 장부에 함께 적는 가족 이름 (가족 이름으로 입금해도 찾는다) */
+  aliases?: string[];
 }
 
 export interface Allocation { finance_id: string; amount: number }
@@ -82,6 +84,16 @@ export function suggestMatches(
     let score = nameScore(deposit.depositorName, rows[0].customer_name);
     if (score >= 60) reasons.push("입금자 이름 일치");
     else if (score > 0) reasons.push("입금자 이름 비슷함");
+    else {
+      // 아들이 아버지 장부 몫을 내는 것처럼, 함께 적는 가족 이름으로 들어온 입금
+      let who = "";
+      for (const a of rows.flatMap((r) => r.aliases ?? [])) {
+        const s = nameScore(deposit.depositorName, a);
+        if (s > score) { score = s; who = a; }
+      }
+      if (score >= 60) reasons.push(`입금자 = 함께 적는 가족 ${who}`);
+      else if (score > 0) reasons.push(`입금자 이름이 함께 적는 가족 ${who}와 비슷함`);
+    }
 
     const exact = rows.find((r) => r.outstanding === deposit.amount);
     let preferred: string | undefined;

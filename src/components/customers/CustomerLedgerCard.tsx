@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,6 +19,7 @@ import {
 } from "@/lib/customerLedger";
 import { StatementPrintDialog } from "@/components/print/StatementPrintDialog";
 import { mjBookLabel } from "@/components/customers/MjLedgerImportDialog";
+import { useCustomerFamily } from "@/components/customers/familyData";
 
 const db = supabase as any;
 const won = (v: number) => v.toLocaleString("ko-KR");
@@ -34,10 +36,17 @@ function useCustomerLedger(customerId: string) {
     enabled: isFetched,
     queryFn: async () => {
       const entries = await fetchAllRows<LedgerEntryRow>((from, to) => db.from("ledger_entries")
-        .select("id, book, legacy_customer_code, source_key, entry_date, kind, item_code, item_name, spec, quantity, unit, unit_price, supply_amount, vat_amount, total_amount, paid_amount, discount_amount, is_free, recorded_at, origin_type, origin_id")
+        .select("id, book, legacy_customer_code, source_key, entry_date, kind, item_code, item_name, spec, quantity, unit, unit_price, supply_amount, vat_amount, total_amount, paid_amount, discount_amount, is_free, recorded_at, origin_type, origin_id, for_customer_id")
         .eq("customer_id", customerId).order("entry_date").order("source_key").range(from, to));
       const b = bookLines(entries, switchDate ?? null);
-      return { lines: fromLedgerEntries(b.rows), switchDate: switchDate ?? null, hiddenMj: b.hiddenMj };
+      // 미수 함께: 가족 거래는 대표 장부에 이름표(for_customer_id)를 달고 적힌다
+      const forIds = [...new Set(b.rows.map((r) => r.for_customer_id).filter((v): v is string => !!v))];
+      const names = new Map<string, string>();
+      if (forIds.length) {
+        const { data: people } = await db.from("customers").select("id, name").in("id", forIds);
+        for (const p of (people ?? []) as { id: string; name: string }[]) names.set(p.id, p.name);
+      }
+      return { lines: fromLedgerEntries(b.rows, names), switchDate: switchDate ?? null, hiddenMj: b.hiddenMj, tagged: forIds.length };
     },
   });
 }
@@ -53,6 +62,8 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
 }) {
   const qc = useQueryClient();
   const { data, isLoading } = useCustomerLedger(customer.id);
+  const { data: fam } = useCustomerFamily(customer.id);
+  const head = fam?.head ?? null;
   const [payOpen, setPayOpen] = useState(false);
   const [slipOpen, setSlipOpen] = useState(false);
   const lines = useMemo(() => data?.lines ?? [], [data]);
@@ -90,7 +101,10 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
   };
 
   if (isLoading) return <Skeleton className="h-40 w-full mb-6" />;
-  if (!lines.length && !canManage) return null;
+  if (!lines.length && !canManage && !head) return null;
+  // 미수 함께로 가족 대표 장부에 적는 고객: 입금은 (자기 남은 잔액 다음) 대표 장부로 간다
+  const headBalance = head ? fam?.outstanding[head.id] ?? 0 : 0;
+  const payBalance = Math.max(0, nowBalance) + (head ? Math.max(0, headBalance) : 0);
 
   return (
     <Card className="mb-6">
@@ -117,6 +131,22 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
+        {head && (
+          <div className="flex flex-col gap-2 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm sm:flex-row sm:items-center">
+            <span className="min-w-0 flex-1">
+              <b>미수 함께</b> · 이 고객의 수리·판매·거래 입력은 <b>{head.name}</b>님 장부(대표)에 이름표를 달고 적혀요.
+              {headBalance !== 0 && <span className="text-muted-foreground"> 대표 장부 잔액 <b className="tabular-nums text-foreground">{won(headBalance)}</b>원</span>}
+            </span>
+            <Button asChild size="sm" variant="outline" className="shrink-0 self-start bg-background sm:self-auto">
+              <Link to={`/customers/${head.id}`}>{head.name}님 장부 보기</Link>
+            </Button>
+          </div>
+        )}
+        {(data?.tagged ?? 0) > 0 && (fam?.members.length ?? 0) > 0 && (
+          <p className="text-xs text-muted-foreground">
+            함께 적는 가족: {fam!.members.map((m) => m.name).join(", ")} — 그분들 거래에는 이름표가 붙어요.
+          </p>
+        )}
         <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
           <MonthChip on={month === null} onClick={() => setMonth(null)} label="전체" />
           {counts.map((c, i) => (
@@ -186,7 +216,7 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
         </div>
       </CardContent>
       {doc && <StatementPrintDialog doc={doc} open={printOpen} onOpenChange={setPrintOpen} />}
-      {canManage && <PaymentSlipDialog open={payOpen} onOpenChange={setPayOpen} customer={customer} balance={Math.max(0, nowBalance)} />}
+      {canManage && <PaymentSlipDialog open={payOpen} onOpenChange={setPayOpen} customer={customer} balance={payBalance} familyHead={head} />}
       {canManage && <LedgerSlipDialog open={slipOpen} onOpenChange={setSlipOpen} customer={customer} />}
     </Card>
   );
@@ -222,6 +252,12 @@ function RemoveBtn({ onRemove }: { onRemove?: () => void }) {
   );
 }
 
+/** 미수 함께: 가족 대표 장부에 적힌 그 가족의 줄 */
+function ForTag({ l }: { l: LedgerLine }) {
+  if (!l.forName) return null;
+  return <span className="mr-1 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 px-1.5 text-[10px] font-semibold align-middle">{l.forName}</span>;
+}
+
 function LedgerRow({ l, onRemove }: { l: LedgerLine; onRemove?: () => void }) {
   if (l.kind === "adjust") {
     return (
@@ -232,12 +268,12 @@ function LedgerRow({ l, onRemove }: { l: LedgerLine; onRemove?: () => void }) {
     );
   }
   if (l.kind === "memo") {
-    return <li className={cn("flex items-center gap-2 text-xs italic", l.isFree ? "text-emerald-700 dark:text-emerald-300" : "text-muted-foreground")}><span className="min-w-0 flex-1">※ {l.name}</span><RemoveBtn onRemove={onRemove} /></li>;
+    return <li className={cn("flex items-center gap-2 text-xs italic", l.isFree ? "text-emerald-700 dark:text-emerald-300" : "text-muted-foreground")}><span className="min-w-0 flex-1"><ForTag l={l} />※ {l.name}</span><RemoveBtn onRemove={onRemove} /></li>;
   }
   if (l.kind === "payment" || l.kind === "discount") {
     return (
       <li className="flex items-baseline gap-2 text-sm">
-        <span className={cn("min-w-0 truncate", l.kind === "payment" ? "text-sky-700 dark:text-sky-300" : "text-muted-foreground")}>{l.name}</span>
+        <span className={cn("min-w-0 truncate", l.kind === "payment" ? "text-sky-700 dark:text-sky-300" : "text-muted-foreground")}><ForTag l={l} />{l.name}</span>
         {l.source !== "mjsoft" && <span className="shrink-0 rounded-full bg-primary/10 text-primary px-1.5 text-[10px]">{SOURCE_LABEL[l.source]}</span>}
         <span className="ml-auto tabular-nums font-medium">−{won(l.paid + l.discount)}</span>
         <RemoveBtn onRemove={onRemove} />
@@ -247,6 +283,7 @@ function LedgerRow({ l, onRemove }: { l: LedgerLine; onRemove?: () => void }) {
   return (
     <li className="flex items-baseline gap-2 text-sm">
       <span className="min-w-0 flex-1">
+        <ForTag l={l} />
         <span className="break-words">{l.name}</span>
         {l.spec && <span className="text-xs text-muted-foreground"> {l.spec}</span>}
         {l.isFree && <span className="ml-1 inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-1.5 text-[10px] font-semibold align-middle"><Gift className="h-2.5 w-2.5" />무상</span>}

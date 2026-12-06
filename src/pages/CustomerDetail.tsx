@@ -10,7 +10,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/StatusBadge";
 import { formatPrice, formatDate } from "@/lib/formatters";
-import { ArrowLeft, Pencil, UserCheck, FolderOpen, Plus, Trash2, ExternalLink, History, Wallet, ShoppingCart, Phone, MapPin, Tractor, Handshake } from "lucide-react";
+import { ArrowLeft, Pencil, UserCheck, FolderOpen, Plus, Trash2, ExternalLink, History, Wallet, ShoppingCart, Phone, MapPin, Tractor, Handshake, MoreHorizontal, Combine } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
@@ -28,6 +29,8 @@ import { useCustomerPartSales } from "@/components/partSales/usePartSales";
 import type { PartSaleRow } from "@/components/partSales/types";
 import { PAYMENT_MODE_LABELS } from "@/components/partSales/types";
 import { CustomerLedgerCard } from "@/components/customers/CustomerLedgerCard";
+import { CustomerFamilyCard } from "@/components/customers/CustomerFamilyCard";
+import { CustomerMergeDialog } from "@/components/customers/CustomerMergeDialog";
 import { ChangeHistory } from "@/components/audit/ChangeHistory";
 import { FavoriteNote, FavoriteStar } from "@/components/customers/FavoriteStar";
 import { AddMachineForCustomerDialog } from "@/components/machines/AddMachineForCustomerDialog";
@@ -48,6 +51,7 @@ export default function CustomerDetail() {
   const [machineOpen, setMachineOpen] = useState(false);
   const [financeOpen, setFinanceOpen] = useState(false);
   const [promiseOpen, setPromiseOpen] = useState(false);
+  const [mergeOpen, setMergeOpen] = useState(false);
   const { data: residentInfo } = useResidentInfo(id);
   const { data: ledgerSwitch } = useLedgerSwitchDate();
   const { data: promiseData } = usePromises(id);
@@ -299,6 +303,18 @@ export default function CustomerDetail() {
               <Button variant="outline" className="h-11 w-11 p-0 rounded-full" onClick={() => setEditOpen(true)} aria-label="고객 정보 수정" title="수정">
                 <Pencil className="h-4 w-4" />
               </Button>
+              {isAdmin && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" className="h-11 w-11 p-0 rounded-full" aria-label="고객 메뉴" title="더 보기">
+                      <MoreHorizontal className="h-4 w-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-52">
+                    <DropdownMenuItem onSelect={() => setMergeOpen(true)}><Combine className="h-4 w-4 mr-2" />다른 고객과 합치기</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
             </div>
           </div>
           <div className="grid gap-2 sm:grid-cols-3 mt-5">
@@ -335,8 +351,12 @@ export default function CustomerDetail() {
         </CardContent>
       </Card>
 
+      {/* 가족·관계: 서로 바로 가기, 미수 함께(대표 장부)/따로 */}
+      <CustomerFamilyCard customer={customer} canEdit={isAdmin || hasPermission("edit_customers")} canBill={isAdmin || hasPermission("manage_receivables")} />
+
       {/* 천년경영식 거래 원장 (해·달별) */}
       <CustomerLedgerCard customer={customer} canManage={hasPermission("manage_receivables") || isAdmin} />
+      {isAdmin && <CustomerMergeDialog open={mergeOpen} onOpenChange={setMergeOpen} current={{ id: customer.id, name: customer.name }} />}
 
       {/* 구글 드라이브 링크 */}
       <Card className="mb-6">

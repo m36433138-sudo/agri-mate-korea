@@ -25,23 +25,39 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   return <div className="grid grid-cols-[5.5rem_1fr] items-center gap-2"><Label className="text-sm">{label}</Label><div className="min-w-0">{children}</div></div>;
 }
 
-/** 이 고객의 남은 미수 = 거래 원장 잔액 (고객 계정 한 건, 합쳐진 옛 미수금은 빼고) */
-async function outstandingOf(customerId: string): Promise<number> {
-  const { data: recs } = await db.from("finance_records").select("amount, paid_amount, is_paid, merged_into").eq("customer_id", customerId).eq("record_type", "receivable");
+type FamilyHead = { id: string; name: string };
+
+/**
+ * 이 고객의 남은 미수 = 거래 원장 잔액 (고객 계정 한 건, 합쳐진 옛 미수금은 빼고).
+ * 미수 함께(가족 대표 장부)면 대표 장부 잔액까지 더한다: 입금은 자기 장부 먼저, 남으면 대표 장부로 들어간다.
+ */
+async function outstandingOf(customerId: string): Promise<{ total: number; head: FamilyHead | null }> {
+  const { data: me } = await db.from("customers").select("bill_to").eq("id", customerId).maybeSingle();
+  const headId = ((me as { bill_to: string | null } | null)?.bill_to) ?? null;
+  const ids = headId && headId !== customerId ? [customerId, headId] : [customerId];
+  const { data: recs } = await db.from("finance_records").select("amount, paid_amount, is_paid, merged_into").in("customer_id", ids).eq("record_type", "receivable");
   const rows = (recs ?? []) as { amount: number; paid_amount: number; is_paid: boolean; merged_into: string | null }[];
-  return rows.reduce((t, r) => t + (r.is_paid || r.merged_into ? 0 : Math.max(0, Number(r.amount) - Number(r.paid_amount))), 0);
+  const total = rows.reduce((t, r) => t + (r.is_paid || r.merged_into ? 0 : Math.max(0, Number(r.amount) - Number(r.paid_amount))), 0);
+  let head: FamilyHead | null = null;
+  if (ids.length > 1) {
+    const { data: h } = await db.from("customers").select("id, name").eq("id", headId).maybeSingle();
+    head = (h as FamilyHead | null) ?? { id: headId!, name: "가족 대표" };
+  }
+  return { total, head };
 }
 
 /**
  * 입금전표 (천년경영 「입금전표」처럼): 입금일자·결제방법·통장, 전미수 → 입금액 + 할인금액 → 현미수.
  * 고객이 정해져 있지 않으면 고객을 찾아 고르고, 「계속 등록하기」로 여러 사람 입금을 이어서 넣는다.
  */
-export function PaymentSlipDialog({ open, onOpenChange, customer, balance }: {
+export function PaymentSlipDialog({ open, onOpenChange, customer, balance, familyHead }: {
   open: boolean; onOpenChange: (v: boolean) => void;
   /** 고객 상세에서 열면 정해져 있다 */
   customer?: { id: string; name: string } | null;
-  /** 그 고객의 지금 잔액 (모르면 비워 두면 읽어 온다) */
+  /** 그 고객의 지금 잔액 (모르면 비워 두면 읽어 온다; 미수 함께면 대표 장부 몫까지) */
   balance?: number;
+  /** 미수 함께: 이 고객 거래를 적는 가족 대표 (balance를 줄 때 같이 준다) */
+  familyHead?: FamilyHead | null;
 }) {
   const qc = useQueryClient();
   const [cust, setCust] = useState<{ id: string; name: string } | null>(customer ?? null);
@@ -67,7 +83,8 @@ export function PaymentSlipDialog({ open, onOpenChange, customer, balance }: {
     staleTime: 0,
     queryFn: () => outstandingOf(cust!.id),
   });
-  const before = balance ?? fetched ?? 0;
+  const before = balance ?? fetched?.total ?? 0;
+  const head = balance != null ? familyHead ?? null : fetched?.head ?? null;
   const { data: banks = [] } = useQuery({
     queryKey: ["payment-banks"],
     enabled: open,
@@ -136,6 +153,11 @@ export function PaymentSlipDialog({ open, onOpenChange, customer, balance }: {
             </Row>
           )}
 
+          {cust && head && (
+            <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+              미수 함께: 전미수에 <b>{head.name}</b>님 장부(대표) 잔액까지 들어 있어요. {cust.name}님 자기 장부가 먼저 채워지고, 남는 돈은 대표 장부에 「{cust.name} 님이 냄」으로 들어가요.
+            </p>
+          )}
           <div className="rounded-2xl border p-3 space-y-3">
             <p className="flex items-baseline justify-between text-sm"><span className="text-muted-foreground">전미수</span>
               <b className="tabular-nums text-base">{cust ? (isFetching && balance == null ? "…" : won(before)) : "–"}</b></p>

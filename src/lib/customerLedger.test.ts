@@ -191,3 +191,19 @@ describe("두 번 적기 막기", () => {
     expect(nearbyRange("2026-12-01")).toEqual(["2026-11-24", "2026-12-08"]);
   });
 });
+
+describe("미수 함께: 가족 대표 장부의 이름표", () => {
+  it("이름표 줄은 원장과 거래명세서에 누구 거래인지 붙는다", async () => {
+    const { fromLedgerEntries, ledgerToStatement } = await import("./customerLedger");
+    const base = { book: "app", spec: null, item_code: null, quantity: 1, unit: null, supply_amount: 0, vat_amount: 0, paid_amount: 0, discount_amount: 0, is_free: false, recorded_at: null, origin_type: "repair", origin_id: "r1" };
+    const lines = fromLedgerEntries([
+      { ...base, id: "a", source_key: "repair:r1:1", entry_date: "2026-12-03", kind: "sale" as const, item_name: "공임", unit_price: 100000, total_amount: 100000, for_customer_id: "son" },
+      { ...base, id: "b", source_key: "repair:r2:1", entry_date: "2026-12-03", kind: "sale" as const, item_name: "필터", unit_price: 20000, total_amount: 20000, origin_id: "r2" },
+      { ...base, id: "c", source_key: "repair:r3:1", entry_date: "2026-12-03", kind: "memo" as const, item_name: "무상 점검", unit_price: 0, total_amount: 0, origin_id: "r3", for_customer_id: "gone" },
+    ], new Map([["son", "손님아들"]]));
+    expect(lines.map((l) => [l.forCustomerId, l.forName])).toEqual([["son", "손님아들"], [null, null], ["gone", "가족"]]);
+    const doc = ledgerToStatement(lines, { name: "손님아빠" });
+    expect(doc.lines.map((l) => l.name)).toEqual(["[손님아들] 공임", "필터"]);
+    expect(doc.notes).toContain("[가족] 무상 점검");
+  });
+});

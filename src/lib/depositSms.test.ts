@@ -66,6 +66,18 @@ describe("미수금 후보 추천", () => {
   it("관계없는 이름·금액은 후보에 넣지 않는다", () => {
     expect(suggestMatches({ amount: 12345, depositorName: "홍길동" }, list)).toEqual([]);
   });
+  it("미수 함께: 대표 장부에 함께 적는 가족 이름으로 들어온 입금도 그 장부 후보로", () => {
+    const fam: OpenReceivable[] = [
+      { id: "h1", customer_id: "head", customer_name: "손님아빠", outstanding: 500000, due_date: null, created_at: "2026-12-01", label: "거래 원장 잔액", aliases: ["손님아들"] },
+    ];
+    const [top] = suggestMatches({ amount: 200000, depositorName: "손님아들" }, fam);
+    expect(top.customerId).toBe("head");
+    expect(top.score).toBe(70);
+    expect(top.reasons[0]).toBe("입금자 = 함께 적는 가족 손님아들");
+    expect(top.allocations).toEqual([{ finance_id: "h1", amount: 200000 }]);
+    // 대표 이름이 맞으면 가족 이름은 보지 않는다
+    expect(suggestMatches({ amount: 200000, depositorName: "손님아빠" }, fam)[0].reasons[0]).toBe("입금자 이름 일치");
+  });
 });
 
 describe("pickSmsText (전달 앱마다 다른 본문 칸)", () => {
