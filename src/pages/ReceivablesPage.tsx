@@ -18,6 +18,7 @@ import { kstToday, useLedgerOverlaps, usePromises, useLedgerSwitchDate } from "@
 import { LedgerSlipDialog } from "@/components/customers/LedgerEntryDialogs";
 import { CustomerPickerDialog } from "@/components/quotes/PickerDialogs";
 import { LedgerSwitchChip } from "@/components/receivables/LedgerSwitchChip";
+import { membersByHead, useFamilyMembers } from "@/components/customers/familyData";
 import { accountRecordLine } from "@/lib/mjReconcile";
 import { monthSummary, nextPromise, STATE_LABEL, STATE_TONE } from "@/lib/promises";
 import type { FinanceRecord } from "@/types/workspace";
@@ -58,6 +59,9 @@ export default function ReceivablesPage() {
   const { data: promiseData } = usePromises();
   // 천년경영(장부 전환 전)과 두 번 잡힌 것 같은 거래 수 — 탭에 숫자로
   const { data: overlaps = [] } = useLedgerOverlaps(false);
+  // 미수 함께: 대표 장부에 함께 적는 가족 (이름으로도 찾고, 대표 줄에 「함께」로 보인다)
+  const { data: familyRows = [] } = useFamilyMembers();
+  const familyOf = useMemo(() => membersByHead(familyRows), [familyRows]);
   const overlapCount = new Set(overlaps.map((o) => `${o.origin_type}:${o.origin_id}`)).size;
   const canFixSaleDate = canManage || isAdmin || hasPermission("add_machines") || hasPermission("edit_machines");
   // 「거래 입력」(예전 「미수금 등록」): 고객을 고르고 천년경영 매출 전표처럼 넣는다
@@ -132,8 +136,9 @@ export default function ReceivablesPage() {
   }, [filtered]);
   const groups = useMemo(() => {
     const t = q.trim();
-    return t ? allGroups.filter((g) => g.name.includes(t) || g.rows.some((r) => (r.notes ?? "").includes(t) || (r.assignee ?? "").includes(t))) : allGroups;
-  }, [allGroups, q]);
+    return t ? allGroups.filter((g) => g.name.includes(t) || (g.customerId ? familyOf.get(g.customerId) ?? [] : []).some((m) => m.name.includes(t))
+      || g.rows.some((r) => (r.notes ?? "").includes(t) || (r.assignee ?? "").includes(t))) : allGroups;
+  }, [allGroups, q, familyOf]);
 
   const openEdit = (r: FinanceRecord) => { setEditTarget(r); setModalOpen(true); };
 
@@ -214,7 +219,7 @@ export default function ReceivablesPage() {
         />
       </div>
 
-      <SearchField value={q} onChange={(v) => { setQ(v); setShown(100); }} placeholder="고객 이름·메모·담당으로 찾기" className="max-w-md" />
+      <SearchField value={q} onChange={(v) => { setQ(v); setShown(100); }} placeholder="고객·가족 이름, 메모, 담당으로 찾기" className="max-w-md" />
 
       {/* 고객별 목록 */}
       {isLoading ? (
@@ -249,6 +254,12 @@ export default function ReceivablesPage() {
                   <span className="font-semibold text-sm truncate">{g.name}</span>
                 )}
                 <Badge variant="secondary" className="shrink-0 text-xs">{g.rows.length}건</Badge>
+                {g.customerId && (familyOf.get(g.customerId)?.length ?? 0) > 0 && (
+                  <span className="min-w-0 truncate rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2 py-0.5 text-[11px] font-semibold"
+                    title="미수 함께: 이 장부에 함께 적는 가족">
+                    함께 {familyOf.get(g.customerId)!.map((m) => m.name).join(", ")}
+                  </span>
+                )}
               </div>
               <div className="flex items-center gap-2 ml-auto">
                 {np && (

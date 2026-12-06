@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { db } from "@/components/partReceipts/receiptData";
 import { invalidateReceivables as refreshLedger, useLedgerSwitchDate, useMjWindowLines, useNearbyLedgerLines } from "@/components/receivables/receivableData";
+import { useCustomerFamily } from "@/components/customers/familyData";
 import { MjOverlapAlert } from "@/components/receivables/MjOverlapAlert";
 import { similarLedgerLines } from "@/lib/customerLedger";
 import { MINUS_QUICK, PLUS_QUICK, signedWon, slipLineAmount, slipLineQty, slipMoney, slipResultText, type SlipPreset } from "@/lib/ledgerSlip";
@@ -68,6 +69,9 @@ export function LedgerSlipDialog({ open, onOpenChange, customer, preset }: {
   const [mjOk, setMjOk] = useState(false);
   const { data: nearby = [] } = useNearbyLedgerLines(customer.id, date, open);
   const { data: mjLines = [] } = useMjWindowLines(customer.id, open);
+  // 미수 함께: 이 고객 거래는 가족 대표 장부에 이름표를 달고 적힌다
+  const { data: fam } = useCustomerFamily(open ? customer.id : null);
+  const head = fam?.head ?? null;
   useEffect(() => {
     if (!open) return;
     setDate(kstToday()); setPaid(""); setRefund(""); setMethod("현금"); setSearch(""); setDupOk(false); setMjOk(false);
@@ -158,6 +162,11 @@ export function LedgerSlipDialog({ open, onOpenChange, customer, preset }: {
           <DialogDescription>천년경영 매출 전표처럼 적어요. 받은 돈은 입금으로, 나머지는 외상으로 거래 원장 잔액에 더해져요. 빼기(−) 줄은 잔액에서 빠져요.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4 min-w-0">
+          {head && (
+            <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+              미수 함께: 이 거래는 <b>{head.name}</b>님 장부(대표)에 「{customer.name}」 이름표를 달고 적혀요.
+            </p>
+          )}
           <div className="space-y-1.5"><Label>거래일</Label><Input type="date" value={date} min={switchDate ?? undefined} onChange={(e) => setDate(e.target.value)} className="w-44" />
             {beforeSwitch && <p className="text-xs text-destructive">장부 전환일({switchDate}) 전 날짜예요. 그 전 거래는 천년경영에 넣어 주세요.</p>}
           </div>

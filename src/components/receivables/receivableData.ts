@@ -48,6 +48,13 @@ export function useLedgerSwitchDate() {
   });
 }
 
+/** 이 고객 거래가 적히는 장부들: 자기 장부 + 미수 함께면 가족 대표 장부 (두 번 적기 검사는 둘 다 본다) */
+async function bookOwners(customerId: string): Promise<string[]> {
+  const { data } = await db.from("customers").select("bill_to").eq("id", customerId).maybeSingle();
+  const head = (data as { bill_to: string | null } | null)?.bill_to;
+  return head && head !== customerId ? [customerId, head] : [customerId];
+}
+
 /** 이 고객 CSGM 원장(book app)에서 date 앞뒤 며칠의 매출 줄 — 같은 거래를 두 번 적는지 볼 때 */
 export function useNearbyLedgerLines(customerId: string | null | undefined, date: string, enabled = true) {
   return useQuery({
@@ -56,8 +63,9 @@ export function useNearbyLedgerLines(customerId: string | null | undefined, date
     staleTime: 30_000,
     queryFn: async () => {
       const [from, to] = nearbyRange(date);
+      const owners = await bookOwners(customerId!);
       const { data, error } = await db.from("ledger_entries").select("entry_date, item_name, total_amount, origin_type, origin_id, kind")
-        .eq("customer_id", customerId).eq("book", "app").eq("kind", "sale").gte("entry_date", from).lte("entry_date", to).limit(200);
+        .in("customer_id", owners).eq("book", "app").eq("kind", "sale").gte("entry_date", from).lte("entry_date", to).limit(200);
       if (error) return [] as NearbyLine[];
       return (data ?? []).map((r: NearbyLine) => ({ ...r, total_amount: Number(r.total_amount) || 0 })) as NearbyLine[];
     },
@@ -76,10 +84,12 @@ export function useMjWindowLines(customerId: string | null | undefined, enabled 
     staleTime: 5 * 60_000,
     queryFn: async () => {
       const [from, to] = mjWindow(switchDate!);
-      const rows = await fetchAllRows<MjSaleLine>((a, b) => db.from("ledger_entries").select("entry_date, item_name, total_amount")
-        .eq("customer_id", customerId).eq("book", "new").eq("kind", "sale").gte("entry_date", from).lt("entry_date", to)
+      // 미수 함께면 가족 대표 장부(천년경영에서 그분 이름으로 적던 거래)도 같이 본다
+      const owners = await bookOwners(customerId!);
+      const rows = await fetchAllRows<MjSaleLine & { customer_id: string }>((a, b) => db.from("ledger_entries").select("customer_id, entry_date, item_name, total_amount")
+        .in("customer_id", owners).eq("book", "new").eq("kind", "sale").gte("entry_date", from).lt("entry_date", to)
         .order("entry_date").order("source_key").range(a, b));
-      return rows.map((r) => ({ ...r, total_amount: Number(r.total_amount) || 0 }));
+      return rows.map(({ customer_id, ...r }) => ({ ...r, owner: customer_id, total_amount: Number(r.total_amount) || 0 }));
     },
   });
 }

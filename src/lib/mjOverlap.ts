@@ -14,7 +14,8 @@ export const MJ_OVERLAP_DAYS = 365;
 export const MJ_SMALL_AMOUNT = 1_000_000;
 export const MJ_SMALL_DAYS = 60;
 
-export type MjSaleLine = { entry_date: string; item_name: string; total_amount: number };
+/** owner: 어느 고객 장부 줄인지 (미수 함께인 가족은 두 장부를 같이 보므로 그날 합계는 장부마다 따로 낸다) */
+export type MjSaleLine = { entry_date: string; item_name: string; total_amount: number; owner?: string | null };
 export type MjHit = { date: string; names: string; amount: number; kind: "line" | "day" };
 
 /** 비교할 천년경영 기간 [from, to) — to는 전환일 (그날은 빼고) */
@@ -37,10 +38,12 @@ export function mjOverlaps(rows: MjSaleLine[], amounts: number[], min = SIMILAR_
   for (const r of rows) {
     const amt = Number(r.total_amount) || 0;
     if (want.has(amt) && inRange(amt, r.entry_date)) out.push({ date: r.entry_date, names: r.item_name, amount: amt, kind: "line" });
-    days.set(r.entry_date, [...(days.get(r.entry_date) ?? []), r]);
+    const dk = `${r.owner ?? ""}|${r.entry_date}`;
+    days.set(dk, [...(days.get(dk) ?? []), r]);
   }
-  for (const [date, ls] of days) {
+  for (const ls of days.values()) {
     if (ls.length < 2) continue;
+    const date = ls[0].entry_date;
     const sum = ls.reduce((s, l) => s + (Number(l.total_amount) || 0), 0);
     // 그날 줄 하나로 이미 맞으면 합계는 따로 안 보인다
     if (want.has(sum) && inRange(sum, date) && !out.some((h) => h.date === date && h.amount === sum)) {

@@ -16,6 +16,7 @@ import {
 import { useDeposits, fmtDepositTime, type BankDeposit } from "./useDeposits";
 import { DepositPasteDialog } from "./DepositPasteDialog";
 import { DepositSetupDialog } from "./DepositSetupDialog";
+import { membersByHead, useFamilyMembers } from "@/components/customers/familyData";
 import { Banknote, Check, ClipboardPaste, EyeOff, Settings2, Undo2 } from "lucide-react";
 
 const confClass = (score: number) =>
@@ -26,6 +27,9 @@ export function DepositInbox({ finance, canManage, isAdmin }: { finance: Finance
   const [pasteOpen, setPasteOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const { data: deposits = [], isLoading } = useDeposits(tab);
+  // 미수 함께: 대표 장부에 함께 적는 가족 이름으로 들어온 입금도 그 장부 후보로
+  const { data: familyRows = [] } = useFamilyMembers();
+  const familyOf = useMemo(() => membersByHead(familyRows), [familyRows]);
 
   const open: OpenReceivable[] = useMemo(
     () =>
@@ -35,8 +39,9 @@ export function DepositInbox({ finance, canManage, isAdmin }: { finance: Finance
           id: f.id, customer_id: f.customer_id, customer_name: f.customers?.name ?? null,
           outstanding: outstandingOf(f), due_date: f.due_date, created_at: f.created_at,
           label: f.documents?.title || f.notes || `${SOURCE_TYPE_LABELS[f.source_type] ?? "미수금"}`,
+          aliases: f.customer_id ? (familyOf.get(f.customer_id) ?? []).map((m) => m.name) : undefined,
         })),
-    [finance],
+    [finance, familyOf],
   );
   const labelOf = useMemo(() => new Map(open.map((r) => [r.id, r])), [open]);
   const financeById = useMemo(() => new Map(finance.map((f) => [f.id, f])), [finance]);

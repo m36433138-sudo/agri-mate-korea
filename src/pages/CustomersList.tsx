@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Plus, Upload, Trash2, FileSpreadsheet, CloudDownload, Loader2, ChevronRight, UserMinus, Phone, MoreHorizontal } from "lucide-react";
+import { Plus, Upload, Trash2, FileSpreadsheet, CloudDownload, Loader2, ChevronRight, UserMinus, Phone, MoreHorizontal, Sparkles } from "lucide-react";
 import { PageHeader, SearchField, Segmented, ShowMore } from "@/components/page/PageParts";
 import { FavoriteStar } from "@/components/customers/FavoriteStar";
 import { useFavorites } from "@/lib/favorites";
@@ -27,13 +27,16 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import type { Customer } from "@/types/database";
 import { useUserRole } from "@/hooks/useUserRole";
 import { MjLedgerImportDialog } from "@/components/customers/MjLedgerImportDialog";
+import { NameCleanupDialog } from "@/components/customers/NameCleanupDialog";
 import { CustomerInfoFields, customerRowFrom, emptyCustomerForm, saveResident, useResidentAccess, type CustomerFormValue } from "@/components/customers/CustomerInfoFields";
 
 export default function CustomersList() {
   const [open, setOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [mjOpen, setMjOpen] = useState(false);
-  const { isAdmin } = useUserRole();
+  const [familyOpen, setFamilyOpen] = useState(false);
+  const { isAdmin, hasPermission } = useUserRole();
+  const canEditCustomers = isAdmin || hasPermission("edit_customers");
   const [importing, setImporting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Customer | null>(null);
   const [cleanupConfirm, setCleanupConfirm] = useState(false);
@@ -188,6 +191,7 @@ export default function CustomersList() {
                 <DropdownMenuItem onSelect={() => setBulkOpen(true)}><Upload className="h-4 w-4 mr-2" /> 일괄 등록 (엑셀)</DropdownMenuItem>
                 <DropdownMenuItem onSelect={handleSheetImport}><CloudDownload className="h-4 w-4 mr-2" /> 시트 가져오기</DropdownMenuItem>
                 {isAdmin && <DropdownMenuItem onSelect={() => setMjOpen(true)}><FileSpreadsheet className="h-4 w-4 mr-2" /> 천년경영 거래 원장 가져오기</DropdownMenuItem>}
+                {canEditCustomers && <DropdownMenuItem onSelect={() => setFamilyOpen(true)} disabled={isLoading}><Sparkles className="h-4 w-4 mr-2" /> 이름·가족 정리</DropdownMenuItem>}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => setCleanupConfirm(true)} disabled={isLoading} className="text-destructive focus:text-destructive">
                   <UserMinus className="h-4 w-4 mr-2" /> 불완전 고객 정리
@@ -315,6 +319,10 @@ export default function CustomersList() {
         </AlertDialogContent>
       </AlertDialog>
       {isAdmin && <MjLedgerImportDialog open={mjOpen} onOpenChange={setMjOpen} />}
+      {canEditCustomers && familyOpen && (
+        <NameCleanupDialog open={familyOpen} onOpenChange={setFamilyOpen} customers={customers ?? []}
+          canBill={isAdmin || hasPermission("manage_receivables")} canMerge={isAdmin} />
+      )}
     </div>
   );
 }
