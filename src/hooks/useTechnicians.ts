@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
-export type StaffEntry = { id: string; name: string; team: string | null; user_id: string | null; is_admin: boolean };
+export type StaffEntry = { id: string; name: string; team: string | null; user_id: string | null; is_admin: boolean; branch?: string | null };
 
 /**
  * 담당자로 고를 수 있는 사람: 재직 중인 직원 전부 + 직원 정보가 연결된 관리자.

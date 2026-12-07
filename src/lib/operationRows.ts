@@ -60,6 +60,7 @@ export function dbToSheetRow(r: any): SheetRow {
     _doneCol: "P",
     _id: r.id || undefined,
     _createdAt: r.created_at || undefined,
+    _updatedAt: r.updated_at || undefined,
   };
 }
 
