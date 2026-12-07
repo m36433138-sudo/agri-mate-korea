@@ -88,13 +88,19 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
 
   const nowBalance = useMemo(() => buildLedger(lines, "0000-01-01", "9999-12-31").closing, [lines]);
 
-  /** 거래 입력(전표째)·입금 지우기. 수리·판매 줄은 그 화면에서 고치거나 지우면 원장도 따라간다 */
+  /** 거래 입력(전표째)·입금·직접 입력 미수 지우기. 수리·판매 줄은 그 화면에서 고치거나 지우면 원장도 따라간다 */
   const removeLine = async (l: LedgerLine) => {
     const slip = l.source === "app" ? appSlipOf(l.key) : null;
     const payment = l.source === "app_pay" ? l.originId : null;
-    if (!slip && !payment) return;
-    if (!confirm(slip ? "이 거래(전표 전체)를 지울까요? 거래 입력으로 뺀 재고는 다시 들어가요." : "이 입금(같이 받은 할인 포함)을 지울까요? 잔액이 다시 늘어나요.")) return;
-    const { error } = slip ? await db.rpc("delete_ledger_slip", { p_slip: slip }) : await db.rpc("delete_customer_payment", { p_payment: payment });
+    const manual = l.source === "manual" ? l.originId : null;
+    if (!slip && !payment && !manual) return;
+    const ask = slip ? "이 거래(전표 전체)를 지울까요? 거래 입력으로 뺀 재고는 다시 들어가요."
+      : manual ? "손으로 넣은 이 미수를 지울까요? 그만큼 잔액이 줄어요."
+      : "이 입금(같이 받은 할인 포함)을 지울까요? 잔액이 다시 늘어나요.";
+    if (!confirm(ask)) return;
+    const { error } = slip ? await db.rpc("delete_ledger_slip", { p_slip: slip })
+      : manual ? await db.rpc("delete_manual_receivable", { p_id: manual })
+      : await db.rpc("delete_customer_payment", { p_payment: payment });
     if (error) return toast.error(error.message);
     toast.success("지웠어요");
     refreshLedger(qc);
@@ -184,7 +190,7 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
                   <ul className="mt-2 space-y-1 pl-6">
                     {d.lines.map((l, i) => {
                       const firstOfSlip = l.source === "app" && d.lines.findIndex((x) => x.group === l.group) === i;
-                      return <LedgerRow key={l.key} l={l} onRemove={canManage && (firstOfSlip || l.source === "app_pay") ? () => void removeLine(l) : undefined} />;
+                      return <LedgerRow key={l.key} l={l} onRemove={canManage && (firstOfSlip || l.source === "app_pay" || l.source === "manual") ? () => void removeLine(l) : undefined} />;
                     })}
                   </ul>
                 </li>
