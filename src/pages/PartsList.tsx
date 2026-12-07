@@ -12,9 +12,10 @@ import PartProcurement from "@/components/PartProcurement";
 import PartHolds from "@/components/partHolds/PartHolds";
 import PartTransfers from "@/components/partTransfers/PartTransfers";
 import PartCodesTab from "@/components/parts/PartCodesTab";
+import PartPriceLookup from "@/components/parts/PartPriceLookup";
 import { usePartHolds } from "@/lib/partHolds";
 import { PageHeader } from "@/components/page/PageParts";
-import { PackageCheck, Package, ArrowUpDown, AlertTriangle, GitCompare, Tag, Truck, PackageOpen, ArrowLeftRight, GitBranch } from "lucide-react";
+import { PackageCheck, Package, ArrowUpDown, AlertTriangle, GitCompare, Tag, Truck, PackageOpen, ArrowLeftRight, GitBranch, Calculator } from "lucide-react";
 
 export default function PartsList() {
   const [params, setParams] = useSearchParams();
@@ -32,11 +33,14 @@ export default function PartsList() {
   const { data: held = [] } = usePartHolds("held");
   return (
     <div>
-      <PageHeader title="부품관리" sub="재고 찾기 · 빼놓은 부품 · 창고 이동 · 품번 변경 · 조달 · 재고조정" className="mb-5" />
+      <PageHeader title="부품관리" sub="재고 찾기 · 단가 조회 · 빼놓은 부품 · 창고 이동 · 품번 변경 · 조달 · 재고조정" className="mb-5" />
       <Tabs value={tab} onValueChange={(v) => setParams(v === "inventory" ? {} : { tab: v }, { replace: true })} className="w-full">
         <TabsList className="mb-5">
           <TabsTrigger value="inventory" className="gap-1.5">
             <Package className="h-4 w-4" /> 부품현황
+          </TabsTrigger>
+          <TabsTrigger value="lookup" className="gap-1.5">
+            <Calculator className="h-4 w-4" /> 단가 조회
           </TabsTrigger>
           <TabsTrigger value="receiving" className="gap-1.5">
             <PackageCheck className="h-4 w-4" /> 부품 입고
@@ -70,6 +74,9 @@ export default function PartsList() {
         </TabsList>
         <TabsContent value="inventory">
           <InventoryManagement />
+        </TabsContent>
+        <TabsContent value="lookup">
+          <PartPriceLookup />
         </TabsContent>
         <TabsContent value="receiving">
           <PartReceiving />
