@@ -25,6 +25,8 @@ export interface SheetRow {
   /** 앱(operation_rows)에서 읽은 줄만: 변경 기록을 찾을 id와 처음 올린 시각 */
   _id?: string;
   _createdAt?: string;
+  /** 마지막으로 고친 시각 (실적 현황에서 날짜가 빈 완료 줄의 완료일로 씀) */
+  _updatedAt?: string;
 }
 
 export type OperationStatus = "입고대기" | "수리대기" | "수리중" | "수리완료" | "출고대기" | "보류";
