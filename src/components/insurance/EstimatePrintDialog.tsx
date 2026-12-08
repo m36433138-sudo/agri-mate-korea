@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Map as MapIcon, MapPin, Printer } from "lucide-react";
+import { Loader2, Map as MapIcon, MapPin, Percent, Printer } from "lucide-react";
 import { CompanyPicker, rememberCompany, type PrintCompany } from "@/components/print/CompanyPicker";
 import { cn } from "@/lib/utils";
 import type { EstimateItem } from "@/lib/insuranceEstimate";
@@ -21,7 +21,7 @@ export default function EstimatePrintDialog({
   open: boolean;
   onOpenChange: (v: boolean) => void;
   items: EstimateItem[];
-  info: Omit<EstimatePrintInfo, "company" | "diagrams">;
+  info: Omit<EstimatePrintInfo, "company" | "diagrams" | "showVat">;
   /** 고른 사업장을 기억할 이름 (보험·부품 견적이 따로) */
   rememberKey?: string;
   /** 견적서에 정해 둔 발행 사업자 */
@@ -35,6 +35,8 @@ export default function EstimatePrintDialog({
   const [company, setCompany] = useState<PrintCompany | null>(null);
   const [withDiagrams, setWithDiagrams] = useState(true);
   const [withLocations, setWithLocations] = useState(() => readLoc(locKey, !isParts));
+  // 보험사 제출용은 부가세를 안 적는 게 기본 (필요할 때만 켬, 기억하지 않음)
+  const [showVat, setShowVat] = useState(isParts);
   const [busy, setBusy] = useState(false);
   const diagramCount = useMemo(() => new Set(items.map((i) => i.diagram_id).filter(Boolean)).size, [items]);
 
@@ -58,7 +60,7 @@ export default function EstimatePrintDialog({
           toast({ title: "도면을 불러오지 못해 견적서만 인쇄해요", description: e.message, variant: "destructive" });
         }
       }
-      printInsuranceEstimate(items, { ...info, company, diagrams, partLocations });
+      printInsuranceEstimate(items, { ...info, company, diagrams, partLocations, showVat });
       onOpenChange(false);
     } finally {
       setBusy(false);
@@ -76,6 +78,18 @@ export default function EstimatePrintDialog({
         <div className="space-y-4 min-w-0">
           <CompanyPicker open={open} value={companyId} rememberKey={rememberKey} branch={info.branch} preferId={preferCompanyId}
             onChange={(id, c) => { setCompanyId(id); setCompany(c); }} />
+
+          <label className="flex items-start gap-3 rounded-2xl border p-3 cursor-pointer">
+            <Checkbox className="mt-0.5" checked={showVat} onCheckedChange={(v) => setShowVat(!!v)} />
+            <span className="text-sm min-w-0">
+              <span className="font-semibold flex items-center gap-1.5"><Percent className="h-4 w-4 text-primary" /> 부가세 나눠 적기</span>
+              <span className="block text-xs text-muted-foreground mt-0.5">
+                {showVat
+                  ? "합계를 공급가액과 부가세(10%)로 나누고 「부가세 포함」이라고 적어요"
+                  : "부가세 줄 없이 합계만 적어요. 필요할 때만 켜세요"}
+              </span>
+            </span>
+          </label>
 
           <label className={cn("flex items-start gap-3 rounded-2xl border p-3", diagramCount ? "cursor-pointer" : "opacity-60")}>
             <Checkbox className="mt-0.5" checked={withDiagrams && diagramCount > 0} disabled={!diagramCount} onCheckedChange={(v) => setWithDiagrams(!!v)} />

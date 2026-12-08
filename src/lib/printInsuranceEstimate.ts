@@ -55,8 +55,13 @@ export type EstimatePrintInfo = {
   /** 도면 옆 부품표에 장흥·강진 창고 위치를 붙인다 (부품번호 대문자 → 지점별 위치) */
   partLocations?: PartLocations | null;
   printedAt?: Date;
-  /** 견적 전체 할인 (부가세 포함 금액에서 뺀다) */
+  /** 견적 전체 할인 (합계에서 뺀다) */
   discount?: number | null;
+  /**
+   * 합계를 공급가액·부가세(10%)로 나눠 적고 「부가세 포함」이라고 쓴다.
+   * 보험사 제출용은 기본으로 끈다(합계만), 고객용 부품 견적은 기본으로 켠다.
+   */
+  showVat?: boolean;
 };
 
 const DIGITS = ["", "일", "이", "삼", "사", "오", "육", "칠", "팔", "구"];
@@ -98,6 +103,7 @@ export function insuranceEstimateHtml(items: EstimateItem[], info: EstimatePrint
   const t = estimateTotals(items);
   const disc = Math.min(Math.max(0, Math.round(Number(info.discount) || 0)), t.total);
   const net = t.total - disc;
+  const showVat = info.showVat ?? isParts;
   const { supply, vat } = vatSplit(net);
   const c = info.company ?? {};
   const docNo = info.docNumber || `${isParts ? "PQ" : "EST"}-${d.getFullYear() % 100}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
@@ -231,7 +237,7 @@ tr{page-break-inside:avoid}
   </div>
 </div>
 <div class="amount">
-  <div><span>견적금액 (부가세 포함)</span><div class="ko">일금 ${koreanAmount(net)}원정</div></div>
+  <div><span>견적금액${showVat ? " (부가세 포함)" : ""}</span><div class="ko">일금 ${koreanAmount(net)}원정</div></div>
   <div class="num">₩${won(net)}</div>
 </div>
 <table class="items"><thead><tr><th style="width:34px">No</th><th style="width:46px">구분</th><th style="width:118px">부품번호</th><th>품명</th><th style="width:40px">수량</th><th style="width:76px">단가</th><th style="width:86px">금액</th></tr></thead>
@@ -243,12 +249,12 @@ tr{page-break-inside:avoid}
     <div><span>공임</span><b>${won(t.labor)}원</b></div>
     ${t.other ? `<div><span>기타</span><b>${won(t.other)}원</b></div>` : ""}
     ${disc ? `<div><span>할인</span><b>-${won(disc)}원</b></div>` : ""}
-    <div><span>공급가액</span><b>${won(supply)}원</b></div>
-    <div><span>부가세 (10%)</span><b>${won(vat)}원</b></div>
+    ${showVat ? `<div><span>공급가액</span><b>${won(supply)}원</b></div>
+    <div><span>부가세 (10%)</span><b>${won(vat)}원</b></div>` : ""}
     <div class="total"><span>합계</span><b>${won(net)}원</b></div>
   </div>
 </div>
-<p class="terms">· 위 금액은 부가세가 포함된 금액입니다. · 본 견적은 견적일로부터 30일간 유효합니다. · ${isParts ? "부품 재고와 입고 일정에 따라 받으시는 날이 달라질 수 있습니다." : "분해 점검 중 추가 손상이 확인되면 별도로 알려드립니다."}</p>
+<p class="terms">${showVat ? "· 위 금액은 부가세가 포함된 금액입니다. " : ""}· 본 견적은 견적일로부터 30일간 유효합니다. · ${isParts ? "부품 재고와 입고 일정에 따라 받으시는 날이 달라질 수 있습니다." : "분해 점검 중 추가 손상이 확인되면 별도로 알려드립니다."}</p>
 <div class="foot"><span>${footer}</span><span>${esc(docNo)}</span></div>
 ${diagramPages}
 </body></html>`;
