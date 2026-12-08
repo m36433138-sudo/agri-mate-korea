@@ -43,6 +43,18 @@ describe("견적서 HTML", () => {
     expect(html).toContain("체인 &lt;415X226&gt;");
     expect(html).not.toContain("<415X226>");
   });
+  it("보험 견적은 기본으로 부가세 줄과 「부가세 포함」 문구가 없다", () => {
+    expect(html).toContain('<div class="total"><span>합계</span><b>159,813원</b></div>');
+    expect(html).not.toContain("부가세");
+    expect(html).not.toContain("공급가액");
+  });
+  it("부가세를 켜면 공급가액·부가세로 나눠 적는다", () => {
+    const h = insuranceEstimateHtml(items, { customerName: "x", showVat: true });
+    expect(h).toContain("견적금액 (부가세 포함)");
+    expect(h).toContain("<span>공급가액</span><b>145,285원</b>");
+    expect(h).toContain("<span>부가세 (10%)</span><b>14,528원</b>");
+    expect(h).toContain("위 금액은 부가세가 포함된 금액입니다.");
+  });
   it("도면이 없으면 도면 쪽이 없다", () => {
     const h = insuranceEstimateHtml(items, { customerName: "x" });
     expect(h).not.toContain('class="sheet"');
@@ -71,5 +83,10 @@ describe("부품 견적서 HTML", () => {
     expect(html).toContain("일금 일십일만원정"); // 120,000 - 10,000
     expect(html).toContain('<div class="total"><span>합계</span><b>110,000원</b></div>');
     expect(html).toContain("<span>공급가액</span><b>100,000원</b>");
+  });
+  it("부품 견적도 끄면 부가세 없이 합계만", () => {
+    const h = insuranceEstimateHtml(items, { kind: "parts", customerName: "x", discount: 10000, showVat: false });
+    expect(h).toContain('<div class="total"><span>합계</span><b>110,000원</b></div>');
+    expect(h).not.toContain("부가세");
   });
 });
