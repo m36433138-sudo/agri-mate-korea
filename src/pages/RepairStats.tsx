@@ -47,14 +47,15 @@ function useStatsData(span: DateRange) {
     queryFn: async (): Promise<RepairRec[]> => {
       const rows = await fetchAllRows<any>((a, b) =>
         db.from("repairs")
-          .select("id, repair_date, technician, total_cost, is_free_service, waived_amount, repair_content, machine_id, machines(model_name, classification, customers(name)), repair_parts(branch)")
+          .select("id, repair_date, technician, total_cost, is_free_service, waived_amount, stock_repair, repair_content, machine_id, machines(model_name, classification, customers(name)), repair_parts(branch)")
           .gte("repair_date", span.from).lte("repair_date", span.to)
           .order("repair_date", { ascending: false }).order("id").range(a, b));
       return rows.filter((r) => r.repair_date).map((r) => ({
-        id: r.id, date: r.repair_date, technician: r.technician, total: Number(r.total_cost) || 0,
+        // 재고 기계 수리(상품화)는 손님 매출이 아니라 판매 원가라 금액은 0으로 센다
+        id: r.id, date: r.repair_date, technician: r.technician, total: r.stock_repair ? 0 : Number(r.total_cost) || 0,
         free: !!r.is_free_service, waived: Number(r.waived_amount) || 0, machineId: r.machine_id,
         model: r.machines?.model_name ?? "", classification: r.machines?.classification ?? null,
-        customer: r.machines?.customers?.name ?? "", content: r.repair_content ?? "",
+        customer: r.stock_repair ? "재고 수리" : r.machines?.customers?.name ?? "", content: r.repair_content ?? "",
         partBranches: (r.repair_parts ?? []).map((p: { branch: string | null }) => p.branch),
       }));
     },

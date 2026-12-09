@@ -23,7 +23,7 @@ type View = "listings" | "profit";
 export default function UsedMachinesPage() {
   const { isAdmin, hasPermission } = useUserRole();
   const canEdit = isAdmin || hasPermission("add_machines") || hasPermission("edit_machines");
-  // 판매 손익(세금 관리용)은 판매 처리하는 사람과 매입 조회 권한이 본다
+  // 손익·매출(세금 관리용)은 판매 처리하는 사람과 매입 조회 권한이 본다
   const canSeeProfit = canEdit || hasPermission("view_purchases") || hasPermission("manage_purchases");
   const [params, setParams] = useSearchParams();
   const view: View = canSeeProfit && params.get("view") === "profit" ? "profit" : "listings";
@@ -61,7 +61,7 @@ export default function UsedMachinesPage() {
     <div className="space-y-4">
       <PageHeader
         title="중고기계"
-        sub={view === "profit" ? "판매가 − (매입가 + 부품대금 + 공임 + 기타) = 남는 돈" : isLoading ? "불러오는 중…" : <>재고 {s.inStock}대 · 판매중 {s.by.listed}대 · 마켓에 올림 {s.onMarket}대</>}
+        sub={view === "profit" ? "손익 = 판매가 − (매입가 + 부품대금 + 공임 + 운송비 + 기타)" : isLoading ? "불러오는 중…" : <>재고 {s.inStock}대 · 판매중 {s.by.listed}대 · 마켓에 올림 {s.onMarket}대</>}
         actions={<>
           <Button asChild variant="outline" className="h-11 rounded-full bg-card gap-1.5 hidden sm:inline-flex"><Link to="/machines"><Tractor className="h-4 w-4" />기계관리</Link></Button>
           {canEdit && <Button className="h-11 rounded-full px-5 gap-1.5" onClick={() => setAddOpen(true)}><Plus className="h-4 w-4" />중고 입고</Button>}
@@ -70,7 +70,7 @@ export default function UsedMachinesPage() {
 
       {canSeeProfit && (
         <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
-          <Segmented<View> label="보기" value={view} onChange={setView} options={[{ value: "listings", label: "매물" }, { value: "profit", label: "판매 손익" }]} />
+          <Segmented<View> label="보기" value={view} onChange={setView} options={[{ value: "listings", label: "매물" }, { value: "profit", label: "손익·매출" }]} />
         </div>
       )}
 

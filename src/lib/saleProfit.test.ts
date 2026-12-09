@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  activeSales, costFormFrom, costTotal, costsPayload, emptyCostForm, filterProfits, pct, periodRange, profitOf, profitSheetRows, profitTotals,
-  profitView, purchaseHintFor, type HistoryEvent, type ProfitRow,
+  activeSales, costFormFrom, costLines, costTotal, costsPayload, emptyCostForm, filterProfits, groupStockRepairs, monthlyProfit, pct, periodRange,
+  profitByClass, profitByKind, profitOf, profitSheetRows, profitTotals, profitView, purchaseHintFor, repairCost, stockRepairSale, stockTotals, stockView,
+  sumRepairs, type HistoryEvent, type ProfitRow, type StockRepair, type StockRow,
 } from "./saleProfit";
 
 const R = (p: Partial<ProfitRow> = {}): ProfitRow => ({
@@ -12,22 +13,30 @@ const R = (p: Partial<ProfitRow> = {}): ProfitRow => ({
 });
 
 describe("판매 손익 입력", () => {
-  it("판매가 − (매입가 + 부품대금 + 공임 + 기타) = 남는 돈", () => {
+  it("판매가 − (매입가 + 부품대금 + 공임 + 기타) = 손익", () => {
     const c = { ...emptyCostForm(40_000_000), parts: "500,000", labor: "300000", other: "100000" };
     expect(costTotal(c)).toBe(40_900_000);
     expect(profitOf(48_000_000, costTotal(c))).toEqual({ profit: 7_100_000, rate: 7_100_000 / 48_000_000 });
     expect(pct(7_100_000 / 48_000_000)).toBe("14.8%");
-    expect(costsPayload(c)).toEqual({ purchase_cost: 40_000_000, parts_cost: 500_000, labor_cost: 300_000, other_cost: 100_000, memo: null });
+    expect(costsPayload(c)).toEqual({ purchase_cost: 40_000_000, parts_cost: 500_000, labor_cost: 300_000, transport_cost: 0, other_cost: 100_000, memo: null });
+  });
+
+  it("운송비와 수리이력(재고 수리) 부품·공임도 원가에 들어간다", () => {
+    const c = { ...emptyCostForm(10_000_000), transport: "200000", parts: "100000" };
+    const repair = { parts: 600_000, labor: 300_000, count: 2 };
+    expect(costTotal(c, repair)).toBe(10_000_000 + 200_000 + 100_000 + 600_000 + 300_000);
+    expect(costLines(c, repair)).toMatchObject({ purchase: 10_000_000, parts: 700_000, partsRepair: 600_000, partsExtra: 100_000, labor: 300_000, transport: 200_000 });
+    expect(costsPayload({ ...emptyCostForm(null), transport: "150000" })).toMatchObject({ purchase_cost: null, transport_cost: 150_000 });
   });
 
   it("아무것도 안 적으면 손익을 안 남기고, 매입가만 비우면 null", () => {
     expect(costsPayload(emptyCostForm(null))).toBeNull();
-    expect(costsPayload({ ...emptyCostForm(null), labor: "200000" })).toEqual({ purchase_cost: null, parts_cost: 0, labor_cost: 200_000, other_cost: 0, memo: null });
+    expect(costsPayload({ ...emptyCostForm(null), labor: "200000" })).toEqual({ purchase_cost: null, parts_cost: 0, labor_cost: 200_000, transport_cost: 0, other_cost: 0, memo: null });
   });
 
   it("저장된 값 → 입력 칸 (매입가를 안 넣었으면 추정값으로 채움)", () => {
-    expect(costFormFrom({ purchase_cost: null, parts_cost: 0, labor_cost: 300_000, other_cost: 0, memo: "세척" }, 39_000_000))
-      .toEqual({ purchase: "39000000", parts: "", labor: "300000", other: "", memo: "세척" });
+    expect(costFormFrom({ purchase_cost: null, parts_cost: 0, labor_cost: 300_000, transport_cost: 250_000, other_cost: 0, memo: "세척" }, 39_000_000))
+      .toEqual({ purchase: "39000000", parts: "", labor: "300000", transport: "250000", other: "", memo: "세척" });
     expect(costFormFrom(null, 5_000_000).purchase).toBe("5000000");
   });
 });
@@ -63,7 +72,7 @@ describe("판매 손익 표", () => {
 
   it("엑셀: 미확인 제조번호는 비우고 추정 표시", () => {
     const [row] = profitSheetRows([profitView(R({ purchase_cost: null }))]);
-    expect(row).toMatchObject({ 판매일: "2026-08-10", 구분: "중고", 제조번호: "", 판매가: 48_000_000, 매입가: 39_000_000, "매입가 추정": "추정", "남는 돈": 8_100_000, "이익률(%)": 16.9 });
+    expect(row).toMatchObject({ 판매일: "2026-08-10", 구분: "중고", 기종: "콤바인", 제조번호: "", 판매가: 48_000_000, 매입가: 39_000_000, "매입가 추정": "추정", 손익: 8_100_000, "이익률(%)": 16.9 });
   });
 });
 
@@ -81,5 +90,72 @@ describe("기계 상세 판매마다", () => {
     expect(purchaseHintFor(h, "s2", 7_000_000)).toBe(7_000_000);
     expect(purchaseHintFor([H("s1", "sale", "2026-02-01T00:00")], "s1", 30_000_000)).toBe(30_000_000);
     expect(purchaseHintFor([H("s1", "sale", "2026-02-01T00:00"), H("s2", "sale", "2026-03-01T00:00")], "s1", 30_000_000)).toBeNull();
+  });
+});
+
+describe("재고 수리 → 판매 원가", () => {
+  const H = (id: string, event_type: string, event_date: string, created_at = `${event_date}T09:00`): HistoryEvent => ({ id, event_type, event_date, created_at, price: null });
+  const Rp = (id: string, repair_date: string, parts: [number, number][] = [], labor = 0): StockRepair => ({
+    id, repair_date, repair_content: "정비", labor_cost: labor, repair_parts: parts.map(([quantity, unit_price]) => ({ quantity, unit_price })),
+  });
+
+  it("수리 원가 = 수량 × 단가 + 공임", () => {
+    expect(repairCost(Rp("r", "2026-03-01", [[2, 15_000], [1, 30_000]], 50_000))).toEqual({ parts: 60_000, labor: 50_000 });
+    expect(sumRepairs([Rp("a", "2026-03-01", [[1, 10_000]], 5_000), Rp("b", "2026-03-02", [], 20_000)])).toEqual({ parts: 10_000, labor: 25_000, count: 2 });
+  });
+
+  it("수리일과 같거나 뒤인 가장 이른 판매로, 판매 뒤 수리는 재고 원가(null)로", () => {
+    const sales = activeSales([H("s1", "sale", "2026-02-01"), H("t1", "trade_in", "2026-05-01"), H("s2", "sale", "2026-08-01")]);
+    expect(stockRepairSale(sales, "2026-01-20")?.id).toBe("s1");
+    expect(stockRepairSale(sales, "2026-02-01")?.id).toBe("s1");
+    expect(stockRepairSale(sales, "2026-06-10")?.id).toBe("s2");
+    expect(stockRepairSale(sales, "2026-09-01")).toBeNull();
+    const g = groupStockRepairs(sales, [Rp("a", "2026-06-10"), Rp("b", "2026-01-05"), Rp("c", "2026-09-01")]);
+    expect(g.get("s1")?.map((r) => r.id)).toEqual(["b"]);
+    expect(g.get("s2")?.map((r) => r.id)).toEqual(["a"]);
+    expect(g.get(null)?.map((r) => r.id)).toEqual(["c"]);
+  });
+
+  it("반납된 판매는 건너뛴다 (수리는 다음 판매로)", () => {
+    const sales = activeSales([H("s1", "sale", "2026-02-01"), H("x", "return", "2026-02-10"), H("s2", "sale", "2026-04-01")]);
+    expect(stockRepairSale(sales, "2026-01-15")?.id).toBe("s2");
+  });
+});
+
+describe("손익·매출 모아 보기", () => {
+  it("판매 손익 표: 수리이력·운송비를 원가에, 판매가를 모르면 손익 없음", () => {
+    const v = profitView(R({ repair_parts: 400_000, repair_labor: 200_000, repair_count: 1, transport_cost: 300_000, parts_cost: 0, labor_cost: 0, other_cost: 0 }));
+    expect(v).toMatchObject({ parts: 400_000, labor: 200_000, transport: 300_000, cost: 40_900_000, profit: 7_100_000, repair: { count: 1 } });
+    const imported = profitView(R({ history_id: null, source: "imported", sale_price: null, purchase_cost: null, purchase_hint: 30_000_000, has_costs: false }));
+    expect(imported).toMatchObject({ price: null, profit: null, purchase: 30_000_000, estimated: true });
+    expect(imported.key).toBe("m:m1:2026-08-10");
+    const t = profitTotals([v, imported]);
+    expect(t).toMatchObject({ count: 2, sales: 48_000_000, priced: 1, noPrice: 1, imported: 1, profitCount: 1, profit: 7_100_000, profitCost: 40_900_000 });
+  });
+
+  it("달마다 (빈 달도, 오늘 뒤 달은 빼고) · 중고/새 기계 · 기종", () => {
+    const rows = [
+      R({ history_id: "a", sale_date: "2026-01-10" }),
+      R({ history_id: "b", sale_date: "2026-03-05", machine_type: "새기계", classification: "농업용트랙터", purchase_cost: null, purchase_hint: null, sale_price: 30_000_000 }),
+    ].map(profitView);
+    const m = monthlyProfit(rows, "2026-01-01", "2026-12-31", "2026-04-15");
+    expect(m.map((x) => [x.key, x.count, x.sales])).toEqual([["2026-01", 1, 48_000_000], ["2026-02", 0, 0], ["2026-03", 1, 30_000_000], ["2026-04", 0, 0]]);
+    expect(m[0]).toMatchObject({ profit: 7_100_000, profitCount: 1 });
+    expect(m[2]).toMatchObject({ profitCount: 0, rate: null });
+    expect(profitByKind(rows).map((g) => [g.label, g.count])).toEqual([["중고", 1], ["새 기계", 1]]);
+    expect(profitByClass(rows).map((g) => g.label)).toEqual(["콤바인", "트랙터"]);
+  });
+
+  it("재고 원가: 매입가 + 수리 + 운송·기타, 희망가 대비 예상 손익", () => {
+    const S = (p: Partial<StockRow>): StockRow => ({
+      machine_id: "m", model_name: "YT5113", manufacturer: "얀마", serial_number: null, machine_type: "중고기계", classification: "농업용트랙터", entry_date: "2026-10-01",
+      purchase_cost: null, purchase_hint: 20_000_000, parts_cost: 0, labor_cost: 0, transport_cost: 0, other_cost: 0, memo: null, has_costs: false, costs_updated_at: null,
+      repair_parts: 0, repair_labor: 0, repair_count: 0, asking_price: null, listing_status: null, ...p,
+    });
+    const a = stockView(S({ repair_parts: 500_000, repair_labor: 300_000, repair_count: 2, transport_cost: 200_000, asking_price: 25_000_000 }));
+    expect(a).toMatchObject({ purchase: 20_000_000, estimated: true, cost: 21_000_000, expected: 4_000_000 });
+    const b = stockView(S({ machine_id: "n", purchase_hint: null }));
+    expect(b).toMatchObject({ purchase: null, expected: null });
+    expect(stockTotals([a, b])).toMatchObject({ count: 2, cost: 21_000_000, missing: 1, asking: 25_000_000, askingCount: 1, expected: 4_000_000, repairs: 800_000 });
   });
 });

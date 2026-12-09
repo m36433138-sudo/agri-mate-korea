@@ -264,7 +264,7 @@ export default function MachineDetail() {
       </Card>
 
       {canSeeProfit && salesHistory && (
-        <SaleProfitCard machine={machine} history={salesHistory} canEdit={canEditSales} canFixDate={canFixSaleDate} />
+        <SaleProfitCard machine={machine} history={salesHistory} repairs={repairs as never} canEdit={canEditSales} canFixDate={canFixSaleDate} />
       )}
 
       {/* 소유 · 판매 이력 */}
@@ -397,7 +397,9 @@ export default function MachineDetail() {
                       <div className="absolute -left-[22px] top-1 w-2.5 h-2.5 rounded-full bg-primary ring-2 ring-card" />
                       <div className="flex items-start justify-between">
                         <div>
-                          <p className="text-sm font-semibold">{formatDate(r.repair_date)}</p>
+                          <p className="text-sm font-semibold flex items-center gap-1.5">{formatDate(r.repair_date)}
+                            {r.stock_repair && <span className="rounded-full bg-sky-500/15 text-sky-800 dark:text-sky-300 px-2 py-0.5 text-[11px] font-semibold" title="재고일 때 한 수리: 손님 청구 없이 판매 손익의 원가로 들어가요">재고 수리 · 원가</span>}
+                          </p>
                           <p className="text-sm mt-1">{r.repair_content}</p>
                         </div>
                         {(r.repair_parts?.length > 0) && (

@@ -137,7 +137,7 @@ export function pickMachine(machines: CustomerMachine[], partCodes: string[], mo
   return ranked[0][0];
 }
 
-export type AppRepair = { id: string; customer_id: string | null; repair_date: string; ledger_key: string | null; repair_content: string; accounting_posted: boolean; technician?: string | null; total_cost?: number | null };
+export type AppRepair = { id: string; customer_id: string | null; repair_date: string; ledger_key: string | null; repair_content: string; accounting_posted: boolean; technician?: string | null; total_cost?: number | null; stock_repair?: boolean | null };
 const dayDiff = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
 export const NEAR_DAYS = 3;
 
@@ -150,6 +150,7 @@ export function existingFor(g: LedgerGroup, repairs: AppRepair[]): AppRepair | n
 
 /** 앱에만 있고 천년경영 원장에는 같은 고객 ±3일 매출이 없는 미기표 수리 (기표 빠뜨림 확인) */
 export function missingInLedger(repairs: AppRepair[], groups: LedgerGroup[]): AppRepair[] {
-  return repairs.filter((r) => !r.ledger_key && !r.accounting_posted && r.customer_id
+  // 재고 기계 수리는 손님 청구가 없어 기표할 것도 없다
+  return repairs.filter((r) => !r.ledger_key && !r.accounting_posted && !r.stock_repair && r.customer_id
     && !groups.some((g) => g.customer_id === r.customer_id && dayDiff(g.date, r.repair_date) <= NEAR_DAYS));
 }
