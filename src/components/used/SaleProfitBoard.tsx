@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SearchField, Segmented, ShowMore } from "@/components/page/PageParts";
 import { kstToday } from "@/components/used/usedData";
 import { SaleProfitDialog, type ProfitTarget } from "@/components/machines/SaleProfitFields";
+import { useStockCosts } from "@/components/machines/costData";
 import {
   costFormFrom, filterProfits, groupSheetRows, kindOf, MACHINE_KIND_LABEL, monthlyProfit, pct, PERIOD_LABEL, periodRange, profitByClass, profitByKind,
   profitSheetRows, profitTotals, profitView, stockSheetRows, stockTotals, stockView,
@@ -295,14 +296,7 @@ function StockBoard({ canEdit, onEdit }: { canEdit: boolean; onEdit: (t: ProfitT
   const today = kstToday();
   const [kind, setKind] = useState<MachineKind>("all");
   const [q, setQ] = useState("");
-  const { data: raw = [], isLoading, error } = useQuery({
-    queryKey: ["stock-costs"],
-    queryFn: async () => {
-      const { data, error: e } = await supabase.rpc("machine_stock_costs" as never);
-      if (e) throw e;
-      return (data ?? []) as unknown as StockRow[];
-    },
-  });
+  const { data: raw = [], isLoading, error } = useStockCosts();
   const all = useMemo(() => raw.map(stockView), [raw]);
   const rows = useMemo(() => filterProfits(all, kind, q), [all, kind, q]);
   const t = stockTotals(rows);

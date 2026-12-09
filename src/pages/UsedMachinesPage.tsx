@@ -9,6 +9,8 @@ import { useUserRole } from "@/hooks/useUserRole";
 import UsedListingDialog from "@/components/used/UsedListingDialog";
 import AddUsedMachineDialog from "@/components/used/AddUsedMachineDialog";
 import { SaleProfitBoard } from "@/components/used/SaleProfitBoard";
+import { useStockCosts } from "@/components/machines/costData";
+import { stockView, type StockView } from "@/lib/saleProfit";
 import { MARKET_FEED_URL, kstToday, manwon, useCoverUrls, useUsedListings, won } from "@/components/used/usedData";
 import { FUEL_CARD_LABEL, USED_STATUS_LABEL, USED_STATUS_TONE, daysInStock, defaultTitle, usedMatches, usedSummary, type UsedRow } from "@/lib/usedMachines";
 import { cn } from "@/lib/utils";
@@ -46,6 +48,20 @@ export default function UsedMachinesPage() {
   const { data: rows = [], isLoading } = useUsedListings();
   const today = kstToday();
   const s = useMemo(() => usedSummary(rows), [rows]);
+  // 재고 원가 (매입가 + 정비 부품·공임 + 운송·기타): 손익을 볼 수 있는 사람에게만
+  const { data: stockRaw } = useStockCosts(canSeeProfit);
+  const costs = useMemo(() => new Map((stockRaw ?? []).map((r) => [r.machine_id, stockView(r)] as const)), [stockRaw]);
+  const stockCost = useMemo(() => {
+    if (!stockRaw) return null;
+    let cost = 0, expected = 0, expectedCount = 0, service = 0;
+    for (const r of rows) {
+      if (!["preparing", "listed", "reserved"].includes(r.status)) continue;
+      const v = costs.get(r.machine_id);
+      cost += v ? v.cost : Number(r.machines?.purchase_price) || 0;
+      if (v) { service += v.repair.parts + v.repair.labor; if (v.expected != null) { expected += v.expected; expectedCount++; } }
+    }
+    return { cost, expected, expectedCount, service };
+  }, [rows, costs, stockRaw]);
   const shown = useMemo(() => rows.filter((r) => (tab === "stock" ? ["preparing", "listed", "reserved"].includes(r.status) : r.status === tab) && usedMatches(r, q))
     .sort((a, b) => (a.machines?.entry_date ?? "").localeCompare(b.machines?.entry_date ?? "")), [rows, tab, q]);
   useEffect(() => setLimit(60), [tab, q]);
@@ -79,8 +95,13 @@ export default function UsedMachinesPage() {
         {[
           ["중고 재고", `${s.inStock}대`, `판매 준비 ${s.by.preparing} · 판매중 ${s.by.listed} · 예약 ${s.by.reserved}`],
           ["마켓에 올림", `${s.onMarket}대`, "market.gwangmun.com"],
-          ["재고 매입가 합계", won(s.stockCost), "판매 안 된 중고"],
-          ["판매 희망가 합계", won(s.asking), s.priced ? `가격 넣은 ${s.priced}대 · 예상 차익 ${s.margin >= 0 ? "+" : ""}${won(s.margin)}` : "가격 넣은 매물이 없어요"],
+          ...(stockCost ? [
+            ["재고 원가 합계", won(stockCost.cost), stockCost.service ? `매입가 + 정비 ${won(stockCost.service)} + 운송·기타` : "매입가 + 정비 부품·공임 + 운송·기타"],
+            ["판매 희망가 합계", won(s.asking), stockCost.expectedCount ? `예상 손익 ${stockCost.expected >= 0 ? "+" : ""}${won(stockCost.expected)} (${stockCost.expectedCount}대)` : s.priced ? `가격 넣은 ${s.priced}대` : "가격 넣은 매물이 없어요"],
+          ] : [
+            ["재고 매입가 합계", won(s.stockCost), "판매 안 된 중고"],
+            ["판매 희망가 합계", won(s.asking), s.priced ? `가격 넣은 ${s.priced}대 · 예상 차익 ${s.margin >= 0 ? "+" : ""}${won(s.margin)}` : "가격 넣은 매물이 없어요"],
+          ]),
         ].map(([l, v, sub]) => (
           <div key={l} className="rounded-2xl border bg-card px-3 py-2.5 min-w-0">
             <p className="text-xs text-muted-foreground truncate">{l}</p>
@@ -108,7 +129,7 @@ export default function UsedMachinesPage() {
           </div>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {visible.map((r) => <UsedCard key={r.id} r={r} cover={covers?.get(r.machine_id)} today={today} onOpen={() => setOpen(r.machine_id)} />)}
+            {visible.map((r) => <UsedCard key={r.id} r={r} cover={covers?.get(r.machine_id)} today={today} cost={r.status === "sold" ? undefined : costs.get(r.machine_id)} onOpen={() => setOpen(r.machine_id)} />)}
           </div>
         )}
       <ShowMore shown={Math.min(limit, shown.length)} total={shown.length} onMore={() => setLimit((n) => n + 60)} />
@@ -123,13 +144,13 @@ export default function UsedMachinesPage() {
       </section>
       </>}
 
-      {open && <UsedListingDialog row={open} canEdit={canEdit} onOpenChange={(v) => !v && setOpen(null)} />}
+      {open && <UsedListingDialog row={open} canEdit={canEdit} canSeeCosts={canSeeProfit} onOpenChange={(v) => !v && setOpen(null)} />}
       <AddUsedMachineDialog open={addOpen} onOpenChange={setAddOpen} onCreated={(id) => setOpen(id)} />
     </div>
   );
 }
 
-function UsedCard({ r, cover, today, onOpen }: { r: UsedRow; cover?: string; today: string; onOpen: () => void }) {
+function UsedCard({ r, cover, today, cost, onOpen }: { r: UsedRow; cover?: string; today: string; cost?: StockView; onOpen: () => void }) {
   const m = r.machines;
   const days = daysInStock(m?.entry_date, r.status === "sold" ? r.sold_at : null, today);
   const machine = { model_name: m?.model_name ?? null, manufacturer: m?.manufacturer ?? null, classification: m?.classification ?? null };
@@ -153,9 +174,15 @@ function UsedCard({ r, cover, today, onOpen }: { r: UsedRow; cover?: string; tod
         </p>
         <div className="flex items-center gap-2 text-[11px] text-muted-foreground pt-1">
           <span className={cn("tabular-nums", stale && "text-rose-600 dark:text-rose-400 font-semibold")}>{r.status === "sold" ? `판매 ${r.sold_at?.slice(0, 10) ?? ""}` : `입고 ${days ?? "-"}일째`}</span>
-          <span>· 매입 {won(m?.purchase_price)}</span>
+          {cost && cost.purchase != null ? <span>· 원가 {manwon(cost.cost)}</span> : <span>· 매입 {won(m?.purchase_price)}</span>}
           {r.region && <span className="ml-auto truncate">{r.region.replace("전남 ", "")}</span>}
         </div>
+        {cost && (cost.repair.count > 0 || cost.expected != null) && (
+          <p className="text-[11px] flex items-center gap-1.5 tabular-nums">
+            {cost.repair.count > 0 && <span className="text-sky-700 dark:text-sky-300">정비 {cost.repair.count}건 {won(cost.repair.parts + cost.repair.labor)}</span>}
+            {cost.expected != null && <span className={cn("ml-auto font-semibold", cost.expected < 0 ? "text-rose-700 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300")}>예상 손익 {cost.expected < 0 ? "−" : "+"}{cost.expected ? manwon(Math.abs(cost.expected)) : "0원"}</span>}
+          </p>
+        )}
       </div>
     </button>
   );

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   activeSales, costFormFrom, costLines, costTotal, costsPayload, emptyCostForm, filterProfits, groupStockRepairs, monthlyProfit, pct, periodRange,
   profitByClass, profitByKind, profitOf, profitSheetRows, profitTotals, profitView, purchaseHintFor, repairCost, stockRepairSale, stockTotals, stockView,
-  sumRepairs, type HistoryEvent, type ProfitRow, type StockRepair, type StockRow,
+  NO_REPAIRS, stockRowOf, sumRepairs, type HistoryEvent, type ProfitRow, type StockRepair, type StockRow,
 } from "./saleProfit";
 
 const R = (p: Partial<ProfitRow> = {}): ProfitRow => ({
@@ -157,5 +157,19 @@ describe("손익·매출 모아 보기", () => {
     const b = stockView(S({ machine_id: "n", purchase_hint: null }));
     expect(b).toMatchObject({ purchase: null, expected: null });
     expect(stockTotals([a, b])).toMatchObject({ count: 2, cost: 21_000_000, missing: 1, asking: 25_000_000, askingCount: 1, expected: 4_000_000, repairs: 800_000 });
+  });
+});
+
+describe("중고 매물 창 정비·원가", () => {
+  const m = { id: "m1", model_name: "YT5113", manufacturer: "얀마", serial_number: null, classification: "농업용트랙터", entry_date: "2026-10-01", purchase_price: 18_000_000 };
+  it("넣어 둔 원가 없음: 기계 매입가 + 정비 부품·공임, 판매 가격으로 예상 손익", () => {
+    const v = stockView(stockRowOf(m, null, { parts: 609_000, labor: 300_000, count: 2 }, 23_500_000));
+    expect(v).toMatchObject({ purchase: 18_000_000, estimated: true, parts: 609_000, labor: 300_000, cost: 18_909_000, expected: 4_591_000 });
+  });
+  it("원가표의 매입가·운송비·그 밖 부품이 더해지고, 판매 가격이 없으면 예상 손익 없음", () => {
+    const sheet = { purchase_cost: 17_500_000, parts_cost: 100_000, labor_cost: 0, transport_cost: 200_000, other_cost: 50_000, memo: "세척" };
+    const v = stockView(stockRowOf(m, sheet, { parts: 609_000, labor: 300_000, count: 2 }, null));
+    expect(v).toMatchObject({ purchase: 17_500_000, estimated: false, parts: 709_000, transport: 200_000, other: 50_000, cost: 18_759_000, expected: null });
+    expect(stockView(stockRowOf({ ...m, purchase_price: null }, null, NO_REPAIRS, 20_000_000))).toMatchObject({ purchase: null, expected: null });
   });
 });

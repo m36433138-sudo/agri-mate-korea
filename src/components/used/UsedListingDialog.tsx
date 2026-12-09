@@ -13,6 +13,7 @@ import { Switch } from "@/components/ui/switch";
 import { FormDialogTopBar, formDialogBodyClass, formDialogContentClass } from "@/components/forms/FormDialogTopBar";
 import MachinePhotoManager from "@/components/machines/MachinePhotoManager";
 import MachineSaleDialog from "@/components/machines/MachineSaleDialog";
+import UsedCostSection from "./UsedCostSection";
 import { isUnknownSerial } from "@/lib/machineValidation";
 import { useHelpForm } from "@/lib/helpContext";
 import {
@@ -46,13 +47,15 @@ const formOf = (r: UsedRow): Form => ({
  * 중고 매물 한 대: 판매 상태, 마켓에 보일 정보(제목·가격·연식·시간·마력·조수·등급·타이어·지역·특징·설명·사진), 판매자, 내부 메모(최저가 포함).
  * 「마켓에 올리기」는 판매중·예약중이고 가격·사진이 있을 때만 켤 수 있다. 판매완료는 「판매 처리」(MachineSaleDialog, 여기서 바로 연다)가 정한다.
  */
-export default function UsedListingDialog({ row, canEdit, onOpenChange }: { row: UsedRow; canEdit: boolean; onOpenChange: (v: boolean) => void }) {
+export default function UsedListingDialog({ row, canEdit, canSeeCosts = false, onOpenChange }: { row: UsedRow; canEdit: boolean; canSeeCosts?: boolean; onOpenChange: (v: boolean) => void }) {
   const qc = useQueryClient();
   const [sellOpen, setSellOpen] = useState(false);
   const [f, setF] = useState<Form>(() => formOf(row));
   const [saving, setSaving] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
-  useEffect(() => setF(formOf(row)), [row]);
+  // 매물 줄이 바뀌었을 때만 칸을 다시 채운다 (원가·매입가를 저장해 목록이 새로 읽혀도 적고 있던 내용은 그대로)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setF(formOf(row)), [row.id, row.updated_at]);
   const { data: photos = [], isFetched: photosLoaded } = useMachinePhotos(row.machine_id);
   const { data: seller } = useDefaultSeller();
   const m = row.machines;
@@ -171,6 +174,14 @@ export default function UsedListingDialog({ row, canEdit, onOpenChange }: { row:
             {field("특징", <div className="flex flex-wrap gap-1.5">{HIGHLIGHTS.map((h) => chip(f.highlights.includes(h), h, () => set("highlights", f.highlights.includes(h) ? f.highlights.filter((x) => x !== h) : [...f.highlights, h])))}</div>)}
             {field("설명", <Textarea disabled={!canEdit} rows={4} value={f.description} onChange={(e) => set("description", e.target.value)} placeholder="정비한 곳, 바꾼 부품, 포함된 작업기, 사용 이력 등" maxLength={4000} />)}
           </section>
+
+          {canSeeCosts && m && !sold && (
+            <UsedCostSection asking={num(f.asking_price)} canEdit={canEdit}
+              machine={{ id: m.id, model_name: m.model_name, manufacturer: m.manufacturer, serial_number: m.serial_number, classification: m.classification, entry_date: m.entry_date, purchase_price: m.purchase_price }} />
+          )}
+          {canSeeCosts && m && sold && (
+            <p className="text-xs text-muted-foreground rounded-xl border px-3 py-2">팔린 기계의 원가·손익은 <Link to={`/machines/${m.id}`} onClick={() => onOpenChange(false)} className="text-primary">기계 상세 「원가 · 손익」</Link>이나 위쪽 「손익·매출」에서 봐요.</p>
+          )}
 
           <section className="space-y-2">
             <div className="flex items-center gap-2">
