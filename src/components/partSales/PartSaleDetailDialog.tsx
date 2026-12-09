@@ -11,7 +11,9 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { formatPrice } from "@/lib/formatters";
-import { ExternalLink, Printer, Trash2 } from "lucide-react";
+import { ExternalLink, Printer, Trash2, Undo2 } from "lucide-react";
+import { useUserRole } from "@/hooks/useUserRole";
+import { PartReturnDialog } from "@/components/customers/PartReturnDialog";
 import type { PartSaleRow } from "./types";
 import { buyerOf, PAYMENT_MODE_LABELS } from "./types";
 import { StatementPrintDialog } from "@/components/print/StatementPrintDialog";
@@ -24,6 +26,11 @@ export function PartSaleDetailDialog({ sale, onClose, canManage }: {
   const qc = useQueryClient();
   const [confirm, setConfirm] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
+  // 부품 반납: 고객 판매는 그 고객 원장에 빼기 줄로(거래 입력 권한 = 미수금 관리), 이름 없는 손님 판매는 안내
+  const { isAdmin, hasPermission } = useUserRole();
+  const canReturn = isAdmin || hasPermission("manage_receivables");
+  const [returnOpen, setReturnOpen] = useState(false);
+  const [walkinInfo, setWalkinInfo] = useState(false);
 
   const del = useMutation({
     mutationFn: async (id: string) => {
@@ -118,6 +125,11 @@ export function PartSaleDetailDialog({ sale, onClose, canManage }: {
                 <Trash2 className="h-4 w-4 mr-1" /> 판매 취소
               </Button>
             )}
+            {(canReturn || canManage) && (
+              <Button variant="outline" onClick={() => (sale.customer_id && canReturn ? setReturnOpen(true) : setWalkinInfo(true))}>
+                <Undo2 className="h-4 w-4 mr-1" /> 반납
+              </Button>
+            )}
             <Button variant="outline" onClick={() => setPrintOpen(true)}>
               <Printer className="h-4 w-4 mr-1" /> 거래명세서 인쇄
             </Button>
@@ -127,6 +139,37 @@ export function PartSaleDetailDialog({ sale, onClose, canManage }: {
       </Dialog>
 
       {sale && <StatementPrintDialog doc={partSaleToStatement(sale)} open={printOpen} onOpenChange={setPrintOpen} />}
+      {sale.customer_id && canReturn && (
+        <PartReturnDialog open={returnOpen} onOpenChange={setReturnOpen} saleId={sale.id}
+          customer={{ id: sale.customer_id, name: buyerOf(sale) }} />
+      )}
+
+      <AlertDialog open={walkinInfo} onOpenChange={setWalkinInfo}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>부품 반납</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2 text-sm">
+                {sale.customer_id ? (
+                  <p>반납은 거래 원장에 빼기 줄로 넣어요. 미수금 관리 권한이 있는 분께 부탁해 주세요.</p>
+                ) : (
+                  <>
+                    <p><b>전부</b> 돌려받았으면 「판매 취소」를 누르세요. 부품이 {sale.branch} 재고로 돌아가고 받은 돈 기록도 지워져요.</p>
+                    <p><b>일부만</b> 돌려받았으면 손님을 고객으로 등록한 뒤, 그 고객의 거래 원장 「반납」에서 빼기 줄로 넣어 주세요.</p>
+                  </>
+                )}
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>닫기</AlertDialogCancel>
+            {!sale.customer_id && canManage && (
+              <AlertDialogAction onClick={() => { setWalkinInfo(false); setConfirm(true); }}
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90">판매 취소로</AlertDialogAction>
+            )}
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={confirm} onOpenChange={setConfirm}>
         <AlertDialogContent>

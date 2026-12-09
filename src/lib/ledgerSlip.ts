@@ -65,8 +65,49 @@ export function slipResultText(m: SlipMoney): string {
   return `잔액에서 ${signedWon(off)}이 빠졌어요.${m.refund ? ` (그 자리에서 ${signedWon(m.refund)} 돌려줌)` : ""}`;
 }
 
-/** 다른 화면에서 거래 입력을 미리 채워 열 때 (예: 겹친 거래 취소) */
+/** 다른 화면에서 거래 입력을 미리 채워 열 때 (예: 겹친 거래 취소, 부품 반납) */
 export type SlipPreset = {
-  lines: { name: string; spec?: string; qty?: number; price: number; minus?: boolean }[];
+  /** code가 있으면 창고 부품: 빼기 줄이면 저장할 때 그 창고 재고로 되돌아간다 */
+  lines: { name: string; spec?: string; qty?: number; price: number; minus?: boolean; code?: string }[];
   memo?: string;
+  /** 부품을 되돌릴 창고 */
+  branch?: "장흥" | "강진";
 };
+
+/** 손님이 산 부품 한 줄 (원장의 부품 판매·수리·거래 입력 줄) */
+export type BoughtPart = {
+  key: string; date: string; origin: string; originId: string | null;
+  code: string; name: string; qty: number; price: number; branch: "장흥" | "강진" | null;
+};
+
+/**
+ * 반납할 수 있는 수량: 이미 반납(같은 부품번호의 빼기 줄)한 수량은 최근에 산 줄부터 지운다.
+ * 돌려줄 게 남은 줄만, 최근 것부터.
+ */
+export function returnableParts(bought: BoughtPart[], returned: { code: string; qty: number }[]): (BoughtPart & { left: number })[] {
+  const back = new Map<string, number>();
+  for (const r of returned) back.set(r.code, (back.get(r.code) ?? 0) + Math.abs(r.qty));
+  return [...bought]
+    .sort((a, b) => b.date.localeCompare(a.date) || b.key.localeCompare(a.key))
+    .map((b) => {
+      const have = back.get(b.code) ?? 0;
+      const used = Math.min(have, b.qty);
+      back.set(b.code, have - used);
+      return { ...b, left: b.qty - used };
+    })
+    .filter((b) => b.left > 0);
+}
+
+/** 고른 부품으로 거래 입력(빼기 줄) 채우기. 창고가 섞이면 가장 많이 고른 창고로 */
+export function returnPreset(picked: { part: BoughtPart; qty: number }[], today: string): SlipPreset {
+  const rows = picked.filter((p) => p.qty > 0);
+  const count = new Map<string, number>();
+  for (const p of rows) if (p.part.branch) count.set(p.part.branch, (count.get(p.part.branch) ?? 0) + p.qty);
+  const branch = [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] as "장흥" | "강진" | undefined;
+  const days = [...new Set(rows.map((p) => p.part.date))].sort().map((d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`);
+  return {
+    lines: rows.map((p) => ({ name: p.part.name, qty: p.qty, price: p.part.price, minus: true, code: p.part.code })),
+    memo: `${days.join("·")}에 산 부품 반납${today ? ` (${Number(today.slice(5, 7))}/${Number(today.slice(8, 10))} 받음)` : ""}`,
+    branch,
+  };
+}

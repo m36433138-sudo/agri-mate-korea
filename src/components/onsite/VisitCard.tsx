@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { CalendarCheck, Check, MapPin, MoreHorizontal, Navigation, Pause, Pencil, Phone, Play, RotateCcw, Tractor } from "lucide-react";
+import { AlertTriangle, CalendarCheck, Check, CheckCircle2, MapPin, MoreHorizontal, Navigation, Pause, Pencil, Phone, Play, RotateCcw, Tractor, Wrench } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { OnsiteVisit, VisitInput, VisitStatus } from "@/lib/onsiteVisits";
 import { navLinks } from "@/lib/onsiteRoute";
+import { needsRepairRecord } from "@/lib/onsiteRepair";
+import { formatPrice } from "@/lib/formatters";
 
 export const STATUS_STYLE: Record<VisitStatus, { dot: string; pill: string; bar: string }> = {
   대기: { dot: "bg-slate-400", pill: "bg-slate-500/15 text-slate-700 dark:text-slate-300", bar: "#94a3b8" },
@@ -42,15 +44,23 @@ type Props = {
   order?: { no: number; km: number };
   onEdit: (v: OnsiteVisit) => void;
   onPatch: (v: OnsiteVisit, change: Partial<VisitInput>) => void;
+  /** 수리 기록 남기기 창 (완료를 누를 때도 연다) */
+  onRepair?: (v: OnsiteVisit) => void;
 };
 
-export function VisitCard({ visit: v, canManage, order, onEdit, onPatch }: Props) {
+export function VisitCard({ visit: v, canManage, order, onEdit, onPatch, onRepair }: Props) {
   const [open, setOpen] = useState(false);
   const st = STATUS_STYLE[v.status];
   const links = navLinks(v);
   const today = kstToday();
   const plannedToday = v.scheduled_on === today;
   const setStatus = (status: VisitStatus) => onPatch(v, { status, completed_on: status === "완료" ? today : null });
+  // 완료하면 바로 수리 기록 창: 수리 이력이 있어야 원장 청구·부품 재고 차감이 된다
+  const complete = () => {
+    setStatus("완료");
+    onRepair?.({ ...v, status: "완료", completed_on: today });
+  };
+  const needs = needsRepairRecord(v);
 
   return (
     <div className="bg-card rounded-3xl card-shadow border border-border/70 overflow-hidden min-w-0" style={{ boxShadow: `inset 0 3px 0 ${st.bar}` }}>
@@ -146,11 +156,32 @@ export function VisitCard({ visit: v, canManage, order, onEdit, onPatch }: Props
             <Button variant="outline" className="h-11 rounded-full px-2 gap-1.5" disabled={v.status === "진행중"} onClick={() => setStatus("진행중")}>
               <Play className="h-4 w-4 shrink-0" />{v.status === "진행중" ? "진행 중" : "시작"}
             </Button>
-            <Button variant="outline" className="h-11 rounded-full px-2 gap-1.5 text-emerald-700 dark:text-emerald-400 border-emerald-500/40" onClick={() => setStatus("완료")}>
+            <Button variant="outline" className="h-11 rounded-full px-2 gap-1.5 text-emerald-700 dark:text-emerald-400 border-emerald-500/40" onClick={complete}>
               <Check className="h-4 w-4 shrink-0" />완료
             </Button>
           </div>
         )}
+
+        {v.status === "완료" && (needs ? (
+          <div className="flex items-center gap-2 rounded-2xl bg-amber-500/10 border border-amber-500/30 px-3 py-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span className="flex-1 min-w-0 text-xs leading-snug text-amber-800 dark:text-amber-300"><b>수리 기록 없음</b> · 청구·재고가 안 잡혀요</span>
+            {canManage && onRepair && (
+              <Button size="sm" className="h-9 rounded-full gap-1 shrink-0" onClick={() => onRepair(v)}><Wrench className="h-3.5 w-3.5" />기록하기</Button>
+            )}
+          </div>
+        ) : v.repair_id ? (
+          <button type="button" disabled={!canManage || !onRepair} onClick={() => onRepair?.(v)}
+            className="w-full flex items-center gap-2 rounded-2xl bg-emerald-500/10 px-3 py-2 text-left text-xs text-emerald-800 dark:text-emerald-300 disabled:cursor-default">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span className="flex-1 min-w-0 truncate">수리 이력에 올림{v.repair ? ` · ${v.repair.is_free_service ? "무상" : formatPrice(Number(v.repair.total_cost) || 0)}` : ""}</span>
+          </button>
+        ) : v.no_repair_reason ? (
+          <button type="button" disabled={!canManage || !onRepair} onClick={() => onRepair?.(v)}
+            className="w-full rounded-2xl bg-muted/60 px-3 py-2 text-left text-xs text-muted-foreground truncate disabled:cursor-default">
+            기록 필요 없음 · {v.no_repair_reason}
+          </button>
+        ) : null)}
       </div>
     </div>
   );

@@ -123,6 +123,18 @@ describe("techStats", () => {
     const b = list[1];
     expect(b).toMatchObject({ branch: "강진", repairs: 1, onsite: 1, total: 2, together: 1, board: 0, avgDays: "-" });
   });
+
+  it("수리 이력과 이은 방문수리는 합계에 한 번만", () => {
+    const dec = { from: "2026-12-01", to: "2026-12-31" };
+    const linked: StatsData = {
+      ...data,
+      repairs: [repair({ id: "rx", technician: "기사B" })],
+      onsite: [{ id: "o9", date: "2026-12-03", branch: "강진", technician: "기사B", customer: "고객2", machine: "콤바인", category: null, detail: "", repairId: "rx" }],
+    };
+    const b = techStats(filterData(linked, dec, "전체", techBranch), monthKeysOf(dec), techBranch).find((t) => t.name === "기사B")!;
+    expect(b).toMatchObject({ repairs: 1, onsite: 1, total: 1 });
+    expect(b.months).toEqual([1]);
+  });
 });
 
 describe("monthly + sales groups", () => {
