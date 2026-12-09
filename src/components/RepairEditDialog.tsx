@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { FormDialogTopBar, formDialogBodyClass, formDialogContentClass } from "@/components/forms/FormDialogTopBar";
 import { useUnsavedGuard } from "@/hooks/useUnsavedGuard";
+import { COST_QUERY_KEYS } from "@/components/machines/costData";
 import { useToast } from "@/hooks/use-toast";
 import { Plus, Trash2, Search, Map as MapIcon, Camera, Gift } from "lucide-react";
 import RepairPhotoPartsDialog from "@/components/repair/RepairPhotoPartsDialog";
@@ -58,6 +59,7 @@ export default function RepairEditDialog({ open, onOpenChange, repair }: Props) 
   const [accountingPosted, setAccountingPosted] = useState(false);
   const [isFree, setIsFree] = useState(false);
   const [freeReason, setFreeReason] = useState("");
+  const [stockRepair, setStockRepair] = useState(false);
 
   const [partRows, setPartRows] = useState<PartRow[]>([]);
   const [defaultBranch, setDefaultBranch] = useState<"장흥" | "강진">("장흥");
@@ -112,6 +114,7 @@ export default function RepairEditDialog({ open, onOpenChange, repair }: Props) 
       setAccountingPosted(!!repair.accounting_posted);
       setIsFree(!!repair.is_free_service);
       setFreeReason(repair.free_reason ?? "");
+      setStockRepair(!!repair.stock_repair);
       setPartSearch("");
       setManualName("");
       setManualNumber("");
@@ -259,7 +262,8 @@ export default function RepairEditDialog({ open, onOpenChange, repair }: Props) 
           operating_hours: parseInt(operatingHours) || null,
           notes: notes || null,
           accounting_posted: accountingPosted,
-        })
+          stock_repair: stockRepair,
+        } as never)
         .eq("id", repair.id);
       if (error) throw error;
 
@@ -342,6 +346,7 @@ export default function RepairEditDialog({ open, onOpenChange, repair }: Props) 
       qc.invalidateQueries({ queryKey: ["repairs"] });
       qc.invalidateQueries({ queryKey: ["repairs-recent"] });
       qc.invalidateQueries({ queryKey: ["repair-parts-edit", repair?.id] });
+      for (const k of [...COST_QUERY_KEYS, "customer-ledger", "finance"]) qc.invalidateQueries({ queryKey: [k] });
       toast({ title: "수정되었습니다." });
       onOpenChange(false);
     },
@@ -351,7 +356,7 @@ export default function RepairEditDialog({ open, onOpenChange, repair }: Props) 
   const valid = repairDate && repairContent;
 
   const snapshot = JSON.stringify({
-    repairDate, repairContent, technician, laborCost, operatingHours, notes, accountingPosted, isFree, freeReason,
+    repairDate, repairContent, technician, laborCost, operatingHours, notes, accountingPosted, isFree, freeReason, stockRepair,
     parts: partRows.map((r) => [r.part_id, r.part_name, r.part_number, r.quantity, r.unit_price, r.branch]),
   });
   const closeNow = useCallback(() => onOpenChange(false), [onOpenChange]);
@@ -425,6 +430,18 @@ export default function RepairEditDialog({ open, onOpenChange, repair }: Props) 
               onCheckedChange={(v) => setAccountingPosted(!!v)}
             />
             <Label htmlFor="edit-accounting" className="cursor-pointer text-sm">전산 기표 완료</Label>
+          </div>
+
+          <div className="rounded-lg border p-3 space-y-1">
+            <div className="flex items-center gap-2">
+              <Checkbox id="edit-stock" checked={stockRepair} onCheckedChange={(v) => setStockRepair(!!v)} />
+              <Label htmlFor="edit-stock" className="cursor-pointer text-sm">재고 기계 수리 (손님 청구 없음)</Label>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {stockRepair
+                ? "거래 원장에 올리지 않고 이 기계 판매 손익의 부품대금·공임(원가)으로 넣어요. 팔기 전에 한 상품화 수리에 켜요."
+                : "판매 전에 우리 재고로 한 수리였다면 켜세요. 켜면 손님 원장에서 빠지고 판매 손익 원가로 들어가요."}
+            </p>
           </div>
 
           <div className="rounded-lg border p-3 space-y-2">

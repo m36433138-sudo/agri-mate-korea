@@ -25,7 +25,8 @@ import { similarLedgerLines } from "@/lib/customerLedger";
 import { useLedgerSwitchDate, useMjWindowLines, useNearbyLedgerLines } from "@/components/receivables/receivableData";
 import { MjOverlapAlert } from "@/components/receivables/MjOverlapAlert";
 import { mjOverlaps } from "@/lib/mjOverlap";
-import { costTotal, costsPayload, emptyCostForm, profitOf, type CostForm } from "@/lib/saleProfit";
+import { costFormFrom, costTotal, costsPayload, emptyCostForm, NO_REPAIRS, profitOf, type CostForm } from "@/lib/saleProfit";
+import { useStockCostSheet } from "@/components/machines/costData";
 import { signedWon } from "@/lib/ledgerSlip";
 import { SaleProfitFields, SaleProfitHeading } from "@/components/machines/SaleProfitFields";
 import { cn } from "@/lib/utils";
@@ -61,6 +62,12 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
   useEffect(() => {
     if (open) { setF(emptySaleForm(kstToday(), digits(initialPrice))); setDupOk(false); setMjOk(false); setCosts(emptyCostForm(machine.purchase_price)); }
   }, [open, initialPrice, machine.purchase_price]);
+  // 재고일 때 넣어 둔 원가(운송비·기타 등)와 재고 수리(부품·공임)로 손익 칸을 채운다
+  const { data: openCost } = useStockCostSheet(machine.id, open && !linkOnly);
+  const repair = openCost?.repair ?? NO_REPAIRS;
+  useEffect(() => {
+    if (open && openCost?.sheet) setCosts(costFormFrom(openCost.sheet, machine.purchase_price));
+  }, [open, openCost?.sheet, machine.purchase_price]);
   // 중고 매물이 있으면 전 주인·면세유를 채워 둔다 (고칠 수 있음)
   useEffect(() => {
     if (!open || !listing) return;
@@ -99,7 +106,7 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
     ...(mjHits.length && !mjOk ? ["천년경영에 같은 금액 판매가 이미 있어요 (판매가 아래에서 확인)"] : []),
   ];
   const costPayload = linkOnly ? null : costsPayload(costs);
-  const profit = profitOf(price, costTotal(costs)).profit;
+  const profit = profitOf(price, costTotal(costs, repair)).profit;
   const set = <K extends keyof SaleForm>(k: K, v: SaleForm[K]) => setF((x) => ({ ...x, [k]: v }));
   const setTrade = (p: Partial<SaleForm["tradeIn"]>) => setF((x) => ({ ...x, tradeIn: { ...x.tradeIn, ...p } }));
   const setPo = (p: Partial<NonNullable<SaleForm["prevOwner"]>>) => setF((x) => (x.prevOwner ? { ...x, prevOwner: { ...x.prevOwner, ...p } } : x));
@@ -122,10 +129,10 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
     setSaving(false);
     if (error) { toast.error(linkOnly ? "고객 연결을 못 했어요" : "판매 처리를 못 했어요", { description: error.message }); return; }
     const r = (data ?? {}) as { buyer_customer_id?: string | null; trade_in_machine_id?: string | null };
-    for (const k of ["machine", "machines", "machine-sales-history", "customers", "customers-search", "customer-machines", "customer-machine-history", "sale-buyer-machines", "sale-costs", "sale-profits", "customer-ledger", "finance", "ledger-overlaps"]) qc.invalidateQueries({ queryKey: [k] });
+    for (const k of ["machine", "machines", "machine-sales-history", "customers", "customers-search", "customer-machines", "customer-machine-history", "sale-buyer-machines", "sale-costs", "sale-profits", "stock-costs", "customer-ledger", "finance", "ledger-overlaps"]) qc.invalidateQueries({ queryKey: [k] });
     invalidateUsed(qc);
     toast.success(linkOnly ? "고객에게 연결했어요" : "판매 처리했어요", {
-      description: saleSummary(f, linkOnly) + (costPayload?.purchase_cost != null ? ` · 남는 돈 ${signedWon(profit)}` : ""),
+      description: saleSummary(f, linkOnly) + (costPayload?.purchase_cost != null ? ` · 손익 ${signedWon(profit)}` : ""),
       ...(r.trade_in_machine_id ? { action: { label: "보상 중고 열기", onClick: () => navigate(`/used-machines?machine=${r.trade_in_machine_id}`) } } : {}),
     });
     onOpenChange(false);
@@ -148,7 +155,7 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
       out.push(f.buyerMode === "unknown" ? "고객이 없어 거래 원장에는 안 적혀요 (나중에 고객을 이으면 판매 이력에 남아요)"
         : beforeSwitch ? `판매일이 장부 전환일(${switchDate}) 전이라 고객 거래 원장에는 안 적혀요 (그때 거래는 천년경영 원장이 장부예요)`
         : `고객 거래 원장에 판매가가 적혀 잔액(미수금)에 더해져요${f.tradeIn.on ? " · 보상가는 대물로 빠져요" : ""}`);
-      if (costPayload) out.push(costPayload.purchase_cost != null ? `판매 손익을 남겨요 · 남는 돈 ${signedWon(profit)}` : "판매 손익을 남겨요 (매입가는 나중에 넣어도 돼요)");
+      if (costPayload) out.push(costPayload.purchase_cost != null ? `판매 손익을 남겨요 · 손익 ${signedWon(profit)}` : "판매 손익을 남겨요 (매입가는 나중에 넣어도 돼요)");
     }
     if (listing) out.push("중고 매물은 판매완료가 되고, 마켓에 올렸으면 마켓에서도 판매완료로 바뀌어요");
     if (f.prevOwner?.register && !f.prevOwner.linked && f.prevOwner.name.trim()) out.push(`전 주인 「${f.prevOwner.name.trim()}」을(를) 고객으로 등록해요`);
@@ -235,7 +242,7 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
           {!linkOnly && (
             <section className="space-y-3 rounded-2xl border p-3">
               <SaleProfitHeading />
-              <SaleProfitFields value={costs} onChange={setCosts} price={price} />
+              <SaleProfitFields value={costs} onChange={setCosts} price={price} repair={repair} repairs={openCost?.repairs} />
             </section>
           )}
 

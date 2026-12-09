@@ -31,6 +31,7 @@ import { AddMachineForCustomerDialog } from "@/components/machines/AddMachineFor
 import { useUserRole } from "@/hooks/useUserRole";
 import { repairSaveProblems } from "@/lib/repairSaveHint";
 import { useHelpForm } from "@/lib/helpContext";
+import { COST_QUERY_KEYS } from "@/components/machines/costData";
 
 type PartRow = {
   part_id: string;
@@ -190,6 +191,16 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
 
   const [machineSearch, setMachineSearch] = useState("");
   const [selectedMachineId, setSelectedMachineId] = useState(machineId || "");
+  // 재고(우리) 기계 수리: 손님 청구 없이 그 기계 판매 손익의 부품·공임으로 들어간다 (DB가 저장할 때 표시)
+  const { data: pickedMachine } = useQuery({
+    queryKey: ["machine-stock-state", selectedMachineId],
+    enabled: open && !!selectedMachineId,
+    queryFn: async () => {
+      const { data } = await supabase.from("machines").select("status, machine_type").eq("id", selectedMachineId).maybeSingle();
+      return data as { status: string | null; machine_type: string | null } | null;
+    },
+  });
+  const stockMachine = pickedMachine?.status === "재고중";
   const [selectedMachineName, setSelectedMachineName] = useState(machineName || "");
   const [machineResults, setMachineResults] = useState<any[]>([]);
   // 검색이 끝난 글자 (결과 0건 안내를 검색 도중에 띄우지 않으려고)
@@ -748,6 +759,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
       qc.invalidateQueries({ queryKey: ["error-code-log"] });
       qc.invalidateQueries({ queryKey: ["all-repairs"] });
       qc.invalidateQueries({ queryKey: ["repairs-recent"] });
+      for (const k of COST_QUERY_KEYS) qc.invalidateQueries({ queryKey: [k] });
 
       if (draftPrefill?.draftId && onDraftFinalized) {
         onDraftFinalized(draftPrefill.draftId);
@@ -1332,6 +1344,14 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
           </div>
 
           <div className="space-y-3 pt-5 pb-2">
+            {stockMachine ? (
+              <div className="rounded-lg border border-sky-500/40 bg-sky-500/10 p-3 space-y-1">
+                <p className="text-sm font-semibold text-sky-900 dark:text-sky-200">재고 기계 수리예요 (손님 청구 없음)</p>
+                <p className="text-xs text-sky-900/80 dark:text-sky-200/80">
+                  거래 원장에 올라가지 않고, 부품·공임 {formatPrice(totalCost)}이 이 기계 판매 손익의 원가로 들어가요. 부품 재고는 그대로 빠져요.
+                </p>
+              </div>
+            ) : (
             <div className="rounded-lg border p-3 space-y-2">
               <Label className="text-sm">결제</Label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -1360,6 +1380,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
                 </p>
               )}
             </div>
+            )}
 
             <div className="flex items-center gap-2 px-1">
               <Checkbox

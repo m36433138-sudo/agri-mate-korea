@@ -41,7 +41,7 @@ async function load(from: string, to: string): Promise<Loaded> {
 
   // 앱 수리 (±3일): 이미 있는지, 앱에만 있는지
   const repairs = (await fetchAllRows<any>((a, b) => db.from("repairs")
-    .select("id, repair_date, ledger_key, repair_content, accounting_posted, technician, total_cost, machines!inner(customer_id, customers(name))")
+    .select("id, repair_date, ledger_key, repair_content, accounting_posted, stock_repair, technician, total_cost, machines!inner(customer_id, customers(name))")
     .gte("repair_date", shift(from, -3)).lte("repair_date", shift(to, 3)).order("id").range(a, b)))
     .map((r) => ({ ...r, customer_id: r.machines?.customer_id ?? null, customer: r.machines?.customers?.name ?? "" })) as (AppRepair & { customer: string })[];
 
