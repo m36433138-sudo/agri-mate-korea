@@ -98,7 +98,7 @@ export function useOnsiteVisits(canManage: boolean) {
     },
     onSuccess: (saved, { change }) => {
       // 일정(가기로 한 날)·좌표는 앱 전용이라 시트에 쓸 필요 없다
-      const sheetFields = Object.keys(change).some((k) => !["scheduled_on", "lat", "lng", "geocoded_address"].includes(k));
+      const sheetFields = Object.keys(change).some((k) => !["scheduled_on", "lat", "lng", "geocoded_address", "repair_id", "no_repair_reason"].includes(k));
       if (sheetFields) void mirrorVisit(saved).then((ok) => { if (!ok) backupFailed(); });
     },
     onSettled: () => qc.invalidateQueries({ queryKey: KEY }),

@@ -30,12 +30,17 @@ export interface OnsiteVisit {
   lat: number | null;
   lng: number | null;
   geocoded_address: string | null;
+  /** 이 방문으로 남긴 수리 이력 (원장 청구·재고 차감) */
+  repair_id?: string | null;
+  /** 수리 기록이 필요 없는 이유 (점검·상담만 등) */
+  no_repair_reason?: string | null;
+  repair?: { id: string; repair_date: string; total_cost: number | null; is_free_service: boolean | null } | null;
   created_at: string;
   updated_at: string;
 }
 
-export type VisitInput = Omit<OnsiteVisit, "id" | "created_at" | "updated_at" | "sheet_row" | "sheet_raw" | "lat" | "lng" | "geocoded_address"> &
-  Partial<Pick<OnsiteVisit, "sheet_row" | "sheet_raw" | "lat" | "lng" | "geocoded_address">>;
+export type VisitInput = Omit<OnsiteVisit, "id" | "created_at" | "updated_at" | "sheet_row" | "sheet_raw" | "lat" | "lng" | "geocoded_address" | "repair" | "repair_id" | "no_repair_reason"> &
+  Partial<Pick<OnsiteVisit, "sheet_row" | "sheet_raw" | "lat" | "lng" | "geocoded_address" | "repair_id" | "no_repair_reason">>;
 
 const n = (v: string | undefined | null) => (v && v.trim() ? v.trim() : null);
 const db = supabase as any;
@@ -110,7 +115,7 @@ export function visitToSheetFields(v: VisitInput): Partial<Record<OnsiteField, s
 export async function fetchVisits(): Promise<OnsiteVisit[]> {
   const all: OnsiteVisit[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await db.from("onsite_visits").select("*").order("created_at", { ascending: false }).range(from, from + 999);
+    const { data, error } = await db.from("onsite_visits").select("*, repair:repairs(id, repair_date, total_cost, is_free_service)").order("created_at", { ascending: false }).range(from, from + 999);
     if (error) throw new Error(error.message);
     all.push(...(data ?? []));
     if (!data || data.length < 1000) break;

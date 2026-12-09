@@ -42,8 +42,11 @@ export function useMyAssignedWork() {
       const [ops, onsite, ins, quotes, recv] = await Promise.all([
         safe<any>(db.from("operation_rows").select("branch, row_index, status_label, customer_name, machine, model, requirements, technician, is_completed")
           .ilike("technician", like).eq("is_completed", false).limit(200)),
-        safe<any>(db.from("onsite_visits").select("id, status, customer_name, machine, model, detail, technician, scheduled_on, address")
-          .ilike("technician", like).neq("status", "완료").limit(200)),
+        // 아직 할 방문 + 끝냈는데 수리 기록을 안 남긴 방문 (최근 60일)
+        safe<any>(db.from("onsite_visits").select("id, status, customer_name, machine, model, detail, technician, scheduled_on, address, repair_id, no_repair_reason")
+          .ilike("technician", like)
+          .or(`status.neq.완료,and(status.eq.완료,repair_id.is.null,no_repair_reason.is.null,updated_at.gte.${new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10)})`)
+          .limit(200)),
         safe<any>(db.from("insurance_repairs").select("id, status, technician, claim_number, description, customers(name), machines(model_name)")
           .ilike("technician", like).neq("status", "완료").limit(200)),
         safe<any>(db.from("quotes").select("id, quote_number, quote_date, customer_name, total_amount, assignee, quote_type")
@@ -57,11 +60,15 @@ export function useMyAssignedWork() {
         id: `op-${r.branch}-${r.row_index}`, kind: "operations", title: r.customer_name ?? "-", badge: r.status_label ?? undefined,
         sub: [r.branch, [r.machine, r.model].filter(Boolean).join(" "), r.requirements].filter(Boolean).join(" · "), to: "/dashboard/operations",
       });
-      for (const r of onsite) if (isMine(r.technician, name)) out.push({
-        id: `on-${r.id}`, kind: "onsite", title: r.customer_name, badge: r.status, date: r.scheduled_on,
-        tone: r.scheduled_on && r.scheduled_on < today ? "late" : "normal",
-        sub: [[r.machine, r.model].filter(Boolean).join(" "), r.detail, r.address].filter(Boolean).join(" · "), to: "/onsite-repairs",
-      });
+      for (const r of onsite) if (isMine(r.technician, name)) {
+        const unrecorded = r.status === "완료";
+        out.push({
+          id: `on-${r.id}`, kind: "onsite", title: r.customer_name, badge: unrecorded ? "수리 기록 없음" : r.status, date: unrecorded ? null : r.scheduled_on,
+          tone: unrecorded || (r.scheduled_on && r.scheduled_on < today) ? "late" : "normal",
+          sub: [[r.machine, r.model].filter(Boolean).join(" "), unrecorded ? "끝냈는데 수리 이력이 없어요 — 청구·재고가 안 잡혀요" : r.detail, r.address].filter(Boolean).join(" · "),
+          to: unrecorded ? "/onsite-repairs?need=1" : "/onsite-repairs",
+        });
+      }
       for (const r of ins) if (isMine(r.technician, name)) out.push({
         id: `in-${r.id}`, kind: "insurance", title: r.customers?.name ?? "-", badge: r.status,
         sub: [r.machines?.model_name, r.claim_number, r.description].filter(Boolean).join(" · "), to: "/insurance-repairs",

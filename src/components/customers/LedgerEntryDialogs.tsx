@@ -76,9 +76,11 @@ export function LedgerSlipDialog({ open, onOpenChange, customer, preset }: {
     if (!open) return;
     setDate(kstToday()); setPaid(""); setRefund(""); setMethod("현금"); setSearch(""); setDupOk(false); setMjOk(false);
     setLines(preset?.lines.length
-      ? preset.lines.map((l) => ({ name: l.name, spec: l.spec ?? "", qty: String(l.qty ?? 1), price: String(l.price), minus: !!l.minus }))
+      ? preset.lines.map((l) => ({ name: l.name, spec: l.spec ?? "", qty: String(l.qty ?? 1), price: String(l.price), minus: !!l.minus, code: l.code }))
       : [emptyLine()]);
     setMemo(preset?.memo ?? "");
+    // 반납처럼 창고가 정해진 경우 (기억하는 창고는 안 바꾼다)
+    if (preset?.branch) setBranch(preset.branch);
   }, [open, preset]);
   useEffect(() => { const t = setTimeout(() => setDebounced(search.trim()), 250); return () => clearTimeout(t); }, [search]);
   const pickBranch = (b: Branch) => { setBranch(b); try { localStorage.setItem(BRANCH_KEY, b); } catch { /* 기억 못 해도 된다 */ } };
@@ -240,7 +242,7 @@ export function LedgerSlipDialog({ open, onOpenChange, customer, preset }: {
                   <Button type="button" variant="ghost" size="icon" className="h-9 w-9 hidden sm:inline-flex" aria-label="줄 빼기" onClick={() => removeLine(i)}><Trash2 className="h-4 w-4" /></Button>
                   {l.code && (
                     <p className="col-[1/-1] -mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted-foreground">
-                      <Package className="h-3 w-3" /><span className="font-mono">{l.code}</span>· {branch} 재고 {l.stock ?? "-"}개
+                      <Package className="h-3 w-3" /><span className="font-mono">{l.code}</span>{l.stock != null && <>· {branch} 재고 {l.stock}개</>}
                       {l.minus
                         ? <span className="text-sky-700 dark:text-sky-300">· 반품이라 {branch} 재고로 {Number(l.qty) || 0}개 되돌려요</span>
                         : l.stock != null && Number(l.qty) > l.stock && <span className="text-destructive">· 재고보다 많아요</span>}

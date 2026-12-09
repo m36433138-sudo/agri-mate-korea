@@ -14,7 +14,7 @@ import { Panel } from "@/components/dashboard/Panel";
 import { SalesTrendChart } from "@/components/dashboard/SalesTrendChart";
 import { AiAssistantCard, DeltaChip, KpiCard, TechnicianLoad } from "@/components/dashboard/DashboardBits";
 import {
-  Tractor, Wrench, ClipboardList, Truck, TrendingUp, Plus, FileWarning, Wallet, Coins, CalendarDays,
+  Tractor, Wrench, ClipboardList, Truck, TrendingUp, Plus, FileWarning, Wallet, Coins, CalendarDays, HandCoins,
   type LucideIcon,
 } from "lucide-react";
 import { formatPrice, formatDate } from "@/lib/formatters";
@@ -38,7 +38,7 @@ const AI_SUGGESTIONS = ["이번 달 판매 실적은 어떤가요?", "수리 이
 export default function Dashboard() {
   useRealtimeSync("machines", [["machines"]]);
   useRealtimeSync("repairs", [["repairs-recent"], ["dashboard-repair-counts"], ["dashboard-repair-trend"]]);
-  const { profile } = useUserRole();
+  const { profile, isAdmin, hasPermission } = useUserRole();
   const { finance, isLoading: fl } = useFinance();
   const receivables = finance.filter((f) => f.record_type === "receivable" && !f.is_paid);
   const receivableOutstanding = receivables.reduce((s, f) => s + outstandingOf(f), 0);
@@ -124,6 +124,8 @@ export default function Dashboard() {
     { label: "작업현황판", icon: ClipboardList, to: "/dashboard/operations" },
     { label: "방문수리 접수", icon: Truck, to: "/onsite-repairs" },
     { label: "실적 현황", icon: TrendingUp, to: "/dashboard/stats" },
+    // 「기계 매출은 어디서 하나요?」: 재고 기계를 골라 판매 처리
+    ...(isAdmin || hasPermission("add_machines") || hasPermission("edit_machines") ? [{ label: "기계 판매", icon: HandCoins, to: "/machines?sell=1" }] : []),
   ];
 
   return (

@@ -66,13 +66,14 @@ function useStatsData(span: DateRange) {
     queryFn: async (): Promise<OnsiteRec[]> => {
       const rows = await fetchAllRows<any>((a, b) =>
         db.from("onsite_visits")
-          .select("id, branch, technician, completed_on, scheduled_on, updated_at, customer_name, machine, model, category, detail")
+          .select("id, branch, technician, completed_on, scheduled_on, updated_at, customer_name, machine, model, category, detail, repair_id")
           .eq("status", "완료").order("id").range(a, b));
       // 완료일을 안 적은 방문수리가 많아서: 완료일 → 예정일 → 마지막으로 고친 날
       return rows.map((r) => ({
         id: r.id, date: toYmd(r.completed_on) ?? toYmd(r.scheduled_on) ?? toYmd(r.updated_at),
         branch: r.branch, technician: r.technician, customer: r.customer_name ?? "",
         machine: [r.machine, r.model].filter(Boolean).join(" "), category: r.category, detail: r.detail ?? "",
+        repairId: r.repair_id ?? null,
       }));
     },
   });
@@ -330,7 +331,7 @@ export default function RepairStats() {
       {tab === "tech" && (
         <div className="space-y-5">
           <p className="text-xs text-muted-foreground">
-            수리이력과 방문수리 완료를 담당 기사마다 셌어요. 같이 한 일은 각자 1건이에요. 작업현황판 출고는 수리이력으로 옮긴 일과 겹칠 수 있어서 따로 적었어요.
+            수리이력과 방문수리 완료를 담당 기사마다 셌어요. 같이 한 일은 각자 1건이고, 수리 이력과 이은 방문수리는 합계에 한 번만 들어가요. 작업현황판 출고는 수리이력으로 옮긴 일과 겹칠 수 있어서 따로 적었어요.
             {branch !== "전체" && " 수리이력은 부품을 뺀 창고, 없으면 담당 기사의 소속 지점으로 나눴어요."}
           </p>
           {loadingMain ? (

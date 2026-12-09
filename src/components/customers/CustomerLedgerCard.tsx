@@ -6,10 +6,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
-import { BookOpenText, ChevronLeft, ChevronRight, Gift, Printer, Plus, Wallet, Trash2 } from "lucide-react";
+import { BookOpenText, ChevronLeft, ChevronRight, Gift, Printer, Plus, Undo2, Wallet, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { LedgerSlipDialog } from "@/components/customers/LedgerEntryDialogs";
 import { PaymentSlipDialog } from "@/components/receivables/PaymentSlipDialog";
+import { PartReturnDialog } from "@/components/customers/PartReturnDialog";
 import { invalidateReceivables as refreshLedger, useLedgerSwitchDate } from "@/components/receivables/receivableData";
 import { cn } from "@/lib/utils";
 import { fetchAllRows } from "@/lib/pagination";
@@ -66,6 +67,7 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
   const head = fam?.head ?? null;
   const [payOpen, setPayOpen] = useState(false);
   const [slipOpen, setSlipOpen] = useState(false);
+  const [returnOpen, setReturnOpen] = useState(false);
   const lines = useMemo(() => data?.lines ?? [], [data]);
   const years = useMemo(() => ledgerYears(lines), [lines]);
   const [year, setYear] = useState<number | null>(null);
@@ -124,6 +126,7 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
           <div className="flex gap-2 w-full sm:w-auto sm:ml-auto">
             <Button size="sm" className="gap-1 flex-1 sm:flex-none" onClick={() => setPayOpen(true)}><Wallet className="h-4 w-4" />입금</Button>
             <Button size="sm" variant="outline" className="gap-1 flex-1 sm:flex-none" onClick={() => setSlipOpen(true)}><Plus className="h-4 w-4" />거래 입력</Button>
+            <Button size="sm" variant="outline" className="gap-1 flex-1 sm:flex-none" onClick={() => setReturnOpen(true)} title="손님이 돌려준 부품: 원장에서 빼고 재고로 되돌려요"><Undo2 className="h-4 w-4" />반납</Button>
           </div>
         )}
         <div className="flex items-center gap-1">
@@ -224,6 +227,7 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
       {doc && <StatementPrintDialog doc={doc} open={printOpen} onOpenChange={setPrintOpen} />}
       {canManage && <PaymentSlipDialog open={payOpen} onOpenChange={setPayOpen} customer={customer} balance={payBalance} familyHead={head} />}
       {canManage && <LedgerSlipDialog open={slipOpen} onOpenChange={setSlipOpen} customer={customer} />}
+      {canManage && <PartReturnDialog open={returnOpen} onOpenChange={setReturnOpen} customer={customer} />}
     </Card>
   );
 }

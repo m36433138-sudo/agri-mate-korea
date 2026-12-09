@@ -5,9 +5,11 @@ import { useLiveStaff } from "@/hooks/useMyAttendance";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { DownloadCloud, List, LocateFixed, Map as MapIcon, Plus, RefreshCw, UserRound } from "lucide-react";
+import { AlertTriangle, DownloadCloud, List, LocateFixed, Map as MapIcon, Plus, RefreshCw, UserRound } from "lucide-react";
 import { PageHeader, SearchField, Segmented, ShowMore } from "@/components/page/PageParts";
 import { OnsiteRowFormModal } from "@/components/onsite/OnsiteRowFormModal";
+import { OnsiteRepairDialog } from "@/components/onsite/OnsiteRepairDialog";
+import { needsRepairRecord } from "@/lib/onsiteRepair";
 import { VisitCard, isUrgent, kstToday } from "@/components/onsite/VisitCard";
 import { useOnsiteVisits, useGeocodeQueue } from "@/hooks/useOnsiteVisits";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -39,11 +41,12 @@ function sortTodo(a: OnsiteVisit, b: OnsiteVisit) {
 export default function OnsiteRepairs() {
   const { hasPermission, isAdmin, userId, profile } = useUserRole();
   const canManage = hasPermission("manage_onsite");
+  const canAddRepair = isAdmin || hasPermission("manage_repairs");
   const { visits, isLoading, error, refetch, isFetching, save, patch, remove, importSheet } = useOnsiteVisits(canManage);
   useGeocodeQueue(visits, canManage);
 
-  const [tab, setTab] = useState<Tab>("todo");
   const [params] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(params.get("need") === "1" ? "done" : "todo");
   const [view, setView] = useState<"list" | "map">(params.get("view") === "map" ? "map" : "list");
   const { data: liveStaff = [] } = useLiveStaff(view === "map");
   const [branch, setBranch] = useState<"전체" | "장흥" | "강진">("전체");
@@ -51,6 +54,10 @@ export default function OnsiteRepairs() {
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(100);
   const [modal, setModal] = useState<{ open: boolean; visit: OnsiteVisit | null }>({ open: false, visit: null });
+  // 수리 기록 남기기 (완료를 누를 때, 「수리 기록 없음」 카드에서)
+  const [repairFor, setRepairFor] = useState<OnsiteVisit | null>(null);
+  const repairVisit = repairFor ? visits.find((v) => v.id === repairFor.id) ?? repairFor : null;
+  const [needOnly, setNeedOnly] = useState(params.get("need") === "1");
   const [origin, setOrigin] = useState<LatLng | null>(null);
   const [locating, setLocating] = useState(false);
 
@@ -82,6 +89,7 @@ export default function OnsiteRepairs() {
     today: base.filter((v) => v.status !== "완료" && v.scheduled_on && v.scheduled_on <= today).length,
     hold: base.filter((v) => v.status === "보류").length,
     done: base.filter((v) => v.status === "완료").length,
+    need: base.filter(needsRepairRecord).length,
     all: base.length,
   }), [base, today]);
 
@@ -90,11 +98,11 @@ export default function OnsiteRepairs() {
       tab === "todo" ? v.status === "대기" || v.status === "진행중"
       : tab === "today" ? v.status !== "완료" && !!v.scheduled_on && v.scheduled_on <= today
       : tab === "hold" ? v.status === "보류"
-      : tab === "done" ? v.status === "완료"
+      : tab === "done" ? v.status === "완료" && (!needOnly || needsRepairRecord(v))
       : true);
     if (tab === "done") return list.sort((a, b) => (b.completed_on ?? b.updated_at).localeCompare(a.completed_on ?? a.updated_at));
     return list.sort(sortTodo);
-  }, [base, tab, today]);
+  }, [base, tab, today, needOnly]);
 
   // 동선: 「내 위치」(또는 지점 사무실)에서 가까운 순. 오늘 탭과 지도에서 번호로 보여 준다.
   const homeBranch = branch !== "전체" ? branch : profile?.branch === "강진" ? "강진" : "장흥";
@@ -126,7 +134,7 @@ export default function OnsiteRepairs() {
     <div className="space-y-4">
       <PageHeader
         title="방문수리"
-        sub={<>할 일 {counts.todo}건 · 오늘 {counts.today}건<span className="hidden sm:inline"> · 구글시트 「출장」 탭에 백업</span></>}
+        sub={<>할 일 {counts.todo}건 · 오늘 {counts.today}건{counts.need > 0 && <> · <button type="button" className="text-amber-700 dark:text-amber-400 font-semibold underline-offset-2 hover:underline" onClick={() => { setTab("done"); setNeedOnly(true); setLimit(100); }}>수리 기록 없음 {counts.need}건</button></>}<span className="hidden sm:inline"> · 구글시트 「출장」 탭에 백업</span></>}
         actions={
           <>
             {canManage && (
@@ -176,6 +184,15 @@ export default function OnsiteRepairs() {
         </div>
       </div>
 
+      {tab === "done" && (counts.need > 0 || needOnly) && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-sm">
+          <Button size="sm" variant={needOnly ? "default" : "outline"} className={cn("gap-1.5 rounded-full", !needOnly && "bg-card")} aria-pressed={needOnly} onClick={() => setNeedOnly((x) => !x)}>
+            <AlertTriangle className="h-4 w-4" />수리 기록 없음 {counts.need}건{needOnly ? "만 보는 중" : "만 보기"}
+          </Button>
+          <span className="text-xs text-muted-foreground">끝냈는데 수리 이력이 없는 방문이에요. 「기록하기」로 새로 넣거나 이미 넣은 수리와 이으면 원장 청구·재고가 맞아요.</span>
+        </div>
+      )}
+
       {(tab === "today" || view === "map") && shown.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-dashed px-3 py-2 text-sm">
           <Button size="sm" variant="secondary" className="gap-1.5" onClick={locate} disabled={locating}>
@@ -216,12 +233,15 @@ export default function OnsiteRepairs() {
             {routed.slice(0, limit).map((v) => (
               <VisitCard key={v.id} visit={v} canManage={canManage} order={route.get(v.id)}
                 onEdit={(x) => setModal({ open: true, visit: x })}
-                onPatch={(x, change) => patch.mutate({ visit: x, change })} />
+                onPatch={(x, change) => patch.mutate({ visit: x, change })}
+                onRepair={setRepairFor} />
             ))}
           </div>
           <ShowMore shown={Math.min(limit, routed.length)} total={routed.length} onMore={() => setLimit((l) => l + 100)} />
         </>
       )}
+
+      <OnsiteRepairDialog visit={repairVisit} open={!!repairFor} onOpenChange={(o) => { if (!o) setRepairFor(null); }} canAddRepair={canAddRepair} />
 
       <OnsiteRowFormModal
         open={modal.open}

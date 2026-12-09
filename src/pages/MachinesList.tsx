@@ -3,14 +3,16 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { useListFilter } from "@/hooks/useListFilter";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useUserRole } from "@/hooks/useUserRole";
+import { SellMachinePicker } from "@/components/machines/SellMachinePicker";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge, TypeBadge } from "@/components/StatusBadge";
 import { formatPrice, formatDate } from "@/lib/formatters";
-import { Plus, Upload, Trash2, FileSpreadsheet, Zap, MoreHorizontal, Tractor, Recycle } from "lucide-react";
+import { Plus, Upload, Trash2, FileSpreadsheet, Zap, MoreHorizontal, Tractor, Recycle, HandCoins } from "lucide-react";
 import { PageHeader, SearchField, ShowMore, Segmented } from "@/components/page/PageParts";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
@@ -39,6 +41,12 @@ export default function MachinesList() {
   const [bulkOpen, setBulkOpen] = useState(false);
   const [shown, setShown] = useState(100);
   const navigate = useNavigate();
+  // 「기계 판매」: 재고 기계를 골라 바로 판매 처리 (홈 바로가기는 ?sell=1로 연다)
+  const { isAdmin, hasPermission } = useUserRole();
+  const canSell = isAdmin || hasPermission("add_machines") || hasPermission("edit_machines");
+  const [params, setParams] = useSearchParams();
+  const sellOpen = params.get("sell") === "1" && canSell;
+  const setSellOpen = (v: boolean) => setParams((p) => { const n = new URLSearchParams(p); if (v) n.set("sell", "1"); else n.delete("sell"); return n; }, { replace: true });
   const { toast } = useToast();
   const qc = useQueryClient();
 
@@ -126,6 +134,11 @@ export default function MachinesList() {
             <Button asChild variant="outline" className="h-11 rounded-full bg-card">
               <Link to="/used-machines"><Recycle className="h-4 w-4 mr-1.5" /> 중고기계</Link>
             </Button>
+            {canSell && (
+              <Button variant="outline" className="h-11 rounded-full bg-card" onClick={() => setSellOpen(true)}>
+                <HandCoins className="h-4 w-4 mr-1.5" /> 기계 판매
+              </Button>
+            )}
             <Button variant="outline" className="h-11 rounded-full bg-card hidden sm:inline-flex" onClick={() => setBulkOpen(true)}>
               <Upload className="h-4 w-4 mr-1.5" /> 일괄 등록
             </Button>
@@ -135,6 +148,7 @@ export default function MachinesList() {
           </>
         }
       />
+      {canSell && <SellMachinePicker open={sellOpen} onOpenChange={setSellOpen} />}
 
       <div className="flex flex-col xl:flex-row xl:items-center gap-2">
         <SearchField value={search} onChange={setSearch} placeholder="모델명, 제조번호로 찾기" className="xl:max-w-md" />

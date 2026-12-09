@@ -56,6 +56,13 @@ export type DraftPrefill = {
   machineType?: string;
   model?: string;
   parts?: { part_code?: string; part_name: string; quantity: number; unit_price: number }[];
+  /** 어디서 넘어왔는지 (안내 칸 제목: 작업표 / 방문수리) */
+  sourceLabel?: string;
+  /** 미리 고를 고객·기계 (방문수리처럼 고객을 이미 아는 경우) */
+  customerId?: string;
+  machineId?: string;
+  /** 수리일 (기본 오늘) */
+  repairDate?: string;
 };
 
 
@@ -70,6 +77,8 @@ type Props = {
   onDraftFinalized?: (draftId: string) => void;
   /** 「저장 후 거래명세서」를 켜고 저장했을 때 새 수리 id */
   onSaved?: (repairId: string) => void;
+  /** 저장할 때마다 새 수리 id (방문수리 연결 등) */
+  onCreated?: (repairId: string) => void;
 };
 
 type MachineCandidate = {
@@ -127,7 +136,7 @@ const reorderList = <T,>(items: T[], fromIndex: number, toIndex: number) => {
   return next;
 };
 
-export default function RepairInputModal({ open, onOpenChange, machineId, machineName, draftPrefill, onDraftFinalized, onSaved }: Props) {
+export default function RepairInputModal({ open, onOpenChange, machineId, machineName, draftPrefill, onDraftFinalized, onSaved, onCreated }: Props) {
   const { toast } = useToast();
   const qc = useQueryClient();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -180,6 +189,8 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
 
 
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>("");
+  // 미리 골라 준 고객 (방문수리에서 열 때) — 사람이 바꾼 게 아니라서 「저장 안 한 변경」으로 치지 않는다
+  const [autoCustomerId, setAutoCustomerId] = useState<string>("");
   const [selectedCustomerName, setSelectedCustomerName] = useState<string>("");
   const [selectedCustomerPhone, setSelectedCustomerPhone] = useState<string | null>(null);
   const [selectedCustomerAddress, setSelectedCustomerAddress] = useState<string | null>(null);
@@ -356,7 +367,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
     if (open) {
       const fallbackMachineQuery = [draftPrefill?.machineType, draftPrefill?.model].filter(Boolean).join(" ");
 
-      setRepairDate(new Date().toISOString().split("T")[0]);
+      setRepairDate(draftPrefill?.repairDate || new Date().toISOString().split("T")[0]);
       setRepairContent(draftPrefill?.repairContent || "");
       setErrorCodes([]);
       setCodesResolved(true);
@@ -389,6 +400,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
       setPartialPaid("");
       setFreeReason("");
       setSelectedCustomerId("");
+      setAutoCustomerId("");
       setSelectedCustomerName("");
       setSelectedCustomerPhone(null);
       setSelectedCustomerAddress(null);
@@ -396,6 +408,22 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
       setCustomerSearch("");
       setCustomerResults([]);
       setCustomerMachines([]);
+
+      // 고객(·기계)을 이미 아는 경우: 그 고객을 고르고, 기계도 알면 그 기계까지
+      const preselect = async () => {
+        if (machineId || !draftPrefill?.customerId) return false;
+        const { data: c } = await supabase.from("customers").select("id, name, phone, address").eq("id", draftPrefill.customerId).maybeSingle();
+        if (cancelled || !c) return false;
+        setAutoCustomerId(c.id);
+        await pickCustomer(c);
+        if (cancelled) return true;
+        setMachineSearch("");
+        if (draftPrefill.machineId) {
+          const { data: m } = await supabase.from("machines").select("id, model_name, serial_number").eq("id", draftPrefill.machineId).maybeSingle();
+          if (!cancelled && m) pickMachine(m);
+        }
+        return true;
+      };
 
       const resolveDraftMachine = async () => {
         if (machineId || !draftPrefill) return;
@@ -456,7 +484,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
         pickMachine(ranked[0].machine);
       };
 
-      void resolveDraftMachine();
+      void preselect().then((done) => { if (!done && !cancelled) void resolveDraftMachine(); });
     }
 
     return () => {
@@ -764,6 +792,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
       if (draftPrefill?.draftId && onDraftFinalized) {
         onDraftFinalized(draftPrefill.draftId);
       }
+      if (res?.id) onCreated?.(res.id);
 
       toast({
         title: "수리 이력이 저장되었습니다.",
@@ -819,7 +848,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
   const snapshot = JSON.stringify({
     repairDate, repairContent, technician, laborCost, operatingHours, notes, accountingPosted,
     errorCodes: errorCodes.map((c) => c.code), codesResolved,
-    paymentMode, partialPaid, freeReason, selectedCustomerId,
+    paymentMode, partialPaid, freeReason, selectedCustomerId: selectedCustomerId === autoCustomerId ? "" : selectedCustomerId,
     parts: partRows.map((r) => [r.part_name, r.part_number, r.quantity, r.unit_price, r.branch]),
   });
   const closeNow = useCallback(() => onOpenChange(false), [onOpenChange]);
@@ -855,7 +884,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
             <div className="space-y-4">
               <h3 className="text-sm font-semibold text-muted-foreground">기본 정보</h3>
 
-              {draftPrefill?.customerName && !machineId && (
+              {draftPrefill?.customerName && !machineId && !(selectedCustomerId && selectedMachineId) && (
                 <div className="rounded-lg border bg-muted/30 p-3">
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div>
@@ -866,11 +895,11 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
                       )}
                     </div>
                     <div>
-                      <Label className="text-xs">작업표 기계</Label>
+                      <Label className="text-xs">{draftPrefill.sourceLabel ?? "작업표"} 기계</Label>
                       <p className="text-sm font-medium">{draftPrefill.machineType || "-"}</p>
                     </div>
                     <div>
-                      <Label className="text-xs">작업표 품목</Label>
+                      <Label className="text-xs">{draftPrefill.sourceLabel ?? "작업표"} 품목</Label>
                       <p className="text-sm font-medium">{draftPrefill.model || "-"}</p>
                     </div>
                   </div>

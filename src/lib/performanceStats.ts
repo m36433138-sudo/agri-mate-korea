@@ -85,6 +85,8 @@ export type RepairRec = {
 export type OnsiteRec = {
   id: string; date: string | null; branch: string | null; technician: string | null;
   customer: string; machine: string; category: string | null; detail: string;
+  /** 이 방문으로 남긴 수리 이력 (기사 합계에서 두 번 세지 않게) */
+  repairId?: string | null;
 };
 export type PartSaleRec = { id: string; date: string; branch: string | null; total: number; buyer: string; items: number };
 export type MachineSaleRec = {
@@ -192,18 +194,18 @@ export const monthLabel = (key: string) => `${Number(key.slice(5, 7))}월`;
 export type TechStat = {
   name: string; branch: string | null;
   repairs: number; repairAmount: number; onsite: number; board: number;
-  /** 수리이력 + 방문수리 (작업현황판 출고는 수리이력과 겹칠 수 있어 따로) */
+  /** 수리이력 + 방문수리 (수리 이력과 이은 방문수리는 한 번만, 작업현황판 출고는 수리이력과 겹칠 수 있어 따로) */
   total: number; together: number;
   months: number[]; topModels: [string, number][]; avgDays: string;
 };
 
 /** 담당 기사별: 같이 한 일은 각자 1건씩 센다. 금액은 사람 수로 나누지 않고 각자에게 그대로 보여 준다. */
 export function techStats(d: StatsData, months: string[], techBranch: Map<string, string>): TechStat[] {
-  type Acc = { repairs: number; amount: number; onsite: number; board: number; together: number; months: Map<string, number>; models: Map<string, number>; days: number[] };
+  type Acc = { repairs: number; amount: number; onsite: number; linked: number; board: number; together: number; months: Map<string, number>; models: Map<string, number>; days: number[] };
   const map = new Map<string, Acc>();
   const acc = (name: string) => {
     let a = map.get(name);
-    if (!a) { a = { repairs: 0, amount: 0, onsite: 0, board: 0, together: 0, months: new Map(), models: new Map(), days: [] }; map.set(name, a); }
+    if (!a) { a = { repairs: 0, amount: 0, onsite: 0, linked: 0, board: 0, together: 0, months: new Map(), models: new Map(), days: [] }; map.set(name, a); }
     return a;
   };
   const people = (raw: string | null | undefined) => { const p = splitPeople(raw); return p.length ? p : [UNASSIGNED]; };
@@ -219,11 +221,15 @@ export function techStats(d: StatsData, months: string[], techBranch: Map<string
       if (r.model) bump(a.models, r.model);
     }
   }
+  const repairIds = new Set(d.repairs.map((r) => r.id));
   for (const r of d.onsite) {
     const names = people(r.technician);
+    // 수리 이력과 이은 방문은 그 수리로 이미 셌다 → 방문수리 칸에는 보이되 합계·월·모델에는 한 번만
+    const dup = !!r.repairId && repairIds.has(r.repairId);
     for (const n of names) {
       const a = acc(n);
       a.onsite += 1;
+      if (dup) { a.linked += 1; continue; }
       if (names.length > 1) a.together += 1;
       if (r.date) bump(a.months, r.date.slice(0, 7));
       const model = r.machine.trim();
@@ -242,7 +248,7 @@ export function techStats(d: StatsData, months: string[], techBranch: Map<string
       name,
       branch: name === UNASSIGNED ? null : techBranch.get(name) ?? null,
       repairs: a.repairs, repairAmount: a.amount, onsite: a.onsite, board: a.board,
-      total: a.repairs + a.onsite, together: a.together,
+      total: a.repairs + a.onsite - a.linked, together: a.together,
       months: months.map((k) => a.months.get(k) ?? 0),
       topModels: [...a.models.entries()].sort((x, y) => y[1] - x[1]).slice(0, 3),
       avgDays: a.days.length ? (a.days.reduce((s, v) => s + v, 0) / a.days.length).toFixed(1) : "-",
