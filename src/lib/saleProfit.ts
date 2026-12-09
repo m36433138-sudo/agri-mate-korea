@@ -257,6 +257,21 @@ export function stockView(r: StockRow): StockView {
   return { ...r, purchase, estimated: r.purchase_cost == null && purchase != null, repair, parts, labor, transport, other, cost, expected: purchase != null && asking > 0 ? asking - cost : null };
 }
 
+/** 기계 한 대의 재고 원가 줄 (열린 원가표 + 재고 수리 + 기계 매입가 + 매물 판매 가격) — stockView로 원가·예상 손익을 낸다 */
+export function stockRowOf(
+  m: { id: string; model_name?: string | null; manufacturer?: string | null; serial_number?: string | null; machine_type?: string | null; classification?: string | null; entry_date?: string | null; purchase_price?: number | null },
+  sheet: SavedCosts | null | undefined, repair: RepairSums, asking: number | null | undefined,
+): StockRow {
+  return {
+    machine_id: m.id, model_name: m.model_name ?? null, manufacturer: m.manufacturer ?? null, serial_number: m.serial_number ?? null,
+    machine_type: m.machine_type ?? null, classification: m.classification ?? null, entry_date: m.entry_date ?? null,
+    purchase_cost: sheet?.purchase_cost != null ? n(sheet.purchase_cost) : null, purchase_hint: m.purchase_price != null ? n(m.purchase_price) : null,
+    parts_cost: n(sheet?.parts_cost), labor_cost: n(sheet?.labor_cost), transport_cost: n(sheet?.transport_cost), other_cost: n(sheet?.other_cost),
+    memo: sheet?.memo ?? null, has_costs: !!sheet, costs_updated_at: null,
+    repair_parts: repair.parts, repair_labor: repair.labor, repair_count: repair.count, asking_price: asking ? n(asking) : null, listing_status: null,
+  };
+}
+
 export type StockTotals = { count: number; cost: number; missing: number; asking: number; askingCount: number; expected: number; expectedCount: number; repairs: number };
 
 export function stockTotals(rows: StockView[]): StockTotals {
