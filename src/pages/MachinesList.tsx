@@ -25,7 +25,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { MachineWithCustomer } from "@/types/database";
-import { isYanmar, machineFormReady, serialForSave, validateMachineTypeClassification } from "@/lib/machineValidation";
+import { isYanmar, keyNumberForSave, machineFormReady, serialForSave, validateMachineTypeClassification } from "@/lib/machineValidation";
 import { fetchAllRows } from "@/lib/pagination";
 import { planterAttachment } from "@/lib/attachments";
 import { MachineModelField } from "@/components/machines/MachineModelField";
@@ -94,7 +94,7 @@ export default function MachinesList() {
 
   const { search, setSearch, filtered } = useListFilter<MachineWithCustomer>({
     data: typeFilteredData,
-    searchFields: ["model_name", "serial_number", "customers.name", "manufacturer"],
+    searchFields: ["model_name", "serial_number", "customers.name", "manufacturer", "key_number"],
     tabFilters: { status: statusTab },
   });
   useEffect(() => setShown(100), [search, typeTab, statusTab]);
@@ -151,7 +151,7 @@ export default function MachinesList() {
       {canSell && <SellMachinePicker open={sellOpen} onOpenChange={setSellOpen} />}
 
       <div className="flex flex-col xl:flex-row xl:items-center gap-2">
-        <SearchField value={search} onChange={setSearch} placeholder="모델명, 제조번호로 찾기" className="xl:max-w-md" />
+        <SearchField value={search} onChange={setSearch} placeholder="모델명, 제조번호, 키 번호로 찾기" className="xl:max-w-md" />
         <div className="flex items-center gap-2 overflow-x-auto -mx-4 px-4 xl:mx-0 xl:px-0">
           <Segmented
             label="기종"
@@ -212,7 +212,7 @@ export default function MachinesList() {
                         <span className="font-semibold">{m.model_name}</span>
                         <Ecu m={m} />
                       </div>
-                      <div className="text-xs text-muted-foreground font-mono">{m.manufacturer ? `${m.manufacturer} · ` : ""}{m.serial_number}</div>
+                      <div className="text-xs text-muted-foreground font-mono">{m.manufacturer ? `${m.manufacturer} · ` : ""}{m.serial_number}{m.key_number ? <span className="font-sans"> · 키 {m.key_number}</span> : null}</div>
                     </td>
                     <td className="px-3 py-3 text-muted-foreground">{classLabel(m.classification) || "-"}</td>
                     <td className="px-3 py-3"><div className="flex items-center gap-1.5"><TypeBadge type={m.machine_type} /><StatusBadge status={m.status} /></div></td>
@@ -246,7 +246,7 @@ export default function MachinesList() {
                       <p className="text-[16px] font-bold truncate">{m.model_name}</p>
                       <Ecu m={m} />
                     </div>
-                    <p className="text-xs text-muted-foreground font-mono truncate">{m.manufacturer ? `${m.manufacturer} · ` : ""}{m.serial_number}</p>
+                    <p className="text-xs text-muted-foreground font-mono truncate">{m.manufacturer ? `${m.manufacturer} · ` : ""}{m.serial_number}{m.key_number ? <span className="font-sans"> · 키 {m.key_number}</span> : null}</p>
                   </div>
                   <div className="-mr-2 -mt-1" onClick={(e) => e.stopPropagation()}><RowMenu m={m} /></div>
                 </div>
@@ -275,7 +275,7 @@ export default function MachinesList() {
 function AddMachineDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const { toast } = useToast();
   const qc = useQueryClient();
-  const [form, setForm] = useState({ model_name: "", serial_number: "", machine_type: "새기계", classification: "농업용트랙터", manufacturer: "얀마", entry_date: "", purchase_price: "", notes: "" });
+  const [form, setForm] = useState({ model_name: "", serial_number: "", machine_type: "새기계", classification: "농업용트랙터", manufacturer: "얀마", entry_date: "", purchase_price: "", notes: "", key_number: "" });
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -289,6 +289,7 @@ function AddMachineDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
         machine_type: form.machine_type, classification: form.classification, manufacturer: form.manufacturer,
         entry_date: form.entry_date,
         purchase_price: price, notes: form.notes || null,
+        key_number: keyNumberForSave(form.key_number),
       } as any);
       if (error) throw error;
     },
@@ -296,7 +297,7 @@ function AddMachineDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
       qc.invalidateQueries({ queryKey: ["machines"] });
       toast({ title: "기계가 성공적으로 등록되었습니다." });
       onOpenChange(false);
-      setForm({ model_name: "", serial_number: "", machine_type: "새기계", classification: "농업용트랙터", manufacturer: "얀마", entry_date: "", purchase_price: "", notes: "" });
+      setForm({ model_name: "", serial_number: "", machine_type: "새기계", classification: "농업용트랙터", manufacturer: "얀마", entry_date: "", purchase_price: "", notes: "", key_number: "" });
     },
     onError: (e: any) => toast({ title: "오류 발생", description: e.message, variant: "destructive" }),
   });
@@ -306,7 +307,7 @@ function AddMachineDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader><DialogTitle>기계 등록</DialogTitle></DialogHeader>
         <div className="space-y-4">
           <div><Label>모델명 *</Label>
@@ -331,6 +332,7 @@ function AddMachineDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
             </div>
           </div>
           <div><Label>제조번호 {yanmar ? "*" : <span className="text-xs font-normal text-muted-foreground">(다른 회사 기계는 모르면 비워 두세요)</span>}</Label><Input value={form.serial_number} onChange={e => setForm(f => ({...f, serial_number: e.target.value}))} placeholder={yanmar ? "예: YT5101-2023001" : "모르면 비워 두면 「미확인-…」으로 들어가요"} /></div>
+          <div><Label>키 번호 <span className="text-xs font-normal text-muted-foreground">(열쇠·키 봉투에 적힌 번호, 선택)</span></Label><Input value={form.key_number} onChange={e => setForm(f => ({...f, key_number: e.target.value}))} placeholder="예: A5127" autoCapitalize="characters" /></div>
           <div>
             <Label>구분 * <span className="text-xs text-muted-foreground">(새기계/중고기계)</span></Label>
             <Select value={form.machine_type} onValueChange={v => setForm(f => ({...f, machine_type: v}))}>

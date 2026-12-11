@@ -554,6 +554,13 @@
       "when": 1796200000042,
       "tag": "0078_onsite_repair_link",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1796200000043,
+      "tag": "0079_machine_key_number",
+      "breakpoints": true
     }
   ]
 }

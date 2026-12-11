@@ -3025,6 +3025,7 @@ export type Database = {
           engine_number: string | null
           entry_date: string
           id: string
+          key_number: string | null
           machine_type: string
           manufacturer: string | null
           model_name: string
@@ -3050,6 +3051,7 @@ export type Database = {
           engine_number?: string | null
           entry_date: string
           id?: string
+          key_number?: string | null
           machine_type: string
           manufacturer?: string | null
           model_name: string
@@ -3074,6 +3076,7 @@ export type Database = {
           engine_number?: string | null
           entry_date?: string
           id?: string
+          key_number?: string | null
           machine_type?: string
           manufacturer?: string | null
           model_name?: string

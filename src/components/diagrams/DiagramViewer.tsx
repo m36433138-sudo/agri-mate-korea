@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { useDiagramImageUrl, useHotspots, type Diagram, type DiagramHotspot } from "@/hooks/useDiagrams";
+import { DiagramBookNav, useDiagramBook } from "@/components/diagrams/DiagramBookNav";
 import PartCodeAutocomplete from "@/components/PartCodeAutocomplete";
 import PartDetailSheet from "@/components/diagrams/PartDetailSheet";
 import { ArrowLeft, Pencil, Check, Trash2, MousePointerClick, Link2, ZoomIn, ZoomOut, CheckSquare, Printer, Copy, MapPin, FilePlus2 } from "lucide-react";
@@ -33,11 +34,13 @@ type Props = {
   pickTarget?: string;
   /** 지울 권한이 있을 때만: 이 도면을 휴지통으로 */
   onTrash?: () => void;
+  /** 같은 책의 이전·다음·목록으로 옮겨 갈 때 (없으면 onOpenDiagram) — 지금 도면을 바꿔 끼운다 */
+  onNavigate?: (d: Diagram) => void;
 };
 
 export type PickedPart = { code: string; name: string | null; qtyNote: string | null };
 
-export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpenDiagram, initialPartCode, checkedCodes, onPickParts, pickTarget = "견적", onTrash }: Props) {
+export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpenDiagram, initialPartCode, checkedCodes, onPickParts, pickTarget = "견적", onTrash, onNavigate }: Props) {
   const [stockOpen, setStockOpen] = useState(false);
   // 체크한 부품: 수리에 들어간 부품을 표시하고 그 도면만 체크된 채로 인쇄한다
   const [checked, setChecked] = useState<Set<string>>(() => new Set(checkedCodes ?? []));
@@ -239,7 +242,40 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
     );
   };
 
-  const [zoom, setZoom] = useState(() => (typeof window !== "undefined" && window.innerWidth < 640 ? 2 : 1));
+  // 확대는 다음 도면으로 넘어가도 그대로 (이 창에서만 기억)
+  const [zoom, setZoomState] = useState(() => {
+    try { const z = Number(sessionStorage.getItem(ZOOM_KEY)); if (ZOOM_STEPS.includes(z)) return z; } catch { /* 저장소 못 씀 */ }
+    return typeof window !== "undefined" && window.innerWidth < 640 ? 2 : 1;
+  });
+  const setZoom = (z: number) => { setZoomState(z); try { sessionStorage.setItem(ZOOM_KEY, String(z)); } catch { /* 저장소 못 씀 */ } };
+
+  // 같은 책(기종) 안에서 이전·다음·목록으로 옮겨 가기
+  const go = onNavigate ?? onOpenDiagram;
+  const book = useDiagramBook(allDiagrams, diagram);
+  const rootRef = useRef<HTMLDivElement>(null);
+  // 다음 도면 그림은 미리 받아 두고, 이전 도면은 주소만 받아 둔다 (넘길 때 바로 뜨게)
+  const { data: nextUrl } = useDiagramImageUrl(go && book.next ? book.next.image_path : null);
+  useDiagramImageUrl(go && book.prev ? book.prev.image_path : null);
+  useEffect(() => { if (nextUrl) { const img = new Image(); img.src = nextUrl; } }, [nextUrl]);
+  // 큰 화면: ← → 키로 넘기기 (글을 적는 중이거나 이 도면 위에 다른 창이 떠 있으면 안 넘긴다)
+  useEffect(() => {
+    if (!go) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input, textarea, select, [contenteditable='true']")) return;
+      const open = document.querySelectorAll("[role='dialog'][data-state='open']");
+      const top = open[open.length - 1];
+      if (top && !(rootRef.current && top.contains(rootRef.current))) return;
+      const target = e.key === "ArrowLeft" ? book.prev : book.next;
+      if (!target || editing) return;
+      e.preventDefault();
+      go(target);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [go, book.prev, book.next, editing]);
 
   const uniqueCodes = Array.from(new Map(hotspots.filter((h) => !h.target_diagram_id).map((h) => [h.part_code, h])).values());
   // 부품표 줄에는 그림 번호가 없으니, 같은 부품번호의 그림 번호를 찾아 붙인다
@@ -252,7 +288,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
   const trashShown = !!onTrash && !onPickParts && !editing;
 
   return (
-    <div className="space-y-3">
+    <div ref={rootRef} className="space-y-3">
       <ZoomBar zoom={zoom} setZoom={setZoom} />
       {/* 상단 바 */}
       <div className="flex items-center gap-2 flex-wrap">
@@ -324,6 +360,8 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
           </Button>
         )}
       </div>
+
+      {go && !editing && <DiagramBookNav rows={book.rows} index={book.index} onGo={go} />}
 
       {editing && (
         <p className="text-xs text-muted-foreground bg-muted/50 rounded-lg px-3 py-2">
@@ -503,6 +541,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
           ))}
         </div>
       )}
+      {go && !editing && uniqueCodes.length > 8 && <DiagramBookNav rows={book.rows} index={book.index} onGo={go} className="pt-1" />}
       {!isLoading && hotspots.length === 0 && !editing && (
         <p className="text-sm text-muted-foreground">
           {canEdit ? "아직 누를 수 있는 영역이 없습니다. 위의 「영역 편집」을 눌러 추가하세요." : "아직 누를 수 있는 영역이 없습니다. 도면 편집 권한이 있는 사람이 추가할 수 있어요."}
@@ -582,8 +621,11 @@ function qtyOf(notes: string | null | undefined) {
   return notes?.startsWith("소요 수량 · ") ? notes.slice(8) : null;
 }
 
+const ZOOM_KEY = "diagram.zoom";
+const ZOOM_STEPS = [1, 1.5, 2, 3, 4];
+
 function ZoomBar({ zoom, setZoom }: { zoom: number; setZoom: (z: number) => void }) {
-  const steps = [1, 1.5, 2, 3, 4];
+  const steps = ZOOM_STEPS;
   const idx = steps.indexOf(zoom);
   return (
     <div className="flex items-center gap-1.5">

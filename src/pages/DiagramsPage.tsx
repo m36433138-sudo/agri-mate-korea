@@ -204,9 +204,19 @@ export default function DiagramsPage() {
     next.delete("check");
     setParams(next);
   };
+  // 주소로 바로 들어온 도면인지 (이전·다음으로 바꿔 끼워도 그 사실은 이어 간다)
+  const direct = location.key === "default" || (location.state as { direct?: boolean } | null)?.direct === true;
+  /** 같은 책의 이전·다음·목록: 지금 도면을 바꿔 끼운다 (뒤로가기 한 번이면 목록으로) */
+  const replaceDiagram = (d: Diagram) => {
+    const next = new URLSearchParams(params);
+    next.set("d", [...openIds.slice(0, -1), d.id].join(","));
+    next.delete("p");
+    next.delete("check");
+    setParams(next, { replace: true, state: { direct } });
+  };
   const closeDiagram = () => {
     // 앱 안에서 연 경우엔 진짜 뒤로가기(수리이력에서 왔으면 수리이력으로), 주소로 바로 들어온 경우엔 목록으로
-    if (location.key !== "default") { navigate(-1); return; }
+    if (!direct) { navigate(-1); return; }
     const next = new URLSearchParams(params);
     const rest = openIds.slice(0, -1);
     if (rest.length) next.set("d", rest.join(",")); else next.delete("d");
@@ -324,6 +334,7 @@ export default function DiagramsPage() {
       checkedCodes={checkedParam ? checkedParam.split(",").filter(Boolean) : undefined}
       onBack={closeDiagram}
       onOpenDiagram={pushDiagram}
+      onNavigate={replaceDiagram}
       onTrash={canDelete ? () => trashDiagram(selected, closeDiagram) : undefined}
     />
   ) : openIds.length > 0 && isLoading ? (
