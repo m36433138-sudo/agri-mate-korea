@@ -22,6 +22,7 @@ import { useSearchParams } from "react-router-dom";
 import { heldQtyByCode, usePartHolds } from "@/lib/partHolds";
 import { CodeFlags, PartFamilyDialog, usePartCodeFlags } from "@/components/parts/PartFamily";
 import { ChangeHistory } from "@/components/audit/ChangeHistory";
+import { toastDeleted } from "@/components/trash/undoDelete";
 
 type InventoryItem = {
   id: string;
@@ -146,10 +147,13 @@ export default function InventoryManagement() {
       const { error } = await supabase.from("inventory").delete().eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["inventory-stats"] });
-      qc.invalidateQueries({ queryKey: ["inventory-search"] });
-      toast({ title: "재고가 삭제되었습니다." });
+    onSuccess: (_, id) => {
+      const refresh = () => {
+        qc.invalidateQueries({ queryKey: ["inventory-stats"] });
+        qc.invalidateQueries({ queryKey: ["inventory-search"] });
+      };
+      refresh();
+      toastDeleted("재고 품목을 지웠어요", "inventory", id, refresh);
       setDeleteId(null);
     },
     onError: (e: any) => toast({ title: "오류", description: e.message, variant: "destructive" }),

@@ -29,6 +29,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { MjLedgerImportDialog } from "@/components/customers/MjLedgerImportDialog";
 import { NameCleanupDialog } from "@/components/customers/NameCleanupDialog";
 import { CustomerInfoFields, customerRowFrom, emptyCustomerForm, saveResident, useResidentAccess, type CustomerFormValue } from "@/components/customers/CustomerInfoFields";
+import { toastDeleted } from "@/components/trash/undoDelete";
 
 export default function CustomersList() {
   const [open, setOpen] = useState(false);
@@ -51,9 +52,9 @@ export default function CustomersList() {
       const { error } = await supabase.from("customers").delete().eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => {
+    onSuccess: (_, id) => {
       qc.invalidateQueries({ queryKey: ["customers"] });
-      toast({ title: "고객이 삭제되었습니다." });
+      toastDeleted("고객을 지웠어요", "customers", id, () => qc.invalidateQueries({ queryKey: ["customers"] }));
       setDeleteTarget(null);
     },
     onError: (e: any) => toast({ title: "삭제 실패", description: e.message, variant: "destructive" }),

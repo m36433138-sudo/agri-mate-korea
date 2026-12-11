@@ -17,6 +17,7 @@ import {
 import { Plus, Search, Trash2, Pencil, Building2 } from "lucide-react";
 import { PageHeader } from "@/components/page/PageParts";
 import { useVendorBalances } from "@/components/vendors/VendorPayables";
+import { toastDeleted } from "@/components/trash/undoDelete";
 
 interface Vendor {
   id: string;
@@ -125,9 +126,9 @@ export default function VendorsList() {
       const { error } = await (supabase as any).from("vendors").delete().eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => {
+    onSuccess: (_, id) => {
       qc.invalidateQueries({ queryKey: ["vendors"] });
-      toast({ title: "업체가 삭제되었습니다." });
+      toastDeleted("업체를 지웠어요", "vendors", id, () => qc.invalidateQueries({ queryKey: ["vendors"] }));
       setDeleteTarget(null);
     },
     onError: (e: any) => toast({ title: "삭제 실패", description: e.message, variant: "destructive" }),

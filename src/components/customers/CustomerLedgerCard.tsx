@@ -21,6 +21,7 @@ import {
 import { StatementPrintDialog } from "@/components/print/StatementPrintDialog";
 import { mjBookLabel } from "@/components/customers/MjLedgerImportDialog";
 import { useCustomerFamily } from "@/components/customers/familyData";
+import { toastDeleted } from "@/components/trash/undoDelete";
 
 const db = supabase as any;
 const won = (v: number) => v.toLocaleString("ko-KR");
@@ -104,8 +105,11 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
       : manual ? await db.rpc("delete_manual_receivable", { p_id: manual })
       : await db.rpc("delete_customer_payment", { p_payment: payment });
     if (error) return toast.error(error.message);
-    toast.success("지웠어요");
     refreshLedger(qc);
+    // 거래 입력(전표)은 원장에서 다시 입력해야 해요. 입금·직접 입력 미수는 바로 되살릴 수 있어요.
+    if (payment) toastDeleted("입금을 지웠어요", "finance_payments", payment, () => refreshLedger(qc));
+    else if (manual) toastDeleted("미수를 지웠어요", "finance_records", manual, () => refreshLedger(qc));
+    else toast.success("지웠어요");
   };
 
   if (isLoading) return <Skeleton className="h-40 w-full mb-6" />;

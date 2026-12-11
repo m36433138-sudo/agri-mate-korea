@@ -26,6 +26,7 @@ import { StaffPicker } from "@/components/StaffPicker";
 import { useVendorBalances } from "@/components/vendors/VendorPayables";
 import { useMe } from "@/hooks/useMyAttendance";
 import { isPdf, toDataUrl } from "@/lib/receiptFile";
+import { toastDeleted } from "@/components/trash/undoDelete";
 
 const db = supabase as any;
 const BUCKET = "receipts";
@@ -99,7 +100,10 @@ export default function ExpensesPage() {
       const { error } = await db.from("expenses").delete().eq("id", r.id);
       if (error) throw error;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["expenses"] }),
+    onSuccess: (_, r) => {
+      qc.invalidateQueries({ queryKey: ["expenses"] });
+      toastDeleted("지출을 지웠어요", "expenses", r.id, () => qc.invalidateQueries({ queryKey: ["expenses"] }));
+    },
     onError: (e: any) => toast({ title: "삭제 실패", description: e.message, variant: "destructive" }),
   });
 

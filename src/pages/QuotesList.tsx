@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { won } from "@/lib/quoteTypes";
 import { toast } from "sonner";
+import { toastDeleted } from "@/components/trash/undoDelete";
 
 export default function QuotesList() {
   const navigate = useNavigate();
@@ -50,6 +51,7 @@ export default function QuotesList() {
     const { error } = await (supabase as any).from("quotes").delete().eq("id", id);
     if (error) return toast.error(error.message);
     load();
+    toastDeleted("견적서를 지웠어요", "quotes", id, load);
   };
 
   const total = filtered.reduce((sum, r) => sum + (Number(r.total_amount) || 0), 0);

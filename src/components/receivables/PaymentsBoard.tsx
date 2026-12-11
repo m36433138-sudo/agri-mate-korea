@@ -15,6 +15,7 @@ import { useStaffDirectory } from "@/hooks/useTechnicians";
 import { fetchAllRows } from "@/lib/pagination";
 import { groupPaymentSlips, quickRanges, slipTotals, type PaymentRow } from "@/lib/paymentSlips";
 import { cn } from "@/lib/utils";
+import { toastDeleted } from "@/components/trash/undoDelete";
 
 const won = (n: number) => Math.round(n).toLocaleString("ko-KR");
 
@@ -51,9 +52,9 @@ export function PaymentsBoard({ canManage }: { canManage: boolean }) {
     if (!confirm(`${name ?? "고객"}님 입금전표(입금·할인 모두)를 지울까요? 미수금이 다시 늘어나요.`)) return;
     const { error: e } = await db.rpc("delete_customer_payment", { p_payment: firstId });
     if (e) return toast.error(e.message);
-    toast.success("지웠어요");
-    invalidateReceivables(qc);
-    qc.invalidateQueries({ queryKey: ["payment-slips"] });
+    const refresh = () => { invalidateReceivables(qc); qc.invalidateQueries({ queryKey: ["payment-slips"] }); };
+    refresh();
+    toastDeleted("입금전표를 지웠어요", "finance_payments", firstId, refresh);
   };
 
   const exportXlsx = () => {

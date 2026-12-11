@@ -3,7 +3,7 @@ import { db } from "@/components/partReceipts/receiptData";
 
 /** 변경 기록 한 줄 (트리거가 쌓는다) */
 export type AuditEntry = {
-  id: number; table_name: string; row_id: string | null; action: "등록" | "수정" | "삭제";
+  id: number; table_name: string; row_id: string | null; action: "등록" | "수정" | "삭제" | "되살림";
   changed: Record<string, unknown> | null; user_id: string | null; at: string;
 };
 

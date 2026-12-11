@@ -41,6 +41,7 @@ import { PromiseRowItem } from "@/components/receivables/PromiseRowItem";
 import { useLedgerSwitchDate, usePromises } from "@/components/receivables/receivableData";
 import { accountRecordLine } from "@/lib/mjReconcile";
 import { classificationChoices, classificationLabel } from "@/lib/machineModels";
+import { toastDeleted } from "@/components/trash/undoDelete";
 
 const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "존디어", "펜트", "도이치바", "기타"];
 
@@ -140,10 +141,13 @@ export default function CustomerDetail() {
       const { error } = await supabase.from("machines").delete().eq("id", machineId);
       if (error) throw error;
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["customer-machines", id] });
-      qc.invalidateQueries({ queryKey: ["machines"] });
-      toast({ title: "기계가 삭제되었습니다." });
+    onSuccess: (_, machineId) => {
+      const refresh = () => {
+        qc.invalidateQueries({ queryKey: ["customer-machines", id] });
+        qc.invalidateQueries({ queryKey: ["machines"] });
+      };
+      refresh();
+      toastDeleted("기계를 지웠어요", "machines", machineId, refresh);
     },
     onError: (e: any) => toast({ title: "삭제 실패", description: e.message, variant: "destructive" }),
   });

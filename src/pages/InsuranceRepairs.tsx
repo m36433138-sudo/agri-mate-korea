@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -23,6 +24,7 @@ import { PageHeader, SearchField } from "@/components/page/PageParts";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { toastDeleted } from "@/components/trash/undoDelete";
 
 const won = (n?: number | null) => (n == null ? "-" : `${n.toLocaleString()}원`);
 
@@ -35,6 +37,7 @@ export default function InsuranceRepairs() {
   const { data: repairs = [], isLoading } = useInsuranceRepairs();
   const updateStatus = useUpdateInsuranceStatus();
   const del = useDeleteInsuranceRepair();
+  const qc = useQueryClient();
 
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
@@ -81,7 +84,7 @@ export default function InsuranceRepairs() {
     if (!confirm("이 보험수리 건을 삭제할까요? 첨부한 사진 정보도 함께 삭제됩니다.")) return;
     try {
       await del.mutateAsync(r.id);
-      toast({ title: "삭제했습니다." });
+      toastDeleted("보험수리를 지웠어요", "insurance_repairs", r.id, () => qc.invalidateQueries({ queryKey: ["insurance-repairs"] }));
     } catch (e: any) {
       toast({ title: "삭제 실패", description: e.message, variant: "destructive" });
     }

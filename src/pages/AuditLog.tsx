@@ -43,7 +43,7 @@ export default function AuditLog() {
           </SelectContent>
         </Select>
         <Segmented<string> label="종류" value={action} onChange={(v) => { setAction(v); setLimit(100); }}
-          options={[{ value: "all", label: "전체" }, { value: "등록", label: "등록" }, { value: "수정", label: "수정" }, { value: "삭제", label: "삭제" }]} />
+          options={[{ value: "all", label: "전체" }, { value: "등록", label: "등록" }, { value: "수정", label: "수정" }, { value: "삭제", label: "삭제" }, { value: "되살림", label: "되살림" }]} />
         <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40 h-11" aria-label="부터" />
         <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40 h-11" aria-label="까지" />
       </div>
