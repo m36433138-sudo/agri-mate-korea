@@ -1193,6 +1193,46 @@ export type Database = {
           },
         ]
       }
+      deleted_rows: {
+        Row: {
+          data: NonNullable<Json>
+          deleted_at: string
+          deleted_by: string | null
+          id: number
+          legacy: boolean
+          restored_at: string | null
+          restored_by: string | null
+          row_id: string | null
+          table_name: string
+          tx: number
+        }
+        ComputedFields: never
+        Insert: {
+          data: NonNullable<Json>
+          deleted_at?: string
+          deleted_by?: string | null
+          id?: number
+          legacy?: boolean
+          restored_at?: string | null
+          restored_by?: string | null
+          row_id?: string | null
+          table_name: string
+          tx?: number
+        }
+        Update: {
+          data?: NonNullable<Json>
+          deleted_at?: string
+          deleted_by?: string | null
+          id?: number
+          legacy?: boolean
+          restored_at?: string | null
+          restored_by?: string | null
+          row_id?: string | null
+          table_name?: string
+          tx?: number
+        }
+        Relationships: []
+      }
       deposit_sms_inbox: {
         Row: {
           body_keys: string | null
@@ -2889,7 +2929,7 @@ export type Database = {
       machine_sale_costs: {
         Row: {
           created_at: string
-          history_id: string
+          history_id: string | null
           id: string
           labor_cost: number
           machine_id: string
@@ -2897,13 +2937,14 @@ export type Database = {
           other_cost: number
           parts_cost: number
           purchase_cost: number | null
+          transport_cost: number
           updated_at: string
           updated_by: string | null
         }
         ComputedFields: never
         Insert: {
           created_at?: string
-          history_id: string
+          history_id?: string | null
           id?: string
           labor_cost?: number
           machine_id: string
@@ -2911,12 +2952,13 @@ export type Database = {
           other_cost?: number
           parts_cost?: number
           purchase_cost?: number | null
+          transport_cost?: number
           updated_at?: string
           updated_by?: string | null
         }
         Update: {
           created_at?: string
-          history_id?: string
+          history_id?: string | null
           id?: string
           labor_cost?: number
           machine_id?: string
@@ -2924,6 +2966,7 @@ export type Database = {
           other_cost?: number
           parts_cost?: number
           purchase_cost?: number | null
+          transport_cost?: number
           updated_at?: string
           updated_by?: string | null
         }
@@ -3172,8 +3215,10 @@ export type Database = {
           lng: number | null
           machine: string | null
           model: string | null
+          no_repair_reason: string | null
           phone: string | null
           priority: string | null
+          repair_id: string | null
           requested: string | null
           scheduled_on: string | null
           sheet_raw: Json | null
@@ -3200,8 +3245,10 @@ export type Database = {
           lng?: number | null
           machine?: string | null
           model?: string | null
+          no_repair_reason?: string | null
           phone?: string | null
           priority?: string | null
+          repair_id?: string | null
           requested?: string | null
           scheduled_on?: string | null
           sheet_raw?: Json | null
@@ -3227,8 +3274,10 @@ export type Database = {
           lng?: number | null
           machine?: string | null
           model?: string | null
+          no_repair_reason?: string | null
           phone?: string | null
           priority?: string | null
+          repair_id?: string | null
           requested?: string | null
           scheduled_on?: string | null
           sheet_raw?: Json | null
@@ -3244,6 +3293,13 @@ export type Database = {
             columns: ["customer_id"]
             isOneToOne: false
             referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "onsite_visits_repair_id_fkey"
+            columns: ["repair_id"]
+            isOneToOne: false
+            referencedRelation: "repairs"
             referencedColumns: ["id"]
           },
         ]
@@ -5223,6 +5279,7 @@ export type Database = {
           repair_content: string
           repair_date: string
           search_vec: unknown
+          stock_repair: boolean
           technician: string | null
           total_cost: number | null
           updated_at: string
@@ -5244,6 +5301,7 @@ export type Database = {
           repair_content: string
           repair_date: string
           search_vec?: unknown
+          stock_repair?: boolean
           technician?: string | null
           total_cost?: number | null
           updated_at?: string
@@ -5264,6 +5322,7 @@ export type Database = {
           repair_content?: string
           repair_date?: string
           search_vec?: unknown
+          stock_repair?: boolean
           technician?: string | null
           total_cost?: number | null
           updated_at?: string
@@ -5992,6 +6051,21 @@ export type Database = {
         Args: { p_customer: string; p_force?: boolean }
         Returns: string
       }
+      _sale_cancelled: { Args: { p_history: string }; Returns: boolean }
+      _stock_repair_sale: {
+        Args: { p_date: string; p_machine: string }
+        Returns: string
+      }
+      _stock_repair_sums: {
+        Args: { p_machine: string; p_sale: string; p_until?: string }
+        Returns: {
+          labor: number
+          n: number
+          parts: number
+        }[]
+      }
+      _trash_block_reason: { Args: { p_tx: number }; Returns: string }
+      _trash_priority: { Args: { p_table: string }; Returns: number }
       ai_claim: { Args: { p_feature: string; p_user: string }; Returns: Json }
       ai_finish: {
         Args: {
@@ -6074,6 +6148,7 @@ export type Database = {
         Returns: Json
       }
       delete_ledger_slip: { Args: { p_slip: string }; Returns: undefined }
+      delete_manual_receivable: { Args: { p_id: string }; Returns: string }
       delete_part_sale: { Args: { _sale_id: string }; Returns: undefined }
       delete_purchase: { Args: { p_id: string }; Returns: string[] }
       diagram_models: {
@@ -6195,9 +6270,40 @@ export type Database = {
           parts_cost: number
           purchase_cost: number
           purchase_hint: number
+          repair_count: number
+          repair_labor: number
+          repair_parts: number
           sale_date: string
           sale_price: number
           serial_number: string
+          source: string
+          transport_cost: number
+        }[]
+      }
+      machine_stock_costs: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          asking_price: number
+          classification: string
+          costs_updated_at: string
+          entry_date: string
+          has_costs: boolean
+          labor_cost: number
+          listing_status: string
+          machine_id: string
+          machine_type: string
+          manufacturer: string
+          memo: string
+          model_name: string
+          other_cost: number
+          parts_cost: number
+          purchase_cost: number
+          purchase_hint: number
+          repair_count: number
+          repair_labor: number
+          repair_parts: number
+          serial_number: string
+          transport_cost: number
         }[]
       }
       match_knowledge_chunks: {
@@ -6250,8 +6356,10 @@ export type Database = {
           lng: number | null
           machine: string | null
           model: string | null
+          no_repair_reason: string | null
           phone: string | null
           priority: string | null
+          repair_id: string | null
           requested: string | null
           scheduled_on: string | null
           sheet_raw: Json | null
@@ -6330,7 +6438,12 @@ export type Database = {
         }
         Returns: string
       }
+      restore_deleted: { Args: { p_tx: number }; Returns: Json }
       restore_diagram: { Args: { p_trash: string }; Returns: string }
+      restore_last_deleted: {
+        Args: { p_row_id: string; p_table: string }
+        Returns: Json
+      }
       restore_operation_row: {
         Args: { p_log_id: number; p_row_index: number }
         Returns: {
@@ -6403,6 +6516,7 @@ export type Database = {
       staff_directory: {
         Args: Record<PropertyKey, never>
         Returns: {
+          branch: string
           id: string
           is_admin: boolean
           name: string
@@ -6422,6 +6536,23 @@ export type Database = {
         Returns: string
       }
       trash_diagram: { Args: { p_id: string }; Returns: string }
+      trash_groups: {
+        Args: { p_before?: string; p_kind?: string; p_limit?: number }
+        Returns: {
+          blocked: string
+          deleted_at: string
+          deleted_by: string
+          kind: string
+          legacy: boolean
+          others: Json
+          restored_at: string
+          restored_by: string
+          root_count: number
+          roots: Json
+          total: number
+          tx: number
+        }[]
+      }
       vehicle_inspection_stage: {
         Args: { p_due: string; p_today: string }
         Returns: string
