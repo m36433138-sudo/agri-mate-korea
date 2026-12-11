@@ -41,6 +41,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import MechanicRepairForm from "@/components/MechanicRepairForm";
 import RepairLogHistory from "@/components/RepairLogHistory";
 import type { RepairWithMachine } from "@/types/database";
+import { toastDeleted } from "@/components/trash/undoDelete";
 
 const PAGE = 100;
 
@@ -181,9 +182,9 @@ export default function RepairsList() {
       const { error } = await supabase.from("repairs").delete().eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => {
+    onSuccess: (_, id) => {
       qc.invalidateQueries({ queryKey: ["all-repairs"] });
-      toast({ title: "수리 이력이 삭제되었습니다." });
+      toastDeleted("수리 이력을 지웠어요", "repairs", id, () => qc.invalidateQueries({ queryKey: ["all-repairs"] }));
     },
     onError: (e: any) => toast({ title: "삭제 실패", description: e.message, variant: "destructive" }),
   });

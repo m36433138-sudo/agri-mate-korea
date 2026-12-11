@@ -5,6 +5,7 @@ import { useToast } from "@/hooks/use-toast";
 import { fetchVisits, importVisitsFromSheet, mirrorDelete, mirrorVisit, type OnsiteVisit, type VisitInput } from "@/lib/onsiteVisits";
 import { geocodeAddress } from "@/lib/onsiteRoute";
 import { sendPush } from "@/lib/appPush";
+import { toastDeleted } from "@/components/trash/undoDelete";
 
 const KEY = ["onsite-visits"];
 const db = supabase as any;
@@ -113,6 +114,7 @@ export function useOnsiteVisits(canManage: boolean) {
     onSuccess: (v) => {
       qc.invalidateQueries({ queryKey: KEY });
       void mirrorDelete(v).then((ok) => { if (!ok) backupFailed(); });
+      toastDeleted("방문수리를 지웠어요", "onsite_visits", v.id, () => qc.invalidateQueries({ queryKey: KEY }));
     },
     onError: (e: Error) => toast({ title: "삭제 실패", description: e.message, variant: "destructive" }),
   });

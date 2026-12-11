@@ -561,6 +561,27 @@
       "when": 1796200000043,
       "tag": "0079_machine_key_number",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1796200000044,
+      "tag": "0080_trash_restore",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1796200000045,
+      "tag": "0081_audit_restore_action",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1796200000046,
+      "tag": "0082_trash_strip_ssn",
+      "breakpoints": true
     }
   ]
 }

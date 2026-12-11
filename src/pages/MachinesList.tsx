@@ -30,6 +30,7 @@ import { fetchAllRows } from "@/lib/pagination";
 import { planterAttachment } from "@/lib/attachments";
 import { MachineModelField } from "@/components/machines/MachineModelField";
 import { classificationChoices, classificationLabel } from "@/lib/machineModels";
+import { toastDeleted } from "@/components/trash/undoDelete";
 
 const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "존디어", "펜트", "도이치바", "기타"];
 const CLASSIFICATIONS = ["농업용트랙터", "콤바인", "이앙기", "기타"];
@@ -57,9 +58,9 @@ export default function MachinesList() {
       const { error } = await supabase.from("machines").delete().eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => {
+    onSuccess: (_, id) => {
       qc.invalidateQueries({ queryKey: ["machines"] });
-      toast({ title: "기계가 삭제되었습니다." });
+      toastDeleted("기계를 지웠어요", "machines", id, () => qc.invalidateQueries({ queryKey: ["machines"] }));
     },
     onError: (e: any) => toast({ title: "삭제 실패", description: e.message, variant: "destructive" }),
   });

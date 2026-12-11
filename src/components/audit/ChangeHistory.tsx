@@ -14,6 +14,7 @@ export const ACTION_STYLE: Record<AuditEntry["action"], string> = {
   등록: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
   수정: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
   삭제: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
+  되살림: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
 };
 
 const when = (iso: string) => new Date(iso).toLocaleString("ko-KR", { year: "2-digit", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });

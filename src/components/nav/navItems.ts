@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, Tractor, Users, Wrench, Sparkles, Package, ListChecks, UserCog, User, Home,
   MessageSquare, ClipboardList, BarChart3, Clock, Truck, Briefcase, Building2, MapPin, Landmark,
-  FileText, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane, History, Megaphone, Gauge, PackageOpen, Recycle,
+  FileText, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane, History, Megaphone, Gauge, PackageOpen, Recycle, Trash2,
 } from "lucide-react";
 
 export type NavItem = { title: string; url: string; icon: LucideIcon; badge?: number; /** 휴대폰 아래 탭에 쓰는 짧은 이름 */ short?: string };
@@ -78,6 +78,7 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, un
         { title: "AI 어시스턴트", url: "/chat", icon: Sparkles, short: "AI" },
         { title: "업데이트 소식", url: "/updates", icon: Megaphone, badge: unseenUpdates, short: "소식" },
         { title: "앱·알림 설정", url: "/app-settings", icon: Smartphone, short: "설정" },
+        { title: "휴지통", url: "/trash", icon: Trash2, short: "휴지통" },
         ...pick(can("view_knowledge"), { title: "지식베이스", url: "/knowledge", icon: BookOpen }),
         ...pick(isAdmin, { title: "위치 이력", url: "/location-history", icon: MapPin }),
         ...pick(isAdmin, { title: "변경 기록", url: "/audit", icon: History }),

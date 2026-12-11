@@ -18,6 +18,7 @@ import type { PartSaleRow } from "./types";
 import { buyerOf, PAYMENT_MODE_LABELS } from "./types";
 import { StatementPrintDialog } from "@/components/print/StatementPrintDialog";
 import { partSaleToStatement } from "@/lib/printPartSale";
+import { toastDeleted } from "@/components/trash/undoDelete";
 
 export function PartSaleDetailDialog({ sale, onClose, canManage }: {
   sale: PartSaleRow | null; onClose: () => void; canManage: boolean;
@@ -37,10 +38,11 @@ export function PartSaleDetailDialog({ sale, onClose, canManage }: {
       const { error } = await (supabase as any).rpc("delete_part_sale", { _sale_id: id });
       if (error) throw error;
     },
-    onSuccess: () => {
-      ["part-sales", "customer-part-sales", "finance", "customer-receivables", "inventory"].forEach((k) =>
+    onSuccess: (_, id) => {
+      const refresh = () => ["part-sales", "customer-part-sales", "finance", "customer-receivables", "inventory"].forEach((k) =>
         qc.invalidateQueries({ queryKey: [k] }));
-      toast({ title: "판매를 취소했어요", description: "재고를 되돌리고 연결된 미수금도 지웠어요." });
+      refresh();
+      toastDeleted("판매를 취소했어요", "part_sales", id, refresh, "재고를 되돌리고 연결된 미수금도 지웠어요. 실수였다면 「되살리기」를 누르세요.");
       setConfirm(false);
       onClose();
     },
