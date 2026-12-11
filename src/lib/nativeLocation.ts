@@ -27,7 +27,7 @@ export async function watchNativeLocation(
       requestPermissions: true,
       stale: false,
       // 0: 가만히 있어도 위치가 계속 온다 (30m 로 두면 사무실·현장에 서 있는 동안 「몇십 분 전」으로 멈춰 보였다).
-      // 저장은 화면 쪽에서 1분에 한 번으로 줄인다.
+      // 저장은 화면 쪽에서 가만히 있으면 5분, 움직이면 2분에 한 번으로 줄인다 (liveLocationPace.ts).
       distanceFilter: 0,
     },
     (loc?: Location, err?: { code?: string; message?: string }) => {
