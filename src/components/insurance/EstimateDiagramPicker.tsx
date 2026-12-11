@@ -170,6 +170,7 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
             onBack={() => setDiagram(null)}
             allDiagrams={diagrams}
             onOpenDiagram={openSheet}
+            onNavigate={setDiagram}
             onPickParts={pick}
             pickTarget={target}
           />

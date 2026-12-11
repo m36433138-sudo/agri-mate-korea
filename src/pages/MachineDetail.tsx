@@ -24,11 +24,12 @@ import { USED_STATUS_LABEL, USED_STATUS_TONE } from "@/lib/usedMachines";
 import { Textarea } from "@/components/ui/textarea";
 import RepairInputModal from "@/components/RepairInputModal";
 import type { Machine, Customer, Repair } from "@/types/database";
-import { serialForSave, validateMachineTypeClassification } from "@/lib/machineValidation";
+import { keyNumberForSave, serialForSave, validateMachineTypeClassification } from "@/lib/machineValidation";
 import LastModifiedInfo from "@/components/LastModifiedInfo";
 import MachinePhotoManager from "@/components/machines/MachinePhotoManager";
 import { ChangeHistory } from "@/components/audit/ChangeHistory";
 import { MachineModelField } from "@/components/machines/MachineModelField";
+import { MachineKeyNumber } from "@/components/machines/MachineKeyNumber";
 import { classificationChoices, classificationLabel } from "@/lib/machineModels";
 
 const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "존디어", "펜트", "도이치바", "기타"];
@@ -159,6 +160,7 @@ export default function MachineDetail() {
                 )}
               </div>
               <p className="text-sm text-muted-foreground font-mono mt-1">제조번호: {machine.serial_number}</p>
+              <MachineKeyNumber machineId={machine.id} value={machine.key_number} canEdit={hasPermission("add_machines")} />
               <LastModifiedInfo
                 updatedBy={(machine as any).updated_by}
                 updatedAt={(machine as any).updated_at}
@@ -699,17 +701,22 @@ function AttachmentDialog({ open, onOpenChange, machineId, hostModel }: { open: 
 function EditMachineDialog({ open, onOpenChange, machine }: { open: boolean; onOpenChange: (v: boolean) => void; machine: any }) {
   const { toast } = useToast();
   const qc = useQueryClient();
-  const [form, setForm] = useState({
-    model_name: machine.model_name, serial_number: machine.serial_number,
-    machine_type: machine.machine_type, manufacturer: machine.manufacturer || "얀마",
-    classification: (machine as any).classification || "농업용트랙터",
-    entry_date: machine.entry_date,
-    purchase_price: String(machine.purchase_price), notes: machine.notes || "",
-    ecu_mapped: !!(machine as any).ecu_mapped,
-    ecu_hp: String((machine as any).ecu_hp || ""),
-    engine_number: (machine as any).engine_number || "",
-    salesperson: (machine as any).salesperson || "",
+  const formFrom = (m: any) => ({
+    model_name: m.model_name, serial_number: m.serial_number,
+    machine_type: m.machine_type, manufacturer: m.manufacturer || "얀마",
+    classification: (m as any).classification || "농업용트랙터",
+    entry_date: m.entry_date,
+    purchase_price: String(m.purchase_price), notes: m.notes || "",
+    ecu_mapped: !!(m as any).ecu_mapped,
+    ecu_hp: String((m as any).ecu_hp || ""),
+    engine_number: (m as any).engine_number || "",
+    key_number: m.key_number || "",
+    salesperson: (m as any).salesperson || "",
   });
+  const [form, setForm] = useState(() => formFrom(machine));
+  // 열 때마다 지금 기계 값으로 다시 채운다 (상세에서 키 번호만 고친 뒤 열어도 옛 값으로 덮지 않게)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) setForm(formFrom(machine)); }, [open]);
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -726,6 +733,7 @@ function EditMachineDialog({ open, onOpenChange, machine }: { open: boolean; onO
         ecu_mapped: form.ecu_mapped,
         ecu_hp: form.ecu_mapped && form.ecu_hp ? parseInt(form.ecu_hp) : null,
         engine_number: form.engine_number || null,
+        key_number: keyNumberForSave(form.key_number),
         salesperson: form.salesperson || null,
       } as any).eq("id", machine.id);
       if (error) throw error;
@@ -759,6 +767,7 @@ function EditMachineDialog({ open, onOpenChange, machine }: { open: boolean; onO
           </div>
           <div><Label>제조번호</Label><Input value={form.serial_number} onChange={e => setForm(f => ({...f, serial_number: e.target.value}))} /></div>
           <div><Label>엔진번호</Label><Input value={form.engine_number} onChange={e => setForm(f => ({...f, engine_number: e.target.value}))} placeholder="엔진번호 (선택)" /></div>
+          <div><Label>키 번호</Label><Input value={form.key_number} onChange={e => setForm(f => ({...f, key_number: e.target.value}))} placeholder="열쇠·키 봉투에 적힌 번호 (예: A5127)" autoCapitalize="characters" /></div>
           <div>
             <Label>기종 <span className="text-xs text-muted-foreground">(트랙터/콤바인/이앙기)</span></Label>
             <Select value={form.classification} onValueChange={v => setForm(f => ({...f, classification: v}))}>

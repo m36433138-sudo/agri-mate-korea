@@ -71,3 +71,9 @@ export function machineFormReady(f: { manufacturer: string; model_name: string; 
   if (isYanmar(f.manufacturer)) return !!f.serial_number.trim() && (!needPrice || !!f.purchase_price);
   return !!f.manufacturer.trim() && !!f.classification && !!f.purchase_price;
 }
+
+/** 기계 키 번호(열쇠·키 봉투에 적힌 번호, 예: A5127): 앞뒤 공백·겹친 공백을 정리하고 영문은 대문자로. 비면 null */
+export function keyNumberForSave(v: string | null | undefined): string | null {
+  const s = (v ?? "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, 40);
+  return s || null;
+}

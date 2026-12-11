@@ -573,6 +573,7 @@ export default function CustomerDetail() {
                       <p className="text-sm font-medium [overflow-wrap:anywhere]">{m.model_name}</p>
                       <p className="text-xs text-muted-foreground font-mono [overflow-wrap:anywhere]">{m.serial_number}</p>
                       {(m as any).engine_number && <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">엔진: {(m as any).engine_number}</p>}
+                      {m.key_number && <p className="text-xs text-amber-700 dark:text-amber-300 [overflow-wrap:anywhere]">키 번호: <span className="font-mono">{m.key_number}</span></p>}
                     </Link>
                     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 sm:justify-end sm:text-right">
                       <div className="flex flex-wrap items-center gap-1 sm:flex-col sm:items-end">
