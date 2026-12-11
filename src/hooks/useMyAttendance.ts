@@ -2,8 +2,9 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { breakMinutes, calcOvertimeWithBreaks, isHolidayOrWeekend, type AttendanceRecord, type BreakSpan } from "@/hooks/useAttendance";
-import { distanceKm, isRoughFarFix } from "@/lib/onsiteRoute";
+import { isRoughFarFix } from "@/lib/onsiteRoute";
 import { isNativeApp, nativeUpsertLive, watchNativeLocation } from "@/lib/nativeLocation";
+import { LIVE_STILL_MS, shouldSaveLive, type LiveSaved } from "@/lib/liveLocationPace";
 
 const db = supabase as any;
 export const kstDate = (d = new Date()) => new Date(d.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
@@ -214,12 +215,12 @@ const subscribeStatus = (f: () => void) => { statusListeners.add(f); return () =
 /**
  * 앱 전체에서 한 번만(Layout) 돈다: 출근해 있고 공유를 끄지 않았으면 내 위치를 보낸다.
  * 브라우저에서는 앱이 열려 있는 동안만, 안드로이드 설치 앱에서는 화면이 꺼져도 보낸다.
- * 1분 넘게 지났거나 100m 넘게 움직였을 때만 저장한다.
+ * 저장은 가만히 있으면 5분에 한 번, 움직이면 2분에 한 번까지만 (src/lib/liveLocationPace.ts).
  */
 export function useLiveLocationRunner() {
   const { me, working, away } = useMyAttendance();
   const off = useSyncExternalStore(subscribeOff, liveSharingOff, () => false);
-  const last = useRef<{ at: number; lat: number; lng: number } | null>(null);
+  const last = useRef<LiveSaved | null>(null);
 
   useEffect(() => {
     // 외출 중에는 위치를 보내지 않는다 (업무 시간이 아님)
@@ -227,8 +228,7 @@ export function useLiveLocationRunner() {
     const onFix = (here: { lat: number; lng: number }, accuracy: number | null) => {
       setShareStatus("sharing");
       const now = Date.now();
-      const prev = last.current;
-      if (prev && now - prev.at < 60_000 && distanceKm(prev, here) < 0.1) return;
+      if (!shouldSaveLive(last.current, here, now)) return;
       last.current = { at: now, ...here };
       void publishLive(me, { ...here, accuracy }, true);
     };
@@ -243,10 +243,10 @@ export function useLiveLocationRunner() {
       return () => { cancelled = true; stop?.(); };
     }
     if (!navigator.geolocation) { setShareStatus("unsupported"); return; }
-    // 브라우저는 움직일 때만 위치를 준다: 가만히 있어도 2분마다 마지막 위치로 「지금도 여기」를 알린다
+    // 브라우저는 움직일 때만 위치를 준다: 가만히 있어도 5분마다 마지막 위치로 「지금도 여기」를 알린다
     let lastFix: { lat: number; lng: number; accuracy: number | null } | null = null;
     const beat = window.setInterval(() => {
-      if (lastFix && last.current && Date.now() - last.current.at >= 110_000) {
+      if (lastFix && last.current && Date.now() - last.current.at >= LIVE_STILL_MS) {
         last.current = { at: Date.now(), lat: lastFix.lat, lng: lastFix.lng };
         void publishLive(me, lastFix, true);
       }
