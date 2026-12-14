@@ -27,6 +27,8 @@ export interface SheetRow {
   _createdAt?: string;
   /** 마지막으로 고친 시각 (실적 현황에서 날짜가 빈 완료 줄의 완료일로 씀) */
   _updatedAt?: string;
+  /** 재고(중고·새) 기계 작업이면 그 기계 id (앱 전용 — 시트에는 없음) */
+  _machineId?: string;
 }
 
 export type OperationStatus = "입고대기" | "수리대기" | "수리중" | "수리완료" | "출고대기" | "보류";

@@ -14,6 +14,8 @@ export type UsedRow = UsedListing & {
   machines: {
     id: string; model_name: string | null; manufacturer: string | null; classification: string | null; serial_number: string | null;
     status: string | null; entry_date: string | null; purchase_price: number | null; sale_price: number | null; sale_date: string | null; notes: string | null;
+    /** 재고 기계 보관 위치 (내부용 — 마켓에 안 나감) */
+    storage_location?: string | null;
     customers?: { name: string } | null;
   } | null;
 };
@@ -34,11 +36,11 @@ export function daysInStock(entry: string | null | undefined, until: string | nu
   return Math.max(0, Math.round((Date.parse(`${end.slice(0, 10)}T00:00:00Z`) - Date.parse(`${entry}T00:00:00Z`)) / 86_400_000));
 }
 
-/** 이 매물을 찾는 말 (모델·제조사·제조번호·제목·지역) */
+/** 이 매물을 찾는 말 (모델·제조사·제조번호·제목·지역·전 주인·보관 위치) */
 export function usedMatches(r: UsedRow, q: string): boolean {
   const t = q.trim().toLowerCase().replace(/\s+/g, "");
   if (!t) return true;
-  return [r.title, r.machines?.model_name, r.machines?.manufacturer, r.machines?.serial_number, r.region, r.public_id, r.prev_owner_name]
+  return [r.title, r.machines?.model_name, r.machines?.manufacturer, r.machines?.serial_number, r.region, r.public_id, r.prev_owner_name, r.machines?.storage_location]
     .some((v) => (v ?? "").toLowerCase().replace(/\s+/g, "").includes(t));
 }
 

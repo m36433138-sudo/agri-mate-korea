@@ -14,13 +14,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { Check, Trash2 } from "lucide-react";
+import { Check, Trash2, UserRound, Warehouse } from "lucide-react";
 import { mirrorToSheet, localRowIndex, sheetNameOf, recordToSheetValues, sheetRowIndexFrom } from "@/lib/operationRows";
 import { OP_STATUS_META, OP_STATUS_ORDER, boardStatus, oddStatusLabel, sheetDateToday } from "@/lib/operationStatus";
 import { RowAuthorship } from "@/components/operations/RowAuthorship";
 import { cn } from "@/lib/utils";
+import { StockMachineField, useBoardMachine } from "@/components/operations/StockMachineField";
+import { BOARD_MACHINE_TYPES, stockRowFields, type BoardStockMachine } from "@/lib/stockBoard";
 
-const MACHINE_TYPES = ["농업용 트랙터", "콤바인", "이앙기", "기타"];
+const MACHINE_TYPES = BOARD_MACHINE_TYPES;
 const GONE = "이 작업을 찾지 못했어요. 다른 사람이 지웠거나 옮겼을 수 있으니 새로고침해 주세요.";
 
 interface FormData {
@@ -103,6 +105,10 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
   const [form, setForm] = useState<FormData>(rowToForm(row || undefined));
   const [formBranch, setFormBranch] = useState<"장흥" | "강진">(branch);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  // 재고 기계 작업: 손님 대신 우리 재고(중고·새) 기계를 고친다 → 수리이력으로 넘기면 청구 없는 재고 수리
+  const [stockMode, setStockMode] = useState(false);
+  const [stockMachine, setStockMachine] = useState<BoardStockMachine | null>(null);
+  const { data: linkedMachine } = useBoardMachine(open ? row?._machineId : null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -115,12 +121,40 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
       setFormBranch(row?._branch as "장흥" | "강진" ?? branch);
       setSelectedCustomerId(null);
       setConfirmDelete(false);
+      setStockMode(!!row?._machineId);
+      setStockMachine(null);
     }
   }, [open, row, branch]);
+
+  // 이어 둔 재고 기계는 따로 읽어 온다 (지워진 기계면 손님 기계 작업으로 돌아감)
+  useEffect(() => {
+    if (open && row?._machineId && linkedMachine !== undefined) {
+      if (linkedMachine) setStockMachine((cur) => cur ?? linkedMachine);
+      else setStockMode(false);
+    }
+  }, [open, row, linkedMachine]);
+
+  const pickStock = (m: BoardStockMachine) => {
+    setStockMachine(m);
+    setForm((prev) => ({ ...prev, ...stockRowFields(m, prev.location) }));
+  };
+  const switchMode = (stock: boolean) => {
+    if (stock === stockMode) return;
+    setStockMode(stock);
+    if (!stock) {
+      // 손님 기계로 돌아가면 재고 기계로 채운 이름만 비운다 (기계·모델은 남겨 둔다)
+      setStockMachine(null);
+      setForm((prev) => ({ ...prev, name: prev.name.startsWith("재고 ") ? "" : prev.name }));
+    }
+  };
 
   const set = (key: keyof FormData, val: string) => setForm(prev => ({ ...prev, [key]: val }));
 
   const handleSave = async () => {
+    if (stockMode && !stockMachine) {
+      toast({ title: "재고 기계를 골라 주세요", description: "손님 기계면 위에서 「손님 기계」를 눌러 주세요.", variant: "destructive" });
+      return;
+    }
     if (!form.name.trim()) {
       toast({ title: "이름을 입력하세요", variant: "destructive" });
       return;
@@ -149,6 +183,8 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
         contacted: form.contact || null,
         contact_note: form.contactNote || null,
         notes: form.note || null,
+        // 앱 전용: 재고 기계 작업이면 그 기계 (시트에는 안 간다)
+        machine_id: stockMode && stockMachine ? stockMachine.id : null,
       };
       const values = recordToSheetValues(record);
 
@@ -300,6 +336,27 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
             )}
           </div>
 
+          {/* 누구 기계인지: 손님 기계 / 재고 기계(중고·새) */}
+          <div className="col-span-2">
+            <Label id="op-owner-label">누구 기계예요?</Label>
+            <div role="radiogroup" aria-labelledby="op-owner-label" className="mt-1 grid grid-cols-2 gap-1.5">
+              {([[false, "손님 기계", UserRound], [true, "재고 기계 (중고·새)", Warehouse]] as const).map(([stock, label, Icon]) => (
+                <button key={label} type="button" role="radio" aria-checked={stockMode === stock} onClick={() => switchMode(stock)}
+                  className={cn("h-11 rounded-xl text-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors",
+                    stockMode === stock ? "bg-primary/10 text-primary ring-2 ring-inset ring-primary/60 font-bold" : "border border-border/70 bg-card text-muted-foreground hover:text-foreground")}>
+                  <Icon className="h-4 w-4" />{label}
+                </button>
+              ))}
+            </div>
+            {stockMode && (
+              <div className="mt-2 space-y-1.5">
+                <StockMachineField value={stockMachine} onPick={pickStock} onClear={() => setStockMachine(null)} />
+                <p className="text-xs text-muted-foreground">팔려고 고치는 우리 기계예요. 「수리이력으로 전환」하면 손님 청구 없이 그 기계의 정비 원가로 들어가요.</p>
+              </div>
+            )}
+          </div>
+
+          {!stockMode && <>
           {/* 손님 성함 */}
           <div>
             <Label>손님 성함 *</Label>
@@ -320,6 +377,7 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
             <Label>전화번호</Label>
             <Input value={form.phone} onChange={e => set("phone", e.target.value)} />
           </div>
+          </>}
 
           {/* 기계 종류 — Select */}
           <div>
@@ -362,14 +420,16 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
             <p className="mt-1 text-xs text-muted-foreground">구글 시트에는 저장되지 않습니다.</p>
           </div>
 
-          {/* 주소 */}
-          <div>
-            <Label>주소</Label>
-            <Input value={form.address} onChange={e => set("address", e.target.value)} />
-          </div>
+          {/* 주소 (재고 기계는 없음) */}
+          {!stockMode && (
+            <div>
+              <Label>주소</Label>
+              <Input value={form.address} onChange={e => set("address", e.target.value)} />
+            </div>
+          )}
 
           {/* 위치 */}
-          <div>
+          <div className={cn(stockMode && "col-span-2")}>
             <Label>위치</Label>
             <Input value={form.location} onChange={e => set("location", e.target.value)} />
           </div>

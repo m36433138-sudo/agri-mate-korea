@@ -6,7 +6,7 @@ import { photoKey } from "@/lib/machinePhotos";
 import { signMachinePhotos } from "@/components/machines/machinePhotoUrls";
 
 export const db = supabase as any;
-const SELECT = "*, machines(id, model_name, manufacturer, classification, serial_number, status, entry_date, purchase_price, sale_price, sale_date, notes, customers(name))";
+const SELECT = "*, machines(id, model_name, manufacturer, classification, serial_number, status, entry_date, purchase_price, sale_price, sale_date, notes, storage_location, customers(name))";
 
 /** 중고 매물 전부 (1000줄씩 나눠 읽는다) */
 export function useUsedListings() {

@@ -582,6 +582,13 @@
       "when": 1796200000046,
       "tag": "0082_trash_strip_ssn",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1796200000047,
+      "tag": "0083_stock_machine_board_location",
+      "breakpoints": true
     }
   ]
 }

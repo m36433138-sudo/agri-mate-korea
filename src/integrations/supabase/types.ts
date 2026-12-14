@@ -3080,6 +3080,7 @@ export type Database = {
           search_vec: unknown
           serial_number: string
           status: string
+          storage_location: string | null
           updated_at: string
           updated_by: string | null
         }
@@ -3106,6 +3107,7 @@ export type Database = {
           search_vec?: unknown
           serial_number: string
           status?: string
+          storage_location?: string | null
           updated_at?: string
           updated_by?: string | null
         }
@@ -3131,6 +3133,7 @@ export type Database = {
           search_vec?: unknown
           serial_number?: string
           status?: string
+          storage_location?: string | null
           updated_at?: string
           updated_by?: string | null
         }
@@ -3409,6 +3412,7 @@ export type Database = {
           id: string
           is_completed: boolean
           location: string | null
+          machine_id: string | null
           machine: string | null
           model: string | null
           notes: string | null
@@ -3440,6 +3444,7 @@ export type Database = {
           id?: string
           is_completed?: boolean
           location?: string | null
+          machine_id?: string | null
           machine?: string | null
           model?: string | null
           notes?: string | null
@@ -3470,6 +3475,7 @@ export type Database = {
           id?: string
           is_completed?: boolean
           location?: string | null
+          machine_id?: string | null
           machine?: string | null
           model?: string | null
           notes?: string | null

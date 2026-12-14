@@ -9,10 +9,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { MachineModelField } from "@/components/machines/MachineModelField";
 import { classificationChoices, classificationLabel } from "@/lib/machineModels";
 import { isYanmar, machineFormReady, serialForSave, validateMachineTypeClassification } from "@/lib/machineValidation";
+import { StorageLocationChips } from "@/components/machines/StorageLocation";
+import { storageLocationForSave } from "@/lib/storageLocation";
 import { db, invalidateUsed, kstToday } from "./usedData";
 
 const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "국제", "존디어", "기타"];
-const blank = () => ({ manufacturer: "얀마", model_name: "", serial_number: "", classification: "농업용트랙터", entry_date: kstToday(), purchase_price: "", notes: "", prev_owner_name: "", prev_owner_phone: "" });
+const blank = () => ({ manufacturer: "얀마", model_name: "", serial_number: "", classification: "농업용트랙터", entry_date: kstToday(), purchase_price: "", notes: "", prev_owner_name: "", prev_owner_phone: "", storage_location: "" });
 
 /**
  * 중고 입고: 사 온 중고기계를 기계관리 재고(중고기계·재고중)로 등록한다 → 매물 「판매 준비」가 저절로 생기고 바로 연다.
@@ -37,6 +39,7 @@ export default function AddUsedMachineDialog({ open, onOpenChange, onCreated }: 
     const { data, error } = await db.from("machines").insert({
       model_name: f.model_name.trim().toUpperCase(), serial_number: serial, manufacturer: f.manufacturer, classification: f.classification,
       machine_type: "중고기계", status: "재고중", entry_date: f.entry_date, purchase_price: Number(f.purchase_price) || 0, notes: f.notes.trim() || null,
+      storage_location: storageLocationForSave(f.storage_location),
     }).select("id").single();
     setSaving(false);
     if (error) {
@@ -56,7 +59,7 @@ export default function AddUsedMachineDialog({ open, onOpenChange, onCreated }: 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>중고 입고</DialogTitle>
           <DialogDescription className="text-xs">사 온 중고기계를 재고로 등록해요. 우리 손님 기계를 받아 온 경우는 그 기계 상세의 「중고 인수」를 쓰면 수리 이력이 이어져요.</DialogDescription>
@@ -91,6 +94,9 @@ export default function AddUsedMachineDialog({ open, onOpenChange, onCreated }: 
           <div className="grid grid-cols-2 gap-3">
             <div><Label>전 주인 (판 사람)</Label><Input value={f.prev_owner_name} onChange={(e) => setF((x) => ({ ...x, prev_owner_name: e.target.value }))} placeholder="면세유 카드 정리용" maxLength={40} /></div>
             <div><Label>전 주인 연락처</Label><Input inputMode="tel" value={f.prev_owner_phone} onChange={(e) => setF((x) => ({ ...x, prev_owner_phone: e.target.value }))} placeholder="010-" maxLength={30} /></div>
+          </div>
+          <div><Label>보관 위치 <span className="text-xs font-normal text-muted-foreground">(지금 어디 있는지)</span></Label>
+            <StorageLocationChips value={f.storage_location} onChange={(v) => setF((x) => ({ ...x, storage_location: v }))} />
           </div>
           <div><Label>특이사항</Label><Input value={f.notes} onChange={(e) => setF((x) => ({ ...x, notes: e.target.value }))} placeholder="어디서 샀는지, 상태 등" /></div>
         </div>

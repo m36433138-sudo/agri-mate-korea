@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Copy, Globe, Image as ImageIcon, Plus, Tractor } from "lucide-react";
+import { Copy, Globe, Image as ImageIcon, MapPin, Plus, Tractor } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader, SearchField, Segmented, ShowMore } from "@/components/page/PageParts";
@@ -13,6 +13,7 @@ import { useStockCosts } from "@/components/machines/costData";
 import { stockView, type StockView } from "@/lib/saleProfit";
 import { MARKET_FEED_URL, kstToday, manwon, useCoverUrls, useUsedListings, won } from "@/components/used/usedData";
 import { FUEL_CARD_LABEL, USED_STATUS_LABEL, USED_STATUS_TONE, daysInStock, defaultTitle, usedMatches, usedSummary, type UsedRow } from "@/lib/usedMachines";
+import { NO_LOCATION, matchesStorageLocation, storageLocationCounts, storageLocationForSave } from "@/lib/storageLocation";
 import { cn } from "@/lib/utils";
 
 type Tab = "stock" | "preparing" | "listed" | "reserved" | "sold" | "hidden";
@@ -36,6 +37,8 @@ export default function UsedMachinesPage() {
   };
   const [tab, setTab] = useState<Tab>("stock");
   const [q, setQ] = useState("");
+  // 보관 위치 필터 (재고 탭에서만): "" = 전체
+  const [loc, setLoc] = useState("");
   const [limit, setLimit] = useState(60);
   const [addOpen, setAddOpen] = useState(false);
   const openId = params.get("machine");
@@ -62,9 +65,12 @@ export default function UsedMachinesPage() {
     }
     return { cost, expected, expectedCount, service };
   }, [rows, costs, stockRaw]);
-  const shown = useMemo(() => rows.filter((r) => (tab === "stock" ? ["preparing", "listed", "reserved"].includes(r.status) : r.status === tab) && usedMatches(r, q))
-    .sort((a, b) => (a.machines?.entry_date ?? "").localeCompare(b.machines?.entry_date ?? "")), [rows, tab, q]);
-  useEffect(() => setLimit(60), [tab, q]);
+  const stockTab = tab !== "sold" && tab !== "hidden";
+  const inTab = useMemo(() => rows.filter((r) => (tab === "stock" ? ["preparing", "listed", "reserved"].includes(r.status) : r.status === tab)), [rows, tab]);
+  const locChips = useMemo(() => storageLocationCounts(inTab.map((r) => r.machines?.storage_location)), [inTab]);
+  const shown = useMemo(() => inTab.filter((r) => usedMatches(r, q) && (!stockTab || matchesStorageLocation(r.machines?.storage_location, loc)))
+    .sort((a, b) => (a.machines?.entry_date ?? "").localeCompare(b.machines?.entry_date ?? "")), [inTab, q, stockTab, loc]);
+  useEffect(() => setLimit(60), [tab, q, loc]);
   const visible = shown.slice(0, limit);
   const { data: covers } = useCoverUrls(visible);
   const open = rows.find((r) => r.machine_id === openId) ?? null;
@@ -112,7 +118,7 @@ export default function UsedMachinesPage() {
       </div>
 
       <div className="flex flex-col xl:flex-row xl:items-center gap-2">
-        <SearchField value={q} onChange={setQ} placeholder="모델, 제조번호, 제목, 전 주인" className="xl:max-w-md" />
+        <SearchField value={q} onChange={setQ} placeholder="모델, 제조번호, 제목, 전 주인, 위치" className="xl:max-w-md" />
         <div className="overflow-x-auto -mx-4 px-4 xl:mx-0 xl:px-0">
           <Segmented<Tab> label="상태" value={tab} onChange={setTab} options={[
             { value: "stock", label: `재고 ${s.inStock}` }, { value: "preparing", label: `판매 준비 ${s.by.preparing}` }, { value: "listed", label: `판매중 ${s.by.listed}` },
@@ -121,10 +127,28 @@ export default function UsedMachinesPage() {
         </div>
       </div>
 
+      {stockTab && inTab.length > 0 && (
+        // 어디 있는지: 장흥 얀마 · 강진 축사 · 강진 얀마 (+ 직접 적은 곳, 안 적은 기계)
+        <div role="group" aria-label="보관 위치" className="flex gap-1.5 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 pb-0.5">
+          <MapPin className="h-4 w-4 text-muted-foreground shrink-0 self-center" />
+          {[{ label: "", count: inTab.length }, ...locChips].map((c) => {
+            const on = loc === c.label;
+            return (
+              <button key={c.label || "all"} type="button" aria-pressed={on} onClick={() => setLoc(on && c.label ? "" : c.label)}
+                className={cn("h-8 shrink-0 rounded-full border px-3 text-xs whitespace-nowrap tabular-nums transition-colors",
+                  on ? "border-primary bg-primary/10 text-primary font-semibold" : "bg-card text-muted-foreground hover:text-foreground",
+                  c.label === NO_LOCATION && !on && "border-dashed")}>
+                {c.label || "전체 위치"} {c.count}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {isLoading ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-72 rounded-3xl" />)}</div>
         : shown.length === 0 ? (
           <div className="rounded-3xl border border-dashed p-10 text-center text-sm text-muted-foreground space-y-2">
-            <p>{q ? "찾는 매물이 없어요." : tab === "stock" ? "중고 재고가 없어요." : `${USED_STATUS_LABEL[tab]} 매물이 없어요.`}</p>
+            <p>{q ? "찾는 매물이 없어요." : loc && stockTab ? `「${loc}」에 있는 매물이 없어요.` : tab === "stock" ? "중고 재고가 없어요." : `${USED_STATUS_LABEL[tab]} 매물이 없어요.`}</p>
             {tab === "stock" && !q && <p className="text-xs">사 온 중고는 「중고 입고」로, 손님 기계를 받아 오면 기계 상세의 「중고 인수」로 등록하면 여기 생겨요.</p>}
           </div>
         ) : (
@@ -162,6 +186,9 @@ function UsedCard({ r, cover, today, cost, onOpen }: { r: UsedRow; cover?: strin
         {cover ? <img src={cover} alt="" className="h-full w-full object-cover" loading="lazy" /> : <div className="h-full w-full flex flex-col items-center justify-center gap-1 text-muted-foreground text-xs"><ImageIcon className="h-6 w-6" />사진 없음</div>}
         <span className={cn("absolute top-2 left-2 rounded-full px-2.5 py-0.5 text-xs font-semibold backdrop-blur", USED_STATUS_TONE[r.status])}>{USED_STATUS_LABEL[r.status]}</span>
         {r.publish_market && r.status !== "hidden" && <span className="absolute top-2 right-2 rounded-full bg-primary text-primary-foreground px-2 py-0.5 text-[11px] font-semibold inline-flex items-center gap-1"><Globe className="h-3 w-3" />마켓</span>}
+        {r.status !== "sold" && storageLocationForSave(m?.storage_location) && (
+          <span className="absolute bottom-2 left-2 rounded-full bg-black/60 text-white px-2 py-0.5 text-[11px] font-semibold inline-flex items-center gap-1"><MapPin className="h-3 w-3" />{storageLocationForSave(m?.storage_location)}</span>
+        )}
         {r.photo_ids.length > 0 && <span className="absolute bottom-2 right-2 rounded-full bg-black/60 text-white px-2 py-0.5 text-[11px]">사진 {r.photo_ids.length}</span>}
       </div>
       <div className="p-3 space-y-1 flex-1">

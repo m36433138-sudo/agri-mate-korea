@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ChevronDown, ExternalLink, Fuel, Globe, HandCoins, ImagePlus, Star, UserRound } from "lucide-react";
+import { ChevronDown, ExternalLink, Fuel, Globe, HandCoins, ImagePlus, MapPin, Star, UserRound } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +14,8 @@ import { FormDialogTopBar, formDialogBodyClass, formDialogContentClass } from "@
 import MachinePhotoManager from "@/components/machines/MachinePhotoManager";
 import MachineSaleDialog from "@/components/machines/MachineSaleDialog";
 import UsedCostSection from "./UsedCostSection";
+import { StorageLocationDialog } from "@/components/machines/StorageLocation";
+import { storageLocationForSave } from "@/lib/storageLocation";
 import { isUnknownSerial } from "@/lib/machineValidation";
 import { useHelpForm } from "@/lib/helpContext";
 import {
@@ -50,6 +52,7 @@ const formOf = (r: UsedRow): Form => ({
 export default function UsedListingDialog({ row, canEdit, canSeeCosts = false, onOpenChange }: { row: UsedRow; canEdit: boolean; canSeeCosts?: boolean; onOpenChange: (v: boolean) => void }) {
   const qc = useQueryClient();
   const [sellOpen, setSellOpen] = useState(false);
+  const [locOpen, setLocOpen] = useState(false);
   const [f, setF] = useState<Form>(() => formOf(row));
   const [saving, setSaving] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
@@ -124,6 +127,14 @@ export default function UsedListingDialog({ row, canEdit, canSeeCosts = false, o
               <span className="text-xs">{categoryName(cat)} · 제조번호 {m?.serial_number && !isUnknownSerial(m.serial_number) ? m.serial_number : "없음"}</span>
               <span className="text-xs">입고 {m?.entry_date ?? "-"} · {daysInStock(m?.entry_date, m?.sale_date, kstToday()) ?? "-"}일째</span>
               <span className="text-xs">매입가 {won(m?.purchase_price)}</span>
+              {/* 보관 위치: 직원 누구나 바로 바꾼다 (마켓에 안 나감, 팔리면 저절로 지워짐) */}
+              {m && !sold && m.status === "재고중" && (
+                <button type="button" onClick={() => setLocOpen(true)}
+                  className={cn("text-xs inline-flex items-center gap-1 rounded-full px-2 py-0.5",
+                    storageLocationForSave(m.storage_location) ? "bg-sky-500/15 font-semibold text-sky-800 dark:text-sky-200 hover:bg-sky-500/25" : "border border-dashed text-muted-foreground hover:border-primary hover:text-primary")}>
+                  <MapPin className="h-3 w-3" />{storageLocationForSave(m.storage_location) ?? "보관 위치 적기"}
+                </button>
+              )}
               {m && <Link to={`/machines/${m.id}`} onClick={() => onOpenChange(false)} className="text-xs text-primary inline-flex items-center gap-0.5 ml-auto">기계 상세<ExternalLink className="h-3 w-3" /></Link>}
             </div>
           </DialogDescription>
@@ -252,6 +263,7 @@ export default function UsedListingDialog({ row, canEdit, canSeeCosts = false, o
             <p className="text-[11px] text-muted-foreground">매입가·최저가·내부 메모·제조번호·고객 정보는 마켓에 나가지 않아요.</p>
           </section>
         </div>
+        {m && <StorageLocationDialog open={locOpen} onOpenChange={setLocOpen} machineId={m.id} value={storageLocationForSave(m.storage_location) ?? ""} />}
         {m && sellOpen && (
           <MachineSaleDialog open={sellOpen} onOpenChange={setSellOpen} initialPrice={draft.asking_price ? String(draft.asking_price) : ""}
             machine={{ id: m.id, model_name: m.model_name, serial_number: m.serial_number, manufacturer: m.manufacturer, machine_type: "중고기계", entry_date: m.entry_date, purchase_price: m.purchase_price }}

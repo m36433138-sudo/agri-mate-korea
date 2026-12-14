@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import {
   RefreshCw, AlertCircle, Plus, Wrench, Package, Phone, MapPin, Pencil, FileText,
-  ArrowRight, ChevronDown, ChevronUp, Scissors, Download, MoreHorizontal, Truck, History,
+  ArrowRight, ChevronDown, ChevronUp, Scissors, Download, MoreHorizontal, Truck, History, Warehouse,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { OnsiteRowFormModal } from "@/components/onsite/OnsiteRowFormModal";
@@ -34,6 +34,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { stockMachineLabel } from "@/lib/stockBoard";
 import { OP_STATUS_META as STATUS_META, OP_STATUS_ORDER as STATUS_ORDER, oddStatusLabel } from "@/lib/operationStatus";
 import { OperationLogDialog } from "@/components/operations/OperationLogDialog";
 
@@ -58,6 +59,16 @@ function StatusBadge({ status, label }: { status: OperationStatus; label?: strin
         {m.label}
       </span>
       {odd && <span className="text-[11px] font-medium text-muted-foreground whitespace-nowrap truncate" title={`적힌 상태: ${odd}`}>{odd}</span>}
+    </span>
+  );
+}
+
+/** 재고(중고·새) 기계 작업 표시: 손님 청구 없이 재고 수리로 넘어간다 */
+function StockTag() {
+  return (
+    <span title="재고 기계 — 수리이력으로 넘기면 손님 청구 없이 정비 원가로 들어가요"
+      className="inline-flex items-center gap-1 shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 ring-1 ring-inset ring-amber-500/30">
+      <Warehouse className="h-3 w-3" />재고
     </span>
   );
 }
@@ -185,6 +196,8 @@ export default function OperationsDashboard() {
   const [draftRow, setDraftRow] = useState<SheetRow | null>(null);
   const [repairModalOpen, setRepairModalOpen] = useState(false);
   const [draftPrefill, setDraftPrefill] = useState<DraftPrefill | null>(null);
+  // 재고 기계 작업을 넘길 때: 손님 없이 그 기계로 바로 연다 (재고 수리 = 청구 없음)
+  const [repairMachine, setRepairMachine] = useState<{ id: string; name: string } | null>(null);
   const [expandedReq, setExpandedReq] = useState<Set<string>>(new Set());
   const [logOpen, setLogOpen] = useState(false);
   const { getNotesForRow, pendingCount } = useRepairNotes();
@@ -269,6 +282,25 @@ export default function OperationsDashboard() {
       setConfirmRow(null);
       setConfirmAction(null);
     }
+  };
+
+  /** 수리내역 → 수리이력: 재고 기계 작업이면 그 기계로 바로 연다 (손님 고르기 없음, DB가 재고 수리로 표시) */
+  const transferToRepair = async (prefill: DraftPrefill) => {
+    let machine: { id: string; name: string } | null = null;
+    if (prefill.machineId) {
+      const { data: m } = await db.from("machines").select("id, model_name, serial_number, status").eq("id", prefill.machineId).maybeSingle();
+      if (m) {
+        machine = { id: m.id, name: stockMachineLabel(m) };
+        if (m.status !== "재고중") {
+          toast({ title: `이 기계는 이제 「${m.status ?? "재고 아님"}」 상태예요`, description: "재고 수리가 아니라 그 기계 주인 수리로 들어가요. 맞는지 확인하고 저장해 주세요." });
+        }
+      } else {
+        toast({ title: "이어 둔 재고 기계를 찾지 못했어요", description: "지워진 것 같아요. 손님·기계를 직접 골라 주세요." });
+      }
+    }
+    setRepairMachine(machine);
+    setDraftPrefill(prefill);
+    setRepairModalOpen(true);
   };
 
   /** 방문수리로 옮기기: 입력 칸을 채워 열고(같은 전화번호 고객이 한 명이면 이어 둔다), 저장하면 한 번에 옮긴다 */
@@ -480,7 +512,7 @@ export default function OperationsDashboard() {
                 <div className="grid items-center px-5 py-3" style={{ gridTemplateColumns: GRID }}>
                   <div className="min-w-0 pr-1"><StatusBadge status={status} label={row.status_label} /></div>
                   <div><BranchBadge branch={row._branch} /></div>
-                  <div className="font-bold text-[15px] truncate pr-2">{row.손님성명 || "-"}</div>
+                  <div className="font-bold text-[15px] truncate pr-2 flex items-center gap-1.5 min-w-0"><span className="truncate">{row.손님성명 || "-"}</span>{row._machineId && <StockTag />}</div>
                   <div className="min-w-0 pr-3">
                     <div className="flex items-center gap-2 min-w-0">
                       {row.기계 && (
@@ -525,7 +557,7 @@ export default function OperationsDashboard() {
                     onDraft={() => setDraftRow(row)}
                     onEdit={() => { setEditRow(row); setFormOpen(true); }}
                     onNext={() => handleTransition(row)}
-                    onOnsite={canMoveOnsite ? () => void openOnsite(row) : undefined}
+                    onOnsite={canMoveOnsite && !row._machineId ? () => void openOnsite(row) : undefined}
                   />
                 </div>
                 {reqExpanded && row.손님요구사항 && (
@@ -566,7 +598,7 @@ export default function OperationsDashboard() {
                   <TechBadge name={row.수리기사} />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[17px] font-bold truncate">{row.손님성명 || "-"}</p>
+                  <p className="text-[17px] font-bold truncate flex items-center gap-1.5 min-w-0"><span className="truncate">{row.손님성명 || "-"}</span>{row._machineId && <StockTag />}</p>
                   <div className="flex items-center gap-2 mt-1 min-w-0">
                     {row.기계 && (
                       <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full shrink-0 ${machineColor.bg} ${machineColor.text}`}>{row.기계}</span>
@@ -599,7 +631,7 @@ export default function OperationsDashboard() {
                     onDraft={() => setDraftRow(row)}
                     onEdit={() => { setEditRow(row); setFormOpen(true); }}
                     onNext={() => handleTransition(row)}
-                    onOnsite={canMoveOnsite ? () => void openOnsite(row) : undefined}
+                    onOnsite={canMoveOnsite && !row._machineId ? () => void openOnsite(row) : undefined}
                   />
                 </div>
               </li>
@@ -660,16 +692,15 @@ export default function OperationsDashboard() {
           open={!!draftRow}
           onClose={() => setDraftRow(null)}
           row={draftRow}
-          onTransferToRepair={(prefill) => {
-            setDraftPrefill(prefill);
-            setRepairModalOpen(true);
-          }}
+          onTransferToRepair={(prefill) => void transferToRepair(prefill)}
         />
       )}
 
       <RepairInputModal
         open={repairModalOpen}
-        onOpenChange={setRepairModalOpen}
+        onOpenChange={(v) => { setRepairModalOpen(v); if (!v) setRepairMachine(null); }}
+        machineId={repairMachine?.id}
+        machineName={repairMachine?.name}
         draftPrefill={draftPrefill}
         onDraftFinalized={(draftId) => {
           finalizeDraft.mutate(draftId);
