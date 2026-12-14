@@ -13,17 +13,21 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import PartCodeAutocomplete from "@/components/PartCodeAutocomplete";
-import { Trash2, Save, Plus, Package, Wrench, ArrowRightCircle, GripVertical, CheckCircle2, AlertTriangle, RotateCcw } from "lucide-react";
+import { Trash2, Save, Plus, Package, Wrench, ArrowRightCircle, GripVertical, CheckCircle2, AlertTriangle, RotateCcw, ShieldCheck } from "lucide-react";
 import type { DraftPrefill } from "@/components/RepairInputModal";
-import { leftoverText, partsForRepair, uncheckedCount, usedQty } from "@/lib/draftParts";
+import { leftoverText, partsForRepair, uncheckedCount } from "@/lib/draftParts";
 import { cn } from "@/lib/utils";
 import { sameName } from "@/lib/boardRepairMatch";
+import { defaultPartInsurance, generalPartsForRepair, isSent, splitCost, unsentInsuranceParts, workKinds } from "@/lib/boardInsurance";
+import { sendPartsToInsurance } from "./boardInsuranceData";
 
 interface Props {
   open: boolean;
   onClose: () => void;
   row: SheetRow;
   onTransferToRepair?: (prefill: DraftPrefill) => void;
+  /** 보험수리 · 일반 수리 창 열기 (보험수리 건 잇기·만들기) */
+  onOpenInsurance?: () => void;
 }
 
 const reorderList = <T,>(items: T[], fromIndex: number, toIndex: number) => {
@@ -33,8 +37,12 @@ const reorderList = <T,>(items: T[], fromIndex: number, toIndex: number) => {
   return next;
 };
 
-export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Props) {
-  const { fetchDraftWithParts, upsertDraft, addDraftPart, removeDraftPart, setDraftPartUsed, resetDraft, reopenDraft } = useRepairDrafts();
+export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpenInsurance }: Props) {
+  const { fetchDraftWithParts, upsertDraft, addDraftPart, removeDraftPart, setDraftPartUsed, setDraftPartKind, resetDraft, reopenDraft } = useRepairDrafts();
+  // 이 작업에 보험수리·일반 수리가 들어 있는지 (작업현황판 「보험수리 · 일반 수리」에서 정함)
+  const kinds = workKinds(row);
+  const mixed = kinds.insurance && kinds.general;
+  const insOnly = kinds.insurance && !kinds.general;
   const { toast } = useToast();
 
   const [loading, setLoading] = useState(true);
@@ -57,6 +65,9 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
   const [newPartCode, setNewPartCode] = useState("");
   const [newPartQty, setNewPartQty] = useState(1);
   const [newPartPrice, setNewPartPrice] = useState(0);
+  // 새 부품을 보험으로 적을지 (보험+일반 작업에서만 고른다)
+  const [newPartIns, setNewPartIns] = useState(false);
+  const [sending, setSending] = useState(false);
 
   const loadDraft = useCallback(async () => {
     setLoading(true);
@@ -103,7 +114,8 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
   }, [row._branch, row._rowIndex, row.수리기사]);
 
   useEffect(() => {
-    if (open) loadDraft();
+    if (open) { loadDraft(); setNewPartIns(defaultPartInsurance(workKinds(row))); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, loadDraft]);
 
   const rowFields = () => ({
@@ -215,6 +227,7 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
         part_name: newPartName,
         quantity: newPartQty,
         unit_price: newPartPrice,
+        for_insurance: insOnly ? true : mixed ? newPartIns : false,
       });
       const updated = await fetchDraftWithParts(row._branch, row._rowIndex);
       if (updated) setParts(updated.parts || []);
@@ -248,6 +261,44 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
     }
   };
 
+  /** 부품을 보험/일반으로 */
+  const markKind = async (part: RepairDraftPart, for_insurance: boolean) => {
+    if (!!part.for_insurance === for_insurance) return;
+    setParts((prev) => prev.map((x) => (x.id === part.id ? { ...x, for_insurance } : x)));
+    try {
+      await setDraftPartKind.mutateAsync({ id: part.id, for_insurance });
+    } catch (err: any) {
+      setParts((prev) => prev.map((x) => (x.id === part.id ? { ...x, for_insurance: part.for_insurance } : x)));
+      toast({ title: "보험/일반을 바꾸지 못했어요", description: err.message, variant: "destructive" });
+    }
+  };
+
+  /** 보험 부품을 이어 둔 보험수리 견적에 넣는다 (한 번만, 같은 부품번호가 이미 있으면 건너뜀) */
+  const sendToInsurance = async () => {
+    const unsent = unsentInsuranceParts(parts);
+    if (!unsent.length) return;
+    if (!row._insuranceRepairId) {
+      toast({ title: "먼저 보험수리 건을 이어 주세요", description: "이 작업과 이을 보험수리 건을 고르거나 새로 만든 뒤 넣을 수 있어요." });
+      onOpenInsurance?.();
+      return;
+    }
+    if (!confirm(`보험 부품 ${unsent.length}개를 보험수리 견적에 넣을까요?\n(견적에 같은 부품번호가 이미 있으면 수량을 늘리지 않고 건너뛰어요)`)) return;
+    setSending(true);
+    try {
+      const r = await sendPartsToInsurance(row._insuranceRepairId, unsent);
+      const updated = await fetchDraftWithParts(row._branch, row._rowIndex);
+      if (updated) setParts(updated.parts || []);
+      toast({
+        title: r.added ? `보험 견적에 ${r.added}개 넣었어요` : "새로 넣은 부품은 없어요",
+        description: [r.already ? `이미 견적에 있던 ${r.already}개는 건너뜀` : "", "보험수리 화면에서 단가·수량을 확인해 주세요"].filter(Boolean).join(" · "),
+      });
+    } catch (err: any) {
+      toast({ title: "보험 견적에 넣지 못했어요", description: err.message, variant: "destructive" });
+    } finally {
+      setSending(false);
+    }
+  };
+
   const handlePartSelect = (item: { part_code: string; part_name: string }) => {
     setNewPartCode(item.part_code);
     setNewPartName(item.part_name);
@@ -263,8 +314,30 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
     setDraggedPartIndex(null);
   };
 
-  const partsCost = parts.reduce((sum, part) => sum + usedQty(part) * part.unit_price, 0); // 안 쓴 부품은 빼고
-  const totalCost = partsCost + laborCost;
+  // 보험이 들어 있는 작업이면 손님 청구는 일반 부품 + 공임만 (보험을 끈 작업은 모든 부품이 일반)
+  const cost = splitCost(kinds.insurance ? parts : parts.map((p) => ({ ...p, for_insurance: false })), laborCost);
+  const partsCost = cost.generalParts; // 안 쓴 부품은 빼고
+  const totalCost = cost.customerTotal;
+  const unsentIns = kinds.insurance ? unsentInsuranceParts(parts) : [];
+
+  /** 보험이 들어 있는 작업 안내 */
+  const insuranceBanner = kinds.insurance && (
+    <div className="rounded-lg border border-sky-500/40 bg-sky-500/10 p-3 text-xs space-y-1.5">
+      <p className="font-semibold text-sky-800 dark:text-sky-200 flex items-center gap-1.5 text-sm">
+        <ShieldCheck className="h-4 w-4" />{mixed ? "보험수리 + 일반 수리 작업이에요" : "보험수리만 하는 작업이에요"}
+      </p>
+      <p className="text-sky-900/80 dark:text-sky-100/80">
+        {mixed
+          ? "부품마다 「일반」「보험」을 골라 주세요. 수리이력(손님 청구)에는 일반 부품과 공임만 넘어가고, 보험 부품은 보험수리 견적에 넣어요. 공임 칸에는 손님에게 받을 공임만 적어요."
+          : "손님 청구(수리이력)로는 넘기지 않아요. 가져간 부품을 적고 「보험 견적에 넣기」를 누르면 이어 둔 보험수리 견적에 들어가요."}
+      </p>
+      {onOpenInsurance && (
+        <Button size="sm" variant="outline" className="h-8 gap-1 bg-card" onClick={onOpenInsurance}>
+          <ShieldCheck className="h-3.5 w-3.5" />{row._insuranceRepairId ? "보험수리 건 보기" : "보험수리 건 잇기·만들기"}
+        </Button>
+      )}
+    </div>
+  );
 
   return (
     <Dialog open={open} onOpenChange={(value) => !value && onClose()}>
@@ -299,6 +372,7 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
                 <p>올린 수리이력의 고객은 「{posted.customer}」인데, 작업현황판 손님은 「{row.손님성명}」이에요. 수리이력에서 그 수리를 지우면 이 임시 수리를 다시 열어 맞는 고객으로 올릴 수 있어요.</p>
               </div>
             )}
+            {unsentIns.length > 0 && insuranceBanner}
             <Button variant="outline" size="sm" className="gap-1" onClick={() => void startFresh()} disabled={resetDraft.isPending}>
               <Plus className="h-3.5 w-3.5" />다른 새 작업으로 다시 적기
             </Button>
@@ -322,6 +396,7 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
           </div>
         ) : (
           <div className="space-y-4">
+            {insuranceBanner}
             {state.kind === "stale" && (
               <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
                 이 칸에 예전 작업{staleName ? `(${staleName})` : ""}의 임시 수리가 남아 있었어요. 새 작업으로 비우고 적어요.
@@ -425,6 +500,27 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
                         )}
                         {part.used_qty == null && <span className="text-[11px] text-muted-foreground">확인 전</span>}
                       </div>
+                      {kinds.insurance && (
+                        <div className="flex items-center gap-1.5 pl-7 flex-wrap">
+                          {isSent(part) ? (
+                            <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-sky-500/15 text-sky-800 dark:text-sky-200">
+                              <ShieldCheck className="h-3 w-3" />보험 견적에 넣음
+                            </span>
+                          ) : (<>
+                            <span className="text-[11px] text-muted-foreground mr-0.5">청구</span>
+                            {([[false, "일반 (손님)"], [true, "보험"]] as const).map(([ins, label]) => {
+                              const on = !!part.for_insurance === ins;
+                              return (
+                                <button key={label} type="button" onClick={() => void markKind(part, ins)} aria-pressed={on}
+                                  className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold border",
+                                    on ? (ins ? "bg-sky-500/15 text-sky-800 dark:text-sky-200 border-sky-500/40" : "bg-primary/10 text-primary border-primary/40") : "text-muted-foreground")}>
+                                  {label}
+                                </button>
+                              );
+                            })}
+                          </>)}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -438,7 +534,21 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
               )}
 
               <div className="border rounded-lg p-3 space-y-2 bg-muted/20">
-                <p className="text-xs font-medium text-muted-foreground">부품 추가</p>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <p className="text-xs font-medium text-muted-foreground">부품 추가</p>
+                  {mixed && (
+                    <div className="flex items-center gap-1" role="radiogroup" aria-label="새 부품 청구">
+                      {([[false, "일반 (손님)"], [true, "보험"]] as const).map(([ins, label]) => (
+                        <button key={label} type="button" role="radio" aria-checked={newPartIns === ins} onClick={() => setNewPartIns(ins)}
+                          className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold border",
+                            newPartIns === ins ? (ins ? "bg-sky-500/15 text-sky-800 dark:text-sky-200 border-sky-500/40" : "bg-primary/10 text-primary border-primary/40") : "text-muted-foreground")}>
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {insOnly && <span className="text-[11px] font-semibold text-sky-700 dark:text-sky-300">보험 부품으로 적혀요</span>}
+                </div>
                 <PartCodeAutocomplete
                   branch={row._branch}
                   onSelect={handlePartSelect}
@@ -502,9 +612,10 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
                 />
               </div>
               <div className="flex flex-col justify-end">
-                <Label className="text-xs">총 비용</Label>
-                <p className="text-lg font-bold text-primary">{totalCost.toLocaleString()}원</p>
-                <p className="text-[10px] text-muted-foreground">부품비 {partsCost.toLocaleString()} + 공임 {laborCost.toLocaleString()}</p>
+                <Label className="text-xs">{kinds.insurance ? (insOnly ? "손님 청구 없음" : "손님 청구 (일반 수리)") : "총 비용"}</Label>
+                <p className="text-lg font-bold text-primary">{insOnly ? "-" : `${totalCost.toLocaleString()}원`}</p>
+                {!insOnly && <p className="text-[10px] text-muted-foreground">{kinds.insurance ? "일반 부품" : "부품비"} {partsCost.toLocaleString()} + 공임 {laborCost.toLocaleString()}</p>}
+                {kinds.insurance && <p className="text-[10px] text-sky-700 dark:text-sky-300">보험 부품 {cost.insuranceParts.toLocaleString()}원 (보험 견적으로)</p>}
               </div>
             </div>
           </div>
@@ -512,7 +623,13 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
 
         <DialogFooter className="gap-2 flex-wrap">
           <Button variant="outline" onClick={onClose}>닫기</Button>
-          {onTransferToRepair && draft && state.kind === "open" && (
+          {kinds.insurance && unsentIns.length > 0 && draft && (
+            <Button variant="outline" className="border-sky-500/50 text-sky-800 dark:text-sky-200" onClick={() => void sendToInsurance()} disabled={loading || sending}>
+              <ShieldCheck className="h-4 w-4 mr-1" />
+              {sending ? "넣는 중..." : `보험 견적에 넣기 (${unsentIns.length})`}
+            </Button>
+          )}
+          {onTransferToRepair && draft && state.kind === "open" && kinds.general && (
             <Button
               variant="secondary"
               onClick={() => {
@@ -521,14 +638,15 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
                   repairContent: description,
                   laborCost,
                   operatingHours: operatingHours ?? undefined,
-                  notes: `[작업현황판] ${row.손님성명} - ${row.기계} ${row.품목}`,
+                  notes: `[작업현황판] ${row.손님성명} - ${row.기계} ${row.품목}${mixed ? " · 일반 수리분 (보험수리는 따로)" : ""}`,
                   draftId: draft.id,
                   customerName: row.손님성명,
                   customerPhone: row.전화번호,
                   machineType: row.기계,
                   model: row.품목,
                   serial: row.제조번호 || undefined,
-                  parts: partsForRepair(parts),
+                  // 보험이 들어 있는 작업은 일반 부품만 (보험 부품은 보험 견적으로)
+                  parts: kinds.insurance ? generalPartsForRepair(parts) : partsForRepair(parts),
                   // 재고 기계 작업: 손님 없이 이 기계로 (재고 수리 — 청구 없음)
                   ...(row._machineId ? { machineId: row._machineId, sourceLabel: "작업현황판 재고" } : {}),
                 };
@@ -542,7 +660,7 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
               disabled={loading}
             >
               <ArrowRightCircle className="h-4 w-4 mr-1" />
-              수리이력으로 전환
+              {mixed ? "일반 수리만 수리이력으로" : "수리이력으로 전환"}
             </Button>
           )}
           {!locked && <Button onClick={handleSave} disabled={saving || loading}>

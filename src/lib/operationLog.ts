@@ -25,6 +25,7 @@ const OP_FIELD: Record<string, string> = {
   technician: "수리기사", requirements: "손님 요구사항", serial_number: "S/N", entry_date: "입고일", repair_start_date: "수리시작일",
   repair_done_date: "수리완료일", dispatch_date: "출고일", contacted: "연락여부", contact_note: "연락사항/견적", notes: "비고",
   writer: "입력자", is_completed: "출고 완료", branch: "지점", priority: "우선순위",
+  insurance_work: "보험수리", general_work: "일반 수리", insurance_repair_id: "보험수리 건", machine_id: "재고 기계",
 };
 /** 기록에 보이지 않게 할 칸 (내부 번호) */
 const OP_HIDDEN = new Set(["id", "row_index", "source_tab", "created_by", "updated_by", "updated_at", "created_at"]);
@@ -72,6 +73,9 @@ export function opChangeLines(e: Pick<AuditEntry, "action" | "changed">): string
       .map((k) => {
         const [a, b] = Array.isArray(c[k]) ? (c[k] as unknown[]) : [undefined, c[k]];
         if (k === "is_completed") return b === true ? "작업현황판에서 빠짐 (실적현황으로)" : "다시 작업현황판에";
+        if (k === "insurance_work" || k === "general_work") return `${opFieldLabel(k)}: ${b === true ? "켬" : "끔"}`;
+        if (k === "insurance_repair_id") return b ? "보험수리 건과 이음" : "보험수리 건 연결 끊음";
+        if (k === "machine_id") return b ? "재고 기계 이음" : "재고 기계 연결 끊음";
         return `${opFieldLabel(k)}: ${short(a)} → ${short(b)}`;
       });
   }

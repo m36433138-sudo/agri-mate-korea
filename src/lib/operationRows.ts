@@ -62,6 +62,9 @@ export function dbToSheetRow(r: any): SheetRow {
     _createdAt: r.created_at || undefined,
     _updatedAt: r.updated_at || undefined,
     _machineId: r.machine_id || undefined,
+    _insuranceWork: !!r.insurance_work,
+    _generalWork: r.general_work !== false,
+    _insuranceRepairId: r.insurance_repair_id || undefined,
   };
 }
 
