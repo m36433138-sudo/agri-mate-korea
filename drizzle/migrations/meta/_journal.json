@@ -589,6 +589,13 @@
       "when": 1796200000047,
       "tag": "0083_stock_machine_board_location",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1796200000048,
+      "tag": "0084_board_draft_repair_link",
+      "breakpoints": true
     }
   ]
 }

@@ -3352,6 +3352,7 @@ export type Database = {
       operation_repair_drafts: {
         Row: {
           branch: string
+          converted_at: string | null
           created_at: string | null
           customer_name: string | null
           description: string | null
@@ -3361,6 +3362,7 @@ export type Database = {
           machine_type: string | null
           model: string | null
           operating_hours: number | null
+          repair_id: string | null
           row_index: number
           technician: string | null
           updated_at: string | null
@@ -3368,6 +3370,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           branch: string
+          converted_at?: string | null
           created_at?: string | null
           customer_name?: string | null
           description?: string | null
@@ -3377,12 +3380,14 @@ export type Database = {
           machine_type?: string | null
           model?: string | null
           operating_hours?: number | null
+          repair_id?: string | null
           row_index: number
           technician?: string | null
           updated_at?: string | null
         }
         Update: {
           branch?: string
+          converted_at?: string | null
           created_at?: string | null
           customer_name?: string | null
           description?: string | null
@@ -3392,6 +3397,7 @@ export type Database = {
           machine_type?: string | null
           model?: string | null
           operating_hours?: number | null
+          repair_id?: string | null
           row_index?: number
           technician?: string | null
           updated_at?: string | null

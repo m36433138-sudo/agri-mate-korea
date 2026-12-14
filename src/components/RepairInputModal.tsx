@@ -12,9 +12,14 @@ import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { FormDialogTopBar, formDialogBodyClass, formDialogContentClass } from "@/components/forms/FormDialogTopBar";
 import { SelectedCustomerCard } from "@/components/SelectedCustomerCard";
 import { useUnsavedGuard } from "@/hooks/useUnsavedGuard";
+import {
+  boardCustomerSuggestions, boardMismatch, nameCore, pickBoardCustomer, pickBoardMachine,
+  type BoardWork, type CustomerCand,
+} from "@/lib/boardRepairMatch";
+import { phoneLikePattern } from "@/lib/onsiteRepair";
 import { useToast } from "@/hooks/use-toast";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Plus, Trash2, Search, ListChecks, X, GripVertical, CheckCircle2, Map as MapIcon, Camera, Gift, BellRing } from "lucide-react";
+import { Plus, Trash2, Search, ListChecks, X, GripVertical, CheckCircle2, Map as MapIcon, Camera, Gift, BellRing, AlertTriangle } from "lucide-react";
 import RepairPhotoPartsDialog from "@/components/repair/RepairPhotoPartsDialog";
 import type { EstimateItem } from "@/lib/insuranceEstimate";
 import EstimateDiagramPicker from "@/components/insurance/EstimateDiagramPicker";
@@ -55,6 +60,8 @@ export type DraftPrefill = {
   customerPhone?: string;
   machineType?: string;
   model?: string;
+  /** 작업에 적힌 제조번호 (있으면 그 손님 기계 중 제조번호가 같은 것을 고른다) */
+  serial?: string;
   parts?: { part_code?: string; part_name: string; quantity: number; unit_price: number }[];
   /** 어디서 넘어왔는지 (안내 칸 제목: 작업표 / 방문수리) */
   sourceLabel?: string;
@@ -68,6 +75,14 @@ export type DraftPrefill = {
 
 const PRINT_AFTER_KEY = "repair.printStatementAfterSave";
 
+/** 작업현황판 기계를 어떻게 골랐는지 */
+const MACHINE_PICK_TEXT: Record<string, string> = {
+  제조번호: "제조번호가 같은 기계",
+  모델: "모델이 맞는 기계",
+  기종: "같은 기종 기계(한 대뿐)",
+  "한 대": "이 고객의 하나뿐인 기계",
+};
+
 type Props = {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -79,54 +94,6 @@ type Props = {
   onSaved?: (repairId: string) => void;
   /** 저장할 때마다 새 수리 id (방문수리 연결 등) */
   onCreated?: (repairId: string) => void;
-};
-
-type MachineCandidate = {
-  id: string;
-  model_name: string;
-  serial_number: string;
-  machine_type: string | null;
-  customer_id: string | null;
-};
-
-const sanitizeToken = (value?: string | null) =>
-  (value || "").trim().replace(/[,%]/g, " ").replace(/\s+/g, " ");
-
-const normalizeText = (value?: string | null) =>
-  (value || "").replace(/[\s-]/g, "").toLowerCase();
-
-const getTextScore = (
-  source: string | null | undefined,
-  target: string | null | undefined,
-  exactPoints: number,
-  partialPoints: number,
-) => {
-  const sourceText = normalizeText(source);
-  const targetText = normalizeText(target);
-
-  if (!sourceText || !targetText) return 0;
-  if (sourceText === targetText) return exactPoints;
-  if (sourceText.includes(targetText) || targetText.includes(sourceText)) return partialPoints;
-  return 0;
-};
-
-const getMachineMatchScore = (
-  machine: MachineCandidate,
-  draftPrefill: DraftPrefill | null | undefined,
-  customerIds: Set<string>,
-) => {
-  let score = 0;
-
-  score += getTextScore(machine.serial_number, draftPrefill?.model, 120, 90);
-  score += getTextScore(machine.model_name, draftPrefill?.machineType, 100, 70);
-  score += getTextScore(machine.model_name, draftPrefill?.model, 60, 40);
-  score += getTextScore(machine.machine_type, draftPrefill?.machineType, 40, 25);
-
-  if (machine.customer_id && customerIds.has(machine.customer_id)) {
-    score += 80;
-  }
-
-  return score;
 };
 
 const reorderList = <T,>(items: T[], fromIndex: number, toIndex: number) => {
@@ -199,6 +166,12 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
   const [customerSearch, setCustomerSearch] = useState("");
   const [customerResults, setCustomerResults] = useState<any[]>([]);
   const [customerMachines, setCustomerMachines] = useState<any[]>([]);
+  // 작업현황판·방문수리에서 넘어왔을 때: 무엇을 어떻게 미리 골랐는지, 못 골랐으면 후보
+  const [boardPick, setBoardPick] = useState<{ customer?: string; machine?: string } | null>(null);
+  const [boardSuggest, setBoardSuggest] = useState<CustomerCand[]>([]);
+  // 고른 고객·기계가 작업과 다를 때 「이대로 저장」을 눌렀는지
+  const [mismatchOk, setMismatchOk] = useState(false);
+  const [selectedMachineMeta, setSelectedMachineMeta] = useState<{ model_name: string | null; serial_number: string | null; classification: string | null } | null>(null);
 
   const [machineSearch, setMachineSearch] = useState("");
   const [selectedMachineId, setSelectedMachineId] = useState(machineId || "");
@@ -311,10 +284,11 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
     setCustomerResults([]);
     const { data } = await supabase
       .from("machines")
-      .select("id, model_name, serial_number, machine_type")
+      .select("id, model_name, serial_number, machine_type, classification")
       .eq("customer_id", c.id)
       .order("model_name");
     setCustomerMachines(data || []);
+    return (data || []) as { id: string; model_name: string | null; serial_number: string | null; machine_type: string | null; classification: string | null }[];
   };
 
   const clearCustomer = () => {
@@ -325,6 +299,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
     setCustomerMachines([]);
     setSelectedMachineId("");
     setSelectedMachineName("");
+    setSelectedMachineMeta(null);
     setMachineSearch("");
     setMachineResults([]);
   };
@@ -338,13 +313,13 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
     const like = `%${q}%`;
     let query = supabase
       .from("machines")
-      .select("id, model_name, serial_number, machine_type, customer_id")
+      .select("id, model_name, serial_number, machine_type, classification, customer_id")
       .or(`model_name.ilike.${like},serial_number.ilike.${like},machine_type.ilike.${like}`)
       .limit(8);
     if (selectedCustomerId) {
       query = supabase
         .from("machines")
-        .select("id, model_name, serial_number, machine_type, customer_id")
+        .select("id, model_name, serial_number, machine_type, classification, customer_id")
         .eq("customer_id", selectedCustomerId)
         .or(`model_name.ilike.${like},serial_number.ilike.${like},machine_type.ilike.${like}`)
         .limit(8);
@@ -357,6 +332,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
   const pickMachine = (m: any) => {
     setSelectedMachineId(m.id);
     setSelectedMachineName(`${m.model_name} (${m.serial_number})`);
+    setSelectedMachineMeta({ model_name: m.model_name ?? null, serial_number: m.serial_number ?? null, classification: m.classification ?? null });
     setMachineSearch("");
     setMachineResults([]);
   };
@@ -365,8 +341,6 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
     let cancelled = false;
 
     if (open) {
-      const fallbackMachineQuery = [draftPrefill?.machineType, draftPrefill?.model].filter(Boolean).join(" ");
-
       setRepairDate(draftPrefill?.repairDate || new Date().toISOString().split("T")[0]);
       setRepairContent(draftPrefill?.repairContent || "");
       setErrorCodes([]);
@@ -389,9 +363,13 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
           : [],
       );
       setPartSearch("");
-      setMachineSearch(machineId ? "" : fallbackMachineQuery);
+      setMachineSearch("");
       setSelectedMachineId(machineId || "");
       setSelectedMachineName(machineName || "");
+      setSelectedMachineMeta(null);
+      setBoardPick(null);
+      setBoardSuggest([]);
+      setMismatchOk(false);
       setMachineResults([]);
       setAppliedTemplates([]);
       setDraggedPartIndex(null);
@@ -419,72 +397,46 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
         if (cancelled) return true;
         setMachineSearch("");
         if (draftPrefill.machineId) {
-          const { data: m } = await supabase.from("machines").select("id, model_name, serial_number").eq("id", draftPrefill.machineId).maybeSingle();
+          const { data: m } = await supabase.from("machines").select("id, model_name, serial_number, classification").eq("id", draftPrefill.machineId).maybeSingle();
           if (!cancelled && m) pickMachine(m);
         }
         return true;
       };
 
-      const resolveDraftMachine = async () => {
+      // 작업현황판 손님: 이름+전화번호가 맞는 고객 한 명일 때만 고르고, 기계는 그 고객 기계 중에서만 고른다.
+      // 확실하지 않으면 비워 두고 후보만 보여 준다 (다른 손님 기계를 자동으로 고르지 않는다).
+      const resolveBoardCustomer = async () => {
         if (machineId || !draftPrefill) return;
-
-        const tokens = [draftPrefill.machineType, draftPrefill.model]
-          .map((token) => sanitizeToken(token))
-          .filter(Boolean);
-
-        if (tokens.length === 0) return;
-
-        let matchedCustomerIds = new Set<string>();
-
-        if (draftPrefill.customerName || draftPrefill.customerPhone) {
-          try {
-            const customerFilters: string[] = [];
-            const customerName = sanitizeToken(draftPrefill.customerName);
-            const customerPhone = sanitizeToken(draftPrefill.customerPhone);
-
-            if (customerName) customerFilters.push(`name.ilike.%${customerName}%`);
-            if (customerPhone) customerFilters.push(`phone.ilike.%${customerPhone}%`);
-
-            if (customerFilters.length > 0) {
-              const { data: customers } = await supabase
-                .from("customers")
-                .select("id")
-                .or(customerFilters.join(","))
-                .limit(10);
-
-              matchedCustomerIds = new Set((customers || []).map((customer) => customer.id));
-            }
-          } catch {
-            matchedCustomerIds = new Set<string>();
-          }
-        }
-
-        const machineFilters = tokens.flatMap((token) => [
-          `model_name.ilike.%${token}%`,
-          `serial_number.ilike.%${token}%`,
-          `machine_type.ilike.%${token}%`,
+        const work: BoardWork = {
+          customerName: draftPrefill.customerName, phone: draftPrefill.customerPhone,
+          machineType: draftPrefill.machineType, model: draftPrefill.model, serial: draftPrefill.serial,
+        };
+        const name = nameCore(work.customerName);
+        const pat = phoneLikePattern(work.phone);
+        if (!name && !pat) return;
+        const sel = "id, name, phone, phone2, address";
+        const [byName, byPhone] = await Promise.all([
+          name ? supabase.from("customers").select(sel).ilike("name", `${name.replace(/[%_]/g, "")}%`).limit(50) : Promise.resolve({ data: [] as any[] }),
+          pat ? supabase.from("customers").select(sel).or(`phone.ilike.${pat},phone2.ilike.${pat}`).limit(50) : Promise.resolve({ data: [] as any[] }),
         ]);
-
-        const { data, error } = await supabase
-          .from("machines")
-          .select("id, model_name, serial_number, machine_type, customer_id")
-          .or(machineFilters.join(","))
-          .limit(20);
-
-        if (cancelled || error || !data?.length) return;
-
-        const ranked = (data as MachineCandidate[])
-          .map((machine) => ({
-            machine,
-            score: getMachineMatchScore(machine, draftPrefill, matchedCustomerIds),
-          }))
-          .sort((a, b) => b.score - a.score);
-
-        if (!ranked[0] || ranked[0].score <= 0 || cancelled) return;
-        pickMachine(ranked[0].machine);
+        if (cancelled) return;
+        const seen = new Set<string>();
+        const cands = [...(byName.data ?? []), ...(byPhone.data ?? [])].filter((c: any) => !seen.has(c.id) && seen.add(c.id)) as (CustomerCand & { address: string | null })[];
+        const hit = pickBoardCustomer(work, cands);
+        if (!hit) {
+          setBoardPick({});
+          setBoardSuggest(boardCustomerSuggestions(work, cands));
+          return;
+        }
+        setAutoCustomerId(hit.customer.id);
+        const machines = await pickCustomer(hit.customer);
+        if (cancelled) return;
+        const m = pickBoardMachine(work, machines);
+        if (m) pickMachine(m.machine);
+        setBoardPick({ customer: hit.how, machine: m?.how });
       };
 
-      void preselect().then((done) => { if (!done && !cancelled) void resolveDraftMachine(); });
+      void preselect().then((done) => { if (!done && !cancelled) void resolveBoardCustomer(); });
     }
 
     return () => {
@@ -658,6 +610,15 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
 
   const saveMutation = useMutation({
     mutationFn: async () => {
+      // 작업현황판 임시 수리를 이미 수리이력으로 올렸으면 또 올리지 않는다 (같은 작업 두 번 청구 막기)
+      const draftId = draftPrefill?.draftId;
+      if (draftId) {
+        const { data: d } = await (supabase as any).from("operation_repair_drafts").select("repair_id").eq("id", draftId).maybeSingle();
+        if (d?.repair_id) {
+          const { data: prev } = await supabase.from("repairs").select("repair_date").eq("id", d.repair_id).maybeSingle();
+          if (prev) throw new Error(`이 작업은 이미 ${prev.repair_date} 수리이력으로 올렸어요. 같은 수리를 두 번 올리지 않게 막았어요. 고칠 게 있으면 수리이력에서 그 수리를 고쳐 주세요.`);
+        }
+      }
       const { data, error } = await supabase
         .from("repairs")
         .insert({
@@ -678,6 +639,14 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
         .single();
 
       if (error) throw error;
+
+      if (draftId) {
+        // 이 임시 수리 → 이 수리이력: 다시 열려 또 올라가지 않게 잇는다
+        const { error: linkErr } = await (supabase as any).from("operation_repair_drafts")
+          .update({ repair_id: data.id, is_finalized: true, updated_at: new Date().toISOString() })
+          .eq("id", draftId);
+        if (linkErr) toast({ title: "수리는 저장됐지만 작업현황판 임시 수리와 잇지 못했어요", description: linkErr.message, variant: "destructive" });
+      }
 
       if (errorCodes.length > 0) {
         const { error: codeErr } = await supabase.from("repair_error_codes" as any).insert(errorCodes.map((c) => ({
@@ -820,11 +789,26 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
   });
 
   // 저장이 안 되는 이유를 콕 집어 (아래 안내·흐린 저장 버튼·도우미에 같이 쓴다)
-  const saveProblems = repairSaveProblems({
-    customerId: selectedCustomerId, machineId: selectedMachineId, machineSearch,
-    customerMachineCount: customerMachines.length, repairDate, repairContent,
-    machineResultCount: machineSearch.trim() && machineSearchDone === machineSearch ? machineResults.length : null,
-  });
+  // 작업현황판·방문수리에서 넘어온 작업과 고른 고객·기계가 다른 점 (다른 손님에게 올라가는 일을 막는다)
+  const boardWork: BoardWork | null = draftPrefill?.customerName && !machineId ? {
+    customerName: draftPrefill.customerName, phone: draftPrefill.customerPhone,
+    machineType: draftPrefill.machineType, model: draftPrefill.model, serial: draftPrefill.serial,
+  } : null;
+  const sourceLabel = draftPrefill?.sourceLabel ?? "작업현황판";
+  const mismatches = boardWork && selectedCustomerId
+    ? boardMismatch(boardWork, {
+        customerName: selectedCustomerName,
+        machine: selectedMachineId && selectedMachineMeta ? { id: selectedMachineId, ...selectedMachineMeta } : null,
+      })
+    : [];
+  const saveProblems = [
+    ...repairSaveProblems({
+      customerId: selectedCustomerId, machineId: selectedMachineId, machineSearch,
+      customerMachineCount: customerMachines.length, repairDate, repairContent,
+      machineResultCount: machineSearch.trim() && machineSearchDone === machineSearch ? machineResults.length : null,
+    }),
+    ...(mismatches.length && !mismatchOk ? [`${sourceLabel} 작업과 고른 고객·기계가 달라요. 맞으면 위의 「맞아요, 이대로 저장할게요」에 체크해 주세요`] : []),
+  ];
   const valid = saveProblems.length === 0;
   useHelpForm("repair-input", open ? {
     screen: "수리 이력 추가",
@@ -852,6 +836,8 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
     parts: partRows.map((r) => [r.part_name, r.part_number, r.quantity, r.unit_price, r.branch]),
   });
   const closeNow = useCallback(() => onOpenChange(false), [onOpenChange]);
+  // 고객·기계를 바꾸면 「이대로 저장」 확인을 다시 받는다
+  useEffect(() => { setMismatchOk(false); }, [selectedCustomerId, selectedMachineId]);
   const { requestClose } = useUnsavedGuard({ open, snapshot, onClose: closeNow });
 
   return (
@@ -884,25 +870,76 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
             <div className="space-y-4">
               <h3 className="text-sm font-semibold text-muted-foreground">기본 정보</h3>
 
-              {draftPrefill?.customerName && !machineId && !(selectedCustomerId && selectedMachineId) && (
-                <div className="rounded-lg border bg-muted/30 p-3">
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <div>
-                      <Label className="text-xs">고객</Label>
-                      <p className="text-sm font-medium">{draftPrefill.customerName}</p>
+              {boardWork && draftPrefill && (
+                <div className={`rounded-lg border p-3 space-y-2 ${mismatches.length && !mismatchOk ? "border-destructive/50 bg-destructive/5" : "bg-muted/30"}`}>
+                  <p className="text-[11px] font-semibold text-muted-foreground">{sourceLabel}에 적힌 작업</p>
+                  <div className="grid gap-3 grid-cols-3">
+                    <div className="min-w-0">
+                      <Label className="text-xs">손님</Label>
+                      <p className="text-sm font-medium truncate">{draftPrefill.customerName}</p>
                       {draftPrefill.customerPhone && (
                         <p className="text-xs text-muted-foreground">{draftPrefill.customerPhone}</p>
                       )}
                     </div>
-                    <div>
-                      <Label className="text-xs">{draftPrefill.sourceLabel ?? "작업표"} 기계</Label>
-                      <p className="text-sm font-medium">{draftPrefill.machineType || "-"}</p>
+                    <div className="min-w-0">
+                      <Label className="text-xs">기계</Label>
+                      <p className="text-sm font-medium truncate">{draftPrefill.machineType || "-"}</p>
                     </div>
-                    <div>
-                      <Label className="text-xs">{draftPrefill.sourceLabel ?? "작업표"} 품목</Label>
-                      <p className="text-sm font-medium">{draftPrefill.model || "-"}</p>
+                    <div className="min-w-0">
+                      <Label className="text-xs">품목(모델)</Label>
+                      <p className="text-sm font-medium truncate">{draftPrefill.model || "-"}</p>
+                      {draftPrefill.serial && <p className="text-[11px] text-muted-foreground font-mono truncate">{draftPrefill.serial}</p>}
                     </div>
                   </div>
+                  {boardPick?.customer && selectedCustomerId && selectedCustomerId === autoCustomerId && (
+                    <p className="text-xs text-emerald-700 dark:text-emerald-400 flex items-start gap-1">
+                      <CheckCircle2 className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                      <span>
+                        {boardPick.customer === "이름" ? "이름이 같은 고객을 골랐어요 (전화번호로는 확인 못 했어요)" : "이름·전화번호가 같은 고객을 골랐어요"}
+                        {!selectedMachineId ? " · 기계는 아래에서 직접 골라 주세요"
+                          : boardPick.machine ? ` · ${MACHINE_PICK_TEXT[boardPick.machine] ?? "기계"}를 골랐어요` : ""}
+                      </span>
+                    </p>
+                  )}
+                  {boardPick && !boardPick.customer && !selectedCustomerId && (
+                    <div className="space-y-1.5">
+                      <p className="text-xs text-amber-800 dark:text-amber-300 flex items-start gap-1">
+                        <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                        <span>
+                          이 손님을 딱 한 명으로 찾지 못해 비워 뒀어요.{" "}
+                          {boardSuggest.length ? "맞는 고객을 누르거나 아래에서 검색해 주세요." : "아래에서 검색해 고르거나, 없으면 고객부터 등록해 주세요."}
+                        </span>
+                      </p>
+                      {boardSuggest.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {boardSuggest.map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => void pickCustomer(c)}
+                              className="rounded-full border bg-background px-2.5 py-1 text-xs hover:bg-accent transition-colors"
+                            >
+                              {c.name} <span className="text-muted-foreground">{c.phone || "번호 없음"}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {mismatches.length > 0 && (
+                    <div className="rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-2 text-xs space-y-1">
+                      <p className="font-semibold text-destructive flex items-center gap-1">
+                        <AlertTriangle className="h-3.5 w-3.5" />작업과 달라요 — 다른 손님에게 올라가지 않는지 확인해 주세요
+                      </p>
+                      <ul className="list-disc pl-4 text-destructive space-y-0.5">
+                        {mismatches.map((m) => <li key={m}>{m}</li>)}
+                      </ul>
+                      <label className="flex items-center gap-2 pt-1 font-medium cursor-pointer">
+                        <Checkbox checked={mismatchOk} onCheckedChange={(v) => setMismatchOk(!!v)} />
+                        맞아요, 이대로 저장할게요
+                      </label>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -988,8 +1025,8 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
                                 >
                                   <div className="flex items-center gap-2">
                                     <span className="text-sm font-medium">{m.model_name}</span>
-                                    {m.machine_type && (
-                                      <span className="text-[10px] text-muted-foreground">{m.machine_type}</span>
+                                    {(m.classification || m.machine_type) && (
+                                      <span className="text-[10px] text-muted-foreground">{[m.classification, m.machine_type].filter(Boolean).join(" · ")}</span>
                                     )}
                                   </div>
                                   <span className="text-[11px] text-muted-foreground font-mono">{m.serial_number}</span>
