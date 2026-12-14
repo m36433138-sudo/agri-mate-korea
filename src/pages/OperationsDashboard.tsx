@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import {
   RefreshCw, AlertCircle, Plus, Wrench, Package, Phone, MapPin, Pencil, FileText,
-  ArrowRight, ChevronDown, ChevronUp, Scissors, Download, MoreHorizontal, Truck, History, Warehouse, Check,
+  ArrowRight, ChevronDown, ChevronUp, Scissors, Download, MoreHorizontal, Truck, History, Warehouse, Check, ShieldCheck,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { OnsiteRowFormModal } from "@/components/onsite/OnsiteRowFormModal";
@@ -37,6 +37,9 @@ import { cn } from "@/lib/utils";
 import { stockMachineLabel } from "@/lib/stockBoard";
 import { OP_STATUS_META as STATUS_META, OP_STATUS_ORDER as STATUS_ORDER, oddStatusLabel } from "@/lib/operationStatus";
 import { OperationLogDialog } from "@/components/operations/OperationLogDialog";
+import { BoardInsuranceDialog } from "@/components/operations/BoardInsuranceDialog";
+import { useInsuranceRepairs, type InsuranceRepair } from "@/hooks/useInsurance";
+import { insuranceTag, mentionsInsurance, workKinds } from "@/lib/boardInsurance";
 
 type Branch = "전체" | "장흥" | "강진";
 
@@ -69,6 +72,42 @@ function StockTag() {
     <span title="재고 기계 — 수리이력으로 넘기면 손님 청구 없이 정비 원가로 들어가요"
       className="inline-flex items-center gap-1 shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 ring-1 ring-inset ring-amber-500/30">
       <Warehouse className="h-3 w-3" />재고
+    </span>
+  );
+}
+
+/**
+ * 보험수리 · 일반 수리 표시. 보험이 들어 있으면 이어 둔 보험수리 건의 진행 단계를 보여 주고, 누르면 잇기·만들기 창이 열린다.
+ * 보험과 일반을 같이 하는 작업은 「일반 수리」도 같이 보인다. 요구사항에 「보험」만 적힌 줄은 「보험수리?」로 묻는다.
+ */
+function KindTags({ row, insMap, onOpen }: { row: SheetRow; insMap: Map<string, InsuranceRepair>; onOpen: () => void }) {
+  const k = workKinds(row);
+  const tag = insuranceTag(k, row._insuranceRepairId ? insMap.get(row._insuranceRepairId) : null, row._insuranceRepairId);
+  const ask = !k.insurance && !row._machineId && mentionsInsurance(row.손님요구사항, row.비고);
+  if (!tag && !ask) return null;
+  const pill = "inline-flex items-center gap-1 shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full ring-1 ring-inset whitespace-nowrap";
+  return (
+    <span className="inline-flex items-center gap-1 flex-wrap">
+      {tag && (
+        <button type="button" onClick={onOpen} title={tag.linked ? "보험수리 건 보기" : "보험수리 건 잇기·만들기"}
+          className={cn(pill, tag.linked
+            ? "bg-sky-500/15 text-sky-800 dark:text-sky-200 ring-sky-500/40 hover:bg-sky-500/25"
+            : "bg-transparent text-sky-700 dark:text-sky-300 ring-sky-500/50 border-dashed hover:bg-sky-500/10")}>
+          <ShieldCheck className="h-3 w-3" />{tag.text}
+        </button>
+      )}
+      {k.insurance && k.general && (
+        <button type="button" onClick={onOpen} title="일반 수리(손님 청구)도 같이 하는 작업"
+          className={cn(pill, "bg-zinc-500/15 text-zinc-700 dark:text-zinc-200 ring-zinc-500/30 hover:bg-zinc-500/25")}>
+          <Wrench className="h-3 w-3" />일반 수리
+        </button>
+      )}
+      {ask && (
+        <button type="button" onClick={onOpen} title="요구사항에 「보험」이 있어요 — 보험수리로 표시할까요?"
+          className={cn(pill, "bg-transparent text-amber-700 dark:text-amber-300 ring-amber-500/50 hover:bg-amber-500/10")}>
+          <ShieldCheck className="h-3 w-3" />보험수리?
+        </button>
+      )}
     </span>
   );
 }
@@ -208,6 +247,11 @@ export default function OperationsDashboard() {
   const [repairMachine, setRepairMachine] = useState<{ id: string; name: string } | null>(null);
   const [expandedReq, setExpandedReq] = useState<Set<string>>(new Set());
   const [logOpen, setLogOpen] = useState(false);
+  // 보험수리 · 일반 수리 창 / 보험수리만 보기
+  const [insRow, setInsRow] = useState<SheetRow | null>(null);
+  const [insOnly, setInsOnly] = useState(false);
+  const { data: insRepairs = [] } = useInsuranceRepairs();
+  const insMap = useMemo(() => new Map(insRepairs.map((r) => [r.id, r])), [insRepairs]);
   const { getNotesForRow, pendingCount } = useRepairNotes();
   const { getDraftForRow, getConvertedForRow, finalizeDraft } = useRepairDrafts();
   const { toast } = useToast();
@@ -222,11 +266,13 @@ export default function OperationsDashboard() {
     if (branch !== "전체") rows = rows.filter(r => r._branch === branch);
     if (techFilter !== "전체") rows = rows.filter(r => r.수리기사 === techFilter);
     if (statusFilter !== "전체") rows = rows.filter(r => getStatus(r) === statusFilter);
+    if (insOnly) rows = rows.filter(r => workKinds(r).insurance);
     // 상태 순서대로 정렬
     return rows.slice().sort((a, b) => {
       return STATUS_ORDER.indexOf(getStatus(a)) - STATUS_ORDER.indexOf(getStatus(b));
     });
-  }, [allData, branch, techFilter, statusFilter]);
+  }, [allData, branch, techFilter, statusFilter, insOnly]);
+  const insCount = useMemo(() => allData.filter(r => workKinds(r).insurance && (branch === "전체" || r._branch === branch)).length, [allData, branch]);
 
   const counts = useMemo(() => {
     const c: Record<string, number> = { 전체: allData.length };
@@ -471,6 +517,16 @@ export default function OperationsDashboard() {
             {technicians.map(t => <SelectItem key={t} value={t}>{t === "전체" ? "전체 기사" : t}</SelectItem>)}
           </SelectContent>
         </Select>
+        <button
+          type="button"
+          onClick={() => setInsOnly(v => !v)}
+          aria-pressed={insOnly}
+          className={cn("h-11 px-4 rounded-xl text-sm font-medium flex items-center gap-1.5 border transition-colors",
+            insOnly ? "bg-sky-500/15 border-sky-500/50 text-sky-800 dark:text-sky-200" : "bg-card border-border/70 text-muted-foreground hover:text-foreground")}
+          title="보험수리가 들어 있는 작업만 보기"
+        >
+          <ShieldCheck className="h-4 w-4" />보험수리 {insCount}
+        </button>
         <span className="text-sm text-muted-foreground ml-1">{filtered.length}건</span>
       </div>
 
@@ -531,6 +587,7 @@ export default function OperationsDashboard() {
                       {row.품목 && <span className="text-sm font-medium truncate font-mono">{row.품목}</span>}
                     </div>
                     {row.제조번호 && <p className="text-xs font-mono text-muted-foreground truncate mt-0.5">{row.제조번호}</p>}
+                    <div className="mt-1 empty:hidden"><KindTags row={row} insMap={insMap} onOpen={() => setInsRow(row)} /></div>
                   </div>
                   <div className="min-w-0 pr-3">
                     {row.전화번호 ? (
@@ -619,6 +676,7 @@ export default function OperationsDashboard() {
                     {row.품목 && <span className="text-sm text-foreground/80 truncate font-mono">{row.품목}</span>}
                     {row.제조번호 && <span className="text-xs text-muted-foreground font-mono truncate">{row.제조번호}</span>}
                   </div>
+                  <div className="mt-1.5 empty:hidden"><KindTags row={row} insMap={insMap} onOpen={() => setInsRow(row)} /></div>
                 </div>
                 {(row.전화번호 || row.주소) && (
                   <div className="flex flex-col gap-1 text-sm text-muted-foreground">
@@ -707,8 +765,16 @@ export default function OperationsDashboard() {
           onClose={() => setDraftRow(null)}
           row={draftRow}
           onTransferToRepair={(prefill) => void transferToRepair(prefill)}
+          onOpenInsurance={() => { setInsRow(draftRow); setDraftRow(null); }}
         />
       )}
+
+      <BoardInsuranceDialog
+        row={insRow}
+        open={!!insRow}
+        onOpenChange={(v) => { if (!v) setInsRow(null); }}
+        onChanged={refresh}
+      />
 
       <RepairInputModal
         open={repairModalOpen}

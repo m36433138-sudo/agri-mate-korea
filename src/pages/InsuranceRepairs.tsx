@@ -17,7 +17,7 @@ import {
 import InsuranceRepairModal from "@/components/insurance/InsuranceRepairModal";
 import InsuranceCompanyDialog from "@/components/insurance/InsuranceCompanyDialog";
 import {
-  Building2, ChevronRight, Pencil, Plus, Trash2, Camera, CheckCircle2, MoreHorizontal,
+  Building2, ChevronRight, Pencil, Plus, Trash2, Camera, CheckCircle2, MoreHorizontal, ClipboardList,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader, SearchField } from "@/components/page/PageParts";
@@ -25,6 +25,22 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { toastDeleted } from "@/components/trash/undoDelete";
+import { useInsuranceBoardLinks, type BoardLink } from "@/components/operations/boardInsuranceData";
+import { normalizeStatus } from "@/types/operations";
+
+/** 이 보험수리 건이 이어진 작업현황판 작업 */
+function BoardLinkChip({ link }: { link: BoardLink }) {
+  const st = link.is_completed ? "출고 완료" : normalizeStatus(link.status_label ?? "") ?? (link.status_label || "진행 중");
+  return (
+    <Link to="/dashboard/operations" onClick={(e) => e.stopPropagation()}
+      className="flex items-center gap-1.5 flex-wrap rounded-lg bg-muted/60 px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground w-fit max-w-full"
+      title="작업현황판에서 보기">
+      <ClipboardList className="h-3 w-3 shrink-0" />
+      <span className="truncate">작업현황판 · {link.branch} · <b className="text-foreground">{st}</b></span>
+      {link.general_work && <span className="rounded-full bg-primary/10 text-primary px-1.5 font-semibold">일반 수리도 같이</span>}
+    </Link>
+  );
+}
 
 const won = (n?: number | null) => (n == null ? "-" : `${n.toLocaleString()}원`);
 
@@ -35,6 +51,7 @@ const STATUS_DOT: Record<InsuranceStatus, string> = {
 export default function InsuranceRepairs() {
   const { toast } = useToast();
   const { data: repairs = [], isLoading } = useInsuranceRepairs();
+  const { data: boardLinks } = useInsuranceBoardLinks();
   const updateStatus = useUpdateInsuranceStatus();
   const del = useDeleteInsuranceRepair();
   const qc = useQueryClient();
@@ -125,6 +142,7 @@ export default function InsuranceRepairs() {
           </div>
         )}
         {r.description && <p className="text-xs text-muted-foreground line-clamp-2">{r.description}</p>}
+        {boardLinks?.get(r.id) && <BoardLinkChip link={boardLinks.get(r.id)!} />}
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           {r.claim_number && <span className="font-mono truncate">{r.claim_number}</span>}
           {r.technician && <span className="truncate">{r.technician}</span>}

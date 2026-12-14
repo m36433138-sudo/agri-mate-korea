@@ -29,6 +29,10 @@ export interface SheetRow {
   _updatedAt?: string;
   /** 재고(중고·새) 기계 작업이면 그 기계 id (앱 전용 — 시트에는 없음) */
   _machineId?: string;
+  /** 앱 전용: 이 작업에 보험수리가 들어 있음 / 일반 수리(손님 청구)가 들어 있음 / 이어 둔 보험수리 건 */
+  _insuranceWork?: boolean;
+  _generalWork?: boolean;
+  _insuranceRepairId?: string;
 }
 
 export type OperationStatus = "입고대기" | "수리대기" | "수리중" | "수리완료" | "출고대기" | "보류";

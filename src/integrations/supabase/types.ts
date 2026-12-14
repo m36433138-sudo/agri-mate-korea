@@ -3317,6 +3317,9 @@ export type Database = {
           quantity: number | null
           unit_price: number | null
           used_qty: number | null
+          for_insurance: boolean
+          sent_insurance_repair_id: string | null
+          sent_to_insurance_at: string | null
         }
         ComputedFields: never
         Insert: {
@@ -3328,6 +3331,9 @@ export type Database = {
           quantity?: number | null
           unit_price?: number | null
           used_qty?: number | null
+          for_insurance?: boolean
+          sent_insurance_repair_id?: string | null
+          sent_to_insurance_at?: string | null
         }
         Update: {
           created_at?: string | null
@@ -3338,6 +3344,9 @@ export type Database = {
           quantity?: number | null
           unit_price?: number | null
           used_qty?: number | null
+          for_insurance?: boolean
+          sent_insurance_repair_id?: string | null
+          sent_to_insurance_at?: string | null
         }
         Relationships: [
           {
@@ -3419,6 +3428,9 @@ export type Database = {
           is_completed: boolean
           location: string | null
           machine_id: string | null
+          general_work: boolean
+          insurance_repair_id: string | null
+          insurance_work: boolean
           machine: string | null
           model: string | null
           notes: string | null
@@ -3451,6 +3463,9 @@ export type Database = {
           is_completed?: boolean
           location?: string | null
           machine_id?: string | null
+          general_work?: boolean
+          insurance_repair_id?: string | null
+          insurance_work?: boolean
           machine?: string | null
           model?: string | null
           notes?: string | null
@@ -3482,6 +3497,9 @@ export type Database = {
           is_completed?: boolean
           location?: string | null
           machine_id?: string | null
+          general_work?: boolean
+          insurance_repair_id?: string | null
+          insurance_work?: boolean
           machine?: string | null
           model?: string | null
           notes?: string | null

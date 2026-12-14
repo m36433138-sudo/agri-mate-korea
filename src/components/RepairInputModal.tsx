@@ -17,6 +17,7 @@ import {
   type BoardWork, type CustomerCand,
 } from "@/lib/boardRepairMatch";
 import { phoneLikePattern } from "@/lib/onsiteRepair";
+import { lookupBoardCustomers } from "@/components/operations/boardInsuranceData";
 import { useToast } from "@/hooks/use-toast";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Plus, Trash2, Search, ListChecks, X, GripVertical, CheckCircle2, Map as MapIcon, Camera, Gift, BellRing, AlertTriangle } from "lucide-react";
@@ -411,17 +412,9 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
           customerName: draftPrefill.customerName, phone: draftPrefill.customerPhone,
           machineType: draftPrefill.machineType, model: draftPrefill.model, serial: draftPrefill.serial,
         };
-        const name = nameCore(work.customerName);
-        const pat = phoneLikePattern(work.phone);
-        if (!name && !pat) return;
-        const sel = "id, name, phone, phone2, address";
-        const [byName, byPhone] = await Promise.all([
-          name ? supabase.from("customers").select(sel).ilike("name", `${name.replace(/[%_]/g, "")}%`).limit(50) : Promise.resolve({ data: [] as any[] }),
-          pat ? supabase.from("customers").select(sel).or(`phone.ilike.${pat},phone2.ilike.${pat}`).limit(50) : Promise.resolve({ data: [] as any[] }),
-        ]);
+        if (!nameCore(work.customerName) && !phoneLikePattern(work.phone)) return;
+        const cands = await lookupBoardCustomers(work);
         if (cancelled) return;
-        const seen = new Set<string>();
-        const cands = [...(byName.data ?? []), ...(byPhone.data ?? [])].filter((c: any) => !seen.has(c.id) && seen.add(c.id)) as (CustomerCand & { address: string | null })[];
         const hit = pickBoardCustomer(work, cands);
         if (!hit) {
           setBoardPick({});

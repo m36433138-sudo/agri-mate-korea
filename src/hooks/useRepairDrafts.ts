@@ -11,6 +11,11 @@ export type RepairDraftPart = {
   unit_price: number;
   /** 수리에 실제로 들어간 수량. null = 아직 확인 전, 0 = 안 씀(다시 넣을 것) */
   used_qty?: number | null;
+  /** 보험수리 부품 (보험 견적으로) — 아니면 일반 수리(손님 청구) */
+  for_insurance?: boolean;
+  /** 보험 견적에 넣었으면 그 보험수리 건 */
+  sent_insurance_repair_id?: string | null;
+  sent_to_insurance_at?: string | null;
   created_at: string;
 };
 
@@ -141,6 +146,7 @@ export function useRepairDrafts() {
       part_name: string;
       quantity: number;
       unit_price: number;
+      for_insurance?: boolean;
     }) => {
       const { error } = await supabase.from("operation_repair_draft_parts").insert({
         draft_id: input.draft_id,
@@ -148,6 +154,7 @@ export function useRepairDrafts() {
         part_name: input.part_name,
         quantity: input.quantity,
         unit_price: input.unit_price,
+        for_insurance: !!input.for_insurance,
       });
       if (error) throw error;
     },
@@ -158,6 +165,17 @@ export function useRepairDrafts() {
     mutationFn: async ({ id, used_qty }: { id: string; used_qty: number | null }) => {
       const { error } = await (supabase as any).from("operation_repair_draft_parts").update({ used_qty }).eq("id", id);
       if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["repair-drafts"] }),
+  });
+
+  /** 부품을 보험/일반으로 (보험 견적에 이미 넣은 부품은 못 바꾼다) */
+  const setDraftPartKind = useMutation({
+    mutationFn: async ({ id, for_insurance }: { id: string; for_insurance: boolean }) => {
+      const { data, error } = await (supabase as any).from("operation_repair_draft_parts")
+        .update({ for_insurance }).eq("id", id).is("sent_insurance_repair_id", null).select("id");
+      if (error) throw error;
+      if (!data?.length) throw new Error("보험 견적에 이미 넣은 부품이에요. 보험수리 견적에서 고쳐 주세요.");
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["repair-drafts"] }),
   });
@@ -220,6 +238,7 @@ export function useRepairDrafts() {
     drafts,
     isLoading,
     setDraftPartUsed,
+    setDraftPartKind,
     getDraftForRow,
     getConvertedForRow,
     fetchDraftWithParts,

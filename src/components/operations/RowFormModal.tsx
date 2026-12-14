@@ -14,7 +14,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { Check, Trash2, UserRound, Warehouse } from "lucide-react";
+import { Check, ShieldCheck, Trash2, UserRound, Warehouse, Wrench } from "lucide-react";
+import { kindsLabel, mentionsInsurance, toggleKind, workKinds, type WorkKinds } from "@/lib/boardInsurance";
 import { mirrorToSheet, localRowIndex, sheetNameOf, recordToSheetValues, sheetRowIndexFrom } from "@/lib/operationRows";
 import { OP_STATUS_META, OP_STATUS_ORDER, boardStatus, oddStatusLabel, sheetDateToday } from "@/lib/operationStatus";
 import { RowAuthorship } from "@/components/operations/RowAuthorship";
@@ -108,6 +109,8 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
   // 재고 기계 작업: 손님 대신 우리 재고(중고·새) 기계를 고친다 → 수리이력으로 넘기면 청구 없는 재고 수리
   const [stockMode, setStockMode] = useState(false);
   const [stockMachine, setStockMachine] = useState<BoardStockMachine | null>(null);
+  // 이 작업에 들어 있는 수리: 보험수리(보험사 청구) / 일반 수리(손님 청구) — 둘 다일 수 있다
+  const [kinds, setKinds] = useState<WorkKinds>({ insurance: false, general: true });
   const { data: linkedMachine } = useBoardMachine(open ? row?._machineId : null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -123,6 +126,7 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
       setConfirmDelete(false);
       setStockMode(!!row?._machineId);
       setStockMachine(null);
+      setKinds(row ? workKinds(row) : { insurance: false, general: true });
     }
   }, [open, row, branch]);
 
@@ -185,6 +189,9 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
         notes: form.note || null,
         // 앱 전용: 재고 기계 작업이면 그 기계 (시트에는 안 간다)
         machine_id: stockMode && stockMachine ? stockMachine.id : null,
+        // 앱 전용: 보험수리 / 일반 수리 (재고 기계는 일반). 보험을 끄면 보험수리 건 연결도 끊긴다(DB)
+        insurance_work: !stockMode && kinds.insurance,
+        general_work: stockMode || !kinds.insurance ? true : kinds.general,
       };
       const values = recordToSheetValues(record);
 
@@ -240,6 +247,9 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
           throw new Error(error.message);
         }
         toast(backupOk ? { title: "추가 완료" } : { title: "앱에 저장됐어요", description: "구글시트 백업은 실패했어요." });
+        if (!stockMode && kinds.insurance) {
+          toast({ title: "보험수리 건도 이어 주세요", description: "작업현황판에서 이 작업의 「보험」 표시를 누르면 보험수리 건을 잇거나 새로 만들 수 있어요." });
+        }
       }
 
       void notifyAssignees(form.technician, isEdit ? row?.수리기사 : null, {
@@ -355,6 +365,36 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
               </div>
             )}
           </div>
+
+          {/* 수리 구분: 보험수리 / 일반 수리 (둘 다 가능) — 재고 기계는 일반만 */}
+          {!stockMode && (
+            <div className="col-span-2">
+              <Label id="op-kind-label">수리 구분</Label>
+              <div role="group" aria-labelledby="op-kind-label" className="mt-1 grid grid-cols-2 gap-1.5">
+                {([["insurance", "보험수리", ShieldCheck], ["general", "일반 수리 (손님 청구)", Wrench]] as const).map(([which, label, Icon]) => {
+                  const on = kinds[which];
+                  return (
+                    <button key={which} type="button" role="checkbox" aria-checked={on}
+                      onClick={() => setKinds((k) => toggleKind(k, which))}
+                      className={cn("h-11 rounded-xl text-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors",
+                        on ? (which === "insurance" ? "bg-sky-500/15 text-sky-800 dark:text-sky-200 ring-2 ring-inset ring-sky-500/50 font-bold" : "bg-primary/10 text-primary ring-2 ring-inset ring-primary/60 font-bold")
+                          : "border border-border/70 bg-card text-muted-foreground hover:text-foreground")}>
+                      {on ? <Check className="h-4 w-4" /> : <Icon className="h-4 w-4" />}{label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {kindsLabel(kinds)}{kinds.insurance && kinds.general ? " — 보험이랑 일반 수리를 같이 해요. 수리내역에서 부품마다 나누면 일반만 손님에게 청구돼요." : kinds.insurance ? " — 손님 청구(수리이력)로는 안 넘어가요." : ""}
+              </p>
+              {!kinds.insurance && mentionsInsurance(form.request, form.note) && (
+                <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
+                  요구사항·비고에 「보험」이 있어요.{" "}
+                  <button type="button" className="font-semibold underline" onClick={() => setKinds((k) => ({ ...k, insurance: true }))}>보험수리 켜기</button>
+                </p>
+              )}
+            </div>
+          )}
 
           {!stockMode && <>
           {/* 손님 성함 */}

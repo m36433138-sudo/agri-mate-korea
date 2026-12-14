@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -40,16 +40,40 @@ const estimateDocNumber = (id: string | null, createdAt: string | null) => {
   return `INS-${ymd}${id ? `-${id.slice(0, 4).toUpperCase()}` : ""}`;
 };
 
+/** 새 보험수리를 다른 화면(작업현황판)에서 열 때 미리 채울 값 */
+export type InsurancePrefill = {
+  customerId?: string | null;
+  customerName?: string;
+  customerPhone?: string | null;
+  customerAddress?: string | null;
+  machineId?: string | null;
+  machineName?: string;
+  machineModel?: string | null;
+  branch?: string;
+  technician?: string;
+  description?: string;
+  notes?: string;
+};
+
 const num = (v: string) => (v.trim() === "" ? null : Math.round(Number(v.replace(/[^0-9-]/g, "")) || 0));
 
 export default function InsuranceRepairModal({
   open,
   onOpenChange,
   repair,
+  prefill,
+  onSaved,
+  notice,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   repair?: InsuranceRepair | null;
+  /** 새 건일 때 미리 채울 값 */
+  prefill?: InsurancePrefill | null;
+  /** 저장한 뒤 (새 건이면 isNew) — 작업현황판 작업과 잇는 데 쓴다 */
+  onSaved?: (id: string, isNew: boolean) => void;
+  /** 머리 아래 안내 (예: 작업현황판 작업과 이어져요) */
+  notice?: ReactNode;
 }) {
   const { toast } = useToast();
   const { data: companies = [] } = useInsuranceCompanies();
@@ -145,15 +169,16 @@ export default function InsuranceRepairModal({
         });
       return () => { cancelled = true; };
     } else {
-      setCustomerId(null); setCustomerName(""); setCustomerPhone(null); setCustomerAddress(null);
-      setMachineId(null); setMachineName("");
-      setCompanyId(""); setBranch("장흥"); setTechnician(""); setStatus("수리대기");
-      setAccidentDate(""); setClaimNumber(""); setDescription(""); setNotes("");
+      const p = prefill ?? {};
+      setCustomerId(p.customerId ?? null); setCustomerName(p.customerName ?? ""); setCustomerPhone(p.customerPhone ?? null); setCustomerAddress(p.customerAddress ?? null);
+      setMachineId(p.machineId ?? null); setMachineName(p.machineName ?? "");
+      setCompanyId(""); setBranch(p.branch || "장흥"); setTechnician(p.technician ?? ""); setStatus("수리대기");
+      setAccidentDate(""); setClaimNumber(""); setDescription(p.description ?? ""); setNotes(p.notes ?? "");
       setQuoteId(""); setEstimateAmount(""); setClaimAmount(""); setDeductible(""); setPaidAmount("");
       setSavedId(null);
-      setMachineModel(null); setItems([]); setItemsReady(true);
+      setMachineModel(p.machineModel ?? null); setItems([]); setItemsReady(true);
     }
-  }, [open, repair]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, repair, prefill]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const snapshot = JSON.stringify({
     customerId, customerName, machineId, companyId, branch, technician, status, accidentDate, claimNumber,
@@ -208,6 +233,7 @@ export default function InsuranceRepairModal({
         ...(status !== prevStatus ? statusSideEffects(status) : {}),
       });
       setSavedId(id);
+      onSaved?.(id, !savedId);
       // 새로 담당 기사가 된 사람에게 알림 (내 업무 「내 담당」에도 뜬다)
       void notifyAssignees(technician, repair?.technician, { title: "보험수리 담당", body: [claimNumber, description].filter(Boolean).join(" · ").slice(0, 160) || "보험수리 건이 배정됐어요", url: "/insurance-repairs", tag: `ins-${id}` });
       if (itemsReady) {
@@ -257,6 +283,9 @@ export default function InsuranceRepairModal({
         />
 
         <div className={`flex-1 min-h-0 overflow-y-auto space-y-4 pb-2 ${formDialogBodyClass}`}>
+          {notice && (
+            <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-900 dark:text-sky-200">{notice}</div>
+          )}
           {/* 고객 · 기계 */}
           <div className="grid md:grid-cols-2 gap-3">
             <div>
