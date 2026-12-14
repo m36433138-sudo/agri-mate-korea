@@ -61,6 +61,7 @@ export function dbToSheetRow(r: any): SheetRow {
     _id: r.id || undefined,
     _createdAt: r.created_at || undefined,
     _updatedAt: r.updated_at || undefined,
+    _machineId: r.machine_id || undefined,
   };
 }
 

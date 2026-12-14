@@ -401,6 +401,8 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
                   machineType: row.기계,
                   model: row.품목,
                   parts: partsForRepair(parts),
+                  // 재고 기계 작업: 손님 없이 이 기계로 (재고 수리 — 청구 없음)
+                  ...(row._machineId ? { machineId: row._machineId, sourceLabel: "작업현황판 재고" } : {}),
                 };
                 const unchecked = uncheckedCount(parts);
                 if (unchecked > 0 && !confirm(`확인 안 한 부품 ${unchecked}개는 다 들어간 것으로 넘길까요?`)) return;

@@ -7,9 +7,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import MachineSaleDialog, { type SaleMachine } from "@/components/machines/MachineSaleDialog";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
+import { StorageLocationBadge } from "@/components/machines/StorageLocation";
 
 const db = supabase as any;
-type StockMachine = SaleMachine & { classification: string | null };
+type StockMachine = SaleMachine & { classification: string | null; storage_location: string | null };
 
 /** 검색 글자를 PostgREST or 필터에 넣을 수 있게 (쉼표·괄호 빼기) */
 const clean = (q: string) => q.trim().replace(/[,()%*\\]/g, " ").replace(/\s+/g, " ");
@@ -31,7 +32,7 @@ export function SellMachinePicker({ open, onOpenChange }: { open: boolean; onOpe
     staleTime: 30_000,
     queryFn: async () => {
       let query = db.from("machines")
-        .select("id, model_name, serial_number, manufacturer, machine_type, classification, entry_date, purchase_price")
+        .select("id, model_name, serial_number, manufacturer, machine_type, classification, entry_date, purchase_price, storage_location")
         .eq("status", "재고중")
         .order("entry_date", { ascending: false, nullsFirst: false }).limit(40);
       if (debounced) query = query.or(`model_name.ilike.%${debounced}%,serial_number.ilike.%${debounced}%,manufacturer.ilike.%${debounced}%`);
@@ -63,7 +64,7 @@ export function SellMachinePicker({ open, onOpenChange }: { open: boolean; onOpe
                 <button key={m.id} type="button" onClick={() => setPick(m)}
                   className="w-full text-left rounded-xl border px-3 py-2.5 hover:bg-muted/50 flex items-center gap-3">
                   <span className="flex-1 min-w-0">
-                    <span className="block font-semibold truncate">{m.model_name || "모델 없음"}</span>
+                    <span className="flex items-center gap-1.5 min-w-0"><span className="font-semibold truncate">{m.model_name || "모델 없음"}</span><StorageLocationBadge value={m.storage_location} className="shrink-0" /></span>
                     <span className="block text-xs text-muted-foreground truncate">
                       {[m.manufacturer, m.classification, m.serial_number && !m.serial_number.startsWith("미확인-") ? m.serial_number : null, m.entry_date && `${m.entry_date} 입고`].filter(Boolean).join(" · ")}
                     </span>
