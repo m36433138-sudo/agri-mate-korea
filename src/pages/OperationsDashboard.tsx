@@ -10,7 +10,7 @@ import { RepairDraftModal } from "@/components/operations/RepairDraftModal";
 import RepairInputModal from "@/components/RepairInputModal";
 import type { DraftPrefill } from "@/components/RepairInputModal";
 import { useRepairNotes } from "@/hooks/useRepairNotes";
-import { useRepairDrafts } from "@/hooks/useRepairDrafts";
+import { useRepairDrafts, draftState } from "@/hooks/useRepairDrafts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import {
   RefreshCw, AlertCircle, Plus, Wrench, Package, Phone, MapPin, Pencil, FileText,
-  ArrowRight, ChevronDown, ChevronUp, Scissors, Download, MoreHorizontal, Truck, History, Warehouse,
+  ArrowRight, ChevronDown, ChevronUp, Scissors, Download, MoreHorizontal, Truck, History, Warehouse, Check,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { OnsiteRowFormModal } from "@/components/onsite/OnsiteRowFormModal";
@@ -99,9 +99,11 @@ function TechBadge({ name }: { name?: string }) {
 
 /** 행 동작: 조달 · 수리내역 · 수정 + 다음 단계 버튼 (표와 카드가 같이 쓴다) */
 function RowActions({
-  status, pendingCount, hasDraft, onNote, onDraft, onEdit, onNext, onOnsite, wide,
+  status, pendingCount, hasDraft, posted, onNote, onDraft, onEdit, onNext, onOnsite, wide,
 }: {
   status: OperationStatus; pendingCount: number; hasDraft: boolean;
+  /** 이 작업을 이미 수리이력으로 올림 */
+  posted?: boolean;
   onNote: () => void; onDraft: () => void; onEdit: () => void; onNext: () => void;
   /** 기계를 들이지 않고 방문수리로 옮기기 (방문수리 쓰기 권한이 있을 때만) */
   onOnsite?: () => void; wide?: boolean;
@@ -131,10 +133,16 @@ function RowActions({
             onClick={onDraft}
             className={cn(iconBtn, hasDraft
               ? "text-blue-600 dark:text-blue-400 bg-blue-500/15 hover:bg-blue-500/25"
+              : posted ? "text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 hover:bg-emerald-500/25"
               : "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground")}
-            title="수리내역" aria-label="수리내역"
+            title={posted ? "수리내역 · 수리이력 올림" : "수리내역"} aria-label={posted ? "수리내역 (수리이력 올림)" : "수리내역"}
           >
             <FileText className="h-4 w-4" />
+            {posted && (
+              <span className="absolute -top-0.5 -right-0.5 h-4 w-4 rounded-full bg-emerald-500 text-white flex items-center justify-center">
+                <Check className="h-2.5 w-2.5" strokeWidth={3} />
+              </span>
+            )}
           </button>
         )}
         <button onClick={onEdit} className={cn(iconBtn, "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground")} title="수정" aria-label="수정">
@@ -201,7 +209,7 @@ export default function OperationsDashboard() {
   const [expandedReq, setExpandedReq] = useState<Set<string>>(new Set());
   const [logOpen, setLogOpen] = useState(false);
   const { getNotesForRow, pendingCount } = useRepairNotes();
-  const { getDraftForRow, finalizeDraft } = useRepairDrafts();
+  const { getDraftForRow, getConvertedForRow, finalizeDraft } = useRepairDrafts();
   const { toast } = useToast();
 
   const technicians = useMemo(() => {
@@ -501,7 +509,9 @@ export default function OperationsDashboard() {
             const rowKey = `${row._branch}-${row._rowIndex}`;
             const reqExpanded = expandedReq.has(rowKey);
             const pendingNotes = getNotesForRow(row._branch, row._rowIndex).filter(n => !n.is_done);
-            const hasDraft = !!getDraftForRow(row._branch, row._rowIndex);
+            // 쓰는 중인 임시 수리 (같은 손님) / 이미 수리이력으로 올림
+            const hasDraft = draftState(getDraftForRow(row._branch, row._rowIndex), row.손님성명).kind === "open";
+            const posted = !hasDraft && !!getConvertedForRow(row._branch, row._rowIndex, row.손님성명);
 
             return (
               <div
@@ -553,6 +563,7 @@ export default function OperationsDashboard() {
                     status={status}
                     pendingCount={pendingNotes.length}
                     hasDraft={hasDraft}
+                    posted={posted}
                     onNote={() => setNoteRow(row)}
                     onDraft={() => setDraftRow(row)}
                     onEdit={() => { setEditRow(row); setFormOpen(true); }}
@@ -583,7 +594,9 @@ export default function OperationsDashboard() {
             const rowKey = `${row._branch}-${row._rowIndex}`;
             const reqExpanded = expandedReq.has(rowKey);
             const pendingNotes = getNotesForRow(row._branch, row._rowIndex).filter(n => !n.is_done);
-            const hasDraft = !!getDraftForRow(row._branch, row._rowIndex);
+            // 쓰는 중인 임시 수리 (같은 손님) / 이미 수리이력으로 올림
+            const hasDraft = draftState(getDraftForRow(row._branch, row._rowIndex), row.손님성명).kind === "open";
+            const posted = !hasDraft && !!getConvertedForRow(row._branch, row._rowIndex, row.손님성명);
             return (
               <li
                 key={rowKey + idx}
@@ -627,6 +640,7 @@ export default function OperationsDashboard() {
                     status={status}
                     pendingCount={pendingNotes.length}
                     hasDraft={hasDraft}
+                    posted={posted}
                     onNote={() => setNoteRow(row)}
                     onDraft={() => setDraftRow(row)}
                     onEdit={() => { setEditRow(row); setFormOpen(true); }}

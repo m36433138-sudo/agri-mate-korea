@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { sameName } from "@/lib/boardRepairMatch";
 
 export type RepairDraftPart = {
   id: string;
@@ -27,8 +28,13 @@ export type RepairDraft = {
   created_at: string;
   updated_at: string;
   is_finalized: boolean;
+  /** 이 임시 수리로 만든 수리이력 (올렸으면). 그 수리를 지우면 비고, is_finalized는 그대로 남는다 */
+  repair_id?: string | null;
+  converted_at?: string | null;
   parts?: RepairDraftPart[];
 };
+
+export { draftState, type DraftState } from "@/lib/boardRepairMatch";
 
 export function useRepairDrafts() {
   const qc = useQueryClient();
@@ -47,16 +53,36 @@ export function useRepairDrafts() {
     staleTime: 1000 * 15,
   });
 
+  // 수리이력으로 올린 임시 수리 (현황판 카드에 「올림」 표시 — 같은 작업을 또 올리지 않게)
+  const { data: converted = [] } = useQuery({
+    queryKey: ["repair-drafts", "converted"],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from("operation_repair_drafts")
+        .select("id, branch, row_index, customer_name, repair_id, converted_at")
+        .not("repair_id", "is", null)
+        .order("converted_at", { ascending: false })
+        .limit(500);
+      if (error) throw error;
+      return (data ?? []) as Pick<RepairDraft, "id" | "branch" | "row_index" | "customer_name" | "repair_id" | "converted_at">[];
+    },
+    staleTime: 1000 * 30,
+  });
+
   const getDraftForRow = (branch: string, rowIndex: number) =>
     drafts.find(d => d.branch === branch && d.row_index === rowIndex) || null;
 
+  /** 이 칸(같은 손님)의 작업을 이미 수리이력으로 올렸으면 그 임시 수리 */
+  const getConvertedForRow = (branch: string, rowIndex: number, customerName: string | null | undefined) =>
+    converted.find(d => d.branch === branch && d.row_index === rowIndex && sameName(d.customer_name, customerName)) || null;
+
+  /** 이 칸의 임시 수리 (쓰는 중이든 올린 것이든) + 부품 */
   const fetchDraftWithParts = async (branch: string, rowIndex: number): Promise<RepairDraft | null> => {
     const { data: draft } = await supabase
       .from("operation_repair_drafts")
       .select("*")
       .eq("branch", branch)
       .eq("row_index", rowIndex)
-      .eq("is_finalized", false)
       .maybeSingle();
 
     if (!draft) return null;
@@ -96,7 +122,7 @@ export function useRepairDrafts() {
             labor_cost: input.labor_cost || 0,
             operating_hours: input.operating_hours ?? null,
             updated_at: new Date().toISOString(),
-            is_finalized: false,
+            // is_finalized는 넣지 않는다: 올린 임시 수리를 임시 저장으로 되살리지 않게 (비우기는 resetDraft만)
           },
           { onConflict: "branch,row_index" }
         )
@@ -144,6 +170,41 @@ export function useRepairDrafts() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["repair-drafts"] }),
   });
 
+  /** 같은 칸을 새 작업으로: 부품을 지우고 내용을 비운 뒤 다시 연다 (올린 수리이력과의 연결도 끊는다 — 수리이력은 그대로) */
+  const resetDraft = useMutation({
+    mutationFn: async (input: { id: string; customer_name?: string; machine_type?: string; model?: string; technician?: string }) => {
+      const { error: pe } = await supabase.from("operation_repair_draft_parts").delete().eq("draft_id", input.id);
+      if (pe) throw pe;
+      const { data, error } = await (supabase as any)
+        .from("operation_repair_drafts")
+        .update({
+          repair_id: null, is_finalized: false, description: null, labor_cost: 0, operating_hours: null,
+          customer_name: input.customer_name || null, machine_type: input.machine_type || null,
+          model: input.model || null, technician: input.technician || null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", input.id)
+        .select()
+        .single();
+      if (error) throw error;
+      return data as RepairDraft;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["repair-drafts"] }),
+  });
+
+  /** 올렸던 수리이력이 지워진 임시 수리를 부품째 다시 연다 */
+  const reopenDraft = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await (supabase as any)
+        .from("operation_repair_drafts")
+        .update({ is_finalized: false, updated_at: new Date().toISOString() })
+        .eq("id", id)
+        .is("repair_id", null);
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["repair-drafts"] }),
+  });
+
   const finalizeDraft = useMutation({
     mutationFn: async (draftId: string) => {
       const { error } = await supabase
@@ -160,7 +221,10 @@ export function useRepairDrafts() {
     isLoading,
     setDraftPartUsed,
     getDraftForRow,
+    getConvertedForRow,
     fetchDraftWithParts,
+    resetDraft,
+    reopenDraft,
     upsertDraft,
     addDraftPart,
     removeDraftPart,

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { SheetRow } from "@/types/operations";
-import { useRepairDrafts, RepairDraft, RepairDraftPart } from "@/hooks/useRepairDrafts";
+import { useRepairDrafts, RepairDraft, RepairDraftPart, draftState, type DraftState } from "@/hooks/useRepairDrafts";
+import { supabase } from "@/integrations/supabase/client";
 import { StaffPicker } from "@/components/StaffPicker";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -12,10 +13,11 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import PartCodeAutocomplete from "@/components/PartCodeAutocomplete";
-import { Trash2, Save, Plus, Package, Wrench, ArrowRightCircle, GripVertical } from "lucide-react";
+import { Trash2, Save, Plus, Package, Wrench, ArrowRightCircle, GripVertical, CheckCircle2, AlertTriangle, RotateCcw } from "lucide-react";
 import type { DraftPrefill } from "@/components/RepairInputModal";
 import { leftoverText, partsForRepair, uncheckedCount, usedQty } from "@/lib/draftParts";
 import { cn } from "@/lib/utils";
+import { sameName } from "@/lib/boardRepairMatch";
 
 interface Props {
   open: boolean;
@@ -32,12 +34,18 @@ const reorderList = <T,>(items: T[], fromIndex: number, toIndex: number) => {
 };
 
 export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Props) {
-  const { fetchDraftWithParts, upsertDraft, addDraftPart, removeDraftPart, setDraftPartUsed } = useRepairDrafts();
+  const { fetchDraftWithParts, upsertDraft, addDraftPart, removeDraftPart, setDraftPartUsed, resetDraft, reopenDraft } = useRepairDrafts();
   const { toast } = useToast();
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState<RepairDraft | null>(null);
+  // 이 칸의 임시 수리 상태: 쓰는 중 / 이미 수리이력으로 올림 / 올린 수리이력이 지워짐 / 예전 다른 손님 작업
+  const [state, setState] = useState<DraftState>({ kind: "none" });
+  const [posted, setPosted] = useState<{ repair_date: string; total_cost: number | null; customer: string | null; machine: string | null } | null>(null);
+  // 예전 다른 손님 작업이 남은 칸: 처음 저장할 때 비우고 새로 쓴다
+  const [staleId, setStaleId] = useState<string | null>(null);
+  const [staleName, setStaleName] = useState<string | null>(null);
   const [parts, setParts] = useState<RepairDraftPart[]>([]);
   const [description, setDescription] = useState("");
   const [laborCost, setLaborCost] = useState(0);
@@ -53,7 +61,23 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
   const loadDraft = useCallback(async () => {
     setLoading(true);
     try {
-      const existing = await fetchDraftWithParts(row._branch, row._rowIndex);
+      const found = await fetchDraftWithParts(row._branch, row._rowIndex);
+      const st = draftState(found, row.손님성명);
+      setState(st);
+      setPosted(null);
+      setStaleId(st.kind === "stale" && found ? found.id : null);
+      setStaleName(st.kind === "stale" && found ? found.customer_name : null);
+      if (st.kind === "converted") {
+        const { data: r } = await (supabase as any).from("repairs")
+          .select("repair_date, total_cost, machines(model_name, serial_number, customers(name))")
+          .eq("id", st.repairId).maybeSingle();
+        if (r) setPosted({
+          repair_date: r.repair_date, total_cost: r.total_cost,
+          customer: r.machines?.customers?.name ?? null,
+          machine: r.machines ? `${r.machines.model_name ?? ""} (${r.machines.serial_number ?? ""})` : null,
+        });
+      }
+      const existing = st.kind === "stale" ? null : found;
       if (existing) {
         setDraft(existing);
         setParts(existing.parts || []);
@@ -82,9 +106,60 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
     if (open) loadDraft();
   }, [open, loadDraft]);
 
+  const rowFields = () => ({
+    customer_name: row.손님성명,
+    machine_type: row.기계,
+    model: row.품목,
+    technician,
+  });
+
+  /** 예전 다른 손님 작업이 남은 칸이면 먼저 비운다 (그 부품이 새 작업에 섞이지 않게) */
+  const clearStale = async () => {
+    if (!staleId) return;
+    const fresh = await resetDraft.mutateAsync({ id: staleId, ...rowFields() });
+    setStaleId(null);
+    setDraft(fresh);
+    setParts([]);
+    setState({ kind: "open" });
+  };
+
+  /** 같은 칸에 새 작업으로 다시 쓰기 (이미 올린 수리이력은 그대로 둔다) */
+  const startFresh = async () => {
+    if (!draft) return;
+    if (state.kind === "converted" && !confirm("이미 수리이력으로 올린 작업이에요.\n같은 수리를 또 올리면 손님에게 두 번 청구돼요.\n정말 다른 새 작업일 때만 「확인」을 눌러 주세요.")) return;
+    try {
+      const fresh = await resetDraft.mutateAsync({ id: draft.id, ...rowFields() });
+      setDraft(fresh);
+      setParts([]);
+      setDescription("");
+      setLaborCost(0);
+      setOperatingHours(null);
+      setPosted(null);
+      setState({ kind: "open" });
+    } catch (err: any) {
+      toast({ title: "새로 적기를 못 했어요", description: err.message, variant: "destructive" });
+    }
+  };
+
+  /** 올렸던 수리이력이 지워진 임시 수리를 부품째 다시 연다 */
+  const reopen = async () => {
+    if (!draft) return;
+    try {
+      await reopenDraft.mutateAsync(draft.id);
+      setDraft({ ...draft, is_finalized: false });
+      setState({ kind: "open" });
+    } catch (err: any) {
+      toast({ title: "다시 열지 못했어요", description: err.message, variant: "destructive" });
+    }
+  };
+
+  const locked = state.kind === "converted" || state.kind === "orphaned";
+
   const handleSave = async () => {
+    if (locked) return;
     setSaving(true);
     try {
+      await clearStale();
       const result = await upsertDraft.mutateAsync({
         branch: row._branch,
         row_index: row._rowIndex,
@@ -111,6 +186,11 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
       return;
     }
 
+    if (locked) return;
+    try { await clearStale(); } catch (err: any) {
+      toast({ title: "부품 추가 실패", description: err.message, variant: "destructive" });
+      return;
+    }
     let draftId = draft?.id;
     if (!draftId) {
       const result = await upsertDraft.mutateAsync({
@@ -198,8 +278,55 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
 
         {loading ? (
           <div className="py-8 text-center text-muted-foreground">불러오는 중...</div>
+        ) : state.kind === "converted" ? (
+          <div className="space-y-3">
+            <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm space-y-1">
+              <p className="font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4" />이미 수리이력으로 올렸어요
+              </p>
+              {posted ? (
+                <p className="text-xs">
+                  {posted.repair_date} · {posted.customer ?? "재고 기계"} · {posted.machine ?? "-"} · {(posted.total_cost ?? 0).toLocaleString()}원
+                </p>
+              ) : <p className="text-xs text-muted-foreground">올린 수리이력을 불러오지 못했어요.</p>}
+              <p className="text-xs text-muted-foreground">
+                같은 작업을 또 올리면 손님에게 두 번 청구돼요. 고칠 게 있으면 수리이력에서 그 수리를 고쳐 주세요.
+              </p>
+            </div>
+            {posted?.customer && row.손님성명 && !sameName(posted.customer, row.손님성명) && (
+              <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive space-y-1">
+                <p className="font-semibold flex items-center gap-1.5"><AlertTriangle className="h-4 w-4" />다른 고객에게 올라갔어요</p>
+                <p>올린 수리이력의 고객은 「{posted.customer}」인데, 작업현황판 손님은 「{row.손님성명}」이에요. 수리이력에서 그 수리를 지우면 이 임시 수리를 다시 열어 맞는 고객으로 올릴 수 있어요.</p>
+              </div>
+            )}
+            <Button variant="outline" size="sm" className="gap-1" onClick={() => void startFresh()} disabled={resetDraft.isPending}>
+              <Plus className="h-3.5 w-3.5" />다른 새 작업으로 다시 적기
+            </Button>
+          </div>
+        ) : state.kind === "orphaned" ? (
+          <div className="space-y-3">
+            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm space-y-1">
+              <p className="font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                <AlertTriangle className="h-4 w-4" />올렸던 수리이력이 지워졌어요
+              </p>
+              <p className="text-xs">
+                이 임시 수리({parts.length ? `부품 ${parts.length}개` : "부품 없음"}{laborCost ? ` · 공임 ${laborCost.toLocaleString()}원` : ""})를 다시 열어 고친 뒤 올리거나, 새 작업으로 비울 수 있어요.
+              </p>
+            </div>
+            <div className="flex gap-2 flex-wrap">
+              <Button size="sm" className="gap-1" onClick={() => void reopen()} disabled={reopenDraft.isPending}>
+                <RotateCcw className="h-3.5 w-3.5" />다시 열기
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => void startFresh()} disabled={resetDraft.isPending}>새 작업으로 비우기</Button>
+            </div>
+          </div>
         ) : (
           <div className="space-y-4">
+            {state.kind === "stale" && (
+              <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+                이 칸에 예전 작업{staleName ? `(${staleName})` : ""}의 임시 수리가 남아 있었어요. 새 작업으로 비우고 적어요.
+              </p>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label className="text-xs">기계</Label>
@@ -385,7 +512,7 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
 
         <DialogFooter className="gap-2 flex-wrap">
           <Button variant="outline" onClick={onClose}>닫기</Button>
-          {onTransferToRepair && draft && (
+          {onTransferToRepair && draft && state.kind === "open" && (
             <Button
               variant="secondary"
               onClick={() => {
@@ -400,6 +527,7 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
                   customerPhone: row.전화번호,
                   machineType: row.기계,
                   model: row.품목,
+                  serial: row.제조번호 || undefined,
                   parts: partsForRepair(parts),
                   // 재고 기계 작업: 손님 없이 이 기계로 (재고 수리 — 청구 없음)
                   ...(row._machineId ? { machineId: row._machineId, sourceLabel: "작업현황판 재고" } : {}),
@@ -417,10 +545,10 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair }: Pro
               수리이력으로 전환
             </Button>
           )}
-          <Button onClick={handleSave} disabled={saving || loading}>
+          {!locked && <Button onClick={handleSave} disabled={saving || loading}>
             <Save className="h-4 w-4 mr-1" />
             {saving ? "저장 중..." : "임시 저장"}
-          </Button>
+          </Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
