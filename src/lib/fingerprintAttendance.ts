@@ -5,9 +5,12 @@
  * - 하루에 도장을 여러 번 찍어도 첫 도장 = 출근, 마지막 도장 = 퇴근 (기계 자체 집계는 쓰지 않는다).
  * - 도장이 없으면 출근 08:30·퇴근 17:30으로 본다 (평일에 도장이 하나도 없으면 하루 8시간).
  *   도장이 하나뿐이면 정오 전은 출근, 정오 뒤는 퇴근으로 보고 나머지는 기본 시각.
- * - 인정 시간: 08:30~17:30(점심 12:00~13:00 빼고 8시간) + 저녁은 18:00 뒤만. 08:30 전에 온 시간은 안 친다(설정으로 바꿀 수 있다).
+ *   관리자가 그날 출근·퇴근을 직접 고쳐 두면(fingerprint_fixes) 도장 대신 그 시각을 쓴다.
+ * - 평일 인정 시간: 출근(08:30 전에 와도 친다, 설정으로 끌 수 있다)~17:30, 점심 12:00~13:00 빼고 + 저녁은 18:00 뒤만 (17:30~18:00은 안 친다).
+ * - 주말·공휴일에 나온 날은 첫 도장~마지막 도장 실제 시간(점심 1시간 빼고)을 친다.
  * - 평일 공휴일은 쉬어도 8시간으로 쳐준다 (그날 일하면 일한 시간을 더한다).
  * - 월~일 한 주에 40시간을 넘긴 시간이 연장(추가 수당)이다.
+ * - 달은 마지막 일요일에서 끊는다: 한 주는 일요일이 든 달로 친다 (매달 마지막 일요일 뒤 날은 다음 달로 넘어간다).
  */
 import { isPublicHoliday } from "@/hooks/useAttendance";
 
@@ -21,8 +24,11 @@ export type FpRules = {
 
 export const DEFAULT_FP_RULES: FpRules = {
   start: "08:30", end: "17:30", eveningFrom: "18:00", lunchFrom: "12:00", lunchTo: "13:00",
-  weeklyLimit: 40 * 60, countEarly: false, holidayCredit: 8 * 60, noon: "12:00",
+  weeklyLimit: 40 * 60, countEarly: true, holidayCredit: 8 * 60, noon: "12:00",
 };
+
+/** 관리자가 직접 고친 그날 출근·퇴근 */
+export type FpFix = { in_at: string; out_at: string; note?: string | null };
 
 export type FpPerson = { no: string; name: string; days: Map<string, string[]> };
 export type FpSheet = { from: string; to: string; people: FpPerson[] };
@@ -96,6 +102,7 @@ export type FpDay = {
   regular: number; evening: number; early: number; credit: number; total: number;
   /** 자료 기간 밖 (기본 8시간으로 봄) */ noData?: boolean;
   /** 마지막으로 올린 기록 뒤의 날 (아직 모름 — 계산에 안 넣음) */ later?: boolean;
+  /** 관리자가 출근·퇴근을 직접 고친 날 */ fixed?: FpFix;
   note: string | null;
 };
 
@@ -109,41 +116,52 @@ export function dayKind(iso: string): DayKind {
   return isPublicHoliday(iso) ? "holiday" : "work";
 }
 
-/** 하루 계산 */
-export function computeDay(date: string, stamps: string[] | undefined, rules: FpRules = DEFAULT_FP_RULES): FpDay {
+/** 하루 계산 (fix: 관리자가 고친 출근·퇴근이 있으면 도장 대신 쓴다) */
+export function computeDay(date: string, stamps: string[] | undefined, rules: FpRules = DEFAULT_FP_RULES, fix?: FpFix): FpDay {
   const kind = dayKind(date);
   const S = toMin(rules.start), E = toMin(rules.end), EV = toMin(rules.eveningFrom), L0 = toMin(rules.lunchFrom), L1 = toMin(rules.lunchTo);
   const credit = kind === "holiday" ? rules.holidayCredit : 0;
   const base = { date, kind, stamps: stamps ?? [], early: 0, credit };
-  if (stamps === undefined) {
-    // 파일에 없는 날: 평일이면 보통 하루(8시간)로 본다
-    const regular = kind === "work" ? overlap(S, E, S, E) - overlap(S, E, L0, L1) : 0;
-    return { ...base, inAt: kind === "work" ? rules.start : null, outAt: kind === "work" ? rules.end : null, defaulted: kind === "work" ? ["in", "out"] : [], regular, evening: 0, total: regular + credit, noData: true, note: "자료 없음" };
-  }
-  const t = stamps.map(toMin).sort((a, b) => a - b);
   let inM: number | null = null, outM: number | null = null;
   const defaulted: ("in" | "out")[] = [];
   let note: string | null = null;
-  // 10분 안에 몰린 도장은 한 번으로 본다
-  const single = t.length === 1 || (t.length > 1 && t[t.length - 1] - t[0] < 10);
-  if (t.length && !single) { inM = t[0]; outM = t[t.length - 1]; }
-  else if (t.length) {
-    if (t[0] < toMin(rules.noon)) { inM = t[0]; outM = E; defaulted.push("out"); note = "퇴근 도장 없음"; }
-    else { inM = S; outM = t[0]; defaulted.push("in"); note = "출근 도장 없음"; }
-  }
-  if (!t.length) {
-    if (kind !== "work") return { ...base, inAt: null, outAt: null, defaulted: [], regular: 0, evening: 0, total: credit, note: kind === "holiday" ? "공휴일" : null };
-    inM = S; outM = E; defaulted.push("in", "out"); note = "도장 없음";
-  }
-  if (kind !== "work" && defaulted.length) {
-    // 주말·공휴일에 도장이 하나뿐이면 몇 시간 일했는지 알 수 없어 빼 둔다
-    return { ...base, inAt: inM != null ? hm(inM) : null, outAt: outM != null ? hm(outM) : null, defaulted, regular: 0, evening: 0, total: credit, note: "쉬는 날 도장 하나 — 시간 확인 필요" };
+  if (fix) {
+    inM = toMin(fix.in_at); outM = toMin(fix.out_at);
+    note = fix.note ? `직접 고침 · ${fix.note}` : "직접 고침";
+  } else if (stamps === undefined) {
+    // 파일에 없는 날: 평일이면 보통 하루(8시간)로 본다
+    const regular = kind === "work" ? overlap(S, E, S, E) - overlap(S, E, L0, L1) : 0;
+    return { ...base, inAt: kind === "work" ? rules.start : null, outAt: kind === "work" ? rules.end : null, defaulted: kind === "work" ? ["in", "out"] : [], regular, evening: 0, total: regular + credit, noData: true, note: "자료 없음" };
+  } else {
+    const t = stamps.map(toMin).sort((a, b) => a - b);
+    // 10분 안에 몰린 도장은 한 번으로 본다
+    const single = t.length === 1 || (t.length > 1 && t[t.length - 1] - t[0] < 10);
+    if (t.length && !single) { inM = t[0]; outM = t[t.length - 1]; }
+    else if (t.length) {
+      if (t[0] < toMin(rules.noon)) { inM = t[0]; outM = E; defaulted.push("out"); note = "퇴근 도장 없음"; }
+      else { inM = S; outM = t[0]; defaulted.push("in"); note = "출근 도장 없음"; }
+    }
+    if (!t.length) {
+      if (kind !== "work") return { ...base, inAt: null, outAt: null, defaulted: [], regular: 0, evening: 0, total: credit, note: kind === "holiday" ? "공휴일" : null };
+      inM = S; outM = E; defaulted.push("in", "out"); note = "도장 없음";
+    }
+    if (kind !== "work" && defaulted.length) {
+      // 주말·공휴일에 도장이 하나뿐이면 몇 시간 일했는지 알 수 없어 빼 둔다 (「고치기」로 적으면 들어간다)
+      return { ...base, inAt: inM != null ? hm(inM) : null, outAt: outM != null ? hm(outM) : null, defaulted, regular: 0, evening: 0, total: credit, note: "쉬는 날 도장 하나 — 시간 확인 필요" };
+    }
   }
   const a = inM!, b = Math.max(inM!, outM!);
-  const regular = overlap(a, b, S, E) - overlap(a, b, Math.max(L0, S), Math.min(L1, E));
+  const lunch = overlap(a, b, L0, L1);
   const evening = overlap(a, b, EV, 24 * 60);
+  const fixed = fix ? { fixed: fix } : {};
+  if (kind !== "work") {
+    // 주말·공휴일: 나온 시간 전부 (점심만 뺀다)
+    const worked = b - a - lunch;
+    return { ...base, ...fixed, inAt: hm(a), outAt: hm(b), defaulted, regular: worked - evening, evening, total: worked + credit, note: note ?? (kind === "holiday" ? "공휴일 근무" : "주말 근무") };
+  }
+  const regular = overlap(a, b, S, E) - overlap(a, b, Math.max(L0, S), Math.min(L1, E));
   const early = rules.countEarly ? overlap(a, b, 0, S) : 0;
-  return { ...base, inAt: hm(a), outAt: hm(b), defaulted, regular, evening, early, total: regular + evening + early + credit, note: note ?? (kind === "holiday" ? "공휴일 근무" : kind === "weekend" ? "주말 근무" : null) };
+  return { ...base, ...fixed, inAt: hm(a), outAt: hm(b), defaulted, regular, evening, early, total: regular + evening + early + credit, note };
 }
 
 export type FpWeek = {
@@ -155,10 +173,11 @@ const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00
 export const mondayOf = (iso: string) => addDays(iso, -((dow(iso) + 6) % 7));
 
 /** 한 사람의 도장(날짜 → 도장들)으로 from~to 가 걸친 주(월~일)를 모두 계산.
- *  until(마지막으로 올린 기록 날짜)이 있으면 그 뒤 날은 계산에 넣지 않고, 그 뒤에 시작하는 주는 뺀다. */
+ *  until(마지막으로 올린 기록 날짜)이 있으면 그 뒤 날은 계산에 넣지 않고, 그 뒤에 시작하는 주는 뺀다.
+ *  fixes(날짜 → 고친 출근·퇴근)가 있는 날은 도장 대신 그 시각으로 계산한다. */
 export function computeWeeks(
   days: Map<string, string[]>, from: string, to: string, rules: FpRules = DEFAULT_FP_RULES,
-  known?: { from: string; to: string }, until?: string,
+  known?: { from: string; to: string }, until?: string, fixes?: Map<string, FpFix>,
 ): FpWeek[] {
   const out: FpWeek[] = [];
   for (let mon = mondayOf(from); mon <= to; mon = addDays(mon, 7)) {
@@ -166,12 +185,13 @@ export function computeWeeks(
     const list: FpDay[] = [];
     for (let i = 0; i < 7; i++) {
       const d = addDays(mon, i);
-      if (until && d > until) {
+      const fix = fixes?.get(d);
+      if (until && d > until && !fix) {
         list.push({ date: d, kind: dayKind(d), stamps: [], inAt: null, outAt: null, defaulted: [], regular: 0, evening: 0, early: 0, credit: 0, total: 0, later: true, note: "아직 안 올림" });
         continue;
       }
       const inFile = days.has(d) || (known ? d >= known.from && d <= known.to : false);
-      list.push(computeDay(d, inFile ? (days.get(d) ?? []) : undefined, rules));
+      list.push(computeDay(d, inFile ? (days.get(d) ?? []) : undefined, rules, fix));
     }
     const total = list.reduce((s, d) => s + d.total, 0);
     out.push({
@@ -185,8 +205,21 @@ export function computeWeeks(
   return out;
 }
 
-/** 이 주가 어느 달 연장으로 들어가는지: 목요일이 든 달 (한 주가 두 달에 걸칠 때 한쪽으로만 센다) */
-export const weekMonth = (w: Pick<FpWeek, "monday">) => addDays(w.monday, 3).slice(0, 7);
+/** 이 주가 어느 달 연장으로 들어가는지: 일요일이 든 달 (매달 마지막 일요일에서 끊고, 걸친 주는 다음 달로 넘긴다) */
+export const weekMonth = (w: Pick<FpWeek, "monday">) => addDays(w.monday, 6).slice(0, 7);
+
+/** 그 달 계산 기간: 지난달 마지막 일요일 다음 월요일 ~ 이 달 마지막 일요일 */
+export function monthPeriod(ym: string): { from: string; to: string } {
+  const [y, m] = ym.split("-").map(Number);
+  const lastSunday = (yy: number, mm: number) => {
+    const end = new Date(Date.UTC(yy, mm, 0)).toISOString().slice(0, 10); // 그 달 말일
+    return addDays(end, -dow(end));
+  };
+  return { from: addDays(lastSunday(m === 1 ? y - 1 : y, m === 1 ? 12 : m - 1), 1), to: lastSunday(y, m) };
+}
+
+/** "2026-10-26" → "2026.10.26" (초과근무 현황 기간 글자와 같은 모양) */
+export const dotDate = (iso: string) => iso.replace(/-/g, ".");
 
 /** 여러 파일(장흥·강진, 달별)을 사람 이름으로 합친다 — 같은 날 도장은 모두 모은다 */
 export function mergeSheets(sheets: FpSheet[]): { from: string; to: string; people: Map<string, Map<string, string[]>>; ranges: Map<string, { from: string; to: string }[]> } {

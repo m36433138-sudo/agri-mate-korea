@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeDay, computeWeeks, mergeSheets, parseFingerprintSheet, parseStamps, weekMonth, DEFAULT_FP_RULES } from "./fingerprintAttendance";
+import { computeDay, computeWeeks, mergeSheets, monthPeriod, parseFingerprintSheet, parseStamps, weekMonth, DEFAULT_FP_RULES } from "./fingerprintAttendance";
 
 const sheet = (period: string, people: { no: string; name: string; days: string[]; stamps: string[] }[]) => {
   const rows: unknown[][] = [["근태기록표"], [], ["출근 일자", "", `${period}\t( 광문 )`]];
@@ -34,12 +34,14 @@ describe("지문 출퇴근 엑셀 읽기", () => {
 });
 
 describe("하루 인정 시간", () => {
-  it("08:30 전은 안 치고 18:00 뒤 저녁만", () => {
+  it("08:30 전에 온 시간도 치고(끌 수 있다) 저녁은 18:00 뒤만", () => {
     const d = computeDay("2026-11-02", ["07:26", "20:24"]); // 월
     expect(d.regular).toBe(480);
     expect(d.evening).toBe(144);
-    expect(d.total).toBe(624);
-    expect(computeDay("2026-11-02", ["07:26", "20:24"], { ...DEFAULT_FP_RULES, countEarly: true }).early).toBe(64);
+    expect(d.early).toBe(64);
+    expect(d.total).toBe(688);
+    const off = computeDay("2026-11-02", ["07:26", "20:24"], { ...DEFAULT_FP_RULES, countEarly: false });
+    expect([off.early, off.total]).toEqual([0, 624]);
   });
   it("17:30~18:00 은 안 친다", () => {
     expect(computeDay("2026-11-02", ["08:30", "17:55"]).total).toBe(480);
@@ -48,20 +50,29 @@ describe("하루 인정 시간", () => {
     expect(computeDay("2026-11-02", []).total).toBe(480);
     expect(computeDay("2026-11-02", []).note).toBe("도장 없음");
     const am = computeDay("2026-11-03", ["06:15"]);
-    expect([am.inAt, am.outAt, am.total, am.note]).toEqual(["06:15", "17:30", 480, "퇴근 도장 없음"]);
+    expect([am.inAt, am.outAt, am.total, am.note]).toEqual(["06:15", "17:30", 480 + 135, "퇴근 도장 없음"]);
     const pm = computeDay("2026-11-03", ["19:30"]);
     expect([pm.inAt, pm.outAt, pm.total]).toEqual(["08:30", "19:30", 570]);
     expect(computeDay("2026-11-03", ["07:51", "07:51"]).note).toBe("퇴근 도장 없음");
   });
   it("일찍 퇴근하면 그만큼 빠진다", () => {
-    expect(computeDay("2026-11-02", ["08:17", "13:44"]).total).toBe(254); // 08:30~12:00 + 13:00~13:44
+    expect(computeDay("2026-11-02", ["08:17", "13:44"]).total).toBe(267); // 08:17~12:00 + 13:00~13:44
   });
-  it("주말·공휴일", () => {
+  it("주말·공휴일은 실제 나온 시간(점심만 뺀다)", () => {
     expect(computeDay("2026-11-07", []).total).toBe(0); // 토
-    expect(computeDay("2026-11-14", ["07:44", "11:02"]).total).toBe(152); // 토 08:30~11:02
+    expect(computeDay("2026-11-14", ["07:44", "11:02"]).total).toBe(198); // 토 07:44~11:02 그대로
+    expect(computeDay("2026-11-14", ["07:00", "17:50"]).total).toBe(650 - 60); // 토 점심 1시간만 뺀다 (17:30~18:00도 친다)
     expect(computeDay("2026-12-25", []).total).toBe(480); // 성탄절(금) 쉬어도 8시간
     expect(computeDay("2026-12-25", ["09:00", "12:00"]).total).toBe(480 + 180);
     expect(computeDay("2026-11-08", ["10:00"]).total).toBe(0); // 일요일 도장 하나 → 확인 필요
+  });
+  it("직접 고친 출근·퇴근이 도장보다 먼저", () => {
+    const d = computeDay("2026-11-03", ["10:00"], DEFAULT_FP_RULES, { in_at: "07:50", out_at: "19:30", note: "도장 고장" });
+    expect([d.inAt, d.outAt, d.defaulted, d.early, d.regular, d.evening, d.total]).toEqual(["07:50", "19:30", [], 40, 480, 90, 610]);
+    expect(d.note).toBe("직접 고침 · 도장 고장");
+    expect(d.fixed?.in_at).toBe("07:50");
+    expect(computeDay("2026-11-08", ["10:00"], DEFAULT_FP_RULES, { in_at: "09:00", out_at: "15:00" }).total).toBe(300); // 일요일
+    expect(computeDay("2026-11-04", undefined, DEFAULT_FP_RULES, { in_at: "08:30", out_at: "17:30" }).noData).toBeUndefined();
   });
 });
 
@@ -77,7 +88,7 @@ describe("주 40시간", () => {
       ["2026-11-08", []],
     ]);
     const [w] = computeWeeks(days, "2026-11-02", "2026-11-08");
-    expect(w.total).toBe(10 * 60 + 9 * 60 + 6 * 60 + 8 * 60 + 8 * 60 + 210);
+    expect(w.total).toBe(10 * 60 + 9 * 60 + 6 * 60 + 8 * 60 + 8 * 60 + 210 + 5 * 10); // 평일 08:20 출근 10분씩
     expect(w.overtime).toBe(w.total - 2400);
     expect(w.evening).toBe(180);
     expect(weekMonth(w)).toBe("2026-11");
@@ -97,6 +108,9 @@ describe("주 40시간", () => {
     expect(ws[0].noDataDays).toBe(0);
     expect(ws[0].total).toBe(480);
     expect(ws[0].overtime).toBe(0);
+    // 고친 날은 마지막 기록 뒤라도 들어간다
+    const fixed = computeWeeks(days, "2026-12-14", "2026-12-20", DEFAULT_FP_RULES, undefined, "2026-12-14", new Map([["2026-12-15", { in_at: "08:30", out_at: "17:30" }]]));
+    expect([fixed[0].laterDays, fixed[0].total]).toEqual([5, 960]);
   });
   it("두 지점 파일을 이름으로 합친다", () => {
     const a = { from: "2026-11-02", to: "2026-11-02", people: [{ no: "1", name: "직원A", days: new Map([["2026-11-02", ["08:00"]]]) }] };
@@ -104,5 +118,19 @@ describe("주 40시간", () => {
     const m = mergeSheets([a, b]);
     expect(m.people.get("직원A")!.get("2026-11-02")).toEqual(["08:00", "19:00"]);
     expect(m.to).toBe("2026-11-03");
+  });
+});
+
+describe("달 나누기: 마지막 일요일에서 끊는다", () => {
+  it("걸친 주는 일요일이 든 달", () => {
+    expect(weekMonth({ monday: "2026-10-26" })).toBe("2026-11"); // 10/26~11/1
+    expect(weekMonth({ monday: "2026-11-23" })).toBe("2026-11"); // 11/23~11/29
+    expect(weekMonth({ monday: "2026-11-30" })).toBe("2026-12"); // 11/30~12/6
+  });
+  it("그 달 계산 기간", () => {
+    expect(monthPeriod("2026-11")).toEqual({ from: "2026-10-26", to: "2026-11-29" });
+    expect(monthPeriod("2026-01")).toEqual({ from: "2025-12-29", to: "2026-01-25" });
+    expect(monthPeriod("2026-05").to).toBe("2026-05-31"); // 말일이 일요일
+    expect(monthPeriod("2026-06").from).toBe("2026-06-01");
   });
 });

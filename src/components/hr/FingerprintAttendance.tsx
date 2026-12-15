@@ -1,8 +1,9 @@
 import { Fragment, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, Fingerprint, Loader2, Upload } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, Fingerprint, Loader2, Pencil, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Segmented } from "@/components/page/PageParts";
@@ -12,27 +13,23 @@ import { cn } from "@/lib/utils";
 import { kstDate } from "@/hooks/useMyAttendance";
 import { useHrEmployees } from "@/lib/hrApi";
 import {
-  DEFAULT_FP_RULES, DOW, computeWeeks, hasAnyStamp, hoursText, mondayOf, parseFingerprintSheet, weekMonth,
-  type FpDay, type FpRules, type FpSheet, type FpWeek,
+  DEFAULT_FP_RULES, DOW, computeWeeks, dotDate, hasAnyStamp, hoursText, monthPeriod, parseFingerprintSheet,
+  type FpDay, type FpFix, type FpRules, type FpSheet, type FpWeek,
 } from "@/lib/fingerprintAttendance";
 
 const db = supabase as any;
 const BRANCHES = ["장흥", "강진"] as const;
 type Row = { employee_name: string; branch: string; work_date: string; stamps: string[] };
+type FixRow = FpFix & { employee_name: string; work_date: string };
 type Pending = { file: string; sheet: FpSheet; branch: string };
 
-const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const shiftMonth = (ym: string, n: number) => { const [y, m] = ym.split("-").map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); };
-/** 이 달로 치는 주(목요일이 이 달)의 첫 월요일 ~ 마지막 일요일 */
-export function monthWeeksRange(ym: string): { from: string; to: string } {
-  const first = mondayOf(`${ym}-01`);
-  let from = weekMonth({ monday: first }) === ym ? first : addDays(first, 7);
-  let to = from;
-  while (weekMonth({ monday: addDays(to, 7) }) === ym) to = addDays(to, 7);
-  return { from, to: addDays(to, 6) };
-}
+const dowOf = (iso: string) => DOW[new Date(`${iso}T00:00:00Z`).getUTCDay()];
+/** 도장이 하나뿐이라 한쪽을 기본 시각으로 채운 날 (고치기 전) */
+const needsCheck = (d: FpDay) => !d.fixed && !d.later && d.stamps.length > 0 && d.defaulted.length > 0;
 
-const RULES_KEY = "hr.fingerprint.rules";
+// 규칙이 바뀌어(08:30 전 출근도 침) 예전에 저장한 스위치는 버리고 새로 시작한다
+const RULES_KEY = "hr.fingerprint.rules.v2";
 function loadRules(): FpRules {
   try { return { ...DEFAULT_FP_RULES, ...JSON.parse(localStorage.getItem(RULES_KEY) ?? "{}") }; } catch { return DEFAULT_FP_RULES; }
 }
@@ -46,19 +43,106 @@ function DayStamps({ d }: { d: FpDay }) {
       <span className={cn(d.defaulted.includes("in") && "text-amber-700 dark:text-amber-300")}>{d.inAt}</span>~<span className={cn(d.defaulted.includes("out") && "text-amber-700 dark:text-amber-300")}>{d.outAt}</span>
     </span>
   ) : null;
-  const plain = d.stamps.length === 2 && !d.defaulted.length && d.inAt === d.stamps[0] && d.outAt === d.stamps[1];
-  const label = d.noData ? "자료 없음" : d.stamps.length ? d.stamps.join(" · ") : "도장 없음";
+  const plain = !d.fixed && d.stamps.length === 2 && !d.defaulted.length && d.inAt === d.stamps[0] && d.outAt === d.stamps[1];
+  const label = d.noData && !d.fixed ? "자료 없음" : d.stamps.length ? d.stamps.join(" · ") : "도장 없음";
   const note = d.note && d.note !== label ? d.note : null;
   return (
     <span className={muted}>
       {plain ? <span className="text-foreground">{range}</span> : (
         <>
           {label}
-          {range ? <> → 인정 {range}</> : d.kind !== "work" ? " · 쉼" : null}
+          {range ? <> → {d.fixed ? "고침" : "인정"} {range}</> : d.kind !== "work" ? " · 쉼" : null}
         </>
       )}
-      {note && <span className="ml-1">({note})</span>}
+      {note && <span className={cn("ml-1", d.fixed && "text-sky-700 dark:text-sky-300")}>({note})</span>}
+      {needsCheck(d) && <span className="ml-1 rounded bg-amber-500/15 px-1 text-[11px] text-amber-700 dark:text-amber-300">확인</span>}
     </span>
+  );
+}
+
+type FixTarget = { name: string; d: FpDay };
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** 하루 출근·퇴근 직접 고치기 (도장이 하나뿐이거나 빠진 날) — 지문 기록을 다시 올려도 남는다 */
+function FixDayDialog({ target, onClose }: { target: FixTarget | null; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [inAt, setInAt] = useState("");
+  const [outAt, setOutAt] = useState("");
+  const [note, setNote] = useState("");
+  const [lastKey, setLastKey] = useState("");
+  const key = target ? `${target.name}|${target.d.date}` : "";
+  if (key !== lastKey) {
+    // 열 때마다 그날 값으로 채운다
+    setLastKey(key);
+    if (target) {
+      const d = target.d;
+      setInAt(d.fixed?.in_at ?? d.inAt ?? DEFAULT_FP_RULES.start);
+      setOutAt(d.fixed?.out_at ?? d.outAt ?? DEFAULT_FP_RULES.end);
+      setNote(d.fixed?.note ?? "");
+    }
+  }
+  const problem = !HHMM.test(inAt) || !HHMM.test(outAt) ? "출근·퇴근 시각을 적어 주세요" : outAt <= inAt ? "퇴근이 출근보다 늦어야 해요" : null;
+  const done = () => { qc.invalidateQueries({ queryKey: ["fingerprint-fixes"] }); onClose(); };
+  const save = useMutation({
+    mutationFn: async () => {
+      if (!target || problem) throw new Error(problem ?? "날짜를 골라 주세요");
+      const { error } = await db.from("fingerprint_fixes").upsert(
+        { employee_name: target.name, work_date: target.d.date, in_at: inAt, out_at: outAt, note: note.trim() || null },
+        { onConflict: "employee_name,work_date" },
+      );
+      if (error) throw new Error(error.message);
+    },
+    onSuccess: () => { toast.success("고친 시각으로 다시 계산했어요"); done(); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const clear = useMutation({
+    mutationFn: async () => {
+      if (!target) return;
+      const { error } = await db.from("fingerprint_fixes").delete().eq("employee_name", target.name).eq("work_date", target.d.date);
+      if (error) throw new Error(error.message);
+    },
+    onSuccess: () => { toast.success("도장 기록대로 되돌렸어요"); done(); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const d = target?.d;
+  return (
+    <Dialog open={!!target} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="sm:max-w-sm" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <DialogHeader>
+          <DialogTitle>출근·퇴근 고치기</DialogTitle>
+          <DialogDescription>
+            {target?.name} · {d ? `${dotDate(d.date)} (${dowOf(d.date)})` : ""}
+          </DialogDescription>
+        </DialogHeader>
+        {d && (
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              찍힌 도장: <span className="text-foreground tabular-nums">{d.stamps.length ? d.stamps.join(" · ") : d.noData && !d.fixed ? "자료 없음" : "없음"}</span>
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="space-y-1 text-sm">출근<Input type="time" value={inAt} onChange={(e) => setInAt(e.target.value)} /></label>
+              <label className="space-y-1 text-sm">퇴근<Input type="time" value={outAt} onChange={(e) => setOutAt(e.target.value)} /></label>
+            </div>
+            <label className="block space-y-1 text-sm">메모 (선택)
+              <Input value={note} maxLength={200} placeholder="예: 퇴근 도장 깜빡함, 출장 뒤 바로 퇴근" onChange={(e) => setNote(e.target.value)} />
+            </label>
+            {problem && <p className="text-xs text-amber-700 dark:text-amber-300">{problem}</p>}
+            <p className="text-xs text-muted-foreground">고친 시각은 지문 기록을 다시 올려도 그대로 남아요.</p>
+          </div>
+        )}
+        <DialogFooter className="gap-2 sm:justify-between">
+          {d?.fixed ? (
+            <Button variant="outline" onClick={() => clear.mutate()} disabled={clear.isPending}>도장대로 되돌리기</Button>
+          ) : <span />}
+          <div className="flex gap-2 justify-end">
+            <Button variant="outline" onClick={onClose}>취소</Button>
+            <Button onClick={() => save.mutate()} disabled={save.isPending || !!problem}>
+              {save.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}저장
+            </Button>
+          </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -73,14 +157,29 @@ export default function FingerprintAttendance() {
   const [branch, setBranch] = useState<"all" | (typeof BRANCHES)[number]>("all");
   const [rules, setRules] = useState<FpRules>(loadRules);
   const [open, setOpen] = useState<string | null>(null);
+  const [fixing, setFixing] = useState<FixTarget | null>(null);
   const setRule = (patch: Partial<FpRules>) => setRules((r) => { const n = { ...r, ...patch }; try { localStorage.setItem(RULES_KEY, JSON.stringify(n)); } catch { /* 저장 못 해도 화면은 된다 */ } return n; });
 
-  const range = useMemo(() => monthWeeksRange(month), [month]);
+  const range = useMemo(() => monthPeriod(month), [month]);
   const { data: rows = [], isLoading } = useQuery({
     queryKey: ["fingerprint-days", range.from, range.to],
     queryFn: () => fetchAllRows<Row>((a, b) => db.from("fingerprint_days").select("employee_name, branch, work_date, stamps")
       .gte("work_date", range.from).lte("work_date", range.to).order("work_date").order("id").range(a, b)),
   });
+  const { data: fixRows = [] } = useQuery({
+    queryKey: ["fingerprint-fixes", range.from, range.to],
+    queryFn: () => fetchAllRows<FixRow>((a, b) => db.from("fingerprint_fixes").select("employee_name, work_date, in_at, out_at, note")
+      .gte("work_date", range.from).lte("work_date", range.to).order("work_date").order("id").range(a, b)),
+  });
+  const fixesByName = useMemo(() => {
+    const m = new Map<string, Map<string, FpFix>>();
+    for (const f of fixRows) {
+      const p = m.get(f.employee_name) ?? new Map<string, FpFix>();
+      p.set(f.work_date, { in_at: f.in_at, out_at: f.out_at, note: f.note });
+      m.set(f.employee_name, p);
+    }
+    return m;
+  }, [fixRows]);
   const { data: latest } = useQuery({
     queryKey: ["fingerprint-days", "latest"],
     queryFn: async () => {
@@ -101,14 +200,16 @@ export default function FingerprintAttendance() {
     const list = [...map.entries()].map(([name, p]) => {
       // 마지막으로 올린 날 뒤는 아직 모르는 날 — 8시간으로 채우지 않는다
       const until = [...p.days.keys()].sort().pop();
-      const weeks = computeWeeks(p.days, range.from, range.to, rules, undefined, until);
+      const weeks = computeWeeks(p.days, range.from, range.to, rules, undefined, until, fixesByName.get(name));
+      const allDays = weeks.flatMap((w) => w.days);
       return {
         name, branches: [...p.branches].sort(), stamped: hasAnyStamp(p.days), weeks,
         total: weeks.reduce((s, w) => s + w.total, 0), overtime: weeks.reduce((s, w) => s + w.overtime, 0), evening: weeks.reduce((s, w) => s + w.evening, 0),
+        checks: allDays.filter(needsCheck).length, fixed: allDays.filter((d) => d.fixed).length,
       };
     });
     return list.sort((a, b) => a.branches.join().localeCompare(b.branches.join()) || a.name.localeCompare(b.name));
-  }, [rows, branch, range, rules]);
+  }, [rows, branch, range, rules, fixesByName]);
   const shown = people.filter((p) => p.stamped);
   const quiet = people.filter((p) => !p.stamped);
 
@@ -165,16 +266,19 @@ export default function FingerprintAttendance() {
     const XLSX = await import("xlsx");
     const weekLabel = (w: FpWeek) => `${w.monday.slice(5)}~${w.sunday.slice(5)}`;
     const weeks = shown[0]?.weeks ?? [];
+    // 초과근무 현황 시트처럼 이름 · 기간 시작 · 기간 끝 · 시간을 앞에 둔다
     const sum = shown.map((p) => {
-      const o: Record<string, string | number> = { 이름: p.name, 지점: p.branches.join("·") };
+      const o: Record<string, string | number> = { 이름: p.name, 지점: p.branches.join("·"), 시작: dotDate(range.from), 끝: dotDate(range.to), "연장(시간)": +(p.overtime / 60).toFixed(2) };
       p.weeks.forEach((w) => { o[`${weekLabel(w)} 근무`] = +(w.total / 60).toFixed(2); o[`${weekLabel(w)} 연장`] = +(w.overtime / 60).toFixed(2); });
-      o["연장 합계(시간)"] = +(p.overtime / 60).toFixed(2);
       o["저녁 18시 뒤(시간)"] = +(p.evening / 60).toFixed(2);
+      o["고친 날"] = p.fixed;
+      o["확인 필요"] = p.checks;
       return o;
     });
     const daily = shown.flatMap((p) => p.weeks.flatMap((w) => w.days.map((d) => ({
-      이름: p.name, 날짜: d.date, 요일: DOW[new Date(`${d.date}T00:00:00Z`).getUTCDay()], 도장: d.stamps.join(" "),
-      "인정 출근": d.inAt ?? "", "인정 퇴근": d.outAt ?? "", "인정(시간)": +(d.total / 60).toFixed(2), "저녁(시간)": +(d.evening / 60).toFixed(2), 메모: [d.noData ? "자료 없음" : d.note, d.defaulted.length ? `기본 ${d.defaulted.map((x) => (x === "in" ? "출근" : "퇴근")).join("·")}` : ""].filter(Boolean).join(" · "),
+      이름: p.name, 날짜: d.date, 요일: dowOf(d.date), 도장: d.stamps.join(" "),
+      "인정 출근": d.inAt ?? "", "인정 퇴근": d.outAt ?? "", "인정(시간)": +(d.total / 60).toFixed(2), "저녁(시간)": +(d.evening / 60).toFixed(2),
+      메모: [d.noData && !d.fixed ? "자료 없음" : d.note, d.defaulted.length ? `기본 ${d.defaulted.map((x) => (x === "in" ? "출근" : "퇴근")).join("·")}` : "", needsCheck(d) ? "확인 필요" : ""].filter(Boolean).join(" · "),
     }))));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sum), "연장 요약");
@@ -200,9 +304,10 @@ export default function FingerprintAttendance() {
         </div>
         <ul className="text-xs text-muted-foreground space-y-0.5 list-disc pl-4">
           <li>하루에 여러 번 찍어도 <b className="text-foreground">첫 도장 = 출근, 마지막 도장 = 퇴근</b>으로 봐요.</li>
-          <li>도장이 없으면 출근 {rules.start}·퇴근 {rules.end}로 봐요 (도장이 하나뿐이면 정오 전은 출근, 뒤는 퇴근).</li>
-          <li>인정 시간: {rules.start}~{rules.end} (점심 1시간 빼고 8시간) + 저녁은 <b className="text-foreground">{rules.eveningFrom} 뒤만</b>. 평일 공휴일은 쉬어도 8시간으로 쳐요.</li>
-          <li>월~일 한 주에 <b className="text-foreground">40시간을 넘긴 시간 = 연장</b>. 한 주가 두 달에 걸치면 목요일이 든 달로 쳐요.</li>
+          <li>도장이 없으면 출근 {rules.start}·퇴근 {rules.end}로 봐요. 하나뿐이면 정오 전은 출근, 뒤는 퇴근으로 보고 나머지를 채워요 — <b className="text-foreground">「확인」</b> 표시된 날은 연필을 눌러 실제 시각으로 고칠 수 있어요.</li>
+          <li>평일: 출근{rules.countEarly ? `(${rules.start} 전에 와도 침)` : `(${rules.start}부터)`}~{rules.end}, 점심 1시간 빼고 + 저녁은 <b className="text-foreground">{rules.eveningFrom} 뒤만</b> ({rules.end}~{rules.eveningFrom}은 안 침). 평일 공휴일은 쉬어도 8시간.</li>
+          <li>주말·공휴일에 나온 날: 첫~마지막 도장 <b className="text-foreground">실제 시간</b> (점심 1시간만 빼요).</li>
+          <li>월~일 한 주에 <b className="text-foreground">40시간을 넘긴 시간 = 연장</b>. 달은 <b className="text-foreground">마지막 일요일에서 끊고</b>, 그 뒤 날은 다음 달로 넘겨요.</li>
         </ul>
         <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
           <label className="flex items-center gap-2"><Switch checked={rules.countEarly} onCheckedChange={(v) => setRule({ countEarly: v })} />{rules.start} 전에 온 시간도 치기</label>
@@ -216,7 +321,7 @@ export default function FingerprintAttendance() {
           <span className="min-w-[96px] text-center font-semibold tabular-nums">{month.replace("-", "년 ")}월</span>
           <Button variant="outline" size="icon" className="h-9 w-9" onClick={() => setMonth((m) => shiftMonth(m, 1))} aria-label="다음 달"><ChevronRight className="h-4 w-4" /></Button>
         </div>
-        <span className="text-xs text-muted-foreground tabular-nums">{range.from.slice(5)} ~ {range.to.slice(5)} 주</span>
+        <span className="rounded-full bg-muted px-2.5 py-1 text-xs tabular-nums">계산 기간 <b>{dotDate(range.from)}({dowOf(range.from)}) ~ {dotDate(range.to)}({dowOf(range.to)})</b></span>
         <Segmented<"all" | (typeof BRANCHES)[number]> label="지점" value={branch} onChange={setBranch} options={[{ value: "all", label: "전체" }, ...BRANCHES.map((b) => ({ value: b, label: b }))]} />
         {latest && <span className="text-xs text-muted-foreground ml-auto">마지막 기록 {latest}</span>}
       </div>
@@ -235,6 +340,8 @@ export default function FingerprintAttendance() {
                   <span className="text-xs text-muted-foreground">{p.branches.join("·")}</span>
                   <span className="text-sm tabular-nums">근무 {hoursText(p.total)}</span>
                   <span className="text-sm tabular-nums text-muted-foreground">저녁 {hoursText(p.evening)}</span>
+                  {p.checks > 0 && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] text-amber-700 dark:text-amber-300">확인 필요 {p.checks}일</span>}
+                  {p.fixed > 0 && <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] text-sky-700 dark:text-sky-300">고친 날 {p.fixed}일</span>}
                   <span className={cn("ml-auto text-sm font-bold tabular-nums", p.overtime > 0 ? "text-primary" : "text-muted-foreground")}>연장 {hoursText(p.overtime)}</span>
                   {open === p.name ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
                 </button>
@@ -255,12 +362,19 @@ export default function FingerprintAttendance() {
                           {open === p.name && w.days.map((d) => (
                             <tr key={d.date} className={cn("text-xs", d.kind !== "work" && "bg-muted/40", d.later && "opacity-50")}>
                               <td className="pl-6 pr-3 py-1 tabular-nums">
-                                <span className="whitespace-nowrap">{d.date.slice(5)} ({DOW[new Date(`${d.date}T00:00:00Z`).getUTCDay()]})</span>{" "}
+                                <span className="whitespace-nowrap">{d.date.slice(5)} ({dowOf(d.date)})</span>{" "}
                                 <DayStamps d={d} />
                               </td>
                               <td className="px-3 py-1 text-right tabular-nums whitespace-nowrap">{d.total ? hoursText(d.total) : "-"}</td>
                               <td className="hidden sm:table-cell px-3 py-1 text-right tabular-nums whitespace-nowrap text-muted-foreground">{d.evening ? hoursText(d.evening) : ""}</td>
-                              <td />
+                              <td className="px-2 py-0.5 text-right">
+                                {!d.later && (
+                                  <Button variant="ghost" size="icon" className={cn("h-7 w-7", needsCheck(d) ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}
+                                    aria-label={`${d.date} 출근·퇴근 고치기`} onClick={() => setFixing({ name: p.name, d })}>
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </Button>
+                                )}
+                              </td>
                             </tr>
                           ))}
                         </Fragment>
@@ -273,6 +387,8 @@ export default function FingerprintAttendance() {
             {quiet.length > 0 && <p className="text-xs text-muted-foreground">이 달 도장을 한 번도 안 찍은 사람: {quiet.map((p) => p.name).join(", ")} (계산에서 뺐어요)</p>}
           </div>
         )}
+
+      <FixDayDialog target={fixing} onClose={() => setFixing(null)} />
 
       <Dialog open={!!pending} onOpenChange={(v) => !v && setPending(null)}>
         <DialogContent className="sm:max-w-lg">
