@@ -14,13 +14,14 @@ import { Panel } from "@/components/dashboard/Panel";
 import { SalesTrendChart } from "@/components/dashboard/SalesTrendChart";
 import { AiAssistantCard, DeltaChip, KpiCard, TechnicianLoad } from "@/components/dashboard/DashboardBits";
 import {
-  Tractor, Wrench, ClipboardList, Truck, TrendingUp, Plus, FileWarning, Wallet, Coins, CalendarDays, HandCoins,
+  Tractor, Wrench, ClipboardList, Truck, TrendingUp, Plus, FileWarning, Wallet, Coins, CalendarDays, HandCoins, Camera,
   type LucideIcon,
 } from "lucide-react";
 import { formatPrice, formatDate } from "@/lib/formatters";
 import { TypeBadge } from "@/components/StatusBadge";
 import { Link } from "react-router-dom";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { QuickPhotoDialog } from "@/components/dashboard/QuickPhotoDialog";
 import { useFinance } from "@/hooks/useFinance";
 import { useUserRole } from "@/hooks/useUserRole";
 import { outstandingOf } from "@/types/workspace";
@@ -39,6 +40,7 @@ export default function Dashboard() {
   useRealtimeSync("machines", [["machines"]]);
   useRealtimeSync("repairs", [["repairs-recent"], ["dashboard-repair-counts"], ["dashboard-repair-trend"]]);
   const { profile, isAdmin, hasPermission } = useUserRole();
+  const [photoOpen, setPhotoOpen] = useState(false);
   const { finance, isLoading: fl } = useFinance();
   const receivables = finance.filter((f) => f.record_type === "receivable" && !f.is_paid);
   const receivableOutstanding = receivables.reduce((s, f) => s + outstandingOf(f), 0);
@@ -139,7 +141,15 @@ export default function Dashboard() {
           <p className="text-sm text-muted-foreground mt-1">오늘도 안전한 정비 되세요. 챙길 일부터 보여드릴게요.</p>
         </div>
         <div className="flex items-center gap-2">
-          <span className="hidden sm:inline-flex items-center gap-2 h-11 px-4 rounded-full bg-card border border-border/70 text-sm text-muted-foreground">
+          {/* 사진·파일 → 새 기계·중고 입고·매입·수리 부품 */}
+          <button
+            type="button"
+            onClick={() => setPhotoOpen(true)}
+            className="inline-flex flex-1 sm:flex-none justify-center items-center gap-1.5 h-11 px-5 rounded-full bg-card border border-border/70 text-sm font-semibold hover:border-foreground/25 transition-colors"
+          >
+            <Camera className="h-4 w-4 text-primary" /> 사진으로 등록
+          </button>
+          <span className="hidden lg:inline-flex items-center gap-2 h-11 px-4 rounded-full bg-card border border-border/70 text-sm text-muted-foreground">
             <CalendarDays className="h-4 w-4" />
             {now.toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short" })}
           </span>
@@ -205,6 +215,8 @@ export default function Dashboard() {
           <TechnicianLoad items={trend.technicians} loading={tl} />
         </Panel>
       </div>
+
+      <QuickPhotoDialog open={photoOpen} onOpenChange={setPhotoOpen} />
 
       {/* 바로가기 */}
       <div className="flex gap-2 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 pb-1 sm:flex-wrap">

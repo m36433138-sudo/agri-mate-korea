@@ -13,7 +13,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import PartCodeAutocomplete from "@/components/PartCodeAutocomplete";
-import { Trash2, Save, Plus, Package, Wrench, ArrowRightCircle, GripVertical, CheckCircle2, AlertTriangle, RotateCcw, ShieldCheck } from "lucide-react";
+import { Trash2, Save, Plus, Package, Wrench, ArrowRightCircle, GripVertical, CheckCircle2, AlertTriangle, RotateCcw, ShieldCheck, Camera } from "lucide-react";
+import { PartPhotoDialog, type PhotoPartLine } from "./PartPhotoDialog";
 import type { DraftPrefill } from "@/components/RepairInputModal";
 import { leftoverText, partsForRepair, uncheckedCount } from "@/lib/draftParts";
 import { cn } from "@/lib/utils";
@@ -28,6 +29,8 @@ interface Props {
   onTransferToRepair?: (prefill: DraftPrefill) => void;
   /** 보험수리 · 일반 수리 창 열기 (보험수리 건 잇기·만들기) */
   onOpenInsurance?: () => void;
+  /** 열자마자 「사진으로 부품 넣기」로 읽을 사진 (홈·내 업무에서 찍은 사진) */
+  initialPhotos?: File[] | null;
 }
 
 const reorderList = <T,>(items: T[], fromIndex: number, toIndex: number) => {
@@ -37,7 +40,7 @@ const reorderList = <T,>(items: T[], fromIndex: number, toIndex: number) => {
   return next;
 };
 
-export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpenInsurance }: Props) {
+export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpenInsurance, initialPhotos }: Props) {
   const { fetchDraftWithParts, upsertDraft, addDraftPart, removeDraftPart, setDraftPartUsed, setDraftPartKind, resetDraft, reopenDraft } = useRepairDrafts();
   // 이 작업에 보험수리·일반 수리가 들어 있는지 (작업현황판 「보험수리 · 일반 수리」에서 정함)
   const kinds = workKinds(row);
@@ -68,6 +71,9 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpe
   // 새 부품을 보험으로 적을지 (보험+일반 작업에서만 고른다)
   const [newPartIns, setNewPartIns] = useState(false);
   const [sending, setSending] = useState(false);
+  // 사진으로 부품 넣기
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const [photoFiles, setPhotoFiles] = useState<File[] | null>(null);
 
   const loadDraft = useCallback(async () => {
     setLoading(true);
@@ -166,6 +172,46 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpe
   };
 
   const locked = state.kind === "converted" || state.kind === "orphaned";
+
+  // 찍어 온 사진이 있으면 불러온 뒤 바로 「사진으로 부품 넣기」를 연다
+  useEffect(() => {
+    if (!open || loading || !initialPhotos?.length || photoFiles === initialPhotos) return;
+    setPhotoFiles(initialPhotos);
+    if (locked) toast({ title: "이미 수리이력으로 올린 작업이에요", description: "부품은 수리이력에서 고치거나, 「다른 새 작업으로 다시 적기」 뒤에 넣어 주세요.", variant: "destructive" });
+    else setPhotoOpen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, loading, initialPhotos, locked]);
+
+  /** 임시 수리가 없으면 만든다 (예전 다른 손님 작업이 남은 칸은 먼저 비운다) */
+  const ensureDraft = async (): Promise<string> => {
+    await clearStale();
+    if (draft?.id && staleId == null) return draft.id;
+    const result = await upsertDraft.mutateAsync({
+      branch: row._branch,
+      row_index: row._rowIndex,
+      customer_name: row.손님성명,
+      machine_type: row.기계,
+      model: row.품목,
+      technician,
+      description,
+      labor_cost: laborCost,
+      operating_hours: operatingHours,
+    });
+    setDraft(result as RepairDraft);
+    return result.id;
+  };
+
+  /** 사진으로 읽은 부품을 한꺼번에 넣는다 */
+  const handleAddPhotoParts = async (list: PhotoPartLine[]) => {
+    if (locked) throw new Error("이미 수리이력으로 올린 작업이에요");
+    const draftId = await ensureDraft();
+    for (const p of list) {
+      await addDraftPart.mutateAsync({ draft_id: draftId, ...p, for_insurance: insOnly ? true : mixed ? newPartIns : false });
+    }
+    const updated = await fetchDraftWithParts(row._branch, row._rowIndex);
+    if (updated) setParts(updated.parts || []);
+    toast({ title: `부품 ${list.length}개를 넣었어요`, description: "수리가 끝나면 들어간 수량을 체크해 주세요." });
+  };
 
   const handleSave = async () => {
     if (locked) return;
@@ -340,6 +386,7 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpe
   );
 
   return (
+    <>
     <Dialog open={open} onOpenChange={(value) => !value && onClose()}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
@@ -536,6 +583,9 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpe
               <div className="border rounded-lg p-3 space-y-2 bg-muted/20">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <p className="text-xs font-medium text-muted-foreground">부품 추가</p>
+                  <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" disabled={locked} onClick={() => { setPhotoFiles(null); setPhotoOpen(true); }}>
+                    <Camera className="h-3.5 w-3.5" /> 사진으로 넣기
+                  </Button>
                   {mixed && (
                     <div className="flex items-center gap-1" role="radiogroup" aria-label="새 부품 청구">
                       {([[false, "일반 (손님)"], [true, "보험"]] as const).map(([ins, label]) => (
@@ -670,5 +720,14 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpe
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    <PartPhotoDialog
+      open={photoOpen}
+      onOpenChange={setPhotoOpen}
+      initialFiles={photoFiles}
+      existingCodes={parts.map((p) => p.part_code).filter((c): c is string => !!c)}
+      onAdd={handleAddPhotoParts}
+      target={`${row.손님성명 || "손님"} · ${[row.기계, row.품목].filter(Boolean).join(" ")} 수리내역에 넣어요`}
+    />
+    </>
   );
 }

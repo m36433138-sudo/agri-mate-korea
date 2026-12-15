@@ -3,14 +3,16 @@ import { quotePath } from "@/lib/partsQuote";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ChevronRight, ClipboardList, FileText, ShieldCheck, Truck, Wallet, type LucideIcon } from "lucide-react";
+import { Camera, ChevronRight, ClipboardList, FileText, Package, ShieldCheck, Truck, Wallet, type LucideIcon } from "lucide-react";
+import { useRef, useState } from "react";
+import { BoardRowDraft } from "@/components/operations/BoardRowDraft";
 import { useMe } from "@/hooks/useMyAttendance";
 import { isMine } from "@/lib/assignments";
 import { cn } from "@/lib/utils";
 
 const db = supabase as any;
 
-type Item = { id: string; kind: Kind; title: string; sub: string; badge?: string; to: string; date?: string | null; tone?: "late" | "normal" };
+type Item = { id: string; kind: Kind; title: string; sub: string; badge?: string; to: string; date?: string | null; tone?: "late" | "normal"; /** 작업현황판 줄 (부품 사진용) */ rowId?: string };
 type Kind = "operations" | "onsite" | "insurance" | "quote" | "receivable";
 
 const KIND: Record<Kind, { label: string; icon: LucideIcon; color: string }> = {
@@ -40,7 +42,7 @@ export function useMyAssignedWork() {
       const name = me!.name;
       const like = `%${name}%`;
       const [ops, onsite, ins, quotes, recv] = await Promise.all([
-        safe<any>(db.from("operation_rows").select("branch, row_index, status_label, customer_name, machine, model, requirements, technician, is_completed")
+        safe<any>(db.from("operation_rows").select("id, branch, row_index, status_label, customer_name, machine, model, requirements, technician, is_completed")
           .ilike("technician", like).eq("is_completed", false).limit(200)),
         // 아직 할 방문 + 끝냈는데 수리 기록을 안 남긴 방문 (최근 60일)
         safe<any>(db.from("onsite_visits").select("id, status, customer_name, machine, model, detail, technician, scheduled_on, address, repair_id, no_repair_reason")
@@ -58,7 +60,7 @@ export function useMyAssignedWork() {
       const out: Item[] = [];
       for (const r of ops) if (isMine(r.technician, name)) out.push({
         id: `op-${r.branch}-${r.row_index}`, kind: "operations", title: r.customer_name ?? "-", badge: r.status_label ?? undefined,
-        sub: [r.branch, [r.machine, r.model].filter(Boolean).join(" "), r.requirements].filter(Boolean).join(" · "), to: "/dashboard/operations",
+        sub: [r.branch, [r.machine, r.model].filter(Boolean).join(" "), r.requirements].filter(Boolean).join(" · "), to: "/dashboard/operations", rowId: r.id,
       });
       for (const r of onsite) if (isMine(r.technician, name)) {
         const unrecorded = r.status === "완료";
@@ -92,6 +94,10 @@ export function useMyAssignedWork() {
 export function MyAssignedWork() {
   const { data: me, isLoading: meLoading } = useMe();
   const { data: items = [], isLoading } = useMyAssignedWork();
+  // 작업현황판 작업: 부품 사진을 찍으면 그 작업 수리내역에 부품번호를 읽어 넣는다
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [pickFor, setPickFor] = useState<string | null>(null);
+  const [draft, setDraft] = useState<{ rowId: string; photos: File[] | null } | null>(null);
 
   if (meLoading || isLoading) return <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-16 rounded-2xl" />)}</div>;
   if (!me) return <p className="text-sm text-muted-foreground rounded-2xl border border-dashed p-6 text-center">이 계정에 직원 정보가 연결돼 있지 않아요. 대시보드 출퇴근 카드에서 연결하거나 관리자에게 부탁해 주세요.</p>;
@@ -99,6 +105,9 @@ export function MyAssignedWork() {
 
   return (
     <div className="space-y-5">
+      <input ref={fileRef} type="file" accept="image/*" capture="environment" multiple className="hidden"
+        onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; if (pickFor && files.length) setDraft({ rowId: pickFor, photos: files }); }} />
+      <BoardRowDraft rowId={draft?.rowId ?? null} photos={draft?.photos} onClose={() => setDraft(null)} />
       {ORDER.map((k) => {
         const list = items.filter((i) => i.kind === k);
         if (!list.length) return null;
@@ -111,8 +120,8 @@ export function MyAssignedWork() {
             </h3>
             <ul className="space-y-1.5">
               {list.map((i) => (
-                <li key={i.id}>
-                  <Link to={i.to} className="flex items-center gap-3 rounded-2xl border border-border/70 bg-card px-4 py-3 hover:border-foreground/20 transition-colors">
+                <li key={i.id} className="flex items-stretch gap-1.5">
+                  <Link to={i.to} className="flex-1 min-w-0 flex items-center gap-3 rounded-2xl border border-border/70 bg-card px-4 py-3 hover:border-foreground/20 transition-colors">
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold truncate">{i.title}
                         {i.badge && <span className="ml-2 text-xs font-medium rounded-full bg-muted px-2 py-0.5 text-muted-foreground">{i.badge}</span>}
@@ -123,6 +132,20 @@ export function MyAssignedWork() {
                     {i.date && <span className="text-xs text-muted-foreground shrink-0 tabular-nums">{i.date.slice(5).replace("-", "/")}</span>}
                     <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
                   </Link>
+                  {i.rowId && (
+                    <div className="flex shrink-0 flex-col gap-1">
+                      <button type="button" onClick={() => { setPickFor(i.rowId!); fileRef.current?.click(); }}
+                        className="flex flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl border border-border/70 bg-card px-2.5 text-[11px] font-medium text-muted-foreground hover:border-primary/50 hover:text-primary"
+                        aria-label={`${i.title} 부품 사진 찍기`}>
+                        <Camera className="h-4 w-4" />부품 사진
+                      </button>
+                      <button type="button" onClick={() => setDraft({ rowId: i.rowId!, photos: null })}
+                        className="flex flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl border border-border/70 bg-card px-2.5 text-[11px] font-medium text-muted-foreground hover:border-primary/50 hover:text-primary"
+                        aria-label={`${i.title} 수리내역`}>
+                        <Package className="h-4 w-4" />수리내역
+                      </button>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
