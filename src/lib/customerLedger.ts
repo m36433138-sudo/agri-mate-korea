@@ -211,6 +211,18 @@ export function openingCarries(all: LedgerLine[]): Map<string, LedgerLine> {
 /** 구천년 마지막 날(이 날까지 구천년, 다음 날부터 신천년) */
 export const OLD_BOOKS_UNTIL = "2025-10-31";
 
+/** 구천년(장흥 old-jh · 강진 old-gj) 줄 */
+export const isOldBook = (l: { book?: string | null }) => !!l.book?.startsWith("old");
+
+/**
+ * 장부는 신천년 이월부터 시작한다: 구천년 줄을 빼면 첫 잔액이 신천년 전기이월이고 조정 줄이 생기지 않는다.
+ * 구천년 기록은 참고로 펼쳐 볼 때만 붙인다 (그땐 2025-11-01 「여기부터 신천년 장부」 줄이 잔액을 신천년 이월로 맞춘다).
+ */
+export const newBookView = (lines: LedgerLine[]) => lines.filter((l) => !isOldBook(l));
+
+/** 참고로 펼쳐 볼 수 있는 구천년 거래 줄 수 (이월 줄 빼고) */
+export const oldBookCount = (lines: LedgerLine[]) => lines.filter((l) => isOldBook(l) && l.kind !== "carry").length;
+
 const adjustLine = (key: string, date: string, name: string, total: number, book: string | null): LedgerLine => ({
   key, date, kind: "adjust", source: "mjsoft", group: "adjust", code: null, name, spec: null, qty: null, unit: null,
   unitPrice: 0, supply: 0, vat: 0, total, paid: 0, discount: 0, isFree: false, waived: 0, time: null, book,
@@ -258,10 +270,10 @@ export function carryAdjustments(all: LedgerLine[]): LedgerLine[] {
       const nw = newAcc.reduce((t, b) => t + firstCarry.get(b)!.total, 0);
       const diff = nw - old;
       // 신천년 첫 이월은 빼고 계산하니, 이 줄이 「신천년 이월 − 구천년 잔액」 만큼을 맞춘다
-      if (diff) out.push(adjustLine("adjust:new-carry", "2025-11-01", `신천년 이월 조정 (신천년 이월 ${won(nw)} − 구천년 10/31 잔액 ${won(old)})`, diff, "new"));
+      if (diff) out.push(adjustLine("adjust:new-carry", "2025-11-01", `여기부터 신천년 장부: 신천년 이월 ${won(nw)} (구천년 10/31 마감 ${won(old)}과의 차이)`, diff, "new"));
     } else if (old) {
       // 미수는 신천년 기준: 신천년으로 넘어오지 않은 구천년 잔액은 정리한다 (거래 기록은 그대로 보인다)
-      out.push(adjustLine("adjust:old-close", "2025-11-01", `구천년 잔액 정리 (신천년으로 넘어오지 않은 10/31 잔액 ${won(old)})`, -old, "old"));
+      out.push(adjustLine("adjust:old-close", "2025-11-01", `여기부터 신천년 장부: 신천년 이월 0 (구천년 10/31 마감 ${won(old)}은 넘어오지 않음)`, -old, "old"));
     }
   }
   return out;
