@@ -1957,6 +1957,40 @@ export type Database = {
           },
         ]
       }
+      fingerprint_days: {
+        Row: {
+          branch: string
+          employee_name: string
+          id: string
+          imported_at: string
+          imported_by: string | null
+          source_file: string | null
+          stamps: string[]
+          work_date: string
+        }
+        ComputedFields: never
+        Insert: {
+          branch: string
+          employee_name: string
+          id?: string
+          imported_at?: string
+          imported_by?: string | null
+          source_file?: string | null
+          stamps?: string[]
+          work_date: string
+        }
+        Update: {
+          branch?: string
+          employee_name?: string
+          id?: string
+          imported_at?: string
+          imported_by?: string | null
+          source_file?: string | null
+          stamps?: string[]
+          work_date?: string
+        }
+        Relationships: []
+      }
       help_questions: {
         Row: {
           answer: string | null
@@ -2809,6 +2843,7 @@ export type Database = {
           brand: string | null
           catalog_id: string | null
           created_at: string | null
+          from_stock: Json | null
           id: string
           machine_id: string
           model: string | null
@@ -2824,6 +2859,7 @@ export type Database = {
           brand?: string | null
           catalog_id?: string | null
           created_at?: string | null
+          from_stock?: Json | null
           id?: string
           machine_id: string
           model?: string | null
@@ -2838,6 +2874,7 @@ export type Database = {
           brand?: string | null
           catalog_id?: string | null
           created_at?: string | null
+          from_stock?: Json | null
           id?: string
           machine_id?: string
           model?: string | null
@@ -3311,42 +3348,42 @@ export type Database = {
         Row: {
           created_at: string | null
           draft_id: string
+          for_insurance: boolean
           id: string
           part_code: string | null
           part_name: string
           quantity: number | null
-          unit_price: number | null
-          used_qty: number | null
-          for_insurance: boolean
           sent_insurance_repair_id: string | null
           sent_to_insurance_at: string | null
+          unit_price: number | null
+          used_qty: number | null
         }
         ComputedFields: never
         Insert: {
           created_at?: string | null
           draft_id: string
+          for_insurance?: boolean
           id?: string
           part_code?: string | null
           part_name: string
           quantity?: number | null
-          unit_price?: number | null
-          used_qty?: number | null
-          for_insurance?: boolean
           sent_insurance_repair_id?: string | null
           sent_to_insurance_at?: string | null
+          unit_price?: number | null
+          used_qty?: number | null
         }
         Update: {
           created_at?: string | null
           draft_id?: string
+          for_insurance?: boolean
           id?: string
           part_code?: string | null
           part_name?: string
           quantity?: number | null
-          unit_price?: number | null
-          used_qty?: number | null
-          for_insurance?: boolean
           sent_insurance_repair_id?: string | null
           sent_to_insurance_at?: string | null
+          unit_price?: number | null
+          used_qty?: number | null
         }
         Relationships: [
           {
@@ -3354,6 +3391,13 @@ export type Database = {
             columns: ["draft_id"]
             isOneToOne: false
             referencedRelation: "operation_repair_drafts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "operation_repair_draft_parts_sent_insurance_repair_id_fkey"
+            columns: ["sent_insurance_repair_id"]
+            isOneToOne: false
+            referencedRelation: "insurance_repairs"
             referencedColumns: ["id"]
           },
         ]
@@ -3411,7 +3455,15 @@ export type Database = {
           technician?: string | null
           updated_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "operation_repair_drafts_repair_id_fkey"
+            columns: ["repair_id"]
+            isOneToOne: false
+            referencedRelation: "repairs"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       operation_rows: {
         Row: {
@@ -3424,14 +3476,14 @@ export type Database = {
           customer_name: string | null
           dispatch_date: string | null
           entry_date: string | null
-          id: string
-          is_completed: boolean
-          location: string | null
-          machine_id: string | null
           general_work: boolean
+          id: string
           insurance_repair_id: string | null
           insurance_work: boolean
+          is_completed: boolean
+          location: string | null
           machine: string | null
+          machine_id: string | null
           model: string | null
           notes: string | null
           phone: string | null
@@ -3459,14 +3511,14 @@ export type Database = {
           customer_name?: string | null
           dispatch_date?: string | null
           entry_date?: string | null
-          id?: string
-          is_completed?: boolean
-          location?: string | null
-          machine_id?: string | null
           general_work?: boolean
+          id?: string
           insurance_repair_id?: string | null
           insurance_work?: boolean
+          is_completed?: boolean
+          location?: string | null
           machine?: string | null
+          machine_id?: string | null
           model?: string | null
           notes?: string | null
           phone?: string | null
@@ -3493,14 +3545,14 @@ export type Database = {
           customer_name?: string | null
           dispatch_date?: string | null
           entry_date?: string | null
-          id?: string
-          is_completed?: boolean
-          location?: string | null
-          machine_id?: string | null
           general_work?: boolean
+          id?: string
           insurance_repair_id?: string | null
           insurance_work?: boolean
+          is_completed?: boolean
+          location?: string | null
           machine?: string | null
+          machine_id?: string | null
           model?: string | null
           notes?: string | null
           phone?: string | null
@@ -3517,7 +3569,22 @@ export type Database = {
           updated_by?: string | null
           writer?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "operation_rows_insurance_repair_id_fkey"
+            columns: ["insurance_repair_id"]
+            isOneToOne: false
+            referencedRelation: "insurance_repairs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "operation_rows_machine_id_fkey"
+            columns: ["machine_id"]
+            isOneToOne: false
+            referencedRelation: "machines"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       overtime_payout_signatures: {
         Row: {
@@ -6073,6 +6140,10 @@ export type Database = {
         Returns: undefined
       }
       _ledger_rebuild: { Args: Record<PropertyKey, never>; Returns: Json }
+      _mount_stock_attachment: {
+        Args: { p_host: string; p_unit: string }
+        Returns: Json
+      }
       _refresh_all_customer_accounts: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -6096,6 +6167,14 @@ export type Database = {
       }
       _trash_block_reason: { Args: { p_tx: number }; Returns: string }
       _trash_priority: { Args: { p_table: string }; Returns: number }
+      add_board_parts_to_insurance: {
+        Args: {
+          p_insurance_repair_id: string
+          p_part_ids: string[]
+          p_prices?: Json
+        }
+        Returns: Json
+      }
       ai_claim: { Args: { p_feature: string; p_user: string }; Returns: Json }
       ai_finish: {
         Args: {
@@ -6368,6 +6447,10 @@ export type Database = {
           legacy_codes: string
         }[]
       }
+      mount_stock_attachment: {
+        Args: { p_host: string; p_unit: string }
+        Returns: Json
+      }
       move_operation_to_onsite: {
         Args: { p_branch: string; p_row_index: number; p_visit: Json }
         Returns: {
@@ -6486,10 +6569,14 @@ export type Database = {
           customer_name: string | null
           dispatch_date: string | null
           entry_date: string | null
+          general_work: boolean
           id: string
+          insurance_repair_id: string | null
+          insurance_work: boolean
           is_completed: boolean
           location: string | null
           machine: string | null
+          machine_id: string | null
           model: string | null
           notes: string | null
           phone: string | null
@@ -6543,6 +6630,10 @@ export type Database = {
         Args: { p_date: string; p_history: string }
         Returns: Json
       }
+      set_machine_storage_location: {
+        Args: { p_location: string; p_machine_id: string }
+        Returns: string
+      }
       staff_directory: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -6582,6 +6673,10 @@ export type Database = {
           total: number
           tx: number
         }[]
+      }
+      unmount_stock_attachment: {
+        Args: { p_attachment: string }
+        Returns: string
       }
       vehicle_inspection_stage: {
         Args: { p_due: string; p_today: string }
