@@ -1,4 +1,5 @@
 import { attachmentFitWarning } from "@/lib/attachments";
+import { FertilizerSerialHint, StockAttachmentPick, UnmountButton, type HostMachine } from "@/components/attachments/StockAttachments";
 import { useEffect, useState } from "react";
 import { useParams, Link, useSearchParams } from "react-router-dom";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -47,6 +48,7 @@ export default function MachineDetail() {
   const [editOpen, setEditOpen] = useState(false);
   const [expandedRepair, setExpandedRepair] = useState<string | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
+  const [attachPre, setAttachPre] = useState<{ model: string; serial: string } | null>(null);
   const [tradeInOpen, setTradeInOpen] = useState(false);
   const [linkBuyerOpen, setLinkBuyerOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
@@ -340,6 +342,10 @@ export default function MachineDetail() {
           </Button>
         </CardHeader>
         <CardContent>
+          {!attachLoading && (
+            <FertilizerSerialHint host={machine as unknown as HostMachine} attachmentSerials={(attachments ?? []).map((a: any) => a.serial_number)}
+              canManage={canEditSales} onAddManual={(pre) => { setAttachPre(pre); setAttachOpen(true); }} />
+          )}
           {attachLoading ? (
             <Skeleton className="h-16 w-full" />
           ) : attachments?.length === 0 ? (
@@ -364,11 +370,19 @@ export default function MachineDetail() {
                     <p className="text-xs text-muted-foreground">
                       {[a.model, a.serial_number ? `S/N: ${a.serial_number}` : null, a.notes].filter(Boolean).join(" · ")}
                     </p>
+                    {a.from_stock && (
+                      <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
+                        재고에서 단 작업기{a.from_stock.machine?.entry_date ? ` · 입고 ${a.from_stock.machine.entry_date}` : ""}{machine.status === "재고중" ? " · 기계를 팔면 같이 넘어가요" : ""}
+                      </p>
+                    )}
                   </div>
+                  {a.from_stock && machine.status === "재고중" && canEditSales && (
+                    <UnmountButton attachmentId={a.id} hostId={machine.id} label={[a.model ?? a.name, a.serial_number].filter(Boolean).join(" ")} />
+                  )}
 
                   <Button
                     variant="ghost" size="icon" className="h-7 w-7 print:hidden text-muted-foreground hover:text-destructive"
-                    onClick={() => { if (confirm(`${a.name}을(를) 삭제하시겠습니까?`)) deleteAttachment.mutate(a.id); }}
+                    onClick={() => { if (confirm(a.from_stock ? `${a.name}을(를) 지울까요? 재고에서 단 작업기라 지우면 재고로도 안 돌아가요. 재고로 되돌리려면 「재고로」를 누르세요.` : `${a.name}을(를) 삭제하시겠습니까?`)) deleteAttachment.mutate(a.id); }}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
@@ -477,7 +491,8 @@ export default function MachineDetail() {
       {machine.status === "판매완료" && <MachineReturnDialog open={returnOpen} onOpenChange={setReturnOpen} machine={machine} onUseTradeIn={() => setTradeInOpen(true)} />}
       <RepairInputModal open={repairOpen} onOpenChange={setRepairOpen} machineId={machine.id} machineName={`${machine.model_name} (${machine.serial_number})`} />
       <EditMachineDialog open={editOpen} onOpenChange={setEditOpen} machine={machine} />
-      <AttachmentDialog open={attachOpen} onOpenChange={setAttachOpen} machineId={machine.id} hostModel={machine.model_name} />
+      <AttachmentDialog open={attachOpen} onOpenChange={(v) => { setAttachOpen(v); if (!v) setAttachPre(null); }} machineId={machine.id} hostModel={machine.model_name}
+        host={machine as unknown as HostMachine} canMountStock={canEditSales} preset={attachPre} />
       <TradeInDialog open={tradeInOpen} onOpenChange={setTradeInOpen} machine={machine} />
       <ChangeHistory table="machines" rowId={machine.id} className="mt-6" />
     </div>
@@ -493,10 +508,14 @@ function InfoItem({ label, value, bold, primary }: { label: string; value: any; 
   );
 }
 
-function AttachmentDialog({ open, onOpenChange, machineId, hostModel }: { open: boolean; onOpenChange: (v: boolean) => void; machineId: string; hostModel?: string | null }) {
+function AttachmentDialog({ open, onOpenChange, machineId, hostModel, host, canMountStock, preset }: {
+  open: boolean; onOpenChange: (v: boolean) => void; machineId: string; hostModel?: string | null;
+  /** 「재고에서 달기」에 쓰는 이 기계 */ host: HostMachine; canMountStock: boolean;
+  /** 제조번호에 적힌 측조시비기로 열 때: 카탈로그 모델·제조번호를 채워 둔다 */ preset?: { model: string; serial: string } | null;
+}) {
   const { toast } = useToast();
   const qc = useQueryClient();
-  const [mode, setMode] = useState<"catalog" | "manual">("catalog");
+  const [mode, setMode] = useState<"stock" | "catalog" | "manual">("catalog");
   const [catalogId, setCatalogId] = useState<string>("");
   const [brandFilter, setBrandFilter] = useState<string>("전체");
   const [catalogSearch, setCatalogSearch] = useState("");
@@ -532,6 +551,23 @@ function AttachmentDialog({ open, onOpenChange, machineId, hostModel }: { open: 
     setMode("catalog"); setCatalogId(""); setBrandFilter("전체"); setCatalogSearch("");
     setForm({ name: "", model: "", serial_number: "", brand: "", notes: "", rotary_blade: "" });
   };
+
+  // 열 때: 측조시비기 번호로 열었으면 그 모델·번호를 채우고, 아니면 재고 작업기 고르기부터 보여 준다
+  useEffect(() => {
+    if (!open) return;
+    if (preset) {
+      setMode("catalog");
+      setForm((f) => ({ ...f, serial_number: preset.serial }));
+    } else if (canMountStock) {
+      setMode("stock");
+    }
+  }, [open, preset, canMountStock]);
+  useEffect(() => {
+    if (!open || !preset || catalogId) return;
+    const hit = catalog.find((c) => (c.model ?? "").toUpperCase() === preset.model.toUpperCase());
+    if (hit) setCatalogId(hit.id);
+    else { setMode("manual"); setForm((f) => ({ ...f, name: "승용이앙기용측조시비기", model: preset.model, brand: "얀마", serial_number: preset.serial })); }
+  }, [open, preset, catalog, catalogId]);
 
   const selectedIsRotary = !!selected && (selected.category === "로터리" || selected.category === "로타리");
   const bladeOptions = (selected?.rotary_blade_options ?? []) as string[];
@@ -596,7 +632,12 @@ function AttachmentDialog({ open, onOpenChange, machineId, hostModel }: { open: 
       <DialogContent className="sm:max-w-lg">
         <DialogHeader><DialogTitle className="flex items-center gap-2"><Tractor className="h-4 w-4" /> 작업기 추가</DialogTitle></DialogHeader>
 
-        <div className="flex gap-2 border-b pb-2">
+        <div className="flex gap-2 border-b pb-2 overflow-x-auto">
+          {canMountStock && (
+            <Button size="sm" variant={mode === "stock" ? "default" : "ghost"} onClick={() => setMode("stock")}>
+              재고에서 달기
+            </Button>
+          )}
           <Button size="sm" variant={mode === "catalog" ? "default" : "ghost"} onClick={() => setMode("catalog")}>
             카탈로그에서 선택
           </Button>
@@ -605,7 +646,9 @@ function AttachmentDialog({ open, onOpenChange, machineId, hostModel }: { open: 
           </Button>
         </div>
 
-        {mode === "catalog" ? (
+        {mode === "stock" ? (
+          <StockAttachmentPick host={host} onDone={() => { onOpenChange(false); reset(); }} />
+        ) : mode === "catalog" ? (
           <div className="space-y-3">
             <div className="flex gap-2 flex-wrap">
               {brands.map(b => (
@@ -689,13 +732,15 @@ function AttachmentDialog({ open, onOpenChange, machineId, hostModel }: { open: 
             </div>
           </div>
         )}
-        {fitWarning && <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">{fitWarning}</p>}
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>취소</Button>
-          <Button onClick={() => mutation.mutate()} disabled={!canSubmit || mutation.isPending}>
-            {mutation.isPending ? "등록 중..." : "등록"}
-          </Button>
-        </DialogFooter>
+        {mode !== "stock" && fitWarning && <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">{fitWarning}</p>}
+        {mode !== "stock" && (
+          <DialogFooter>
+            <Button variant="outline" onClick={() => onOpenChange(false)}>취소</Button>
+            <Button onClick={() => mutation.mutate()} disabled={!canSubmit || mutation.isPending}>
+              {mutation.isPending ? "등록 중..." : "등록"}
+            </Button>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   );

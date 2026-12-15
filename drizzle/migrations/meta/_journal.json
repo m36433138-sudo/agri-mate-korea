@@ -603,6 +603,20 @@
       "when": 1796200000049,
       "tag": "0085_board_insurance_link",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1796200000050,
+      "tag": "0086_mount_stock_attachment",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1796200000051,
+      "tag": "0087_fingerprint_days",
+      "breakpoints": true
     }
   ]
 }
