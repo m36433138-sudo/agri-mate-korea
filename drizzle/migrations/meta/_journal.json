@@ -624,6 +624,13 @@
       "when": 1796200000052,
       "tag": "0088_fingerprint_fixes",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1797320195204,
+      "tag": "0089_restore_deleted_revoke_public",
+      "breakpoints": true
     }
   ]
 }
