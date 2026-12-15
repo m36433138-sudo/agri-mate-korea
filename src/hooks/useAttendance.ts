@@ -23,6 +23,11 @@ const HOLIDAYS = new Set([
   "2027-10-03","2027-10-04","2027-10-09","2027-10-11","2027-12-25","2027-12-27",
 ]);
 
+/** 공휴일(대체공휴일 포함)만 — 주말은 따로 본다 */
+export function isPublicHoliday(dateStr: string): boolean {
+  return HOLIDAYS.has(dateStr);
+}
+
 export function isHolidayOrWeekend(dateStr: string): boolean {
   if (HOLIDAYS.has(dateStr)) return true;
   const d = new Date(dateStr + "T00:00:00");

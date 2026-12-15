@@ -14,6 +14,7 @@ import { byYear, daysInStock, sortUnits, unitSummary, type MountedRow, type Unit
 import { cn } from "@/lib/utils";
 import { BOOK_LABEL, db, invalidateAttachmentUnits, useLedgerUnitLines, useLinkCandidates, type CatalogItem } from "./attachmentData";
 import AttachmentStockInDialog from "./AttachmentStockInDialog";
+import { MountHostDialog, type StockUnit } from "./StockAttachments";
 
 type Tab = "stock" | "sold" | "mounted" | "ledger";
 
@@ -50,6 +51,7 @@ export default function AttachmentDetailDialog({ item, open, onOpenChange, units
   const [tab, setTab] = useState<Tab>(() => (sum.stock ? "stock" : "sold"));
   const [stockIn, setStockIn] = useState(false);
   const [showCand, setShowCand] = useState(false);
+  const [mountUnit, setMountUnit] = useState<StockUnit | null>(null);
   const ledger = useLedgerUnitLines(item.model, open && tab === "ledger");
   const cands = useLinkCandidates(item.model, open && canLink && showCand);
 
@@ -85,7 +87,14 @@ export default function AttachmentDetailDialog({ item, open, onOpenChange, units
             {margin != null && <span className={cn("ml-1.5 font-semibold", margin >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600")}>마진 {won(margin)}</span>}
           </p>
         </button>
-        {!sold && <Button size="sm" variant="outline" className="shrink-0" onClick={() => go(`/machines/${u.id}`)}>판매 처리</Button>}
+        {!sold && canStockIn && (
+          <Button size="sm" variant="outline" className="shrink-0" title="재고 트랙터·이앙기에 작업기로 달기"
+            onClick={() => setMountUnit({ id: u.id, model_name: u.model_name, serial_number: u.serial_number, manufacturer: null, classification: null, entry_date: u.entry_date,
+              purchase_price: u.purchase_price, storage_location: null, notes: u.notes ?? null, catalog_id: u.catalog_id, attachment_catalog: { brand: item.brand, name: item.name, model: item.model } })}>
+            기계에 달기
+          </Button>
+        )}
+        {!sold && <Button size="sm" variant="outline" className="shrink-0 max-sm:hidden" onClick={() => go(`/machines/${u.id}`)}>판매 처리</Button>}
         {canLink && (
           <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0 text-muted-foreground" title="이 작업기와 연결 끊기" aria-label="연결 끊기"
             onClick={() => { if (window.confirm("이 기계를 이 작업기 모델에서 뺄까요? (기계 기록은 그대로예요)")) link.mutate({ id: u.id, on: false }); }}>
@@ -174,14 +183,17 @@ export default function AttachmentDetailDialog({ item, open, onOpenChange, units
                   <button type="button" onClick={() => go(`/machines/${m.machine_id}`)} className="w-full text-left flex items-center gap-2 rounded-xl border bg-card px-3 py-2.5 hover:bg-muted/40">
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold text-sm truncate">{m.machines?.customers?.name ?? "고객 미연결"} <span className="font-normal text-xs text-muted-foreground">{m.machines?.model_name} {m.machines?.serial_number}</span></p>
-                      <p className="text-xs text-muted-foreground">작업기 번호 {serialText(m.serial_number)}{m.created_at ? ` · 단 날 ${m.created_at.slice(0, 10)}` : ""}</p>
+                      <p className="text-xs text-muted-foreground">
+                        작업기 번호 {serialText(m.serial_number)}{(m.stock_at ?? m.created_at) ? ` · 단 날 ${(m.stock_at ?? m.created_at)!.slice(0, 10)}` : ""}
+                        {m.stock_at && <span className="ml-1 text-emerald-700 dark:text-emerald-300">· 재고에서 담{m.machines?.status === "재고중" ? " (기계 재고중)" : ""}</span>}
+                      </p>
                     </div>
                     <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
                   </button>
                 </li>
               ))}
             </ul>
-          ) : <p className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground">트랙터·이앙기에 단 기록이 없어요. (기계 상세 → 작업기에서 달아요)</p>)}
+          ) : <p className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground">트랙터·이앙기에 단 기록이 없어요. (재고 줄의 「기계에 달기」나 기계 상세 → 작업기에서 달아요)</p>)}
 
           {tab === "ledger" && (
             !item.model ? <p className="text-sm text-muted-foreground">모델명이 있어야 원장에서 찾을 수 있어요.</p>
@@ -227,6 +239,7 @@ export default function AttachmentDetailDialog({ item, open, onOpenChange, units
           )}
         </div>
         {canStockIn && <AttachmentStockInDialog item={item} open={stockIn} onOpenChange={setStockIn} />}
+        {canStockIn && <MountHostDialog unit={mountUnit} open={!!mountUnit} onOpenChange={(v) => !v && setMountUnit(null)} />}
       </DialogContent>
     </Dialog>
   );

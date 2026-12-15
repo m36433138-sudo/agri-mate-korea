@@ -28,7 +28,9 @@ export type MountedRow = {
   serial_number: string | null;
   catalog_id: string | null;
   created_at: string | null;
-  machines?: { id: string; model_name: string; serial_number: string | null; customers?: { id?: string; name: string } | null } | null;
+  /** 재고에서 옮겨 단 때 (from_stock.mounted_at) */
+  stock_at?: string | null;
+  machines?: { id: string; model_name: string; serial_number: string | null; status?: string | null; customers?: { id?: string; name: string } | null } | null;
 };
 
 /** DB norm_model 과 같은 규칙: 대소문자·띄어쓰기·기호 무시, + 는 남김 */

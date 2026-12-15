@@ -28,7 +28,7 @@ export function useAttachmentUnits() {
       const [units, mounted] = await Promise.all([
         fetchAllRows<UnitRow>((a, b) => db.from("machines").select(UNIT_SELECT).not("catalog_id", "is", null).order("id").range(a, b)),
         fetchAllRows<MountedRow>((a, b) => db.from("machine_attachments")
-          .select("id, machine_id, name, model, serial_number, catalog_id, created_at, machines(id, model_name, serial_number, customers(id, name))")
+          .select("id, machine_id, name, model, serial_number, catalog_id, created_at, stock_at:from_stock->>mounted_at, machines(id, model_name, serial_number, status, customers(id, name))")
           .not("catalog_id", "is", null).order("id").range(a, b)),
       ]);
       return { units, mounted };
@@ -81,6 +81,7 @@ export function invalidateAttachmentUnits(qc: QueryClient) {
   qc.invalidateQueries({ queryKey: ["attachment-units"] });
   qc.invalidateQueries({ queryKey: ["attachment-link-candidates"] });
   qc.invalidateQueries({ queryKey: ["machines"] });
+  qc.invalidateQueries({ queryKey: ["mount-hosts"] });
 }
 
 export const BOOK_LABEL: Record<string, string> = { new: "신천년", "old-jh": "구천년 장흥", "old-gj": "구천년 강진", app: "앱" };

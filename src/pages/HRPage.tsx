@@ -19,7 +19,8 @@ import {
   useLeaveRequests, useMonthAttendance, useSaveEmployee, type HrEmployee,
 } from "@/lib/hrApi";
 import { LeaveBalanceCard, LeaveCalendar, LeaveRequestDialog, StatusBadge, periodText } from "@/components/hr/LeaveParts";
-import { Check, ClipboardCheck, Download, IdCard, Loader2, Plane, Plus, Trash2, UserRound, X, CalendarDays, BarChart3 } from "lucide-react";
+import { Check, ClipboardCheck, Download, IdCard, Loader2, Plane, Plus, Trash2, UserRound, X, CalendarDays, BarChart3, Fingerprint } from "lucide-react";
+import FingerprintAttendance from "@/components/hr/FingerprintAttendance";
 
 const EMPLOYMENT = ["정규직", "계약직", "파트타임", "일용직", "수습"];
 const TEAMS = ["사무팀", "기사팀", "영업팀"];
@@ -32,9 +33,9 @@ export default function HRPage() {
   const waiting = reqs.filter((r) => r.status === "신청").length;
   return (
     <div className="space-y-5">
-      <PageHeader title="인사관리" sub="인사카드 · 연차·휴가 승인 · 휴가 달력 · 월간 근태" />
+      <PageHeader title="인사관리" sub="인사카드 · 연차·휴가 승인 · 휴가 달력 · 월간 근태 · 지문 근태" />
       <Tabs value={tab} onValueChange={(v) => setParams(v === "people" ? {} : { tab: v }, { replace: true })}>
-        <TabsList className="mb-4">
+        <TabsList className="mb-4 max-w-full overflow-x-auto justify-start">
           <TabsTrigger value="people" className="gap-1.5"><IdCard className="h-4 w-4" /> 직원</TabsTrigger>
           <TabsTrigger value="leave" className="gap-1.5">
             <ClipboardCheck className="h-4 w-4" /> 휴가 승인
@@ -42,11 +43,13 @@ export default function HRPage() {
           </TabsTrigger>
           <TabsTrigger value="calendar" className="gap-1.5"><CalendarDays className="h-4 w-4" /> 휴가 달력</TabsTrigger>
           <TabsTrigger value="attendance" className="gap-1.5"><BarChart3 className="h-4 w-4" /> 근태 현황</TabsTrigger>
+          <TabsTrigger value="fingerprint" className="gap-1.5"><Fingerprint className="h-4 w-4" /> 지문 근태</TabsTrigger>
         </TabsList>
         <TabsContent value="people"><People /></TabsContent>
         <TabsContent value="leave"><Approvals /></TabsContent>
         <TabsContent value="calendar"><LeaveCalendar /></TabsContent>
         <TabsContent value="attendance"><Attendance /></TabsContent>
+        <TabsContent value="fingerprint"><FingerprintAttendance /></TabsContent>
       </Tabs>
     </div>
   );

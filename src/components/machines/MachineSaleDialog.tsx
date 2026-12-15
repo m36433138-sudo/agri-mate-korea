@@ -166,6 +166,17 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
     return out;
   }, [f, linkOnly, listing, pickedTrade, beforeSwitch, switchDate, costPayload, profit]);
 
+  // 기계에 달린 작업기(측조시비기 등)는 기계와 같이 구매자에게 넘어간다
+  const { data: mountedAtt = [] } = useQuery({
+    queryKey: ["machine-attachments", machine.id],
+    enabled: open,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("machine_attachments").select("*").eq("machine_id", machine.id).order("created_at");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent hideClose className={`sm:max-w-2xl max-h-[92vh] flex flex-col ${formDialogContentClass}`} onInteractOutside={(e) => e.preventDefault()} onOpenAutoFocus={(e) => e.preventDefault()}>
@@ -177,6 +188,11 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
               <span className="text-base font-bold text-foreground">{machine.manufacturer} {machine.model_name}</span>
               <span className="text-xs">{machine.machine_type} · 제조번호 {machine.serial_number && !isUnknownSerial(machine.serial_number) ? machine.serial_number : "없음"}</span>
               <span className="text-xs">재고 {days ?? "-"}일째{machine.purchase_price ? ` · 매입가 ${won(machine.purchase_price)}` : ""}</span>
+              {mountedAtt.length > 0 && (
+                <span className="basis-full text-xs text-foreground">
+                  같이 넘어가는 작업기: {mountedAtt.map((a: { id: string; name: string; model: string | null; serial_number: string | null }) => [a.model ?? a.name, a.serial_number].filter(Boolean).join(" ")).join(", ")}
+                </span>
+              )}
             </div>
           </DialogDescription>
 
