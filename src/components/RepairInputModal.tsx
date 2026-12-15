@@ -40,6 +40,9 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { repairSaveProblems } from "@/lib/repairSaveHint";
 import { useHelpForm } from "@/lib/helpContext";
 import { COST_QUERY_KEYS } from "@/components/machines/costData";
+import { BillCustomerPicker } from "@/components/customers/BillCustomerPicker";
+import { useBillOptions, useRelatedMachines } from "@/components/customers/sharedMachineData";
+import { billCustomerForSave, defaultBillId } from "@/lib/billCustomer";
 
 type PartRow = {
   part_id: string;
@@ -189,6 +192,27 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
   });
   const stockMachine = pickedMachine?.status === "재고중";
   const otherMachine = isOtherMachine(pickedMachine?.machine_type);
+  // 관계 고객(법인·가족) 기계도 같이 보고 고른다 — 기계는 주인에게 두고 계산만 따로 하는 경우가 많다
+  const related = useRelatedMachines(open && !machineId ? selectedCustomerId || null : null);
+  const relatedMachines = related.machines;
+  const relatedOwnerName = useMemo(
+    () => new Map(related.relations.map((r) => [r.other_id, `${r.other_name} (${r.other_role || "관계"})`])),
+    [related.relations],
+  );
+  // 수리비 청구: 기계 주인 또는 주인과 이어진 고객. 고른 고객이 후보면 그 고객이 처음 값
+  const bill = useBillOptions(selectedMachineId, open && !!selectedMachineId);
+  const [billId, setBillId] = useState<string | null>(null);
+  const billKey = `${open}|${selectedMachineId}|${bill.options.map((o) => o.id).join(",")}`;
+  const billKeyRef = useRef("");
+  useEffect(() => {
+    if (billKeyRef.current === billKey) return;
+    billKeyRef.current = billKey;
+    setBillId(defaultBillId(bill.options, selectedCustomerId || null));
+  }, [billKey, bill.options, selectedCustomerId]);
+  const billOption = bill.options.find((o) => o.id === billId) ?? null;
+  const billPicker = !stockMachine && bill.options.length > 1
+    ? <BillCustomerPicker options={bill.options} value={billId} onChange={setBillId} />
+    : null;
   const [selectedMachineName, setSelectedMachineName] = useState(machineName || "");
   const [machineResults, setMachineResults] = useState<any[]>([]);
   // 검색이 끝난 글자 (결과 0건 안내를 검색 도중에 띄우지 않으려고)
@@ -324,7 +348,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
       query = supabase
         .from("machines")
         .select("id, model_name, serial_number, machine_type, classification, customer_id")
-        .eq("customer_id", selectedCustomerId)
+        .in("customer_id", [selectedCustomerId, ...related.relatedIds])
         .or(`model_name.ilike.${like},serial_number.ilike.${like},machine_type.ilike.${like}`)
         .limit(8);
     }
@@ -630,6 +654,8 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
           notes: notes || null,
           operating_hours: parseInt(operatingHours) || null,
           accounting_posted: accountingPosted,
+          // 기계 주인이 아닌 관계 고객(법인 등)에게 청구할 때만 적는다
+          bill_customer_id: stockMachine ? null : billCustomerForSave(billId, bill.owner?.id),
         })
         .select("id")
         .single();
@@ -800,7 +826,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
   const saveProblems = [
     ...repairSaveProblems({
       customerId: selectedCustomerId, machineId: selectedMachineId, machineSearch,
-      customerMachineCount: customerMachines.length, repairDate, repairContent,
+      customerMachineCount: customerMachines.length + relatedMachines.length, repairDate, repairContent,
       machineResultCount: machineSearch.trim() && machineSearchDone === machineSearch ? machineResults.length : null,
     }),
     ...(mismatches.length && !mismatchOk ? [`${sourceLabel} 작업과 고른 고객·기계가 달라요. 맞으면 위의 「맞아요, 이대로 저장할게요」에 체크해 주세요`] : []),
@@ -811,6 +837,8 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
     fields: {
       고객: selectedCustomerId ? "골랐음" : machineId ? "(기계 화면에서 열어 고객 칸 없음)" : "안 고름",
       "이 고객의 등록 기계 수": selectedCustomerId ? customerMachines.length : null,
+      "관계 고객(법인·가족) 기계 수": selectedCustomerId ? relatedMachines.length : null,
+      "수리비 청구": billOption ? `${billOption.name} (${billOption.label})` : null,
       기계: selectedMachineId ? selectedMachineName : "안 고름",
       "기계 검색칸": machineSearch || "",
       "기계 검색 결과 수": machineSearch ? machineResults.length : null,
@@ -944,6 +972,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
                   <Label>기계</Label>
                   <Input value={selectedMachineName} disabled className="bg-muted" />
                   {otherMachine && <OtherMachineNote />}
+                  {billPicker}
                 </div>
               ) : (
                 <>
@@ -1010,6 +1039,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
                         </Button>
                       </div>
                       {otherMachine && <OtherMachineNote />}
+                      {billPicker}
                       </>
                     ) : (
                       <>
@@ -1017,35 +1047,31 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
                           <div className="space-y-1 mb-2">
                             <p className="text-[11px] text-muted-foreground">이 고객의 등록 기계</p>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                              {customerMachines.map((m) => (
-                                <button
-                                  key={m.id}
-                                  onClick={() => pickMachine(m)}
-                                  className="text-left p-2 rounded-md border hover:bg-accent transition-colors"
-                                >
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-sm font-medium">{m.model_name}</span>
-                                    {isOtherMachine(m.machine_type) && <OtherMachineBadge />}
-                                    {(m.classification || (m.machine_type && !isOtherMachine(m.machine_type))) && (
-                                      <span className="text-[10px] text-muted-foreground">{[m.classification, isOtherMachine(m.machine_type) ? null : m.machine_type].filter(Boolean).join(" · ")}</span>
-                                    )}
-                                  </div>
-                                  <span className="text-[11px] text-muted-foreground font-mono">{m.serial_number}</span>
-                                </button>
-                              ))}
+                              {customerMachines.map((m) => <MachinePickButton key={m.id} m={m} onPick={pickMachine} />)}
                             </div>
                           </div>
                         )}
+                        {/* 법인·가족으로 이어진 고객의 기계: 기계는 주인에게 두고 이 고객 이름으로 수리·청구할 수 있다 */}
+                        {related.groups.map((g) => (
+                          <div key={g.ownerId} className="space-y-1 mb-2">
+                            <p className="text-[11px] text-muted-foreground">
+                              <span className="font-semibold text-foreground">{g.ownerName}</span> ({g.role}) 기계 · 관계 고객이라 같이 보여요
+                            </p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                              {g.machines.map((m) => <MachinePickButton key={m.id} m={m} onPick={pickMachine} owner={g.ownerName} />)}
+                            </div>
+                          </div>
+                        ))}
                         <div className="relative">
                           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                           <Input
-                            placeholder={customerMachines.length > 0 ? "다른 기계 검색..." : "모델명, 제조번호, 기종 검색..."}
+                            placeholder={customerMachines.length + relatedMachines.length > 0 ? "다른 기계 검색..." : "모델명, 제조번호, 기종 검색..."}
                             value={machineSearch}
                             onChange={(e) => searchMachines(e.target.value)}
                             className="pl-9"
                           />
                         </div>
-                        {(customerMachines.length === 0 || (machineSearch.trim() && machineSearchDone === machineSearch && machineResults.length === 0)) && (
+                        {(customerMachines.length + relatedMachines.length === 0 || (machineSearch.trim() && machineSearchDone === machineSearch && machineResults.length === 0)) && (
                           <div className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs space-y-1.5">
                             <p className="text-amber-800 dark:text-amber-300">
                               {machineSearch.trim() && machineSearchDone === machineSearch && machineResults.length === 0
@@ -1068,10 +1094,13 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
                                 onClick={() => pickMachine(machine)}
                                 className="w-full text-left px-3 py-2 text-sm hover:bg-accent transition-colors"
                               >
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-2 flex-wrap">
                                   <span className="font-medium">{machine.model_name}</span>
                                   {isOtherMachine(machine.machine_type) ? <OtherMachineBadge /> : machine.machine_type && (
                                     <span className="text-xs text-muted-foreground">{machine.machine_type}</span>
+                                  )}
+                                  {selectedCustomerId && machine.customer_id && machine.customer_id !== selectedCustomerId && relatedOwnerName.get(machine.customer_id) && (
+                                    <span className="text-[11px] text-sky-700 dark:text-sky-300">{relatedOwnerName.get(machine.customer_id)} 기계</span>
                                   )}
                                 </div>
                                 <span className="text-xs text-muted-foreground font-mono">{machine.serial_number}</span>
@@ -1498,5 +1527,25 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+type PickableMachine = { id: string; model_name: string | null; serial_number: string | null; machine_type: string | null; classification: string | null };
+
+/** 수리 등록 기계 고르기 버튼 (관계 고객 기계면 주인 이름을 같이) */
+function MachinePickButton({ m, onPick, owner }: { m: PickableMachine; onPick: (m: PickableMachine) => void; owner?: string }) {
+  const other = isOtherMachine(m.machine_type);
+  return (
+    <button onClick={() => onPick(m)} className="text-left p-2 rounded-md border hover:bg-accent transition-colors">
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="text-sm font-medium">{m.model_name}</span>
+        {other && <OtherMachineBadge />}
+        {(m.classification || (m.machine_type && !other)) && (
+          <span className="text-[10px] text-muted-foreground">{[m.classification, other ? null : m.machine_type].filter(Boolean).join(" · ")}</span>
+        )}
+      </div>
+      <span className="text-[11px] text-muted-foreground font-mono">{m.serial_number}</span>
+      {owner && <span className="block text-[11px] text-sky-700 dark:text-sky-300">{owner} 기계</span>}
+    </button>
   );
 }

@@ -17,6 +17,11 @@ describe("수리 거래명세서", () => {
     expect(d).toMatchObject({ subtotal: 140000, total: 140000, paid: 140000, payLabel: "완납" });
     expect(d.notes).toContain("YT5113A (TJB14104)");
   });
+  it("법인 등 다른 고객에게 청구하면 그 고객 앞으로, 비고에 기계 주인", () => {
+    const d = repairToStatement({ ...base, customer: { name: "법인가(주)", phone: null, address: null }, machineOwner: "고객가" });
+    expect(d.buyerName).toBe("법인가(주)");
+    expect(d.notes).toContain("YT5113A (TJB14104) · 기계 주인 고객가");
+  });
   it("미수금이 남아 있으면 외상·일부 입금", () => {
     expect(repairToStatement({ ...base, receivable: { amount: 140000, paid_amount: 0, is_paid: false } })).toMatchObject({ paid: 0, payLabel: "외상" });
     expect(repairToStatement({ ...base, receivable: { amount: 140000, paid_amount: 40000, is_paid: false } })).toMatchObject({ paid: 40000, payLabel: "일부 입금" });

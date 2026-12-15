@@ -1,4 +1,6 @@
 import { attachmentFitWarning } from "@/lib/attachments";
+import { BillTag } from "@/components/customers/BillCustomerPicker";
+import { billNameOf } from "@/lib/billCustomer";
 import { FertilizerSerialHint, StockAttachmentPick, UnmountButton, type HostMachine } from "@/components/attachments/StockAttachments";
 import { useEffect, useState } from "react";
 import { useParams, Link, useSearchParams } from "react-router-dom";
@@ -107,7 +109,7 @@ export default function MachineDetail() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("repairs")
-        .select("*, repair_parts(*, parts(part_name, part_number, unit))")
+        .select("*, bill:customers!repairs_bill_customer_id_fkey(name), repair_parts(*, parts(part_name, part_number, unit))")
         .eq("machine_id", id!)
         .order("repair_date", { ascending: false });
       if (error) throw error;
@@ -423,6 +425,7 @@ export default function MachineDetail() {
                             {r.stock_repair && <span className="rounded-full bg-sky-500/15 text-sky-800 dark:text-sky-300 px-2 py-0.5 text-[11px] font-semibold" title="재고일 때 한 수리: 손님 청구 없이 판매 손익의 원가로 들어가요">재고 수리 · 원가</span>}
                           </p>
                           <p className="text-sm mt-1">{r.repair_content}</p>
+                          {billNameOf(r) && <BillTag name={billNameOf(r)!} className="mt-1" />}
                         </div>
                         {(r.repair_parts?.length > 0) && (
                           <Button

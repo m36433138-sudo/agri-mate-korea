@@ -24,7 +24,7 @@ const chunks = <T,>(xs: T[], n = 200) => Array.from({ length: Math.ceil(xs.lengt
 
 type Customer = { id: string; name: string; branch: string | null };
 /** g = 원장 그대로, excluded = 직원이 뺀 줄 번호, eff = 뺀 줄을 빼고 다시 센 묶음 (등록되는 내용) */
-type Cand = { g: LedgerGroup; excluded: Set<number>; customer: Customer | null; machines: CustomerMachine[]; machineId: string | null; existing: AppRepair | null; checked: boolean; open?: boolean };
+type Cand = { g: LedgerGroup; excluded: Set<number>; customer: Customer | null; machines: (CustomerMachine & { owner_name?: string })[]; machineId: string | null; existing: AppRepair | null; checked: boolean; open?: boolean };
 type Loaded = { cands: Cand[]; missing: (AppRepair & { customer: string })[]; latest: string | null };
 const effOf = (c: Cand) => summarize(c.g.key, c.g.customer_id, c.g.date, c.g.lines.filter((_, i) => !c.excluded.has(i)));
 const KIND_STYLE: Record<string, string> = {
@@ -41,9 +41,10 @@ async function load(from: string, to: string): Promise<Loaded> {
 
   // 앱 수리 (±3일): 이미 있는지, 앱에만 있는지
   const repairs = (await fetchAllRows<any>((a, b) => db.from("repairs")
-    .select("id, repair_date, ledger_key, repair_content, accounting_posted, stock_repair, technician, total_cost, machines!inner(customer_id, customers(name))")
+    .select("id, repair_date, ledger_key, repair_content, accounting_posted, stock_repair, technician, total_cost, bill_customer_id, bill:customers!repairs_bill_customer_id_fkey(name), machines!inner(customer_id, customers(name))")
     .gte("repair_date", shift(from, -3)).lte("repair_date", shift(to, 3)).order("id").range(a, b)))
-    .map((r) => ({ ...r, customer_id: r.machines?.customer_id ?? null, customer: r.machines?.customers?.name ?? "" })) as (AppRepair & { customer: string })[];
+    // 청구 고객(법인 등)이 따로 있으면 그 고객의 원장 날과 맞춘다
+    .map((r) => ({ ...r, customer_id: r.bill_customer_id ?? r.machines?.customer_id ?? null, customer: r.bill?.name ?? r.machines?.customers?.name ?? "" })) as (AppRepair & { customer: string })[];
 
   const custIds = [...new Set(groups.map((g) => g.customer_id))];
   const customers = new Map<string, Customer>();
@@ -56,6 +57,27 @@ async function load(from: string, to: string): Promise<Loaded> {
     (c.data ?? []).forEach((x: Customer) => customers.set(x.id, x));
     (m.data ?? []).forEach((x: CustomerMachine & { customer_id: string }) => machines.set(x.customer_id, [...(machines.get(x.customer_id) ?? []), x]));
   }
+  // 법인·가족으로 이어진 고객의 기계도 고를 수 있게 (기계는 개인에게, 계산은 법인 장부인 경우)
+  const relatedOf = new Map<string, Set<string>>();
+  for (const ids of chunks(custIds)) {
+    const list = ids.join(",");
+    const { data } = await db.from("customer_relations").select("customer_a, customer_b").or(`customer_a.in.(${list}),customer_b.in.(${list})`);
+    (data ?? []).forEach((r: { customer_a: string; customer_b: string }) => {
+      relatedOf.set(r.customer_a, (relatedOf.get(r.customer_a) ?? new Set()).add(r.customer_b));
+      relatedOf.set(r.customer_b, (relatedOf.get(r.customer_b) ?? new Set()).add(r.customer_a));
+    });
+  }
+  const relatedIds = [...new Set(custIds.flatMap((id) => [...(relatedOf.get(id) ?? [])]))].filter((id) => !custIds.includes(id));
+  const relatedMachines = new Map<string, (CustomerMachine & { owner_name?: string })[]>();
+  for (const ids of chunks(relatedIds)) {
+    const { data } = await db.from("machines").select("id, model_name, classification, sale_date, customer_id, customers(name)").in("customer_id", ids);
+    (data ?? []).forEach((x: CustomerMachine & { customer_id: string; customers?: { name: string } | null }) =>
+      relatedMachines.set(x.customer_id, [...(relatedMachines.get(x.customer_id) ?? []), { id: x.id, model_name: x.model_name, classification: x.classification, sale_date: x.sale_date, owner_name: x.customers?.name ?? "" }]));
+  }
+  const machinesFor = (customerId: string) => [
+    ...(machines.get(customerId) ?? []),
+    ...[...(relatedOf.get(customerId) ?? [])].flatMap((rid) => relatedMachines.get(rid) ?? machines.get(rid)?.map((m) => ({ ...m, owner_name: customers.get(rid)?.name ?? "" })) ?? []),
+  ];
 
   // 부품이 나오는 도면 기종 → 어느 기계 수리인지 맞추는 데 쓴다
   const codes = [...new Set(groups.flatMap((g) => repairPartsOf(g).map((p) => p.code).filter(Boolean) as string[]))];
@@ -74,8 +96,10 @@ async function load(from: string, to: string): Promise<Loaded> {
 
   // 공임 있는 날은 바로 고를 수 있게, 부품만 판 날·이미 있는 날은 보이되 처음엔 안 고른다
   const cands: Cand[] = groups.map((g) => {
-    const ms = machines.get(g.customer_id) ?? [];
-    const machineId = pickMachine(ms, repairPartsOf(g).map((p) => p.code).filter(Boolean) as string[], modelsByCode);
+    const ms = machinesFor(g.customer_id);
+    const partCodes = repairPartsOf(g).map((p) => p.code).filter(Boolean) as string[];
+    // 자기 기계에서 먼저 찾고, 없을 때만 관계 고객 기계에서
+    const machineId = pickMachine(machines.get(g.customer_id) ?? [], partCodes, modelsByCode) ?? pickMachine(ms, partCodes, modelsByCode);
     const existing = existingFor(g, repairs);
     return { g, excluded: defaultExcluded(g), customer: customers.get(g.customer_id) ?? null, machines: ms, machineId, existing, checked: g.isRepair && !existing && !!machineId };
   });
@@ -129,6 +153,8 @@ export default function LedgerRepairImportDialog({ open, onOpenChange }: { open:
         ledger_key: g.key, machine_id: c.machineId, repair_date: g.date, repair_content: repairContent(g), technician: g.technicians.join(", "),
         labor_cost: g.laborCost, total_cost: g.total, is_free: g.free, notes: repairNotes(g), branch: c.customer?.branch === "강진" ? "강진" : "장흥",
         parts: repairPartsOf(g),
+        // 관계 고객(개인) 기계로 올려도 계산은 이 원장 고객(법인 등) 앞으로. 기계 주인과 같으면 DB가 비운다
+        bill_customer_id: g.customer_id,
       } });
       if (error) failed.push(`${c.customer?.name ?? ""} ${g.date}: ${error.message}`);
       else if (id) made++; else skipped++;
@@ -148,7 +174,7 @@ export default function LedgerRepairImportDialog({ open, onOpenChange }: { open:
   const list = tab === "new" ? fresh : tab === "dup" ? dups : tab === "parts" ? partsOnly : [];
   const ready = list.filter((c) => c.machineId && c.g.lines.length > c.excluded.size);
   const allReady = ready.length > 0 && ready.every((c) => c.checked);
-  const machineLabel = (m: CustomerMachine) => `${m.model_name}${m.sale_date ? ` (${m.sale_date.slice(0, 4)})` : ""}`;
+  const machineLabel = (m: CustomerMachine & { owner_name?: string }) => `${m.model_name}${m.sale_date ? ` (${m.sale_date.slice(0, 4)})` : ""}${m.owner_name ? ` · ${m.owner_name} 기계` : ""}`;
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!busy) onOpenChange(v); }}>

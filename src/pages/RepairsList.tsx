@@ -1,4 +1,6 @@
 import { useState, useMemo, useEffect } from "react";
+import { BillTag } from "@/components/customers/BillCustomerPicker";
+import { billNameOf } from "@/lib/billCustomer";
 import { useTechnicians } from "@/hooks/useTechnicians";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -141,7 +143,7 @@ export default function RepairsList() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("repairs")
-        .select("*, machines(id, model_name, serial_number, customer_id, customers(name))")
+        .select("*, bill:customers!repairs_bill_customer_id_fkey(name), machines(id, model_name, serial_number, customer_id, customers(name))")
         .order("repair_date", { ascending: false });
       if (error) throw error;
       return data as RepairWithMachine[];
@@ -153,7 +155,7 @@ export default function RepairsList() {
 
   const { search, setSearch, filtered: searchFiltered } = useListFilter<RepairWithMachine>({
     data: repairs,
-    searchFields: ["repair_content", "technician", "machines.serial_number", "machines.model_name", "machines.customers.name"],
+    searchFields: ["repair_content", "technician", "machines.serial_number", "machines.model_name", "machines.customers.name", "bill.name"],
   });
 
   const filtered = useMemo(() => {
@@ -398,6 +400,7 @@ export default function RepairsList() {
                               <span className="font-mono">{r.machines?.serial_number}</span>
                             )}
                           </div>
+                          {billNameOf(r) && <BillTag name={billNameOf(r)!} className="mt-1" />}
                         </td>
                         <td className="px-3 py-3.5">
                           <p className="line-clamp-2 leading-snug">{r.repair_content}</p>
@@ -452,6 +455,7 @@ export default function RepairsList() {
                           {formatDate(r.repair_date)}
                           {r.technician && ` · ${r.technician}`}
                         </p>
+                        {billNameOf(r) && <BillTag name={billNameOf(r)!} className="mt-1" />}
                       </div>
                       <div className="-mr-2 -mt-1" onClick={(e) => e.stopPropagation()}>
                         <RowMenu
