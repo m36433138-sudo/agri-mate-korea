@@ -1991,6 +1991,40 @@ export type Database = {
         }
         Relationships: []
       }
+      fingerprint_fixes: {
+        Row: {
+          employee_name: string
+          fixed_at: string
+          fixed_by: string | null
+          id: string
+          in_at: string
+          note: string | null
+          out_at: string
+          work_date: string
+        }
+        ComputedFields: never
+        Insert: {
+          employee_name: string
+          fixed_at?: string
+          fixed_by?: string | null
+          id?: string
+          in_at: string
+          note?: string | null
+          out_at: string
+          work_date: string
+        }
+        Update: {
+          employee_name?: string
+          fixed_at?: string
+          fixed_by?: string | null
+          id?: string
+          in_at?: string
+          note?: string | null
+          out_at?: string
+          work_date?: string
+        }
+        Relationships: []
+      }
       help_questions: {
         Row: {
           answer: string | null
