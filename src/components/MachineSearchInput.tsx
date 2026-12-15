@@ -3,12 +3,15 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Search, X } from "lucide-react";
+import { OtherMachineBadge } from "@/components/StatusBadge";
+import { isOtherMachine } from "@/lib/otherMachine";
 
 interface MachineResult {
   id: string;
   model_name: string;
   serial_number: string;
   manufacturer: string | null;
+  machine_type?: string | null;
 }
 
 interface Props {
@@ -30,7 +33,7 @@ export function MachineSearchInput({ value, customerId, onChange, onSelect, plac
     queryFn: async () => {
       let q = (supabase as any)
         .from("machines")
-        .select("id, model_name, serial_number, manufacturer")
+        .select("id, model_name, serial_number, manufacturer, machine_type")
         .order("model_name");
       if (customerId) q = q.eq("customer_id", customerId);
       const { data, error } = await q;
@@ -95,6 +98,7 @@ export function MachineSearchInput({ value, customerId, onChange, onSelect, plac
               <button key={m.id} type="button" onClick={() => handleSelect(m)}
                 className="w-full text-left px-3 py-2 hover:bg-muted/60 transition-colors text-sm flex items-center gap-2">
                 <span className="font-medium">{m.model_name}</span>
+                {isOtherMachine(m.machine_type) && <OtherMachineBadge />}
                 {m.serial_number && <span className="text-xs text-muted-foreground ml-auto">{m.serial_number}</span>}
               </button>
             ))

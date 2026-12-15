@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isOtherMachine } from "@/lib/otherMachine";
 import { useQuery } from "@tanstack/react-query";
 import { HandCoins, Search, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -39,7 +40,7 @@ export function SellMachinePicker({ open, onOpenChange }: { open: boolean; onOpe
       const { data, error } = await query;
       if (error) throw new Error(error.message);
       // 타사기계는 손님 기계 기록이라 팔 일이 없다 (machine_type이 빈 기계는 남긴다)
-      return ((data ?? []) as StockMachine[]).filter((m) => m.machine_type !== "타사기계");
+      return ((data ?? []) as StockMachine[]).filter((m) => !isOtherMachine(m.machine_type));
     },
   });
 

@@ -15,6 +15,8 @@ const badgeVariants = cva(
         sold: "bg-slate-50 dark:bg-slate-500/15 text-slate-600 dark:text-slate-400 ring-slate-500/20",
         newMachine: "bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-400 ring-blue-700/10",
         usedMachine: "bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 ring-amber-700/10",
+        // 타사기계: 우리가 판 기계가 아니라 꽉 찬 색으로 바로 눈에 띄게
+        otherMachine: "bg-rose-600 text-white ring-rose-700/40 dark:bg-rose-600 dark:text-white dark:ring-rose-400/40",
       },
     },
     defaultVariants: {

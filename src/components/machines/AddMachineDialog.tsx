@@ -58,6 +58,7 @@ export default function AddMachineDialog({ open, onOpenChange, prefill, photos, 
     },
     onSuccess: ({ id, photoError }) => {
       qc.invalidateQueries({ queryKey: ["machines"] });
+      qc.invalidateQueries({ queryKey: ["other-machines"] });
       toast({ title: "기계가 성공적으로 등록되었습니다.", description: photos?.length && !photoError ? `사진 ${photos.length}장도 기계 사진에 넣었어요.` : undefined });
       if (photoError) toast({ title: "사진은 못 올렸어요", description: `기계 상세 「기계 사진」에서 다시 올려 주세요. (${photoError})`, variant: "destructive" });
       onOpenChange(false);

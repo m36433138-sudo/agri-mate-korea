@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { isOtherMachine } from "@/lib/otherMachine";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, Calculator, Pencil, Wrench } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -32,7 +33,7 @@ export function SaleProfitCard({ machine, history, repairs, canEdit, canFixDate 
   machine: Machine; history: Hist[]; repairs?: RepairLike[] | null; canEdit: boolean; canFixDate: boolean;
 }) {
   const sales = activeSales(history);
-  const isOther = machine.machine_type === "타사기계" || machine.machine_type === "타사구매";
+  const isOther = isOtherMachine(machine.machine_type);
   const inStock = machine.status === "재고중";
   const imported = !inStock && sales.length === 0 && !!machine.sale_date && !history.some((h) => h.event_type === "sale");
   const show = !isOther && (inStock || sales.length > 0 || imported);

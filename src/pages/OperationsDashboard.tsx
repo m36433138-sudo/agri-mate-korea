@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import {
   RefreshCw, AlertCircle, Plus, Wrench, Package, Phone, MapPin, Pencil, FileText,
-  ArrowRight, ChevronDown, ChevronUp, Scissors, Download, MoreHorizontal, Truck, History, Warehouse, Check, ShieldCheck,
+  ArrowRight, ChevronDown, ChevronUp, Scissors, Download, MoreHorizontal, Truck, History, Warehouse, Check, ShieldCheck, AlertTriangle,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { OnsiteRowFormModal } from "@/components/onsite/OnsiteRowFormModal";
@@ -40,6 +40,8 @@ import { OperationLogDialog } from "@/components/operations/OperationLogDialog";
 import { BoardInsuranceDialog } from "@/components/operations/BoardInsuranceDialog";
 import { useInsuranceRepairs, type InsuranceRepair } from "@/hooks/useInsurance";
 import { insuranceTag, mentionsInsurance, workKinds } from "@/lib/boardInsurance";
+import { boardOtherMachine, type OtherMachine } from "@/lib/otherMachine";
+import { useOtherMachines } from "@/components/machines/otherMachineData";
 
 type Branch = "전체" | "장흥" | "강진";
 
@@ -72,6 +74,17 @@ function StockTag() {
     <span title="재고 기계 — 수리이력으로 넘기면 손님 청구 없이 정비 원가로 들어가요"
       className="inline-flex items-center gap-1 shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 ring-1 ring-inset ring-amber-500/30">
       <Warehouse className="h-3 w-3" />재고
+    </span>
+  );
+}
+
+/** 등록된 타사기계(다른 곳에서 산 손님 기계)와 손님·기계가 맞는 작업: 접수할 때 바로 알아보게 꽉 찬 색으로 */
+function OtherTag({ m }: { m: OtherMachine }) {
+  const what = [m.manufacturer, m.model_name].filter(Boolean).join(" ");
+  return (
+    <span title={`타사기계${what ? ` (${what})` : ""} — 우리가 판매하지 않은 손님 기계예요`}
+      className="inline-flex items-center gap-1 shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-600 text-white ring-1 ring-inset ring-rose-700/40">
+      <AlertTriangle className="h-3 w-3" />타사기계
     </span>
   );
 }
@@ -252,6 +265,9 @@ export default function OperationsDashboard() {
   const [insOnly, setInsOnly] = useState(false);
   const { data: insRepairs = [] } = useInsuranceRepairs();
   const insMap = useMemo(() => new Map(insRepairs.map((r) => [r.id, r])), [insRepairs]);
+  const { data: otherMachines = [] } = useOtherMachines();
+  const otherOf = (row: SheetRow) => row._machineId || otherMachines.length === 0 ? null
+    : boardOtherMachine({ customerName: row.손님성명, phone: row.전화번호, model: row.품목, serial: row.제조번호 }, otherMachines);
   const { getNotesForRow, pendingCount } = useRepairNotes();
   const { getDraftForRow, getConvertedForRow, finalizeDraft } = useRepairDrafts();
   const { toast } = useToast();
@@ -568,6 +584,7 @@ export default function OperationsDashboard() {
             // 쓰는 중인 임시 수리 (같은 손님) / 이미 수리이력으로 올림
             const hasDraft = draftState(getDraftForRow(row._branch, row._rowIndex), row.손님성명).kind === "open";
             const posted = !hasDraft && !!getConvertedForRow(row._branch, row._rowIndex, row.손님성명);
+            const other = otherOf(row);
 
             return (
               <div
@@ -587,7 +604,7 @@ export default function OperationsDashboard() {
                       {row.품목 && <span className="text-sm font-medium truncate font-mono">{row.품목}</span>}
                     </div>
                     {row.제조번호 && <p className="text-xs font-mono text-muted-foreground truncate mt-0.5">{row.제조번호}</p>}
-                    <div className="mt-1 empty:hidden"><KindTags row={row} insMap={insMap} onOpen={() => setInsRow(row)} /></div>
+                    <div className="mt-1 empty:hidden flex flex-wrap items-center gap-1">{other && <OtherTag m={other} />}<KindTags row={row} insMap={insMap} onOpen={() => setInsRow(row)} /></div>
                   </div>
                   <div className="min-w-0 pr-3">
                     {row.전화번호 ? (
@@ -654,6 +671,7 @@ export default function OperationsDashboard() {
             // 쓰는 중인 임시 수리 (같은 손님) / 이미 수리이력으로 올림
             const hasDraft = draftState(getDraftForRow(row._branch, row._rowIndex), row.손님성명).kind === "open";
             const posted = !hasDraft && !!getConvertedForRow(row._branch, row._rowIndex, row.손님성명);
+            const other = otherOf(row);
             return (
               <li
                 key={rowKey + idx}
@@ -676,7 +694,7 @@ export default function OperationsDashboard() {
                     {row.품목 && <span className="text-sm text-foreground/80 truncate font-mono">{row.품목}</span>}
                     {row.제조번호 && <span className="text-xs text-muted-foreground font-mono truncate">{row.제조번호}</span>}
                   </div>
-                  <div className="mt-1.5 empty:hidden"><KindTags row={row} insMap={insMap} onOpen={() => setInsRow(row)} /></div>
+                  <div className="mt-1.5 empty:hidden flex flex-wrap items-center gap-1">{other && <OtherTag m={other} />}<KindTags row={row} insMap={insMap} onOpen={() => setInsRow(row)} /></div>
                 </div>
                 {(row.전화번호 || row.주소) && (
                   <div className="flex flex-col gap-1 text-sm text-muted-foreground">

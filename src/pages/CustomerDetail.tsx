@@ -8,7 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { StatusBadge } from "@/components/StatusBadge";
+import { OtherMachineBadge } from "@/components/StatusBadge";
+import { isOtherMachine } from "@/lib/otherMachine";
 import { formatPrice, formatDate } from "@/lib/formatters";
 import { ArrowLeft, Pencil, UserCheck, FolderOpen, Plus, Trash2, ExternalLink, History, Wallet, ShoppingCart, Phone, MapPin, Tractor, Handshake, MoreHorizontal, Combine } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -556,7 +557,9 @@ export default function CustomerDetail() {
           ) : (
             <div className="space-y-2">
               {machineHistory.map((m) => {
-                const status = m._lastEventType;
+                const other = isOtherMachine(m.machine_type);
+                // 타사기계는 우리가 판 게 아니라 「판매완료」 대신 「고객 연결」
+                const status = other && m._lastEventType === "sale" ? "customer_link" : m._lastEventType;
                 const statusLabel =
                   status === "current" ? "보유중" :
                   status === "sale" ? "판매완료" :
@@ -581,6 +584,7 @@ export default function CustomerDetail() {
                     </Link>
                     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 sm:justify-end sm:text-right">
                       <div className="flex flex-wrap items-center gap-1 sm:flex-col sm:items-end">
+                        {other && <OtherMachineBadge />}
                         <span className={`whitespace-nowrap text-xs px-2 py-0.5 rounded-full border ${statusColor}`}>{statusLabel}</span>
                         {(m as any).classification && <Badge variant="outline" className="whitespace-nowrap text-xs">{(m as any).classification}</Badge>}
                       </div>

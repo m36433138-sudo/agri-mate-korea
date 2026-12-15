@@ -10,7 +10,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { StatusBadge, TypeBadge } from "@/components/StatusBadge";
+import { MachineBadges } from "@/components/StatusBadge";
+import { isOtherMachine } from "@/lib/otherMachine";
 import { formatPrice, formatDate } from "@/lib/formatters";
 import { Plus, Upload, Trash2, FileSpreadsheet, Zap, MoreHorizontal, Tractor, Recycle, HandCoins } from "lucide-react";
 import { PageHeader, SearchField, ShowMore, Segmented } from "@/components/page/PageParts";
@@ -86,15 +87,22 @@ export default function MachinesList() {
     if (s === "이앙기") return "이앙기";
     return "기타";
   };
+  // 상태: 판매완료는 우리가 판 기계만, 타사기계(다른 곳에서 산 손님 기계)는 따로
   const typeFilteredData = useMemo(() => {
-    if (typeTab === "전체") return machines;
-    return machines?.filter((m) => normalizeClassification((m as any).classification) === typeTab);
-  }, [machines, typeTab]);
+    const statusOk = (m: MachineWithCustomer) => {
+      const other = isOtherMachine(m.machine_type);
+      if (statusTab === "타사기계") return other;
+      if (statusTab === "판매완료") return m.status === "판매완료" && !other;
+      if (statusTab === "재고중") return m.status === "재고중";
+      return true;
+    };
+    return machines?.filter((m) => (typeTab === "전체" || normalizeClassification((m as any).classification) === typeTab) && statusOk(m));
+  }, [machines, typeTab, statusTab]);
+  const otherCount = machines?.filter((m) => isOtherMachine(m.machine_type)).length ?? 0;
 
   const { search, setSearch, filtered } = useListFilter<MachineWithCustomer>({
     data: typeFilteredData,
     searchFields: ["model_name", "serial_number", "customers.name", "manufacturer", "key_number"],
-    tabFilters: { status: statusTab },
   });
   useEffect(() => setShown(100), [search, typeTab, statusTab]);
 
@@ -172,6 +180,7 @@ export default function MachinesList() {
               { value: "전체", label: "전체" },
               { value: "재고중", label: "재고중" },
               { value: "판매완료", label: "판매완료" },
+              { value: "타사기계", label: otherCount ? `타사기계 ${otherCount}` : "타사기계" },
             ]}
           />
         </div>
@@ -214,7 +223,7 @@ export default function MachinesList() {
                       <div className="text-xs text-muted-foreground font-mono">{m.manufacturer ? `${m.manufacturer} · ` : ""}{m.serial_number}{m.key_number ? <span className="font-sans"> · 키 {m.key_number}</span> : null}</div>
                     </td>
                     <td className="px-3 py-3 text-muted-foreground">{classLabel(m.classification) || "-"}</td>
-                    <td className="px-3 py-3"><div className="flex items-center gap-1.5"><TypeBadge type={m.machine_type} /><StatusBadge status={m.status} /></div></td>
+                    <td className="px-3 py-3"><div className="flex items-center gap-1.5"><MachineBadges type={m.machine_type} status={m.status} /></div></td>
                     <td className="px-3 py-3">
                       {m.customers?.name ? (
                         <Link to={`/customers/${m.customer_id}`} onClick={(e) => e.stopPropagation()} className="hover:text-primary">{m.customers.name}</Link>
@@ -222,7 +231,7 @@ export default function MachinesList() {
                     </td>
                     <td className="px-3 py-3 text-muted-foreground whitespace-nowrap tabular-nums">
                       {formatDate(m.entry_date)}
-                      {m.sale_date && <span className="block text-xs">판매 {formatDate(m.sale_date)}</span>}
+                      {m.sale_date && !isOtherMachine(m.machine_type) && <span className="block text-xs">판매 {formatDate(m.sale_date)}</span>}
                     </td>
                     <td className="px-3 py-3 text-right tabular-nums font-semibold whitespace-nowrap">{m.purchase_price ? formatPrice(m.purchase_price) : ""}</td>
                     <td className="px-2 py-3" onClick={(e) => e.stopPropagation()}><RowMenu m={m} /></td>
@@ -250,8 +259,7 @@ export default function MachinesList() {
                   <div className="-mr-2 -mt-1" onClick={(e) => e.stopPropagation()}><RowMenu m={m} /></div>
                 </div>
                 <div className="flex items-center gap-1.5 mt-3 flex-wrap">
-                  <TypeBadge type={m.machine_type} />
-                  <StatusBadge status={m.status} />
+                  <MachineBadges type={m.machine_type} status={m.status} />
                   {classLabel(m.classification) && <span className="text-xs text-muted-foreground">{classLabel(m.classification)}</span>}
                 </div>
                 <div className="flex items-center justify-between mt-3 text-sm">
