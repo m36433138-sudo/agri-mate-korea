@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLedger, fromLedgerEntries, fromPartSale, fromRepair, ledgerToStatement, ledgerYears, monthCounts, periodOf, type LedgerEntryRow } from "./customerLedger";
+import { buildLedger, fromLedgerEntries, fromPartSale, fromRepair, ledgerToStatement, ledgerYears, monthCounts, newBookView, oldBookCount, periodOf, type LedgerEntryRow } from "./customerLedger";
 
 const row = (o: Partial<LedgerEntryRow> & Pick<LedgerEntryRow, "source_key" | "entry_date" | "kind">): LedgerEntryRow => ({
   id: o.source_key, item_code: null, item_name: "", spec: null, quantity: null, unit: null, unit_price: 0, supply_amount: 0, vat_amount: 0,
@@ -77,6 +77,37 @@ describe("구천년·신천년 합치기", () => {
     expect(y25.closing).toBe(130);
     const all = buildLedger(lines, "2000-01-01", "2099-12-31");
     expect(all.closing).toBe(7); // 신천년: 0(연초 이월) + 7
+  });
+});
+
+describe("장부는 신천년 이월부터", () => {
+  const L = (o: Partial<LedgerEntryRow> & Pick<LedgerEntryRow, "source_key" | "entry_date" | "kind">): LedgerEntryRow => row(o);
+  const lines = fromLedgerEntries([
+    L({ source_key: "old-gj:mjc:1:2024-01-02", book: "old-gj", legacy_customer_code: "1", entry_date: "2024-01-02", kind: "carry", total_amount: 1000 }),
+    L({ source_key: "old-gj:mj:1", book: "old-gj", legacy_customer_code: "1", entry_date: "2025-06-01", kind: "sale", total_amount: 500 }),
+    // 구천년 장흥에만 남은 잔액: 신천년으로 넘어오지 않았다
+    L({ source_key: "old-jh:mjc:2:2024-01-01", book: "old-jh", legacy_customer_code: "2", entry_date: "2024-01-01", kind: "carry", total_amount: 450 }),
+    L({ source_key: "new:mjc:9:2025-04-01", book: "new", legacy_customer_code: "9", entry_date: "2025-04-01", kind: "carry", total_amount: 1500 }),
+    L({ source_key: "new:mj:2", book: "new", legacy_customer_code: "9", entry_date: "2025-11-20", kind: "sale", total_amount: 30 }),
+    L({ source_key: "new:mj:3", book: "new", legacy_customer_code: "9", entry_date: "2026-03-02", kind: "payment", paid_amount: 200 }),
+  ]);
+  it("구천년 줄을 빼면 첫 잔액이 신천년 이월이고 조정 줄이 없다", () => {
+    const shown = newBookView(lines);
+    expect(oldBookCount(lines)).toBe(1);
+    expect(ledgerYears(shown)).toEqual([2026, 2025]);
+    const y25 = buildLedger(shown, ...periodOf(2025, null));
+    expect(y25.opening).toBe(1500);
+    expect(y25.days.flatMap((d) => d.lines).some((l) => l.kind === "adjust")).toBe(false);
+    expect(y25.closing).toBe(1530);
+    expect(buildLedger(shown, "0000-01-01", "9999-12-31").closing).toBe(1330);
+  });
+  it("구천년을 펼쳐도 지금 잔액은 같고, 2025-11-01 줄이 신천년 이월로 맞춘다", () => {
+    const y25 = buildLedger(lines, ...periodOf(2025, null));
+    expect(y25.opening).toBe(1450);
+    const adj = y25.days.flatMap((d) => d.lines).find((l) => l.kind === "adjust");
+    expect(adj).toMatchObject({ date: "2025-11-01", total: 1500 - 1950 });
+    expect(adj?.name).toContain("여기부터 신천년 장부");
+    expect(buildLedger(lines, "0000-01-01", "9999-12-31").closing).toBe(1330);
   });
 });
 

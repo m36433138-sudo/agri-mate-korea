@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
-import { BookOpenText, ChevronLeft, ChevronRight, Gift, Printer, Plus, Undo2, Wallet, Trash2 } from "lucide-react";
+import { BookOpenText, ChevronLeft, ChevronRight, Gift, History, Printer, Plus, Undo2, Wallet, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { LedgerSlipDialog } from "@/components/customers/LedgerEntryDialogs";
 import { PaymentSlipDialog } from "@/components/receivables/PaymentSlipDialog";
@@ -15,7 +15,7 @@ import { invalidateReceivables as refreshLedger, useLedgerSwitchDate } from "@/c
 import { cn } from "@/lib/utils";
 import { fetchAllRows } from "@/lib/pagination";
 import {
-  appSlipOf, bookLines, buildLedger, fromLedgerEntries, ledgerToStatement, ledgerYears, monthCounts, periodOf,
+  appSlipOf, bookLines, buildLedger, fromLedgerEntries, ledgerToStatement, ledgerYears, monthCounts, newBookView, oldBookCount, periodOf,
   type LedgerEntryRow, type LedgerLine,
 } from "@/lib/customerLedger";
 import { StatementPrintDialog } from "@/components/print/StatementPrintDialog";
@@ -69,7 +69,12 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
   const [payOpen, setPayOpen] = useState(false);
   const [slipOpen, setSlipOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
-  const lines = useMemo(() => data?.lines ?? [], [data]);
+  const allLines = useMemo(() => data?.lines ?? [], [data]);
+  // 장부는 신천년 이월부터: 구천년(~2025-10-31) 기록은 참고로 펼쳐 볼 때만 붙인다
+  const [showOld, setShowOld] = useState(false);
+  const oldCount = useMemo(() => oldBookCount(allLines), [allLines]);
+  const newLines = useMemo(() => newBookView(allLines), [allLines]);
+  const lines = showOld ? allLines : newLines;
   const years = useMemo(() => ledgerYears(lines), [lines]);
   const [year, setYear] = useState<number | null>(null);
   const [month, setMonth] = useState<number | null>(null);
@@ -89,7 +94,8 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
   const doc = pickedLines.length ? ledgerToStatement(pickedLines, customer, pickedBalance) : null;
   const toggle = (date: string) => setPicked((p) => { const n = new Set(p); n.has(date) ? n.delete(date) : n.add(date); return n; });
 
-  const nowBalance = useMemo(() => buildLedger(lines, "0000-01-01", "9999-12-31").closing, [lines]);
+  const nowBalance = useMemo(() => buildLedger(newLines, "0000-01-01", "9999-12-31").closing, [newLines]);
+  const toggleOld = () => { setShowOld((v) => !v); setYear(null); setMonth(null); };
 
   /** 거래 입력(전표째)·입금·직접 입력 미수 지우기. 수리·판매 줄은 그 화면에서 고치거나 지우면 원장도 따라간다 */
   const removeLine = async (l: LedgerLine) => {
@@ -113,7 +119,7 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
   };
 
   if (isLoading) return <Skeleton className="h-40 w-full mb-6" />;
-  if (!lines.length && !canManage && !head) return null;
+  if (!allLines.length && !canManage && !head) return null;
   // 미수 함께로 가족 대표 장부에 적는 고객: 입금은 (자기 남은 잔액 다음) 대표 장부로 간다
   const headBalance = head ? fam?.outstanding[head.id] ?? 0 : 0;
   const payBalance = Math.max(0, nowBalance) + (head ? Math.max(0, headBalance) : 0);
@@ -214,10 +220,18 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <p className="text-xs text-muted-foreground mr-auto">
             {data?.switchDate
-              ? <>{data.switchDate} 전은 천년경영 기록이에요. 그날부터는 수리·부품 판매·기계 판매·거래 입력·입금을 저장하는 순간 여기 적혀요.
+              ? <>{data.switchDate} 전은 천년경영(신천년) 기록이에요. 그날부터는 수리·부품 판매·기계 판매·거래 입력·입금을 저장하는 순간 여기 적혀요.
                   {data.hiddenMj > 0 && <> 그 뒤로 가져온 천년경영 줄 {data.hiddenMj}개는 비교용이라 미수금 관리 「천년경영 비교」에서 봐요.</>}</>
               : "천년경영에서 가져온 기록과 CSGM에서 넣은 거래예요."}
+            {oldCount > 0 && (showOld
+              ? <> 구천년(2025-10-31까지) 기록은 참고용이에요. 2025-11-01 「여기부터 신천년 장부」 줄에서 잔액을 신천년 이월로 맞춰요.</>
+              : <> 잔액은 신천년 이월부터 계산해요.</>)}
           </p>
+          {oldCount > 0 && (
+            <Button size="sm" variant="outline" className="gap-1" onClick={toggleOld} title="구천년(장흥·강진) 장부 기록: 잔액에는 넣지 않고 참고로만 봐요">
+              <History className="h-4 w-4" />{showOld ? "구천년 기록 숨기기" : `구천년 기록 보기 (${won(oldCount)}줄)`}
+            </Button>
+          )}
           {view.days.length > 0 && (
             <Button size="sm" variant="ghost" onClick={() => setPicked(picked.size === view.days.length ? new Set() : new Set(view.days.map((d) => d.date)))}>
               {picked.size === view.days.length ? "선택 해제" : "기간 전체 선택"}
