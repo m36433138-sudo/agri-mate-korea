@@ -1,5 +1,6 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { takeHandoff } from "@/lib/photoHandoff";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
 import { ArrowRightLeft, BookOpen, ChevronDown, Download, FileUp, Image as ImageIcon, Loader2, Plus, Printer, Search, Trash2, Wallet } from "lucide-react";
@@ -113,7 +114,7 @@ export default function PurchasesPage() {
   const openNew = (init: PurchaseFormInitial | null = null) => { setInitial(init); setFormOpen(true); };
 
   // 명세서 올리기: 얀마 PDF는 글자층으로 바로, 그 밖에는 AI가 읽어 등록 칸을 채운다 (사람이 확인 후 저장)
-  const readFile = async (file: File) => {
+  const readFile = async (file: File, more: File[] = []) => {
     try {
       if (file.size > 10 * 1024 * 1024) throw new Error("10MB 이하 파일만 올릴 수 있어요");
       if (isPdf(file)) {
@@ -145,7 +146,7 @@ export default function PurchasesPage() {
       openNew({
         kind: d.kind, vendorName: d.vendorName, businessNumber: d.businessNumber, date: d.date, items: d.items,
         payment: card ? "카드" : d.payment, cardId: card?.id ?? null, statementBalance: d.statementBalance, filePath: path, source: "statement",
-        photos: file.type.startsWith("image/") ? [file] : [],
+        photos: [file, ...more].filter((f) => f.type.startsWith("image/")),
       });
     } catch (e) {
       toast.error(`명세서를 읽지 못했어요: ${(e as Error).message}`, { description: "「매입 등록」으로 직접 적어 주세요." });
@@ -153,6 +154,14 @@ export default function PurchasesPage() {
       setBusy(null);
     }
   };
+
+  // 홈 「사진으로 등록」 → 매입: 첫 파일을 읽고 나머지 사진은 매입 사진으로 붙인다
+  useEffect(() => {
+    if (!canManage) return;
+    const files = takeHandoff("purchase");
+    if (files?.length) void readFile(files[0], files.slice(1));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canManage]);
 
   return (
     <div className="space-y-4">

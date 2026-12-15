@@ -9,9 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import { isPurchasePhoto, ownsFile } from "@/lib/machinePhotos";
 import { signMachinePhotos } from "@/components/machines/machinePhotoUrls";
 
-const BUCKET = "machine-photos";
-const MAX_EDGE = 1600;
-const JPEG_QUALITY = 0.82;
+import { MACHINE_PHOTO_BUCKET as BUCKET, compressPhoto } from "./machinePhotoUpload";
 
 type MachinePhoto = {
   id: string;
@@ -26,49 +24,6 @@ type MachinePhoto = {
   purchase_id?: string | null;
   url?: string;
 };
-
-async function loadImage(file: File) {
-  const url = URL.createObjectURL(file);
-  try {
-    return await new Promise<HTMLImageElement>((resolve, reject) => {
-      const image = new Image();
-      image.onload = () => resolve(image);
-      image.onerror = () => reject(new Error("이미지를 읽을 수 없습니다."));
-      image.src = url;
-    });
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
-async function compressPhoto(file: File) {
-  if (!file.type.startsWith("image/")) throw new Error("이미지 파일만 등록할 수 있습니다.");
-
-  const image = await loadImage(file);
-  const scale = Math.min(1, MAX_EDGE / Math.max(image.naturalWidth, image.naturalHeight));
-  const width = Math.max(1, Math.round(image.naturalWidth * scale));
-  const height = Math.max(1, Math.round(image.naturalHeight * scale));
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("사진 크기를 줄일 수 없습니다.");
-
-  context.fillStyle = "#ffffff";
-  context.fillRect(0, 0, width, height);
-  context.drawImage(image, 0, 0, width, height);
-
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (result) => result ? resolve(result) : reject(new Error("사진 압축에 실패했습니다.")),
-      "image/jpeg",
-      JPEG_QUALITY,
-    );
-  });
-
-  const baseName = file.name.replace(/\.[^.]+$/, "") || "machine-photo";
-  return new File([blob], `${baseName}.jpg`, { type: "image/jpeg", lastModified: Date.now() });
-}
 
 function formatBytes(bytes: number | null) {
   if (!bytes) return "";
