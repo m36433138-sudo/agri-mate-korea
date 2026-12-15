@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { OtherMachineBadge, OtherMachineNote } from "@/components/StatusBadge";
+import { isOtherMachine } from "@/lib/otherMachine";
 import { ErrorCodePicker, type PickedErrorCode } from "@/components/errorCodes/ErrorCodePicker";
 import { type RepairPaymentMode } from "@/lib/repairBilling";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -186,6 +188,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
     },
   });
   const stockMachine = pickedMachine?.status === "재고중";
+  const otherMachine = isOtherMachine(pickedMachine?.machine_type);
   const [selectedMachineName, setSelectedMachineName] = useState(machineName || "");
   const [machineResults, setMachineResults] = useState<any[]>([]);
   // 검색이 끝난 글자 (결과 0건 안내를 검색 도중에 띄우지 않으려고)
@@ -940,6 +943,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
                 <div>
                   <Label>기계</Label>
                   <Input value={selectedMachineName} disabled className="bg-muted" />
+                  {otherMachine && <OtherMachineNote />}
                 </div>
               ) : (
                 <>
@@ -989,6 +993,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
                     {!selectedCustomerId ? (
                       <p className="text-xs text-muted-foreground py-2">고객을 먼저 선택해주세요.</p>
                     ) : selectedMachineId ? (
+                      <>
                       <div className="flex items-center gap-2">
                         <Input value={selectedMachineName} disabled className="bg-muted flex-1" />
                         <Button
@@ -1004,6 +1009,8 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
                           <X className="h-4 w-4" />
                         </Button>
                       </div>
+                      {otherMachine && <OtherMachineNote />}
+                      </>
                     ) : (
                       <>
                         {customerMachines.length > 0 && (
@@ -1016,10 +1023,11 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
                                   onClick={() => pickMachine(m)}
                                   className="text-left p-2 rounded-md border hover:bg-accent transition-colors"
                                 >
-                                  <div className="flex items-center gap-2">
+                                  <div className="flex items-center gap-2 flex-wrap">
                                     <span className="text-sm font-medium">{m.model_name}</span>
-                                    {(m.classification || m.machine_type) && (
-                                      <span className="text-[10px] text-muted-foreground">{[m.classification, m.machine_type].filter(Boolean).join(" · ")}</span>
+                                    {isOtherMachine(m.machine_type) && <OtherMachineBadge />}
+                                    {(m.classification || (m.machine_type && !isOtherMachine(m.machine_type))) && (
+                                      <span className="text-[10px] text-muted-foreground">{[m.classification, isOtherMachine(m.machine_type) ? null : m.machine_type].filter(Boolean).join(" · ")}</span>
                                     )}
                                   </div>
                                   <span className="text-[11px] text-muted-foreground font-mono">{m.serial_number}</span>
@@ -1062,7 +1070,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
                               >
                                 <div className="flex items-center gap-2">
                                   <span className="font-medium">{machine.model_name}</span>
-                                  {machine.machine_type && (
+                                  {isOtherMachine(machine.machine_type) ? <OtherMachineBadge /> : machine.machine_type && (
                                     <span className="text-xs text-muted-foreground">{machine.machine_type}</span>
                                   )}
                                 </div>

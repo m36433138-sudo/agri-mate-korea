@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { StatusBadge, TypeBadge } from "@/components/StatusBadge";
+import { MachineBadges, OtherMachineNote } from "@/components/StatusBadge";
+import { isOtherMachine } from "@/lib/otherMachine";
 import { formatPrice, formatDate } from "@/lib/formatters";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -129,6 +130,7 @@ export default function MachineDetail() {
 
   if (isLoading) return <div className="space-y-4"><Skeleton className="h-48 w-full" /><Skeleton className="h-64 w-full" /></div>;
   if (!machine) return <p className="text-muted-foreground">기계를 찾을 수 없습니다.</p>;
+  const isOther = isOtherMachine(machine.machine_type);
 
   return (
     <div>
@@ -171,9 +173,8 @@ export default function MachineDetail() {
                 updatedAt={(machine as any).updated_at}
                 className="mt-1 print:hidden"
               />
-              <div className="flex gap-1.5 items-center mt-2 flex-wrap">
-                <TypeBadge type={machine.machine_type} />
-                <StatusBadge status={machine.status} />
+              <div className="flex gap-1.5 items-center mt-2 flex-wrap empty:hidden">
+                {!isOther && <MachineBadges type={machine.machine_type} status={machine.status} />}
                 {canSeeAttachments && (machine as any).attachment_catalog && (
                   // 작업기 관리의 모델과 이어진 작업기: 같은 모델 재고·판매를 한눈에
                   <Link to={`/attachments?item=${(machine as any).attachment_catalog.id}`}
@@ -182,6 +183,8 @@ export default function MachineDetail() {
                   </Link>
                 )}
               </div>
+              {/* 우리가 판 기계가 아님을 접수·수리 때 바로 알아보게 */}
+              {isOther && <OtherMachineNote />}
             </div>
             <Button variant="outline" onClick={() => setEditOpen(true)} className="h-11 w-11 p-0 rounded-full shrink-0 print:hidden" aria-label="기계 정보 수정" title="수정">
               <Pencil className="h-4 w-4" />
@@ -197,8 +200,8 @@ export default function MachineDetail() {
             {(machine as any).salesperson && <InfoItem label="영업담당" value={(machine as any).salesperson} />}
             {machine.status === "판매완료" && (
               <>
-                <InfoItem label="판매가" value={machine.sale_price ? formatPrice(machine.sale_price) : "-"} bold primary />
-                <InfoItem label="판매일" value={machine.sale_date ? formatDate(machine.sale_date) : "-"} />
+                {!isOther && <InfoItem label="판매가" value={machine.sale_price ? formatPrice(machine.sale_price) : "-"} bold primary />}
+                {!isOther && <InfoItem label="판매일" value={machine.sale_date ? formatDate(machine.sale_date) : "-"} />}
                 {machine.customers && (
                   <InfoItem label="고객" value={
                     <Link to={`/customers/${(machine.customers as any).id}`} className="text-primary hover:underline print:text-black print:no-underline">
@@ -222,7 +225,7 @@ export default function MachineDetail() {
           {machine.status === "재고중" && (
             <div className="mt-6 pt-4 border-t print:hidden">
               <Button onClick={() => setSaleOpen(true)}>
-                {machine.machine_type === "타사기계" ? "고객 연결" : "판매 처리"}
+                {isOther ? "고객 연결" : "판매 처리"}
               </Button>
             </div>
           )}
@@ -230,13 +233,13 @@ export default function MachineDetail() {
             <div className="mt-6 pt-4 border-t print:hidden flex flex-wrap gap-2">
               {!machine.customer_id && (
                 <Button onClick={() => setLinkBuyerOpen(true)}>
-                  <UserPlus className="h-4 w-4 mr-1.5" /> 구매자 고객 연결
+                  <UserPlus className="h-4 w-4 mr-1.5" /> {isOther ? "고객 연결" : "구매자 고객 연결"}
                 </Button>
               )}
               <Button variant="outline" onClick={() => setTradeInOpen(true)}>
                 <Undo2 className="h-4 w-4 mr-1.5" /> 중고 인수 (재고 편입)
               </Button>
-              {canCancelSale && machine.machine_type !== "타사기계" && (
+              {canCancelSale && !isOther && (
                 <Button variant="outline" className="text-destructive hover:text-destructive" onClick={() => setReturnOpen(true)}>
                   <RotateCcw className="h-4 w-4 mr-1.5" /> 판매 취소(반납)
                 </Button>
@@ -791,6 +794,7 @@ function EditMachineDialog({ open, onOpenChange, machine }: { open: boolean; onO
       qc.invalidateQueries({ queryKey: ["machines"] });
       qc.invalidateQueries({ queryKey: ["used-listing"] });
       qc.invalidateQueries({ queryKey: ["used-listings"] });
+      qc.invalidateQueries({ queryKey: ["other-machines"] });
       toast({ title: "기계 정보가 수정되었습니다." });
       onOpenChange(false);
     },
@@ -926,6 +930,7 @@ function TradeInDialog({ open, onOpenChange, machine }: { open: boolean; onOpenC
       qc.invalidateQueries({ queryKey: ["machines"] });
       qc.invalidateQueries({ queryKey: ["used-listing"] });
       qc.invalidateQueries({ queryKey: ["used-listings"] });
+      qc.invalidateQueries({ queryKey: ["other-machines"] });
       qc.invalidateQueries({ queryKey: ["customers"] });
       qc.invalidateQueries({ queryKey: ["machine-sales-history", machine.id] });
       toast({ title: "중고 인수 완료", description: "재고(중고기계)로 편입되었습니다. 수리 이력은 그대로 유지됩니다." });

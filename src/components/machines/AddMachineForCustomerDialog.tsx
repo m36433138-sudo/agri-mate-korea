@@ -55,6 +55,7 @@ export function AddMachineForCustomerDialog({ open, onOpenChange, customerId, in
     onSuccess: (m) => {
       qc.invalidateQueries({ queryKey: ["customer-machines", customerId] });
       qc.invalidateQueries({ queryKey: ["machines"] });
+      qc.invalidateQueries({ queryKey: ["other-machines"] });
       toast({ title: "기계가 등록되었습니다." });
       onOpenChange(false);
       if (m) onCreated?.(m);

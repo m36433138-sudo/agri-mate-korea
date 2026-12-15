@@ -22,6 +22,9 @@ import { RowAuthorship } from "@/components/operations/RowAuthorship";
 import { cn } from "@/lib/utils";
 import { StockMachineField, useBoardMachine } from "@/components/operations/StockMachineField";
 import { BOARD_MACHINE_TYPES, stockRowFields, type BoardStockMachine } from "@/lib/stockBoard";
+import { boardOtherMachine } from "@/lib/otherMachine";
+import { useOtherMachines } from "@/components/machines/otherMachineData";
+import { OtherMachineNote } from "@/components/StatusBadge";
 
 const MACHINE_TYPES = BOARD_MACHINE_TYPES;
 const GONE = "이 작업을 찾지 못했어요. 다른 사람이 지웠거나 옮겼을 수 있으니 새로고침해 주세요.";
@@ -117,6 +120,11 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const { toast } = useToast();
   const isEdit = !!row;
+  // 등록된 타사기계(다른 곳에서 산 손님 기계)와 맞으면 접수 때 바로 알린다
+  const { data: otherMachines = [] } = useOtherMachines(open);
+  const otherHit = !stockMode && otherMachines.length > 0
+    ? boardOtherMachine({ customerId: selectedCustomerId, customerName: form.name, phone: form.phone, model: form.model, serial: form.serial_number }, otherMachines)
+    : null;
 
   useEffect(() => {
     if (open) {
@@ -447,6 +455,9 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
               placeholder="모델명 검색 또는 직접 입력"
             />
           </div>
+
+          {/* 접수할 때 타사기계(다른 곳에서 산 손님 기계)인지 바로 보이게 */}
+          {otherHit && <OtherMachineNote className="col-span-2 mt-0" />}
 
           {/* S/N — 앱 내부에서만 관리 */}
           <div className="col-span-2">

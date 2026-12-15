@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { isOtherMachine } from "@/lib/otherMachine";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -51,7 +52,7 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
 }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const linkOnly = machine.machine_type === "타사기계";
+  const linkOnly = isOtherMachine(machine.machine_type);
   const { data: listing } = useUsedListingFor(open ? machine.id : undefined);
   const [f, setF] = useState<SaleForm>(() => emptySaleForm(kstToday(), initialPrice));
   const [saving, setSaving] = useState(false);

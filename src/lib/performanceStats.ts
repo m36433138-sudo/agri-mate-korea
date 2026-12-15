@@ -4,6 +4,7 @@
  * 화면은 이 함수들만 쓰고, 값은 모두 실제 기록에서 나온다.
  */
 import { parseSheetDate, daysBetween, type SheetRow } from "@/types/operations";
+import { isOtherMachine } from "@/lib/otherMachine";
 
 export type StatsPeriod = "이번달" | "지난달" | "3개월" | "올해" | "작년";
 export type StatsBranch = "전체" | "장흥" | "강진";
@@ -99,7 +100,7 @@ export type BoardRec = {
 };
 
 /** 다른 회사 기계 거래(타사기계)는 우리 판매가 아니다 */
-export const isOwnSale = (machineType: string | null | undefined) => machineType !== "타사기계" && machineType !== "타사구매";
+export const isOwnSale = (machineType: string | null | undefined) => !isOtherMachine(machineType);
 
 /** 작업현황판 완료 줄 → 실적 기록. 실적 날짜는 출고일 → 수리완료일 → 앱에서 마지막으로 고친 날 → 입고일 */
 export function boardRecOf(r: SheetRow, i: number): BoardRec {

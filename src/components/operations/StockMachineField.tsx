@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isOtherMachine } from "@/lib/otherMachine";
 import { useQuery } from "@tanstack/react-query";
 import { Search, Warehouse, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -51,7 +52,7 @@ export function StockMachineField({ value, onPick, onClear }: {
       const { data, error } = await query;
       if (error) throw new Error(error.message);
       // 타사기계는 손님 기계 기록이라 재고 수리 대상이 아니다
-      return sortStockMachines(((data ?? []) as BoardStockMachine[]).filter((m) => m.machine_type !== "타사기계"));
+      return sortStockMachines(((data ?? []) as BoardStockMachine[]).filter((m) => !isOtherMachine(m.machine_type)));
     },
   });
 
