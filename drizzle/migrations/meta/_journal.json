@@ -617,6 +617,13 @@
       "when": 1796200000051,
       "tag": "0087_fingerprint_days",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1796200000052,
+      "tag": "0088_fingerprint_fixes",
+      "breakpoints": true
     }
   ]
 }
