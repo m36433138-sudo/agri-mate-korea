@@ -44,7 +44,7 @@ export function membersByHead(rows: FamilyMember[]): Map<string, { id: string; n
 
 /** 가족·장부가 바뀌면 다시 읽을 것들 */
 export function invalidateFamily(qc: QueryClient) {
-  for (const k of ["customer-family", "family-members", "customer", "customers", "customers-search", "customer-relations-all", "audit-row"]) {
+  for (const k of ["customer-family", "family-members", "customer", "customers", "customers-search", "customer-relations-all", "audit-row", "related-machines", "machine-owner"]) {
     qc.invalidateQueries({ queryKey: [k] });
   }
   invalidateReceivables(qc);

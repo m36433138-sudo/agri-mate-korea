@@ -16,6 +16,8 @@ export type RepairForStatement = {
   waived_amount?: number | null;
   machine?: { model_name: string | null; serial_number: string | null } | null;
   customer?: { name: string; phone: string | null; address: string | null } | null;
+  /** 청구 고객이 기계 주인과 다르면 기계 주인 이름 (법인으로 계산한 개인 기계 등) */
+  machineOwner?: string | null;
   parts: { part_number: string | null; part_name: string | null; quantity: number; unit_price: number }[];
   /** 이 수리로 생긴 미수금 (없으면 완납) */
   receivable?: { amount: number; paid_amount: number; is_paid: boolean } | null;
@@ -53,15 +55,15 @@ export function repairToStatement(r: RepairForStatement): StatementDoc {
     total,
     paid,
     payLabel: free ? "무상(서비스)" : outstanding > 0 ? (paid > 0 ? "일부 입금" : "외상") : "완납",
-    notes: [machine && `기계: ${machine}`, r.repair_content && `수리 내용: ${r.repair_content}`, r.notes].filter(Boolean).join("\n") || null,
+    notes: [machine && `기계: ${machine}${r.machineOwner ? ` · 기계 주인 ${r.machineOwner}` : ""}`, r.repair_content && `수리 내용: ${r.repair_content}`, r.notes].filter(Boolean).join("\n") || null,
     freeService: free ? { waived, reason: r.free_reason } : null,
   };
 }
 
-/** 수리 한 건을 거래명세서용으로 불러온다 (기계·고객·부품·미수금) */
+/** 수리 한 건을 거래명세서용으로 불러온다 (기계·고객·부품·미수금). 청구 고객이 따로 있으면 그 고객 앞으로 */
 export async function loadRepairForStatement(repairId: string): Promise<RepairForStatement> {
   const [{ data: r, error }, { data: parts }, { data: recs }] = await Promise.all([
-    db.from("repairs").select("id, repair_date, repair_content, technician, labor_cost, total_cost, notes, is_free_service, free_reason, waived_amount, machines(model_name, serial_number, customers(name, phone, address))").eq("id", repairId).single(),
+    db.from("repairs").select("id, repair_date, repair_content, technician, labor_cost, total_cost, notes, is_free_service, free_reason, waived_amount, bill:customers!repairs_bill_customer_id_fkey(name, phone, address), machines(model_name, serial_number, customers(name, phone, address))").eq("id", repairId).single(),
     db.from("repair_parts").select("quantity, unit_price, parts(part_number, part_name)").eq("repair_id", repairId),
     db.from("finance_records").select("amount, paid_amount, is_paid").eq("source_type", "repair").eq("source_id", repairId).limit(1),
   ]);
@@ -69,7 +71,8 @@ export async function loadRepairForStatement(repairId: string): Promise<RepairFo
   return {
     ...r,
     machine: r.machines ? { model_name: r.machines.model_name, serial_number: r.machines.serial_number } : null,
-    customer: r.machines?.customers ?? null,
+    customer: r.bill ?? r.machines?.customers ?? null,
+    machineOwner: r.bill ? r.machines?.customers?.name ?? null : null,
     parts: (parts ?? []).map((p: any) => ({ part_number: p.parts?.part_number ?? null, part_name: p.parts?.part_name ?? null, quantity: p.quantity, unit_price: p.unit_price })),
     receivable: recs?.[0] ?? null,
   };

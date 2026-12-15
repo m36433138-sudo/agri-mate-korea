@@ -28,6 +28,9 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { BillCustomerPicker } from "@/components/customers/BillCustomerPicker";
+import { useBillOptions } from "@/components/customers/sharedMachineData";
+import { billCustomerForSave } from "@/lib/billCustomer";
 
 type PartRow = {
   key: string;
@@ -60,6 +63,9 @@ export default function RepairEditDialog({ open, onOpenChange, repair }: Props) 
   const [isFree, setIsFree] = useState(false);
   const [freeReason, setFreeReason] = useState("");
   const [stockRepair, setStockRepair] = useState(false);
+  // 수리비 청구 고객 (비면 기계 주인). 법인·가족처럼 계산만 따로 하는 고객으로 바꿀 수 있다
+  const [billId, setBillId] = useState<string | null>(null);
+  const bill = useBillOptions(repair?.machine_id ?? null, open && !!repair?.machine_id);
 
   const [partRows, setPartRows] = useState<PartRow[]>([]);
   const [defaultBranch, setDefaultBranch] = useState<"장흥" | "강진">("장흥");
@@ -115,6 +121,7 @@ export default function RepairEditDialog({ open, onOpenChange, repair }: Props) 
       setIsFree(!!repair.is_free_service);
       setFreeReason(repair.free_reason ?? "");
       setStockRepair(!!repair.stock_repair);
+      setBillId(repair.bill_customer_id ?? null);
       setPartSearch("");
       setManualName("");
       setManualNumber("");
@@ -263,6 +270,8 @@ export default function RepairEditDialog({ open, onOpenChange, repair }: Props) 
           notes: notes || null,
           accounting_posted: accountingPosted,
           stock_repair: stockRepair,
+          // 청구 고객을 모르는 화면에서 열었으면(값이 안 넘어옴) 그대로 둔다
+          ...("bill_customer_id" in repair ? { bill_customer_id: stockRepair ? null : billCustomerForSave(billId, bill.owner?.id) } : {}),
         } as never)
         .eq("id", repair.id);
       if (error) throw error;
@@ -356,7 +365,7 @@ export default function RepairEditDialog({ open, onOpenChange, repair }: Props) 
   const valid = repairDate && repairContent;
 
   const snapshot = JSON.stringify({
-    repairDate, repairContent, technician, laborCost, operatingHours, notes, accountingPosted, isFree, freeReason, stockRepair,
+    repairDate, repairContent, technician, laborCost, operatingHours, notes, accountingPosted, isFree, freeReason, stockRepair, billId,
     parts: partRows.map((r) => [r.part_id, r.part_name, r.part_number, r.quantity, r.unit_price, r.branch]),
   });
   const closeNow = useCallback(() => onOpenChange(false), [onOpenChange]);
@@ -443,6 +452,10 @@ export default function RepairEditDialog({ open, onOpenChange, repair }: Props) 
                 : "판매 전에 우리 재고로 한 수리였다면 켜세요. 켜면 손님 원장에서 빠지고 판매 손익 원가로 들어가요."}
             </p>
           </div>
+
+          {!stockRepair && "bill_customer_id" in (repair ?? {}) && (
+            <BillCustomerPicker className="mt-0" options={bill.options} value={billId ?? bill.owner?.id ?? null} onChange={setBillId} />
+          )}
 
           <div className="rounded-lg border p-3 space-y-2">
             <div className="flex items-center gap-2">

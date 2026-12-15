@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { OtherMachineBadge } from "@/components/StatusBadge";
 import { isOtherMachine } from "@/lib/otherMachine";
 import { formatPrice, formatDate } from "@/lib/formatters";
-import { ArrowLeft, Pencil, UserCheck, FolderOpen, Plus, Trash2, ExternalLink, History, Wallet, ShoppingCart, Phone, MapPin, Tractor, Handshake, MoreHorizontal, Combine } from "lucide-react";
+import { ArrowLeft, Pencil, UserCheck, FolderOpen, Plus, Trash2, ExternalLink, History, Wallet, ShoppingCart, Phone, MapPin, Tractor, Handshake, MoreHorizontal, Combine, Users } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -43,6 +43,9 @@ import { useLedgerSwitchDate, usePromises } from "@/components/receivables/recei
 import { accountRecordLine } from "@/lib/mjReconcile";
 import { classificationChoices, classificationLabel } from "@/lib/machineModels";
 import { toastDeleted } from "@/components/trash/undoDelete";
+import { useRelatedMachines } from "@/components/customers/sharedMachineData";
+import { BillTag } from "@/components/customers/BillCustomerPicker";
+import { billNameOf, mergeCustomerRepairs } from "@/lib/billCustomer";
 
 const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "존디어", "펜트", "도이치바", "기타"];
 
@@ -242,18 +245,25 @@ export default function CustomerDetail() {
   }, [machines, salesHistory, id]);
 
   const machineIds = machines?.map(m => m.id) ?? [];
+  // 법인·가족으로 이어진 고객의 기계 (기계는 그 고객에게 두고 여기서 같이 본다)
+  const related = useRelatedMachines(id);
 
+  // 내 기계 수리 + 다른 고객 기계지만 이 고객에게 청구한 수리 (법인으로 계산한 개인 기계 등)
   const { data: repairs } = useQuery({
-    queryKey: ["customer-repairs", id],
-    enabled: machineIds.length > 0,
+    queryKey: ["customer-repairs", id, machineIds],
+    enabled: !!id && machines !== undefined,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("repairs")
-        .select("*, machines(model_name)")
-        .in("machine_id", machineIds)
-        .order("repair_date", { ascending: false });
-      if (error) throw error;
-      return data;
+      const db = supabase as any;
+      const sel = "*, bill:customers!repairs_bill_customer_id_fkey(name), machines(model_name, customer_id, customers(name))";
+      const [own, billed] = await Promise.all([
+        machineIds.length
+          ? db.from("repairs").select(sel).in("machine_id", machineIds).order("repair_date", { ascending: false })
+          : Promise.resolve({ data: [], error: null }),
+        db.from("repairs").select(sel).eq("bill_customer_id", id).order("repair_date", { ascending: false }),
+      ]);
+      if (own.error) throw own.error;
+      if (billed.error) throw billed.error;
+      return mergeCustomerRepairs(own.data ?? [], billed.data ?? []) as any[];
     },
   });
 
@@ -265,7 +275,8 @@ export default function CustomerDetail() {
   repairs?.forEach((r: any) => {
     const mid = r.machine_id;
     if (!repairsByMachine[mid]) {
-      repairsByMachine[mid] = { machineName: r.machines?.model_name || "알 수 없음", items: [] };
+      const owner = r.machines?.customer_id && r.machines.customer_id !== id ? r.machines?.customers?.name : null;
+      repairsByMachine[mid] = { machineName: `${r.machines?.model_name || "알 수 없음"}${owner ? ` · ${owner} 기계` : ""}`, items: [] };
     }
     repairsByMachine[mid].items.push(r);
   });
@@ -344,7 +355,10 @@ export default function CustomerDetail() {
               <Tractor className="h-4 w-4 text-primary shrink-0" />
               <span className="min-w-0">
                 <span className="block text-xs text-muted-foreground">보유 기계</span>
-                <span className="block font-semibold">{machines?.length ?? 0}대</span>
+                <span className="block font-semibold">
+                  {machines?.length ?? 0}대
+                  {related.machines.length > 0 && <span className="text-xs font-normal text-muted-foreground"> · 관계 고객 {related.machines.length}대</span>}
+                </span>
               </span>
             </div>
           </div>
@@ -615,6 +629,36 @@ export default function CustomerDetail() {
               })}
             </div>
           )}
+          {related.groups.length > 0 && (
+            <div className="mt-4 border-t pt-3 space-y-3">
+              <div>
+                <p className="text-sm font-semibold flex items-center gap-1.5"><Users className="h-4 w-4 text-muted-foreground" />관계 고객 기계 (같이 보기)</p>
+                <p className="text-xs text-muted-foreground mt-0.5">기계는 아래 고객에게 등록돼 있어요. 계산만 따로 하면 수리 등록 때 「수리비 청구」에서 이 고객을 고르세요.</p>
+              </div>
+              {related.groups.map((g) => (
+                <div key={g.ownerId}>
+                  <Link to={`/customers/${g.ownerId}`} className="text-xs font-semibold hover:text-primary">
+                    {g.ownerName} <span className="font-normal text-muted-foreground">({g.role}) · {g.machines.length}대</span>
+                  </Link>
+                  <ul className="mt-1.5 grid gap-1.5 sm:grid-cols-2">
+                    {g.machines.map((m) => (
+                      <li key={m.id}>
+                        <Link to={`/machines/${m.id}`} className="block rounded-lg border px-3 py-2 hover:bg-muted/50 transition-colors">
+                          <span className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-sm font-medium [overflow-wrap:anywhere]">{m.model_name}</span>
+                            {isOtherMachine(m.machine_type) && <OtherMachineBadge />}
+                            {m.classification && <span className="text-[11px] text-muted-foreground">{m.classification}</span>}
+                          </span>
+                          <span className="block text-xs font-mono text-muted-foreground [overflow-wrap:anywhere]">{m.serial_number}</span>
+                          {m.key_number && <span className="block text-xs text-amber-700 dark:text-amber-300">키 번호: <span className="font-mono">{m.key_number}</span></span>}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -639,6 +683,7 @@ export default function CustomerDetail() {
                           {formatDate(r.repair_date)}{r.technician ? ` · ${r.technician}` : ""}
                           {r.labor_cost > 0 ? ` · 공임비 ${formatPrice(r.labor_cost)}` : ""}
                         </p>
+                        {r.bill_customer_id && r.bill_customer_id !== id && billNameOf(r) && <BillTag name={billNameOf(r)!} className="mt-1" />}
                       </div>
                     ))}
                   </div>

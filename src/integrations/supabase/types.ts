@@ -5398,6 +5398,7 @@ export type Database = {
       repairs: {
         Row: {
           accounting_posted: boolean
+          bill_customer_id: string | null
           created_at: string
           free_reason: string | null
           id: string
@@ -5420,6 +5421,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           accounting_posted?: boolean
+          bill_customer_id?: string | null
           created_at?: string
           free_reason?: string | null
           id?: string
@@ -5441,6 +5443,7 @@ export type Database = {
         }
         Update: {
           accounting_posted?: boolean
+          bill_customer_id?: string | null
           created_at?: string
           free_reason?: string | null
           id?: string
@@ -5461,6 +5464,13 @@ export type Database = {
           waived_amount?: number
         }
         Relationships: [
+          {
+            foreignKeyName: "repairs_bill_customer_id_fkey"
+            columns: ["bill_customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "repairs_machine_id_fkey"
             columns: ["machine_id"]
