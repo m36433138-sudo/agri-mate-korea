@@ -12,6 +12,7 @@ import { fetchAllRows } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
 import { kstDate } from "@/hooks/useMyAttendance";
 import { useHrEmployees } from "@/lib/hrApi";
+import { SheetCompare } from "@/components/hr/SheetCompare";
 import {
   DEFAULT_FP_RULES, DOW, computeWeeks, dotDate, hasAnyStamp, hoursText, monthPeriod, parseFingerprintSheet,
   type FpDay, type FpFix, type FpRules, type FpSheet, type FpWeek,
@@ -158,6 +159,8 @@ export default function FingerprintAttendance() {
   const [rules, setRules] = useState<FpRules>(loadRules);
   const [open, setOpen] = useState<string | null>(null);
   const [fixing, setFixing] = useState<FixTarget | null>(null);
+  // 연장 계산 / 시트(직접 적은 시각)와 다른 날
+  const [view, setView] = useState<"calc" | "sheet">("calc");
   const setRule = (patch: Partial<FpRules>) => setRules((r) => { const n = { ...r, ...patch }; try { localStorage.setItem(RULES_KEY, JSON.stringify(n)); } catch { /* 저장 못 해도 화면은 된다 */ } return n; });
 
   const range = useMemo(() => monthPeriod(month), [month]);
@@ -203,7 +206,7 @@ export default function FingerprintAttendance() {
       const weeks = computeWeeks(p.days, range.from, range.to, rules, undefined, until, fixesByName.get(name));
       const allDays = weeks.flatMap((w) => w.days);
       return {
-        name, branches: [...p.branches].sort(), stamped: hasAnyStamp(p.days), weeks,
+        name, branches: [...p.branches].sort(), days: p.days, stamped: hasAnyStamp(p.days), weeks,
         total: weeks.reduce((s, w) => s + w.total, 0), overtime: weeks.reduce((s, w) => s + w.overtime, 0), evening: weeks.reduce((s, w) => s + w.evening, 0),
         checks: allDays.filter(needsCheck).length, fixed: allDays.filter((d) => d.fixed).length,
       };
@@ -323,10 +326,12 @@ export default function FingerprintAttendance() {
         </div>
         <span className="rounded-full bg-muted px-2.5 py-1 text-xs tabular-nums">계산 기간 <b>{dotDate(range.from)}({dowOf(range.from)}) ~ {dotDate(range.to)}({dowOf(range.to)})</b></span>
         <Segmented<"all" | (typeof BRANCHES)[number]> label="지점" value={branch} onChange={setBranch} options={[{ value: "all", label: "전체" }, ...BRANCHES.map((b) => ({ value: b, label: b }))]} />
+        <Segmented<"calc" | "sheet"> label="보기" value={view} onChange={setView} options={[{ value: "calc", label: "연장 계산" }, { value: "sheet", label: "시트와 다른 날" }]} />
         {latest && <span className="text-xs text-muted-foreground ml-auto">마지막 기록 {latest}</span>}
       </div>
 
       {isLoading ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />불러오는 중…</p>
+        : view === "sheet" ? <SheetCompare people={people} from={range.from} to={range.to} fixesByName={fixesByName} />
         : !shown.length ? (
           <p className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">
             이 달 지문 기록이 없어요. 「지문 기록 올리기」로 출퇴근기에서 내려받은 엑셀(장흥·강진)을 올려 주세요.

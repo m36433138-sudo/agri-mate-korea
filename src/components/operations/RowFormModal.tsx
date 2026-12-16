@@ -21,6 +21,9 @@ import { OP_STATUS_META, OP_STATUS_ORDER, boardStatus, oddStatusLabel, sheetDate
 import { RowAuthorship } from "@/components/operations/RowAuthorship";
 import { cn } from "@/lib/utils";
 import { StockMachineField, useBoardMachine } from "@/components/operations/StockMachineField";
+import { BuyerLine, buyerOfRow, type BoardBuyer } from "@/components/operations/BoardPrepDialog";
+import { setBoardBuyer } from "@/components/operations/stockBoardData";
+import { CustomerPickerDialog } from "@/components/quotes/PickerDialogs";
 import { BOARD_MACHINE_TYPES, stockRowFields, type BoardStockMachine } from "@/lib/stockBoard";
 import { boardOtherMachine } from "@/lib/otherMachine";
 import { useOtherMachines } from "@/components/machines/otherMachineData";
@@ -112,6 +115,9 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
   // 재고 기계 작업: 손님 대신 우리 재고(중고·새) 기계를 고친다 → 수리이력으로 넘기면 청구 없는 재고 수리
   const [stockMode, setStockMode] = useState(false);
   const [stockMachine, setStockMachine] = useState<BoardStockMachine | null>(null);
+  // 재고 기계를 살 손님 (출고 손님): 정해 두면 현황판에 「손님 님께 출고」, 출고 완료 때 이 손님으로 판매 처리 (그 전엔 바꿀 수 있음)
+  const [buyer, setBuyer] = useState<BoardBuyer | null>(null);
+  const [buyerPick, setBuyerPick] = useState(false);
   // 이 작업에 들어 있는 수리: 보험수리(보험사 청구) / 일반 수리(손님 청구) — 둘 다일 수 있다
   const [kinds, setKinds] = useState<WorkKinds>({ insurance: false, general: true });
   const { data: linkedMachine } = useBoardMachine(open ? row?._machineId : null);
@@ -134,6 +140,7 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
       setConfirmDelete(false);
       setStockMode(!!row?._machineId);
       setStockMachine(null);
+      setBuyer(row ? buyerOfRow(row) : null);
       setKinds(row ? workKinds(row) : { insurance: false, general: true });
     }
   }, [open, row, branch]);
@@ -197,6 +204,8 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
         notes: form.note || null,
         // 앱 전용: 재고 기계 작업이면 그 기계 (시트에는 안 간다)
         machine_id: stockMode && stockMachine ? stockMachine.id : null,
+        // 앱 전용: 재고 기계를 살 손님 (판매 처리는 출고할 때)
+        buyer_customer_id: stockMode && stockMachine ? buyer?.id ?? null : null,
         // 앱 전용: 보험수리 / 일반 수리 (재고 기계는 일반). 보험을 끄면 보험수리 건 연결도 끊긴다(DB)
         insurance_work: !stockMode && kinds.insurance,
         general_work: stockMode || !kinds.insurance ? true : kinds.general,
@@ -204,6 +213,7 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
       const values = recordToSheetValues(record);
 
       let backupOk = true;
+      let savedId: string | undefined;
       if (isEdit && row) {
         if (row._branch !== formBranch) {
           // 지점 옮기기: 지우고 새로 넣지 않고 같은 작업을 옮긴다 (변경 기록·조달 메모·수리내역이 따라감).
@@ -222,6 +232,7 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
             ({ data: moved, error } = await move(localRowIndex()));
           }
           if (!error && !moved?.length) error = { message: GONE };
+          savedId = moved?.[0]?.id;
           if (error) {
             if (backupOk) await dropNewSheetRow();
             throw new Error(error.message);
@@ -232,9 +243,14 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
             .eq("branch", row._branch).eq("source_tab", "active").eq("row_index", row._rowIndex).select("id");
           if (error) throw new Error(error.message);
           if (!updated?.length) throw new Error(GONE);
+          savedId = updated[0].id;
           if (row._rowIndex > 0) {
             backupOk = (await mirrorToSheet({ action: "updateRowWithoutSerial", sheetName, rowIndex: row._rowIndex, values })).ok;
           }
+        }
+        // 다른 재고 기계로 바꾸면 DB가 출고 준비·손님을 새로 시작한다 → 고른 손님은 다시 걸어 둔다
+        if (stockMode && buyer && savedId && row._machineId && stockMachine && row._machineId !== stockMachine.id) {
+          await setBoardBuyer(savedId, buyer.id).catch(() => undefined);
         }
         toast({ title: "수정 완료", description: backupOk ? undefined : "앱에는 저장됐고, 구글시트 백업만 실패했어요." });
       } else {
@@ -370,6 +386,17 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
               <div className="mt-2 space-y-1.5">
                 <StockMachineField value={stockMachine} onPick={pickStock} onClear={() => setStockMachine(null)} />
                 <p className="text-xs text-muted-foreground">팔려고 고치는 우리 기계예요. 「수리이력으로 전환」하면 손님 청구 없이 그 기계의 정비 원가로 들어가요.</p>
+                <div className="rounded-xl border p-2.5 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold">살 손님 (출고 손님)</span>
+                    {buyer ? <BuyerLine name={buyer.name} /> : <span className="text-xs text-muted-foreground">아직 안 정함</span>}
+                    <div className="ml-auto flex gap-1.5">
+                      <Button type="button" size="sm" variant="outline" className="h-8" onClick={() => setBuyerPick(true)}>{buyer ? "바꾸기" : "손님 고르기"}</Button>
+                      {buyer && <Button type="button" size="sm" variant="ghost" className="h-8 text-muted-foreground" onClick={() => setBuyer(null)}>지우기</Button>}
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">팔린 기계면 손님을 골라 두세요. 현황판에 누구에게 나갈 기계인지 보이고, <b className="text-foreground">출고 완료 때 이 손님으로 판매 처리</b>해요. 그 전에 손님이 바뀌면 여기서 바꾸면 돼요.</p>
+                </div>
               </div>
             )}
           </div>
@@ -549,6 +576,8 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
           </Button>
         </DialogFooter>
       </DialogContent>
+      <CustomerPickerDialog open={buyerPick} onOpenChange={setBuyerPick}
+        onPick={(c) => { setBuyerPick(false); setBuyer({ id: c.id, name: c.name, phone: c.phone }); }} />
     </Dialog>
   );
 }

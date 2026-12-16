@@ -9,6 +9,7 @@ import MachineSaleDialog, { type SaleMachine } from "@/components/machines/Machi
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { StorageLocationBadge } from "@/components/machines/StorageLocation";
+import { useBoardReservations } from "@/components/operations/stockBoardData";
 
 const db = supabase as any;
 type StockMachine = SaleMachine & { classification: string | null; storage_location: string | null };
@@ -44,6 +45,10 @@ export function SellMachinePicker({ open, onOpenChange }: { open: boolean; onOpe
     },
   });
 
+  // 작업현황판에서 출고 준비 중인 기계는 누구에게 나갈지 같이 보여 준다 (판매는 출고할 때)
+  const { data: reservations = [] } = useBoardReservations(open);
+  const resOf = (id: string) => reservations.find((r) => r.machineId === id);
+
   return (
     <>
       <Dialog open={open && !pick} onOpenChange={onOpenChange}>
@@ -69,6 +74,11 @@ export function SellMachinePicker({ open, onOpenChange }: { open: boolean; onOpe
                     <span className="block text-xs text-muted-foreground truncate">
                       {[m.manufacturer, m.classification, m.serial_number && !m.serial_number.startsWith("미확인-") ? m.serial_number : null, m.entry_date && `${m.entry_date} 입고`].filter(Boolean).join(" · ")}
                     </span>
+                    {resOf(m.id) && (
+                      <span className="block text-xs font-semibold text-emerald-700 dark:text-emerald-300 truncate">
+                        작업현황판 출고 준비 중{resOf(m.id)!.buyerId ? ` · ${resOf(m.id)!.buyerName ?? "(이름 없음)"} 님께 출고 예정` : ""}
+                      </span>
+                    )}
                   </span>
                   <span className={cn("shrink-0 text-xs font-semibold px-2 py-0.5 rounded-full",
                     m.machine_type === "중고기계" ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300")}>

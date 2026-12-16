@@ -89,3 +89,36 @@ export async function setBoardBuyer(rowId: string, customerId: string | null) {
   const { error } = await db.from("operation_rows").update({ buyer_customer_id: customerId }).eq("id", rowId);
   if (error) throw new Error(error.message);
 }
+
+/** 작업현황판에 올라 있는(아직 출고 안 한) 재고 기계 줄 — 기계 상세·손님 상세·판매 처리 창이 「출고 예정」을 알아본다 */
+export type BoardReservation = {
+  rowId: string; branch: string; statusLabel: string | null; machineId: string;
+  buyerId: string | null; buyerName: string | null; buyerPhone: string | null;
+  prep: unknown;
+  machine: { model_name: string | null; serial_number: string | null; machine_type: string | null; status: string | null } | null;
+};
+
+type ReservationRow = {
+  id: string; branch: string; status_label: string | null; machine_id: string; buyer_customer_id: string | null; prep_checks: unknown;
+  buyer: { name: string | null; phone: string | null } | null;
+  stock_machine: BoardReservation["machine"];
+};
+
+export function useBoardReservations(enabled = true) {
+  return useQuery<BoardReservation[]>({
+    queryKey: ["board-reservations"],
+    enabled,
+    staleTime: 15_000,
+    queryFn: async () => {
+      const { data, error } = await db.from("operation_rows")
+        .select("id, branch, status_label, machine_id, buyer_customer_id, prep_checks, buyer:customers!operation_rows_buyer_customer_id_fkey(name, phone), stock_machine:machines!operation_rows_machine_id_fkey(model_name, serial_number, machine_type, status)")
+        .eq("source_tab", "active").eq("is_completed", false).not("machine_id", "is", null);
+      if (error) throw new Error(error.message);
+      return ((data ?? []) as ReservationRow[]).map((r) => ({
+        rowId: r.id, branch: r.branch, statusLabel: r.status_label, machineId: r.machine_id,
+        buyerId: r.buyer_customer_id, buyerName: r.buyer?.name ?? null, buyerPhone: r.buyer?.phone ?? null,
+        prep: r.prep_checks, machine: r.stock_machine,
+      }));
+    },
+  });
+}
