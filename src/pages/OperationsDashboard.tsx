@@ -92,14 +92,16 @@ function PrevOwnerLine({ owner, className }: { owner: PrevOwner; className?: str
   );
 }
 
-/** 이름 칸: 재고 기계면 꼬리표 + 전 주인 + 출고 손님, 아니면 손님 이름 */
-function RowName({ row, owner, big }: { row: SheetRow; owner?: PrevOwner; big?: boolean }) {
+/** 이름 칸: 재고 기계면 꼬리표 + 전 주인 + 출고 손님(이미 판매 처리됐으면 산 손님), 아니면 손님 이름 */
+function RowName({ row, owner, stock, big }: { row: SheetRow; owner?: PrevOwner; stock?: BoardStockInfo; big?: boolean }) {
   if (!row._machineId) return <span className="truncate">{row.손님성명 || "-"}</span>;
+  const soldTo = stock?.status === "판매완료" ? stock.customer?.name ?? null : null;
+  const buyer = row._buyerName || soldTo;
   return (
     <span className="flex flex-col items-start gap-0.5 min-w-0 max-w-full">
       <StockTag label={row.손님성명} />
       {owner && <PrevOwnerLine owner={owner} className={big ? "text-[13px] font-normal" : "font-normal"} />}
-      {row._buyerName && <BuyerLine name={row._buyerName} className={cn("max-w-full", big ? "text-[13px] font-normal" : "font-normal")} />}
+      {buyer && <BuyerLine name={buyer} sold={stock?.status === "판매완료"} className={cn("max-w-full", big ? "text-[13px] font-normal" : "font-normal")} />}
     </span>
   );
 }
@@ -684,7 +686,7 @@ export default function OperationsDashboard() {
                 <div className="grid items-center px-5 py-3" style={{ gridTemplateColumns: GRID }}>
                   <div className="min-w-0 pr-1"><StatusBadge status={status} label={row.status_label} /></div>
                   <div><BranchBadge branch={row._branch} /></div>
-                  <div className="font-bold text-[15px] truncate pr-2 flex items-center gap-1.5 min-w-0"><RowName row={row} owner={owner} /></div>
+                  <div className="font-bold text-[15px] truncate pr-2 flex items-center gap-1.5 min-w-0"><RowName row={row} owner={owner} stock={stockOf(row)} /></div>
                   <div className="min-w-0 pr-3">
                     <div className="flex items-center gap-2 min-w-0">
                       {row.기계 && (
@@ -777,7 +779,7 @@ export default function OperationsDashboard() {
                   <TechBadge name={row.수리기사} />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[17px] font-bold truncate flex items-center gap-1.5 min-w-0"><RowName row={row} owner={owner} big /></div>
+                  <div className="text-[17px] font-bold truncate flex items-center gap-1.5 min-w-0"><RowName row={row} owner={owner} stock={stockOf(row)} big /></div>
                   <div className="flex items-center gap-2 mt-1 min-w-0">
                     {row.기계 && (
                       <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full shrink-0 ${machineColor.bg} ${machineColor.text}`}>{row.기계}</span>
@@ -889,6 +891,7 @@ export default function OperationsDashboard() {
           onOpenChange={(v) => { if (!v) setSaleFor(null); }}
           machine={saleFor.machine}
           initialBuyer={saleFor.buyer}
+          fromBoard
           onSold={(r) => {
             const { row, buyer } = saleFor;
             setSaleFor(null);

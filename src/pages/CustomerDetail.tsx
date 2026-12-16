@@ -31,6 +31,7 @@ import type { PartSaleRow } from "@/components/partSales/types";
 import { PAYMENT_MODE_LABELS } from "@/components/partSales/types";
 import { CustomerLedgerCard } from "@/components/customers/CustomerLedgerCard";
 import { CustomerFamilyCard } from "@/components/customers/CustomerFamilyCard";
+import { CustomerBoardReservations } from "@/components/operations/BoardReservation";
 import { CustomerMergeDialog } from "@/components/customers/CustomerMergeDialog";
 import { ChangeHistory } from "@/components/audit/ChangeHistory";
 import { FavoriteNote, FavoriteStar } from "@/components/customers/FavoriteStar";
@@ -566,6 +567,8 @@ export default function CustomerDetail() {
           </Button>
         </CardHeader>
         <CardContent>
+          {/* 작업현황판에서 이 손님에게 나가기로 정해 둔 재고 기계 (출고 때 판매 처리) */}
+          <CustomerBoardReservations customerId={id!} />
           {machineHistory.length === 0 ? (
             <p className="text-sm text-muted-foreground">구매/보유/이전 기계 기록이 없습니다.</p>
           ) : (

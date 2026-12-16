@@ -3,7 +3,7 @@ import { isOtherMachine } from "@/lib/otherMachine";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertTriangle, Fuel, HandCoins, Recycle, UserRound } from "lucide-react";
+import { AlertTriangle, Fuel, HandCoins, Loader2, Recycle, UserRound } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FormDialogTopBar, formDialogBodyClass, formDialogContentClass } from "@/components/forms/FormDialogTopBar";
+import { setBoardBuyer, useBoardReservations } from "@/components/operations/stockBoardData";
+import { prepChipLabel, readPrepItems } from "@/lib/boardPrep";
 import { CustomerSearchInput } from "@/components/CustomerSearchInput";
 import { MachineModelField } from "@/components/machines/MachineModelField";
 import { useUsedListingFor, invalidateUsed, kstToday, manwon, won } from "@/components/used/usedData";
@@ -47,17 +49,24 @@ export type SaleMachine = {
  * · 보상으로 받은 손님 기계를 중고 재고로. 저장은 sell_machine 한 번 (중간에 실패하면 아무것도 안 남는다).
  * 타사기계는 판매가 없이 「고객 연결」만 한다.
  */
-export default function MachineSaleDialog({ open, onOpenChange, machine, initialPrice = "", initialBuyer = null, onSold }: {
+export default function MachineSaleDialog({ open, onOpenChange, machine, initialPrice = "", initialBuyer = null, onSold, fromBoard = false }: {
   open: boolean; onOpenChange: (v: boolean) => void; machine: SaleMachine; initialPrice?: string;
   /** 미리 고른 구매자 (작업현황판 출고 손님) */
   initialBuyer?: { id: string; name: string; phone?: string | null } | null;
   /** 판매된 뒤 (구매자 고객 id가 있으면 같이) */
   onSold?: (r: { buyer_customer_id?: string | null }) => void;
+  /** 작업현황판 「출고 완료」에서 연 창 (출고와 같이 판매하니 「출고 준비 중」 안내를 안 띄운다) */
+  fromBoard?: boolean;
 }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const linkOnly = isOtherMachine(machine.machine_type);
   const { data: listing } = useUsedListingFor(open ? machine.id : undefined);
+  // 작업현황판에서 출고 준비 중인 재고 기계: 손님이 바뀔 수 있어 판매는 출고할 때 한다 (먼저 누르면 손님만 정해 두게 안내)
+  const { data: reservations = [] } = useBoardReservations(open && !linkOnly && !fromBoard);
+  const board = fromBoard ? undefined : reservations.find((r) => r.machineId === machine.id);
+  const [boardOk, setBoardOk] = useState(false);
+  const [reserving, setReserving] = useState(false);
   const [f, setF] = useState<SaleForm>(() => emptySaleForm(kstToday(), initialPrice));
   const [saving, setSaving] = useState(false);
   const [dupOk, setDupOk] = useState(false);
@@ -70,10 +79,17 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
       setF(initialBuyer
         ? { ...base, customerId: initialBuyer.id, customerLabel: initialBuyer.phone ? `${initialBuyer.name} (${initialBuyer.phone})` : initialBuyer.name }
         : base);
-      setDupOk(false); setMjOk(false); setCosts(emptyCostForm(machine.purchase_price));
+      setDupOk(false); setMjOk(false); setBoardOk(false); setCosts(emptyCostForm(machine.purchase_price));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 열 때 한 번만 채운다 (구매자 객체가 새로 만들어져도 다시 비우지 않게)
   }, [open, initialPrice, machine.purchase_price, initialBuyer?.id]);
+  // 현황판에 정해 둔 출고 손님이 있으면 구매자로 채워 둔다 (고칠 수 있음)
+  useEffect(() => {
+    if (!open || initialBuyer || !board?.buyerId) return;
+    const label = board.buyerPhone ? `${board.buyerName ?? ""} (${board.buyerPhone})` : (board.buyerName ?? "");
+    setF((x) => (x.customerId ? x : { ...x, buyerMode: "existing", customerId: board.buyerId!, customerLabel: label }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 손님이 바뀔 때만 다시 채운다
+  }, [open, board?.buyerId]);
   // 재고일 때 넣어 둔 원가(운송비·기타 등)와 재고 수리(부품·공임)로 손익 칸을 채운다
   const { data: openCost } = useStockCostSheet(machine.id, open && !linkOnly);
   const repair = openCost?.repair ?? NO_REPAIRS;
@@ -113,6 +129,7 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
   const mjHits = linkOnly || f.buyerMode !== "existing" || beforeSwitch ? [] : mjOverlaps(mjLines, [price], undefined, switchDate);
   const mjDates = [...new Set(mjHits.map((h) => h.date))].slice(0, 3);
   const problems = [
+    ...(board && !boardOk ? ["작업현황판에서 출고 준비 중이에요 — 「손님만 정해 두기」를 누르거나 「지금 판매할게요」를 골라 주세요"] : []),
     ...saleProblems(f, linkOnly),
     ...(dupes.length && !dupOk ? ["원장에 같은 금액 거래가 이미 있어요 (판매가 아래에서 확인)"] : []),
     ...(mjHits.length && !mjOk ? ["천년경영에 같은 금액 판매가 이미 있어요 (판매가 아래에서 확인)"] : []),
@@ -149,6 +166,22 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
     });
     onOpenChange(false);
     onSold?.(r);
+  };
+
+  // 판매는 출고 때로 미루고, 고른 손님만 현황판 줄의 출고 손님으로 걸어 둔다
+  const reserve = async () => {
+    if (!board || f.buyerMode !== "existing" || !f.customerId) return;
+    setReserving(true);
+    try {
+      await setBoardBuyer(board.rowId, f.customerId);
+      for (const k of ["board-reservations", "sheets"]) qc.invalidateQueries({ queryKey: [k] });
+      toast.success(`출고 손님: ${f.customerLabel.split(" (")[0]}`, { description: "작업현황판에 「손님 님께 출고」로 보여요. 출고 완료 때 이 손님으로 판매 처리해요." });
+      onOpenChange(false);
+    } catch (e) {
+      toast.error("출고 손님을 정하지 못했어요", { description: (e as Error).message });
+    } finally {
+      setReserving(false);
+    }
   };
 
   const chip = (on: boolean, text: string, onClick: () => void, key?: string) => (
@@ -207,6 +240,28 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
               )}
             </div>
           </DialogDescription>
+
+          {board && (
+            <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 space-y-2 text-sm">
+              <p className="font-semibold text-amber-900 dark:text-amber-200">
+                작업현황판에서 출고 준비 중인 기계예요 ({[board.branch, board.statusLabel, prepChipLabel(readPrepItems(board.prep))].filter(Boolean).join(" · ")})
+              </p>
+              <p className="text-xs text-muted-foreground">
+                손님이 바뀔 수 있어서 판매 처리는 <b className="text-foreground">출고할 때</b> 해요. 지금은 아래에서 손님을 고르고 「손님만 정해 두기」를 누르면
+                현황판에 「손님 님께 출고」로 보이고, 출고 완료 때 이 손님이 채워진 판매 창이 열려요.
+                {board.buyerId ? <> 지금 정해 둔 손님: <b className="text-foreground">{board.buyerName ?? "(이름 없음)"}</b></> : null}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" size="sm" onClick={() => void reserve()} disabled={reserving || f.buyerMode !== "existing" || !f.customerId}>
+                  {reserving && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}손님만 정해 두기
+                </Button>
+                <label className="flex items-center gap-2 text-xs">
+                  <Checkbox checked={boardOk} onCheckedChange={(v) => setBoardOk(v === true)} />지금 판매할게요 (출고 전에 판매 처리)
+                </label>
+              </div>
+              {f.buyerMode !== "existing" && <p className="text-[11px] text-muted-foreground">「손님만 정해 두기」는 고객관리에 있는 손님을 골라야 돼요.</p>}
+            </div>
+          )}
 
           <section className="space-y-3">
             <h3 className="text-sm font-bold">{linkOnly ? "어느 고객 기계예요?" : "누구에게 팔아요?"}</h3>

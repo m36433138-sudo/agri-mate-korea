@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, ClipboardCheck, Loader2, MapPin, Pencil, Phone, Plus, Square, SquareCheckBig, Truck, UserRound, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ClipboardCheck, Loader2, MapPin, Pencil, Phone, Plus, Square, SquareCheckBig, Truck, UserCheck, UserRound, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -51,11 +51,15 @@ export function PrepChip({ items, onClick, className, showEmpty }: {
 }
 
 /** 출고 손님 한 줄 (꼬리표 밑) */
-export function BuyerLine({ name, className }: { name: string; className?: string }) {
+/** 현황판 이름 칸 꼬리표: 「손님이름 님께 출고」 (이미 판매 처리된 기계면 「판매 완료」) — 누구에게 나갈 기계인지 한눈에 */
+export function BuyerLine({ name, sold, className }: { name: string; sold?: boolean; className?: string }) {
   return (
-    <p className={cn("text-xs text-emerald-700 dark:text-emerald-300 truncate", className)} title={`출고 손님 ${name}`}>
-      → <span className="font-semibold">{name}</span> 님께
-    </p>
+    <span className={cn("inline-flex max-w-full items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-800 dark:text-emerald-200 ring-1 ring-inset ring-emerald-500/30", className)}
+      title={sold ? `판매 완료 · ${name}` : `출고 손님 ${name}`}>
+      <UserCheck className="h-3 w-3 shrink-0" />
+      <b className="shrink-0 whitespace-nowrap font-bold">{name}</b>
+      <span className="min-w-0 truncate">{sold ? "· 판매 완료" : "님께 출고"}</span>
+    </span>
   );
 }
 
@@ -99,6 +103,7 @@ export function BoardPrepDialog({ open, onOpenChange, row, machine, onDeliver, o
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["sheets", "장흥"] });
     qc.invalidateQueries({ queryKey: ["sheets", "강진"] });
+    qc.invalidateQueries({ queryKey: ["board-reservations"] });
   };
   const run = async (key: string, fn: () => Promise<unknown>, okMsg?: string) => {
     if (!row._id) { toast.error("이 줄은 아직 앱에 저장되지 않았어요. 새로고침해 주세요"); return; }
@@ -233,7 +238,7 @@ export function BoardPrepDialog({ open, onOpenChange, row, machine, onDeliver, o
             {machine && !inStock && machine.customer?.name && buyer && machine.customer_id !== buyer.id && (
               <p className="text-xs text-amber-700 dark:text-amber-300 flex gap-1"><AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-px" />판매 처리된 손님({machine.customer.name})과 달라요. 맞는지 확인해 주세요.</p>
             )}
-            <p className="text-xs text-muted-foreground">정해 두면 현황판에 「→ 손님 님께」로 보이고, 출고 완료 때 판매 처리 창에 그대로 들어가요.</p>
+            <p className="text-xs text-muted-foreground">정해 두면 현황판에 「손님 님께 출고」로 보이고, 출고 완료 때 판매 처리 창에 그대로 들어가요.</p>
           </section>
 
           {p.all && onReady && (
