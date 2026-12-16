@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { StaffPicker } from "@/components/StaffPicker";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -47,9 +47,11 @@ type Props = {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   repair: any | null;
+  /** 열면서 덧붙일 부품 (방문수리 라벨 사진에서 읽은 것). 저장 안 한 변경으로 잡혀 닫을 때 묻는다 */
+  addParts?: { part_code: string; part_name: string; quantity: number; unit_price: number }[] | null;
 };
 
-export default function RepairEditDialog({ open, onOpenChange, repair }: Props) {
+export default function RepairEditDialog({ open, onOpenChange, repair, addParts }: Props) {
   const { toast } = useToast();
   const qc = useQueryClient();
 
@@ -371,6 +373,16 @@ export default function RepairEditDialog({ open, onOpenChange, repair }: Props) 
   const closeNow = useCallback(() => onOpenChange(false), [onOpenChange]);
   const { requestClose } = useUnsavedGuard({ open, ready: partsLoaded, snapshot, onClose: closeNow });
 
+  // 덧붙일 부품은 기존 부품을 다 불러온 뒤 한 번만 (가드가 기준값을 잡은 다음이라 저장 안 한 변경으로 보인다)
+  const addedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!open) { addedFor.current = null; return; }
+    if (!partsLoaded || !addParts?.length || !repair?.id || addedFor.current === repair.id) return;
+    addedFor.current = repair.id;
+    addPickedParts(addParts.map((p, i) => ({ key: `photo-${i}-${p.part_code}`, item_type: "부품" as const, ...p })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, partsLoaded, addParts, repair?.id]);
+
   return (
     <Dialog open={open} onOpenChange={(v) => (v ? onOpenChange(true) : requestClose())}>
       <DialogContent
@@ -548,8 +560,8 @@ export default function RepairEditDialog({ open, onOpenChange, repair }: Props) 
             </Popover>
 
             {/* Manual add */}
-            <div className="grid grid-cols-[1fr_1fr_80px_auto] gap-2">
-              <Input placeholder="부품명 (직접 입력)" value={manualName} onChange={(e) => setManualName(e.target.value)} />
+            <div className="grid grid-cols-[1fr_64px_auto] gap-2 sm:grid-cols-[1fr_1fr_80px_auto]">
+              <Input placeholder="부품명 (직접 입력)" value={manualName} onChange={(e) => setManualName(e.target.value)} className="col-span-3 sm:col-span-1" />
               <Input placeholder="부품번호 (선택)" value={manualNumber} onChange={(e) => setManualNumber(e.target.value)} />
               <Input type="number" min={1} value={manualQty} onChange={(e) => setManualQty(e.target.value)} />
               <Button type="button" variant="outline" size="sm" onClick={addManual}>
@@ -578,52 +590,69 @@ export default function RepairEditDialog({ open, onOpenChange, repair }: Props) 
                     ))}
                   </div>
                 </div>
-                {partRows.map((row) => (
-                  <div key={row.key} className="flex items-center gap-2 rounded border bg-muted/20 px-2 py-1.5 text-sm">
-                    <div className="flex-1 min-w-0">
-                      <div className="truncate font-medium">{row.part_name}</div>
-                      {row.part_number && (
-                        <div className="text-xs font-mono text-muted-foreground truncate">{row.part_number}</div>
-                      )}
-                    </div>
-                    <select
-                      value={row.branch}
-                      onChange={(e) => updateBranch(row.key, e.target.value as "장흥" | "강진")}
-                      className="h-8 rounded-md border bg-background px-1 text-xs"
-                    >
-                      <option value="장흥">장흥</option>
-                      <option value="강진">강진</option>
-                    </select>
-                    <Input
-                      type="number"
-                      min={0}
-                      value={row.unit_price || ""}
-                      onChange={(e) => updateUnitPrice(row.key, parseInt(e.target.value) || 0)}
-                      className="w-24 h-8 text-right"
-                      placeholder="단가"
-                    />
-                    <Input
-                      type="number"
-                      min={1}
-                      value={row.quantity}
-                      onChange={(e) => updateQty(row.key, parseInt(e.target.value) || 1)}
-                      className="w-16 h-8 text-center"
-                    />
-                    <span className="text-xs text-muted-foreground w-6">{row.unit}</span>
-                    <span className="text-xs font-medium w-20 text-right tabular-nums">
-                      {formatPrice((Number(row.unit_price) || 0) * (Number(row.quantity) || 0))}
-                    </span>
+                {partRows.map((row) => {
+                  const remove = (
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                      className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
                       onClick={() => removeRow(row.key)}
+                      aria-label="부품 빼기"
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
-                  </div>
-                ))}
+                  );
+                  return (
+                    // 휴대폰: 1줄 부품명·번호, 2줄 지점·단가·수량·금액 (한 줄이면 이름이 사라지고 금액이 화면 밖으로 밀림)
+                    <div key={row.key} className="rounded border bg-muted/20 px-2 py-1.5 text-sm sm:flex sm:items-center sm:gap-2">
+                      <div className="flex items-start gap-2 sm:min-w-0 sm:flex-1">
+                        <div className="min-w-0 flex-1">
+                          <div className="break-words font-medium sm:line-clamp-2">{row.part_name}</div>
+                          {row.part_number && (
+                            <div className="break-all font-mono text-xs text-muted-foreground sm:truncate">{row.part_number}</div>
+                          )}
+                        </div>
+                        <div className="sm:hidden">{remove}</div>
+                      </div>
+                      <div className="mt-1.5 flex items-center gap-1 sm:mt-0 sm:gap-2">
+                        <select
+                          value={row.branch}
+                          onChange={(e) => updateBranch(row.key, e.target.value as "장흥" | "강진")}
+                          className="h-8 shrink-0 rounded-md border bg-background px-1 text-xs"
+                          aria-label="지점"
+                        >
+                          <option value="장흥">장흥</option>
+                          <option value="강진">강진</option>
+                        </select>
+                        <Input
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          value={row.unit_price || ""}
+                          onChange={(e) => updateUnitPrice(row.key, parseInt(e.target.value) || 0)}
+                          className="h-8 min-w-0 flex-1 px-2 text-right sm:w-28 sm:flex-none sm:px-3"
+                          placeholder="단가"
+                          aria-label="단가"
+                        />
+                        <Input
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          value={row.quantity}
+                          onChange={(e) => updateQty(row.key, parseInt(e.target.value) || 1)}
+                          className="h-8 w-12 shrink-0 px-1 text-center sm:w-16 sm:px-3"
+                          aria-label="수량"
+                        />
+                        <span className="min-w-[1rem] shrink-0 text-xs text-muted-foreground sm:w-6">{row.unit}</span>
+                        <span className="ml-auto shrink-0 text-right text-xs font-medium tabular-nums sm:ml-0 sm:w-20">
+                          {formatPrice((Number(row.unit_price) || 0) * (Number(row.quantity) || 0))}
+                        </span>
+                        <div className="hidden sm:block">{remove}</div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

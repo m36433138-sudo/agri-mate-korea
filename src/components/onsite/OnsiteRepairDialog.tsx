@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 
 const db = supabase as any;
 
-type Found = {
+export type Found = {
   customer: CustomerOption | null;
   how: string | null;
   machines: MachineOption[];
@@ -28,7 +28,7 @@ type Found = {
 };
 
 /** 방문 건의 고객·기계·가까운 수리 이력 찾기 */
-async function findForVisit(v: OnsiteVisit): Promise<Found> {
+export async function findForVisit(v: OnsiteVisit): Promise<Found> {
   const linked = v.repair_id
     ? ((await db.from("repairs").select("id, repair_date, total_cost, repair_content, machine_id, is_free_service").eq("id", v.repair_id).maybeSingle()).data ?? null)
     : null;
