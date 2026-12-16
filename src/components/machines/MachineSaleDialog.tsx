@@ -47,8 +47,12 @@ export type SaleMachine = {
  * · 보상으로 받은 손님 기계를 중고 재고로. 저장은 sell_machine 한 번 (중간에 실패하면 아무것도 안 남는다).
  * 타사기계는 판매가 없이 「고객 연결」만 한다.
  */
-export default function MachineSaleDialog({ open, onOpenChange, machine, initialPrice = "", onSold }: {
-  open: boolean; onOpenChange: (v: boolean) => void; machine: SaleMachine; initialPrice?: string; onSold?: () => void;
+export default function MachineSaleDialog({ open, onOpenChange, machine, initialPrice = "", initialBuyer = null, onSold }: {
+  open: boolean; onOpenChange: (v: boolean) => void; machine: SaleMachine; initialPrice?: string;
+  /** 미리 고른 구매자 (작업현황판 출고 손님) */
+  initialBuyer?: { id: string; name: string; phone?: string | null } | null;
+  /** 판매된 뒤 (구매자 고객 id가 있으면 같이) */
+  onSold?: (r: { buyer_customer_id?: string | null }) => void;
 }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -61,8 +65,15 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
   const [costs, setCosts] = useState<CostForm>(() => emptyCostForm(machine.purchase_price));
 
   useEffect(() => {
-    if (open) { setF(emptySaleForm(kstToday(), digits(initialPrice))); setDupOk(false); setMjOk(false); setCosts(emptyCostForm(machine.purchase_price)); }
-  }, [open, initialPrice, machine.purchase_price]);
+    if (open) {
+      const base = emptySaleForm(kstToday(), digits(initialPrice));
+      setF(initialBuyer
+        ? { ...base, customerId: initialBuyer.id, customerLabel: initialBuyer.phone ? `${initialBuyer.name} (${initialBuyer.phone})` : initialBuyer.name }
+        : base);
+      setDupOk(false); setMjOk(false); setCosts(emptyCostForm(machine.purchase_price));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 열 때 한 번만 채운다 (구매자 객체가 새로 만들어져도 다시 비우지 않게)
+  }, [open, initialPrice, machine.purchase_price, initialBuyer?.id]);
   // 재고일 때 넣어 둔 원가(운송비·기타 등)와 재고 수리(부품·공임)로 손익 칸을 채운다
   const { data: openCost } = useStockCostSheet(machine.id, open && !linkOnly);
   const repair = openCost?.repair ?? NO_REPAIRS;
@@ -137,7 +148,7 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
       ...(r.trade_in_machine_id ? { action: { label: "보상 중고 열기", onClick: () => navigate(`/used-machines?machine=${r.trade_in_machine_id}`) } } : {}),
     });
     onOpenChange(false);
-    onSold?.();
+    onSold?.(r);
   };
 
   const chip = (on: boolean, text: string, onClick: () => void, key?: string) => (

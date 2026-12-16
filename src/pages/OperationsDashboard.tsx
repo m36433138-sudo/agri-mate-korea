@@ -35,7 +35,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { stockMachineLabel, type PrevOwner } from "@/lib/stockBoard";
-import { useStockPrevOwners } from "@/components/operations/stockBoardData";
+import { setBoardBuyer, useStockBoardMachines, useStockPrevOwners, type BoardStockInfo } from "@/components/operations/stockBoardData";
+import { BoardDeliveryDialog, BoardPrepDialog, BuyerLine, PrepChip, buyerOfRow, type BoardBuyer } from "@/components/operations/BoardPrepDialog";
+import { StorageLocationBadge } from "@/components/machines/StorageLocation";
+import MachineSaleDialog from "@/components/machines/MachineSaleDialog";
+import type { PrepItem } from "@/lib/boardPrep";
 import { OP_STATUS_META as STATUS_META, OP_STATUS_ORDER as STATUS_ORDER, oddStatusLabel } from "@/lib/operationStatus";
 import { OperationLogDialog } from "@/components/operations/OperationLogDialog";
 import { BoardInsuranceDialog } from "@/components/operations/BoardInsuranceDialog";
@@ -88,15 +92,42 @@ function PrevOwnerLine({ owner, className }: { owner: PrevOwner; className?: str
   );
 }
 
-/** 이름 칸: 재고 기계면 꼬리표 + 전 주인, 아니면 손님 이름 */
+/** 이름 칸: 재고 기계면 꼬리표 + 전 주인 + 출고 손님, 아니면 손님 이름 */
 function RowName({ row, owner, big }: { row: SheetRow; owner?: PrevOwner; big?: boolean }) {
   if (!row._machineId) return <span className="truncate">{row.손님성명 || "-"}</span>;
   return (
-    <span className="flex flex-col items-start gap-0.5 min-w-0">
+    <span className="flex flex-col items-start gap-0.5 min-w-0 max-w-full">
       <StockTag label={row.손님성명} />
       {owner && <PrevOwnerLine owner={owner} className={big ? "text-[13px] font-normal" : "font-normal"} />}
+      {row._buyerName && <BuyerLine name={row._buyerName} className={cn("max-w-full", big ? "text-[13px] font-normal" : "font-normal")} />}
     </span>
   );
+}
+
+/** 재고 기계 줄: 지금 있는 곳 + 출고 준비 꼬리표 */
+function StockTags({ row, stock, onPrep }: { row: SheetRow; stock?: BoardStockInfo; onPrep: () => void }) {
+  if (!row._machineId) return null;
+  return (
+    <>
+      {stock?.status === "재고중" && (stock.storage_location?.trim()
+        ? <StorageLocationBadge value={stock.storage_location} className="text-[11px]" />
+        : (
+          <button type="button" onClick={onPrep} title="이 재고 기계가 어디 있는지 적어 주세요"
+            className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full border border-dashed border-amber-500/60 text-amber-700 dark:text-amber-300 whitespace-nowrap">
+            <MapPin className="h-3 w-3" />위치 안 적음
+          </button>
+        ))}
+      <PrepChip items={row._prepChecks} onClick={onPrep} showEmpty />
+    </>
+  );
+}
+
+/** 연락처 칸에 걸 번호: 줄에 적힌 번호 → 출고 손님 → 전 주인 */
+function contactOf(row: SheetRow, owner?: PrevOwner): { phone: string; who?: string } | null {
+  if (row.전화번호) return { phone: row.전화번호 };
+  if (row._buyerPhone) return { phone: row._buyerPhone, who: "출고 손님" };
+  if (owner?.phone) return { phone: owner.phone, who: "전 주인" };
+  return null;
 }
 
 /** 등록된 타사기계(다른 곳에서 산 손님 기계)와 손님·기계가 맞는 작업: 접수할 때 바로 알아보게 꽉 찬 색으로 */
@@ -284,6 +315,11 @@ export default function OperationsDashboard() {
   // 보험수리 · 일반 수리 창 / 보험수리만 보기
   const [insRow, setInsRow] = useState<SheetRow | null>(null);
   const [insOnly, setInsOnly] = useState(false);
+  // 재고 기계 출고 준비 · 출고 완료 · 판매 처리
+  const [prepRow, setPrepRow] = useState<SheetRow | null>(null);
+  const [deliver, setDeliver] = useState<{ row: SheetRow; items: PrepItem[] | null; buyer: BoardBuyer | null } | null>(null);
+  const [saleFor, setSaleFor] = useState<{ row: SheetRow; machine: BoardStockInfo; buyer: BoardBuyer | null } | null>(null);
+  const canSell = isAdmin || hasPermission("add_machines") || hasPermission("edit_machines");
   const { data: insRepairs = [] } = useInsuranceRepairs();
   const insMap = useMemo(() => new Map(insRepairs.map((r) => [r.id, r])), [insRepairs]);
   const { data: otherMachines = [] } = useOtherMachines();
@@ -313,6 +349,9 @@ export default function OperationsDashboard() {
   const stockIds = useMemo(() => allData.map(r => r._machineId).filter((x): x is string => !!x), [allData]);
   const { data: prevOwners } = useStockPrevOwners(stockIds);
   const ownerOf = (row: SheetRow) => (row._machineId ? prevOwners?.get(row._machineId) : undefined);
+  // 재고 기계의 지금 상태 (보관 위치·재고중/판매완료)
+  const { data: stockMachines } = useStockBoardMachines(stockIds);
+  const stockOf = (row: SheetRow) => (row._machineId ? stockMachines?.get(row._machineId) : undefined);
   const insCount = useMemo(() => allData.filter(r => workKinds(r).insurance && (branch === "전체" || r._branch === branch)).length, [allData, branch]);
 
   const counts = useMemo(() => {
@@ -324,13 +363,28 @@ export default function OperationsDashboard() {
   const handleTransition = (row: SheetRow) => {
     const transition = STATUS_TRANSITIONS[getStatus(row)];
     if (!transition) return;
+    // 재고 기계 출고: 남은 할 일 · 출고 손님 확인 → 판매 처리까지 이어 주는 창
+    if (row._machineId && transition.next === "완료") {
+      setDeliver({ row, items: row._prepChecks ?? null, buyer: buyerOfRow(row) });
+      return;
+    }
     setConfirmRow(row);
     setConfirmAction(transition);
   };
 
   const handleConfirmTransition = async () => {
     if (!confirmRow || !confirmAction) return;
+    await applyTransition(confirmRow, confirmAction);
+    setConfirmRow(null);
+    setConfirmAction(null);
+  };
+
+  /** 진행상태 바꾸기 / 출고 완료 (확인 창 · 출고 준비 창이 같이 쓴다) */
+  const applyTransition = async (confirmRow: SheetRow, confirmAction: { label: string; next: OperationStatus | "완료" }) => {
     setIsMarking(true);
+    const who = confirmRow._machineId
+      ? `${confirmRow.손님성명 || "재고"}${confirmRow._buyerName ? ` → ${confirmRow._buyerName}님` : ""}`
+      : `${confirmRow.손님성명}님`;
     try {
       const sheetName = confirmRow._branch === "장흥" ? "장흥(입출수)" : "강진(입출수)";
       const newStatus = confirmAction.next;
@@ -338,10 +392,10 @@ export default function OperationsDashboard() {
       if (newStatus === "완료") {
         // P열 TRUE + A열 status_label도 "완료"로 동기화 → 작업현황판에서 제외, 실적현황에 반영
         await markRowComplete(sheetName, confirmRow._rowIndex, confirmRow._doneCol);
-        toast({ title: "출고 완료", description: `${confirmRow.손님성명}님의 작업이 완료 처리되어 실적현황으로 이동했습니다.` });
+        toast({ title: "출고 완료", description: `${who} 작업이 완료 처리되어 실적현황으로 이동했습니다.` });
       } else {
         await updateRowStatus(sheetName, confirmRow._rowIndex, newStatus);
-        toast({ title: "상태 변경", description: `${confirmRow.손님성명}님 → ${newStatus}` });
+        toast({ title: "상태 변경", description: `${who} → ${newStatus}` });
       }
 
       // sheet_assignments upsert — 수리기사가 있을 때만
@@ -374,9 +428,17 @@ export default function OperationsDashboard() {
       toast({ title: "오류", description: err.message || "상태 변경에 실패했습니다.", variant: "destructive" });
     } finally {
       setIsMarking(false);
-      setConfirmRow(null);
-      setConfirmAction(null);
     }
+  };
+
+  /** 출고 완료 창: 판매 처리까지 (판매되면 출고 완료) 또는 출고만 */
+  const completeDelivery = (sell: boolean) => {
+    if (!deliver) return;
+    const { row, buyer } = deliver;
+    const machine = stockOf(row);
+    setDeliver(null);
+    if (sell && machine) { setSaleFor({ row, machine, buyer }); return; }
+    void applyTransition({ ...row, _buyerName: buyer?.name ?? row._buyerName }, { label: "출고완료", next: "완료" });
   };
 
   /** 수리내역 → 수리이력: 재고 기계 작업이면 그 기계로 바로 연다 (손님 고르기 없음, DB가 재고 수리로 표시) */
@@ -611,6 +673,7 @@ export default function OperationsDashboard() {
             const posted = !hasDraft && !!getConvertedForRow(row._branch, row._rowIndex, row.손님성명);
             const other = otherOf(row);
             const owner = ownerOf(row);
+            const contact = contactOf(row, owner);
 
             return (
               <div
@@ -630,18 +693,13 @@ export default function OperationsDashboard() {
                       {row.품목 && <span className="text-sm font-medium truncate font-mono">{row.품목}</span>}
                     </div>
                     {row.제조번호 && <p className="text-xs font-mono text-muted-foreground truncate mt-0.5">{row.제조번호}</p>}
-                    <div className="mt-1 empty:hidden flex flex-wrap items-center gap-1">{other && <OtherTag m={other} />}<KindTags row={row} insMap={insMap} onOpen={() => setInsRow(row)} /></div>
+                    <div className="mt-1 empty:hidden flex flex-wrap items-center gap-1">{other && <OtherTag m={other} />}<StockTags row={row} stock={stockOf(row)} onPrep={() => setPrepRow(row)} /><KindTags row={row} insMap={insMap} onOpen={() => setInsRow(row)} /></div>
                   </div>
                   <div className="min-w-0 pr-3">
-                    {row.전화번호 ? (
-                      <a href={`tel:${row.전화번호}`} className="text-sm hover:text-primary transition-colors flex items-center gap-1 tabular-nums whitespace-nowrap w-fit">
+                    {contact ? (
+                      <a href={`tel:${contact.phone}`} className="text-sm hover:text-primary transition-colors flex items-center gap-1 tabular-nums whitespace-nowrap w-fit">
                         <Phone className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                        {row.전화번호}
-                      </a>
-                    ) : owner?.phone ? (
-                      <a href={`tel:${owner.phone}`} className="text-sm hover:text-primary transition-colors flex items-center gap-1 tabular-nums whitespace-nowrap w-fit" title={`전 주인 ${owner.name}`}>
-                        <Phone className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                        {owner.phone}<span className="text-[11px] text-muted-foreground">전 주인</span>
+                        {contact.phone}{contact.who && <span className="text-[11px] text-muted-foreground">{contact.who}</span>}
                       </a>
                     ) : <span className="text-muted-foreground/50 text-sm">연락처 없음</span>}
                     <div className="flex items-center gap-2 mt-0.5 min-w-0">
@@ -704,6 +762,7 @@ export default function OperationsDashboard() {
             const posted = !hasDraft && !!getConvertedForRow(row._branch, row._rowIndex, row.손님성명);
             const other = otherOf(row);
             const owner = ownerOf(row);
+            const contact = contactOf(row, owner);
             return (
               <li
                 key={rowKey + idx}
@@ -726,19 +785,15 @@ export default function OperationsDashboard() {
                     {row.품목 && <span className="text-sm text-foreground/80 truncate font-mono">{row.품목}</span>}
                     {row.제조번호 && <span className="text-xs text-muted-foreground font-mono truncate">{row.제조번호}</span>}
                   </div>
-                  <div className="mt-1.5 empty:hidden flex flex-wrap items-center gap-1">{other && <OtherTag m={other} />}<KindTags row={row} insMap={insMap} onOpen={() => setInsRow(row)} /></div>
+                  <div className="mt-1.5 empty:hidden flex flex-wrap items-center gap-1">{other && <OtherTag m={other} />}<StockTags row={row} stock={stockOf(row)} onPrep={() => setPrepRow(row)} /><KindTags row={row} insMap={insMap} onOpen={() => setInsRow(row)} /></div>
                 </div>
-                {(row.전화번호 || row.주소 || owner?.phone) && (
+                {(contact || row.주소) && (
                   <div className="flex flex-col gap-1 text-sm text-muted-foreground">
-                    {row.전화번호 ? (
-                      <a href={`tel:${row.전화번호}`} className="flex items-center gap-1.5 hover:text-primary tabular-nums w-fit">
-                        <Phone className="h-3.5 w-3.5" /> {row.전화번호}
+                    {contact && (
+                      <a href={`tel:${contact.phone}`} className="flex items-center gap-1.5 hover:text-primary tabular-nums w-fit">
+                        <Phone className="h-3.5 w-3.5" /> {contact.phone}{contact.who && <span className="text-xs">({contact.who})</span>}
                       </a>
-                    ) : owner?.phone ? (
-                      <a href={`tel:${owner.phone}`} className="flex items-center gap-1.5 hover:text-primary tabular-nums w-fit">
-                        <Phone className="h-3.5 w-3.5" /> {owner.phone} <span className="text-xs">(전 주인)</span>
-                      </a>
-                    ) : null}
+                    )}
                     {row.주소 && <span className="flex items-center gap-1.5 truncate"><MapPin className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{row.주소}</span></span>}
                   </div>
                 )}
@@ -800,6 +855,50 @@ export default function OperationsDashboard() {
       />
 
       <OperationLogDialog open={logOpen} onOpenChange={setLogOpen} />
+
+      {prepRow && (
+        <BoardPrepDialog
+          open={!!prepRow}
+          onOpenChange={(v) => { if (!v) setPrepRow(null); }}
+          row={prepRow}
+          machine={stockOf(prepRow)}
+          onDeliver={(items, buyer) => setDeliver({ row: prepRow, items, buyer })}
+          onReady={STATUS_ORDER.indexOf(getStatus(prepRow)) < STATUS_ORDER.indexOf("출고대기") && getStatus(prepRow) !== "보류"
+            ? () => void applyTransition(prepRow, { label: "출고대기로", next: "출고대기" }) : undefined}
+        />
+      )}
+
+      {deliver && (
+        <BoardDeliveryDialog
+          open={!!deliver}
+          onOpenChange={(v) => { if (!v) setDeliver(null); }}
+          row={deliver.row}
+          machine={stockOf(deliver.row)}
+          items={deliver.items}
+          buyer={deliver.buyer}
+          canSell={canSell}
+          onBuyerChange={(buyer) => setDeliver((d) => (d ? { ...d, buyer } : d))}
+          onComplete={completeDelivery}
+          busy={isMarking}
+        />
+      )}
+
+      {saleFor && (
+        <MachineSaleDialog
+          open={!!saleFor}
+          onOpenChange={(v) => { if (!v) setSaleFor(null); }}
+          machine={saleFor.machine}
+          initialBuyer={saleFor.buyer}
+          onSold={(r) => {
+            const { row, buyer } = saleFor;
+            setSaleFor(null);
+            qc.invalidateQueries({ queryKey: ["board-stock-machines"] });
+            // 판매 창에서 다른 손님으로 바꿨으면 줄의 출고 손님도 그 고객으로
+            if (row._id && r.buyer_customer_id && r.buyer_customer_id !== row._buyerId) void setBoardBuyer(row._id, r.buyer_customer_id).catch(() => undefined);
+            void applyTransition({ ...row, _buyerName: r.buyer_customer_id && r.buyer_customer_id !== buyer?.id ? undefined : buyer?.name ?? row._buyerName }, { label: "출고완료", next: "완료" });
+          }}
+        />
+      )}
 
       <OnsiteRowFormModal
         open={!!onsiteRow}

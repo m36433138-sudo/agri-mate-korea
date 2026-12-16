@@ -64,7 +64,7 @@ export function useSetStorageLocation() {
       return (data as string | null) ?? null;
     },
     onSuccess: (_saved, { machineId }) => {
-      for (const k of [["machine", machineId], ["machines"], ["used-listings"], ["stock-machines-board"], ["sell-picker"]]) qc.invalidateQueries({ queryKey: k });
+      for (const k of [["machine", machineId], ["machines"], ["used-listings"], ["stock-machines-board"], ["board-stock-machines"], ["sell-picker"]]) qc.invalidateQueries({ queryKey: k });
     },
   });
 }

@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { SheetRow, parseRows, isCompleted } from "@/types/operations";
 import type { OpLogEntry } from "@/lib/operationLog";
+import { readPrepItems } from "@/lib/boardPrep";
 
 /** 작업현황판의 원본은 operation_rows. 구글시트는 백업으로만 따라 씀. */
 export type Branch = "장흥" | "강진";
@@ -65,6 +66,10 @@ export function dbToSheetRow(r: any): SheetRow {
     _insuranceWork: !!r.insurance_work,
     _generalWork: r.general_work !== false,
     _insuranceRepairId: r.insurance_repair_id || undefined,
+    _prepChecks: readPrepItems(r.prep_checks),
+    _buyerId: r.buyer_customer_id || undefined,
+    _buyerName: r.buyer?.name || undefined,
+    _buyerPhone: r.buyer?.phone || undefined,
   };
 }
 
@@ -125,7 +130,7 @@ export async function fetchBranchRows(branch: Branch): Promise<SheetRow[]> {
   const all: any[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await (supabase as any)
-      .from("operation_rows").select("*")
+      .from("operation_rows").select("*, buyer:customers!operation_rows_buyer_customer_id_fkey(name, phone)")
       .eq("branch", branch).eq("source_tab", "active")
       .order("row_index").range(from, from + 999);
     if (error) throw new Error(error.message);
