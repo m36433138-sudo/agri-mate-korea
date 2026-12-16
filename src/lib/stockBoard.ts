@@ -75,3 +75,32 @@ export function sortStockMachines<T extends BoardStockMachine>(list: T[]): T[] {
     .sort((a, b) => Number(b.m.machine_type === "중고기계") - Number(a.m.machine_type === "중고기계") || a.i - b.i)
     .map((x) => x.m);
 }
+
+/** 중고 매물(used_listings)에 적힌 전 주인. 이어진 고객(prev_owner)이 있으면 그 이름·전화가 먼저 */
+export type PrevOwnerListing = {
+  machine_id: string;
+  prev_owner_name: string | null;
+  prev_owner_phone: string | null;
+  prev_owner?: { name: string | null; phone: string | null } | null;
+};
+export type PrevOwner = { name: string; phone: string | null };
+
+const clean = (s: string | null | undefined) => (s ?? "").trim();
+
+/** 재고 중고의 전 주인 (이름이 없으면 없음) */
+export function prevOwnerOf(l: PrevOwnerListing): PrevOwner | null {
+  const name = clean(l.prev_owner?.name) || clean(l.prev_owner_name);
+  if (!name) return null;
+  const phone = clean(l.prev_owner?.phone) || clean(l.prev_owner_phone);
+  return { name, phone: phone || null };
+}
+
+/** 기계 id → 전 주인 */
+export function prevOwnerMap(listings: PrevOwnerListing[]): Map<string, PrevOwner> {
+  const out = new Map<string, PrevOwner>();
+  for (const l of listings) {
+    const o = prevOwnerOf(l);
+    if (o) out.set(l.machine_id, o);
+  }
+  return out;
+}
