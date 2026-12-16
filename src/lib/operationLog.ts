@@ -1,4 +1,5 @@
 import { formatValue, type AuditEntry } from "@/lib/audit";
+import { prepLogLine } from "@/lib/boardPrep";
 
 /** 작업현황판 변경 기록 한 줄 (operation_log RPC: 그 작업의 손님·기계와 방문수리로 옮긴 삭제인지가 붙어 온다) */
 export type OpLogEntry = AuditEntry & {
@@ -25,7 +26,7 @@ const OP_FIELD: Record<string, string> = {
   technician: "수리기사", requirements: "손님 요구사항", serial_number: "S/N", entry_date: "입고일", repair_start_date: "수리시작일",
   repair_done_date: "수리완료일", dispatch_date: "출고일", contacted: "연락여부", contact_note: "연락사항/견적", notes: "비고",
   writer: "입력자", is_completed: "출고 완료", branch: "지점", priority: "우선순위",
-  insurance_work: "보험수리", general_work: "일반 수리", insurance_repair_id: "보험수리 건", machine_id: "재고 기계",
+  insurance_work: "보험수리", general_work: "일반 수리", insurance_repair_id: "보험수리 건", machine_id: "재고 기계", prep_checks: "출고 준비", buyer_customer_id: "출고 손님",
 };
 /** 기록에 보이지 않게 할 칸 (내부 번호) */
 const OP_HIDDEN = new Set(["id", "row_index", "source_tab", "created_by", "updated_by", "updated_at", "created_at"]);
@@ -76,6 +77,8 @@ export function opChangeLines(e: Pick<AuditEntry, "action" | "changed">): string
         if (k === "insurance_work" || k === "general_work") return `${opFieldLabel(k)}: ${b === true ? "켬" : "끔"}`;
         if (k === "insurance_repair_id") return b ? "보험수리 건과 이음" : "보험수리 건 연결 끊음";
         if (k === "machine_id") return b ? "재고 기계 이음" : "재고 기계 연결 끊음";
+        if (k === "prep_checks") return prepLogLine(a, b);
+        if (k === "buyer_customer_id") return !b ? "출고 손님 지움" : a ? "출고 손님 바꿈" : "출고 손님 정함";
         return `${opFieldLabel(k)}: ${short(a)} → ${short(b)}`;
       });
   }

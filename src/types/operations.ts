@@ -1,3 +1,4 @@
+import type { PrepItem } from "@/lib/boardPrep";
 export interface SheetRow {
   status_label: string;
   손님성명: string;
@@ -33,6 +34,11 @@ export interface SheetRow {
   _insuranceWork?: boolean;
   _generalWork?: boolean;
   _insuranceRepairId?: string;
+  /** 앱 전용 (재고 기계 줄): 출고 전 할 일 · 출고 손님 */
+  _prepChecks?: PrepItem[] | null;
+  _buyerId?: string;
+  _buyerName?: string;
+  _buyerPhone?: string;
 }
 
 export type OperationStatus = "입고대기" | "수리대기" | "수리중" | "수리완료" | "출고대기" | "보류";
