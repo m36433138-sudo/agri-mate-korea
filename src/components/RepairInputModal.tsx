@@ -2,7 +2,8 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { OtherMachineBadge, OtherMachineNote } from "@/components/StatusBadge";
 import { isOtherMachine } from "@/lib/otherMachine";
 import { ErrorCodePicker, type PickedErrorCode } from "@/components/errorCodes/ErrorCodePicker";
-import { type RepairPaymentMode } from "@/lib/repairBilling";
+import { type RepairPaymentMode, DEFAULT_REPAIR_PAYMENT, REPAIR_PAYMENT_OPTIONS, repairPaymentCheck, repairPaymentProblem } from "@/lib/repairBilling";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -154,7 +155,9 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
   const [operatingHours, setOperatingHours] = useState("");
   const [notes, setNotes] = useState("");
   const [accountingPosted, setAccountingPosted] = useState(false);
-  const [paymentMode, setPaymentMode] = useState<RepairPaymentMode>("paid");
+  const [paymentMode, setPaymentMode] = useState<RepairPaymentMode>(DEFAULT_REPAIR_PAYMENT);
+  // 완납·일부 입금은 저장 전에 「정말 받았어요?」를 한 번 더 묻는다
+  const [payConfirmOpen, setPayConfirmOpen] = useState(false);
   const [partialPaid, setPartialPaid] = useState("");
   const [freeReason, setFreeReason] = useState("");
   const [notifyTo, setNotifyTo] = useState(rememberedNotifyTo);
@@ -402,7 +405,8 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
       setAppliedTemplates([]);
       setDraggedPartIndex(null);
       setAccountingPosted(false);
-      setPaymentMode("paid");
+      setPaymentMode(DEFAULT_REPAIR_PAYMENT);
+      setPayConfirmOpen(false);
       setPartialPaid("");
       setFreeReason("");
       setSelectedCustomerId("");
@@ -829,6 +833,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
       customerMachineCount: customerMachines.length + relatedMachines.length, repairDate, repairContent,
       machineResultCount: machineSearch.trim() && machineSearchDone === machineSearch ? machineResults.length : null,
     }),
+    ...(!stockMachine && repairPaymentProblem(totalCost, paymentMode, parseInt(partialPaid) || 0) ? [repairPaymentProblem(totalCost, paymentMode, parseInt(partialPaid) || 0)!] : []),
     ...(mismatches.length && !mismatchOk ? [`${sourceLabel} 작업과 고른 고객·기계가 달라요. 맞으면 위의 「맞아요, 이대로 저장할게요」에 체크해 주세요`] : []),
   ];
   const valid = saveProblems.length === 0;
@@ -860,6 +865,12 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
     parts: partRows.map((r) => [r.part_name, r.part_number, r.quantity, r.unit_price, r.branch]),
   });
   const closeNow = useCallback(() => onOpenChange(false), [onOpenChange]);
+  const payCheck = stockMachine ? null : repairPaymentCheck(totalCost, paymentMode, parseInt(partialPaid) || 0);
+  const payWho = billOption?.name || selectedCustomerName || "고객";
+  const requestSave = () => {
+    if (payCheck) setPayConfirmOpen(true);
+    else saveMutation.mutate();
+  };
   // 고객·기계를 바꾸면 「이대로 저장」 확인을 다시 받는다
   useEffect(() => { setMismatchOk(false); }, [selectedCustomerId, selectedMachineId]);
   const { requestClose } = useUnsavedGuard({ open, snapshot, onClose: closeNow });
@@ -876,7 +887,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
         <FormDialogTopBar
           title="수리 이력 추가"
           onClose={requestClose}
-          onSave={() => saveMutation.mutate()}
+          onSave={requestSave}
           saving={saveMutation.isPending}
           saveDisabled={!valid}
           blockedReasons={saveProblems}
@@ -1451,7 +1462,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
             <div className="rounded-lg border p-3 space-y-2">
               <Label className="text-sm">결제</Label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {([["paid","완납"],["unpaid","외상(미수)"],["partial","일부 입금"],["free","무상(서비스)"]] as const).map(([v,l]) => (
+                {REPAIR_PAYMENT_OPTIONS.map(([v,l]) => (
                   <Button key={v} type="button" size="sm" variant={paymentMode === v ? "default" : "outline"} onClick={() => setPaymentMode(v)}
                     className={v === "free" && paymentMode === v ? "bg-emerald-600 hover:bg-emerald-600/90" : undefined}>
                     {v === "free" && <Gift className="h-3.5 w-3.5 mr-1" />}{l}
@@ -1526,6 +1537,34 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
             initialModel={machineSearch} onCreated={(m) => { setCustomerMachines((prev) => [...prev, m]); pickMachine(m); }} />
         )}
       </DialogContent>
+      <AlertDialog open={payConfirmOpen} onOpenChange={setPayConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{payCheck?.kind === "partial" ? "일부 입금이 맞아요?" : "완납이 맞아요?"}</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2 text-sm text-muted-foreground">
+                {payCheck?.kind === "partial" ? (
+                  <>
+                    <p><b className="text-foreground">{payWho}</b> 님에게 오늘 <b className="text-foreground">{formatPrice(payCheck.paid)}</b>을 받았다고 기록해요.</p>
+                    <p>남은 <b className="text-foreground">{formatPrice(payCheck.rest)}</b>은 외상(미수)으로 거래 원장에 남아요.</p>
+                  </>
+                ) : payCheck ? (
+                  <>
+                    <p><b className="text-foreground">{payWho}</b> 님에게 수리비 <b className="text-foreground">{formatPrice(payCheck.total)}</b>을 오늘 <b className="text-foreground">다 받았다</b>고 기록해요.</p>
+                    <p>외상이 남지 않아요. 아직 돈을 안 받았으면 「외상(미수)」로 저장해 주세요.</p>
+                  </>
+                ) : null}
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setPaymentMode("unpaid")}>외상(미수)로 바꾸기</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { setPayConfirmOpen(false); saveMutation.mutate(); }}>
+              네, 받았어요 · 저장
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Dialog>
   );
 }
