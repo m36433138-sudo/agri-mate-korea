@@ -1335,25 +1335,25 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
                         placeholder="부품명 *"
                         value={customPartName}
                         onChange={(e) => setCustomPartName(e.target.value)}
-                        className="col-span-5 h-9"
+                        className="col-span-12 h-9 sm:col-span-5"
                       />
                       <Input
                         placeholder="부품번호 (선택)"
                         value={customPartNumber}
                         onChange={(e) => setCustomPartNumber(e.target.value)}
-                        className="col-span-4 h-9 font-mono text-xs"
+                        className="col-span-7 h-9 font-mono text-xs sm:col-span-4"
                       />
                       <Input
                         type="number"
                         min={1}
                         value={customPartQty}
                         onChange={(e) => setCustomPartQty(e.target.value)}
-                        className="col-span-2 h-9 text-center"
+                        className="col-span-3 h-9 text-center sm:col-span-2"
                       />
                       <Button
                         type="button"
                         size="icon"
-                        className="col-span-1 h-9 w-full"
+                        className="col-span-2 h-9 w-full sm:col-span-1"
                         onClick={addCustomPart}
                         title="추가"
                       >
@@ -1389,61 +1389,76 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
                     </div>
                   </div>
                   <div className="max-h-[240px] overflow-y-auto space-y-2 pr-1">
-                    {partRows.map((row, index) => (
-                      <div
-                        key={`${row.part_id}-${index}`}
-                        onDragOver={(event) => event.preventDefault()}
-                        onDrop={() => handlePartDrop(index)}
-                        className={`flex items-center gap-2 p-2 rounded-md border ${
-                          draggedPartIndex === index ? "bg-accent/60 border-primary/30" : "bg-muted/50"
-                        }`}
-                      >
-                        <div
-                          draggable
-                          onDragStart={() => setDraggedPartIndex(index)}
-                          onDragEnd={() => setDraggedPartIndex(null)}
-                          className="shrink-0 cursor-grab rounded-md p-1 text-muted-foreground hover:bg-accent active:cursor-grabbing"
-                          title="드래그하여 순서 변경"
-                        >
-                          <GripVertical className="h-4 w-4" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium truncate">{row.part_name}</p>
-                          <p className="text-xs text-muted-foreground font-mono">{row.part_number}</p>
-                        </div>
-                        <select
-                          value={row.branch}
-                          onChange={(e) => updatePartRow(index, "branch", e.target.value as "장흥" | "강진")}
-                          className="h-8 rounded-md border bg-background px-1 text-xs"
-                          title="지점"
-                        >
-                          <option value="장흥">장흥</option>
-                          <option value="강진">강진</option>
-                        </select>
-                        <Input
-                          type="number"
-                          value={row.unit_price || ""}
-                          onChange={(e) => updatePartRow(index, "unit_price", Number(e.target.value) || 0)}
-                          className="w-24 h-8 text-sm text-right"
-                          placeholder="단가"
-                          min={0}
-                        />
-                        <Input
-                          type="number"
-                          value={row.quantity}
-                          onChange={(e) => updatePartRow(index, "quantity", Number(e.target.value) || 1)}
-                          className="w-16 h-8 text-sm text-center"
-                          min={1}
-                        />
-                        <span className="text-xs text-muted-foreground w-6">{row.unit}</span>
-                        <span className="text-xs font-medium w-20 text-right tabular-nums">
-                          {formatPrice((Number(row.unit_price) || 0) * (Number(row.quantity) || 0))}
-                        </span>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => removePartRow(index)}>
+                    {partRows.map((row, index) => {
+                      const remove = (
+                        <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => removePartRow(index)} aria-label="부품 빼기">
                           <Trash2 className="h-4 w-4 text-muted-foreground" />
                         </Button>
-                      </div>
-                    ))}
+                      );
+                      return (
+                        // 휴대폰: 1줄 부품명·번호, 2줄 지점·단가·수량·금액 (한 줄이면 이름이 사라지고 금액이 화면 밖으로 밀림)
+                        <div
+                          key={`${row.part_id}-${index}`}
+                          onDragOver={(event) => event.preventDefault()}
+                          onDrop={() => handlePartDrop(index)}
+                          className={`rounded-md border p-2 sm:flex sm:items-center sm:gap-2 ${
+                            draggedPartIndex === index ? "bg-accent/60 border-primary/30" : "bg-muted/50"
+                          }`}
+                        >
+                          <div className="flex items-start gap-2 sm:min-w-0 sm:flex-1 sm:items-center">
+                            <div
+                              draggable
+                              onDragStart={() => setDraggedPartIndex(index)}
+                              onDragEnd={() => setDraggedPartIndex(null)}
+                              className="shrink-0 cursor-grab rounded-md p-1 text-muted-foreground hover:bg-accent active:cursor-grabbing"
+                              title="드래그하여 순서 변경"
+                            >
+                              <GripVertical className="h-4 w-4" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="break-words text-sm font-medium sm:line-clamp-2">{row.part_name}</p>
+                              <p className="break-all font-mono text-xs text-muted-foreground">{row.part_number}</p>
+                            </div>
+                            <div className="sm:hidden">{remove}</div>
+                          </div>
+                          <div className="mt-1.5 flex items-center gap-1 sm:mt-0 sm:gap-2">
+                            <select
+                              value={row.branch}
+                              onChange={(e) => updatePartRow(index, "branch", e.target.value as "장흥" | "강진")}
+                              className="h-8 shrink-0 rounded-md border bg-background px-1 text-xs"
+                              title="지점"
+                            >
+                              <option value="장흥">장흥</option>
+                              <option value="강진">강진</option>
+                            </select>
+                            <Input
+                              type="number"
+                              inputMode="numeric"
+                              value={row.unit_price || ""}
+                              onChange={(e) => updatePartRow(index, "unit_price", Number(e.target.value) || 0)}
+                              className="h-8 min-w-0 flex-1 px-2 text-right text-sm sm:w-28 sm:flex-none sm:px-3"
+                              placeholder="단가"
+                              aria-label="단가"
+                              min={0}
+                            />
+                            <Input
+                              type="number"
+                              inputMode="numeric"
+                              value={row.quantity}
+                              onChange={(e) => updatePartRow(index, "quantity", Number(e.target.value) || 1)}
+                              className="h-8 w-12 shrink-0 px-1 text-center text-sm sm:w-16 sm:px-3"
+                              aria-label="수량"
+                              min={1}
+                            />
+                            <span className="min-w-[1rem] shrink-0 text-xs text-muted-foreground sm:w-6">{row.unit}</span>
+                            <span className="ml-auto shrink-0 text-right text-xs font-medium tabular-nums sm:ml-0 sm:w-20">
+                              {formatPrice((Number(row.unit_price) || 0) * (Number(row.quantity) || 0))}
+                            </span>
+                            <div className="hidden sm:block">{remove}</div>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}

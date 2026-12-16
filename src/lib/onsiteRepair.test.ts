@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   gapLabel, needsRepairRecord, onsiteRepairPrefill, phoneLikePattern, pickVisitMachine, repairCandidates,
-  resolveVisitCustomer, splitModelSerial, visitWorkDate,
+  resolveVisitCustomer, splitModelSerial, visitWorkDate, visitsForParts,
 } from "./onsiteRepair";
 
 const visit = (p: Record<string, unknown> = {}) => ({
@@ -93,5 +93,26 @@ describe("onsiteRepairPrefill", () => {
       sourceLabel: "방문수리", customerId: "c1", machineId: "b", model: "YH6140", machineType: "콤바인",
       technician: "기사A", repairContent: "탈곡 소리", repairDate: "2026-12-05", notes: "방문수리 · 장흥읍 1",
     });
+  });
+});
+
+describe("visitsForParts", () => {
+  const v = (id: string, p: Record<string, unknown>) => ({ ...visit(), id, ...p });
+  it("기록 필요 없음·오래전에 끝낸 건은 빼고 내 담당 → 진행중·대기·보류·완료 → 날이 가까운 순", () => {
+    const out = visitsForParts([
+      v("done-old", { status: "완료", completed_on: "2026-10-01", technician: "기사A" }),
+      v("skip", { status: "완료", completed_on: "2026-12-14", no_repair_reason: "점검·상담만 했어요" }),
+      v("done", { status: "완료", completed_on: "2026-12-14", technician: "기사B" }),
+      v("wait-far", { status: "대기", completed_on: null, scheduled_on: "2026-12-30", technician: "기사B" }),
+      v("wait-near", { status: "대기", completed_on: null, scheduled_on: "2026-12-17", technician: "기사B" }),
+      v("doing", { status: "진행중", completed_on: null, scheduled_on: "2026-12-16", technician: "기사B" }),
+      v("mine", { status: "보류", completed_on: null, scheduled_on: "2026-11-01", technician: "기사A, 기사B" }),
+    ], "기사A", "2026-12-16");
+    expect(out.map((x) => x.id)).toEqual(["mine", "doing", "wait-near", "wait-far", "done"]);
+    expect(out[0].mine).toBe(true);
+    expect(out[1].mine).toBe(false);
+  });
+  it("내 이름을 모르면 내 담당 없음", () => {
+    expect(visitsForParts([v("a", { status: "대기", technician: "기사A" })], null, "2026-12-16")[0].mine).toBe(false);
   });
 });

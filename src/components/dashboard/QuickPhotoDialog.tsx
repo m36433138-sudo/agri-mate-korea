@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { ArrowLeft, Camera, FileText, ImagePlus, Loader2, PackageSearch, Receipt, Recycle, Tractor, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Camera, FileText, ImagePlus, Loader2, PackageSearch, Receipt, Recycle, Tractor, TriangleAlert, Truck, X, type LucideIcon } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -14,8 +14,9 @@ import { cn } from "@/lib/utils";
 import AddMachineDialog from "@/components/machines/AddMachineDialog";
 import AddUsedMachineDialog from "@/components/used/AddUsedMachineDialog";
 import { BoardRowDraft, BoardRowPicker } from "@/components/operations/BoardRowDraft";
+import { VisitPhotoParts, VisitPicker } from "@/components/onsite/VisitPhotoParts";
 
-type Dest = "machine" | "used" | "purchase" | "parts";
+type Dest = "machine" | "used" | "purchase" | "parts" | "onsite";
 type Shot = { id: string; file: File; url: string | null };
 type PlateResult = { prefill: MachinePrefill; existing: PlateExisting[]; plate: PlateRead | null; error?: string };
 
@@ -27,6 +28,7 @@ const isPdf = (f: File) => f.type === "application/pdf" || /\.pdf$/i.test(f.name
  * - 새 기계 / 중고 입고: 명판 사진을 읽어(read-machine-plate) 등록 창을 채우고, 사진은 그 기계 사진으로
  * - 매입: 매입관리로 넘겨 명세서 읽기(read-receipt·얀마 PDF)와 같은 흐름
  * - 수리 부품: 작업현황판 작업을 골라 그 수리내역에 「사진으로 부품 넣기」
+ * - 방문수리 부품: 방문 건을 골라 읽은 부품을 그 건의 수리 이력(새로 넣기 / 이미 있으면 수정)에
  * AI는 읽기만 하고, 저장은 늘 직원이 창에서 확인한 뒤에 된다.
  */
 export function QuickPhotoDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
@@ -35,9 +37,11 @@ export function QuickPhotoDialog({ open, onOpenChange }: { open: boolean; onOpen
   const canMachine = isAdmin || hasPermission("add_machines");
   const canUsed = isAdmin || hasPermission("add_machines") || hasPermission("edit_machines");
   const canPurchase = isAdmin || hasPermission("manage_purchases");
+  // 방문 건을 보고 수리 이력을 넣을 수 있어야 한다
+  const canOnsite = isAdmin || (hasPermission("view_onsite") && hasPermission("manage_repairs"));
 
   const [shots, setShots] = useState<Shot[]>([]);
-  const [step, setStep] = useState<"pick" | "plate" | "board">("pick");
+  const [step, setStep] = useState<"pick" | "plate" | "board" | "visit">("pick");
   const [dest, setDest] = useState<Dest | null>(null);
   const [plate, setPlate] = useState<PlateResult | null>(null);
   const [reading, setReading] = useState(false);
@@ -45,6 +49,7 @@ export function QuickPhotoDialog({ open, onOpenChange }: { open: boolean; onOpen
   const [form, setForm] = useState<{ kind: "machine" | "used"; prefill: MachinePrefill; photos: File[] } | null>(null);
   const [boardRow, setBoardRow] = useState<string | null>(null);
   const [boardPhotos, setBoardPhotos] = useState<File[] | null>(null);
+  const [visit, setVisit] = useState<{ id: string; photos: File[] } | null>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const pickRef = useRef<HTMLInputElement>(null);
 
@@ -90,11 +95,12 @@ export function QuickPhotoDialog({ open, onOpenChange }: { open: boolean; onOpen
       return;
     }
     if (d === "parts") { setDest("parts"); setStep("board"); return; }
+    if (d === "onsite") { setDest("onsite"); setStep("visit"); return; }
     void readPlate(d);
   };
 
   const openForm = () => {
-    if (!dest || dest === "purchase" || dest === "parts") return;
+    if (!dest || dest === "purchase" || dest === "parts" || dest === "onsite") return;
     setForm({ kind: dest, prefill: plate?.prefill ?? {}, photos: images });
     onOpenChange(false);
   };
@@ -103,7 +109,8 @@ export function QuickPhotoDialog({ open, onOpenChange }: { open: boolean; onOpen
     { key: "machine", icon: Tractor, title: "새 기계 등록", hint: "제조번호판(명판) 사진 → 모델·제조번호를 읽어 기계 등록 창을 채워요", allowed: canMachine, needImage: true },
     { key: "used", icon: Recycle, title: "중고 입고", hint: "사 온 중고기계 명판 사진 → 중고 재고 등록 창을 채워요", allowed: canUsed, needImage: true },
     { key: "purchase", icon: Receipt, title: "매입 등록", hint: "거래명세서·영수증 사진이나 PDF → 매입관리에서 품목·금액을 읽어 채워요", allowed: canPurchase, needImage: false },
-    { key: "parts", icon: PackageSearch, title: "수리 부품", hint: "부품·라벨 사진 → 부품번호를 읽어 작업현황판 수리내역에 넣어요", allowed: true, needImage: true },
+    { key: "parts", icon: PackageSearch, title: "수리 부품 · 작업현황판", hint: "부품·라벨 사진 → 부품번호를 읽어 작업현황판 수리내역에 넣어요", allowed: true, needImage: true },
+    { key: "onsite", icon: Truck, title: "수리 부품 · 방문수리", hint: "부품·라벨 사진 → 부품번호를 읽어 방문 건의 수리 이력에 넣어요", allowed: canOnsite, needImage: true },
   ];
 
   return (
@@ -115,10 +122,11 @@ export function QuickPhotoDialog({ open, onOpenChange }: { open: boolean; onOpen
               {step !== "pick" && (
                 <button type="button" onClick={() => { setStep("pick"); setDest(null); }} className="-ml-1 rounded-full p-1 hover:bg-muted" aria-label="뒤로"><ArrowLeft className="h-4 w-4" /></button>
               )}
-              {step === "board" ? "어느 작업에 넣을까요?" : step === "plate" ? (dest === "used" ? "중고 입고 — 명판 읽기" : "새 기계 — 명판 읽기") : "사진으로 등록"}
+              {step === "board" ? "어느 작업에 넣을까요?" : step === "visit" ? "어느 방문 건에 넣을까요?" : step === "plate" ? (dest === "used" ? "중고 입고 — 명판 읽기" : "새 기계 — 명판 읽기") : "사진으로 등록"}
             </DialogTitle>
             <DialogDescription className="text-xs">
               {step === "board" ? "고른 작업의 수리내역에 사진 속 부품번호를 넣어요. 내 담당 작업이 위에 있어요."
+                : step === "visit" ? "고른 방문 건의 수리 이력에 사진 속 부품번호를 넣어요. 수리 이력이 없으면 새로 넣는 창이, 있으면 수정 창이 열려요. 내 담당이 위에 있어요."
                 : step === "plate" ? "읽은 내용은 등록 창에 채워질 뿐이에요. 확인하고 고친 뒤 저장해 주세요."
                 : "사진을 찍거나 파일을 올린 뒤 어디에 넣을지 골라 주세요. AI가 읽어서 칸을 채워 주고, 저장은 직접 확인한 뒤에 돼요."}
             </DialogDescription>
@@ -207,6 +215,9 @@ export function QuickPhotoDialog({ open, onOpenChange }: { open: boolean; onOpen
           {step === "board" && (
             <BoardRowPicker onPick={(id) => { setBoardPhotos(images); setBoardRow(id); onOpenChange(false); }} />
           )}
+          {step === "visit" && (
+            <VisitPicker onPick={(id) => { setVisit({ id, photos: images }); onOpenChange(false); }} />
+          )}
         </DialogContent>
       </Dialog>
 
@@ -215,6 +226,7 @@ export function QuickPhotoDialog({ open, onOpenChange }: { open: boolean; onOpen
       <AddUsedMachineDialog open={form?.kind === "used"} onOpenChange={(v) => !v && setForm(null)} prefill={form?.prefill ?? null} photos={form?.photos}
         onCreated={(id) => navigate(`/used-machines?machine=${id}`)} />
       <BoardRowDraft rowId={boardRow} photos={boardPhotos} onClose={() => { setBoardRow(null); setBoardPhotos(null); }} />
+      <VisitPhotoParts visitId={visit?.id ?? null} photos={visit?.photos} onClose={() => setVisit(null)} />
     </>
   );
 }

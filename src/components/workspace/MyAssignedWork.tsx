@@ -6,13 +6,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Camera, ChevronRight, ClipboardList, FileText, Package, ShieldCheck, Truck, Wallet, type LucideIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { BoardRowDraft } from "@/components/operations/BoardRowDraft";
+import { VisitPhotoParts } from "@/components/onsite/VisitPhotoParts";
+import { useUserRole } from "@/hooks/useUserRole";
 import { useMe } from "@/hooks/useMyAttendance";
 import { isMine } from "@/lib/assignments";
 import { cn } from "@/lib/utils";
 
 const db = supabase as any;
 
-type Item = { id: string; kind: Kind; title: string; sub: string; badge?: string; to: string; date?: string | null; tone?: "late" | "normal"; /** 작업현황판 줄 (부품 사진용) */ rowId?: string };
+type Item = { id: string; kind: Kind; title: string; sub: string; badge?: string; to: string; date?: string | null; tone?: "late" | "normal"; /** 작업현황판 줄 (부품 사진용) */ rowId?: string; /** 방문 건 (부품 사진용) */ visitId?: string };
 type Kind = "operations" | "onsite" | "insurance" | "quote" | "receivable";
 
 const KIND: Record<Kind, { label: string; icon: LucideIcon; color: string }> = {
@@ -68,7 +70,7 @@ export function useMyAssignedWork() {
           id: `on-${r.id}`, kind: "onsite", title: r.customer_name, badge: unrecorded ? "수리 기록 없음" : r.status, date: unrecorded ? null : r.scheduled_on,
           tone: unrecorded || (r.scheduled_on && r.scheduled_on < today) ? "late" : "normal",
           sub: [[r.machine, r.model].filter(Boolean).join(" "), unrecorded ? "끝냈는데 수리 이력이 없어요 — 청구·재고가 안 잡혀요" : r.detail, r.address].filter(Boolean).join(" · "),
-          to: unrecorded ? "/onsite-repairs?need=1" : "/onsite-repairs",
+          to: unrecorded ? "/onsite-repairs?need=1" : "/onsite-repairs", visitId: r.id,
         });
       }
       for (const r of ins) if (isMine(r.technician, name)) out.push({
@@ -96,8 +98,12 @@ export function MyAssignedWork() {
   const { data: items = [], isLoading } = useMyAssignedWork();
   // 작업현황판 작업: 부품 사진을 찍으면 그 작업 수리내역에 부품번호를 읽어 넣는다
   const fileRef = useRef<HTMLInputElement>(null);
-  const [pickFor, setPickFor] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ rowId: string; photos: File[] | null } | null>(null);
+  // 방문수리: 부품 사진 → 그 방문 건의 수리 이력(새로 넣기 / 이미 있으면 수정)
+  const { isAdmin, hasPermission } = useUserRole();
+  const canVisitParts = isAdmin || hasPermission("manage_repairs");
+  const [pickFor, setPickFor] = useState<{ rowId?: string; visitId?: string } | null>(null);
+  const [visitShot, setVisitShot] = useState<{ id: string; photos: File[] } | null>(null);
 
   if (meLoading || isLoading) return <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-16 rounded-2xl" />)}</div>;
   if (!me) return <p className="text-sm text-muted-foreground rounded-2xl border border-dashed p-6 text-center">이 계정에 직원 정보가 연결돼 있지 않아요. 대시보드 출퇴근 카드에서 연결하거나 관리자에게 부탁해 주세요.</p>;
@@ -106,8 +112,14 @@ export function MyAssignedWork() {
   return (
     <div className="space-y-5">
       <input ref={fileRef} type="file" accept="image/*" capture="environment" multiple className="hidden"
-        onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; if (pickFor && files.length) setDraft({ rowId: pickFor, photos: files }); }} />
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []); e.target.value = "";
+          if (!files.length || !pickFor) return;
+          if (pickFor.rowId) setDraft({ rowId: pickFor.rowId, photos: files });
+          else if (pickFor.visitId) setVisitShot({ id: pickFor.visitId, photos: files });
+        }} />
       <BoardRowDraft rowId={draft?.rowId ?? null} photos={draft?.photos} onClose={() => setDraft(null)} />
+      <VisitPhotoParts visitId={visitShot?.id ?? null} photos={visitShot?.photos} onClose={() => setVisitShot(null)} />
       {ORDER.map((k) => {
         const list = items.filter((i) => i.kind === k);
         if (!list.length) return null;
@@ -134,7 +146,7 @@ export function MyAssignedWork() {
                   </Link>
                   {i.rowId && (
                     <div className="flex shrink-0 flex-col gap-1">
-                      <button type="button" onClick={() => { setPickFor(i.rowId!); fileRef.current?.click(); }}
+                      <button type="button" onClick={() => { setPickFor({ rowId: i.rowId }); fileRef.current?.click(); }}
                         className="flex flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl border border-border/70 bg-card px-2.5 text-[11px] font-medium text-muted-foreground hover:border-primary/50 hover:text-primary"
                         aria-label={`${i.title} 부품 사진 찍기`}>
                         <Camera className="h-4 w-4" />부품 사진
@@ -145,6 +157,13 @@ export function MyAssignedWork() {
                         <Package className="h-4 w-4" />수리내역
                       </button>
                     </div>
+                  )}
+                  {i.visitId && canVisitParts && (
+                    <button type="button" onClick={() => { setPickFor({ visitId: i.visitId }); fileRef.current?.click(); }}
+                      className="flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-2xl border border-border/70 bg-card px-2.5 text-[11px] font-medium text-muted-foreground hover:border-primary/50 hover:text-primary"
+                      aria-label={`${i.title} 부품 사진 찍기`}>
+                      <Camera className="h-4 w-4" />부품 사진
+                    </button>
                   )}
                 </li>
               ))}

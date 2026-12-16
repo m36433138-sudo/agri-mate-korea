@@ -3,6 +3,7 @@
  * 방문수리를 끝내면 그 일을 수리 이력으로 남겨야 거래 원장에 청구되고 부품 재고가 빠진다.
  * 끝낸 방문 건은 ① 새 수리 이력, ② 이미 넣어 둔 수리 이력과 잇기, ③ 「기록 필요 없음」(이유) 셋 중 하나로 정리한다.
  */
+import { isMine } from "@/lib/assignments";
 import { phoneDigits, pickCustomerByPhone } from "@/lib/onsiteMove";
 
 export type VisitLink = {
@@ -127,4 +128,22 @@ export function onsiteRepairPrefill(
     repairDate: visitWorkDate(v),
     notes: ["방문수리", v.address].filter(Boolean).join(" · "),
   };
+}
+
+export type PartsVisit = VisitLink & { id: string; technician: string | null };
+
+const PARTS_STATUS_RANK: Record<string, number> = { 진행중: 0, 대기: 1, 보류: 2, 완료: 3 };
+
+/**
+ * 「사진으로 부품 넣기」에서 고를 방문 건: 「기록 필요 없음」으로 정리한 건과 recentDays일보다 오래전에 끝낸 건은 빼고,
+ * 내 담당 → 진행중·대기·보류·끝낸 건 → 일한 날이 오늘과 가까운 순.
+ */
+export function visitsForParts<T extends PartsVisit>(visits: T[], me: string | null | undefined, today: string, recentDays = 30): (T & { mine: boolean })[] {
+  const base = Date.parse(today);
+  const away = (v: T) => Math.abs(Date.parse(visitWorkDate(v, today)) - base);
+  return visits
+    .filter((v) => !(v.no_repair_reason ?? "").trim())
+    .filter((v) => v.status !== "완료" || base - Date.parse(visitWorkDate(v, today)) <= recentDays * 86_400_000)
+    .map((v) => ({ ...v, mine: isMine(v.technician, me) }))
+    .sort((a, b) => Number(b.mine) - Number(a.mine) || (PARTS_STATUS_RANK[a.status] ?? 9) - (PARTS_STATUS_RANK[b.status] ?? 9) || away(a) - away(b));
 }
