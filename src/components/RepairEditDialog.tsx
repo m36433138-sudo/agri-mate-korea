@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { PostingChecks } from "@/components/repairs/PostingBadges";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { FormDialogTopBar, formDialogBodyClass, formDialogContentClass } from "@/components/forms/FormDialogTopBar";
 import { useUnsavedGuard } from "@/hooks/useUnsavedGuard";
@@ -62,6 +63,7 @@ export default function RepairEditDialog({ open, onOpenChange, repair, addParts 
   const [operatingHours, setOperatingHours] = useState("");
   const [notes, setNotes] = useState("");
   const [accountingPosted, setAccountingPosted] = useState(false);
+  const [ydsPosted, setYdsPosted] = useState(false);
   const [isFree, setIsFree] = useState(false);
   const [freeReason, setFreeReason] = useState("");
   const [stockRepair, setStockRepair] = useState(false);
@@ -120,6 +122,7 @@ export default function RepairEditDialog({ open, onOpenChange, repair, addParts 
       setOperatingHours(repair.operating_hours ? String(repair.operating_hours) : "");
       setNotes(repair.notes || "");
       setAccountingPosted(!!repair.accounting_posted);
+      setYdsPosted(!!repair.yds_posted);
       setIsFree(!!repair.is_free_service);
       setFreeReason(repair.free_reason ?? "");
       setStockRepair(!!repair.stock_repair);
@@ -271,6 +274,8 @@ export default function RepairEditDialog({ open, onOpenChange, repair, addParts 
           operating_hours: parseInt(operatingHours) || null,
           notes: notes || null,
           accounting_posted: accountingPosted,
+          // YDS 값을 모르는 화면에서 열었으면(값이 안 넘어옴) 그대로 둔다
+          ...("yds_posted" in repair ? { yds_posted: ydsPosted } : {}),
           stock_repair: stockRepair,
           // 청구 고객을 모르는 화면에서 열었으면(값이 안 넘어옴) 그대로 둔다
           ...("bill_customer_id" in repair ? { bill_customer_id: stockRepair ? null : billCustomerForSave(billId, bill.owner?.id) } : {}),
@@ -367,7 +372,7 @@ export default function RepairEditDialog({ open, onOpenChange, repair, addParts 
   const valid = repairDate && repairContent;
 
   const snapshot = JSON.stringify({
-    repairDate, repairContent, technician, laborCost, operatingHours, notes, accountingPosted, isFree, freeReason, stockRepair, billId,
+    repairDate, repairContent, technician, laborCost, operatingHours, notes, accountingPosted, ydsPosted, isFree, freeReason, stockRepair, billId,
     parts: partRows.map((r) => [r.part_id, r.part_name, r.part_number, r.quantity, r.unit_price, r.branch]),
   });
   const closeNow = useCallback(() => onOpenChange(false), [onOpenChange]);
@@ -444,14 +449,14 @@ export default function RepairEditDialog({ open, onOpenChange, repair, addParts 
             <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
           </div>
 
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id="edit-accounting"
-              checked={accountingPosted}
-              onCheckedChange={(v) => setAccountingPosted(!!v)}
-            />
-            <Label htmlFor="edit-accounting" className="cursor-pointer text-sm">전산 기표 완료</Label>
-          </div>
+          <PostingChecks
+            idPrefix="edit-accounting"
+            mj={accountingPosted}
+            yds={ydsPosted}
+            onMj={setAccountingPosted}
+            onYds={setYdsPosted}
+            saved={repair}
+          />
 
           <div className="rounded-lg border p-3 space-y-1">
             <div className="flex items-center gap-2">

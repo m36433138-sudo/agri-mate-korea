@@ -26,6 +26,8 @@ import { useFinance } from "@/hooks/useFinance";
 import { useUserRole } from "@/hooks/useUserRole";
 import { outstandingOf } from "@/types/workspace";
 import { buildRepairTrend, trendStart, type TrendRow } from "@/lib/repairTrend";
+import { unpostedCounts } from "@/lib/repairPosting";
+import { fetchAllRows } from "@/lib/pagination";
 
 /** 금액을 "1,234만" 처럼 짧게 */
 function shortWon(n: number) {
@@ -93,16 +95,20 @@ export default function Dashboard() {
     },
   });
 
+  // 미기표 수리: 천년경영 · YDS 따로 (YDS는 얀마 기계만 센다)
   const { data: unposted, isLoading: ul } = useQuery({
     queryKey: ["dashboard-repair-counts"],
     staleTime: 1000 * 60,
     queryFn: async () => {
-      const { count, error } = await supabase
-        .from("repairs")
-        .select("id", { count: "exact", head: true })
-        .or("accounting_posted.is.null,accounting_posted.eq.false");
-      if (error) throw error;
-      return count ?? 0;
+      const rows = await fetchAllRows((from, to) =>
+        supabase
+          .from("repairs")
+          .select("id, accounting_posted, yds_posted, machines(manufacturer, machine_type)")
+          .or("accounting_posted.is.null,accounting_posted.eq.false,yds_posted.eq.false")
+          .order("id")
+          .range(from, to),
+      );
+      return unpostedCounts(rows);
     },
   });
 
@@ -188,8 +194,8 @@ export default function Dashboard() {
             sub={`${receivables.length}건 남음`} to="/receivables"
           />
           <KpiCard
-            label="미기표 수리" icon={FileWarning} value={unposted ?? 0} unit="건" loading={ul} warn={(unposted ?? 0) > 0}
-            sub="전산 기표가 남은 수리" to="/repairs?accounting=unposted"
+            label="천년경영 미기표" icon={FileWarning} value={unposted?.mj ?? 0} unit="건" loading={ul} warn={(unposted?.mj ?? 0) > 0}
+            sub={`YDS 미기표 ${unposted?.yds ?? 0}건`} to={(unposted?.mj ?? 0) === 0 && (unposted?.yds ?? 0) > 0 ? "/repairs?accounting=yds" : "/repairs?accounting=mj"}
           />
         </div>
         <AiAssistantCard suggestions={AI_SUGGESTIONS} className="lg:col-span-4 min-h-[300px] order-2 lg:order-1" />

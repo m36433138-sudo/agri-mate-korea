@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { PostingChecks } from "@/components/repairs/PostingBadges";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { FormDialogTopBar, formDialogBodyClass, formDialogContentClass } from "@/components/forms/FormDialogTopBar";
 import { SelectedCustomerCard } from "@/components/SelectedCustomerCard";
@@ -155,6 +156,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
   const [operatingHours, setOperatingHours] = useState("");
   const [notes, setNotes] = useState("");
   const [accountingPosted, setAccountingPosted] = useState(false);
+  const [ydsPosted, setYdsPosted] = useState(false);
   const [paymentMode, setPaymentMode] = useState<RepairPaymentMode>(DEFAULT_REPAIR_PAYMENT);
   // 완납·일부 입금은 저장 전에 「정말 받았어요?」를 한 번 더 묻는다
   const [payConfirmOpen, setPayConfirmOpen] = useState(false);
@@ -405,6 +407,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
       setAppliedTemplates([]);
       setDraggedPartIndex(null);
       setAccountingPosted(false);
+      setYdsPosted(false);
       setPaymentMode(DEFAULT_REPAIR_PAYMENT);
       setPayConfirmOpen(false);
       setPartialPaid("");
@@ -658,6 +661,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
           notes: notes || null,
           operating_hours: parseInt(operatingHours) || null,
           accounting_posted: accountingPosted,
+          yds_posted: ydsPosted,
           // 기계 주인이 아닌 관계 고객(법인 등)에게 청구할 때만 적는다
           bill_customer_id: stockMachine ? null : billCustomerForSave(billId, bill.owner?.id),
         })
@@ -859,7 +863,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
 
   // 기계 자동 매칭(작업표 초안)은 비동기로 채워지므로 비교에서 뺀다 — 사람이 입력한 값만 본다
   const snapshot = JSON.stringify({
-    repairDate, repairContent, technician, laborCost, operatingHours, notes, accountingPosted,
+    repairDate, repairContent, technician, laborCost, operatingHours, notes, accountingPosted, ydsPosted,
     errorCodes: errorCodes.map((c) => c.code), codesResolved,
     paymentMode, partialPaid, freeReason, selectedCustomerId: selectedCustomerId === autoCustomerId ? "" : selectedCustomerId,
     parts: partRows.map((r) => [r.part_name, r.part_number, r.quantity, r.unit_price, r.branch]),
@@ -1504,15 +1508,8 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
             </div>
             )}
 
-            <div className="flex items-center gap-2 px-1">
-              <Checkbox
-                id="accounting-posted"
-                checked={accountingPosted}
-                onCheckedChange={(v) => setAccountingPosted(!!v)}
-              />
-              <Label htmlFor="accounting-posted" className="cursor-pointer text-sm">
-                전산 기표 완료
-              </Label>
+            <div className="px-1">
+              <PostingChecks idPrefix="accounting-posted" mj={accountingPosted} yds={ydsPosted} onMj={setAccountingPosted} onYds={setYdsPosted} />
             </div>
             <div className="space-y-1.5 px-1">
               <Label className="text-sm flex items-center gap-1.5"><BellRing className="h-4 w-4 text-primary" /> 저장하면 알림 보낼 사람</Label>

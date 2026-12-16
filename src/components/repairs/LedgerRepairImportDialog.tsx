@@ -218,7 +218,7 @@ export default function LedgerRepairImportDialog({ open, onOpenChange }: { open:
 
             {tab === "missing" ? (
               <div className="space-y-1.5">
-                <p className="text-xs text-muted-foreground">앱에는 수리가 있는데 천년경영 원장에 같은 고객 ±3일 매출이 없는 미기표 수리예요. 천년경영에 매출을 넣고 수리이력에서 「기표완료」로 바꿔 주세요.</p>
+                <p className="text-xs text-muted-foreground">앱에는 수리가 있는데 천년경영 원장에 같은 고객 ±3일 매출이 없는 미기표 수리예요. 천년경영에 매출을 넣고 수리이력에서 「천년경영」 기표를 완료로 바꿔 주세요.</p>
                 {data.missing.length === 0 ? <p className="rounded-2xl border border-dashed p-4 text-sm text-muted-foreground text-center">빠뜨린 것이 없어요</p> : data.missing.map((r) => (
                   <div key={r.id} className="rounded-xl border px-3 py-2 text-sm">
                     <span className="tabular-nums text-muted-foreground mr-2">{r.repair_date}</span><b>{r.customer}</b>
