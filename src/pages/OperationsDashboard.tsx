@@ -34,7 +34,8 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { stockMachineLabel } from "@/lib/stockBoard";
+import { stockMachineLabel, type PrevOwner } from "@/lib/stockBoard";
+import { useStockPrevOwners } from "@/components/operations/stockBoardData";
 import { OP_STATUS_META as STATUS_META, OP_STATUS_ORDER as STATUS_ORDER, oddStatusLabel } from "@/lib/operationStatus";
 import { OperationLogDialog } from "@/components/operations/OperationLogDialog";
 import { BoardInsuranceDialog } from "@/components/operations/BoardInsuranceDialog";
@@ -68,12 +69,32 @@ function StatusBadge({ status, label }: { status: OperationStatus; label?: strin
   );
 }
 
-/** 재고(중고·새) 기계 작업 표시: 손님 청구 없이 재고 수리로 넘어간다 */
-function StockTag() {
+/** 재고(중고·새) 기계 작업 표시: 손님 청구 없이 재고 수리로 넘어간다. 이름(「재고 중고」)을 꼬리표 안에 써서 좁은 칸에서도 안 잘린다 */
+function StockTag({ label }: { label?: string }) {
   return (
     <span title="재고 기계 — 수리이력으로 넘기면 손님 청구 없이 정비 원가로 들어가요"
-      className="inline-flex items-center gap-1 shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 ring-1 ring-inset ring-amber-500/30">
-      <Warehouse className="h-3 w-3" />재고
+      className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 ring-1 ring-inset ring-amber-500/30">
+      <Warehouse className="h-3 w-3" />{label?.trim() || "재고"}
+    </span>
+  );
+}
+
+/** 재고 중고의 전 주인 (중고 매물에 적힌 사람) */
+function PrevOwnerLine({ owner, className }: { owner: PrevOwner; className?: string }) {
+  return (
+    <p className={cn("text-xs text-muted-foreground truncate", className)} title={`전 주인 ${owner.name}`}>
+      전 주인 <span className="font-semibold text-foreground/85">{owner.name}</span>
+    </p>
+  );
+}
+
+/** 이름 칸: 재고 기계면 꼬리표 + 전 주인, 아니면 손님 이름 */
+function RowName({ row, owner, big }: { row: SheetRow; owner?: PrevOwner; big?: boolean }) {
+  if (!row._machineId) return <span className="truncate">{row.손님성명 || "-"}</span>;
+  return (
+    <span className="flex flex-col items-start gap-0.5 min-w-0">
+      <StockTag label={row.손님성명} />
+      {owner && <PrevOwnerLine owner={owner} className={big ? "text-[13px] font-normal" : "font-normal"} />}
     </span>
   );
 }
@@ -288,6 +309,10 @@ export default function OperationsDashboard() {
       return STATUS_ORDER.indexOf(getStatus(a)) - STATUS_ORDER.indexOf(getStatus(b));
     });
   }, [allData, branch, techFilter, statusFilter, insOnly]);
+  // 재고 중고 줄의 전 주인 (중고 매물에 적힌 사람)
+  const stockIds = useMemo(() => allData.map(r => r._machineId).filter((x): x is string => !!x), [allData]);
+  const { data: prevOwners } = useStockPrevOwners(stockIds);
+  const ownerOf = (row: SheetRow) => (row._machineId ? prevOwners?.get(row._machineId) : undefined);
   const insCount = useMemo(() => allData.filter(r => workKinds(r).insurance && (branch === "전체" || r._branch === branch)).length, [allData, branch]);
 
   const counts = useMemo(() => {
@@ -434,7 +459,7 @@ export default function OperationsDashboard() {
 
   const formBranch = editRow?._branch ?? (branch === "전체" ? "장흥" : branch);
 
-  const GRID = "132px 56px 92px minmax(160px,1.1fr) minmax(160px,1fr) 104px 270px";
+  const GRID = "132px 56px 108px minmax(160px,1.1fr) minmax(160px,1fr) 104px 270px";
 
   return (
     <div className="space-y-5">
@@ -585,6 +610,7 @@ export default function OperationsDashboard() {
             const hasDraft = draftState(getDraftForRow(row._branch, row._rowIndex), row.손님성명).kind === "open";
             const posted = !hasDraft && !!getConvertedForRow(row._branch, row._rowIndex, row.손님성명);
             const other = otherOf(row);
+            const owner = ownerOf(row);
 
             return (
               <div
@@ -595,7 +621,7 @@ export default function OperationsDashboard() {
                 <div className="grid items-center px-5 py-3" style={{ gridTemplateColumns: GRID }}>
                   <div className="min-w-0 pr-1"><StatusBadge status={status} label={row.status_label} /></div>
                   <div><BranchBadge branch={row._branch} /></div>
-                  <div className="font-bold text-[15px] truncate pr-2 flex items-center gap-1.5 min-w-0"><span className="truncate">{row.손님성명 || "-"}</span>{row._machineId && <StockTag />}</div>
+                  <div className="font-bold text-[15px] truncate pr-2 flex items-center gap-1.5 min-w-0"><RowName row={row} owner={owner} /></div>
                   <div className="min-w-0 pr-3">
                     <div className="flex items-center gap-2 min-w-0">
                       {row.기계 && (
@@ -611,6 +637,11 @@ export default function OperationsDashboard() {
                       <a href={`tel:${row.전화번호}`} className="text-sm hover:text-primary transition-colors flex items-center gap-1 tabular-nums whitespace-nowrap w-fit">
                         <Phone className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                         {row.전화번호}
+                      </a>
+                    ) : owner?.phone ? (
+                      <a href={`tel:${owner.phone}`} className="text-sm hover:text-primary transition-colors flex items-center gap-1 tabular-nums whitespace-nowrap w-fit" title={`전 주인 ${owner.name}`}>
+                        <Phone className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                        {owner.phone}<span className="text-[11px] text-muted-foreground">전 주인</span>
                       </a>
                     ) : <span className="text-muted-foreground/50 text-sm">연락처 없음</span>}
                     <div className="flex items-center gap-2 mt-0.5 min-w-0">
@@ -672,6 +703,7 @@ export default function OperationsDashboard() {
             const hasDraft = draftState(getDraftForRow(row._branch, row._rowIndex), row.손님성명).kind === "open";
             const posted = !hasDraft && !!getConvertedForRow(row._branch, row._rowIndex, row.손님성명);
             const other = otherOf(row);
+            const owner = ownerOf(row);
             return (
               <li
                 key={rowKey + idx}
@@ -686,7 +718,7 @@ export default function OperationsDashboard() {
                   <TechBadge name={row.수리기사} />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[17px] font-bold truncate flex items-center gap-1.5 min-w-0"><span className="truncate">{row.손님성명 || "-"}</span>{row._machineId && <StockTag />}</p>
+                  <div className="text-[17px] font-bold truncate flex items-center gap-1.5 min-w-0"><RowName row={row} owner={owner} big /></div>
                   <div className="flex items-center gap-2 mt-1 min-w-0">
                     {row.기계 && (
                       <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full shrink-0 ${machineColor.bg} ${machineColor.text}`}>{row.기계}</span>
@@ -696,13 +728,17 @@ export default function OperationsDashboard() {
                   </div>
                   <div className="mt-1.5 empty:hidden flex flex-wrap items-center gap-1">{other && <OtherTag m={other} />}<KindTags row={row} insMap={insMap} onOpen={() => setInsRow(row)} /></div>
                 </div>
-                {(row.전화번호 || row.주소) && (
+                {(row.전화번호 || row.주소 || owner?.phone) && (
                   <div className="flex flex-col gap-1 text-sm text-muted-foreground">
-                    {row.전화번호 && (
+                    {row.전화번호 ? (
                       <a href={`tel:${row.전화번호}`} className="flex items-center gap-1.5 hover:text-primary tabular-nums w-fit">
                         <Phone className="h-3.5 w-3.5" /> {row.전화번호}
                       </a>
-                    )}
+                    ) : owner?.phone ? (
+                      <a href={`tel:${owner.phone}`} className="flex items-center gap-1.5 hover:text-primary tabular-nums w-fit">
+                        <Phone className="h-3.5 w-3.5" /> {owner.phone} <span className="text-xs">(전 주인)</span>
+                      </a>
+                    ) : null}
                     {row.주소 && <span className="flex items-center gap-1.5 truncate"><MapPin className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{row.주소}</span></span>}
                   </div>
                 )}
@@ -738,7 +774,9 @@ export default function OperationsDashboard() {
               {confirmAction?.next === "완료" ? "출고 완료 처리하시겠습니까?" : `${confirmAction?.label} 처리하시겠습니까?`}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {confirmRow && `${confirmRow.손님성명}님 · ${confirmRow.기계} ${confirmRow.품목}`}
+              {confirmRow && (confirmRow._machineId
+                ? `${confirmRow.손님성명 || "재고"}${ownerOf(confirmRow) ? ` (전 주인 ${ownerOf(confirmRow)!.name})` : ""} · ${confirmRow.기계} ${confirmRow.품목}`
+                : `${confirmRow.손님성명}님 · ${confirmRow.기계} ${confirmRow.품목}`)}
               {confirmAction?.next !== "완료" && confirmAction && (
                 <span className="block mt-1 font-medium text-foreground">→ {confirmAction.next}</span>
               )}
