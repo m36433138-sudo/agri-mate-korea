@@ -33,6 +33,11 @@ import { RepairStatementDialog } from "@/components/print/RepairStatementDialog"
 import RepairDiagramDialog from "@/components/diagrams/RepairDiagramDialog";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
+import { PostingBadges } from "@/components/repairs/PostingBadges";
+import {
+  POSTING_COLUMN, POSTING_FILTERS, POSTING_LABEL, matchesPostingFilter, parsePostingFilter, postedByText, postingState, unpostedCounts,
+  type PostingFilter, type PostingRow, type PostingSystem,
+} from "@/lib/repairPosting";
 import RepairInputModal from "@/components/RepairInputModal";
 import RepairEditDialog from "@/components/RepairEditDialog";
 import RepairErrorCodeDialog from "@/components/RepairErrorCodeDialog";
@@ -46,28 +51,6 @@ import type { RepairWithMachine } from "@/types/database";
 import { toastDeleted } from "@/components/trash/undoDelete";
 
 const PAGE = 100;
-
-/** 전산 기표 상태 배지. 눌러서 바로 바꿀 수 있다. */
-function AccountingBadge({ posted, disabled, onToggle }: { posted: boolean; disabled?: boolean; onToggle: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={(e) => { e.stopPropagation(); onToggle(); }}
-      disabled={disabled}
-      aria-pressed={posted}
-      title={posted ? "눌러서 미기표로 바꾸기" : "눌러서 기표완료로 바꾸기"}
-      className={cn(
-        "inline-flex items-center gap-1 h-7 px-2.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors disabled:opacity-50",
-        posted
-          ? "bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-400"
-          : "bg-amber-500/15 text-amber-700 hover:bg-amber-500/20 dark:text-amber-400",
-      )}
-    >
-      {posted && <Check className="h-3 w-3" strokeWidth={3} />}
-      {posted ? "기표완료" : "미기표"}
-    </button>
-  );
-}
 
 function FreeBadge({ waived }: { waived?: number | null }) {
   return (
@@ -117,10 +100,8 @@ export default function RepairsList() {
   const [statementId, setStatementId] = useState<string | null>(null);
   const [diagramRepair, setDiagramRepair] = useState<any | null>(null);
   const [technicianFilter, setTechnicianFilter] = useState("");
-  const [accountingFilter, setAccountingFilter] = useState<"all" | "posted" | "unposted">(() => {
-    const a = params.get("accounting");
-    return a === "posted" || a === "unposted" ? a : "all";
-  });
+  // 기표: 천년경영 · YDS 따로 (?accounting=mj|yds|done, 옛 unposted/posted도 읽는다)
+  const [accountingFilter, setAccountingFilter] = useState<PostingFilter>(() => parsePostingFilter(params.get("accounting")));
   const [shown, setShown] = useState(PAGE);
 
   // 대시보드의 「수리 등록」 바로가기 (?new=1)
@@ -143,7 +124,7 @@ export default function RepairsList() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("repairs")
-        .select("*, bill:customers!repairs_bill_customer_id_fkey(name), machines(id, model_name, serial_number, customer_id, customers(name))")
+        .select("*, bill:customers!repairs_bill_customer_id_fkey(name), machines(id, model_name, serial_number, customer_id, manufacturer, machine_type, customers(name))")
         .order("repair_date", { ascending: false });
       if (error) throw error;
       return data as RepairWithMachine[];
@@ -163,10 +144,8 @@ export default function RepairsList() {
     if (technicianFilter) {
       result = result.filter((r) => r.technician === technicianFilter);
     }
-    if (accountingFilter === "posted") {
-      result = result.filter((r) => r.accounting_posted === true);
-    } else if (accountingFilter === "unposted") {
-      result = result.filter((r) => r.accounting_posted !== true);
+    if (accountingFilter !== "all") {
+      result = result.filter((r) => matchesPostingFilter(r, accountingFilter));
     }
     return result;
   }, [searchFiltered, technicianFilter, accountingFilter]);
@@ -174,7 +153,7 @@ export default function RepairsList() {
   // 필터가 바뀌면 처음 100건부터 다시 보여 준다 (수천 건도 휴대폰에서 가볍게)
   useEffect(() => setShown(PAGE), [search, technicianFilter, accountingFilter]);
   const visible = filtered.slice(0, shown);
-  const unpostedCount = useMemo(() => (repairs ?? []).filter((r) => r.accounting_posted !== true).length, [repairs]);
+  const unposted = useMemo(() => unpostedCounts(repairs ?? []), [repairs]);
   const askDelete = (r: any) => {
     if (confirm("이 수리 이력을 삭제하시겠습니까?")) deleteMutation.mutate(r.id);
   };
@@ -191,14 +170,25 @@ export default function RepairsList() {
     onError: (e: any) => toast({ title: "삭제 실패", description: e.message, variant: "destructive" }),
   });
 
+  // 기표한 사람·때는 DB가 적는다 (repairs_posting_stamp)
   const toggleAccountingMutation = useMutation({
-    mutationFn: async ({ id, value }: { id: string; value: boolean }) => {
-      const { error } = await supabase.from("repairs").update({ accounting_posted: value }).eq("id", id);
+    mutationFn: async ({ id, sys, value }: { id: string; sys: PostingSystem; value: boolean }) => {
+      const { error } = await supabase.from("repairs").update({ [POSTING_COLUMN[sys]]: value } as never).eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["all-repairs"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["all-repairs"] });
+      qc.invalidateQueries({ queryKey: ["dashboard-repair-counts"] });
+    },
     onError: (e: any) => toast({ title: "변경 실패", description: e.message, variant: "destructive" }),
   });
+  const togglePosting = (r: PostingRow & { id: string }, sys: PostingSystem, value: boolean) => {
+    if (!value) {
+      const who = postedByText(postingState(r, sys));
+      if (!confirm(`${POSTING_LABEL[sys]} 기표완료를 미기표로 바꿀까요?${who ? `\n(${who} 기록이 지워져요)` : ""}`)) return;
+    }
+    toggleAccountingMutation.mutate({ id: r.id, sys, value });
+  };
 
   const activeFilters = technicianFilter || accountingFilter !== "all" || search;
   const { hasPermission } = useUserRole();
@@ -213,22 +203,22 @@ export default function RepairsList() {
           {repairs && (
             <p className="text-sm text-muted-foreground mt-1">
               전체 {repairs.length.toLocaleString("ko-KR")}건
-              {unpostedCount > 0 && (
-                <>
+              {(["mj", "yds"] as const).map((sys) => unposted[sys] > 0 && (
+                <span key={sys}>
                   {" · "}
                   <button
                     type="button"
                     className="font-semibold text-amber-600 dark:text-amber-400 hover:underline"
-                    onClick={() => setAccountingFilter("unposted")}
+                    onClick={() => setAccountingFilter(sys)}
                   >
-                    미기표 {unpostedCount.toLocaleString("ko-KR")}건
+                    {POSTING_LABEL[sys]} 미기표 {unposted[sys].toLocaleString("ko-KR")}건
                   </button>
-                </>
-              )}
+                </span>
+              ))}
             </p>
           )}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {canImportLedger && (
             <Button variant="outline" className="h-11 rounded-xl flex-1 sm:flex-none" onClick={() => setLedgerOpen(true)}>
               <BookOpen className="h-4 w-4 mr-1.5" /> 천년경영 원장
@@ -313,7 +303,7 @@ export default function RepairsList() {
               </Popover>
 
               <div className="flex items-center h-11 shrink-0 rounded-xl bg-muted p-1" role="group" aria-label="기표 상태">
-                {([["all", "전체"], ["unposted", "미기표"], ["posted", "기표완료"]] as const).map(([v, label]) => (
+                {POSTING_FILTERS.map(([v, label]) => (
                   <button
                     key={v}
                     type="button"
@@ -366,7 +356,7 @@ export default function RepairsList() {
                       <th className="text-left font-medium px-3 py-3 w-[190px]">기계 · 고객</th>
                       <th className="text-left font-medium px-3 py-3">수리내용</th>
                       <th className="text-left font-medium px-3 py-3 w-[90px]">담당</th>
-                      <th className="text-left font-medium px-3 py-3 w-[110px]">기표</th>
+                      <th className="text-left font-medium px-3 py-3 w-[190px]">기표 (천년경영 · YDS)</th>
                       <th className="text-right font-medium px-3 py-3 w-[120px]">총비용</th>
                       <th className="px-3 py-3 w-[56px]"><span className="sr-only">메뉴</span></th>
                     </tr>
@@ -407,11 +397,7 @@ export default function RepairsList() {
                         </td>
                         <td className="px-3 py-3.5 text-muted-foreground whitespace-nowrap">{r.technician}</td>
                         <td className="px-3 py-3.5">
-                          <AccountingBadge
-                            posted={r.accounting_posted === true}
-                            disabled={toggleAccountingMutation.isPending}
-                            onToggle={() => toggleAccountingMutation.mutate({ id: r.id, value: r.accounting_posted !== true })}
-                          />
+                          <PostingBadges row={r} disabled={toggleAccountingMutation.isPending} onToggle={(sys, v) => togglePosting(r, sys, v)} />
                         </td>
                         <td className="px-3 py-3.5 text-right tabular-nums whitespace-nowrap">
                           {r.is_free_service && <FreeBadge waived={r.waived_amount} />}
@@ -468,12 +454,8 @@ export default function RepairsList() {
                       </div>
                     </div>
                     <p className="text-sm mt-2 line-clamp-2 leading-snug">{r.repair_content}</p>
-                    <div className="flex items-center justify-between mt-3">
-                      <AccountingBadge
-                        posted={r.accounting_posted === true}
-                        disabled={toggleAccountingMutation.isPending}
-                        onToggle={() => toggleAccountingMutation.mutate({ id: r.id, value: r.accounting_posted !== true })}
-                      />
+                    <div className="flex items-end justify-between gap-2 mt-3">
+                      <PostingBadges row={r} className="min-w-0" disabled={toggleAccountingMutation.isPending} onToggle={(sys, v) => togglePosting(r, sys, v)} />
                       {r.is_free_service ? <FreeBadge waived={r.waived_amount} /> : r.total_cost > 0 && <span className="text-base font-extrabold tabular-nums">{formatPrice(r.total_cost)}</span>}
                     </div>
                   </li>

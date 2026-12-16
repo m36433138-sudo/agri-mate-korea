@@ -5406,6 +5406,8 @@ export type Database = {
           labor_cost: number | null
           ledger_key: string | null
           machine_id: string
+          mj_posted_at: string | null
+          mj_posted_by: string | null
           notes: string | null
           operating_hours: number | null
           repair_content: string
@@ -5417,6 +5419,9 @@ export type Database = {
           updated_at: string
           updated_by: string | null
           waived_amount: number
+          yds_posted: boolean
+          yds_posted_at: string | null
+          yds_posted_by: string | null
         }
         ComputedFields: never
         Insert: {
@@ -5429,6 +5434,8 @@ export type Database = {
           labor_cost?: number | null
           ledger_key?: string | null
           machine_id: string
+          mj_posted_at?: string | null
+          mj_posted_by?: string | null
           notes?: string | null
           operating_hours?: number | null
           repair_content: string
@@ -5440,6 +5447,9 @@ export type Database = {
           updated_at?: string
           updated_by?: string | null
           waived_amount?: number
+          yds_posted?: boolean
+          yds_posted_at?: string | null
+          yds_posted_by?: string | null
         }
         Update: {
           accounting_posted?: boolean
@@ -5451,6 +5461,8 @@ export type Database = {
           labor_cost?: number | null
           ledger_key?: string | null
           machine_id?: string
+          mj_posted_at?: string | null
+          mj_posted_by?: string | null
           notes?: string | null
           operating_hours?: number | null
           repair_content?: string
@@ -5462,6 +5474,9 @@ export type Database = {
           updated_at?: string
           updated_by?: string | null
           waived_amount?: number
+          yds_posted?: boolean
+          yds_posted_at?: string | null
+          yds_posted_by?: string | null
         }
         Relationships: [
           {

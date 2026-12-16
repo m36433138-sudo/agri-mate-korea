@@ -19,7 +19,7 @@ const FIELD_LABEL: Record<string, string> = {
   name: "이름", phone: "전화", address: "주소", notes: "메모", grade: "등급", customer_id: "고객", machine_id: "기계",
   model_name: "모델", serial_number: "제조번호", status: "상태", machine_type: "구분", entry_date: "입고일", sale_date: "판매일",
   purchase_price: "매입가", sales_price: "매출가", repair_date: "수리일", repair_content: "수리 내용", technician: "기사",
-  labor_cost: "공임", total_cost: "총액", accounting_posted: "전산 기표", is_free_service: "무상", free_reason: "무상 사유",
+  labor_cost: "공임", total_cost: "총액", accounting_posted: "천년경영 기표", yds_posted: "YDS 기표", is_free_service: "무상", free_reason: "무상 사유",
   part_code: "품번", part_name: "품명", quantity: "수량", location_main: "위치", location_sub: "세부 위치", min_stock: "최소 재고",
   alt_part_code: "대체 품번", branch: "지점", amount: "금액", paid_amount: "받은 금액", due_date: "만기", is_paid: "완납",
   assignee: "담당", expense_date: "지출일", vendor: "거래처", category: "분류", description: "내용", payment_method: "결제",
@@ -38,7 +38,8 @@ const FIELD_LABEL: Record<string, string> = {
 export const fieldLabel = (k: string) => FIELD_LABEL[k] ?? k;
 
 /** 기록에 보이지 않게 할 칸 (내부 번호·좌표 등) */
-const HIDDEN = new Set(["id", "user_id", "created_by", "lat", "lng", "latitude_in", "longitude_in", "latitude_out", "longitude_out", "sheet_raw", "source_key", "photo_paths", "receipt_path", "receipt_group"]);
+// 기표한 사람·때는 트리거가 기표 칸과 같이 적으므로 기록에서는 숨긴다 (바꾼 사람 = 기록의 사람)
+const HIDDEN = new Set(["mj_posted_by", "mj_posted_at", "yds_posted_by", "yds_posted_at", "id", "user_id", "created_by", "lat", "lng", "latitude_in", "longitude_in", "latitude_out", "longitude_out", "sheet_raw", "source_key", "photo_paths", "receipt_path", "receipt_group"]);
 
 export function formatValue(v: unknown): string {
   if (v === null || v === undefined || v === "") return "(빈칸)";
