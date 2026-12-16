@@ -176,7 +176,7 @@ export default function PartDetailSheet({ partCode, partName, quantityNote, open
     <>
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent side="right" className="w-full sm:max-w-md overflow-y-auto">
-          <SheetHeader className="space-y-1">
+          <SheetHeader className="space-y-1 pr-12 text-left">
             <SheetTitle className="font-mono text-base flex items-center gap-2 flex-wrap">
               <Package className="h-4 w-4 text-primary shrink-0" />
               {partCode}

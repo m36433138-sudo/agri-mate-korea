@@ -135,7 +135,7 @@ export function HelpAssistant() {
   return (
     <>
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="right" data-help-panel className="w-full sm:max-w-md p-0 flex flex-col gap-0 pt-[var(--sat)] pb-[var(--sab)] [&>button]:hidden"
+        <SheetContent side="right" data-help-panel className="w-full sm:max-w-md p-0 flex flex-col gap-0 pt-[var(--sat)] pb-[var(--sab)] [&>[data-sheet-close]]:hidden"
           onOpenAutoFocus={(e) => e.preventDefault()}>
           <div className="flex items-center gap-2 border-b px-4 py-3">
             <CircleHelp className="h-5 w-5 text-primary shrink-0" />

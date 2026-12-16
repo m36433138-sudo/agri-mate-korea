@@ -33,12 +33,13 @@ const sheetVariants = cva(
   {
     variants: {
       side: {
-        top: "inset-x-0 top-0 border-b data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top",
+        // 안드로이드 앱은 시계·홈 버튼 밑까지 그리므로(--sat/--sab) 그만큼 띄운다. 일반 브라우저는 0
+        top: "inset-x-0 top-0 border-b pt-[calc(var(--sat)+1.5rem)] data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top",
         bottom:
-          "inset-x-0 bottom-0 border-t data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
-        left: "inset-y-0 left-0 h-full w-3/4 border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-sm",
+          "inset-x-0 bottom-0 border-t pb-[calc(var(--sab)+1.5rem)] data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
+        left: "inset-y-0 left-0 h-full w-3/4 border-r pt-[calc(var(--sat)+1.5rem)] pb-[calc(var(--sab)+1.5rem)] data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-sm",
         right:
-          "inset-y-0 right-0 h-full w-3/4  border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-sm",
+          "inset-y-0 right-0 h-full w-3/4  border-l pt-[calc(var(--sat)+1.5rem)] pb-[calc(var(--sab)+1.5rem)] data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-sm",
       },
     },
     defaultVariants: {
@@ -57,9 +58,17 @@ const SheetContent = React.forwardRef<React.ElementRef<typeof SheetPrimitive.Con
       <SheetOverlay />
       <SheetPrimitive.Content ref={ref} className={cn(sheetVariants({ side }), className)} {...props}>
         {children}
-        <SheetPrimitive.Close className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity data-[state=open]:bg-secondary hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none">
-          <X className="h-4 w-4" />
-          <span className="sr-only">Close</span>
+        {/* 닫기: 안드로이드 앱 시계 밑(--sat)으로 띄우고, 크고 배경이 있어 잘 보인다.
+            오른쪽·위 창은 화면 모서리에 고정이라 길게 내려도 그 자리에 있다. 숨기려면 [&>[data-sheet-close]]:hidden */}
+        <SheetPrimitive.Close
+          data-sheet-close
+          className={cn(
+            "right-3 z-20 inline-flex h-10 w-10 items-center justify-center rounded-full bg-background/90 text-foreground shadow-md ring-1 ring-border backdrop-blur transition-colors hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none",
+            side === "bottom" ? "absolute top-3" : side === "left" ? "absolute top-[calc(var(--sat)+0.75rem)]" : "fixed top-[calc(var(--sat)+0.75rem)]",
+          )}
+        >
+          <X className="h-5 w-5" strokeWidth={2.5} />
+          <span className="sr-only">닫기</span>
         </SheetPrimitive.Close>
       </SheetPrimitive.Content>
     </SheetPortal>
