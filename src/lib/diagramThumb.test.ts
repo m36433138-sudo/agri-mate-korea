@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chunks, formatBytes, illustrationRect, inkBox, isAlreadyExists, remainingText, thumbPath } from "./diagramThumb";
+import { chunks, formatBytes, illustrationRect, inkBox, isAlreadyExists, lastInkRow, remainingText, thumbPath } from "./diagramThumb";
 
 function rgba(w: number, h: number, dark: [number, number][]) {
   const a = new Uint8ClampedArray(w * h * 4).fill(255);
@@ -32,6 +32,19 @@ describe("inkBox", () => {
     const a = rgba(4, 4, []);
     a.fill(200);
     expect(inkBox(a, 4, 4)).toBeNull();
+  });
+});
+
+describe("lastInkRow", () => {
+  it("아래에서부터 어두운 점이 있는 마지막 줄", () => {
+    expect(lastInkRow(rgba(10, 8, [[2, 1], [9, 5]]), 10, 8)).toBe(5);
+    expect(lastInkRow(rgba(10, 8, [[0, 7]]), 10, 8)).toBe(7);
+  });
+  it("다 흰색이거나 연한 회색이면 -1", () => {
+    expect(lastInkRow(rgba(10, 8, []), 10, 8)).toBe(-1);
+    const a = rgba(4, 4, []);
+    a.fill(200);
+    expect(lastInkRow(a, 4, 4)).toBe(-1);
   });
 });
 

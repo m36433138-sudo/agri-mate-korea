@@ -57,4 +57,8 @@ describe("filterFigs", () => {
   it("글자는 이름에서", () => {
     expect(filterFigs(rows, "팬").map((r) => r.no)).toEqual(["120", "21"]);
   });
+  it("그림 번호 없는 책은 숫자도 이름에서 찾는다 (존디어 「1103 Valve Cover」)", () => {
+    const jd = [{ d: { title: "1103 Valve Cover (6115M)" }, no: null, name: "1103 Valve Cover" }, { d: { title: "1202 Oil Filler Neck (6115M)" }, no: null, name: "1202 Oil Filler Neck" }];
+    expect(filterFigs(jd, "1103").map((r) => r.name)).toEqual(["1103 Valve Cover"]);
+  });
 });

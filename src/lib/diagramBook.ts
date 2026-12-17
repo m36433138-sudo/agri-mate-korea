@@ -52,7 +52,7 @@ export function figLabel(title: string, modelName: string | null | undefined): {
   return { no, name: t };
 }
 
-/** 목록 검색: 숫자만 적으면 그림 번호(정확히 같은 것 먼저, 그다음 그 숫자로 시작), 글자는 이름에서 찾는다 */
+/** 목록 검색: 숫자만 적으면 그림 번호(정확히 같은 것 먼저, 그다음 그 숫자로 시작, 그런 번호가 없으면 이름), 글자는 이름에서 찾는다 */
 export function filterFigs<T extends { title: string }>(rows: { d: T; no: string | null; name: string }[], q: string) {
   const s = q.trim().toLowerCase().replace(/^(fig\.?|f|그림|p\.?)\s*(?=\d)/, "");
   if (!s) return rows;
@@ -60,7 +60,8 @@ export function filterFigs<T extends { title: string }>(rows: { d: T; no: string
     const n = String(Number(s));
     const exact = rows.filter((r) => r.no === n);
     const starts = rows.filter((r) => r.no !== n && r.no?.startsWith(n));
-    return [...exact, ...starts];
+    // 그림 번호가 없는 책(존디어 「1103 Valve Cover」)은 이름에서 찾는다
+    if (exact.length || starts.length) return [...exact, ...starts];
   }
   return rows.filter((r) => r.name.toLowerCase().includes(s) || r.d.title.toLowerCase().includes(s));
 }

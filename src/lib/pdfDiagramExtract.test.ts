@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { extractPageHotspots, extractPageTable, diagnosePdf, type PageText } from "./pdfDiagramExtract";
+import { extractPageHotspots, extractPageTable, diagnosePdf, mergeKerning, drawingArea, leadTitle, pageDocId, planFigures, stackHotspot, pageSlice, type PageText, type PlanPage, figureLabel, importedLabels, importMinutes } from "./pdfDiagramExtract";
 
 const t = (str: string, x: number, y: number, w = 40, h = 7): PageText => ({ str, x, y, w, h });
 
@@ -33,5 +33,109 @@ describe("PDF 부품표 읽기", () => {
   });
   it("글자 없는 스캔본이면 스캔본이라고 알려 준다", () => {
     expect(diagnosePdf([{ page: 1, textCount: 0, yanmarCodes: 0, looseCodes: 0 }, { page: 2, textCount: 1, yanmarCodes: 0, looseCodes: 0 }]).kind).toBe("scan");
+  });
+  it("타사 형식 번호만 있으면 몇 쪽인지 같이 알려 준다", () => {
+    const r = diagnosePdf([{ page: 1, textCount: 80, yanmarCodes: 0, looseCodes: 6 }, { page: 2, textCount: 40, yanmarCodes: 0, looseCodes: 0 }]);
+    expect(r.kind).toBe("format");
+    expect(r.loosePages).toBe(1);
+  });
+});
+
+/**
+ * 존디어 부품 카탈로그 모양: 세로 쪽(612×792), 위에 제목 「1103 Valve Cover」, 가운데 그림(글자 없음), 아래 부품표.
+ * 글자가 낱말로 나뉘고(「Part」「No.」) 자간 때문에 한 낱말도 조각난다(「V」「alve」). 번호는 가짜 값.
+ */
+describe("존디어 형식 부품표", () => {
+  const W = 612, H = 792;
+  const jd = [
+    t("100", 424, 44, 13, 8), t("Engine", 441, 44, 27, 8),
+    t("1", 28.7, 55.5, 4.4, 8), t("103", 32.7, 55.5, 13.3, 8), t("V", 48.6, 55.5, 5.3, 8), t("alve", 53.5, 55.5, 15.5, 8), t("Cover", 71.6, 55.5, 22.6, 8),
+    t("CDP00001B", 28.7, 68.5, 38.8, 7), t("A.1", 69.8, 68.5, 10.5, 7),
+    t("Key", 28.7, 369, 12, 7), t("Part", 65.6, 369, 12.8, 7), t("No.", 80.6, 369, 10.9, 7), t("Part", 120.4, 369, 12.8, 7), t("Name", 135.4, 369, 18.6, 7),
+    t("Qty", 257.7, 369, 10.9, 7), t("Remarks", 385.4, 369, 27.9, 7),
+    t("1", 28.7, 383.2, 4.3, 7.8), t("H10001", 48.6, 383.2, 27.2, 7.8), t("Plug", 120.4, 383.2, 15.5, 7.8), t("4", 267.5, 383.2, 4.3, 7.8),
+    t("2", 28.7, 390.4, 4.3, 7.8), t("RE10002", 48.6, 390.4, 32.4, 7.8), t("V", 120.4, 390.4, 5.2, 7.8), t("alve", 125, 390.4, 14.2, 7.8), t("Cover", 141.7, 390.4, 20.7, 7.8),
+    t("1", 267.5, 390.4, 4.3, 7.8), t("(Sub", 348.5, 390.4, 16.4, 7.8), t("For", 367.4, 390.4, 11.6, 7.8), t("R10003)", 381.5, 390.4, 31.5, 7.8),
+    t("3", 28.7, 397.6, 4.3, 7.8), t("A120R", 48.6, 397.6, 24, 7.8), t("Dowel", 120.4, 397.6, 22, 7.8), t("Pin", 144.6, 397.6, 12, 7.8), t("2", 267.5, 397.6, 4.3, 7.8),
+    t("PC10000", 28.7, 752.6, 30, 7.5), t("(A.1)", 62, 752.6, 18, 7.5), t("ST100001(C.1)", 540, 761.6, 50, 6),
+  ];
+  it("조각난 낱말은 붙이고, 띄어 쓴 낱말은 그대로 둔다", () => {
+    expect(mergeKerning([t("V", 48.6, 55.5, 5.3, 8), t("alve", 53.5, 55.5, 15.5, 8), t("Cover", 71.6, 55.5, 22.6, 8)]).map((i) => i.str)).toEqual(["Valve", "Cover"]);
+  });
+  it("「Part」「No.」 머리글 아래 번호·여러 낱말 이름·Key 번호를 읽고, 비고 칸 번호와 꼬리말 책 번호는 뺀다", () => {
+    const r = extractPageTable(jd, W, H, { loose: true });
+    const parts = r.hotspots.filter((h) => !h.callout_no).map((h) => [h.part_code, h.part_name]);
+    expect(parts).toEqual([["H10001", "Plug"], ["RE10002", "Valve Cover"], ["A120R", "Dowel Pin"]]);
+    expect([...r.refs]).toEqual([["1", "H10001"], ["2", "RE10002"], ["3", "A120R"]]);
+  });
+  it("타사 형식을 안 켜면 얀마처럼 아무것도 읽지 않는다 (얀마 책 읽기는 그대로)", () => {
+    expect(extractPageTable(jd, W, H).hotspots).toHaveLength(0);
+  });
+  it("그림은 제목 아래 ~ 부품표 위 (얀마는 부품표 왼쪽)", () => {
+    const a = drawingArea(extractPageTable(jd, W, H, { loose: true }), W, H);
+    expect(a.x0).toBe(0);
+    expect(a.x1).toBe(W);
+    expect(a.y0).toBeGreaterThan(70);
+    expect(a.y0).toBeLessThan(80);
+    expect(a.y1).toBeGreaterThan(355);
+    expect(a.y1).toBeLessThan(369);
+    expect(drawingArea({ tableLeft: 436, tableTop: 50, headTop: 20 }, 842, 595)).toEqual({ x0: 0, y0: 0, x1: 436, y1: 595 });
+  });
+  it("왼쪽 위 「번호 이름」 줄을 제목으로, 쪽 맨 아래 문서 번호를 읽는다", () => {
+    expect(leadTitle(jd, W, H)).toBe("1103 Valve Cover");
+    expect(leadTitle([t("16G3", 28.7, 55.5, 20, 8), t("Fuel", 51, 55.5, 16, 8), t("Pump", 69, 55.5, 20, 8)], W, H)).toBe("16G3 Fuel Pump");
+    expect(leadTitle([t("100", 424, 44, 13, 8), t("Engine", 441, 44, 27, 8)], W, H)).toBeNull();
+    expect(pageDocId(jd, H)).toBe("ST100001(C.1)");
+  });
+});
+
+describe("쪽 묶기 (planFigures)", () => {
+  const p = (n: number, codes: number, title: string | null, docId: string | null, textCount = 50): PlanPage => ({ n, codes, spots: codes, title, docId, textCount });
+  it("문서 번호 없는 책(얀마)은 지금처럼 부품 영역 2개 이상인 쪽과 스캔 쪽을 한 장씩", () => {
+    const f = planFigures([p(1, 0, null, null, 0), p(2, 5, null, null), p(3, 1, null, null), p(4, 0, null, null)], { keepImages: true });
+    expect(f).toEqual([{ pages: [1], titlePage: null, crop: false }, { pages: [2], titlePage: 2, crop: false }]);
+  });
+  it("존디어: 그림 쪽 + 같은 번호 부품표 쪽은 한 도면, 빈 쪽·목차·색인은 뺀다, 부품 하나뿐인 도면도 올린다", () => {
+    const pages = [
+      p(1, 0, null, null, 2), p(2, 0, "100 Engine ....", null), // 빈 쪽, 목차
+      p(3, 7, "1103 Rocker Arm Cover", "ST1(C.1)"),
+      p(4, 3, "1328 Crankshaft Pulley", "ST2(B.2)"), p(5, 0, null, "ST2(B.2)"), // 뒷면 빈 쪽
+      p(6, 0, "1456 Flywheel Housing", "ST3(C.1)"), p(7, 6, null, "ST3(C.1)"),
+      p(8, 0, "7606 Oil Pressure Switch", "ST4(A.1)"), p(9, 1, null, "ST4(A.1)"),
+      p(10, 85, null, null), // 색인
+    ];
+    expect(planFigures(pages, { keepImages: true }).map((f) => [f.pages, f.titlePage, f.crop])).toEqual([
+      [[3], 3, true], [[4], 4, true], [[6, 7], 6, true], [[8, 9], 8, true],
+    ]);
+  });
+  it("묶은 그림에서 부품 영역 위치를 옮기고, 부품표 아래 빈칸·꼬리말은 잘라 낸다", () => {
+    // 쪽 높이 1000px, 둘째 쪽(오프셋 900)에서 y=10% 높이 2% 영역 → 전체 1800px 중
+    expect(stackHotspot({ x: 5, y: 10, w: 20, h: 2 }, { vh: 1000, y0: 0, offset: 900 }, 1800)).toEqual({ x: 5, y: 55.56, w: 20, h: 1.11 });
+    expect(pageSlice({ vh: 792, codes: 3, bottom: 420 }, true).y1).toBeCloseTo(431.9, 0);
+    expect(pageSlice({ vh: 792, codes: 0, bottom: 80 }, true).y1).toBeCloseTo(748.4, 0);
+    expect(pageSlice({ vh: 792, codes: 3, bottom: 420 }, false)).toEqual({ y0: 0, y1: 792 });
+  });
+});
+
+describe("다시 올리기 (이어서)", () => {
+  it("쪽 표시", () => {
+    expect(figureLabel([14])).toBe("14");
+    expect(figureLabel([14, 15, 16])).toBe("14~16");
+  });
+  it("같은 파일 이름으로 등록된 쪽만 모은다", () => {
+    const got = importedLabels([
+      "책A.pdf 14~15쪽 자동 등록",
+      "책A.pdf 9쪽 · 글자 없는 쪽(스캔) — 번호는 영역 편집으로 지정",
+      "책A 2.pdf 20쪽 자동 등록",
+      "책B.pdf 3쪽 자동 등록",
+      null,
+      "손으로 적은 메모",
+    ], "책A.pdf");
+    expect([...got].sort()).toEqual(["14~15", "9"]);
+  });
+  it("걸리는 시간은 1분 이상, OCR을 켜면 더 걸린다", () => {
+    expect(importMinutes(10, 5, false)).toBe(1);
+    expect(importMinutes(1700, 800, true)).toBeGreaterThan(importMinutes(1700, 800, false));
+    expect(importMinutes(1700, 800, true)).toBe(22);
   });
 });
