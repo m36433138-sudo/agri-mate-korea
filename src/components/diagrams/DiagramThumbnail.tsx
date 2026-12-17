@@ -1,40 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { thumbCanvas } from "@/lib/diagramThumb";
 
 // Cropped previews are kept for the session so revisiting the list is instant.
 const cache = new Map<string, string>();
 
 function makePreview(image: HTMLImageElement): string | null {
-  if (image.naturalWidth <= image.naturalHeight) return null;
   try {
-    const canvas = document.createElement("canvas");
-    canvas.width = 480;
-    canvas.height = Math.round(480 * image.naturalHeight * 0.84 / (image.naturalWidth * 0.485));
-    const context = canvas.getContext("2d", { willReadFrequently: true });
-    if (!context) return null;
-    context.drawImage(image, image.naturalWidth * 0.015, image.naturalHeight * 0.06,
-      image.naturalWidth * 0.485, image.naturalHeight * 0.84, 0, 0, canvas.width, canvas.height);
-    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-    let left = canvas.width, top = canvas.height, right = 0, bottom = 0;
-    for (let y = 0; y < canvas.height; y++) {
-      for (let x = 0; x < canvas.width; x++) {
-        const i = (y * canvas.width + x) * 4;
-        if (data[i] < 180 && data[i + 1] < 180 && data[i + 2] < 180) {
-          if (x < left) left = x; if (x > right) right = x;
-          if (y < top) top = y; if (y > bottom) bottom = y;
-        }
-      }
-    }
-    if (right <= left || bottom <= top) return null;
-    const cropped = document.createElement("canvas");
-    cropped.width = right - left + 17;
-    cropped.height = bottom - top + 17;
-    const output = cropped.getContext("2d");
-    if (!output) return null;
-    output.fillStyle = "#fff";
-    output.fillRect(0, 0, cropped.width, cropped.height);
-    output.drawImage(canvas, left, top, right - left + 1, bottom - top + 1, 8, 8, right - left + 1, bottom - top + 1);
-    return cropped.toDataURL("image/jpeg", 0.8);
+    const c = thumbCanvas(image, image.naturalWidth, image.naturalHeight);
+    if (!c) return null;
+    const url = c.toDataURL("image/jpeg", 0.8);
+    c.width = c.height = 0;
+    return url;
   } catch {
     return null;
   }
