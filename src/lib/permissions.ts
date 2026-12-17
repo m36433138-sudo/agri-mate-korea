@@ -92,7 +92,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     items: [
       { key: "view_parts", label: "부품·재고 조회", hint: "부품 목록, 창고별 재고·위치, 가격을 봐요" },
       { key: "edit_parts", label: "부품 등록·가격 수정", requires: "view_parts", hint: "부품 등록, 판매가·매입가 고치기", risk: "money" },
-      { key: "adjust_inventory", label: "재고 조정 · 시트 동기화", requires: "view_parts", hint: "재고 수량을 직접 고치고 시트와 맞춰요", risk: "stock" },
+      { key: "adjust_inventory", label: "재고 조정", requires: "view_parts", hint: "재고 수량을 직접 고쳐요", risk: "stock" },
       { key: "view_part_sales", label: "부품 판매 조회", hint: "카운터 부품 판매 기록을 봐요" },
       { key: "manage_part_sales", label: "부품 판매 등록·취소", requires: "view_part_sales", hint: "부품 판매 등록·취소 (재고와 미수금이 같이 바뀌어요)", risk: "money" },
     ],

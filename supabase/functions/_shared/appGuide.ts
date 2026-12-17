@@ -182,7 +182,7 @@ export const PERMISSION_LABELS: Record<string, string> = {
   view_first_service: "50시간 A/S 조회", manage_first_service: "50시간 A/S 기록", view_error_codes: "에러코드 조회", manage_error_codes: "에러코드 기록 관리",
   view_repair_templates: "수리 템플릿 조회", manage_repair_templates: "수리 템플릿 관리",
   view_diagrams: "부품 도면 보기", manage_diagrams: "도면 올리기·영역 편집", delete_diagrams: "도면 지우기 (휴지통)",
-  view_parts: "부품·재고 조회", edit_parts: "부품 등록·가격 수정", adjust_inventory: "재고 조정 · 시트 동기화",
+  view_parts: "부품·재고 조회", edit_parts: "부품 등록·가격 수정", adjust_inventory: "재고 조정",
   view_part_sales: "부품 판매 조회", manage_part_sales: "부품 판매 등록·취소", view_vendors: "업체 조회", manage_vendors: "업체 등록·수정",
   view_purchases: "매입·미지급 조회", manage_purchases: "매입 등록·출금 처리", view_insurance: "보험수리 조회", manage_insurance: "보험수리 등록·수정",
   view_quotes: "견적서 조회", manage_quotes: "견적서 작성·수정", view_assets: "자산 조회", manage_assets: "자산 등록·수정",

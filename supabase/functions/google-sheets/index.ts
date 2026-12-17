@@ -641,74 +641,11 @@ serve(async (req) => {
       });
     }
 
-    // SYNC operation — sync inventory from Google Sheets tabs
+    // 시트 → 재고 덮어쓰기(syncInventory)는 없앴다 (2026-12-17). 옛 시트 값으로 재고·가격을 덮어써서
+    // (쉼표 있는 가격 「366,700」을 366으로 읽음) 되돌렸고, DB 트리거도 서버 키의 재고 직접 쓰기를 막는다.
     if (action === "syncInventory") {
-      const targetBranch = body.branch; // "장흥" or "강진"
-      if (!targetBranch) throw new Error("branch is required for syncInventory");
-      const tabName = await resolveTab(targetBranch === "장흥" ? "재고창고(장흥)" : "재고창고(강진)", true);
-      const accessToken = await getAccessToken();
-
-      const readRange = encodeURIComponent(`'${tabName}'!A:S`);
-      const readUrl = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${readRange}`;
-      const readRes = await fetch(readUrl, { headers: { Authorization: `Bearer ${accessToken}` } });
-      if (!readRes.ok) throw new Error(`Failed to read ${tabName}: ${await readRes.text()}`);
-      const readData = await readRes.json();
-      const rows = (readData.values || []).slice(1); // skip header
-
-      const supabaseUrl = Deno.env.get("SUPABASE_URL");
-      const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-      if (!supabaseUrl || !serviceRoleKey) throw new Error("Supabase config missing");
-
-      const sbHeaders = {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${serviceRoleKey}`,
-        "apikey": serviceRoleKey,
-        "Prefer": "resolution=merge-duplicates",
-      };
-
-      // Map sheet columns to inventory fields
-      // A=Parts Code, B=Parts Name (fallback C), D=Design Change Code, E=Sales Price, F=Stock Qty, H=Location main, I=Location sub
-      const items: any[] = [];
-      for (const row of rows) {
-        const partCode = String(row[0] || "").trim(); // A column (index 0)
-        const partName = String(row[1] || "").trim() || String(row[2] || "").trim(); // B column, fallback C
-        if (!partCode || !partName) continue;
-        items.push({
-          branch: targetBranch,
-          part_code: partCode,
-          part_name: partName,
-          alt_part_code: String(row[3] || "").trim() || null, // D column - design change code
-          purchase_price: null,
-          sales_price: parseInt(String(row[4] || "")) || null, // E
-          quantity: parseInt(String(row[5] || "0")) || 0, // F
-          location_main: String(row[7] || "").trim() || null, // H
-          location_sub: String(row[8] || "").trim() || null, // I
-        });
-      }
-
-      // Deduplicate by branch+part_code (keep last occurrence)
-      const uniqueItems = Array.from(
-        new Map(items.map(item => [`${item.branch}-${item.part_code}`, item])).values()
-      );
-
-      // Upsert in batches
-      let synced = 0;
-      const batchSize = 200;
-      for (let i = 0; i < uniqueItems.length; i += batchSize) {
-        const batch = uniqueItems.slice(i, i + batchSize);
-        const res = await fetch(`${supabaseUrl}/rest/v1/inventory?on_conflict=branch,part_code`, {
-          method: "POST",
-          headers: sbHeaders,
-          body: JSON.stringify(batch),
-        });
-        if (!res.ok) {
-          const errText = await res.text();
-          throw new Error(`Inventory upsert error: ${errText}`);
-        }
-        synced += batch.length;
-      }
-
-      return new Response(JSON.stringify({ success: true, synced, total: rows.length }), {
+      return new Response(JSON.stringify({ error: "시트 동기화는 없앤 기능이에요. 재고는 앱에서 직접 고쳐 주세요." }), {
+        status: 410,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }

@@ -652,6 +652,13 @@
       "when": 1797411778081,
       "tag": "0092_repair_posting_who",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1797479773133,
+      "tag": "0093_block_inventory_sheet_sync",
+      "breakpoints": true
     }
   ]
 }
