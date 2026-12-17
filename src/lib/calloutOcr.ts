@@ -10,7 +10,7 @@ export const OCR_AUTO_NOTE = "ocr-auto";
 const CALLOUT_RE = /^\d{1,3}(-\d{1,2})?$/;
 
 export type Gray = { data: Uint8ClampedArray; width: number; height: number };
-export type Box = { x: number; y: number; w: number; h: number; leftText?: boolean }; // 픽셀
+export type Box = { x: number; y: number; w: number; h: number; leftText?: boolean; single?: boolean; ring?: number; chain?: boolean }; // 픽셀
 export type Region = { x0: number; y0: number; x1: number; y1: number }; // 픽셀, 끝 미포함
 export type FoundCallout = Box & { no: string };
 
@@ -65,7 +65,8 @@ export function findNumberBoxes(img: Gray, region: Region, digitH: number): Box[
     x1: Math.min(W, Math.ceil(region.x1)), y1: Math.min(H, Math.ceil(region.y1)),
   };
   if (r.x1 <= r.x0 || r.y1 <= r.y0 || digitH < 4) return [];
-  const comps = components(darkMask(img), W, H, r);
+  const mask = darkMask(img);
+  const comps = components(mask, W, H, r);
   const glyphs = comps.filter((k) => {
     const h = k.y1 - k.y0 + 1, w = k.x1 - k.x0 + 1;
     const digit = h > digitH * 0.55 && h < digitH * 1.6 && w < h * 1.3 && w > h * 0.12;
@@ -85,9 +86,38 @@ export function findNumberBoxes(img: Gray, region: Region, digitH: number): Box[
     const cy = (G.y0 + G.y1) / 2;
     return glyphs.some((k) => !G.members.includes(k) && k.x1 < G.x0 && G.x0 - k.x1 < digitH * 1.6 && Math.abs((k.y0 + k.y1) / 2 - cy) < digitH * 0.5);
   };
+  // 상자 둘레(글자 높이의 0.4만큼)에 있는 어두운 점의 비율: 그림 번호는 흰 곳에 혼자 서 있다
+  const ring = (G: Comp) => {
+    const m = Math.round(digitH * 0.4);
+    const ex0 = Math.max(0, G.x0 - m), ey0 = Math.max(0, G.y0 - m), ex1 = Math.min(W - 1, G.x1 + m), ey1 = Math.min(H - 1, G.y1 + m);
+    let dark = 0, area = 0;
+    for (let y = ey0; y <= ey1; y++) {
+      for (let x = ex0; x <= ex1; x++) {
+        if (x >= G.x0 && x <= G.x1 && y >= G.y0 && y <= G.y1) continue;
+        area++;
+        dark += mask[y * W + x];
+      }
+    }
+    return area ? Math.round((dark / area) * 1000) / 1000 : 0;
+  };
+  // 바로 위나 아래에 비슷한 조각이 이어지면 점선의 한 토막이다
+  const chain = (G: Comp) => comps.some((k) => {
+    if (k.x0 === G.x0 && k.y0 === G.y0 && k.x1 === G.x1 && k.y1 === G.y1) return false;
+    const h = k.y1 - k.y0 + 1, w = k.x1 - k.x0 + 1;
+    if (h < digitH * 0.3 || h > digitH * 2 || w > digitH) return false;
+    if (k.x0 > G.x1 || k.x1 < G.x0) return false;
+    const gap = k.y0 > G.y1 ? k.y0 - G.y1 : G.y0 - k.y1;
+    return gap >= 0 && gap < digitH * 1.2;
+  });
   return groups
     .filter((G) => G.n <= 4 && G.y1 - G.y0 > digitH * 0.55)
-    .map((G) => ({ x: G.x0, y: G.y0, w: G.x1 - G.x0 + 1, h: G.y1 - G.y0 + 1, leftText: leftText(G) }));
+    .map((G) => ({ x: G.x0, y: G.y0, w: G.x1 - G.x0 + 1, h: G.y1 - G.y0 + 1, leftText: leftText(G), single: G.n === 1, ring: ring(G), chain: G.n === 1 && chain(G) }));
+}
+
+/** 「1」 한 글자는 점선 조각·짧은 선과 똑같이 생겼다: 둘레에 선이 지나가거나(그림 속) 위아래로 조각이 이어지면(점선) 번호로 보지 않는다 */
+export const LONE_ONE_RING = 0.035;
+export function isLikelyLine(b: Box, text: string): boolean {
+  return text === "1" && !!b.single && ((b.ring ?? 0) > LONE_ONE_RING || !!b.chain);
 }
 
 /** 상자 안의 글자만 흰 바탕에 옮기고 작은 글자는 키워서 OCR에 넘긴다 */
@@ -160,9 +190,9 @@ export async function findCallouts(
   for (let i = 0; i < boxes.length; i++) {
     if (opts.signal?.aborted) break;
     const r = await readBox(reader, canvas, boxes[i], opts.digitH);
-    if (r.confidence > 50 && opts.valid.has(r.text) && !(boxes[i].leftText && await hasLetterBefore(reader, canvas, boxes[i], opts.digitH))) {
-      const { leftText: _skip, ...box } = boxes[i];
-      out.push({ ...box, no: r.text });
+    if (r.confidence > 50 && opts.valid.has(r.text) && !isLikelyLine(boxes[i], r.text) && !(boxes[i].leftText && await hasLetterBefore(reader, canvas, boxes[i], opts.digitH))) {
+      const { x, y, w, h } = boxes[i];
+      out.push({ x, y, w, h, no: r.text });
     }
     opts.onProgress?.(i + 1, boxes.length);
   }

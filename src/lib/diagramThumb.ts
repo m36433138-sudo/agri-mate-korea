@@ -35,6 +35,30 @@ export function inkBox(data: ArrayLike<number>, w: number, h: number, threshold 
   return { left, top, right, bottom };
 }
 
+/** RGBA 점들(w×h) 가운데 어두운 점이 있는 마지막 줄. 다 흰색이면 -1 */
+export function lastInkRow(data: ArrayLike<number>, w: number, h: number, threshold = INK): number {
+  for (let y = h - 1; y >= 0; y--) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (data[i] < threshold && data[i + 1] < threshold && data[i + 2] < threshold) return y;
+    }
+  }
+  return -1;
+}
+
+/** 캔버스의 [from, to) 줄 가운데 그림·글자가 끝나는 줄 (아래에서부터 128줄씩 읽는다). 다 비었으면 -1 */
+export function inkBottom(canvas: HTMLCanvasElement, from: number, to: number): number {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return -1;
+  const w = canvas.width;
+  for (let end = Math.min(to, canvas.height); end > from; end -= 128) {
+    const start = Math.max(from, end - 128);
+    const row = lastInkRow(ctx.getImageData(0, start, w, end - start).data, w, end - start);
+    if (row >= 0) return start + row;
+  }
+  return -1;
+}
+
 /** 원본 (sx,sy,sw,sh) 부분을 너비 THUMB_WIDTH로 줄여 그린 뒤 여백을 걷어낸 캔버스. 그림이 없으면 null */
 function trimmed(src: CanvasImageSource, r: Rect): HTMLCanvasElement | null {
   const canvas = document.createElement("canvas");
@@ -61,10 +85,10 @@ function trimmed(src: CanvasImageSource, r: Rect): HTMLCanvasElement | null {
   return out;
 }
 
-/** 미리보기 캔버스: 가로 도면은 그림 부분, 아니면 쪽 전체. 그래도 못 만들면 null */
-export function thumbCanvas(src: CanvasImageSource, w: number, h: number): HTMLCanvasElement | null {
+/** 미리보기 캔버스: area(그림이 있는 곳, 원본 좌표)를 알면 그 부분, 가로 도면은 왼쪽 그림 부분, 아니면 쪽 전체. 그래도 못 만들면 null */
+export function thumbCanvas(src: CanvasImageSource, w: number, h: number, area?: Rect | null): HTMLCanvasElement | null {
   if (!(w > 0 && h > 0)) return null;
-  const part = illustrationRect(w, h);
+  const part = area && area.sw > 0 && area.sh > 0 ? area : illustrationRect(w, h);
   return (part && trimmed(src, part)) || trimmed(src, { sx: 0, sy: 0, sw: w, sh: h });
 }
 
@@ -75,8 +99,8 @@ export function canvasJpeg(canvas: HTMLCanvasElement, quality = 0.8): Promise<Bl
 }
 
 /** 저장할 미리보기 JPEG. 그림을 못 찾으면 null */
-export async function thumbBlob(src: CanvasImageSource, w: number, h: number): Promise<Blob | null> {
-  const c = thumbCanvas(src, w, h);
+export async function thumbBlob(src: CanvasImageSource, w: number, h: number, area?: Rect | null): Promise<Blob | null> {
+  const c = thumbCanvas(src, w, h, area);
   if (!c) return null;
   try {
     return await canvasJpeg(c);
@@ -122,3 +146,15 @@ export type StorageReport = {
   orphans: string[];
   orphan_bytes: number;
 };
+
+/**
+ * 도면 원본으로 저장할 그림. 선 그림은 WebP가 같은 크기 JPEG의 1/3쯤이라 WebP로 저장하고,
+ * WebP를 못 만드는 브라우저(예전 사파리 등)에서는 지금처럼 JPEG로 저장한다.
+ */
+export async function pageImageBlob(canvas: HTMLCanvasElement): Promise<{ blob: Blob; ext: "webp" | "jpg"; type: string }> {
+  const webp = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/webp", 0.8));
+  if (webp && webp.type === "image/webp") return { blob: webp, ext: "webp", type: "image/webp" };
+  const jpg = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/jpeg", 0.85));
+  if (!jpg) throw new Error("이미지 변환 실패");
+  return { blob: jpg, ext: "jpg", type: "image/jpeg" };
+}
