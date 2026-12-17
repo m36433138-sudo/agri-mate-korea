@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
-import { Search, FileSpreadsheet, Download, ArrowUpDown, History, RefreshCw, CloudDownload } from "lucide-react";
+import { Search, FileSpreadsheet, Download, ArrowUpDown, History, RefreshCw } from "lucide-react";
 import * as XLSX from "xlsx";
 
 type InventoryItem = {
@@ -46,8 +46,6 @@ export default function StockAdjustment() {
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [singleItem, setSingleItem] = useState<InventoryItem | null>(null);
-  const { toast } = useToast();
-  const qc = useQueryClient();
 
   useRealtimeSync("inventory", [["inventory"]]);
 
@@ -87,22 +85,6 @@ export default function StockAdjustment() {
     },
   });
 
-  const syncMutation = useMutation({
-    mutationFn: async () => {
-      const { data, error } = await supabase.functions.invoke("google-sheets", {
-        body: { action: "syncInventory", branch },
-      });
-      if (error) throw new Error(error.message);
-      if (data?.error) throw new Error(data.error);
-      return data;
-    },
-    onSuccess: (data) => {
-      qc.invalidateQueries({ queryKey: ["inventory"] });
-      toast({ title: `구글시트 동기화 완료`, description: `${data.synced}개 품목 동기화됨` });
-    },
-    onError: (e: any) => toast({ title: "동기화 오류", description: e.message, variant: "destructive" }),
-  });
-
   const { search, setSearch, filtered } = useListFilter<InventoryItem>({
     data: inventory,
     searchFields: ["part_code", "part_name"],
@@ -117,10 +99,6 @@ export default function StockAdjustment() {
           <Button variant={branch === "강진" ? "default" : "outline"} size="sm" onClick={() => setBranch("강진")}>강진</Button>
         </div>
         <div className="flex gap-2 flex-wrap">
-          <Button variant="outline" size="sm" onClick={() => syncMutation.mutate()} disabled={syncMutation.isPending}>
-            <CloudDownload className="h-4 w-4 mr-1" />
-            {syncMutation.isPending ? "동기화 중..." : "구글시트 동기화"}
-          </Button>
           <Button variant="outline" size="sm" onClick={() => setBulkOpen(true)}>
             <FileSpreadsheet className="h-4 w-4 mr-1" /> 엑셀 일괄조정
           </Button>

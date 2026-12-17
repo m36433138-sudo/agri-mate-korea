@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Plus, Search, FileSpreadsheet, Trash2, Download, Pencil, Package, AlertTriangle, CloudDownload, Boxes, Lightbulb, MapPin, MoreHorizontal, GitBranch } from "lucide-react";
+import { Plus, Search, FileSpreadsheet, Trash2, Download, Pencil, Package, AlertTriangle, Boxes, Lightbulb, MapPin, MoreHorizontal, GitBranch } from "lucide-react";
 import { SearchField, Segmented } from "@/components/page/PageParts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { inventorySearchFilter } from "@/lib/partSearch";
@@ -169,21 +169,6 @@ export default function InventoryManagement() {
     XLSX.writeFile(wb, `재고_템플릿_${branch}.xlsx`);
   };
 
-  const syncSheet = async () => {
-    try {
-      const { data, error } = await supabase.functions.invoke("google-sheets", {
-        body: { action: "syncInventory", branch },
-      });
-      if (error) throw new Error(error.message);
-      if (data?.error) throw new Error(data.error);
-      qc.invalidateQueries({ queryKey: ["inventory-stats"] });
-      qc.invalidateQueries({ queryKey: ["inventory-search"] });
-      toast({ title: `${branch} 재고 동기화 완료`, description: `${data?.synced ?? 0}건 동기화됨` });
-    } catch (e: any) {
-      toast({ title: "동기화 실패", description: e.message, variant: "destructive" });
-    }
-  };
-
   return (
     <div className="space-y-4">
       {/* 지점 선택 + 액션 버튼 */}
@@ -195,9 +180,6 @@ export default function InventoryManagement() {
           options={[{ value: "장흥", label: "장흥" }, { value: "강진", label: "강진" }]}
         />
         <div className="flex gap-2">
-          <Button variant="outline" className="h-11 rounded-full bg-card hidden md:inline-flex" onClick={syncSheet}>
-            <CloudDownload className="h-4 w-4 mr-1" /> 시트 동기화
-          </Button>
           <Button variant="outline" className="h-11 rounded-full bg-card hidden md:inline-flex" onClick={() => setBulkOpen(true)}>
             <FileSpreadsheet className="h-4 w-4 mr-1" /> 엑셀 등록
           </Button>
@@ -208,7 +190,6 @@ export default function InventoryManagement() {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={syncSheet}><CloudDownload className="h-4 w-4 mr-2" /> 시트 동기화</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setBulkOpen(true)}><FileSpreadsheet className="h-4 w-4 mr-2" /> 엑셀 등록</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
