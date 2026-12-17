@@ -21,11 +21,14 @@ import PhotoPartFinderDialog from "@/components/diagrams/PhotoPartFinderDialog";
 import PdfDiagramImportDialog from "@/components/diagrams/PdfDiagramImportDialog";
 import PartOrderCartDialog from "@/components/diagrams/PartOrderCartDialog";
 import { useCart } from "@/lib/partOrderCart";
-import { ShoppingCart, ArchiveRestore } from "lucide-react";
+import { ShoppingCart, ArchiveRestore, HardDrive } from "lucide-react";
 import { toast as sonner } from "sonner";
 import DiagramTrashDialog from "@/components/diagrams/DiagramTrashDialog";
+import DiagramStorageDialog from "@/components/diagrams/DiagramStorageDialog";
+import { canvasJpeg, isAlreadyExists, thumbBlob, thumbPath } from "@/lib/diagramThumb";
 
-async function compressImage(file: File): Promise<Blob> {
+/** 올릴 원본(최대 2400px)과, 도면이면 목록용 작은 미리보기를 같은 그림에서 만든다 */
+async function compressImage(file: File, withThumb: boolean): Promise<{ blob: Blob; thumb: Blob | null }> {
   const img = await createImageBitmap(file);
   const MAX = 2400;
   const scale = Math.min(1, MAX / Math.max(img.width, img.height));
@@ -33,9 +36,11 @@ async function compressImage(file: File): Promise<Blob> {
   canvas.width = Math.round(img.width * scale);
   canvas.height = Math.round(img.height * scale);
   canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("이미지 변환 실패"))), "image/jpeg", 0.85)
-  );
+  img.close();
+  const blob = await canvasJpeg(canvas, 0.85);
+  const thumb = withThumb ? await thumbBlob(canvas, canvas.width, canvas.height).catch(() => null) : null;
+  canvas.width = canvas.height = 0;
+  return { blob, thumb };
 }
 
 function DiagramCard({ diagram, match, thumb, onClick, onDelete }: {
@@ -253,6 +258,7 @@ export default function DiagramsPage() {
   const canManage = hasPermission("manage_diagrams");
   const canDelete = hasPermission("delete_diagrams");
   const [trashOpen, setTrashOpen] = useState(false);
+  const [storageOpen, setStorageOpen] = useState(false);
   const trashDiagram = (d: Diagram, after?: () => void) => {
     if (!window.confirm(`「${d.title}」을(를) 휴지통으로 옮길까요?\n휴지통에서 부품 상자까지 그대로 되살릴 수 있어요.`)) return;
     deleteDiagram.mutate(d, {
@@ -300,12 +306,16 @@ export default function DiagramsPage() {
     if (!file || !title.trim()) return;
     setSaving(true);
     try {
-      const blob = await compressImage(file);
+      const { blob, thumb } = await compressImage(file, kind !== "photo");
       const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
       const { error: upErr } = await supabase.storage
         .from(DIAGRAM_BUCKET)
         .upload(path, blob, { contentType: "image/jpeg" });
       if (upErr) throw upErr;
+      if (thumb) {
+        const { error: tErr } = await supabase.storage.from(DIAGRAM_BUCKET).upload(thumbPath(path), thumb, { contentType: "image/jpeg" });
+        if (tErr && !isAlreadyExists(tErr)) console.warn("미리보기 저장 실패 (도면은 등록됨)", tErr);
+      }
       await addDiagram.mutateAsync({
         title: title.trim(),
         model_name: modelName.trim() || undefined,
@@ -362,6 +372,11 @@ export default function DiagramsPage() {
         {isAdmin && (
           <Button variant="outline" className="gap-1.5" onClick={() => setPdfOpen(true)}>
             <FileUp className="h-4 w-4" /> PDF 자동 등록
+          </Button>
+        )}
+        {isAdmin && (
+          <Button variant="outline" className="gap-1.5" onClick={() => setStorageOpen(true)}>
+            <HardDrive className="h-4 w-4" /> 저장 공간
           </Button>
         )}
         {canDelete && (
@@ -578,6 +593,7 @@ export default function DiagramsPage() {
       <LabelPhotoDialog open={labelOpen} onOpenChange={setLabelOpen} />
       <PhotoPartFinderDialog open={finderOpen} onOpenChange={setFinderOpen} diagrams={diagrams} defaultModel={modelFilter} onOpen={openDiagram} />
       {canDelete && <DiagramTrashDialog open={trashOpen} onOpenChange={setTrashOpen} isAdmin={isAdmin} />}
+      {isAdmin && <DiagramStorageDialog open={storageOpen} onOpenChange={setStorageOpen} />}
       {isAdmin && <PdfDiagramImportDialog open={pdfOpen} onOpenChange={setPdfOpen} modelNames={diagrams.map((d) => d.model_name)} />}
     </div>
     </>

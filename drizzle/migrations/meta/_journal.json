@@ -659,6 +659,13 @@
       "when": 1797479773133,
       "tag": "0093_block_inventory_sheet_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1797542301461,
+      "tag": "0094_diagram_storage_report",
+      "breakpoints": true
     }
   ]
 }

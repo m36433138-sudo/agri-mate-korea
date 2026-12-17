@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { DIAGRAM_BUCKET } from "@/hooks/useDiagrams";
+import { isAlreadyExists, thumbBlob, thumbPath } from "@/lib/diagramThumb";
 import { DIAGRAM_BRANDS, canonicalModelName } from "@/lib/diagramModelGroup";
 import { createDigitReader, findCallouts, calloutHotspots } from "@/lib/calloutOcr";
 import { extractPageTable, diagnosePdf, YANMAR_CODE_RE, LOOSE_CODE_RE, type PageText, type PdfPageReport } from "@/lib/pdfDiagramExtract";
@@ -130,16 +131,22 @@ export default function PdfDiagramImportDialog({ open, onOpenChange, modelNames 
             }
           }
           const blob: Blob = await new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("이미지 변환 실패"))), "image/jpeg", 0.85));
+          // 목록용 작은 미리보기도 같이 만든다 (없으면 목록이 원본을 받아 잘라 보여 줘야 한다)
+          const thumb = await thumbBlob(canvas, canvas.width, canvas.height).catch(() => null);
           canvas.width = canvas.height = 0;
           const path = `pdf-import/${Date.now()}-${n}-${Math.random().toString(36).slice(2, 6)}.jpg`;
           const { error: upErr } = await supabase.storage.from(DIAGRAM_BUCKET).upload(path, blob, { contentType: "image/jpeg" });
           if (upErr) throw upErr;
+          if (thumb) {
+            const { error: tErr } = await supabase.storage.from(DIAGRAM_BUCKET).upload(thumbPath(path), thumb, { contentType: "image/jpeg" });
+            if (tErr && !isAlreadyExists(tErr)) console.warn("미리보기 저장 실패 (도면은 등록됨)", tErr);
+          }
           const { data: d, error: dErr } = await (supabase as any).from("diagrams").insert({
             title: `${title} (${saveModel})`, model_name: saveModel, machine_type: machineType.trim() || null,
             manufacturer: maker, image_path: path, kind: "diagram", sort_order: n,
             notes: hasTable ? `${file.name} ${n}쪽 자동 등록` : `${file.name} ${n}쪽 · 글자 없는 쪽(스캔) — 번호는 영역 편집으로 지정`,
           }).select("id").single();
-          if (dErr) { await supabase.storage.from(DIAGRAM_BUCKET).remove([path]); throw dErr; }
+          if (dErr) { await supabase.storage.from(DIAGRAM_BUCKET).remove([path, thumbPath(path)]); throw dErr; }
           if (hasTable) {
             const { error: hErr } = await (supabase as any).from("diagram_hotspots").insert(hotspots.map((h) => ({ ...h, diagram_id: d.id })));
             if (hErr) throw hErr;
