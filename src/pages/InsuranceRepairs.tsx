@@ -98,7 +98,7 @@ export default function InsuranceRepairs() {
   };
 
   const remove = async (r: InsuranceRepair) => {
-    if (!confirm("이 보험수리 건을 삭제할까요? 첨부한 사진 정보도 함께 삭제됩니다.")) return;
+    if (!confirm(`${r.customers?.name ?? "이"} 보험수리 건을 지울까요?\n견적·사진 정보도 함께 지워져요. 잘못 지웠으면 휴지통에서 되살릴 수 있어요.`)) return;
     try {
       await del.mutateAsync(r.id);
       toastDeleted("보험수리를 지웠어요", "insurance_repairs", r.id, () => qc.invalidateQueries({ queryKey: ["insurance-repairs"] }));
@@ -115,7 +115,11 @@ export default function InsuranceRepairs() {
   const ItemCard = ({ r }: { r: InsuranceRepair }) => {
     const next = nextStatus(r.status);
     return (
-      <div className="rounded-2xl border border-border/70 bg-card p-3.5 space-y-2" style={{ boxShadow: `inset 3px 0 0 ${STATUS_DOT[r.status]}` }}>
+      <div
+        className="rounded-2xl border border-border/70 bg-card p-3.5 space-y-2 cursor-pointer hover:bg-foreground/[0.02]"
+        style={{ boxShadow: `inset 3px 0 0 ${STATUS_DOT[r.status]}` }}
+        onClick={() => openEdit(r)}
+      >
         <div className="flex items-start gap-1">
           <div className="flex-1 min-w-0">
             <p className="text-[15px] font-bold truncate">{r.customers?.name || "고객 미지정"}</p>
@@ -123,19 +127,13 @@ export default function InsuranceRepairs() {
               {r.machines ? `${r.machines.model_name} · ${r.machines.serial_number}` : "기계 미지정"}
             </p>
           </div>
-          <button
-            onClick={() => openEdit(r)}
-            className="h-8 w-8 -mr-1 -mt-1 shrink-0 rounded-full flex items-center justify-center text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground"
-            aria-label="열기" title="열기"
-          >
-            <Pencil className="h-4 w-4" />
-          </button>
+          <div className="-mr-2 -mt-1.5 shrink-0" onClick={(e) => e.stopPropagation()}><RowMenu r={r} /></div>
         </div>
         {r.insurance_companies?.name && (
           <div className="flex items-center gap-1.5 min-w-0">
             <Badge variant="outline" className="text-[11px] rounded-full shrink-0">{r.insurance_companies.name}</Badge>
             {r.insurance_companies.phone && (
-              <a href={`tel:${r.insurance_companies.phone}`} className="text-[11px] text-muted-foreground hover:text-primary truncate">
+              <a href={`tel:${r.insurance_companies.phone}`} onClick={(e) => e.stopPropagation()} className="text-[11px] text-muted-foreground hover:text-primary truncate">
                 {r.insurance_companies.contact_person ? `${r.insurance_companies.contact_person} · ` : ""}{r.insurance_companies.phone}
               </a>
             )}
@@ -151,7 +149,7 @@ export default function InsuranceRepairs() {
         {next && (
           <Button
             size="sm" variant="secondary" className="w-full h-9 rounded-full text-xs font-semibold"
-            onClick={() => changeStatus(r, next)} disabled={updateStatus.isPending}
+            onClick={(e) => { e.stopPropagation(); changeStatus(r, next); }} disabled={updateStatus.isPending}
           >
             {next === "완료" ? <CheckCircle2 className="h-3.5 w-3.5 mr-1" /> : <ChevronRight className="h-3.5 w-3.5 mr-1" />}
             {next}로 이동
@@ -297,7 +295,7 @@ export default function InsuranceRepairs() {
                         </td>
                         <td className="px-3 py-3 text-muted-foreground tabular-nums">{r.paid_at || "-"}</td>
                         <td className="px-2 py-3" onClick={(e) => e.stopPropagation()}>
-                          <DoneMenu r={r} />
+                          <RowMenu r={r} />
                         </td>
                       </tr>
                     ))}
@@ -312,7 +310,7 @@ export default function InsuranceRepairs() {
                         <p className="text-[15px] font-bold truncate">{r.customers?.name || "고객 미지정"}</p>
                         <p className="text-xs text-muted-foreground truncate">{r.machines?.model_name ?? "기계 미지정"} · {r.insurance_companies?.name ?? "보험사 없음"}</p>
                       </div>
-                      <div className="-mr-2 -mt-1" onClick={(e) => e.stopPropagation()}><DoneMenu r={r} /></div>
+                      <div className="-mr-2 -mt-1" onClick={(e) => e.stopPropagation()}><RowMenu r={r} /></div>
                     </div>
                     <div className="flex items-center justify-between mt-3 text-sm">
                       <span className="text-muted-foreground">입금 {won(r.paid_amount)}{r.paid_at ? ` · ${r.paid_at}` : ""}</span>
@@ -335,7 +333,7 @@ export default function InsuranceRepairs() {
     </div>
   );
 
-  function DoneMenu({ r }: { r: InsuranceRepair }) {
+  function RowMenu({ r }: { r: InsuranceRepair }) {
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
