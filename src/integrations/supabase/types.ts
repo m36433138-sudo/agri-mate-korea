@@ -656,6 +656,28 @@ export type Database = {
           },
         ]
       }
+      board_prep_templates: {
+        Row: {
+          items: string[]
+          kind: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          items?: string[]
+          kind: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          items?: string[]
+          kind?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       chat_messages: {
         Row: {
           content: string | null
@@ -1296,6 +1318,7 @@ export type Database = {
           callout_no: string | null
           created_at: string
           diagram_id: string
+          fitment: Json | null
           h: number
           id: string
           notes: string | null
@@ -1311,6 +1334,7 @@ export type Database = {
           callout_no?: string | null
           created_at?: string
           diagram_id: string
+          fitment?: Json | null
           h: number
           id?: string
           notes?: string | null
@@ -1325,6 +1349,7 @@ export type Database = {
           callout_no?: string | null
           created_at?: string
           diagram_id?: string
+          fitment?: Json | null
           h?: number
           id?: string
           notes?: string | null
@@ -1403,6 +1428,7 @@ export type Database = {
       }
       diagrams: {
         Row: {
+          catalog_edition: string | null
           created_at: string
           created_by: string | null
           id: string
@@ -1412,6 +1438,8 @@ export type Database = {
           manufacturer: string
           model_name: string | null
           notes: string | null
+          serial_end: string | null
+          serial_start: string | null
           sort_order: number
           title: string
           updated_at: string
@@ -1419,6 +1447,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          catalog_edition?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -1428,12 +1457,15 @@ export type Database = {
           manufacturer?: string
           model_name?: string | null
           notes?: string | null
+          serial_end?: string | null
+          serial_start?: string | null
           sort_order?: number
           title: string
           updated_at?: string
           updated_by?: string | null
         }
         Update: {
+          catalog_edition?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -1443,6 +1475,8 @@ export type Database = {
           manufacturer?: string
           model_name?: string | null
           notes?: string | null
+          serial_end?: string | null
+          serial_start?: string | null
           sort_order?: number
           title?: string
           updated_at?: string
@@ -3503,6 +3537,7 @@ export type Database = {
         Row: {
           address: string | null
           branch: string
+          buyer_customer_id: string | null
           contact_note: string | null
           contacted: string | null
           created_at: string
@@ -3521,6 +3556,7 @@ export type Database = {
           model: string | null
           notes: string | null
           phone: string | null
+          prep_checks: Json | null
           priority: string
           repair_done_date: string | null
           repair_start_date: string | null
@@ -3538,6 +3574,7 @@ export type Database = {
         Insert: {
           address?: string | null
           branch: string
+          buyer_customer_id?: string | null
           contact_note?: string | null
           contacted?: string | null
           created_at?: string
@@ -3556,6 +3593,7 @@ export type Database = {
           model?: string | null
           notes?: string | null
           phone?: string | null
+          prep_checks?: Json | null
           priority?: string
           repair_done_date?: string | null
           repair_start_date?: string | null
@@ -3572,6 +3610,7 @@ export type Database = {
         Update: {
           address?: string | null
           branch?: string
+          buyer_customer_id?: string | null
           contact_note?: string | null
           contacted?: string | null
           created_at?: string
@@ -3590,6 +3629,7 @@ export type Database = {
           model?: string | null
           notes?: string | null
           phone?: string | null
+          prep_checks?: Json | null
           priority?: string
           repair_done_date?: string | null
           repair_start_date?: string | null
@@ -3604,6 +3644,13 @@ export type Database = {
           writer?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "operation_rows_buyer_customer_id_fkey"
+            columns: ["buyer_customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "operation_rows_insurance_repair_id_fkey"
             columns: ["insurance_repair_id"]
@@ -6164,6 +6211,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      _actor_name: { Args: { p_uid: string }; Returns: string }
       _attach_purchase_photos: {
         Args: { p_machine?: string; p_paths: string[]; p_purchase: string }
         Returns: number
@@ -6203,6 +6251,8 @@ export type Database = {
         Args: { p_host: string; p_unit: string }
         Returns: Json
       }
+      _prep_items_of: { Args: { p_labels: string[] }; Returns: Json }
+      _prep_template_for: { Args: { p_machine: string }; Returns: Json }
       _refresh_all_customer_accounts: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -6328,6 +6378,10 @@ export type Database = {
           model_name: string
         }[]
       }
+      diagram_storage_report: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       get_customer_resident: { Args: { p_customer: string }; Returns: string }
       get_user_role: {
         Args: { _user_id: string }
@@ -6353,6 +6407,10 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      import_diagram_page: {
+        Args: { p_page: Json; p_spots: Json }
+        Returns: string
       }
       is_chat_room_member: {
         Args: { _room_id: string; _user_id: string }
@@ -6621,6 +6679,7 @@ export type Database = {
         Returns: {
           address: string | null
           branch: string
+          buyer_customer_id: string | null
           contact_note: string | null
           contacted: string | null
           created_at: string
@@ -6639,6 +6698,7 @@ export type Database = {
           model: string | null
           notes: string | null
           phone: string | null
+          prep_checks: Json | null
           priority: string
           repair_done_date: string | null
           repair_start_date: string | null
@@ -6665,6 +6725,7 @@ export type Database = {
         Args: { p_items: Json; p_quote: Json }
         Returns: string
       }
+      save_prep_items: { Args: { p_items: Json; p_row: string }; Returns: Json }
       search_diagram_parts: {
         Args: { query: string; result_limit?: number }
         Returns: {
@@ -6692,6 +6753,10 @@ export type Database = {
       set_machine_storage_location: {
         Args: { p_location: string; p_machine_id: string }
         Returns: string
+      }
+      set_prep_check: {
+        Args: { p_done: boolean; p_key: string; p_row: string }
+        Returns: Json
       }
       staff_directory: {
         Args: Record<PropertyKey, never>
