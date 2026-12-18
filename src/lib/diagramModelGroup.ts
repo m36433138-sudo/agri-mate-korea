@@ -1,8 +1,12 @@
 /** 도면 분류: YT488은 따로, YT490·5101·5113(공용 엔진 포함)은 하나로 묶는다. */
 export function modelGroup(name?: string | null): string {
   if (!name) return "";
-  if (name.includes("YT490") || name.includes("YT5101") || name.includes("YT5113")) return "YT490 / YT5101 / YT5113";
-  if (name.includes("YT488")) return "YT488";
+  const yt = name.toUpperCase().match(/\bYT(488|490|5101|5113)(AR|A|R)?\b/);
+  if (yt) {
+    const suffix = yt[2] ?? "";
+    if (yt[1] === "488") return "YT488" + suffix;
+    return ["YT490", "YT5101", "YT5113"].map(m => m + suffix).join(" / ");
+  }
   return name;
 }
 
@@ -42,8 +46,8 @@ export function modelsOf(rawName?: string | null): string[] {
   if (!name) return [];
   if (SHARED_BOOKS[name]) return SHARED_BOOKS[name];
   // YT488·490 묶음이 들어간 공용 책만 펼친다. 「YT6135 / YT6145」 같은 한 권짜리 책은 버튼 하나로 둔다.
-  const yt = name.match(/YT\d{3,4}/g);
-  if (yt && yt.length > 1 && yt.some((m) => m === "YT488" || modelGroup(m) !== m)) {
+  const yt = name.toUpperCase().match(/\bYT\d{3,4}(?:AR|A|R)?\b/g);
+  if (yt && yt.length > 1 && yt.some((m) => m.startsWith("YT488") || modelGroup(m) !== m)) {
     const set = new Set<string>();
     yt.forEach((m) => set.add(modelGroup(m)));
     return Array.from(set);
@@ -75,5 +79,14 @@ export function categoryOf(modelName?: string | null, machineType?: string | nul
 export const DIAGRAM_BRANDS = ["얀마", "LS", "TYM", "대동", "구보다", "존디어", "삼원", "기타"] as const;
 export function brandOf(manufacturer?: string | null): string {
   const m = (manufacturer ?? "").trim();
+  if (/^(?:john[ -]?deere|jd|존\s*디어)$/i.test(m)) return "존디어";
   return m || "얀마";
+}
+
+/** 얀마 트랙터 모델은 뒤 사양 중 변경형·자율주행 표기를 구분한다. */
+export function matchesModel(name: string, machine: string) {
+  if (/^(YT|EG)\d+(AR|A|R)?$/.test(name) && /^(YT|EG)\d+/.test(machine)) {
+    return name === machine.match(/^(?:YT|EG)\d+(?:AR|A|R)?/)?.[0];
+  }
+  return machine.startsWith(name) || name.startsWith(machine);
 }

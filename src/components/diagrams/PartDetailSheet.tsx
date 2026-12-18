@@ -1,3 +1,6 @@
+import { jdVariants } from "@/lib/partSearch";
+import type { CatalogRow } from "@/lib/yanmarCatalog";
+import { ModelUsagePanel } from "./ModelUsagePanel";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -6,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import PartTipsDialog from "@/components/parts/PartTipsDialog";
 import { Lightbulb, MapPin, Wrench, Package, Image as ImageIcon, FileImage, GitBranch } from "lucide-react";
-import { modelsOf } from "@/lib/diagramModelGroup";
+import { brandOf, modelsOf } from "@/lib/diagramModelGroup";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useState } from "react";
 import { cart, useCart } from "@/lib/partOrderCart";
@@ -23,6 +26,9 @@ const db = supabase as any;
 type Props = {
   partCode: string | null;
   partName: string | null;
+  catalogRows?: CatalogRow[];
+  onSelectRow?: (row: CatalogRow) => void;
+  deere?: boolean;
   quantityNote?: string | null;
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -57,7 +63,7 @@ type UsageRow = {
 
 const won = (n: number | null | undefined) => (n == null ? "—" : `${n.toLocaleString("ko-KR")}원`);
 
-export default function PartDetailSheet({ partCode, partName, quantityNote, open, onOpenChange, diagramUrl, diagramTitle, highlight, currentDiagramId, onOpenDiagram }: Props) {
+export default function PartDetailSheet({ partCode, partName, quantityNote, catalogRows, onSelectRow, deere, open, onOpenChange, diagramUrl, diagramTitle, highlight, currentDiagramId, onOpenDiagram }: Props) {
   const [tipsOpen, setTipsOpen] = useState(false);
   const [zoomUrl, setZoomUrl] = useState<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
@@ -71,7 +77,7 @@ export default function PartDetailSheet({ partCode, partName, quantityNote, open
       const { data, error } = await db
         .from("part_tips")
         .select("content, photo_paths")
-        .eq("part_code", partCode)
+        .in("part_code", jdVariants(partCode!))
         .order("created_at", { ascending: false });
       if (error) throw error;
       const paths: string[] = (data || []).flatMap((t: any) => t.photo_paths || []);
@@ -103,7 +109,7 @@ export default function PartDetailSheet({ partCode, partName, quantityNote, open
       const { data: logs, error: e1 } = await db
         .from("repair_log_parts")
         .select("quantity_used, created_at, repair_logs(repair_date, machines(model_name, serial_number), customers(name))")
-        .eq("part_code", partCode)
+        .in("part_code", jdVariants(partCode!))
         .order("created_at", { ascending: false })
         .limit(30);
       if (e1) throw e1;
@@ -124,7 +130,7 @@ export default function PartDetailSheet({ partCode, partName, quantityNote, open
       const { data: rps, error: e2 } = await db
         .from("repair_parts")
         .select("quantity, repairs(repair_date, technician, machines(model_name, serial_number)), parts!inner(part_number, part_name)")
-        .eq("parts.part_number", partCode)
+        .in("parts.part_number", jdVariants(partCode!))
         .limit(30);
       if (e2) throw e2;
       (rps || []).forEach((r: any) => {
@@ -151,15 +157,16 @@ export default function PartDetailSheet({ partCode, partName, quantityNote, open
     queryFn: async () => {
       const { data, error } = await db
         .from("diagram_hotspots")
-        .select("diagram_id, diagrams!diagram_hotspots_diagram_id_fkey(id, title, model_name)")
-        .eq("part_code", partCode)
+        .select("diagram_id, diagrams!diagram_hotspots_diagram_id_fkey(id, title, model_name, manufacturer, catalog_edition)")
+        .in("part_code", jdVariants(partCode!))
         .limit(500);
       if (error) throw error;
       const groups = new Map<string, Map<string, string>>();
       (data || []).forEach((r: any) => {
         const d = r.diagrams;
         if (!d) return;
-        modelsOf(d.model_name).forEach((m) => {
+        modelsOf(d.model_name).forEach((name) => {
+          const m = [brandOf(d.manufacturer), name, d.catalog_edition].filter(Boolean).join(" · ");
           if (!groups.has(m)) groups.set(m, new Map());
           groups.get(m)!.set(d.id, d.title);
         });
@@ -204,6 +211,11 @@ export default function PartDetailSheet({ partCode, partName, quantityNote, open
             </Button>
           </SheetHeader>
 
+          {deere && partCode && <div className="mt-3 flex flex-wrap gap-2 text-xs text-primary">
+            <a className="rounded-lg border p-2" href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent("John Deere " + partCode.replace(/^JD-/i, ""))}`} target="_blank" rel="noopener noreferrer">부품 이미지 검색 ↗</a>
+            <a className="rounded-lg border p-2" href="https://partscatalog.deere.com/jdrc/" target="_blank" rel="noopener noreferrer">존디어 공식 카탈로그 ↗</a>
+          </div>}
+          {catalogRows && partCode && <ModelUsagePanel rows={catalogRows} code={partCode} onSelect={onSelectRow} />}
           {/* 재고 정보 */}
           <section className="mt-4 space-y-2">
             <h3 className="text-sm font-semibold flex items-center gap-1.5">

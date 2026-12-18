@@ -1,3 +1,4 @@
+import { yanmarTable, type Fitment, type ModelColumn } from "./yanmarCatalog";
 /**
  * PDF 부품표 페이지 → 누를 수 있는 영역.
  * 글자 위치는 화면(회전 반영) 좌표로 받는다: 얀마 책처럼 90° 돌려 놓은 쪽도 제자리에 상자가 생긴다.
@@ -8,13 +9,14 @@ export type ExtractedHotspot = {
   part_code: string;
   part_name: string | null;
   callout_no: string | null;
+  fitment?: Fitment;
   x: number; y: number; w: number; h: number; // %
 };
 
 /** 얀마 부품번호: 1A8060-00600, 129107-44590, 26106-060162 (+ -YNK 등 접미사) */
 export const YANMAR_CODE_RE = /^[0-9A-Z]{5,6}-[0-9A-Z]{5,6}(-[0-9A-Z]{1,3})?$/;
 /** 타사 부품번호(구보다 1G311-81110, LS 40250012, 대동 T4655-41111, 존디어 RE70401·A120R 등): 숫자가 섞인 5자 이상 */
-export const LOOSE_CODE_RE = /^(?=.*\d)[0-9A-Z][0-9A-Z.\-]{4,19}$/;
+export const LOOSE_CODE_RE = /^(?=.*\d)[0-9A-Z][0-9A-Z.-]{4,19}$/;
 const HEADER_RE = /^(부품번호|품번|부품\s*번호|PART\s*NO\.?|PART\s*NUMBER|P\/NO\.?)$/i;
 const NO_HEADER_RE = /^(번호|NO\.?|REF\.?|순번|KEY)$/i;
 const CALLOUT_RE = /^\d{1,3}(-\d{1,2})?$/;
@@ -87,6 +89,7 @@ export function extractPageHotspots(items: PageText[], vw: number, vh: number, o
 
 export type PageTable = {
   hotspots: ExtractedHotspot[];
+  columns?: ModelColumn[];
   /** 부품표 「번호」 → 부품번호 (같은 번호가 여러 줄이면 첫 줄) */
   refs: Map<string, string>;
   /** 부품표 왼쪽 끝(화면 좌표). 그림은 이보다 왼쪽에 있다 */
@@ -115,7 +118,9 @@ export function extractPageTable(items: PageText[], vw: number, vh: number, opts
     // 타사 형식은 「부품번호」 머리글 아래 같은 칸에 있는 것만 (가격·수량 오인 방지), 쪽 맨 아래 꼬리말(책 번호 PC12146 등)은 빼고
     return i.y > header.y && i.x > header.x - header.w * 1.5 && i.x < header.x + header.w * 2.5 && i.y + i.h / 2 < vh * FOOTER;
   };
-  const codes = clean.filter(isCode);
+  const table = header && noHeader ? yanmarTable(clean, header) : null;
+  const codes = clean.filter(i => isCode(i) && (!table || (i.y > header!.y && Math.abs(i.x - header!.x) < header!.w * 1.5)));
+  if (table) codes.sort((a, b) => a.y - b.y);
   const headTop = Math.max(0, ...clean.filter((i) => i.y + i.h < vh * 0.15).map((i) => i.y + i.h));
   if (codes.length === 0) return { hotspots: [], refs: new Map(), tableLeft: vw, textHeight: 0, textCallouts: 0, tableTop: vh, headTop };
   // 표 밖(그림 아래 문서번호 등)에 번호 형식 글자가 있어도 표 왼쪽 끝이 끌려가지 않게, 부품번호 칸에 모인 것만 본다
@@ -127,17 +132,18 @@ export function extractPageTable(items: PageText[], vw: number, vh: number, opts
   const pad = 0.3;
   const out: ExtractedHotspot[] = [];
   const rowNo = new Map<string, string>(); // 번호 → 부품번호
-  for (const c of codes) {
+  for (const [index, c] of codes.entries()) {
     const first = clean
       .filter((o) => o !== c && sameRow(o, c) && o.x >= c.x + c.w - 1 && !isCode(o) && !NUMERIC_RE.test(o.str))
       .sort((a, b) => a.x - b.x)[0];
     // 이름이 여러 낱말이면(「Valve」「Cover」) 이어 붙인다. 수량(숫자)·다른 부품번호·떨어진 칸에서 멈춘다
-    const right = first && rowRun(clean, first, opts.loose ? 8 : 1, (o) => isCode(o) || NUMERIC_RE.test(o.str));
+    const right = first && rowRun(clean, first, opts.loose || table ? 8 : 1, (o) => isCode(o) || NUMERIC_RE.test(o.str));
     const left = clean
-      .filter((o) => o !== c && sameRow(o, c) && o.x + o.w <= c.x + 1 && CALLOUT_RE.test(o.str) && (!noHeader || Math.abs(o.x + o.w / 2 - (noHeader.x + noHeader.w / 2)) < Math.max(12, noHeader.w * 1.5)))
+      .filter((o) => o !== c && sameRow(o, c) && o.x + o.w <= c.x + 1 && (CALLOUT_RE.test(o.str) || (table && /^\d{1,3}[A-Z]$/.test(o.str))) && (!noHeader || Math.abs(o.x + o.w / 2 - (noHeader.x + noHeader.w / 2)) < Math.max(12, noHeader.w * 1.5)))
       .sort((a, b) => a.x - b.x)[0];
     if (left && !rowNo.has(left.str)) rowNo.set(left.str, c.str.toUpperCase());
     out.push({
+      ...(table && left ? { fitment: table.row(c, left.str, codes[index + 1]?.y ?? vh) } : {}),
       part_code: c.str.toUpperCase(),
       part_name: right?.str || null,
       callout_no: null,
@@ -170,7 +176,7 @@ export function extractPageTable(items: PageText[], vw: number, vh: number, opts
   }
   const heights = codes.map((c) => c.h).sort((a, b) => a - b);
   const tableTop = header ? header.y - header.h * 1.5 : Math.min(...codes.map((c) => c.y)) - 2;
-  return { hotspots: out, refs: rowNo, tableLeft, textHeight: heights[heights.length >> 1], textCallouts, tableTop, headTop };
+  return { hotspots: out, columns: table?.columns, refs: rowNo, tableLeft, textHeight: heights[heights.length >> 1], textCallouts, tableTop, headTop };
 }
 
 export type Area = { x0: number; y0: number; x1: number; y1: number };
@@ -248,7 +254,7 @@ export function contentBottom(items: PageText[], vh: number): number {
 }
 
 /** codes = 이 쪽 부품표에서 읽은 부품번호 수, spots = 그림 번호까지 합친 영역 수 */
-export type PlanPage = { n: number; codes: number; spots: number; title: string | null; docId: string | null; textCount: number };
+export type PlanPage = { cover?: boolean; yanmarTable?: boolean; n: number; codes: number; spots: number; title: string | null; docId: string | null; textCount: number };
 /** 한 도면으로 올릴 쪽들 (보통 한 쪽, 존디어에서 그림 쪽 + 부품표 쪽이면 둘) */
 export type PlannedFigure = { pages: number[]; titlePage: number | null; /** 쪽 아래 빈칸·꼬리말을 잘라 붙인다(존디어) */ crop: boolean };
 
@@ -262,6 +268,13 @@ export const MAX_STACK = 3;
  *   번호 없는 부품표(맨 뒤 「Numerical Index」 같은 색인), 부품표가 하나도 없는 묶음(목차), 빈 쪽은 올리지 않는다.
  */
 export function planFigures(pages: PlanPage[], opts: { keepImages: boolean }): PlannedFigure[] {
+  // 모델별 표가 있는 얀마 책은 한 줄짜리 그림도 보존하고 표지·목차·부품번호 색인은 제외한다.
+  if (pages.some(p => p.yanmarTable)) {
+    return pages
+      .filter(p => p.yanmarTable || (p.title && p.codes > 0 && /^fig/i.test(p.title))
+        || (opts.keepImages && !p.cover && p.textCount < 5))
+      .map(p => ({ pages: [p.n], titlePage: p.title ? p.n : null, crop: false }));
+  }
   const tables = pages.filter((p) => p.codes >= 2);
   const withId = tables.filter((p) => p.docId).length;
   const docMode = withId >= 2 && withId >= tables.length * 0.5;

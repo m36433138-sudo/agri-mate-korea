@@ -1,3 +1,5 @@
+import type { Catalog } from "@/lib/diagramCatalog";
+import type { Fitment } from "@/lib/yanmarCatalog";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -9,7 +11,7 @@ export const DIAGRAM_BUCKET = "diagram-images";
 /** 앱에 같이 들어 있는 사진(public/diagram-photos/…)은 "/"로 시작하고, 버킷이 아니라 사이트 주소로 바로 연다 */
 export const isBundledDiagramImage = (path: string | null | undefined): boolean => !!path && path.startsWith("/");
 
-export type Diagram = {
+export type Diagram = Catalog & {
   id: string;
   title: string;
   model_name: string | null;
@@ -24,8 +26,8 @@ export type Diagram = {
 };
 
 // 목록에 필요한 칸만 받는다 (1만 장이어도 가볍게)
-const LIST_COLUMNS = "id,title,model_name,machine_type,image_path,kind,sort_order,created_at,manufacturer";
-const CACHE_KEY = "diagrams.list.v2";
+const LIST_COLUMNS = "id,title,model_name,machine_type,image_path,kind,sort_order,created_at,manufacturer,catalog_edition,serial_start,serial_end";
+const CACHE_KEY = "diagrams.list.v3";
 
 function readCachedList(): { at: number; rows: Diagram[] } | undefined {
   try {
@@ -50,6 +52,8 @@ export type DiagramHotspot = {
   h: number;
   notes: string | null;
   target_diagram_id: string | null;
+  callout_no?: string | null;
+  fitment?: Fitment | null;
 };
 
 export function useDiagrams() {
@@ -126,7 +130,7 @@ export function useDiagrams() {
  * 더 늦게 온 응답이 먼저 온 응답을 덮지 못하게 요청을 취소한다.
  */
 export function useDiagramPartSearch(term: string) {
-  const q = term.trim();
+  const q = term.trim().replace(/^JD-(?=[A-Z0-9]*\d[A-Z0-9]*$)/i, "");
   // 「fig341」처럼 도면 번호가 분명하면 기기 안 목록만으로 바로 찾는다 (서버 왕복 없음)
   const active = needsPartSearch(q);
   const [debounced, setDebounced] = useState("");

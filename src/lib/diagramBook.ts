@@ -1,8 +1,9 @@
+import { sameEdition, type Catalog } from "./diagramCatalog";
 import { brandOf, canonicalModelName } from "./diagramModelGroup";
 import { figNumberOf } from "./diagramSearch";
 
 /** 한 권(같은 기종 책)으로 묶는 데 필요한 칸 */
-export type BookDiagram = {
+export type BookDiagram = Catalog & {
   id: string;
   title: string;
   model_name: string | null;
@@ -17,12 +18,12 @@ export type BookDiagram = {
  * 순서는 목록과 같다 — sort_order(PDF 쪽 순서) → 나중에 올린 것 → id.
  * 기종이 없는 도면은 따로 올린 낱장이라 책으로 묶지 않는다(빈 배열).
  */
-export function bookOf<T extends BookDiagram>(all: readonly T[], d: Pick<T, "model_name" | "kind" | "manufacturer">): T[] {
+export function bookOf<T extends BookDiagram>(all: readonly T[], d: Pick<T, "model_name" | "kind" | "manufacturer"> & Catalog): T[] {
   const key = canonicalModelName(d.model_name);
   if (!key) return [];
   const brand = brandOf(d.manufacturer);
   return all
-    .filter((x) => x.kind === d.kind && brandOf(x.manufacturer) === brand && canonicalModelName(x.model_name) === key)
+    .filter((x) => x.kind === d.kind && sameEdition(x, d) && brandOf(x.manufacturer) === brand && canonicalModelName(x.model_name) === key)
     .sort((a, b) => a.sort_order - b.sort_order || b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id));
 }
 

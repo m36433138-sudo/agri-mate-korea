@@ -1,4 +1,4 @@
-import { modelsOf } from "./diagramModelGroup";
+import { modelsOf, matchesModel } from "./diagramModelGroup";
 
 export type RepairDiagramCandidate = {
   diagramId: string;
@@ -14,9 +14,9 @@ const bare = (s: string | null | undefined) => (s ?? "").toUpperCase().replace(/
 export function bookMatchesMachine(bookModel: string | null, machineModel: string | null): boolean {
   const m = bare(machineModel);
   if (!m || !bookModel) return false;
-  const names = [bookModel, ...modelsOf(bookModel)].flatMap((n) => n.split(/[\/,]/)).map(bare).filter(Boolean);
+  const names = [bookModel, ...modelsOf(bookModel)].flatMap((n) => n.split(/[/,]/)).map(bare).filter(Boolean);
   // 「YH7140DXK」처럼 뒤에 사양이 붙어도 책 기종(YH7140)으로 시작하면 같은 기종
-  return names.some((n) => m.startsWith(n) || n.startsWith(m));
+  return names.some(n => matchesModel(n, m));
 }
 
 /**

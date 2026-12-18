@@ -10,7 +10,9 @@ import PartDetailSheet from "@/components/diagrams/PartDetailSheet";
 import { ArrowLeft, Pencil, Check, Trash2, MousePointerClick, Link2, ZoomIn, ZoomOut, CheckSquare, Printer, Copy, MapPin, FilePlus2 } from "lucide-react";
 import PartsStockList from "@/components/diagrams/PartsStockList";
 import CalloutAutoFind from "@/components/diagrams/CalloutAutoFind";
-import { canonicalModelName } from "@/lib/diagramModelGroup";
+import { changes, relatedRows, usageNote, type CatalogRow } from "@/lib/yanmarCatalog";
+import { CatalogInfo } from "./CatalogTools";
+import { brandOf, canonicalModelName } from "@/lib/diagramModelGroup";
 import { printCheckedDiagram } from "@/lib/printDiagram";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -38,7 +40,7 @@ type Props = {
   onNavigate?: (d: Diagram) => void;
 };
 
-export type PickedPart = { code: string; name: string | null; qtyNote: string | null };
+export type PickedPart = { code: string; name: string | null; qtyNote: string | null; catalogRows?: CatalogRow[] };
 
 export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpenDiagram, initialPartCode, checkedCodes, onPickParts, pickTarget = "견적", onTrash, onNavigate }: Props) {
   const [stockOpen, setStockOpen] = useState(false);
@@ -54,7 +56,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
     .filter((d) => d.id !== diagram.id)
     .filter((d) => {
       const q = linkSearch.trim().toLowerCase();
-      if (!q) return !diagram.model_name || canonicalModelName(d.model_name) === canonicalModelName(diagram.model_name);
+      if (!q) return brandOf(d.manufacturer) === brandOf(diagram.manufacturer) && (!diagram.model_name || canonicalModelName(d.model_name) === canonicalModelName(diagram.model_name));
       return `${d.title} ${d.model_name ?? ""}`.toLowerCase().includes(q);
     })
     .slice(0, 50);
@@ -64,15 +66,15 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
       if (t && onOpenDiagram) onOpenDiagram(t);
       else toast({ title: "연결된 도면을 찾을 수 없습니다." });
     } else if (onPickParts) {
-      onPickParts([{ code: h.part_code, name: h.part_name, qtyNote: qtyOf(h.notes) }]);
+      onPickParts([picked(h, h.fitment?.no ?? h.callout_no)]);
     } else {
-      setSelected({ code: h.part_code, name: h.part_name, qty: qtyOf(h.notes), rect: { x: Number(h.x), y: Number(h.y), w: Number(h.w), h: Number(h.h) } });
+      setSelected({ code: h.part_code, name: byCode.get(h.part_code)?.part_name ?? h.part_name, no: h.fitment?.no ?? h.callout_no, qty: qtyOf(h.notes), rect: { x: Number(h.x), y: Number(h.y), w: Number(h.w), h: Number(h.h) } });
     }
   };
   const handleLink = (target: Diagram) => {
     if (!pendingRect) return;
     if (editId) {
-      updateHotspot.mutate({ id: editId, part_code: "", part_name: target.title, target_diagram_id: target.id }, {
+      updateHotspot.mutate({ id: editId, part_code: "", part_name: target.title, target_diagram_id: target.id, fitment: null }, {
         onSuccess: () => { toast({ title: `「${target.title}」로 연결을 바꿨습니다.` }); setPendingRect(null); setEditId(null); },
         onError: (e: any) => toast({ title: "변경 실패", description: e.message, variant: "destructive" }),
       });
@@ -154,7 +156,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
   const [editing, setEditing] = useState(false);
   const [drawRect, setDrawRect] = useState<Rect | null>(null);
   const [pendingRect, setPendingRect] = useState<Rect | null>(null);
-  const [selected, setSelected] = useState<{ code: string; name: string | null; qty?: string | null; rect?: Rect } | null>(null);
+  const [selected, setSelected] = useState<{ code: string; name: string | null; qty?: string | null; no?: string | null; rect?: Rect } | null>(null);
 
   // 검색에서 부품번호를 눌러 열면, 영역이 준비되는 대로 그 부품을 바로 펼친다.
   const openedInitial = useRef(false);
@@ -214,7 +216,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
   const handleAssign = (item: { part_code: string; part_name: string }) => {
     if (!pendingRect) return;
     if (editId) {
-      updateHotspot.mutate({ id: editId, part_code: item.part_code, part_name: item.part_name, target_diagram_id: null }, {
+      updateHotspot.mutate({ id: editId, part_code: item.part_code, part_name: item.part_name, target_diagram_id: null, fitment: null }, {
         onSuccess: () => { toast({ title: `${item.part_code}로 바꿨습니다.` }); setPendingRect(null); setEditId(null); },
         onError: (e: any) => toast({ title: "변경 실패", description: e.message, variant: "destructive" }),
       });
@@ -277,13 +279,29 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
     return () => window.removeEventListener("keydown", onKey);
   }, [go, book.prev, book.next, editing]);
 
-  const uniqueCodes = Array.from(new Map(hotspots.filter((h) => !h.target_diagram_id).map((h) => [h.part_code, h])).values());
-  // 부품표 줄에는 그림 번호가 없으니, 같은 부품번호의 그림 번호를 찾아 붙인다
+  const tableRows = hotspots.filter(h => !h.target_diagram_id && h.fitment).sort((a, b) => Number(a.y) - Number(b.y));
+  const catalogRows = tableRows.map(h => ({ code: h.part_code, data: h.fitment! }));
+  const byCode = new Map<string, DiagramHotspot>();
   const calloutOf = new Map<string, string>();
-  for (const h of hotspots) { const no = (h as any).callout_no as string | null; if (no && !h.target_diagram_id && !calloutOf.has(h.part_code)) calloutOf.set(h.part_code, no); }
+  for (const h of [...tableRows, ...hotspots]) {
+    if (h.target_diagram_id) continue;
+    if (!byCode.get(h.part_code)?.part_name) byCode.set(h.part_code, h);
+    const no = h.fitment?.no ?? h.callout_no;
+    if (no && !calloutOf.has(h.part_code)) calloutOf.set(h.part_code, no);
+  }
+  const uniqueCodes = Array.from(byCode.values());
+  const picked = (h: DiagramHotspot, no?: string | null): PickedPart => {
+    const code = h.part_code;
+    const entry = byCode.get(code) ?? h;
+    const rows = relatedRows(catalogRows, code, no);
+    const own = rows.filter(r => r.code === code);
+    const usage = own.find(r => r.data.no === no) ?? (own.length === 1 ? own[0] : null);
+    return { code, name: entry.part_name, qtyNote: usage ? usageNote(usage.data) : qtyOf(entry.notes), catalogRows: rows };
+  };
+  const selectedRows = selected ? relatedRows(catalogRows, selected.code, selected.no) : [];
   const links = hotspots.filter((h) => h.target_diagram_id);
-  // 같은 도면에 n 과 n-1 이 둘 다 있으면 n-1 은 설계 변경품 (구품번 n → 신품번 n-1)
-  const calloutNos = new Set([...calloutOf.values()]);
+  // 기존 도면은 그림 번호를 대조하고 새 표는 변경 행의 번호를 함께 본다.
+  const calloutNos = new Set([...calloutOf.values(), ...catalogRows.map(r => r.data.no)]);
   const pageParts = uniqueCodes.filter((h) => h.part_code.trim());
   const trashShown = !!onTrash && !onPickParts && !editing;
 
@@ -296,6 +314,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
           <ArrowLeft className="h-4 w-4" /> 목록
         </Button>
         <div className="min-w-0">
+          {!isPhoto && <CatalogInfo book={diagram} />}
           <h2 className="text-lg font-bold truncate">{diagram.title}</h2>
           {diagram.model_name && (
             <p className="text-xs text-muted-foreground">{diagram.model_name}</p>
@@ -307,8 +326,8 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
             className="ml-auto gap-1.5 shrink-0"
             disabled={editing}
             onClick={() => {
-              if (!confirm(`이 도면 페이지의 부품 ${pageParts.length}개를 모두 ${pickTarget}에 담을까요?`)) return;
-              onPickParts(pageParts.map((h) => ({ code: h.part_code, name: h.part_name, qtyNote: qtyOf(h.notes) })));
+              if (!confirm(`${catalogRows.some(r => r.data.change) ? "설계 변경 전후와 폐지된 품번도 포함될 수 있어요. " : ""}이 도면 페이지의 부품 ${pageParts.length}개를 모두 ${pickTarget}에 담을까요?`)) return;
+              onPickParts(pageParts.map(h => picked(h)));
               setChecked(new Set());
             }}
           >
@@ -336,8 +355,8 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
               title: diagram.title,
               model: diagram.model_name,
               imageUrl,
-              boxes: hotspots.filter((h) => !h.target_diagram_id && checked.has(h.part_code)).map((h) => ({ x: Number(h.x), y: Number(h.y), w: Number(h.w), h: Number(h.h), round: !!(h as any).callout_no })),
-              parts: uniqueCodes.filter((h) => checked.has(h.part_code)).map((h) => ({ code: h.part_code, name: h.part_name, no: (h as any).callout_no ?? calloutOf.get(h.part_code) ?? null })),
+              boxes: hotspots.filter((h) => !h.target_diagram_id && checked.has(h.part_code)).map((h) => ({ x: Number(h.x), y: Number(h.y), w: Number(h.w), h: Number(h.h), round: !!h.callout_no })),
+              parts: uniqueCodes.filter((h) => checked.has(h.part_code)).map((h) => ({ code: h.part_code, name: h.part_name, no: h.callout_no ?? calloutOf.get(h.part_code) ?? null })),
             })}
           >
             <Printer className="h-4 w-4" /> 인쇄
@@ -398,7 +417,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
                 ? "border-amber-400 bg-amber-400/40 ring-4 ring-amber-400/50 z-20 rounded-full"
                 : editing
                 ? "border-amber-400/80 bg-amber-400/15"
-                : (h as any).callout_no
+                : h.callout_no
                   ? "border-primary/70 bg-primary/10 hover:bg-primary/30 active:bg-primary/40 rounded-full"
                 : h.target_diagram_id
                   ? "border-primary/80 bg-primary/10 hover:bg-primary/25 active:bg-primary/35"
@@ -467,7 +486,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
             <>
               {onPickParts && (
                 <Button size="sm" className="h-7 gap-1" onClick={() => {
-                  onPickParts(uniqueCodes.filter((h) => checked.has(h.part_code)).map((h) => ({ code: h.part_code, name: h.part_name, qtyNote: qtyOf(h.notes) })));
+                  onPickParts(uniqueCodes.filter((h) => checked.has(h.part_code)).map(h => picked(h)));
                   setChecked(new Set());
                 }}>
                   <FilePlus2 className="h-3.5 w-3.5" /> 체크한 {checked.size}개 {pickTarget}에 담기
@@ -516,16 +535,27 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
         </div>
       )}
 
+      {catalogRows.length > 0 && <div className="rounded-xl border bg-card px-3 py-2 text-xs space-y-1.5">
+        <p className="font-semibold">모델별 소요 수량</p>
+        <div className="flex flex-wrap gap-x-3 gap-y-1">{catalogRows[0].data.models.map(m =>
+          <span key={m.key}><strong className="text-primary">({m.key})</strong> {m.model}</span>)}</div>
+        <p className="text-muted-foreground">부품을 누르면 생산 기준과 변경 내용을 확인할 수 있어요.</p>
+        <details><summary className="cursor-pointer py-1">변경 기호 안내</summary>
+          {Object.entries(changes).map(([key, label]) => <p key={key} className="py-0.5"><strong>{key}</strong> · {label}</p>)}
+        </details>
+      </div>}
       {/* 부품 칩 목록 */}
       {uniqueCodes.length > 0 && (
         <div className="divide-y divide-border/50 sm:divide-y-0 sm:flex sm:flex-wrap sm:gap-1.5">
-          {uniqueCodes.map((h) => (
+          {uniqueCodes.map((h) => {
+            const entries = catalogRows.filter(r => r.code === h.part_code);
+            return (
             <button
               key={h.id}
               type="button"
-              onClick={() => checkMode ? toggleCheck(h.part_code) : onPickParts ? onPickParts([{ code: h.part_code, name: h.part_name, qtyNote: qtyOf(h.notes) }]) : setSelected({ code: h.part_code, name: h.part_name, qty: qtyOf(h.notes) })}
+              onClick={() => checkMode ? toggleCheck(h.part_code) : onPickParts ? onPickParts([picked(h)]) : setSelected({ code: h.part_code, name: h.part_name, qty: qtyOf(h.notes) })}
               aria-pressed={checkMode ? checked.has(h.part_code) : undefined}
-              className={`flex w-full sm:w-auto items-baseline gap-2 text-xs px-1 py-2 sm:px-2.5 sm:py-1.5 sm:rounded-lg sm:border sm:bg-card hover:text-primary sm:hover:border-primary transition-colors text-left ${checked.has(h.part_code) ? "text-success sm:border-success bg-success/10" : ""}`}
+              className={`flex flex-wrap max-w-full w-full sm:w-auto items-baseline gap-2 text-xs px-1 py-2 sm:px-2.5 sm:py-1.5 sm:rounded-lg sm:border sm:bg-card hover:text-primary sm:hover:border-primary transition-colors text-left ${checked.has(h.part_code) ? "text-success sm:border-success bg-success/10" : ""}`}
             >
               {(checkMode || checked.has(h.part_code)) && (
                 <span className={`shrink-0 self-center h-4 w-4 rounded border flex items-center justify-center ${checked.has(h.part_code) ? "bg-success border-success text-success-foreground" : "border-muted-foreground/50"}`}>
@@ -533,12 +563,19 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
                 </span>
               )}
               {calloutOf.get(h.part_code) && <span className="shrink-0 w-7 text-right tabular-nums text-muted-foreground">{calloutOf.get(h.part_code)}</span>}
-              {isRevisionCallout(calloutOf.get(h.part_code), calloutNos) && <span className="shrink-0 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-1.5 text-[10px] font-semibold" title={`그림 ${calloutOf.get(h.part_code)!.replace(/-1$/, "")}번의 설계 변경품`}>변경품</span>}
+              {(entries.some(r => r.data.no.includes("-")) || isRevisionCallout(calloutOf.get(h.part_code), calloutNos)) && <span className="shrink-0 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-1.5 text-[10px] font-semibold" title={`그림 ${calloutOf.get(h.part_code)!.replace(/-\d+$/, "")}번의 설계 변경품`}>변경품</span>}
               <span className="font-mono font-semibold shrink-0">{h.part_code}</span>
               {h.part_name && <span className="truncate text-muted-foreground">{h.part_name}</span>}
-              {qtyOf(h.notes) && <span className="shrink-0 text-primary">{qtyOf(h.notes)}</span>}
+              {qtyOf(h.notes) && <span className="text-primary">{qtyOf(h.notes)}</span>}
+              {entries.map(({data}, i) => (
+                <span key={i} className="basis-full flex flex-wrap items-center gap-1 text-[11px]">
+                  {entries.length > 1 && <strong>{data.no}번</strong>}
+                  {data.models.map(m => <span key={m.key} className="rounded bg-muted px-1.5 py-0.5">{m.key} · {m.qty ?? "—"}</span>)}
+                  {data.change && <span className="text-amber-700 dark:text-amber-300 font-semibold">{data.change} · {changes[data.change] ?? "변경"}</span>}
+                </span>
+              ))}
             </button>
-          ))}
+          ); })}
         </div>
       )}
       {go && !editing && uniqueCodes.length > 8 && <DiagramBookNav rows={book.rows} index={book.index} onGo={go} className="pt-1" />}
@@ -604,6 +641,12 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
         partCode={selected?.code ?? null}
         partName={selected?.name ?? null}
         quantityNote={selected?.qty ?? null}
+        deere={brandOf(diagram.manufacturer) === "존디어"}
+        catalogRows={selectedRows}
+        onSelectRow={row => {
+          const h = tableRows.find(h => h.fitment === row.data);
+          if (h) openHotspot(h);
+        }}
         open={!!selected}
         onOpenChange={(v) => !v && setSelected(null)}
         diagramUrl={imageUrl ?? null}

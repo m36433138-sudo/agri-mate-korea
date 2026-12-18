@@ -666,6 +666,13 @@
       "when": 1797542301461,
       "tag": "0094_diagram_storage_report",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1797559820865,
+      "tag": "0095_diagram_catalog",
+      "breakpoints": true
     }
   ]
 }
