@@ -1,3 +1,4 @@
+import { jdVariants } from "./partSearch";
 import { normCode } from "@/lib/partCodes";
 import { resolvePartPrice } from "@/lib/partPricing";
 import { supabase } from "@/integrations/supabase/client";
@@ -18,10 +19,10 @@ const CODE_RE = /^([0-9A-Z]{1,7}-[0-9A-Z]{3,7}(?:-[0-9A-Z]{1,4})?)(?![0-9A-Z-])/
 export function parsePastedParts(text: string): PastedPart[] {
   const out: PastedPart[] = [];
   text.split(/\r?\n/).forEach((raw, i) => {
-    const cells = raw.split("\t").map((c) => c.replace(/　/g, " ").trim());
+    const cells = raw.split("\t").map((c) => c.replace(/\u3000/g, " ").trim());
     if (!cells.some(Boolean)) return;
     const first = cells[0] || "";
-    const m = CODE_RE.exec(first);
+    const m = CODE_RE.exec(first) ?? /^((?:JD-)?[A-Z]{1,4}\d{4,12}[A-Z]?)(?=\s|$)/i.exec(first);
     if (!m) {
       out.push({ kind: "heading", line: i + 1, text: cells.filter(Boolean).join(" ") });
       return;
@@ -58,7 +59,7 @@ export type PriceRow =
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const tag = (code: string) => (/-YNK$/i.test(code) ? "(얀마코리아)" : /-GM$/i.test(code) ? "(사제)" : "");
 const loc = (r: DiagramInventoryRow) => [r.location_main, r.location_sub].map((s) => (s ?? "").trim()).filter(Boolean).join("/");
-const isCode = (r: DiagramInventoryRow, code: string) => normCode(r.part_code) === code || normCode(r.alt_part_code) === code;
+const isCode = (r: DiagramInventoryRow, code: string) => jdVariants(code).some(c => normCode(r.part_code) === c || normCode(r.alt_part_code) === c);
 const inFamily = (r: DiagramInventoryRow, base: string) => baseCode(r.part_code) === base || (!!r.alt_part_code && baseCode(r.alt_part_code) === base);
 
 function stockOf(rows: DiagramInventoryRow[]): StockCell[] {
@@ -210,7 +211,7 @@ export async function fetchPriceLookup(parts: PastedPart[], signal?: AbortSignal
 
   // 어디에도 없는 번호는 앞자리가 빠졌을 수 있어 「…로 끝나는 번호」를 찾아본다(하나만 나올 때만 쓴다)
   const fixes = new Map<string, string>();
-  const known = (c: string) => inv.some((r) => baseCode(r.part_code) === baseCode(c) || (!!r.alt_part_code && baseCode(r.alt_part_code) === baseCode(c)))
+  const known = (c: string) => inv.some((r) => isCode(r, c) || baseCode(r.part_code) === baseCode(c) || (!!r.alt_part_code && baseCode(r.alt_part_code) === baseCode(c)))
     || supply.some((s) => baseCode(s.part_code) === baseCode(c));
   const misses = codes.filter((c) => !known(c)).slice(0, 30);
   if (misses.length) {

@@ -1,3 +1,4 @@
+import { matchesModel } from "./diagramModelGroup";
 /** 보험수리 견적서: 항목 계산과 도면 소요 수량 해석 */
 
 export type EstimateItemType = "부품" | "공임" | "기타";
@@ -93,11 +94,12 @@ export function resolveDiagramQty(note: string | null | undefined, machineModel:
   const m = bare(machineModel);
   if (m) {
     const hits = options
-      .filter((o) => o.model && (m.startsWith(bare(o.model)) || bare(o.model).startsWith(m)))
+      .filter((o) => o.model && matchesModel(bare(o.model), m))
       .sort((a, b) => bare(b.model).length - bare(a.model).length);
     const exact = hits.find((o) => bare(o.model) === m) ?? hits[0];
     if (exact) return { ...base, qty: exact.qty, notUsed: exact.qty == null, matchedModel: exact.model };
   }
+  if (m && options.some(o => o.model && /^(YT|EG)\d/.test(bare(o.model)))) return { ...base, ambiguous: true };
   const used = options.filter((o) => o.qty != null);
   const distinct = new Set(used.map((o) => o.qty));
   if (used.length > 0 && distinct.size === 1) return { ...base, qty: used[0].qty };

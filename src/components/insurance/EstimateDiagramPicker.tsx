@@ -1,3 +1,7 @@
+import { jdStockCode } from "@/lib/partSearch";
+import { ModelUsagePanel } from "@/components/diagrams/ModelUsagePanel";
+import { catalogLabel, serialInRange } from "@/lib/diagramCatalog";
+import { CatalogInfo, CatalogTools } from "@/components/diagrams/CatalogTools";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -9,7 +13,7 @@ import { toast } from "sonner";
 import { Trash2, FilePlus2, Loader2, Map as MapIcon, Search } from "lucide-react";
 import { useDiagrams, useDiagramPartSearch, useDiagramThumbUrls, type Diagram } from "@/hooks/useDiagrams";
 import DiagramThumb from "@/components/diagrams/DiagramThumb";
-import { categoryOf, modelsOf, DIAGRAM_CATEGORIES, type DiagramCategory } from "@/lib/diagramModelGroup";
+import { brandOf, categoryOf, modelsOf, DIAGRAM_CATEGORIES, type DiagramCategory } from "@/lib/diagramModelGroup";
 import DiagramViewer, { type PickedPart } from "@/components/diagrams/DiagramViewer";
 import { searchDiagrams } from "@/lib/diagramSearch";
 import { machineModelChip } from "@/lib/repairDiagrams";
@@ -53,7 +57,13 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
   const [category, setCategory] = useState<DiagramCategory | "전체">("전체");
   const [model, setModel] = useState<string | null>(null); // null = 아직 안 고름, "전체" = 모든 기종
   const [shown, setShown] = useState(PAGE);
-  const sheets = useMemo(() => diagrams.filter((d) => d.kind === "diagram"), [diagrams]);
+  const [brand, setBrand] = useState("전체");
+  const [edition, setEdition] = useState("");
+  const [serial, setSerial] = useState("");
+  const brands = useMemo(() => Array.from(new Set(diagrams.filter(d => d.kind === "diagram").map(d => brandOf(d.manufacturer)))), [diagrams]);
+  const sheets = useMemo(() => diagrams.filter((d) => d.kind === "diagram" && (brand === "전체" || brandOf(d.manufacturer) === brand)), [diagrams, brand]);
+  const books = useMemo(() => sheets.filter(d => !model || model === "전체" || modelsOf(d.model_name).includes(model)), [sheets, model]);
+  const editions = useMemo(() => [...new Set(books.map(catalogLabel))].sort(), [books]);
   const allChips = useMemo(() => Array.from(new Set(sheets.flatMap((d) => modelsOf(d.model_name)).filter(Boolean))), [sheets]);
   const chips = useMemo(() => Array.from(new Set(
     sheets.filter((d) => category === "전체" || categoryOf(d.model_name, d.machine_type) === category).flatMap((d) => modelsOf(d.model_name)).filter(Boolean),
@@ -72,13 +82,14 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
     setModel(machineChip);
     setCategory(categoryOf(machineChip));
   }, [open, machineChip]);
-  const chooseModel = (m: string | null) => { setModel(m); setShown(PAGE); setTerm(""); };
+  const chooseModel = (m: string | null) => { setModel(m); setSerial(""); setEdition(""); setShown(PAGE); setTerm(""); };
 
   const { hits, pending: searching } = useDiagramPartSearch(term);
   const list = useMemo(() => {
     if (model === null && !term.trim()) return [];
-    return searchDiagrams(diagrams, term, hits, { kind: "diagram", model: model ?? "전체", category: model ? "전체" : category });
-  }, [diagrams, term, hits, model, category]);
+    return searchDiagrams(sheets, term, hits, { kind: "diagram", model: model ?? "전체", category: model && model !== "전체" ? "전체" : category })
+      .filter(({diagram: d}) => (!edition || "=" + catalogLabel(d) === edition) && (!serial.trim() || serialInRange(serial, d)));
+  }, [sheets, term, hits, model, category, edition, serial]);
   useEffect(() => { setShown(PAGE); }, [term]);
   const thumbPaths = useMemo(() => diagrams.filter((d) => d.kind !== "photo" && d.image_path).map((d) => d.image_path as string), [diagrams]);
   const { data: thumbs, isError: thumbsFailed } = useDiagramThumbUrls(open ? thumbPaths : []);
@@ -103,7 +114,7 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
     return () => cancelAnimationFrame(raf);
   }, [diagram]);
 
-  const commit = async (parts: PickedPart[], qtyFor: (p: PickedPart) => number, prices?: Map<string, PartPrice | null>) => {
+  const commit = async (parts: PickedPart[], qtyFor: (p: PickedPart) => number, prices?: Map<string, PartPrice | null>, stockCodes?: Map<string, string>) => {
     let priceMap = prices;
     if (!priceMap) {
       try { priceMap = await fetchPartPrices(parts.map((p) => p.code)); } catch { priceMap = new Map(); }
@@ -111,7 +122,7 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
     const items: EstimateItem[] = parts.map((p) => ({
       key: newKey(),
       item_type: "부품",
-      part_code: p.code,
+      part_code: stockCodes?.get(p.code) ?? p.code,
       part_name: p.name || "",
       quantity: Math.max(1, qtyFor(p)),
       unit_price: priceMap!.get(p.code)?.price ?? 0,
@@ -129,6 +140,17 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
 
   const pick = (parts: PickedPart[]) => {
     if (parts.length === 0) return;
+    if (target === "수리 부품" && brandOf(diagram?.manufacturer) === "존디어") {
+      setPending(parts);
+      return;
+    }
+    // 변경 전후나 모델별 공란이 있는 경우 기억한 설정으로 바로 넣지 않는다.
+    if (parts.some(p => p.catalogRows?.length && (p.catalogRows.length > 1 ||
+        p.catalogRows.some(r => r.data.change || r.data.models.some(m => m.from || m.qty == null)) ||
+        !resolveDiagramQty(p.qtyNote, machineModel).matchedModel))) {
+      setPending(parts);
+      return;
+    }
     if (mode === "one") { void commit(parts, () => 1); return; }
     if (mode === "diagram") {
       const resolved = parts.map((p) => resolveDiagramQty(p.qtyNote, machineModel));
@@ -138,7 +160,7 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
   };
 
   const close = (v: boolean) => {
-    if (!v) { setDiagram(null); setAdded(0); setTerm(""); }
+    if (!v) { setDiagram(null); setAdded(0); chooseModel(null); setBrand("전체"); setCategory("전체"); }
     onOpenChange(v);
   };
 
@@ -183,6 +205,12 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
               {searching && <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />}
             </div>
 
+            {brands.length > 1 && <div className="flex flex-wrap gap-1">
+              {["전체", ...brands].map(b => <Button key={b} size="sm" variant={brand === b ? "default" : "outline"}
+                onClick={() => { setBrand(b); setCategory("전체"); chooseModel(null); }}>{b}</Button>)}
+            </div>}
+            {model && <CatalogTools editions={editions} edition={edition} onEdition={setEdition}
+              serial={serial} onSerial={setSerial} hasRanges={books.some(d => !!d.serial_start)} deere={brand === "존디어"} />}
             {model === null || model === "전체" ? (
               <div className="space-y-2">
                 <div className="grid grid-cols-5 gap-1 rounded-xl border bg-card p-1" role="tablist" aria-label="분류">
@@ -230,6 +258,7 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
                         <DiagramThumb diagram={h.diagram} thumb={thumbs ? (thumbs.get(h.diagram.image_path ?? "") ?? null) : thumbsFailed ? null : undefined} />
                         <div className="p-2">
                           <p className="text-xs font-medium line-clamp-2 min-h-8" title={h.diagram.title}>{h.diagram.title}</p>
+                          <CatalogInfo book={h.diagram} />
                           {(model === "전체" || term.trim()) && h.diagram.model_name && <p className="text-[10px] text-muted-foreground truncate">{h.diagram.model_name}</p>}
                           {h.partCodes.length > 0 && <p className="text-[10px] text-primary truncate">{h.partCodes.slice(0, 2).join(", ")}{h.partCodes.length > 2 ? ` 외 ${h.partCodes.length - 2}` : ""}</p>}
                         </div>
@@ -252,11 +281,12 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
           parts={pending}
           machineModel={machineModel}
           onCancel={() => setPending(null)}
-          onConfirm={(qtyFor, prices, remember) => {
+          useDeereStock={target === "수리 부품" && brandOf(diagram?.manufacturer) === "존디어"}
+          onConfirm={(qtyFor, prices, remember, stockCodes) => {
             const parts = pending!;
             setPending(null);
             if (remember) setMode(remember);
-            void commit(parts, qtyFor, prices);
+            void commit(parts, qtyFor, prices, stockCodes);
           }}
         />
       </DialogContent>
@@ -265,12 +295,13 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
 }
 
 /** 부품을 누르면: 1개로 담을지, 도면 기종별 소요 수량 중 무엇으로 담을지 고르고 재고·가격도 함께 보여준다 */
-function QtyPrompt({ target, parts, machineModel, onCancel, onConfirm }: {
+function QtyPrompt({ target, parts, machineModel, onCancel, onConfirm, useDeereStock }: {
+  useDeereStock: boolean;
   target: string;
   parts: PickedPart[] | null;
   machineModel: string | null;
   onCancel: () => void;
-  onConfirm: (qtyFor: (p: PickedPart) => number, prices: Map<string, PartPrice | null>, remember: QtyMode | null) => void;
+  onConfirm: (qtyFor: (p: PickedPart) => number, prices: Map<string, PartPrice | null>, remember: QtyMode | null, stockCodes?: Map<string, string>) => void;
 }) {
   const open = !!parts && parts.length > 0;
   const list = parts ?? [];
@@ -282,13 +313,14 @@ function QtyPrompt({ target, parts, machineModel, onCancel, onConfirm }: {
   const resolved = list.map((p) => resolveDiagramQty(p.qtyNote, machineModel));
   const qtyOf = (p: PickedPart, i: number) => chosen[p.code] ?? resolved[i].qty ?? 1;
   const total = list.reduce((s, p, i) => s + qtyOf(p, i), 0);
+  const stockCodes = useDeereStock ? new Map(list.map(p => [p.code, jdStockCode(p.code, rows)])) : undefined;
   const prices = new Map(list.map((p) => [p.code, partPriceOf(p.code, rows, supply)]));
   const loading = (isFetching && rows.length === 0) || (supplyLoading && !supply);
 
   const reset = () => { setChosen({}); setRemember(false); };
   const done = (m: "one" | "diagram") => {
     const idx = new Map(list.map((p, i) => [p.code, i]));
-    onConfirm(m === "one" ? () => 1 : (p) => qtyOf(p, idx.get(p.code)!), prices, remember ? m : null);
+    onConfirm(m === "one" ? () => 1 : (p) => qtyOf(p, idx.get(p.code)!), prices, remember ? m : null, stockCodes);
     reset();
   };
 
@@ -311,6 +343,8 @@ function QtyPrompt({ target, parts, machineModel, onCancel, onConfirm }: {
             return (
               <div key={p.code} className="rounded-lg border p-2.5 space-y-1.5 text-xs">
                 <p><span className="font-mono font-semibold">{p.code}</span>{p.name && <span className="text-muted-foreground"> · {p.name}</span>}</p>
+                {stockCodes && <p className="text-primary">수리에 담을 번호 · {stockCodes.get(p.code)}</p>}
+                {p.catalogRows?.length ? <ModelUsagePanel rows={p.catalogRows} code={p.code} /> : null}
                 {r.options.length === 0 && <p className="text-muted-foreground">도면 소요 수량 표시 없음</p>}
                 <div className="flex items-center gap-2">
                   <QtyNoteChips note={p.qtyNote} machineModel={machineModel} value={q} onPick={(n) => setChosen((c) => ({ ...c, [p.code]: n }))} className="flex-1" />
@@ -342,8 +376,8 @@ function QtyPrompt({ target, parts, machineModel, onCancel, onConfirm }: {
           })}
         </div>
         <div className="grid grid-cols-2 gap-2 pt-1">
-          <Button variant="outline" onClick={() => done("one")}>1개씩 담기{list.length > 1 ? ` (${list.length}개)` : ""}</Button>
-          <Button onClick={() => done("diagram")}>고른 수량으로 담기 ({total}개)</Button>
+          <Button disabled={useDeereStock && isFetching} variant="outline" onClick={() => done("one")}>1개씩 담기{list.length > 1 ? ` (${list.length}개)` : ""}</Button>
+          <Button disabled={useDeereStock && isFetching} onClick={() => done("diagram")}>고른 수량으로 담기 ({total}개)</Button>
         </div>
         <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
           <Checkbox checked={remember} onCheckedChange={(v) => setRemember(v === true)} /> 다음부터 묻지 않고 바로 담기 (기종이 정해진 부품만)

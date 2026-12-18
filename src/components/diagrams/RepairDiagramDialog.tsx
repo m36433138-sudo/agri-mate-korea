@@ -1,3 +1,5 @@
+import { CatalogInfo } from "./CatalogTools";
+import { jdVariants } from "@/lib/partSearch";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
@@ -51,7 +53,7 @@ export default function RepairDiagramDialog({ open, onOpenChange, repair }: Prop
       const { data, error } = await db
         .from("diagram_hotspots")
         .select("diagram_id, part_code")
-        .in("part_code", codes)
+        .in("part_code", codes.flatMap(jdVariants))
         .is("target_diagram_id", null)
         .limit(3000);
       if (error) throw error;
@@ -63,7 +65,7 @@ export default function RepairDiagramDialog({ open, onOpenChange, repair }: Prop
   const machineModel = repair?.machines?.model_name ?? null;
   const ranked = useMemo(() => rankRepairDiagrams(hits, byId, machineModel), [hits, byId, machineModel]);
   const loading = partsLoading || (codes.length > 0 && (hitsLoading || diagramsLoading));
-  const found = new Set(ranked.flatMap((r) => r.codes));
+  const found = new Set(ranked.flatMap((r) => r.codes.flatMap(jdVariants)));
   const missing = parts.filter((p) => !found.has(p.code));
 
   const openOne = (diagramId: string, matched: string[]) => {
@@ -101,6 +103,7 @@ export default function RepairDiagramDialog({ open, onOpenChange, repair }: Prop
                   <li key={r.diagramId}>
                     <button type="button" onClick={() => openOne(r.diagramId, r.codes)} className="w-full flex items-center gap-2 px-3 py-2.5 text-left hover:bg-muted/40">
                       <div className="min-w-0 flex-1">
+                        {byId.has(r.diagramId) && <CatalogInfo book={byId.get(r.diagramId)!} />}
                         <p className="text-sm font-medium truncate">{r.title}</p>
                         <p className="text-xs text-muted-foreground truncate">
                           {r.model}{r.sameModel ? " · 같은 기종" : ""} · 부품 {r.codes.length}개 체크

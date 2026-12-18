@@ -1,3 +1,4 @@
+import { jdVariants } from "./partSearch";
 import { supabase } from "@/integrations/supabase/client";
 import { resolvePartPrice, type PartPrice } from "@/lib/partPricing";
 
@@ -8,19 +9,19 @@ export type DiagramInventoryRow = {
 };
 
 export function matchesInventory(code: string, row: Pick<DiagramInventoryRow, "part_code" | "alt_part_code">) {
-  const target = code.trim().toUpperCase();
+  const targets = jdVariants(code);
   return [row.part_code, row.alt_part_code].some((value) => {
     const candidate = value?.trim().toUpperCase();
-    return !!candidate && (candidate === target || candidate.startsWith(`${target}-`));
+    return !!candidate && targets.some(target => candidate === target || candidate.startsWith(`${target}-`));
   });
 }
 
 export async function fetchDiagramInventory(codes: string[], signal?: AbortSignal): Promise<DiagramInventoryRow[]> {
-  const safeCodes = [...new Set(codes.map((c) => c.trim().toUpperCase()))].filter((c) => /^[A-Z0-9-]+$/.test(c));
+  const safeCodes = [...new Set(codes.flatMap(jdVariants))].filter((c) => /^[A-Z0-9-]+$/.test(c));
   const rows = new Map<string, DiagramInventoryRow>();
   for (let offset = 0; offset < safeCodes.length; offset += 20) {
     const batch = safeCodes.slice(offset, offset + 20);
-    const filter = batch.flatMap((c) => [`part_code.eq.${c}`, `alt_part_code.eq.${c}`, `part_code.like.${c}-*`, `alt_part_code.like.${c}-*`]).join(",");
+    const filter = batch.flatMap((c) => [`part_code.ilike.${c}`, `alt_part_code.ilike.${c}`, `part_code.ilike.${c}-*`, `alt_part_code.ilike.${c}-*`]).join(",");
     for (let from = 0; ; from += 1000) {
       let query = supabase.from("inventory").select("id, part_code, alt_part_code, part_name, branch, quantity, location_main, location_sub, purchase_price, sales_price")
         .or(filter).order("id").range(from, from + 999);
@@ -43,7 +44,8 @@ const safeCode = (c: string) => c.trim().toUpperCase();
 
 /** 재고에 등록된 매출가(0원은 미등록으로 본다) */
 export function inventoryPriceOf(code: string, rows: DiagramInventoryRow[]): number | null {
-  const hit = rows.find((r) => matchesInventory(code, r) && Number(r.sales_price) > 0);
+  const hit = rows.find(r => safeCode(r.part_code) === safeCode(code) && Number(r.sales_price) > 0)
+    ?? rows.find((r) => matchesInventory(code, r) && Number(r.sales_price) > 0);
   return hit ? Number(hit.sales_price) : null;
 }
 

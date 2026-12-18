@@ -1,3 +1,5 @@
+import { catalogLabel, serialInRange } from "@/lib/diagramCatalog";
+import { CatalogInfo, CatalogTools } from "@/components/diagrams/CatalogTools";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -64,6 +66,7 @@ function DiagramCard({ diagram, match, thumb, onClick, onDelete }: {
           <Skeleton className={`w-full ${diagram.kind === "photo" ? "aspect-[4/3]" : "aspect-square"}`} />
         )}
         <div className="px-1.5 py-1 sm:p-3">
+          {diagram.kind === "diagram" && <CatalogInfo book={diagram} />}
           <p className="font-medium sm:font-semibold line-clamp-2 sm:min-h-10 text-[11px] leading-tight sm:text-sm" title={diagram.title}>{diagram.title}</p>
           {diagram.model_name && (
             <p className="text-[10px] sm:text-xs text-muted-foreground truncate">{diagram.model_name}</p>
@@ -163,7 +166,7 @@ export default function DiagramsPage() {
         .filter(Boolean),
     )),
   ], [diagrams, category, kindTab, brand]);
-  const pickCategory = (c: DiagramCategory | "전체") => { setCategory(c); setModelFilter("전체"); };
+  const pickCategory = (c: DiagramCategory | "전체") => { setCategory(c); setModelFilter("전체"); resetCatalog(); };
   const [term, setTerm] = useSessionState("diagrams.term", "");
   const { hits: partHits, pending: partPending } = useDiagramPartSearch(term);
   const thumbPaths = useMemo(
@@ -171,13 +174,23 @@ export default function DiagramsPage() {
     [diagrams],
   );
   const { data: thumbs, isError: thumbsFailed } = useDiagramThumbUrls(thumbPaths);
-  const results = useMemo(
+  const matches = useMemo(
     () => searchDiagrams(diagrams, term, partHits, { kind: kindTab, model: modelFilter, category, brand }),
     [diagrams, term, partHits, kindTab, modelFilter, category, brand],
   );
+  const [edition, setEdition] = useSessionState("diagrams.edition", "");
+  const [serial, setSerial] = useState("");
+  const resetCatalog = () => { setEdition(""); setSerial(""); };
+  const books = useMemo(() => diagrams.filter(d => d.kind === "diagram" &&
+    (brand === "전체" || brandOf(d.manufacturer) === brand) &&
+    (category === "전체" || categoryOf(d.model_name, d.machine_type) === category) &&
+    (modelFilter === "전체" || modelsOf(d.model_name).includes(modelFilter))), [diagrams, brand, category, modelFilter]);
+  const editions = useMemo(() => [...new Set(books.map(catalogLabel))].sort(), [books]);
+  const results = useMemo(() => matches.filter(({diagram: d}) =>
+    (!edition || "=" + catalogLabel(d) === edition) && (!serial.trim() || serialInRange(serial, d))), [matches, edition, serial]);
   // 도면이 수천 장이라 한 번에 다 그리면 핸드폰이 멈춘다 → 60장씩 보여주고 내려가면 더 그린다
   const [shown, setShown] = useSessionState("diagrams.shown", PAGE_SIZE);
-  const filterKey = `${term}|${kindTab}|${modelFilter}|${category}|${brand}`;
+  const filterKey = `${term}|${kindTab}|${modelFilter}|${category}|${brand}|${edition}|${serial}`;
   const prevFilter = useRef(filterKey);
   useEffect(() => {
     if (prevFilter.current !== filterKey) { prevFilter.current = filterKey; setShown(PAGE_SIZE); }
@@ -422,7 +435,7 @@ export default function DiagramsPage() {
       )}
 
       <div className="flex items-center gap-2 mb-3 flex-wrap">
-        <Tabs value={kindTab} onValueChange={(v) => setKindTab(v as "photo" | "diagram")}>
+        <Tabs value={kindTab} onValueChange={(v) => { setKindTab(v as "photo" | "diagram"); setBrand("전체"); pickCategory("전체"); }}>
           <TabsList>
             <TabsTrigger value="photo">기계 사진</TabsTrigger>
             <TabsTrigger value="diagram">부품 도면</TabsTrigger>
@@ -438,7 +451,7 @@ export default function DiagramsPage() {
               type="button"
               role="tab"
               aria-selected={brand === b}
-              onClick={() => { setBrand(b); setModelFilter("전체"); }}
+              onClick={() => { setBrand(b); setModelFilter("전체"); resetCatalog(); }}
               className={`shrink-0 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${brand === b ? "border-primary bg-primary/15 text-primary" : "text-muted-foreground hover:bg-muted"}`}
             >
               {b} <span className="text-[11px] opacity-70">{n.toLocaleString()}</span>
@@ -473,7 +486,7 @@ export default function DiagramsPage() {
             <button
               key={m}
               type="button"
-              onClick={() => setModelFilter(m)}
+              onClick={() => { setModelFilter(m); resetCatalog(); }}
               className={`text-xs px-2.5 py-1 rounded-full border ${modelFilter === m ? "border-primary text-primary" : "text-muted-foreground"}`}
             >
               {m}
@@ -481,6 +494,10 @@ export default function DiagramsPage() {
           ))}
         </div>
       </div>
+
+      {kindTab === "diagram" && <CatalogTools editions={editions} edition={edition} onEdition={setEdition}
+        serial={serial} onSerial={setSerial} hasRanges={books.some(d => !!d.serial_start)}
+        deere={brand === "존디어" || (books.length > 0 && books.every(d => brandOf(d.manufacturer) === "존디어"))} />}
 
       {isLoading ? (
         <div className="grid grid-cols-3 lg:grid-cols-4 gap-1.5 sm:gap-3">
@@ -492,7 +509,7 @@ export default function DiagramsPage() {
         </p>
       ) : results.length === 0 ? (
         <p className="text-sm text-muted-foreground border rounded-xl p-8 text-center">
-          {term.trim()
+          {serial.trim() ? "일치하는 도면집이 없어요. 제조번호와 검색 조건을 확인해 주세요." : term.trim()
             ? `「${term.trim()}」에 해당하는 도면이 없습니다. 부품번호는 하이픈을 빼고 적어도 찾습니다.`
             : category !== "전체"
               ? `${category} ${kindTab === "photo" ? "사진" : "도면"}은 아직 등록되지 않았습니다.`

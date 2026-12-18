@@ -10,7 +10,7 @@ export type FigRow = { d: Diagram; no: string | null; name: string };
 
 /** 지금 도면이 들어 있는 책(같은 기종)과 그 안의 위치 */
 export function useDiagramBook(all: Diagram[], diagram: Diagram) {
-  const book = useMemo(() => bookOf(all, diagram), [all, diagram.model_name, diagram.kind, diagram.manufacturer]); // eslint-disable-line react-hooks/exhaustive-deps
+  const book = useMemo(() => bookOf(all, diagram), [all, diagram.model_name, diagram.kind, diagram.manufacturer, diagram.catalog_edition, diagram.serial_start, diagram.serial_end]); // eslint-disable-line react-hooks/exhaustive-deps
   const index = book.findIndex((d) => d.id === diagram.id);
   const rows = useMemo<FigRow[]>(() => book.map((d) => ({ d, ...figLabel(d.title, d.model_name) })), [book]);
   return {

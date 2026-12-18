@@ -1,6 +1,7 @@
+import type { Catalog } from "./diagramCatalog";
 import { brandOf, categoryOf, modelGroup, modelsOf, type DiagramCategory } from "./diagramModelGroup";
 
-export type SearchableDiagram = {
+export type SearchableDiagram = Catalog & {
   id: string;
   title: string;
   model_name: string | null;
@@ -88,7 +89,7 @@ export function searchDiagrams<T extends SearchableDiagram>(
     const group = modelGroup(d.model_name).toLowerCase();
     // 「YH7140 탱크커버」처럼 기종과 도면명을 띄어 써도 찾도록 낱말마다 확인한다
     const title = d.title.toLowerCase();
-    const model = `${d.model_name?.toLowerCase() ?? ""} ${group}`;
+    const model = `${d.model_name?.toLowerCase() ?? ""} ${group} ${brandOf(d.manufacturer).toLowerCase()} ${d.catalog_edition?.toLowerCase() ?? ""}`;
     const allWords = words.length > 0 && words.every((w) => title.includes(w) || model.includes(w));
     const matchedTitle = allWords && words.some((w) => title.includes(w));
     const matchedModel = allWords && words.some((w) => model.includes(w));
