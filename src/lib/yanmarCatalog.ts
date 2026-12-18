@@ -117,7 +117,7 @@ export function usageNote(row: Fitment) {
 /** ++ CONTINUE ++ 뒤의 첫 줄이 앞쪽 마지막 부품의 적용 기준인 경우. */
 export function continueConditions(previous: Fitment | undefined, items: PageText[], current: ModelColumn[] | undefined) {
   if (!previous || !current || previous.models.length !== current.length ||
-      previous.models.some((m, i) => m.from || m.model !== current[i].model || m.key !== current[i].key)) return;
+      previous.models.some((m, i) => m.model !== current[i].model || m.key !== current[i].key)) return;
   const header = items.find(t => t.str.trim() === "부품번호");
   if (!header) return;
   const first = items.filter(i => i.y > header.y && /^[A-Z0-9]{5,6}-[A-Z0-9]{5,6}(?:-[A-Z0-9]{1,3})?$/.test(i.str.trim())).sort(byY)[0];
@@ -127,7 +127,7 @@ export function continueConditions(previous: Fitment | undefined, items: PageTex
     const match = i.str.trim().match(/^\(([A-F])=([^)]+)\)$/);
     if (!match) continue;
     const col = previous.models.find(m => m.key === match[1]);
-    if (col) col.from = match[2];
+    if (col && !col.from) col.from = match[2];
   }
 }
 

@@ -103,7 +103,16 @@ export default function PdfDiagramImportDialog({ open, onOpenChange, modelNames 
     : report;
   const [progress, setProgress] = useState({ done: 0, total: 0, diagrams: 0, parts: 0, callouts: 0, note: "" });
   // 확인 단계에서 짐작한 등록 규모 (존디어처럼 그림 쪽과 부품표 쪽을 묶는 책은 묶음 수도)
-  const [planInfo, setPlanInfo] = useState<{ figures: number; stacked: number; pages: number; total: number } | null>(null);
+  const [previewPages, setPreviewPages] = useState<PlanPage[]>([]);
+  const planInfo = useMemo(() => {
+    const figs = planFigures(previewPages, { keepImages });
+    return {
+      figures: figs.length,
+      stacked: figs.filter(x => x.pages.length > 1).length,
+      pages: figs.reduce((sum, x) => sum + x.pages.length, 0),
+      total: previewPages.length,
+    };
+  }, [previewPages, keepImages]);
 
   const analyze = async (f: File) => {
     setAnalyzing(true);
@@ -117,7 +126,7 @@ export default function PdfDiagramImportDialog({ open, onOpenChange, modelNames 
     if (file) setMachineType("");
     setLoose(maker !== "얀마");
     setReport(null);
-    setPlanInfo(null);
+    setPreviewPages([]);
     try {
       const pdf = await pdfjs.getDocument({ data: await f.arrayBuffer() }).promise;
       const pages: PdfPageReport[] = [];
@@ -140,7 +149,7 @@ export default function PdfDiagramImportDialog({ open, onOpenChange, modelNames 
           if (row.data.change) examples.push({ page: n, row, rows: relatedRows(rows, row.code, row.data.no) });
         }
         pages.push({ page: n, textCount: items.length, yanmarCodes: strs.filter((s) => YANMAR_CODE_RE.test(s)).length, looseCodes: codes });
-        plan.push({ n, yanmarTable: !!table.columns, codes, spots: table.hotspots.length, title: figTitle(items) ?? leadTitle(items, vw, vh), docId: pageDocId(items, vh), textCount: items.length });
+        plan.push({ n, cover: n === 1 && !!coverEdition(items), yanmarTable: !!table.columns, codes, spots: table.hotspots.length, title: figTitle(items) ?? leadTitle(items, vw, vh), docId: pageDocId(items, vh), textCount: items.length });
         page.cleanup();
       }
       if (found.size) {
@@ -155,8 +164,7 @@ export default function PdfDiagramImportDialog({ open, onOpenChange, modelNames 
         ? { kind: "ok" as const, message: `얀마 모델별 수량표 ${plan.filter(p => p.yanmarTable).length}쪽을 찾았어요. 아직 등록되지 않았어요.` }
         : diagnosePdf(pages);
       setReport(r);
-      const figs = planFigures(plan, { keepImages });
-      setPlanInfo({ figures: figs.length, stacked: figs.filter((x) => x.pages.length > 1).length, pages: figs.reduce((s, x) => s + x.pages.length, 0), total: pdf.numPages });
+      setPreviewPages(plan);
       if (r.kind === "format") setLoose(true);
       if (!found.size && maker !== "얀마") setLoose(true);
       await pdf.destroy();
@@ -191,7 +199,7 @@ export default function PdfDiagramImportDialog({ open, onOpenChange, modelNames 
         const title = figTitle(items) ?? leadTitle(items, vw, vh);
         continuation = connectPages(continuation, table, items);
         info.set(n, { vw, vh, table, codes, title, bottom: contentBottom(items, vh) });
-        plan.push({ n, yanmarTable: !!table.columns, codes, spots: table.hotspots.length, title, docId: pageDocId(items, vh), textCount: items.length });
+        plan.push({ n, cover: n === 1 && !!coverEdition(items), yanmarTable: !!table.columns, codes, spots: table.hotspots.length, title, docId: pageDocId(items, vh), textCount: items.length });
         page.cleanup();
         if (n % 25 === 0) setProgress({ done: 0, total: 0, diagrams: 0, parts: 0, callouts: 0, note: `쪽 살펴보는 중 ${n}/${pdf.numPages}` });
       }
@@ -352,7 +360,7 @@ export default function PdfDiagramImportDialog({ open, onOpenChange, modelNames 
       setColumns([]);
       setSamples([]);
       setReport(null);
-      setPlanInfo(null);
+      setPreviewPages([]);
     } catch (e) {
       toast({ title: "PDF 등록 실패", description: `${(e as Error).message} (지금까지 도면 ${diagrams}장 등록됨)`, variant: "destructive" });
     } finally {
@@ -376,7 +384,7 @@ export default function PdfDiagramImportDialog({ open, onOpenChange, modelNames 
               <span>{shownReport.message}</span>
             </div>
           )}
-          {planInfo && planInfo.figures > 0 && (
+          {planInfo.figures > 0 && (
             <p className="text-xs text-muted-foreground">
               도면 {planInfo.figures}장으로 올려요{planInfo.stacked ? ` (그림 쪽과 다음 쪽 부품표를 한 장으로 이은 것 ${planInfo.stacked}장)` : ""} · 저장 공간 약 {formatBytes(planInfo.pages * 110 * 1024)} · 걸리는 시간 약 {importMinutes(planInfo.total, planInfo.figures, ocr)}분
               {planInfo.figures >= 100 && <span className="block mt-0.5">등록하는 동안 이 창을 닫지 마세요. 중간에 끊기면 같은 파일·같은 기종으로 다시 하면 올린 쪽은 건너뛰고 이어서 해요.</span>}
@@ -440,7 +448,7 @@ export default function PdfDiagramImportDialog({ open, onOpenChange, modelNames 
               <p className="text-xs text-muted-foreground">{progress.total ? `${progress.done}/${progress.total}장` : "준비 중"} · 도면 {progress.diagrams}장 · 부품 영역 {progress.parts}개{progress.callouts ? ` · 그림 번호 ${progress.callouts}곳` : ""}{progress.note ? ` · ${progress.note}` : ""}</p>
             </div>
           )}
-          <Button className="w-full gap-1.5" disabled={!file || !modelName || busy || analyzing || invalidRange || !planInfo?.figures} onClick={run}>
+          <Button className="w-full gap-1.5" disabled={!file || !modelName || busy || analyzing || invalidRange || !planInfo.figures} onClick={run}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileUp className="h-4 w-4" />} 읽어서 등록
           </Button>
         </div>

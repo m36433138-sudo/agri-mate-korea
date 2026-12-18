@@ -43,6 +43,23 @@ describe("얀마 공용 부품표", () => {
     continueConditions(row, items, columns);
     expect(row.models.map(m => m.from)).toEqual(["F000001", undefined, undefined]);
   });
+  it("생산 기준이 두 쪽에 걸치면 기존 값은 보존하고 빈 모델만 채운다", () => {
+    const { hotspots, columns } = table();
+    const row = hotspots[1].fitment!;
+    continueConditions(row, [...header, t("(A=F000001)", 475, 72), t("(B=F000002)", 530, 72), t("1A8061-99052", 494, 82)], columns);
+    expect(row.models.map(m => m.from)).toEqual(["*2026.01", "F000002", "F740691"]);
+  });
+  it("수량표와 스캔이 섞인 책에서는 표지를 빼고 스캔 포함 설정을 따른다", () => {
+    const page = { n: 1, codes: 0, spots: 0, title: null, docId: null, textCount: 4 };
+    const book = [
+      { ...page, cover: true },
+      { ...page, n: 2, yanmarTable: true, codes: 1, spots: 1, textCount: 20 },
+      { ...page, n: 3, textCount: 0 },
+      { ...page, n: 4, textCount: 2 },
+    ];
+    expect(planFigures(book, { keepImages: true }).flatMap(f => f.pages)).toEqual([2, 3, 4]);
+    expect(planFigures(book, { keepImages: false }).flatMap(f => f.pages)).toEqual([2]);
+  });
   it("같은 품번이 여러 위치에 나오면 누른 번호의 변경 이력만 찾는다", () => {
     const a = table().hotspots.map(h => ({ code: h.part_code, data: h.fitment! }));
     const all = [...a, { ...a[0], data: { ...a[0].data, no: "11" } }];

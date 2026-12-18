@@ -254,7 +254,7 @@ export function contentBottom(items: PageText[], vh: number): number {
 }
 
 /** codes = 이 쪽 부품표에서 읽은 부품번호 수, spots = 그림 번호까지 합친 영역 수 */
-export type PlanPage = { yanmarTable?: boolean; n: number; codes: number; spots: number; title: string | null; docId: string | null; textCount: number };
+export type PlanPage = { cover?: boolean; yanmarTable?: boolean; n: number; codes: number; spots: number; title: string | null; docId: string | null; textCount: number };
 /** 한 도면으로 올릴 쪽들 (보통 한 쪽, 존디어에서 그림 쪽 + 부품표 쪽이면 둘) */
 export type PlannedFigure = { pages: number[]; titlePage: number | null; /** 쪽 아래 빈칸·꼬리말을 잘라 붙인다(존디어) */ crop: boolean };
 
@@ -270,8 +270,10 @@ export const MAX_STACK = 3;
 export function planFigures(pages: PlanPage[], opts: { keepImages: boolean }): PlannedFigure[] {
   // 모델별 표가 있는 얀마 책은 한 줄짜리 그림도 보존하고 표지·목차·부품번호 색인은 제외한다.
   if (pages.some(p => p.yanmarTable)) {
-    return pages.filter(p => p.yanmarTable || (p.title && p.codes > 0 && /^fig/i.test(p.title)))
-      .map(p => ({ pages: [p.n], titlePage: p.n, crop: false }));
+    return pages
+      .filter(p => p.yanmarTable || (p.title && p.codes > 0 && /^fig/i.test(p.title))
+        || (opts.keepImages && !p.cover && p.textCount < 5))
+      .map(p => ({ pages: [p.n], titlePage: p.title ? p.n : null, crop: false }));
   }
   const tables = pages.filter((p) => p.codes >= 2);
   const withId = tables.filter((p) => p.docId).length;
