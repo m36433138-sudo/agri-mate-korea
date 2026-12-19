@@ -8,7 +8,8 @@ import { useInstallPrompt } from "@/lib/installPrompt";
 import {
   TOPIC_LABELS, disablePush, isPushOn, enablePush, getPushTopics, isIos, isStandalone, pushSupported, sendPush, setPushTopics, type PushTopic,
 } from "@/lib/appPush";
-import { useLiveSharing, useMe } from "@/hooks/useMyAttendance";
+import { useMe } from "@/hooks/useMyAttendance";
+import { TripShareBody } from "@/components/location/TripShare";
 import { ANDROID_APK_URL, isNativeApp } from "@/lib/nativeLocation";
 
 const native = isNativeApp();
@@ -34,7 +35,6 @@ export default function AppSettings() {
   const [subscribed, setSubscribed] = useState<boolean | null>(null);
   const [topics, setTopics] = useState<PushTopic[]>(ALL);
   const [busy, setBusy] = useState(false);
-  const { off, setOff } = useLiveSharing();
   const perm = !native && typeof Notification !== "undefined" ? Notification.permission : "default";
 
   useEffect(() => {
@@ -131,15 +131,10 @@ export default function AppSettings() {
 
       {me && (
         <Section icon={MapPin} title="출장 위치 공유">
-          <label className="flex items-center justify-between gap-3 rounded-2xl border p-4">
-            <span>
-              <span className="block font-semibold">출근해 있는 동안 내 위치 공유</span>
-              <span className="block text-xs text-muted-foreground">대시보드·방문수리 지도에 동료가 볼 수 있게 보여요. 퇴근하면 자동으로 멈춰요.</span>
-            </span>
-            <Switch checked={!off} onCheckedChange={(v) => setOff(!v)} aria-label="위치 공유" />
-          </label>
+          <div className="rounded-2xl border p-4"><TripShareBody /></div>
+          <p className="text-xs text-muted-foreground">출장 갈 때 켜고 얼마 동안 공유할지(2시간·4시간·저녁 7시까지) 고르면, 그동안 홈·방문수리 지도에 동료가 볼 수 있게 보여요. 정한 시각이 되면 저절로 꺼지고, 방문수리 화면 위 「내 위치 공유」로도 켜고 끌 수 있어요.</p>
           {native ? (
-            <p className="text-xs text-muted-foreground">안드로이드 앱이라 화면이 꺼지거나 다른 앱을 써도 퇴근할 때까지 계속 보내요. 알림줄의 「광문농기 위치 공유 중」이 그 표시예요. 삼성 폰은 설정 → 애플리케이션 → 광문농기 → 배터리를 「제한 없음」으로 해 두면 끊기지 않아요.</p>
+            <p className="text-xs text-muted-foreground">안드로이드 앱이라 화면이 꺼지거나 다른 앱을 써도 공유를 켠 동안 계속 보내요. 알림줄의 「광문농기 위치 공유 중」이 그 표시예요. 삼성 폰은 설정 → 애플리케이션 → 광문농기 → 배터리를 「제한 없음」으로 해 두면 끊기지 않아요.</p>
           ) : (
             <>
               <p className="text-xs text-muted-foreground">휴대폰 화면이 꺼지거나 앱을 완전히 닫으면 위치가 갱신되지 않아요. 지도에는 마지막으로 보낸 위치와 「몇 분 전」이 함께 보여요.</p>
