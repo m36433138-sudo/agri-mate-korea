@@ -1,5 +1,5 @@
 import { createElement } from "react";
-import { fireEvent, render, screen, within, cleanup } from "@testing-library/react";
+import { act, fireEvent, render, screen, within, cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/preview/App";
 
@@ -26,7 +26,50 @@ describe("CSGM 2.0 별도 시안", () => {
   afterEach(() => {
     cleanup();
     expect(fetch).not.toHaveBeenCalled();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it("홈 시안 전환은 위치 공유를 시작하지 않고 지도 번호는 해당 작업을 연다", () => {
+    expect(screen.queryByText(/출근|퇴근/)).toBeNull();
+    click("작업 중심");
+    expect(screen.getByText("오늘의 수리 진행률")).toBeVisible();
+    click("지도 중심");
+    expect(screen.getByText("위치 공유 꺼짐")).toBeVisible();
+    fireEvent.click(screen.getByLabelText("2번 안양면 작업 보기"));
+    expect(inModal().getByText("이앙 깊이 조절 점검")).toBeVisible();
+  });
+
+  it("명시적으로 공유를 시작한 뒤 다른 홈과 현황판에서도 즉시 종료할 수 있다", () => {
+    click("출장 위치 공유");
+    fireEvent.click(inModal().getByLabelText("닫기"));
+    expect(screen.getByText("위치 공유 꺼짐")).toBeVisible();
+    click("출장 위치 공유");
+    select("출장지", "3");
+    click("공유 시작");
+    expect(screen.getByText(/안양면 · 고객다 · .*종료/)).toBeVisible();
+    click("지도 중심");
+    click("현황판 보기");
+    click("공유 종료");
+    expect(screen.queryByText("공유 종료")).toBeNull();
+    fireEvent.click(screen.getAllByText("홈")[0]);
+    expect(screen.getByText("위치 공유 꺼짐")).toBeVisible();
+  });
+
+  it("일정 외 출장도 지정한 시간에 공유가 끝나고 다른 지점으로 이어지지 않는다", () => {
+    vi.useFakeTimers();
+    click("출장 위치 공유");
+    select("출장지", "0");
+    click("1시간 후");
+    click("공유 시작");
+    act(() => vi.advanceTimersByTime(3599999));
+    expect(screen.getByText("공유 종료")).toBeVisible();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByText("위치 공유 꺼짐")).toBeVisible();
+    click("출장 위치 공유");
+    click("공유 시작");
+    select("지점 변경", "강진");
+    expect(screen.getByText("위치 공유 꺼짐")).toBeVisible();
   });
 
   it("직무별 바로가기와 지점별 작업을 분리한다", () => {

@@ -215,3 +215,5 @@ export const matches = (text: string, query: string) => {
 export const won = (n: number) => n.toLocaleString("ko-KR") + "원";
 export const visitsOf = (jobs: Job[]) =>
   jobs.filter((j) => j.visit).sort((a, b) => a.visit.localeCompare(b.visit));
+
+export const isUpcoming = (job: Job) => !!job.visit && !["수리완료", "출고대기", "보류"].includes(job.status);

@@ -17,6 +17,8 @@ import {
   type Machine,
   type Part,
   sampleJobs,
+  visitsOf,
+  isUpcoming,
   machines,
   books,
   bookFor,
@@ -40,8 +42,12 @@ import {
 } from "./Dialogs";
 import { Diagram, type DiagramStart } from "./Diagram";
 import { MachinePhoto } from "./Artwork";
+import { TechnicianHome, type Design } from "./Home";
+import { ShareControl, ShareOptions } from "./Trip";
+import { useTrip } from "./useTrip";
 
 type Popup =
+  | "출장 위치 공유"
   | "작업 등록"
   | "작업 상세"
   | "바로가기 편집"
@@ -60,12 +66,14 @@ const dateLabel = new Intl.DateTimeFormat("ko-KR", {
 }).format(new Date());
 
 export function App() {
+  const [design, choose] = useState<Design>("A");
+  const { trip, setTrip } = useTrip();
   const [team, setTeam] = useState<Team>("기사팀");
   const [branch, setBranch] = useState<Branch>("장흥");
   const [page, setPage] = useState<Page>("홈");
   const [popup, show] = useState<Popup | null>(null);
   const [menu, toggle] = useState(false);
-  const [shortcuts, customize] = useState(defaults);
+  const [shortcutLists, customize] = useState(defaults);
   const [jobs, setJobs] = useState(sampleJobs);
   const [job, selectJob] = useState<Job>();
   const [filter, setFilter] = useState<Filter>("전체");
@@ -156,6 +164,7 @@ export function App() {
   }
   function hub(m: Machine, initial = "보유 기계") {
     go("고객관리");
+    if (branch !== m.branch) setTrip(undefined);
     setBranch(m.branch);
     setCustomer(m);
     setTab(initial);
@@ -205,15 +214,29 @@ export function App() {
     (j) => j.machine.model === start.model && (!start.machine || start.machine === j.machine),
   );
 
+  const technicianHome = team === "기사팀" && page === "홈";
+  const share = (
+    <ShareControl
+      trip={trip}
+      begin={() => show("출장 위치 공유")}
+      stop={() => {
+        setTrip(undefined);
+        notify("위치 공유를 종료했어요.");
+      }}
+    />
+  );
+  const shortcuts = <Shortcuts run={run} list={shortcutLists[team]} edit={() => show("바로가기 편집")} />;
   return (
     <div className="app">
       <Navigation
         {...{ team, branch, page, go, menu }}
         setTeam={(v) => {
+          setTrip(undefined);
           setTeam(v);
           go("홈");
         }}
         setBranch={(v) => {
+          setTrip(undefined);
           setBranch(v);
           go("홈");
         }}
@@ -222,53 +245,62 @@ export function App() {
         toggle={() => toggle(!menu)}
         hasAlerts={!!alerts.length}
       />
+      {!technicianHome && (trip || page === "홈") && <div className="share-strip">{share}</div>}
       <main>
-        <div className="heading spread">
-          <div className="row">
-            {customer && (
-              <button className="icon" aria-label="고객 목록" onClick={() => go("고객관리")}>
-                <ArrowLeft />
+        {!technicianHome && (
+          <div className="heading spread">
+            <div className="row">
+              {customer && (
+                <button className="icon" aria-label="고객 목록" onClick={() => go("고객관리")}>
+                  <ArrowLeft />
+                </button>
+              )}
+              <h1>{title}</h1>
+              {page === "홈" && (
+                <span className="date">
+                  <CalendarDays />
+                  {dateLabel}
+                </span>
+              )}
+            </div>
+            {(page === "홈" || page === "작업현황판" || page === "방문수리") && (
+              <button className="primary" onClick={() => show("작업 등록")}>
+                <Plus />
+                작업 등록
               </button>
             )}
-            <h1>{title}</h1>
-            {page === "홈" && (
-              <span className="date">
-                <CalendarDays />
-                {dateLabel}
-              </span>
+            {page === "부품 도면" && (
+              <button className="secondary" onClick={() => go("부품관리")}>
+                <Package />
+                주문 목록 {orders.length}
+              </button>
             )}
+            {page === "거래 원장" && (
+              <button className="primary" onClick={() => show("입금 등록")}>
+                <Plus />
+                입금 등록
+              </button>
+            )}
+            {page === "홈" && <span className="mobile demo">시안 · 가상 데이터</span>}
           </div>
-          {(page === "홈" || page === "작업현황판" || page === "방문수리") && (
-            <button className="primary" onClick={() => show("작업 등록")}>
-              <Plus />
-              작업 등록
-            </button>
-          )}
-          {page === "부품 도면" && (
-            <button className="secondary" onClick={() => go("부품관리")}>
-              <Package />
-              주문 목록 {orders.length}
-            </button>
-          )}
-          {page === "거래 원장" && (
-            <button className="primary" onClick={() => show("입금 등록")}>
-              <Plus />
-              입금 등록
-            </button>
-          )}
-          {page === "홈" && <span className="mobile demo">시안 · 가상 데이터</span>}
-        </div>
-        {page === "홈" && (
+        )}
+        {technicianHome && (
+          <TechnicianHome
+            {...{ design, choose, trip, share, shortcuts, openBoard }}
+            jobs={homeJobs}
+            open={openJob}
+            date={dateLabel}
+            allVisits={() => go("방문수리")}
+            register={() => show("작업 등록")}
+          />
+        )}
+        {page === "홈" && !technicianHome && (
           <>
             <Summary {...{ team, run, openBoard, ...totals }} jobs={homeJobs} />
-            <Shortcuts run={run} list={shortcuts[team]} edit={() => show("바로가기 편집")} />
+            {shortcuts}
             <div className="columns">
               <Queue jobs={homeJobs} open={openJob} seeAll={() => openBoard("전체")} />
-              {team === "기사팀" ? (
-                <Schedule jobs={homeJobs} open={openJob} all={() => go("방문수리")} />
-              ) : (
-                <Revenue {...totals} />
-              )}
+              <Revenue {...totals} />
             </div>
           </>
         )}
@@ -468,6 +500,15 @@ export function App() {
       </main>
       {popup && (
         <Modal key={popup} title={popup} close={() => show(null)}>
+          {popup === "출장 위치 공유" && (
+            <ShareOptions
+              visits={visitsOf(mine).filter(isUpcoming)}
+              start={(value) => {
+                setTrip(value);
+                show(null);
+              }}
+            />
+          )}
           {popup === "통합 검색" && <SearchAll customer={(m) => hub(m)} diagram={diagram} />}
           {popup === "작업 상세" && (
             <JobDetails
@@ -483,9 +524,9 @@ export function App() {
           )}
           {popup === "바로가기 편집" && (
             <EditShortcuts
-              list={shortcuts[team]}
+              list={shortcutLists[team]}
               save={(list) => {
-                customize({ ...shortcuts, [team]: list });
+                customize({ ...shortcutLists, [team]: list });
                 show(null);
               }}
             />

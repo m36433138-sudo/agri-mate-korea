@@ -1,0 +1,199 @@
+/* 세 가지 기사팀 홈은 같은 작업과 공유 상태를 다른 순서로 보여 줘요. */
+.home {--accent:#195fe8;--soft:#e8f0ff}
+.home-B {--accent:#354bc8;--soft:#eceffe}
+.home-C {--accent:#037a6b;--soft:#e1f5ef}
+.home-head,.home-heading,.choice,.job-counts,.share-control,.stop,.sim {display:flex;align-items:center}
+.home-head {margin-bottom:23px;justify-content:space-between;gap:20px}
+.home-heading {display:contents}
+.home-heading>div {display:flex;align-items:baseline;gap:16px}
+.home-heading span {font-size:14px;color:#66788e}
+.home-heading>button {order:3}
+.home .primary {background:var(--accent);box-shadow:none}
+.home .primary:hover {filter:brightness(.94)}
+.home em {color:var(--accent)}
+.choice {margin-left:auto;gap:3px;padding:4px;background:#e8edf5;border-radius:13px}
+.choice>span {padding:0 9px;font-size:12px;font-weight:600;color:#657288}
+.choice button {border-radius:10px;color:#54657e;padding:8px 14px;font-size:14px}
+.choice b {font-family:Arial;font-size:13px}
+.choice button:hover {background:#f1f5fa}
+.choice button[aria-pressed=true] {background:#fff;color:var(--accent);box-shadow:0 2px 6px #14294a14}
+.home-grid {display:grid;gap:20px 22px;grid-template-columns:minmax(0,1.42fr) minmax(355px,1fr);grid-template-areas:"feature counts" "feature shortcuts" "queue schedule";align-items:start}
+.feature,.home-grid>.job-counts,.home-grid>.shortcuts {border-radius:19px;background:white;border:1px solid var(--line);overflow:hidden;box-shadow:0 4px 12px #20478205}
+.feature {grid-area:feature;display:flex;flex-direction:column;align-self:stretch}
+.home-grid>.queue {grid-area:queue}
+.home-grid>.schedule {grid-area:schedule}
+.home-grid>.job-counts {grid-area:counts}
+.home-grid>.shortcuts {grid-area:shortcuts;margin:0;padding:12px 19px 17px;align-self:stretch}
+.home .shortcuts h2 {font-size:17px}
+.home .quick-grid {grid-template-columns:repeat(3,1fr);gap:12px 6px}
+.home .quick-grid button {flex-direction:column;gap:6px;height:auto;font-size:14px;border:0;box-shadow:none;color:#293b57}
+.home .quick-grid button:hover {color:var(--accent)}
+.home .quick-grid button:hover span {transform:translateY(-2px)}
+.home .quick-grid span {height:40px;width:40px;transition:transform .17s;border-radius:14px}
+.home .quick-grid svg {width:21px;height:21px;stroke-width:2}
+.job-counts {padding:21px 6px;width:100%}
+.job-counts button {flex:1;gap:3px;flex-direction:column;position:relative;color:#60708a;font-size:14px;font-weight:500}
+.job-counts button+button::before {content:"";height:60%;position:absolute;top:20%;left:0;width:1px;background:#e1e7ef}
+.job-counts strong {font:700 28px/1.15 Arial;color:#182a42}
+.job-counts button:nth-last-child(2) strong,.job-counts button:hover {color:var(--accent)}
+.job-counts button:last-child strong {color:#cd710d}
+.share-control {gap:12px;background:white;min-height:77px;padding:14px 24px;justify-content:space-between}
+.share-control>span,.share-control strong {display:flex;align-items:center;gap:8px}
+.share-control>span {color:#5c6d84;font-size:14px;font-weight:550}
+.share-control .primary {height:46px;border-radius:13px;padding:0 22px;font-size:15px}
+.share-control.live {background:#edf9f5;color:#007760;justify-content:flex-start}
+.share-control.live>svg {width:26px;height:26px}
+.share-control.live strong small {font-size:11px;background:#ccefe6;color:#08614e;padding:1px 6px;border-radius:5px;margin:0}
+.share-control.live div>span {font-size:13px;color:#326a62;display:block;margin-top:2px}
+.share-control.live button {color:#a43535;border-color:#edcfcf;white-space:nowrap;margin-left:auto}
+.share-strip {position:sticky;top:var(--sat);z-index:5;border-bottom:1px solid #dbe8e7}
+.share-strip .share-control {padding:9px var(--gutter);min-height:62px}
+.trip-dialog .sim {background:#edf4ff;color:#214b90;gap:9px;padding:13px 16px;font-size:14px;border-radius:12px;margin:0 0 20px}
+.trip-dialog fieldset {margin:19px 0;border:none;padding:0}
+.trip-dialog legend {font-size:14px;font-weight:600;margin-bottom:8px}
+.trip-dialog .switch {width:100%}
+.trip-dialog .switch button {flex:1;padding:10px 4px}
+.trip-dialog>button {width:100%;margin-top:11px;height:50px}
+.trip-dialog p {font-size:14px}
+
+.destination {display:flex;align-items:flex-start;position:relative;isolation:isolate;flex:1;min-height:242px;background:linear-gradient(115deg,#eff8ff,#c0e3ff 68%,#8bcaf7)}
+.country {position:absolute;height:100%;width:min(100%,580px);right:0;bottom:0;z-index:-1;mask-image:linear-gradient(90deg,transparent 10%,#000 54%)}
+.destination>button,.destination>div {text-align:left;display:flex;flex-direction:column;gap:8px;align-items:flex-start;padding:32px;min-width:45%;max-width:65%;color:#1d3553}
+.destination>button:hover strong {color:var(--accent)}
+.destination span:first-child {display:inline-flex;align-items:center;gap:6px;font-weight:650;font-size:14px;color:#0e56c4}
+.destination span:first-child svg {width:17px}
+.destination span:last-child {font-size:15px;font-weight:500;color:#3c5a78}
+.destination strong {font-size:clamp(22px,2vw,32px);letter-spacing:-.04em;line-height:1.35}
+.destination strong svg {vertical-align:-1px;margin-left:7px;width:21px;height:21px}
+.home-B .home-grid {grid-template-columns:minmax(326px,.8fr) minmax(0,1.4fr);grid-template-areas:"feature shortcuts" "feature queue" "schedule queue";grid-template-rows:auto auto 1fr}
+.home-B .quick-grid {grid-template-columns:repeat(6,1fr)}
+.home-B .quick-grid button:nth-child(n) span {background:var(--soft);color:#3747c2}
+.home-B .feature {align-self:start}
+.work-progress {background:radial-gradient(ellipse at 75% -12%,#5260ed 0%,transparent 69%),linear-gradient(120deg,#0c1c3b,#20388a);color:white;padding:28px 26px 22px;position:relative;overflow:hidden}
+.work-progress::before {content:"";position:absolute;inset:-36% -45% 0 2%;background:repeating-radial-gradient(ellipse at 87% 8%,transparent 0px 13px,#c0deff21 14px,transparent 15px);transform:rotate(-28deg);pointer-events:none}
+.work-progress>button {display:flex;width:100%;justify-content:center;align-items:start;flex-direction:column;gap:8px;position:relative;min-height:98px}
+.work-progress>button svg {position:absolute;right:4px}
+.work-progress>button>span {font-size:15px;font-weight:500;color:#e2eaff}
+.work-progress>button strong {font:700 42px/1 Arial}
+.work-progress>button small {display:inline;font-size:19px;letter-spacing:-.04em;color:#eef3ff;margin-left:5px}
+.work-progress .job-counts {margin-top:24px;border-top:1px solid #ffffff32;padding:19px 0 0}
+.work-progress .job-counts button {align-items:start;color:#e1e8ff}
+.work-progress .job-counts button+button::before {display:none}
+.work-progress .job-counts button strong {color:#fff;font-size:25px}
+.work-progress .job-counts button:last-child {flex:.71}
+.work-progress .job-counts button:last-child strong {color:#ffcf82}
+.home-C .home-grid {grid-template-columns:minmax(370px,1fr) minmax(0,1.28fr);grid-template-areas:"feature counts" "feature queue" "shortcuts queue";grid-template-rows:auto auto 1fr}
+.home-C .feature {align-self:start}
+.route-preview {display:contents}
+.route-top {position:relative;background:#eaf4ed}
+.route-top>span {position:absolute;left:15px;top:15px;display:flex;gap:6px;align-items:center;background:white;border-radius:10px;padding:6px 10px;color:#254a46;font-size:12px;font-weight:600;box-shadow:0 2px 8px #274c4b18}
+.route-top .pin {position:absolute;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:50%}
+.route-top .pin:hover {background:#00988322}
+.route-top svg.lucide {width:15px;height:15px;color:var(--accent)}
+.trip-map {display:block;width:100%}
+.route-list {order:2;padding:14px 22px 12px;border-top:1px solid var(--line)}
+.stop {justify-content:flex-start;width:100%;gap:15px;padding:13px 0;text-align:left}
+.stop+.stop {border-top:1px solid var(--line)}
+.stop:hover {color:var(--accent)}
+.stop>b {border-radius:50%;background:#e4f6f0;color:var(--accent);width:26px;height:26px;display:grid;place-items:center;font-size:13px}
+.stop>svg {margin-left:auto;color:#92a2ac}
+.stop time {font-variant-numeric:tabular-nums;color:var(--accent)}
+.home-C .quick-grid button:nth-child(n) span {background:var(--soft);color:#037968}
+.home-C .home-grid>.shortcuts {align-self:start}
+
+@media (max-width:1240px) {
+  .home-grid {gap:16px;grid-template-columns:minmax(0,1.28fr) minmax(328px,1fr)}
+  .choice button {font-size:13px;padding:8px 9px}
+  .home-heading>div {display:block}
+  .home-heading span {font-size:13px}
+  .share-control {padding:12px 16px}
+  .share-control .primary {padding:0 14px;font-size:14px}
+  .destination>button,.destination>div {padding:24px;max-width:75%}
+  .home-grid>.queue .job {grid-template-columns:68px minmax(0,1fr) auto;grid-template-rows:auto auto;gap:3px 8px}
+  .home-grid>.queue .job .machine-photo {grid-row:span 2}
+  .home-grid>.queue .job .issue {grid-column:2/-1;grid-row:2;font-size:13px}
+  .home-grid>.queue .job .status {grid-column:3;grid-row:1;justify-self:end}
+  .home-grid>.queue .job>svg {display:none}
+  .home-grid>.queue .job-name small {display:inline;margin-left:8px}
+  .home-grid>.queue .issue small {display:inline-flex;margin:0 0 0 8px}
+  .home-C .home-grid {grid-template-columns:minmax(330px,1fr) minmax(0,1.2fr)}
+  .home-B .home-grid {grid-template-columns:minmax(320px,.84fr) minmax(0,1.25fr)}
+  .home-B .quick-grid {grid-template-columns:repeat(3,1fr)}
+  .home-B .quick-grid button {flex-direction:row}
+  .home-B .quick-grid span {height:34px;width:34px;border-radius:10px}
+  .home-B .quick-grid svg {width:18px}
+}
+@media(max-width:1010px) {
+  .home-grid>.shortcuts {padding:10px 13px 15px}
+  .home-B .quick-grid button {font-size:13px;flex-direction:column}
+  .home-C .home-grid {grid-template-columns:minmax(320px,.85fr) minmax(0,1fr)}
+  .home-B .home-grid {grid-template-columns:minmax(306px,.82fr) minmax(0,1fr)}
+  .home .job-counts button {font-size:13px}
+  .stop {gap:10px}
+  .work-progress {padding:20px}
+}
+@media(max-width:760px) {
+  main:has(.home) {padding-top:12px}
+  .home-head {flex-direction:column;align-items:stretch;gap:17px;margin-bottom:15px}
+  .home-heading {display:flex;justify-content:space-between;align-items:center}
+  .home-heading h1 {font-size:23px}
+  .home-heading span {font-size:12px;margin-top:2px;display:block}
+  .home-heading .primary {height:38px;font-size:13px;padding:0 13px;gap:5px}
+  .home-heading .lucide {width:16px}
+  .choice {order:-1;width:100%;gap:0}
+  .choice button {flex:1;padding:8px 2px;gap:5px}
+  .choice>span {padding:0 9px 0 6px}
+  .home .home-grid {display:flex;flex-direction:column;gap:14px}
+  .home .home-grid>* {width:100%}
+  .feature,.home-grid>.job-counts,.home-grid>.shortcuts,.home-grid>.panel {border-radius:17px}
+  .home .home-grid>.queue .job {grid-template-columns:53px minmax(0,1fr) auto;gap:2px 8px}
+  .home-grid>.queue .job .issue {font-size:12px}
+  .home-C .quick-grid button {gap:5px}
+  .home-C .route-list {padding-top:8px}
+  .home-C .stop {padding:9px 0}
+  .home .quick-grid {grid-template-columns:repeat(6,1fr);gap:4px}
+  .home .quick-grid button {font-size:12px;font-weight:550;gap:7px}
+  .home .quick-grid span {width:39px;height:39px;border-radius:14px}
+  .home .quick-grid svg {width:20px;height:20px}
+  .home-grid>.shortcuts {padding:9px 10px 16px}
+  .home .shortcuts h2 {font-size:16px}
+  .home .shortcuts .spread {padding:0 5px;margin-bottom:8px}
+  .destination {min-height:168px}
+  .destination>button,.destination>div {padding:20px;gap:6px;max-width:64%}
+  .destination span:first-child {font-size:13px}
+  .destination strong {font-size:22px}
+  .destination span:last-child {font-size:13px}
+  .country {width:min(100%,400px);height:100%;mask-image:linear-gradient(90deg,transparent 5%,#000 54%)}
+  .country .barn {display:none}
+  .destination::before {content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(100deg,#edf7ffeb 18%,#e2f3ffac 41%,transparent 56%)}
+  .share-control,.share-strip .share-control {padding:12px 16px;min-height:65px;gap:8px}
+  .share-control>span {font-size:13px;gap:6px}
+  .share-control .primary {height:42px}
+  .share-control.live div>span {font-size:12px}
+  .share-control.live>svg {width:21px;height:21px}
+  .job-counts {padding:15px 3px}
+  .job-counts button strong {font-size:23px}
+  .work-progress {padding:18px 23px}
+  .work-progress>button {min-height:83px;gap:5px}
+  .work-progress>button strong {font-size:37px}
+  .work-progress>button svg {width:86px;height:86px}
+  .work-progress .job-counts {margin-top:15px;padding-top:13px}
+  .work-progress .job-counts button strong {font-size:22px}
+  .route-list {padding:12px 17px 5px}
+  .stop {font-size:14px;padding:11px 0;gap:12px}
+  .stop small {font-size:12px;margin-top:2px}
+  .home-C .job-counts {order:2}
+  .home-C .queue {order:3}
+}
+@media (max-width:389px) {
+  .home .quick-grid {grid-template-columns:repeat(3,1fr);gap:12px 5px}
+  .home .quick-grid button {flex-direction:row;gap:5px}
+  .home .quick-grid span {width:32px;height:32px}
+  .home .quick-grid svg {width:18px;height:18px}
+  .share-control .primary {padding:0 10px;font-size:13px}
+  .home .home-grid>.queue .job-name small {display:block;margin:3px 0}
+  .choice button,.choice b {font-size:12px}
+  .destination>button,.destination>div {padding:16px;max-width:77%}
+  .destination strong {font-size:20px}
+  .destination span:last-child {max-width:19ch}
+}

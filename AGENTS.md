@@ -11,7 +11,7 @@
 - Phones first: staff use ~390px phones and the Android app, so new screens fit without sideways scrolling and follow the safe-area rule below.
 
 # Architecture rules
-- The CSGM 2.0 design preview (preview/index.html, src/preview/) stays separate from the production entry, uses only fictional in-memory records and makes no API requests. Keep the offline HTML self-contained.
+- The CSGM 2.0 design preview (preview/index.html, src/preview/) stays separate from the production entry, uses only fictional in-memory records and makes no API requests. Keep the offline HTML self-contained. The three home variants simulate opt-in trip sharing only, with a visible stop button and expiry. Never access geolocation or attendance in the preview.
 - Mixed Yanmar books retain image-only pages when requested, exclude the recognized cover and carry missing production conditions across a continued figure only when its model columns match.
 - PDF catalogues (0095) use import_diagram_page under RLS. Keep manufacturer, full model suffix (A changed series, R autonomous), edition and serial range separate for navigation and resume. Preserve each Yanmar table row's callout, model quantities, production cutovers, I code and R remark in fitment. A production cutoff does not establish interchangeability. John Deere matches an optional JD- prefix on complete part numbers without merging inventory records.
 - Diagram detail and order dialogs share cart controls and paginated inventory lookup, matching exact/alternate codes and hyphen-delimited suffixes so checked-part locations stay consistent with individual lookup.
