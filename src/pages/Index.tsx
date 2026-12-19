@@ -15,7 +15,7 @@ import { Panel } from "@/components/dashboard/Panel";
 import { SalesTrendChart } from "@/components/dashboard/SalesTrendChart";
 import { AiAssistantCard, DeltaChip, KpiCard, TechnicianLoad } from "@/components/dashboard/DashboardBits";
 import {
-  Tractor, Wrench, ClipboardList, Truck, TrendingUp, Plus, FileWarning, Wallet, Coins, CalendarDays, HandCoins, Camera,
+  Tractor, Wrench, ClipboardList, TrendingUp, Plus, FileWarning, Wallet, Coins, CalendarDays, HandCoins, Camera,
   type LucideIcon,
 } from "lucide-react";
 import { formatPrice, formatDate } from "@/lib/formatters";
@@ -42,7 +42,7 @@ const AI_SUGGESTIONS = ["이번 달 판매 실적은 어떤가요?", "수리 이
 export default function Dashboard() {
   useRealtimeSync("machines", [["machines"]]);
   useRealtimeSync("repairs", [["repairs-recent"], ["dashboard-repair-counts"], ["dashboard-repair-trend"]]);
-  const { profile, isAdmin, hasPermission } = useUserRole();
+  const { isAdmin, hasPermission } = useUserRole();
   const [photoOpen, setPhotoOpen] = useState(false);
   const { finance, isLoading: fl } = useFinance();
   const receivables = finance.filter((f) => f.record_type === "receivable" && !f.is_paid);
@@ -126,83 +126,122 @@ export default function Dashboard() {
   const sales = shortWon(trend.thisMonth.total);
   const won = shortWon(receivableOutstanding);
   const yearTotal = trend.months.reduce((s, m) => s + m.total, 0);
-  const hour = now.getHours();
-  const hello = hour < 11 ? "좋은 아침이에요" : hour < 17 ? "안녕하세요" : "오늘도 수고 많으셨어요";
-
   const quickActions: { label: string; icon: LucideIcon; to: string }[] = [
-    { label: "작업현황판", icon: ClipboardList, to: "/dashboard/operations" },
-    { label: "방문수리 접수", icon: Truck, to: "/onsite-repairs" },
-    { label: "실적 현황", icon: TrendingUp, to: "/dashboard/stats" },
+    ...(hasPermission("view_operations") ? [{ label: "작업현황판", icon: ClipboardList, to: "/dashboard/operations" }] : []),
+    ...(hasPermission("view_stats") ? [{ label: "실적 현황", icon: TrendingUp, to: "/dashboard/stats" }] : []),
     // 「기계 매출은 어디서 하나요?」: 재고 기계를 골라 판매 처리
     ...(isAdmin || hasPermission("add_machines") || hasPermission("edit_machines") ? [{ label: "기계 판매", icon: HandCoins, to: "/machines?sell=1" }] : []),
   ];
 
   return (
-    <div className="space-y-5 sm:space-y-6">
-      {/* 인사 */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+    <div className="space-y-4 sm:space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[26px] sm:text-[32px] font-extrabold tracking-tight">
-            {hello}{profile?.display_name ? `, ${profile.display_name}님!` : "!"}
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">오늘도 안전한 정비 되세요. 챙길 일부터 보여드릴게요.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          {/* 사진·파일 → 새 기계·중고 입고·매입·수리 부품 */}
-          <button
-            type="button"
-            onClick={() => setPhotoOpen(true)}
-            className="inline-flex flex-1 sm:flex-none justify-center items-center gap-1.5 h-11 px-5 rounded-full bg-card border border-border/70 text-sm font-semibold hover:border-foreground/25 transition-colors"
-          >
-            <Camera className="h-4 w-4 text-primary" /> 사진으로 등록
-          </button>
-          <span className="hidden lg:inline-flex items-center gap-2 h-11 px-4 rounded-full bg-card border border-border/70 text-sm text-muted-foreground">
+          <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">오늘의 업무</h1>
+          <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
             <CalendarDays className="h-4 w-4" />
-            {now.toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short" })}
-          </span>
-          <Link
-            to="/repairs?new=1"
-            className="hidden sm:inline-flex items-center gap-1.5 h-11 px-5 rounded-full bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors"
-          >
+            {now.toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "long" })}
+          </p>
+        </div>
+        {hasPermission("manage_repairs") && (
+          <Link to="/repairs?new=1" className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90">
             <Plus className="h-4 w-4" /> 수리 등록
           </Link>
-        </div>
-      </div>
-
-      <InstallAppBanner />
-      <UpdatesBanner />
+        )}
+      </header>
       <VehicleInspectionBanner />
+      <UpdatesBanner />
 
-      {/* 출퇴근 + 지금 근무 중(위치 공유) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
-        <div className="lg:col-span-5 flex flex-col gap-4 sm:gap-5"><AttendanceCard /><MyLeaveCard /></div>
-        <div className="lg:col-span-7"><LiveStaffPanel /></div>
-      </div>
-
-      {/* 1줄: AI 카드 + 숫자 카드 4개 */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
-        <div className="lg:col-span-8 grid grid-cols-2 gap-3 sm:gap-4 content-start order-1 lg:order-2">
-          <KpiCard
-            label="이번 달 수리 매출" icon={Coins} value={sales.value} unit={sales.unit} loading={tl}
-            chip={<DeltaChip pct={trend.totalChange} />} sub={`지난달 이맘때 ${shortWon(trend.lastMonthToDate.total).value}${shortWon(trend.lastMonthToDate.total).unit}`} to="/dashboard/stats"
-          />
-          <KpiCard
-            label="이번 달 수리" icon={Wrench} value={trend.thisMonth.count} unit="건" loading={tl}
-            chip={<DeltaChip pct={trend.countChange} />} sub={`지난달 이맘때 ${trend.lastMonthToDate.count}건`} to="/repairs"
-          />
-          <KpiCard
-            label="미수금 잔액" icon={Wallet} value={won.value} unit={won.unit} loading={fl}
-            sub={`${receivables.length}건 남음`} to="/receivables"
-          />
-          <KpiCard
-            label="천년경영 미기표" icon={FileWarning} value={unposted?.mj ?? 0} unit="건" loading={ul} warn={(unposted?.mj ?? 0) > 0}
-            sub={`YDS 미기표 ${unposted?.yds ?? 0}건`} to={(unposted?.mj ?? 0) === 0 && (unposted?.yds ?? 0) > 0 ? "/repairs?accounting=yds" : "/repairs?accounting=mj"}
-          />
+      <div className="grid items-start gap-4 lg:grid-cols-12 lg:gap-5">
+        <div className="contents lg:col-span-6 lg:block lg:min-w-0 lg:space-y-4 xl:col-span-5">
+          <LiveStaffPanel canVisit={hasPermission("view_onsite")} />
+          <nav aria-label="업무 바로가기" className="flex rounded-3xl border border-border/70 bg-card p-2 card-shadow">
+            {quickActions.map((a) => (
+              <Link key={a.to} to={a.to} className="flex min-w-0 flex-1 flex-col items-center gap-2 rounded-2xl py-3 text-center text-xs font-semibold hover:bg-muted">
+                <span className="grid h-10 w-10 place-items-center rounded-2xl bg-primary/10 text-primary">
+                  <a.icon className="h-5 w-5" />
+                </span>
+                {a.label}
+              </Link>
+            ))}
+            <button type="button" onClick={() => setPhotoOpen(true)} className="flex min-w-0 flex-1 flex-col items-center gap-2 rounded-2xl py-3 text-xs font-semibold hover:bg-muted">
+              <span className="grid h-10 w-10 place-items-center rounded-2xl bg-up/10 text-up">
+                <Camera className="h-5 w-5" />
+              </span>
+              사진으로 등록
+            </button>
+          </nav>
+          <div className="order-2 min-w-0 space-y-4">
+            <AttendanceCard />
+            <MyLeaveCard />
+          </div>
         </div>
-        <AiAssistantCard suggestions={AI_SUGGESTIONS} className="lg:col-span-4 min-h-[300px] order-2 lg:order-1" />
+        <div className="contents lg:col-span-6 lg:block lg:min-w-0 lg:space-y-4 xl:col-span-7">
+          <Panel title="최근 정비 내역" to="/repairs" className="min-w-0">
+            {rl ? (
+              <div className="space-y-2 px-3">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-14 w-full rounded-xl" />)}</div>
+            ) : !repairs?.length ? (
+              <p className="text-sm text-muted-foreground py-10 text-center">수리 이력이 없습니다.</p>
+            ) : (
+              <div>
+                {repairs.slice(0, 6).map((r) => (
+                  <Link
+                    key={r.id}
+                    to={r.machine_id ? machineRepairsPath(r.machine_id, r.id) : "/repairs"}
+                    className="flex items-center gap-3 px-3 py-3 rounded-2xl hover:bg-foreground/[0.04] transition-colors"
+                  >
+                    <div className="w-10 h-10 rounded-full bg-foreground/[0.06] flex items-center justify-center shrink-0">
+                      <Wrench className="h-[18px] w-[18px] text-muted-foreground" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[15px] font-semibold truncate">
+                        {r.machines?.model_name ?? "기계 미지정"}
+                        {r.machines?.customers?.name && (
+                          <span className="text-[13px] font-normal text-muted-foreground"> · {r.machines.customers.name}</span>
+                        )}
+                      </p>
+                      {r.machines?.serial_number && (
+                        <p className="truncate font-mono text-xs text-muted-foreground">{r.machines.serial_number}</p>
+                      )}
+                      <p className="text-[13px] text-muted-foreground truncate mt-0.5">{r.repair_content}</p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      {r.total_cost > 0 && <p className="text-[15px] font-bold tabular-nums">{formatPrice(r.total_cost)}</p>}
+                      <p className="text-xs text-muted-foreground mt-0.5">{formatDate(r.repair_date)}</p>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </Panel>
+          <div className="order-3 grid min-w-0 grid-cols-2 gap-3 sm:gap-4">
+            <KpiCard
+              label="이번 달 수리 매출" icon={Coins} value={sales.value} unit={sales.unit} loading={tl}
+              chip={<DeltaChip pct={trend.totalChange} />} sub={`지난달 이맘때 ${shortWon(trend.lastMonthToDate.total).value}${shortWon(trend.lastMonthToDate.total).unit}`} to="/dashboard/stats"
+            />
+            <KpiCard
+              label="이번 달 수리" icon={Wrench} value={trend.thisMonth.count} unit="건" loading={tl}
+              chip={<DeltaChip pct={trend.countChange} />} sub={`지난달 이맘때 ${trend.lastMonthToDate.count}건`} to="/repairs"
+            />
+            <KpiCard
+              label="미수금 잔액" icon={Wallet} value={won.value} unit={won.unit} loading={fl}
+              sub={`${receivables.length}건 남음`} to="/receivables"
+            />
+            <KpiCard
+              label="천년경영 미기표" icon={FileWarning} value={unposted?.mj ?? 0} unit="건" loading={ul} warn={(unposted?.mj ?? 0) > 0}
+              sub={`YDS 미기표 ${unposted?.yds ?? 0}건`} to={(unposted?.mj ?? 0) === 0 && (unposted?.yds ?? 0) > 0 ? "/repairs?accounting=yds" : "/repairs?accounting=mj"}
+            />
+          </div>
+        </div>
+      </div>
+      <QuickPhotoDialog open={photoOpen} onOpenChange={setPhotoOpen} />
+      <InstallAppBanner />
+      <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
+        <MessengerFeedCard limit={5} />
+        <AiAssistantCard suggestions={AI_SUGGESTIONS} className="min-h-[300px]" />
       </div>
 
-      {/* 2줄: 매출 그래프 + 기사별 */}
+      {/* 매출 그래프 + 기사별 */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
         <Panel
           title="월별 수리 매출"
@@ -223,62 +262,7 @@ export default function Dashboard() {
         </Panel>
       </div>
 
-      <QuickPhotoDialog open={photoOpen} onOpenChange={setPhotoOpen} />
-
-      {/* 바로가기 */}
-      <div className="flex gap-2 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 pb-1 sm:flex-wrap">
-        {quickActions.map((a) => (
-          <Link
-            key={a.to}
-            to={a.to}
-            className="shrink-0 inline-flex items-center gap-2 h-10 px-4 rounded-full bg-card border border-border/70 text-sm font-medium hover:border-foreground/25 transition-colors"
-          >
-            <a.icon className="h-4 w-4 text-primary" />
-            {a.label}
-          </Link>
-        ))}
-      </div>
-
-      {/* 3줄: 최근 정비 + 메신저 */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
-        <Panel title="최근 정비 내역" to="/repairs" className="lg:col-span-8">
-          {rl ? (
-            <div className="space-y-2 px-3">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-14 w-full rounded-xl" />)}</div>
-          ) : !repairs?.length ? (
-            <p className="text-sm text-muted-foreground py-10 text-center">수리 이력이 없습니다.</p>
-          ) : (
-            <div>
-              {repairs.slice(0, 6).map((r: any) => (
-                <Link
-                  key={r.id}
-                  to={r.machine_id ? machineRepairsPath(r.machine_id, r.id) : "/repairs"}
-                  className="flex items-center gap-3 px-3 py-3 rounded-2xl hover:bg-foreground/[0.04] transition-colors"
-                >
-                  <div className="w-10 h-10 rounded-full bg-foreground/[0.06] flex items-center justify-center shrink-0">
-                    <Wrench className="h-[18px] w-[18px] text-muted-foreground" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[15px] font-semibold truncate">
-                      {r.machines?.model_name ?? "기계 미지정"}
-                      {r.machines?.customers?.name && (
-                        <span className="text-[13px] font-normal text-muted-foreground"> · {r.machines.customers.name}</span>
-                      )}
-                    </p>
-                    <p className="text-[13px] text-muted-foreground truncate mt-0.5">{r.repair_content}</p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    {r.total_cost > 0 && <p className="text-[15px] font-bold tabular-nums">{formatPrice(r.total_cost)}</p>}
-                    <p className="text-xs text-muted-foreground mt-0.5">{formatDate(r.repair_date)}</p>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )}
-        </Panel>
-        <MessengerFeedCard limit={5} className="lg:col-span-4" />
-      </div>
-
-      {/* 4줄: 재고 기계 */}
+      {/* 재고 기계 */}
       <Panel
         title="최근 입고 기계"
         to="/machines"
