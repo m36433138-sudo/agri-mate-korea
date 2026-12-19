@@ -1,3 +1,5 @@
+import { machineRepairsPath } from "@/lib/serviceLinks";
+import { fetchAllRows } from "@/lib/pagination";
 import { useState, useMemo, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -83,16 +85,16 @@ export default function CustomerDetail() {
     },
   });
 
-  const { data: machines } = useQuery({
+  const { data: machines, isLoading: machinesLoading, isError: machinesError } = useQuery({
     queryKey: ["customer-machines", id],
     queryFn: async () => {
-      const { data, error } = await supabase.from("machines").select("*").eq("customer_id", id!).order("sale_date", { ascending: false });
-      if (error) throw error;
+      const data = await fetchAllRows((from, to) => supabase.from("machines").select("*")
+        .eq("customer_id", id!).order("sale_date", { ascending: false }).order("id").range(from, to));
       return data as Machine[];
     },
   });
 
-  const { data: salesHistory } = useQuery({
+  const { data: salesHistory, isLoading: salesLoading, isError: salesError } = useQuery({
     queryKey: ["customer-machine-history", id],
     queryFn: async () => {
       const { data, error } = await (supabase as any)
@@ -127,17 +129,16 @@ export default function CustomerDetail() {
     onError: (e: any) => toast({ title: "삭제 실패", description: e.message, variant: "destructive" }),
   });
 
-  const { data: receivables } = useQuery({
+  const { data: receivables, isLoading: balanceLoading, isError: balanceError } = useQuery({
     queryKey: ["customer-receivables", id],
     queryFn: async () => {
-      const { data, error } = await (supabase as any)
+      const rows = await fetchAllRows((from, to) => supabase
         .from("finance_records")
-        .select("*, documents(title), finance_payments(*)")
+        .select("*, documents(id, title, doc_type), finance_payments(*)")
         .eq("customer_id", id!)
         .eq("record_type", "receivable")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data as FinanceRecord[];
+        .order("created_at", { ascending: false }).order("id").range(from, to));
+      return rows as FinanceRecord[];
     },
   });
 
@@ -250,34 +251,37 @@ export default function CustomerDetail() {
   const related = useRelatedMachines(id);
 
   // 내 기계 수리 + 다른 고객 기계지만 이 고객에게 청구한 수리 (법인으로 계산한 개인 기계 등)
-  const { data: repairs } = useQuery({
+  const { data: repairs, isLoading: repairsLoading, isError: repairsError } = useQuery({
     queryKey: ["customer-repairs", id, machineIds],
     enabled: !!id && machines !== undefined,
     queryFn: async () => {
-      const db = supabase as any;
-      const sel = "*, bill:customers!repairs_bill_customer_id_fkey(name), machines(model_name, customer_id, customers(name))";
-      const [own, billed] = await Promise.all([
-        machineIds.length
-          ? db.from("repairs").select(sel).in("machine_id", machineIds).order("repair_date", { ascending: false })
-          : Promise.resolve({ data: [], error: null }),
-        db.from("repairs").select(sel).eq("bill_customer_id", id).order("repair_date", { ascending: false }),
-      ]);
-      if (own.error) throw own.error;
-      if (billed.error) throw billed.error;
-      return mergeCustomerRepairs(own.data ?? [], billed.data ?? []) as any[];
+      const sel = "*, bill:customers!repairs_bill_customer_id_fkey(name), machines(model_name, serial_number, customer_id, customers(name))";
+      const list = () => supabase.from("repairs").select(sel).order("repair_date", { ascending: false }).order("id");
+      const billed = await fetchAllRows((from, to) => list().eq("bill_customer_id", id!).range(from, to));
+      const own: typeof billed = [];
+      // 긴 in() 주소와 Data API 행 수 제한을 모두 피한다.
+      for (let i = 0; i < machineIds.length; i += 80) {
+        const batch = machineIds.slice(i, i + 80);
+        own.push(...await fetchAllRows((from, to) => list().in("machine_id", batch).range(from, to)));
+      }
+      return mergeCustomerRepairs(own, billed);
     },
   });
 
   if (isLoading) return <div className="space-y-4"><Skeleton className="h-32 w-full" /></div>;
   if (!customer) return <p className="text-muted-foreground">고객을 찾을 수 없습니다.</p>;
 
+  const openReceivables = receivables?.filter(r => !r.is_paid && !r.merged_into);
+  const outstanding = openReceivables?.reduce((sum, r) => sum + outstandingOf(r), 0) ?? 0;
+
   // Group repairs by machine
-  const repairsByMachine: Record<string, { machineName: string; items: any[] }> = {};
-  repairs?.forEach((r: any) => {
+  const repairsByMachine: Record<string, { machineName: string; items: NonNullable<typeof repairs> }> = {};
+  repairs?.forEach((r) => {
     const mid = r.machine_id;
     if (!repairsByMachine[mid]) {
       const owner = r.machines?.customer_id && r.machines.customer_id !== id ? r.machines?.customers?.name : null;
-      repairsByMachine[mid] = { machineName: `${r.machines?.model_name || "알 수 없음"}${owner ? ` · ${owner} 기계` : ""}`, items: [] };
+      const name = [r.machines?.model_name || "알 수 없음", r.machines?.serial_number, owner && owner + " 기계"].filter(Boolean).join(" · ");
+      repairsByMachine[mid] = { machineName: name, items: [] };
     }
     repairsByMachine[mid].items.push(r);
   });
@@ -484,9 +488,9 @@ export default function CustomerDetail() {
           <CardTitle className="min-w-0 text-base font-semibold flex items-center gap-2">
             <Wallet className="h-4 w-4 shrink-0 text-muted-foreground" />
             미수금
-            {receivables && receivables.some((r) => !r.is_paid) && (
+            {!!openReceivables?.length && (
               <Badge variant="secondary" className="text-xs">
-                잔액 {formatPrice(receivables.filter((r) => !r.is_paid).reduce((s, r) => s + outstandingOf(r), 0))}
+                잔액 {formatPrice(outstanding)}
               </Badge>
             )}
           </CardTitle>
@@ -504,7 +508,7 @@ export default function CustomerDetail() {
           </div>
         </CardHeader>
         <CardContent>
-          {!receivables || receivables.length === 0 ? (
+          {balanceError ? <p role="alert">미수금을 불러오지 못했어요.</p> : balanceLoading ? <Skeleton className="h-16" /> : !receivables?.length ? (
             <p className="text-sm text-muted-foreground text-center py-4">미수금이 없습니다.</p>
           ) : (
             <div className="space-y-2">
@@ -554,7 +558,7 @@ export default function CustomerDetail() {
         </CardContent>
       </Card>
       <PromiseDialog open={promiseOpen} onOpenChange={setPromiseOpen} customer={customer ? { id: customer.id, name: customer.name } : null}
-        outstanding={(receivables ?? []).filter((r) => !r.is_paid).reduce((s, r) => s + outstandingOf(r), 0)} />
+        outstanding={outstanding} />
 
       <Card className="mb-6">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 pb-3">
@@ -569,8 +573,9 @@ export default function CustomerDetail() {
         <CardContent>
           {/* 작업현황판에서 이 손님에게 나가기로 정해 둔 재고 기계 (출고 때 판매 처리) */}
           <CustomerBoardReservations customerId={id!} />
-          {machineHistory.length === 0 ? (
-            <p className="text-sm text-muted-foreground">구매/보유/이전 기계 기록이 없습니다.</p>
+          {machinesError || salesError ? <p role="alert">보유·이전 기계를 모두 불러오지 못했어요.</p> : null}
+          {machinesLoading || salesLoading ? <Skeleton className="h-16" /> : machineHistory.length === 0 ? (
+            !machinesError && !salesError && <p className="text-sm text-muted-foreground">구매/보유/이전 기계 기록이 없습니다.</p>
           ) : (
             <div className="space-y-2">
               {machineHistory.map((m) => {
@@ -668,26 +673,28 @@ export default function CustomerDetail() {
       <Card>
         <CardHeader className="pb-3"><CardTitle className="text-base font-semibold">전체 수리 이력</CardTitle></CardHeader>
         <CardContent>
-          {!repairs || repairs.length === 0 ? (
+          {machinesError || repairsError ? <p role="alert">수리 이력을 불러오지 못했어요.</p> : machinesLoading || repairsLoading ? <Skeleton className="h-16" /> : !repairs?.length ? (
             <p className="text-sm text-muted-foreground">수리 이력이 없습니다.</p>
           ) : (
             <div className="space-y-6">
               {Object.entries(repairsByMachine).map(([mid, group]) => (
                 <div key={mid}>
-                  <h4 className="text-sm font-semibold mb-2">{group.machineName}</h4>
+                  <h4 className="text-sm font-semibold mb-2 [overflow-wrap:anywhere]">{group.machineName}</h4>
                   <div className="space-y-2">
-                    {group.items.map((r: any) => (
-                      <div key={r.id} className="p-3 rounded-lg bg-muted/30">
-                        <div className="flex justify-between">
-                          <p className="text-sm font-medium">{r.repair_content}</p>
-                          {r.total_cost > 0 && <span className="text-sm tabular-nums font-medium">{formatPrice(r.total_cost)}</span>}
+                    {group.items.map((r) => (
+                      // 누르면 기계 상세에서 이 수리가 표시되고 사용 부품이 펼쳐진다
+                      <Link key={r.id} to={machineRepairsPath(mid, r.id)} className="block p-3 rounded-lg bg-muted/30 hover:bg-muted/60 transition-colors">
+                        <div className="flex justify-between gap-2">
+                          <p className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{r.repair_content}</p>
+                          {r.total_cost > 0 && <span className="shrink-0 text-sm tabular-nums font-medium">{formatPrice(r.total_cost)}</span>}
                         </div>
                         <p className="text-xs text-muted-foreground mt-1">
                           {formatDate(r.repair_date)}{r.technician ? ` · ${r.technician}` : ""}
                           {r.labor_cost > 0 ? ` · 공임비 ${formatPrice(r.labor_cost)}` : ""}
+                          {r.stock_repair ? " · 재고 때 수리(청구 없음)" : ""}
                         </p>
                         {r.bill_customer_id && r.bill_customer_id !== id && billNameOf(r) && <BillTag name={billNameOf(r)!} className="mt-1" />}
-                      </div>
+                      </Link>
                     ))}
                   </div>
                 </div>

@@ -29,7 +29,7 @@ export function useMjSyncState() {
 
 /** 맞춘 뒤·약속 바꾼 뒤 같이 새로 읽을 것 */
 export function invalidateReceivables(qc: QueryClient) {
-  for (const k of ["finance", "mj-sync", "mj-receivables", "customer-receivables", "promises", "customer-ledger", "mj-reconcile", "customer-outstanding", "ledger-switch", "ledger-overlaps"]) qc.invalidateQueries({ queryKey: [k] });
+  for (const k of ["finance", "mj-sync", "mj-receivables", "customer-receivables", "customer-family", "promises", "customer-ledger", "mj-reconcile", "customer-outstanding", "ledger-switch", "ledger-overlaps"]) qc.invalidateQueries({ queryKey: [k] });
 }
 
 /**

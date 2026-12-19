@@ -1,3 +1,4 @@
+import { invalidateRepairViews } from "@/lib/serviceLinks";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StaffPicker } from "@/components/StaffPicker";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -358,11 +359,9 @@ export default function RepairEditDialog({ open, onOpenChange, repair, addParts 
       }
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["all-repairs"] });
-      qc.invalidateQueries({ queryKey: ["repairs"] });
-      qc.invalidateQueries({ queryKey: ["repairs-recent"] });
+      invalidateRepairViews(qc);
       qc.invalidateQueries({ queryKey: ["repair-parts-edit", repair?.id] });
-      for (const k of [...COST_QUERY_KEYS, "customer-ledger", "finance"]) qc.invalidateQueries({ queryKey: [k] });
+      for (const k of COST_QUERY_KEYS) qc.invalidateQueries({ queryKey: [k] });
       toast({ title: "수정되었습니다." });
       onOpenChange(false);
     },
