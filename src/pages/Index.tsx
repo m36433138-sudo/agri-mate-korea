@@ -1,3 +1,4 @@
+import { machineRepairsPath } from "@/lib/serviceLinks";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
@@ -250,7 +251,7 @@ export default function Dashboard() {
               {repairs.slice(0, 6).map((r: any) => (
                 <Link
                   key={r.id}
-                  to={r.machine_id ? `/machines/${r.machine_id}` : "/repairs"}
+                  to={r.machine_id ? machineRepairsPath(r.machine_id, r.id) : "/repairs"}
                   className="flex items-center gap-3 px-3 py-3 rounded-2xl hover:bg-foreground/[0.04] transition-colors"
                 >
                   <div className="w-10 h-10 rounded-full bg-foreground/[0.06] flex items-center justify-center shrink-0">

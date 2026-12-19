@@ -254,6 +254,9 @@ export default function ReceivablesPage() {
                   <span className="font-semibold text-sm truncate">{g.name}</span>
                 )}
                 <Badge variant="secondary" className="shrink-0 text-xs">{g.rows.length}건</Badge>
+                {g.customerId && <Link to={`/customers/${g.customerId}#ledger`} className="inline-flex min-h-9 shrink-0 items-center gap-1 text-xs font-semibold text-primary hover:underline">
+                  거래 원장<ExternalLink className="h-3.5 w-3.5" />
+                </Link>}
                 {g.customerId && (familyOf.get(g.customerId)?.length ?? 0) > 0 && (
                   <span className="min-w-0 truncate rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2 py-0.5 text-[11px] font-semibold"
                     title="미수 함께: 이 장부에 함께 적는 가족">

@@ -1,3 +1,8 @@
+import { ServiceOverview } from "@/components/customers/ServiceOverview";
+import { RepairAccountButton } from "@/components/customers/RepairAccountButton";
+import { serviceTarget } from "@/lib/serviceLinks";
+import { useServiceJump } from "@/hooks/useServiceJump";
+import { fetchAllRows } from "@/lib/pagination";
 import { attachmentFitWarning } from "@/lib/attachments";
 import { BillTag } from "@/components/customers/BillCustomerPicker";
 import { billNameOf } from "@/lib/billCustomer";
@@ -105,16 +110,14 @@ export default function MachineDetail() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["machine-attachments", id] }),
   });
 
-  const { data: repairs, isLoading: repairsLoading } = useQuery({
+  const { data: repairs, isLoading: repairsLoading, isError: repairsError } = useQuery({
     queryKey: ["repairs", id],
     queryFn: async () => {
-      const { data, error } = await supabase
+      return fetchAllRows((from, to) => supabase
         .from("repairs")
         .select("*, bill:customers!repairs_bill_customer_id_fkey(name), repair_parts(*, parts(part_name, part_number, unit))")
         .eq("machine_id", id!)
-        .order("repair_date", { ascending: false });
-      if (error) throw error;
-      return data;
+        .order("repair_date", { ascending: false }).order("id").range(from, to));
     },
   });
 
@@ -130,6 +133,14 @@ export default function MachineDetail() {
       return data as any[];
     },
   });
+
+  const seeBalances = hasPermission("view_receivables") || hasPermission("manage_receivables");
+  const hash = useServiceJump(!!machine && !repairsLoading && !historyLoading && !attachLoading);
+  const requested = hash.startsWith("#repair-") ? hash.slice(8) : null;
+  const targetId = repairs?.find(r => r.id === requested)?.id;
+  useEffect(() => {
+    if (targetId) setExpandedRepair(targetId);
+  }, [targetId]);
 
   if (isLoading) return <div className="space-y-4"><Skeleton className="h-48 w-full" /><Skeleton className="h-64 w-full" /></div>;
   if (!machine) return <p className="text-muted-foreground">기계를 찾을 수 없습니다.</p>;
@@ -196,6 +207,11 @@ export default function MachineDetail() {
             </Button>
           </div>
 
+          <ServiceOverview isMachine customer={machine.status === "재고중" ? null : machine.customers}
+            repairs={repairs} failed={repairsError} showBalances={seeBalances} />
+          {requested && !repairsLoading && !targetId && <p role="status" className="mt-3 text-sm text-muted-foreground">
+            이 기계에서 선택한 수리를 찾지 못했어요. 수리 이력을 확인해 주세요.
+          </p>}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 mt-5">
             <InfoItem label="제조사" value={machine.manufacturer || "-"} />
             <InfoItem label="기종" value={(machine as any).classification ? ((machine as any).classification === "농업용트랙터" ? "트랙터" : (machine as any).classification) : "-"} />
@@ -401,7 +417,7 @@ export default function MachineDetail() {
         </CardContent>
       </Card>
 
-      <Card className="print:shadow-none print:border">
+      <Card {...serviceTarget("repairs")} className="print:shadow-none print:border">
         <CardHeader className="flex flex-row items-center justify-between pb-3">
           <CardTitle className="text-base font-semibold">수리 이력</CardTitle>
           <Button size="sm" variant="outline" onClick={() => setRepairOpen(true)} className="print:hidden">
@@ -409,7 +425,7 @@ export default function MachineDetail() {
           </Button>
         </CardHeader>
         <CardContent>
-          {repairsLoading ? (
+          {repairsError ? <p role="alert">수리 이력을 불러오지 못했어요.</p> : repairsLoading ? (
             <div className="space-y-3">{[1,2,3].map(i => <Skeleton key={i} className="h-16 w-full" />)}</div>
           ) : repairs?.length === 0 ? (
             <p className="text-sm text-muted-foreground py-8 text-center">수리 이력이 없습니다. 첫 수리를 등록해보세요.</p>
@@ -419,12 +435,13 @@ export default function MachineDetail() {
               <div className="relative print:hidden">
                 <div className="absolute left-3 top-0 bottom-0 w-px bg-border" />
                 <div className="space-y-6 pl-8">
-                  {repairs?.map((r: any) => (
-                    <div key={r.id} className="relative">
+                  {repairs?.map((r) => (
+                    <div key={r.id} {...serviceTarget("repair-" + r.id)} aria-current={targetId === r.id ? "true" : undefined}
+                      className="relative rounded-lg aria-[current=true]:ring-2 aria-[current=true]:ring-primary aria-[current=true]:ring-offset-4 aria-[current=true]:ring-offset-card">
                       <div className="absolute -left-[22px] top-1 w-2.5 h-2.5 rounded-full bg-primary ring-2 ring-card" />
                       <div className="flex items-start justify-between">
-                        <div>
-                          <p className="text-sm font-semibold flex items-center gap-1.5">{formatDate(r.repair_date)}
+                        <div className="min-w-0 [overflow-wrap:anywhere]">
+                          <p className="text-sm font-semibold flex flex-wrap items-center gap-1.5">{formatDate(r.repair_date)}
                             {r.stock_repair && <span className="rounded-full bg-sky-500/15 text-sky-800 dark:text-sky-300 px-2 py-0.5 text-[11px] font-semibold" title="재고일 때 한 수리: 손님 청구 없이 판매 손익의 원가로 들어가요">재고 수리 · 원가</span>}
                           </p>
                           <p className="text-sm mt-1">{r.repair_content}</p>
@@ -435,6 +452,7 @@ export default function MachineDetail() {
                             variant="ghost"
                             size="sm"
                             className="shrink-0 h-7 px-2"
+                            aria-label="사용 부품" aria-expanded={expandedRepair === r.id}
                             onClick={() => setExpandedRepair(expandedRepair === r.id ? null : r.id)}
                           >
                             {expandedRepair === r.id ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
@@ -447,13 +465,14 @@ export default function MachineDetail() {
                         {r.total_cost > 0 && <span>총비용: {formatPrice(r.total_cost)}</span>}
                         {r.technician && <span>담당: {r.technician}</span>}
                       </div>
+                      {seeBalances && <RepairAccountButton repair={r} />}
                       {expandedRepair === r.id && r.repair_parts?.length > 0 && (
                         <div className="mt-2 rounded-md bg-muted/50 p-2">
                           <p className="text-xs font-medium text-muted-foreground mb-1">사용 부품</p>
-                          {r.repair_parts.map((rp: any) => (
-                            <div key={rp.id} className="flex justify-between text-xs py-0.5">
-                              <span>{rp.parts?.part_name} <span className="text-muted-foreground font-mono">({rp.parts?.part_number})</span></span>
-                              <span>{rp.quantity} {rp.parts?.unit || "개"}</span>
+                          {r.repair_parts.map((rp) => (
+                            <div key={rp.id} className="flex justify-between gap-2 text-xs py-0.5">
+                              <span className="min-w-0 [overflow-wrap:anywhere]">{rp.parts?.part_name} <span className="text-muted-foreground font-mono">({rp.parts?.part_number})</span></span>
+                              <span className="shrink-0">{rp.quantity} {rp.parts?.unit || "개"}</span>
                             </div>
                           ))}
                         </div>

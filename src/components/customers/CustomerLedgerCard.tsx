@@ -1,17 +1,18 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
-import { BookOpenText, ChevronLeft, ChevronRight, Gift, History, Printer, Plus, Undo2, Wallet, Trash2 } from "lucide-react";
+import { Wrench, BookOpenText, ChevronLeft, ChevronRight, Gift, History, Printer, Plus, Undo2, Wallet, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { LedgerSlipDialog } from "@/components/customers/LedgerEntryDialogs";
 import { PaymentSlipDialog } from "@/components/receivables/PaymentSlipDialog";
 import { PartReturnDialog } from "@/components/customers/PartReturnDialog";
 import { invalidateReceivables as refreshLedger, useLedgerSwitchDate } from "@/components/receivables/receivableData";
+import { machineRepairsPath, serviceTarget } from "@/lib/serviceLinks";
 import { cn } from "@/lib/utils";
 import { fetchAllRows } from "@/lib/pagination";
 import {
@@ -57,13 +58,27 @@ function useCustomerLedger(customerId: string) {
  * 천년경영 「거래처 원장」처럼 고객의 거래를 해·달로 넘겨 본다.
  * 날짜를 골라 거래명세서를 바로 뽑을 수 있다.
  */
-export function CustomerLedgerCard({ customer, canManage = false }: {
+export function CustomerLedgerCard({ customer, canManage = false, canViewRepairs = false }: {
   customer: { id: string; name: string; phone: string | null; address: string | null };
   /** 미수금 관리 권한: 거래 입력·입금 처리 */
   canManage?: boolean;
+  canViewRepairs?: boolean;
 }) {
   const qc = useQueryClient();
-  const { data, isLoading } = useCustomerLedger(customer.id);
+  const { data, isLoading, isError } = useCustomerLedger(customer.id);
+  const { hash } = useLocation();
+  const navigate = useNavigate();
+  const locateRepair = useMutation({
+    mutationFn: async (repairId: string) => {
+      const { data, error } = await supabase.from("repairs").select("machine_id").eq("id", repairId).maybeSingle();
+      if (error || !data?.machine_id) throw new Error("수리 이력을 찾지 못했어요.");
+      return machineRepairsPath(data.machine_id, repairId);
+    },
+  });
+  const openRepair = (repairId: string) => locateRepair.mutate(repairId, {
+    onSuccess: path => navigate(path),
+    onError: () => toast.error("해당 수리와 연결된 기계를 확인할 수 없어요."),
+  });
   const { data: fam } = useCustomerFamily(customer.id);
   const head = fam?.head ?? null;
   const [payOpen, setPayOpen] = useState(false);
@@ -119,13 +134,14 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
   };
 
   if (isLoading) return <Skeleton className="h-40 w-full mb-6" />;
-  if (!allLines.length && !canManage && !head) return null;
+  if (isError) return <p {...serviceTarget("ledger")} className="mb-6 text-sm" role="alert">거래 원장을 불러오지 못했어요.</p>;
+  if (!allLines.length && !canManage && !head && hash !== "#ledger") return null;
   // 미수 함께로 가족 대표 장부에 적는 고객: 입금은 (자기 남은 잔액 다음) 대표 장부로 간다
   const headBalance = head ? fam?.outstanding[head.id] ?? 0 : 0;
   const payBalance = Math.max(0, nowBalance) + (head ? Math.max(0, headBalance) : 0);
 
   return (
-    <Card className="mb-6">
+    <Card {...serviceTarget("ledger")} className="mb-6">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 pb-3">
         <CardTitle className="min-w-0 text-base font-semibold flex items-center gap-2">
           <BookOpenText className="h-4 w-4 shrink-0 text-muted-foreground" /> 거래 원장
@@ -203,7 +219,22 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
                   <ul className="mt-2 space-y-1 pl-6">
                     {d.lines.map((l, i) => {
                       const firstOfSlip = l.source === "app" && d.lines.findIndex((x) => x.group === l.group) === i;
-                      return <LedgerRow key={l.key} l={l} onRemove={canManage && (firstOfSlip || l.source === "app_pay" || l.source === "manual") ? () => void removeLine(l) : undefined} />;
+                      const repairId = canViewRepairs && l.source === "repair" && l.originId && d.lines[i - 1]?.originId !== l.originId ? l.originId : null;
+                      return (
+                        <Fragment key={l.key}>
+                          {repairId && (
+                            <li className="print:hidden">
+                              <button type="button" disabled={locateRepair.isPending}
+                                className="inline-flex min-h-9 items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                                onClick={() => openRepair(repairId)}>
+                                <Wrench className="h-3.5 w-3.5" />
+                                {locateRepair.isPending && locateRepair.variables === repairId ? "확인 중…" : "기계·수리 이력 보기"}
+                              </button>
+                            </li>
+                          )}
+                          <LedgerRow l={l} onRemove={canManage && (firstOfSlip || l.source === "app_pay" || l.source === "manual") ? () => void removeLine(l) : undefined} />
+                        </Fragment>
+                      );
                     })}
                   </ul>
                 </li>

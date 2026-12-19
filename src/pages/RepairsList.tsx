@@ -1,3 +1,6 @@
+import { fetchAllRows } from "@/lib/pagination";
+import { invalidateRepairViews, machineRepairsPath } from "@/lib/serviceLinks";
+import { RepairAccountButton } from "@/components/customers/RepairAccountButton";
 import { useState, useMemo, useEffect } from "react";
 import { BillTag } from "@/components/customers/BillCustomerPicker";
 import { billNameOf } from "@/lib/billCustomer";
@@ -119,14 +122,13 @@ export default function RepairsList() {
 
   useRealtimeSync("repairs", [["all-repairs"]]);
 
-  const { data: repairs, isLoading } = useQuery({
+  const { data: repairs, isLoading, isError } = useQuery({
     queryKey: ["all-repairs"],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const data = await fetchAllRows((from, to) => supabase
         .from("repairs")
         .select("*, bill:customers!repairs_bill_customer_id_fkey(name), machines(id, model_name, serial_number, customer_id, manufacturer, machine_type, customers(name))")
-        .order("repair_date", { ascending: false });
-      if (error) throw error;
+        .order("repair_date", { ascending: false }).order("id").range(from, to));
       return data as RepairWithMachine[];
     },
   });
@@ -164,8 +166,8 @@ export default function RepairsList() {
       if (error) throw error;
     },
     onSuccess: (_, id) => {
-      qc.invalidateQueries({ queryKey: ["all-repairs"] });
-      toastDeleted("수리 이력을 지웠어요", "repairs", id, () => qc.invalidateQueries({ queryKey: ["all-repairs"] }));
+      invalidateRepairViews(qc);
+      toastDeleted("수리 이력을 지웠어요", "repairs", id, () => invalidateRepairViews(qc));
     },
     onError: (e: any) => toast({ title: "삭제 실패", description: e.message, variant: "destructive" }),
   });
@@ -192,6 +194,7 @@ export default function RepairsList() {
 
   const activeFilters = technicianFilter || accountingFilter !== "all" || search;
   const { hasPermission } = useUserRole();
+  const seeBalances = hasPermission("view_receivables") || hasPermission("manage_receivables");
   const canImportLedger = hasPermission("manage_repairs");
   const [ledgerOpen, setLedgerOpen] = useState(false);
 
@@ -335,11 +338,11 @@ export default function RepairsList() {
             </div>
           </div>
 
-          {activeFilters && !isLoading && (
+          {activeFilters && !isLoading && !isError && (
             <p className="text-sm text-muted-foreground px-1">{filtered.length.toLocaleString("ko-KR")}건 찾았어요</p>
           )}
 
-          {isLoading ? (
+          {isError ? <p role="alert">수리 이력을 불러오지 못했어요.</p> : isLoading ? (
             <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-20 w-full rounded-2xl" />)}</div>
           ) : filtered.length === 0 ? (
             <div className="rounded-2xl bg-card border border-border/70 py-16 text-center text-muted-foreground">
@@ -371,7 +374,7 @@ export default function RepairsList() {
                         <td className="px-5 py-3.5 whitespace-nowrap text-muted-foreground tabular-nums">{formatDate(r.repair_date)}</td>
                         <td className="px-3 py-3.5">
                           <Link
-                            to={`/machines/${r.machines?.id}`}
+                            to={machineRepairsPath(r.machine_id, r.id)}
                             onClick={(e) => e.stopPropagation()}
                             className="font-semibold hover:text-primary"
                           >
@@ -394,6 +397,7 @@ export default function RepairsList() {
                         </td>
                         <td className="px-3 py-3.5">
                           <p className="line-clamp-2 leading-snug">{r.repair_content}</p>
+                          {seeBalances && <RepairAccountButton repair={r} />}
                         </td>
                         <td className="px-3 py-3.5 text-muted-foreground whitespace-nowrap">{r.technician}</td>
                         <td className="px-3 py-3.5">
@@ -432,7 +436,7 @@ export default function RepairsList() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="text-[15px] font-bold truncate">
-                          {r.machines?.model_name}
+                          {r.machine_id && <Link to={machineRepairsPath(r.machine_id, r.id)} onClick={e => e.stopPropagation()} className="text-primary hover:underline">{r.machines?.model_name || "기계 수리 이력"}</Link>}
                           {r.machines?.customers?.name && (
                             <span className="font-normal text-muted-foreground"> · {r.machines.customers.name}</span>
                           )}
@@ -454,6 +458,7 @@ export default function RepairsList() {
                       </div>
                     </div>
                     <p className="text-sm mt-2 line-clamp-2 leading-snug">{r.repair_content}</p>
+                    {seeBalances && <RepairAccountButton repair={r} />}
                     <div className="flex items-end justify-between gap-2 mt-3">
                       <PostingBadges row={r} className="min-w-0" disabled={toggleAccountingMutation.isPending} onToggle={(sys, v) => togglePosting(r, sys, v)} />
                       {r.is_free_service ? <FreeBadge waived={r.waived_amount} /> : r.total_cost > 0 && <span className="text-base font-extrabold tabular-nums">{formatPrice(r.total_cost)}</span>}
