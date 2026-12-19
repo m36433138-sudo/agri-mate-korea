@@ -52,6 +52,8 @@ export function useFinance() {
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["finance"] });
     qc.invalidateQueries({ queryKey: ["customer-receivables"] });
+    qc.invalidateQueries({ queryKey: ["customer-family"] });
+    qc.invalidateQueries({ queryKey: ["customer-ledger"] });
   };
 
   const { data: finance = [], isLoading } = useQuery<FinanceRecord[]>({

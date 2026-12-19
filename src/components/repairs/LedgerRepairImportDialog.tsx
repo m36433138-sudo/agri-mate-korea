@@ -1,3 +1,4 @@
+import { invalidateRepairViews } from "@/lib/serviceLinks";
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -161,7 +162,7 @@ export default function LedgerRepairImportDialog({ open, onOpenChange }: { open:
       setProgress((p) => p + 1);
     }
     setBusy(null);
-    qc.invalidateQueries({ queryKey: ["all-repairs"] });
+    invalidateRepairViews(qc);
     toast({
       title: `수리 이력 ${made}건을 등록했어요`,
       description: [skipped && `이미 가져온 ${skipped}건은 건너뛰었어요`, failed.length && `실패 ${failed.length}건: ${failed.slice(0, 3).join(" / ")}`].filter(Boolean).join(" · ") || undefined,

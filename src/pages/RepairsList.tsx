@@ -1,3 +1,5 @@
+import { fetchAllRows } from "@/lib/pagination";
+import { invalidateRepairViews, machineRepairsPath } from "@/lib/serviceLinks";
 import { useState, useMemo, useEffect } from "react";
 import { BillTag } from "@/components/customers/BillCustomerPicker";
 import { billNameOf } from "@/lib/billCustomer";
@@ -28,7 +30,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { formatPrice, formatDate } from "@/lib/formatters";
-import { Search, Plus, Trash2, Check, ChevronDown, RotateCcw, Pencil, FileUp, AlertTriangle, Map as MapIcon, MoreHorizontal, Printer, Gift, BookOpen } from "lucide-react";
+import { Search, Plus, Trash2, Check, ChevronDown, RotateCcw, Pencil, FileUp, AlertTriangle, Map as MapIcon, MoreHorizontal, Printer, Gift, BookOpen, Tractor } from "lucide-react";
 import { RepairStatementDialog } from "@/components/print/RepairStatementDialog";
 import RepairDiagramDialog from "@/components/diagrams/RepairDiagramDialog";
 import { cn } from "@/lib/utils";
@@ -60,8 +62,10 @@ function FreeBadge({ waived }: { waived?: number | null }) {
   );
 }
 
-function RowMenu({ onDiagram, onErrorCode, onEdit, onDelete, onStatement }: {
+function RowMenu({ onDiagram, onErrorCode, onEdit, onDelete, onStatement, machinePath }: {
   onDiagram: () => void; onErrorCode: () => void; onEdit: () => void; onDelete: () => void; onStatement: () => void;
+  /** 기계 상세의 그 수리로 (휴대폰 카드는 눌러도 수정이 열려서 메뉴에 둔다) */
+  machinePath?: string | null;
 }) {
   return (
     <DropdownMenu>
@@ -79,6 +83,11 @@ function RowMenu({ onDiagram, onErrorCode, onEdit, onDelete, onStatement }: {
       <DropdownMenuContent align="end" className="w-48" onClick={(e) => e.stopPropagation()}>
         <DropdownMenuItem onSelect={onEdit}><Pencil className="h-4 w-4 mr-2" /> 수정</DropdownMenuItem>
         <DropdownMenuItem onSelect={onStatement}><Printer className="h-4 w-4 mr-2" /> 거래명세서</DropdownMenuItem>
+        {machinePath && (
+          <DropdownMenuItem asChild>
+            <Link to={machinePath}><Tractor className="h-4 w-4 mr-2" /> 기계에서 이 수리 보기</Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={onDiagram}><MapIcon className="h-4 w-4 mr-2" /> 도면에서 부품 보기</DropdownMenuItem>
         <DropdownMenuItem onSelect={onErrorCode}><AlertTriangle className="h-4 w-4 mr-2" /> 에러코드 기록</DropdownMenuItem>
         <DropdownMenuSeparator />
@@ -119,14 +128,13 @@ export default function RepairsList() {
 
   useRealtimeSync("repairs", [["all-repairs"]]);
 
-  const { data: repairs, isLoading } = useQuery({
+  const { data: repairs, isLoading, isError } = useQuery({
     queryKey: ["all-repairs"],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const data = await fetchAllRows((from, to) => supabase
         .from("repairs")
         .select("*, bill:customers!repairs_bill_customer_id_fkey(name), machines(id, model_name, serial_number, customer_id, manufacturer, machine_type, customers(name))")
-        .order("repair_date", { ascending: false });
-      if (error) throw error;
+        .order("repair_date", { ascending: false }).order("id").range(from, to));
       return data as RepairWithMachine[];
     },
   });
@@ -164,8 +172,8 @@ export default function RepairsList() {
       if (error) throw error;
     },
     onSuccess: (_, id) => {
-      qc.invalidateQueries({ queryKey: ["all-repairs"] });
-      toastDeleted("수리 이력을 지웠어요", "repairs", id, () => qc.invalidateQueries({ queryKey: ["all-repairs"] }));
+      invalidateRepairViews(qc);
+      toastDeleted("수리 이력을 지웠어요", "repairs", id, () => invalidateRepairViews(qc));
     },
     onError: (e: any) => toast({ title: "삭제 실패", description: e.message, variant: "destructive" }),
   });
@@ -335,11 +343,11 @@ export default function RepairsList() {
             </div>
           </div>
 
-          {activeFilters && !isLoading && (
+          {activeFilters && !isLoading && !isError && (
             <p className="text-sm text-muted-foreground px-1">{filtered.length.toLocaleString("ko-KR")}건 찾았어요</p>
           )}
 
-          {isLoading ? (
+          {isError ? <p role="alert">수리 이력을 불러오지 못했어요.</p> : isLoading ? (
             <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-20 w-full rounded-2xl" />)}</div>
           ) : filtered.length === 0 ? (
             <div className="rounded-2xl bg-card border border-border/70 py-16 text-center text-muted-foreground">
@@ -371,7 +379,7 @@ export default function RepairsList() {
                         <td className="px-5 py-3.5 whitespace-nowrap text-muted-foreground tabular-nums">{formatDate(r.repair_date)}</td>
                         <td className="px-3 py-3.5">
                           <Link
-                            to={`/machines/${r.machines?.id}`}
+                            to={machineRepairsPath(r.machine_id, r.id)}
                             onClick={(e) => e.stopPropagation()}
                             className="font-semibold hover:text-primary"
                           >
@@ -445,6 +453,7 @@ export default function RepairsList() {
                       </div>
                       <div className="-mr-2 -mt-1" onClick={(e) => e.stopPropagation()}>
                         <RowMenu
+                          machinePath={r.machine_id ? machineRepairsPath(r.machine_id, r.id) : null}
                           onEdit={() => setEditRepair(r)}
                           onDiagram={() => setDiagramRepair(r)}
                           onErrorCode={() => setErrorCodeRepair(r)}

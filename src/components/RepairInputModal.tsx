@@ -1,3 +1,4 @@
+import { invalidateRepairViews } from "@/lib/serviceLinks";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { OtherMachineBadge, OtherMachineNote } from "@/components/StatusBadge";
 import { isOtherMachine } from "@/lib/otherMachine";
@@ -779,13 +780,9 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
       return { id: data.id, receivable: posted ? Math.max(0, (isFree ? 0 : totalCost) - paidNow) : 0, posted: !!posted };
     },
     onSuccess: (res: any) => {
-      qc.invalidateQueries({ queryKey: ["finance"] });
-      qc.invalidateQueries({ queryKey: ["customer-receivables"] });
-      qc.invalidateQueries({ queryKey: ["repairs"] });
+      invalidateRepairViews(qc);
       qc.invalidateQueries({ queryKey: ["repair-error-codes"] });
       qc.invalidateQueries({ queryKey: ["error-code-log"] });
-      qc.invalidateQueries({ queryKey: ["all-repairs"] });
-      qc.invalidateQueries({ queryKey: ["repairs-recent"] });
       for (const k of COST_QUERY_KEYS) qc.invalidateQueries({ queryKey: [k] });
 
       if (draftPrefill?.draftId && onDraftFinalized) {
