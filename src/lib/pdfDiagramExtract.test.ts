@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { extractPageHotspots, extractPageTable, diagnosePdf, mergeKerning, drawingArea, leadTitle, pageDocId, planFigures, stackHotspot, pageSlice, type PageText, type PlanPage, figureLabel, importedLabels, importMinutes } from "./pdfDiagramExtract";
+import { extractPageHotspots, extractPageTable, diagnosePdf, mergeKerning, drawingArea, figureHeading, isIndexPage, jdCover, leadTitle, pageDocId, planFigures, stackHotspot, pageSlice, type PageText, type PlanPage, figureLabel, importedLabels, importMinutes } from "./pdfDiagramExtract";
 
 const t = (str: string, x: number, y: number, w = 40, h = 7): PageText => ({ str, x, y, w, h });
 
@@ -114,6 +114,73 @@ describe("쪽 묶기 (planFigures)", () => {
     expect(pageSlice({ vh: 792, codes: 3, bottom: 420 }, true).y1).toBeCloseTo(431.9, 0);
     expect(pageSlice({ vh: 792, codes: 0, bottom: 80 }, true).y1).toBeCloseTo(748.4, 0);
     expect(pageSlice({ vh: 792, codes: 3, bottom: 420 }, false)).toEqual({ y0: 0, y1: 792 });
+  });
+});
+
+describe("존디어 그림 쪽 이름·표지·색인", () => {
+  const W = 612, H = 792;
+  it("새 책: 묶음 이름(오른쪽 위) 아래 왼쪽 영어 이름 줄을 그림 이름으로, 번역 줄이 이어져야 한다", () => {
+    const drawing = [
+      t("RI", 484, 34, 10, 8), t("Rear", 496, 34, 18, 8), t("Implement", 517, 34, 40, 8),
+      t("Inlet", 29, 56, 17, 8), t("V", 48, 56, 5, 8), t("alve", 53, 56, 16, 8), t("/", 71, 56, 3, 8), t("Priority", 76, 56, 30, 8), t("1,", 108, 56, 6, 8),
+      t("Soupape", 29, 64, 30, 8), t("d'entrée", 61, 64, 30, 8),
+      t("ETN78943BR2", 29, 84, 44, 6), t("A.1", 75, 84, 10, 6),
+    ];
+    expect(figureHeading(drawing, W, H)).toBe("Inlet Valve / Priority 1,");
+    // 부품표가 이어지는 쪽: 머리글이 먼저 나오면 이름 없음
+    expect(figureHeading([t("RI", 511, 34, 10, 8), t("Key", 56, 74, 14, 7), t("Part", 92, 74, 16, 7), t("No.", 107, 74, 12, 7), t("1", 56, 89, 4, 7), t("AL222304", 75, 89, 34, 7)], W, H)).toBeNull();
+  });
+  it("옛 책: 대문자 이름 + 번역 줄, 메모 빈 쪽·색인 쪽은 그림 이름이 아니다", () => {
+    expect(figureHeading([t("28-38", 264, 48, 24, 8), t("OIL COOLER", 24, 83, 50, 7), t("REFROIDISSEUR D’HUILE", 24, 91, 90, 7), t("RE516523PCDG02", 24, 110, 60, 7), t("-UN-", 109, 110, 16, 7)], W, H)).toBe("OIL COOLER");
+    expect(figureHeading([t("MEMORANDA", 24, 83, 50, 7), t("MEMORANDA", 24, 91, 50, 7)], W, H)).toBeNull();
+    expect(isIndexPage([t("1K18", 280, 24, 20, 8), t("NUMERICAL INDEX - CONTINUED", 230, 60, 150, 8)], H)).toBe(true);
+    expect(isIndexPage([t("OIL COOLER", 24, 83, 50, 7)], H)).toBe(false);
+  });
+  it("표지에서 책에 적힌 기종과 책 번호를 읽는다 (자간 때문에 쪼개진 글자도)", () => {
+    const cover = [
+      t("6090M", 150, 48, 40, 16), t("T", 195, 48, 8, 16), t("ractor", 203, 48, 40, 16),
+      t("(Final", 60, 82, 30, 16), t("(MY20-", 300, 82, 40, 16), t(")", 342, 82, 4, 16),
+      t("P", 200, 300, 9, 16), t("ARTS", 209, 300, 36, 16), t("CA", 250, 300, 18, 16), t("T", 268, 300, 8, 16), t("ALOG", 276, 300, 36, 16),
+      t("PC14290", 150, 500, 50, 12), t("(Sep-20)", 205, 500, 40, 12),
+      t("John", 200, 600, 22, 10), t("Deere", 224, 600, 26, 10), t("Werk", 252, 600, 22, 10),
+    ];
+    expect(jdCover(cover, H)).toEqual({ models: ["6090M"], edition: "PC14290 (MY20-)" });
+    const old = [t("5220 and 5320", 200, 60, 90, 16), t("Tractors", 210, 80, 60, 16), t("PARTS CATALOG", 200, 120, 100, 16), t("PC9424 (Aug-04)", 200, 140, 90, 12), t("John Deere Augusta", 200, 400, 100, 10)];
+    expect(jdCover(old, H)).toEqual({ models: ["5220", "5320"], edition: "PC9424" });
+    expect(jdCover([t("YT5113", 100, 100), t("PARTS CATALOG", 100, 120)], H)).toBeNull();
+  });
+  it("문서 번호는 판 기호가 두 글자여도 읽는다", () => {
+    expect(pageDocId([t("ST275044(AE.1)", 56, 764, 50, 6)], H)).toBe("ST275044(AE.1)");
+  });
+});
+
+describe("존디어 쪽 묶기: 그림 쪽이 빠지지 않게", () => {
+  const p = (n: number, codes: number, title: string | null, docId: string | null, extra: Partial<PlanPage> = {}): PlanPage => ({ n, codes, spots: codes, title, docId, textCount: 50, ...extra });
+  it("새 책: 이름 있는 그림 쪽 + 같은 번호 부품표 쪽을 잇고, 이름을 못 읽은 그림 쪽도 다음 부품표와 번호가 같으면 잇는다", () => {
+    const pages = [
+      p(1, 6, "Inlet Valve", "ST1(M.1)"), p(2, 0, null, "ST1(M.1)"), // 그림+표 한 쪽, 뒷면 빈 쪽
+      p(3, 0, "Fittings / Hoses", "ST2(A.5)"), p(4, 18, null, "ST2(A.5)"),
+      p(5, 0, null, "ST3(B.1)"), p(6, 17, null, "ST3(B.1)"), // 이름 못 읽은 그림 쪽
+      p(7, 0, null, "ST4(AE.1)"), p(8, 0, "Crankshaft", "ST5(A.1)"), p(9, 9, null, "ST5(A.1)"), // 빈 쪽 다음 그림
+      p(10, 80, null, null, { index: true }),
+    ];
+    expect(planFigures(pages, { keepImages: true }).map((f) => [f.pages, f.titlePage])).toEqual([
+      [[1], 1], [[3, 4], 3], [[5, 6], null], [[8, 9], 8],
+    ]);
+  });
+  it("옛 책(문서 번호 없음): 이름 있는 그림 쪽 → 이름 없는 부품표 쪽을 한 도면으로, 메모 쪽·맨 뒤 색인은 뺀다", () => {
+    const pages = [
+      p(1, 0, null, null), // 표지
+      p(2, 0, "OIL COOLER", null), p(3, 17, null, null),
+      p(4, 4, "ALTERNATOR BRACKET", null), // 그림+표 한 쪽
+      p(5, 0, "TURBOCHARGER", null), p(6, 9, null, null), p(7, 3, null, null),
+      p(8, 0, null, null), // MEMORANDA (이름으로 안 봄)
+      p(9, 0, "FAN", null), p(10, 12, null, null),
+      p(11, 68, null, null, { index: true }), p(12, 68, null, null, { index: true }),
+    ];
+    expect(planFigures(pages, { keepImages: true }).map((f) => [f.pages, f.titlePage, f.crop])).toEqual([
+      [[2, 3], 2, true], [[4], 4, true], [[5, 6, 7], 5, true], [[9, 10], 9, true],
+    ]);
   });
 });
 

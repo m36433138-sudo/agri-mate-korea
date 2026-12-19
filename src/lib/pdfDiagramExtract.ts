@@ -211,6 +211,66 @@ export function leadTitle(items: PageText[], vw: number, vh: number): string | n
   return null;
 }
 
+/** 그림 번호(일러스트 번호) 줄: 「ETN215801B A.1」「RE516523PCDG02 -UN-」「LVP2716 -UN-28MAR01」 — 제목이 아니다 */
+const ILLUST_RE = /^[A-Z0-9_]*\d[A-Z0-9_]{5,}(\s+(A\.\d+|-UN-\S*))?$/;
+/** 그림이 아닌 쪽의 제목: 메모 빈 쪽(MEMORANDA), 목차·색인, 비고 기호 설명 */
+const NOT_FIGURE_RE = /^memoranda$|\b(pictorial|numerical|sectional|alphabetical|functional group)\b.*\bindex\b|^index\b|^codes used/i;
+
+/**
+ * 존디어 그림 쪽의 그림 이름. 쪽 위 왼쪽에 영어 이름 줄이 있고 바로 밑에 여러 나라 말 번역 줄이 이어진다
+ * (「Inlet Valve / Priority 1, PFC-Hydraulics」「OIL COOLER」「HEADLIGHTS AND SIDE-LIGHTS」).
+ * 부품표 머리글(Key Part No.)이 먼저 나오는 쪽(부품표가 이어지는 쪽)·오른쪽 묶음 이름·그림 번호 줄은 이름이 아니다.
+ */
+export function figureHeading(items: PageText[], vw: number, vh: number): string | null {
+  const clean = mergeKerning(items.map((i) => ({ ...i, str: i.str.trim() })).filter((i) => i.str));
+  const starts = clean
+    .filter((i) => i.y >= vh * 0.04 && i.y < vh * 0.2 && i.x < vw * 0.2)
+    .filter((s) => !clean.some((o) => o !== s && sameRow(o, s) && o.x < s.x))
+    .sort((a, b) => a.y - b.y || a.x - b.x);
+  for (const s of starts) {
+    const run = rowRun(clean, s, 30, () => false, 1.5);
+    const str = run.str.replace(/\s+/g, " ").trim();
+    if (/^(key|part)\b/i.test(str) || /\bpart\s*no\b/i.test(str)) return null; // 부품표가 먼저 시작하는 쪽
+    if (!/[A-Za-z]{3}/.test(str) || ILLUST_RE.test(str)) continue;
+    if (NOT_FIGURE_RE.test(str)) return null;
+    // 번역 줄: 같은 왼쪽 끝에서 바로 아래 줄이 이어진다 (아무 글자나 이름으로 잡지 않게)
+    const below = clean.some((o) => o !== s && Math.abs(o.x - s.x) < 4 && o.y > s.y + s.h * 0.5 && o.y < s.y + s.h * 2.5);
+    if (below) return str.slice(0, 120);
+  }
+  return null;
+}
+
+/** 책 맨 뒤 부품번호 색인 쪽(「NUMERICAL INDEX」, 「… INDEX - CONTINUED」): 부품번호가 잔뜩 있어도 도면이 아니다 */
+export function isIndexPage(items: PageText[], vh: number): boolean {
+  const top = items.filter((i) => i.y < vh * 0.15).map((i) => i.str.trim()).join(" ").replace(/\s+/g, " ");
+  return /\b(numerical|numeric|alphabetical) index\b/i.test(top);
+}
+
+/**
+ * 존디어 책 표지(첫 쪽)의 기종과 책 번호: 「6090M Tractor … PC14290 (Sep-20)」「5220 and 5320 Tractors … PC9424 (Aug-04)」.
+ * 파일 이름이 실제 책과 다를 수 있어서(「6090M,6120M」 파일이 6090M 한 기종 책) 등록 칸에 책에 적힌 기종을 먼저 채운다.
+ */
+export function jdCover(items: PageText[], vh: number): { models: string[]; edition: string } | null {
+  const lines = new Map<number, PageText[]>();
+  for (const i of mergeKerning(items.map((x) => ({ ...x, str: x.str.trim() })).filter((x) => x.str))) {
+    const key = [...lines.keys()].find((k) => Math.abs(k - i.y) < Math.max(2.5, i.h * 0.6));
+    lines.set(key ?? i.y, [...(lines.get(key ?? i.y) ?? []), i]);
+  }
+  const text = [...lines.entries()].sort((a, b) => a[0] - b[0])
+    .map(([, row]) => row.sort((a, b) => a.x - b.x).map((i) => i.str.trim()).join(" ").replace(/\s+/g, " "));
+  // 자간 때문에 「P ARTS CA T ALOG」처럼 쪼개진 글자도 있어서 띄어쓰기를 빼고 본다
+  const catalogAt = text.findIndex((t) => /^partscatalog$/i.test(t.replace(/\s+/g, "")));
+  const pc = text.join(" ").match(/\b(PC\d{4,6})\s*(\([A-Za-z]{3}-\d{2}\))?/);
+  if (catalogAt < 1 || !pc || !/johndeere|deere&company/i.test(text.join("").replace(/\s+/g, ""))) return null;
+  const head = text.slice(0, catalogAt).join(" ");
+  if (!/tractors?\b/i.test(head) && !/\d{4}[A-Z]{0,2}\b/.test(head)) return null;
+  const models = [...new Set((head.match(/\b\d{4}[A-Z]{0,2}\b/g) ?? []).map((m) => m.toUpperCase()))];
+  if (!models.length) return null;
+  const my = head.match(/\(MY\s*\d{2}\s*-\s*\)/i)?.[0].replace(/\s+/g, "");
+  void vh;
+  return { models, edition: [pc[1], my].filter(Boolean).join(" ") };
+}
+
 export type PdfPageReport = { page: number; textCount: number; yanmarCodes: number; looseCodes: number };
 
 /** 왜 안 읽히는지 사람 말로: 스캔본 / 부품번호 형식 다름 / 정상 */
@@ -240,7 +300,7 @@ export function diagnosePdf(pages: PdfPageReport[]): { kind: "scan" | "format" |
 export function pageDocId(items: PageText[], vh: number): string | null {
   const bottom = mergeKerning(items.map((i) => ({ ...i, str: i.str.trim() })).filter((i) => i.str && i.y + i.h / 2 >= vh * FOOTER));
   for (const i of bottom) {
-    const m = i.str.match(/^([A-Z]{1,4}\d{4,}\([A-Z]\.\d{1,2}\))$/);
+    const m = i.str.match(/^([A-Z]{1,4}\d{4,}\([A-Z]{1,2}\.\d{1,2}\))$/);
     if (m) return m[1];
   }
   return null;
@@ -254,7 +314,7 @@ export function contentBottom(items: PageText[], vh: number): number {
 }
 
 /** codes = 이 쪽 부품표에서 읽은 부품번호 수, spots = 그림 번호까지 합친 영역 수 */
-export type PlanPage = { cover?: boolean; yanmarTable?: boolean; n: number; codes: number; spots: number; title: string | null; docId: string | null; textCount: number };
+export type PlanPage = { cover?: boolean; yanmarTable?: boolean; index?: boolean; n: number; codes: number; spots: number; title: string | null; docId: string | null; textCount: number };
 /** 한 도면으로 올릴 쪽들 (보통 한 쪽, 존디어에서 그림 쪽 + 부품표 쪽이면 둘) */
 export type PlannedFigure = { pages: number[]; titlePage: number | null; /** 쪽 아래 빈칸·꼬리말을 잘라 붙인다(존디어) */ crop: boolean };
 
@@ -278,7 +338,10 @@ export function planFigures(pages: PlanPage[], opts: { keepImages: boolean }): P
   const tables = pages.filter((p) => p.codes >= 2);
   const withId = tables.filter((p) => p.docId).length;
   const docMode = withId >= 2 && withId >= tables.length * 0.5;
-  if (!docMode) {
+  // 문서 번호 없는 옛 존디어 책(2000년대): 「제목 있는 그림 쪽(부품 0) → 제목 없는 부품표 쪽」이 되풀이된다
+  const drawPairs = pages.filter((p, i) => p.title && p.codes === 0 && !!pages[i + 1] && !pages[i + 1].title && pages[i + 1].codes > 0).length;
+  const drawMode = !docMode && drawPairs >= 3 && drawPairs >= tables.length * 0.1;
+  if (!docMode && !drawMode) {
     return pages
       .filter((p) => p.spots >= 2 || (opts.keepImages && p.textCount < 5))
       .map((p) => ({ pages: [p.n], titlePage: p.spots >= 2 ? p.n : null, crop: false }));
@@ -292,13 +355,27 @@ export function planFigures(pages: PlanPage[], opts: { keepImages: boolean }): P
     }
     cur = [];
   };
-  for (const p of pages) {
-    if (!p.docId || !(p.codes > 0 || p.title)) continue; // 빈 쪽·목차·색인
-    if (cur.length && cur[0].docId !== p.docId) flush();
-    // 같은 번호라도 부품표까지 나온 묶음 뒤에 제목 있는 그림 쪽이 또 오면 새 도면
-    else if (cur.length && p.title && p.codes === 0 && cur.some((q) => q.codes > 0)) flush();
-    cur.push(p);
+  const hasCodes = () => cur.some((q) => q.codes > 0);
+  if (drawMode) {
+    for (const p of pages) {
+      if (p.index) { flush(); continue; }
+      if (p.title) { flush(); cur.push(p); continue; } // 그림 쪽(제목)마다 새 도면
+      if (p.codes > 0 && cur.length && cur[0].title) { cur.push(p); continue; } // 이어지는 부품표 쪽
+      flush(); // 빈 쪽·메모 쪽, 그림에 딸리지 않은 표(맨 뒤 부품번호 색인)는 올리지 않는다
+    }
+    flush();
+    return out;
   }
+  pages.forEach((p, i) => {
+    const next = pages[i + 1];
+    // 이름을 못 읽은 그림 쪽: 같은 문서 번호의 부품표 쪽이 바로 이어지면 그 그림이다
+    const drawing = p.codes === 0 && !p.title && !!p.docId && !!next && next.docId === p.docId && next.codes > 0 && !next.title;
+    if (p.index || !p.docId || !(p.codes > 0 || p.title || drawing)) { if (hasCodes()) flush(); return; } // 빈 쪽·목차·색인
+    if (cur.length && cur[0].docId !== p.docId) flush();
+    // 같은 번호라도 부품표까지 나온 묶음 뒤에 그림 쪽이 또 오면 새 도면
+    else if (cur.length && p.codes === 0 && hasCodes()) flush();
+    cur.push(p);
+  });
   flush();
   return out;
 }

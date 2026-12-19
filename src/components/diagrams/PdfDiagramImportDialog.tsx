@@ -14,7 +14,7 @@ import { formatBytes, inkBottom, isAlreadyExists, pageImageBlob, thumbBlob, thum
 import { DIAGRAM_BRANDS, canonicalModelName } from "@/lib/diagramModelGroup";
 import { createDigitReader, findCallouts, calloutHotspots } from "@/lib/calloutOcr";
 import {
-  extractPageTable, diagnosePdf, drawingArea, figureLabel, importedLabels, importMinutes, leadTitle, pageDocId, contentBottom, planFigures, pageSlice, stackHotspot,
+  extractPageTable, diagnosePdf, drawingArea, figureHeading, figureLabel, importedLabels, importMinutes, isIndexPage, jdCover, leadTitle, pageDocId, contentBottom, planFigures, pageSlice, stackHotspot,
   YANMAR_CODE_RE, type PageText, type PageTable, type PdfPageReport, type PlanPage,
 } from "@/lib/pdfDiagramExtract";
 import { ModelUsagePanel } from "./ModelUsagePanel";
@@ -63,7 +63,15 @@ function connectPages(previous: Continuation, table: PageTable, items: PageText[
   if (fig && last && items.some(i => i.str.includes("++ CONTINUE ++"))) return { fig, row: last };
 }
 
-type PageInfo = { vw: number; vh: number; table: PageTable; codes: number; title: string | null; bottom: number };
+type PageInfo = { vw: number; vh: number; table: PageTable; codes: number; title: string | null; heading: string | null; bottom: number };
+
+/** 잠깐 끊긴 연결(코드 없는 오류·5xx)이면 true — 권한·형식 오류는 다시 해도 같다 */
+function transient(e: { code?: string; message?: string; statusCode?: string | number; status?: number } | null | undefined): boolean {
+  if (!e) return false;
+  const status = Number(e.statusCode ?? e.status ?? 0);
+  return status >= 500 || /fetch|network|timeout|gateway|<none>|load failed/i.test(e.message ?? "") || (!e.code && !status);
+}
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export default function PdfDiagramImportDialog({ open, onOpenChange, modelNames = [] }: { open: boolean; onOpenChange: (v: boolean) => void; modelNames?: (string | null)[] }) {
   const { toast } = useToast();
@@ -133,11 +141,23 @@ export default function PdfDiagramImportDialog({ open, onOpenChange, modelNames 
       const found = new Map<string, ModelColumn>();
       const examples: typeof samples = [];
       let continuation: Continuation;
+      let jd = maker === "존디어";
       const plan: PlanPage[] = [];
       for (let n = 1; n <= pdf.numPages; n++) {
         const page = await pdf.getPage(n);
         const { items, vw, vh } = await pageText(page);
-        if (n === 1) setEdition(coverEdition(items));
+        if (n === 1) {
+          setEdition(coverEdition(items));
+          // 존디어 표지: 파일 이름이 아니라 책에 적힌 기종·책 번호를 채운다
+          const cover = jdCover(items, vh);
+          if (cover) {
+            jd = true;
+            setMaker("존디어");
+            setModel(cover.models.join(" / "));
+            setEdition(cover.edition);
+            setMachineType((t) => t || "트랙터");
+          }
+        }
         const strs = items.map((i) => i.str.trim().toUpperCase());
         // 타사 형식은 실제로 읽히는 부품번호만 센다 (머리글 칸 밖 번호는 등록 때도 안 읽으므로)
         const table = extractPageTable(items, vw, vh, { loose: true });
@@ -149,7 +169,8 @@ export default function PdfDiagramImportDialog({ open, onOpenChange, modelNames 
           if (row.data.change) examples.push({ page: n, row, rows: relatedRows(rows, row.code, row.data.no) });
         }
         pages.push({ page: n, textCount: items.length, yanmarCodes: strs.filter((s) => YANMAR_CODE_RE.test(s)).length, looseCodes: codes });
-        plan.push({ n, cover: n === 1 && !!coverEdition(items), yanmarTable: !!table.columns, codes, spots: table.hotspots.length, title: figTitle(items) ?? leadTitle(items, vw, vh), docId: pageDocId(items, vh), textCount: items.length });
+        const title = figTitle(items) ?? leadTitle(items, vw, vh) ?? (jd ? figureHeading(items, vw, vh) : null);
+        plan.push({ n, cover: n === 1 && !!coverEdition(items), yanmarTable: !!table.columns, index: isIndexPage(items, vh), codes, spots: table.hotspots.length, title, docId: pageDocId(items, vh), textCount: items.length });
         page.cleanup();
       }
       if (found.size) {
@@ -197,9 +218,11 @@ export default function PdfDiagramImportDialog({ open, onOpenChange, modelNames 
         const table = extractPageTable(items, vw, vh, { loose: useLoose });
         const codes = table.hotspots.filter((h) => !h.callout_no).length;
         const title = figTitle(items) ?? leadTitle(items, vw, vh);
+        // 존디어 그림 이름(「Inlet Valve / Priority 1, …」): 그림 쪽과 다음 부품표 쪽을 묶는 데도 쓴다
+        const heading = !title && maker === "존디어" ? figureHeading(items, vw, vh) : null;
         continuation = connectPages(continuation, table, items);
-        info.set(n, { vw, vh, table, codes, title, bottom: contentBottom(items, vh) });
-        plan.push({ n, cover: n === 1 && !!coverEdition(items), yanmarTable: !!table.columns, codes, spots: table.hotspots.length, title, docId: pageDocId(items, vh), textCount: items.length });
+        info.set(n, { vw, vh, table, codes, title, heading, bottom: contentBottom(items, vh) });
+        plan.push({ n, cover: n === 1 && !!coverEdition(items), yanmarTable: !!table.columns, index: isIndexPage(items, vh), codes, spots: table.hotspots.length, title: title ?? heading, docId: pageDocId(items, vh), textCount: items.length });
         page.cleanup();
         if (n % 25 === 0) setProgress({ done: 0, total: 0, diagrams: 0, parts: 0, callouts: 0, note: `쪽 살펴보는 중 ${n}/${pdf.numPages}` });
       }
@@ -322,23 +345,39 @@ export default function PdfDiagramImportDialog({ open, onOpenChange, modelNames 
         const thumb = await thumbBlob(canvas, canvas.width, canvas.height, fig.crop ? area : null).catch(() => null);
         canvas.width = canvas.height = 0;
         const path = `pdf-import/${Date.now()}-${first}-${Math.random().toString(36).slice(2, 6)}.${img.ext}`;
-        const { error: upErr } = await supabase.storage.from(DIAGRAM_BUCKET).upload(path, img.blob, { contentType: img.type });
-        if (upErr) throw upErr;
+        for (let attempt = 0; ; attempt++) {
+          const { error: upErr } = await supabase.storage.from(DIAGRAM_BUCKET).upload(path, img.blob, { contentType: img.type });
+          // 응답만 끊겨 이미 저장된 경우는 「이미 있음」으로 온다
+          if (!upErr || (attempt > 0 && isAlreadyExists(upErr))) break;
+          if (attempt >= 3 || !transient(upErr)) throw upErr;
+          await wait(3000 * (attempt + 1));
+        }
         bytes += img.blob.size;
         if (thumb) {
           const { error: tErr } = await supabase.storage.from(DIAGRAM_BUCKET).upload(thumbPath(path), thumb, { contentType: "image/jpeg" });
           if (tErr && !isAlreadyExists(tErr)) console.warn("미리보기 저장 실패 (도면은 등록됨)", tErr);
         }
-        const title = (fig.titlePage && info.get(fig.titlePage)?.title) || `${base} p.${first}`;
-        const { error: dErr } = await importPage("import_diagram_page", {
-          p_page: {
-            ...catalog, title: `${title} (${saveModel})`, model_name: saveModel, machine_type: machineType.trim() || null,
-            manufacturer: maker, image_path: path, sort_order: first,
-            notes: hasTable ? `${file.name} ${label}쪽 자동 등록` : `${file.name} ${label}쪽 · 글자 없는 쪽(스캔) — 번호는 영역 편집으로 지정`,
-          },
-          p_spots: hotspots,
-        });
-        if (dErr) {
+        const head = fig.titlePage ? info.get(fig.titlePage) : undefined;
+        // 존디어 그림 이름은 쪽 번호를 앞에 붙인다 (「p.696 Inlet Valve / …」: 책 쪽으로도 찾게)
+        const title = head?.title || (head?.heading ? `p.${first} ${head.heading}` : `${base} p.${first}`);
+        for (let attempt = 0; ; attempt++) {
+          const { error: dErr } = await importPage("import_diagram_page", {
+            p_page: {
+              ...catalog, title: `${title} (${saveModel})`, model_name: saveModel, machine_type: machineType.trim() || null,
+              manufacturer: maker, image_path: path, sort_order: first,
+              notes: hasTable ? `${file.name} ${label}쪽 자동 등록` : `${file.name} ${label}쪽 · 글자 없는 쪽(스캔) — 번호는 영역 편집으로 지정`,
+            },
+            p_spots: hotspots,
+          });
+          if (!dErr) break;
+          if (transient(dErr) && attempt < 3) {
+            // 응답만 끊긴 것일 수 있다: 이 그림으로 저장된 도면이 있으면 성공으로 보고, 없을 때만 다시 보낸다
+            await wait(3000 * (attempt + 1));
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any -- diagrams는 생성된 타입에 없다
+            const { data: saved } = await (supabase as any).from("diagrams").select("id").eq("image_path", path).limit(1);
+            if (saved?.length) break;
+            continue;
+          }
           // 연결이 끊겨 응답만 유실됐을 때 저장된 도면의 그림을 지우지 않는다.
           if (dErr.code) await supabase.storage.from(DIAGRAM_BUCKET).remove([path, thumbPath(path)]);
           throw dErr;
