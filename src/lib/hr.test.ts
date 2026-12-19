@@ -36,23 +36,41 @@ describe("연차 (근로기준법 60조, 입사일 기준)", () => {
   });
 });
 
-describe("월간 근태", () => {
-  const at = (date: string, inHM: string, outHM: string | null, ot = 0) => ({
-    date, clock_in: `${date}T${inHM}:00+09:00`, clock_out: outHM ? `${date}T${outHM}:00+09:00` : null, overtime_minutes: ot,
-  });
-  it("지각·조퇴·결근·휴가를 센다", () => {
-    // 2026-12: 평일 22일(12/25 공휴일 제외). 오늘 12/10 → 12/1~12/9 중 기록 없는 날은 결근
-    const recs = [at("2026-12-01", "08:20", "18:30", 30), at("2026-12-02", "08:45", "18:00"), at("2026-12-03", "08:25", "17:00"),
-      at("2026-12-04", "09:30", "18:10"), at("2026-12-05", "09:00", "12:00", 180)];
+describe("월간 근태 (지문 기록)", () => {
+  const days = (o: Record<string, string[]>) => new Map(Object.entries(o));
+  it("지각·조퇴·도장 없음·한 번만·휴가를 센다", () => {
+    // 2026-12: 평일 22일(12/25 공휴일 제외). 오늘 12/10, 지문 기록은 12/1~12/8까지 올라와 있다
+    const d = days({
+      "2026-12-01": ["08:20", "18:30"],
+      "2026-12-02": ["08:45", "17:50"], // 지각 (17:30 뒤 퇴근은 조퇴 아님)
+      "2026-12-03": ["08:25", "17:00"], // 조퇴
+      "2026-12-04": ["09:30", "18:10"], // 오전반차라 지각 아님
+      "2026-12-05": ["09:00", "12:00"], // 토요일
+      "2026-12-07": [], "2026-12-08": [], // 휴가
+      "2026-12-06": [],
+    });
+    d.set("2026-12-09", ["08:10"]); // 도장 하나 (출근만)
     const leaves = [L({ start_date: "2026-12-07", end_date: "2026-12-08", days: 2 }), L({ kind: "오전반차", start_date: "2026-12-04", end_date: "2026-12-04", days: 0.5 })];
-    const s = monthSummary("2026-12", "2026-12-10", recs, leaves);
+    const s = monthSummary("2026-12", "2026-12-10", d, new Map(), leaves);
     expect(s.workdays).toBe(22);
-    expect(s.worked).toBe(5); // 토요일 출근 포함
-    expect(s).toMatchObject({ late: 1, early: 1, leaveDays: 2.5, overtimeMin: 210 });
+    expect(s.stamped).toBe(6); // 토요일 포함
+    expect(s).toMatchObject({ late: 1, early: 1, noStamp: 0, oneStamp: 1, leaveDays: 2.5, hasData: true });
     expect(s.lateDates).toEqual(["2026-12-02"]);
-    expect(s.absentDates).toEqual(["2026-12-09"]);
+    expect(s.earlyDates).toEqual(["2026-12-03"]);
+    expect(s.oneStampDates).toEqual(["2026-12-09"]);
+    expect(s.notUploaded).toBe(0); // 12/10 은 오늘이라 아직 안 센다
   });
-  it("입사 전 날은 결근으로 안 센다", () => {
-    expect(monthSummary("2026-06", "2026-06-30", [], [], "2026-06-15").absentDates[0]).toBe("2026-06-15");
+  it("올라온 날의 빈 칸은 도장 없음, 안 올라온 날은 따로 센다", () => {
+    const s = monthSummary("2026-12", "2026-12-05", days({ "2026-12-01": [], "2026-12-02": ["08:20", "17:40"] }), new Map(), []);
+    expect(s.noStampDates).toEqual(["2026-12-01"]);
+    expect(s.notUploaded).toBe(2); // 12/3, 12/4
+  });
+  it("고친 시각이 도장보다 먼저다", () => {
+    const fixes = new Map([["2026-12-01", { in_at: "08:00", out_at: "18:00" }]]);
+    const s = monthSummary("2026-12", "2026-12-02", days({ "2026-12-01": ["09:10"] }), fixes, []);
+    expect(s).toMatchObject({ late: 0, oneStamp: 0, stamped: 1 });
+  });
+  it("기록이 없는 달·입사 전 날", () => {
+    expect(monthSummary("2026-06", "2026-06-30", new Map(), new Map(), [], "2026-06-15")).toMatchObject({ hasData: false, workdays: 12, noStamp: 0 });
   });
 });

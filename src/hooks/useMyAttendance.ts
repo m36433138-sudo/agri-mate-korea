@@ -1,27 +1,16 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { breakMinutes, calcOvertimeWithBreaks, isHolidayOrWeekend, type AttendanceRecord, type BreakSpan } from "@/hooks/useAttendance";
 import { isRoughFarFix } from "@/lib/onsiteRoute";
 import { isNativeApp, nativeUpsertLive, watchNativeLocation } from "@/lib/nativeLocation";
 import { LIVE_STILL_MS, shouldSaveLive, type LiveSaved } from "@/lib/liveLocationPace";
+import { parseTrip, serverTripUntil, type LiveRow } from "@/lib/tripShare";
 
 const db = supabase as any;
 export const kstDate = (d = new Date()) => new Date(d.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
 
 export type Me = { id: string; name: string; team: string | null; user_id: string };
 type Pos = { lat: number; lng: number; accuracy: number | null };
-
-function currentPosition(): Promise<Pos | null> {
-  return new Promise((resolve) => {
-    if (!navigator.geolocation) return resolve(null);
-    navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy ?? null }),
-      () => resolve(null),
-      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
-    );
-  });
-}
 
 /** 로그인한 사람의 직원 정보 (직원 관리에서 계정이 연결된 경우만) */
 export function useMe() {
@@ -70,168 +59,106 @@ export function useLinkMyself() {
   });
 }
 
-/** 오늘 내 출퇴근 기록 + 출근·퇴근 (위치는 출퇴근 기록과 위치 기록에 함께 남긴다) */
-export function useMyAttendance() {
-  const qc = useQueryClient();
-  const { data: me, isLoading: meLoading } = useMe();
-  const today = kstDate();
-
-  const { data: record, isLoading } = useQuery<AttendanceRecord | null>({
-    queryKey: ["my-attendance", me?.id, today],
-    enabled: !!me,
-    refetchInterval: 5 * 60_000,
-    queryFn: async () => {
-      const { data, error } = await db.from("attendance_records").select("*").eq("employee_id", me!.id).eq("date", today).maybeSingle();
-      if (error) throw error;
-      return data ?? null;
-    },
-  });
-
-  // 오늘 외출 기록 (지금 외출 중이면 ended_at 이 비어 있다)
-  type Break = BreakSpan & { id: string; reason: string | null };
-  const { data: breaks = [] } = useQuery<Break[]>({
-    queryKey: ["my-breaks", me?.id, today],
-    enabled: !!me,
-    refetchInterval: 5 * 60_000,
-    queryFn: async () => {
-      const { data, error } = await db.from("attendance_breaks").select("id, started_at, ended_at, reason").eq("employee_id", me!.id).eq("date", today).order("started_at");
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
-  const openBreak = breaks.find((b) => !b.ended_at) ?? null;
-
-  const refresh = () => {
-    qc.invalidateQueries({ queryKey: ["my-breaks"] });
-    qc.invalidateQueries({ queryKey: ["my-attendance"] });
-    qc.invalidateQueries({ queryKey: ["attendance-records"] });
-    qc.invalidateQueries({ queryKey: ["attendance-records-all"] });
+async function publishLive(me: Me, pos: Pos, shareUntil: string): Promise<boolean | null> {
+  const row = {
+    employee_id: me.id, user_id: me.user_id, name: me.name, lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy,
+    sharing: true, share_until: shareUntil, updated_at: new Date().toISOString(),
   };
-
-  const logPoint = async (action: "clock_in" | "clock_out", pos: Pos | null) => {
-    if (!pos || !me) return;
-    await db.from("technician_locations").insert({ technician_name: me.name, action, latitude: pos.lat, longitude: pos.lng, accuracy: pos.accuracy });
-  };
-
-  const clockIn = useMutation({
-    mutationFn: async () => {
-      if (!me) throw new Error("직원 정보에 이 계정이 연결돼 있지 않아요. 관리자에게 연결을 부탁하세요.");
-      const pos = await currentPosition();
-      const { error } = await db.from("attendance_records").upsert({
-        employee_id: me.id, date: today, clock_in: new Date().toISOString(), is_holiday: isHolidayOrWeekend(today),
-        latitude_in: pos?.lat ?? null, longitude_in: pos?.lng ?? null,
-      }, { onConflict: "employee_id,date" });
-      if (error) throw new Error(error.message);
-      await logPoint("clock_in", pos);
-      if (pos) await publishLive(me, pos, true);
-      return pos;
-    },
-    onSuccess: refresh,
-  });
-
-  const clockOut = useMutation({
-    mutationFn: async () => {
-      if (!me || !record?.clock_in) throw new Error("오늘 출근 기록이 없어요. 먼저 출근을 눌러 주세요.");
-      const pos = await currentPosition();
-      const now = new Date().toISOString();
-      // 외출 중에 퇴근하면 외출을 퇴근 시각에 끝낸다
-      if (openBreak) await db.from("attendance_breaks").update({ ended_at: now }).eq("id", openBreak.id);
-      const spans = breaks.map((b) => ({ started_at: b.started_at, ended_at: b.ended_at ?? now }));
-      const ot = calcOvertimeWithBreaks(record.clock_in, now, isHolidayOrWeekend(today), spans);
-      const { error } = await db.from("attendance_records").update({
-        clock_out: now, overtime_minutes: ot.total, morning_ot_minutes: ot.morning, afternoon_ot_minutes: ot.afternoon,
-        break_minutes: ot.breakMinutes,
-        latitude_out: pos?.lat ?? null, longitude_out: pos?.lng ?? null,
-      }).eq("id", record.id);
-      if (error) throw new Error(error.message);
-      await logPoint("clock_out", pos);
-      await stopLive(me);
-      return pos;
-    },
-    onSuccess: refresh,
-  });
-
-  /** 외출: 업무 시간에서 빠지고 위치 공유가 멈춘다. 위치는 기록하지 않는다. */
-  const goOut = useMutation({
-    mutationFn: async (reason?: string) => {
-      if (!me || !record?.clock_in || record.clock_out) throw new Error("근무 중일 때만 외출할 수 있어요.");
-      if (openBreak) return;
-      const { error } = await db.from("attendance_breaks").insert({ employee_id: me.id, date: today, reason: reason?.trim() || null });
-      if (error) throw new Error(error.message.includes("one_open") ? "이미 외출 중이에요." : error.message);
-      await stopLive(me);
-    },
-    onSuccess: refresh,
-  });
-
-  /** 복귀: 외출을 끝내고 오늘 외출 합계를 남긴다. 위치 공유는 다시 시작된다. */
-  const comeBack = useMutation({
-    mutationFn: async () => {
-      if (!me || !openBreak) return;
-      const now = new Date().toISOString();
-      const { error } = await db.from("attendance_breaks").update({ ended_at: now }).eq("id", openBreak.id);
-      if (error) throw new Error(error.message);
-      if (record?.clock_in) {
-        const total = breakMinutes(record.clock_in, now, breaks.map((b) => ({ started_at: b.started_at, ended_at: b.ended_at ?? now })));
-        await db.from("attendance_records").update({ break_minutes: total }).eq("id", record.id);
-      }
-    },
-    onSuccess: refresh,
-  });
-
-  const working = !!record?.clock_in && !record?.clock_out;
-  return { me, meLoading, record, isLoading, clockIn, clockOut, goOut, comeBack, breaks, openBreak, working, away: working && !!openBreak };
-}
-
-async function publishLive(me: Me, pos: Pos, sharing: boolean) {
-  const row = { employee_id: me.id, user_id: me.user_id, name: me.name, lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy, sharing, updated_at: new Date().toISOString() };
   if (isNativeApp()) {
-    try { await nativeUpsertLive(row); return; } catch { /* 네이티브 요청이 안 되면 아래 일반 경로로 */ }
+    try { return await nativeUpsertLive(row); } catch { /* 네이티브 요청이 안 되면 아래 일반 경로로 */ }
   }
-  await db.from("staff_live_locations").upsert(row, { onConflict: "employee_id" });
+  // 돌아온 sharing 이 false 면 다른 기기에서 이 출장 공유를 끈 것 (DB 트리거가 되살리지 않는다)
+  const { data, error } = await db.from("staff_live_locations").upsert(row, { onConflict: "employee_id" }).select("sharing").maybeSingle();
+  if (error || !data) return null;
+  return !!data.sharing;
 }
 
+/** 공유 끄기: share_until 은 그대로 둬서, 보내던 기기의 늦은 저장이 이 출장을 되살리지 못하게 한다 */
 async function stopLive(me: Me) {
   await db.from("staff_live_locations").update({ sharing: false, updated_at: new Date().toISOString() }).eq("employee_id", me.id);
 }
 
-const OFF_KEY = "liveLocation.off";
-function liveSharingOff(): boolean {
-  try { return localStorage.getItem(OFF_KEY) === "1"; } catch { return false; }
+// ───────── 출장 위치 공유 (이 기기에서 켠 출장) ─────────
+// 켜고 끄기는 화면 어디서 해도 위치를 보내는 쪽(Layout)이 바로 알도록 한 곳에 둔다.
+const TRIP_KEY = "liveLocation.trip";
+function tripUntil(): number | null {
+  try { return parseTrip(localStorage.getItem(TRIP_KEY)); } catch { return null; }
 }
-// 공유 끄기/켜기는 화면 어디서 바꿔도 위치를 보내는 쪽(Layout)이 바로 알도록 한 곳에 둔다
-const offListeners = new Set<() => void>();
-function setLiveSharingOff(v: boolean) {
-  try { localStorage.setItem(OFF_KEY, v ? "1" : "0"); } catch { /* 기기에 못 남겨도 이번엔 적용 */ }
-  offListeners.forEach((f) => f());
+const tripListeners = new Set<() => void>();
+function setTripUntil(until: number | null) {
+  try {
+    if (until) localStorage.setItem(TRIP_KEY, JSON.stringify({ until }));
+    else localStorage.removeItem(TRIP_KEY);
+  } catch { /* 기기에 못 남겨도 이번엔 적용 */ }
+  tripListeners.forEach((f) => f());
 }
-const subscribeOff = (f: () => void) => { offListeners.add(f); return () => { offListeners.delete(f); }; };
+const subscribeTrip = (f: () => void) => {
+  tripListeners.add(f);
+  // 다른 탭에서 켜고 끈 것도 따라간다
+  const onStorage = (e: StorageEvent) => { if (e.key === TRIP_KEY) f(); };
+  window.addEventListener("storage", onStorage);
+  return () => { tripListeners.delete(f); window.removeEventListener("storage", onStorage); };
+};
 
-type ShareStatus = "idle" | "sharing" | "denied" | "unsupported" | "away";
+export type ShareStatus = "idle" | "sharing" | "denied" | "unsupported";
 let shareStatus: ShareStatus = "idle";
 const statusListeners = new Set<() => void>();
 const setShareStatus = (v: ShareStatus) => { if (shareStatus !== v) { shareStatus = v; statusListeners.forEach((f) => f()); } };
 const subscribeStatus = (f: () => void) => { statusListeners.add(f); return () => { statusListeners.delete(f); }; };
 
+const invalidateLive = (qc: ReturnType<typeof useQueryClient>) => {
+  qc.invalidateQueries({ queryKey: ["my-live"] });
+  qc.invalidateQueries({ queryKey: ["live-staff"] });
+};
+
 /**
- * 앱 전체에서 한 번만(Layout) 돈다: 출근해 있고 공유를 끄지 않았으면 내 위치를 보낸다.
+ * 앱 전체에서 한 번만(Layout) 돈다: 이 기기에서 「출장 위치 공유」를 켰고 정한 시각 전이면 내 위치를 보낸다.
+ * 정한 시각이 되면 저절로 끄고, 다른 기기에서 끄면 다음 저장 때 알아채고 멈춘다.
  * 브라우저에서는 앱이 열려 있는 동안만, 안드로이드 설치 앱에서는 화면이 꺼져도 보낸다.
  * 저장은 가만히 있으면 5분에 한 번, 움직이면 2분에 한 번까지만 (src/lib/liveLocationPace.ts).
  */
 export function useLiveLocationRunner() {
-  const { me, working, away } = useMyAttendance();
-  const off = useSyncExternalStore(subscribeOff, liveSharingOff, () => false);
+  const qc = useQueryClient();
+  const { data: me } = useMe();
+  const until = useSyncExternalStore(subscribeTrip, tripUntil, () => null);
   const last = useRef<LiveSaved | null>(null);
 
   useEffect(() => {
-    // 외출 중에는 위치를 보내지 않는다 (업무 시간이 아님)
-    if (!me || !working || off || away) { setShareStatus(away ? "away" : "idle"); return; }
+    if (!me || !until) { setShareStatus("idle"); return; }
+    if (Date.now() >= until) {
+      // 앱을 닫아 둔 사이에 끝난 출장: 정리만 한다
+      setTripUntil(null);
+      void stopLive(me).then(() => invalidateLive(qc));
+      setShareStatus("idle");
+      return;
+    }
+    const untilIso = new Date(until).toISOString();
+    last.current = null;
+    let ended = false;
+    const end = (stoppedElsewhere = false) => {
+      if (ended) return;
+      ended = true;
+      setTripUntil(null);
+      if (stoppedElsewhere) invalidateLive(qc);
+      else void stopLive(me).then(() => invalidateLive(qc));
+    };
+    const expired = () => { if (Date.now() >= until) { end(); return true; } return false; };
+    const save = (pos: Pos, first: boolean) => {
+      void publishLive(me, pos, untilIso).then((sharing) => {
+        if (sharing === false) end(true);
+        else if (first) invalidateLive(qc);
+      });
+    };
     const onFix = (here: { lat: number; lng: number }, accuracy: number | null) => {
+      if (ended || expired()) return;
       setShareStatus("sharing");
       const now = Date.now();
       if (!shouldSaveLive(last.current, here, now)) return;
+      const first = !last.current;
       last.current = { at: now, ...here };
-      void publishLive(me, { ...here, accuracy }, true);
+      save({ ...here, accuracy }, first);
     };
+    const timer = window.setTimeout(() => end(), Math.min(until - Date.now(), 2 ** 31 - 1));
     // 안드로이드 설치 앱: 화면이 꺼지거나 다른 앱을 써도 계속 보낸다
     if (isNativeApp()) {
       let stop: (() => void) | null = null;
@@ -240,15 +167,16 @@ export function useLiveLocationRunner() {
         (f) => onFix({ lat: f.lat, lng: f.lng }, f.accuracy),
         (code) => setShareStatus(code === "denied" ? "denied" : "idle"),
       ).then((s) => { if (cancelled) s(); else stop = s; }).catch(() => setShareStatus("unsupported"));
-      return () => { cancelled = true; stop?.(); };
+      return () => { cancelled = true; stop?.(); window.clearTimeout(timer); };
     }
-    if (!navigator.geolocation) { setShareStatus("unsupported"); return; }
+    if (!navigator.geolocation) { setShareStatus("unsupported"); return () => window.clearTimeout(timer); }
     // 브라우저는 움직일 때만 위치를 준다: 가만히 있어도 5분마다 마지막 위치로 「지금도 여기」를 알린다
-    let lastFix: { lat: number; lng: number; accuracy: number | null } | null = null;
+    let lastFix: Pos | null = null;
     const beat = window.setInterval(() => {
+      if (ended || expired()) return;
       if (lastFix && last.current && Date.now() - last.current.at >= LIVE_STILL_MS) {
         last.current = { at: Date.now(), lat: lastFix.lat, lng: lastFix.lng };
-        void publishLive(me, lastFix, true);
+        save(lastFix, false);
       }
     }, 30_000);
     const id = navigator.geolocation.watchPosition(
@@ -259,26 +187,44 @@ export function useLiveLocationRunner() {
       (e) => setShareStatus(e.code === 1 ? "denied" : "idle"),
       { enableHighAccuracy: true, maximumAge: 30_000, timeout: 60_000 },
     );
-    return () => { navigator.geolocation.clearWatch(id); window.clearInterval(beat); };
-  }, [me, working, off, away]);
+    return () => { navigator.geolocation.clearWatch(id); window.clearInterval(beat); window.clearTimeout(timer); };
+  }, [me, until, qc]);
 }
 
-/** 화면용: 지금 공유 상태와 끄기/켜기 */
-export function useLiveSharing() {
-  const { data: me } = useMe();
-  const off = useSyncExternalStore(subscribeOff, liveSharingOff, () => false);
+/**
+ * 화면용: 출장 위치 공유 상태와 켜기·끄기.
+ * here = 이 기기에서 켠 공유의 끝 시각, elsewhere = 다른 기기에서 켜 둔 공유의 끝 시각 (서버 줄 기준).
+ */
+export function useTripShare() {
+  const qc = useQueryClient();
+  const { data: me, isLoading: meLoading } = useMe();
+  const until = useSyncExternalStore(subscribeTrip, tripUntil, () => null);
   const status = useSyncExternalStore(subscribeStatus, () => shareStatus, () => "idle" as ShareStatus);
-  const setOff = (v: boolean) => {
-    setLiveSharingOff(v);
-    if (v && me) void stopLive(me);
+  const { data: mine } = useQuery<LiveRow>({
+    queryKey: ["my-live", me?.id],
+    enabled: !!me,
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const { data } = await db.from("staff_live_locations").select("sharing, share_until").eq("employee_id", me!.id).maybeSingle();
+      return (data as LiveRow) ?? null;
+    },
+  });
+  const now = Date.now();
+  const here = until && until > now ? until : null;
+  const elsewhere = here ? null : serverTripUntil(mine, now);
+  const start = (u: number) => setTripUntil(u);
+  const stop = async () => {
+    setTripUntil(null);
+    if (me) await stopLive(me);
+    invalidateLive(qc);
   };
-  return { off, setOff, status };
+  return { me, meLoading, here, elsewhere, status, start, stop };
 }
 
 /** rough: PC처럼 GPS 없이 인터넷 회선 위치로 잡혀 지점에서 먼 엉뚱한 곳 (지도에 안 찍는다) */
 export type LiveStaff = { employee_id: string; name: string; lat: number; lng: number; accuracy: number | null; updated_at: string; rough: boolean };
 
-/** 지금 위치를 공유 중인 직원들 (12시간 안에 갱신된 것만). 바뀌면 바로 반영. */
+/** 지금 위치를 공유 중인 직원들 (12시간 안에 갱신됐고 정한 공유 시각이 안 지난 것만). 바뀌면 바로 반영. */
 export function useLiveStaff(enabled = true) {
   const qc = useQueryClient();
   useEffect(() => {
@@ -294,8 +240,10 @@ export function useLiveStaff(enabled = true) {
     refetchInterval: 60_000,
     queryFn: async () => {
       const since = new Date(Date.now() - 12 * 3600_000).toISOString();
+      const nowIso = new Date().toISOString();
       const { data, error } = await db.from("staff_live_locations").select("employee_id, name, lat, lng, accuracy, updated_at")
-        .eq("sharing", true).gte("updated_at", since).not("lat", "is", null);
+        .eq("sharing", true).gte("updated_at", since).not("lat", "is", null)
+        .or(`share_until.is.null,share_until.gt."${nowIso}"`);
       if (error) throw error;
       return ((data ?? []) as Omit<LiveStaff, "rough">[]).map((p) => ({ ...p, rough: isRoughFarFix(p) }));
     },

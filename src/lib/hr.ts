@@ -3,6 +3,8 @@
  * 화면과 테스트가 같이 쓰도록 순수 함수로만 둔다.
  */
 import { isHolidayOrWeekend } from "@/hooks/useAttendance";
+import type { FpFix } from "@/lib/fingerprintAttendance";
+import { fpSide } from "@/lib/sheetTimes";
 
 export const LEAVE_KINDS = ["연차", "오전반차", "오후반차", "병가", "경조사", "공가", "대체휴무", "무급휴가"] as const;
 export type LeaveKind = (typeof LEAVE_KINDS)[number];
@@ -106,46 +108,62 @@ export function previewDays(kind: LeaveKind, start: string, end: string): number
   return n;
 }
 
-// ───────── 월간 근태 ─────────
+// ───────── 월간 근태 (지문 출퇴근기 기록) ─────────
 export const WORK_START = "08:30";
-export const WORK_END = "18:00";
-
-type Att = { date: string; clock_in: string | null; clock_out: string | null; overtime_minutes?: number | null; break_minutes?: number | null };
-
-const kstHM = (ts: string) => new Date(new Date(ts).getTime() + 9 * 3600_000).toISOString().slice(11, 16);
+/** 조퇴 기준: 지문 근태의 평일 끝 시각 (17:30~18:00 퇴근은 조퇴가 아니다) */
+export const WORK_END = "17:30";
 
 export type MonthSummary = {
-  workdays: number; worked: number; late: number; early: number; absent: number; leaveDays: number; overtimeMin: number;
-  lateDates: string[]; absentDates: string[];
+  /** 그 달 평일 근무일 (공휴일·입사 전 빼고) */ workdays: number;
+  /** 도장(또는 고친 시각)이 있는 날, 주말 포함 */ stamped: number;
+  late: number; early: number;
+  /** 지문 기록이 올라온 평일인데 도장도 휴가도 없는 날 */ noStamp: number;
+  /** 출근·퇴근 중 하나만 찍힌 평일 */ oneStamp: number;
+  /** 오늘 전 평일인데 아직 지문 기록이 안 올라온 날 (세지 않는다) */ notUploaded: number;
+  leaveDays: number;
+  lateDates: string[]; earlyDates: string[]; noStampDates: string[]; oneStampDates: string[];
+  /** 이 달에 이 사람 지문 기록이 하나라도 있는지 */ hasData: boolean;
 };
 
 /**
- * 한 사람의 한 달(YYYY-MM) 근태: 평일 근무일 중 출근한 날, 지각(08:30 지나 출근), 조퇴(18:00 전 퇴근),
- * 결근(오늘 이전 평일인데 출근·휴가 모두 없음), 승인된 휴가 일수, 연장근무.
+ * 한 사람의 한 달(YYYY-MM) 근태를 지문 출퇴근기 기록으로 센다.
+ * days: 날짜 → 그날 도장들 (파일에 있는 날만; 도장 없는 날은 빈 배열), fixes: 「지문 근태」에서 고친 출근·퇴근 (도장보다 먼저).
+ * 출근 = 첫 도장, 퇴근 = 마지막 도장 (10분 안 도장은 한 번, 하나뿐이면 정오 전 = 출근만 / 뒤 = 퇴근만).
+ * 지각 = 출근이 08:30 넘음, 조퇴 = 퇴근이 17:30 전 (반차한 날은 빼고, 오늘은 조퇴로 안 센다).
  */
-export function monthSummary(month: string, today: string, records: Att[], leaves: LeaveRequest[], joinDate?: string | null): MonthSummary {
+export function monthSummary(
+  month: string, today: string, days: Map<string, string[]>, fixes: Map<string, FpFix>, leaves: LeaveRequest[], joinDate?: string | null,
+): MonthSummary {
   const [y, m] = month.split("-").map(Number);
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const approved = leaves.filter((l) => l.status === "승인");
-  const byDate = new Map(records.map((r) => [r.date, r]));
-  const out: MonthSummary = { workdays: 0, worked: 0, late: 0, early: 0, absent: 0, leaveDays: 0, overtimeMin: 0, lateDates: [], absentDates: [] };
+  const out: MonthSummary = {
+    workdays: 0, stamped: 0, late: 0, early: 0, noStamp: 0, oneStamp: 0, notUploaded: 0, leaveDays: 0,
+    lateDates: [], earlyDates: [], noStampDates: [], oneStampDates: [], hasData: days.size > 0 || fixes.size > 0,
+  };
   for (let d = 1; d <= last; d++) {
     const ds = `${month}-${String(d).padStart(2, "0")}`;
-    const r = byDate.get(ds);
-    if (r?.overtime_minutes) out.overtimeMin += r.overtime_minutes;
-    if (isHolidayOrWeekend(ds) || (joinDate && ds < joinDate)) { if (r?.clock_in) out.worked++; continue; }
+    const uploaded = days.has(ds) || fixes.has(ds);
+    const side = uploaded ? fpSide(days.get(ds), fixes.get(ds)) : null;
+    const any = !!(side?.inAt || side?.outAt);
+    if (any) out.stamped++;
+    if (isHolidayOrWeekend(ds) || (joinDate && ds < joinDate)) continue;
     out.workdays++;
     const leave = approved.filter((l) => l.start_date <= ds && l.end_date >= ds);
     const fullDayOff = leave.some((l) => l.kind !== "오전반차" && l.kind !== "오후반차");
     if (leave.length) out.leaveDays += fullDayOff ? 1 : 0.5;
-    if (r?.clock_in) {
-      out.worked++;
-      const amHalf = leave.some((l) => l.kind === "오전반차"), pmHalf = leave.some((l) => l.kind === "오후반차");
-      if (!amHalf && kstHM(r.clock_in) > WORK_START) { out.late++; out.lateDates.push(ds); }
-      if (r.clock_out && !pmHalf && kstHM(r.clock_out) < WORK_END) out.early++;
-    } else if (!fullDayOff && ds < today) {
-      out.absent++; out.absentDates.push(ds);
+    if (!side) {
+      if (ds < today && !fullDayOff) out.notUploaded++;
+      continue;
     }
+    if (!any) {
+      if (!fullDayOff) { out.noStamp++; out.noStampDates.push(ds); }
+      continue;
+    }
+    if (!side.inAt || !side.outAt) { out.oneStamp++; out.oneStampDates.push(ds); }
+    const amHalf = leave.some((l) => l.kind === "오전반차"), pmHalf = leave.some((l) => l.kind === "오후반차");
+    if (side.inAt && !amHalf && !fullDayOff && side.inAt > WORK_START) { out.late++; out.lateDates.push(ds); }
+    if (side.outAt && !pmHalf && !fullDayOff && ds < today && side.outAt < WORK_END) { out.early++; out.earlyDates.push(ds); }
   }
   out.leaveDays = round1(out.leaveDays);
   return out;

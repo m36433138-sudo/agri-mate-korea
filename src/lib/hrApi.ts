@@ -1,8 +1,11 @@
+import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { db } from "@/components/partReceipts/receiptData";
 import { sendPush } from "@/lib/appPush";
 import { fmtDays, type LeaveAdjustment, type LeaveKind, type LeaveRequest } from "@/lib/hr";
+import { fetchAllRows } from "@/lib/pagination";
+import type { FpFix } from "@/lib/fingerprintAttendance";
 
 /** 인사카드 (관리자는 전원, 직원은 RLS 로 자기 것만) */
 export type HrEmployee = {
@@ -163,19 +166,41 @@ export function useDeleteAdjustment() {
   });
 }
 
-/** 한 달 출퇴근 기록 (관리자: 전원) */
-export function useMonthAttendance(month: string) {
-  return useQuery({
-    queryKey: ["hr-month-attendance", month],
+/** 한 달(달력 기준) 지문 출퇴근기 기록 + 「지문 근태」에서 고친 시각 (관리자). 이름으로 묶어 돌려준다. */
+export function useMonthFingerprint(month: string) {
+  const [y, m] = month.split("-").map(Number);
+  const from = `${month}-01`;
+  const to = `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`;
+  // 키 앞머리를 「지문 근태」 탭과 같게 둬서, 거기서 올리거나 고치면 여기도 새로 읽는다
+  const days = useQuery({
+    queryKey: ["fingerprint-days", "month", month],
     staleTime: 60_000,
-    queryFn: async () => {
-      const [y, m] = month.split("-").map(Number);
-      const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
-      const { data, error } = await supabase.from("attendance_records")
-        .select("employee_id, date, clock_in, clock_out, overtime_minutes, break_minutes")
-        .gte("date", `${month}-01`).lte("date", `${month}-${String(last).padStart(2, "0")}`).limit(5000);
-      if (error) throw new Error(error.message);
-      return (data ?? []) as { employee_id: string; date: string; clock_in: string | null; clock_out: string | null; overtime_minutes: number | null; break_minutes: number | null }[];
-    },
+    queryFn: () => fetchAllRows<{ employee_name: string; work_date: string; stamps: string[] | null }>((a, b) =>
+      db.from("fingerprint_days").select("employee_name, work_date, stamps").gte("work_date", from).lte("work_date", to).order("work_date").order("id").range(a, b)),
   });
+  const fixes = useQuery({
+    queryKey: ["fingerprint-fixes", "month", month],
+    staleTime: 60_000,
+    queryFn: () => fetchAllRows<FpFix & { employee_name: string; work_date: string }>((a, b) =>
+      db.from("fingerprint_fixes").select("employee_name, work_date, in_at, out_at, note").gte("work_date", from).lte("work_date", to).order("work_date").order("id").range(a, b)),
+  });
+  const byName = useMemo(() => {
+    const stamps = new Map<string, Map<string, string[]>>();
+    let latest: string | null = null;
+    // 장흥·강진 두 기계에 같은 날 도장이 있으면 합친다
+    for (const r of days.data ?? []) {
+      const p = stamps.get(r.employee_name) ?? new Map<string, string[]>();
+      p.set(r.work_date, [...new Set([...(p.get(r.work_date) ?? []), ...(r.stamps ?? [])])].sort());
+      stamps.set(r.employee_name, p);
+      if (!latest || r.work_date > latest) latest = r.work_date;
+    }
+    const fixed = new Map<string, Map<string, FpFix>>();
+    for (const f of fixes.data ?? []) {
+      const p = fixed.get(f.employee_name) ?? new Map<string, FpFix>();
+      p.set(f.work_date, { in_at: f.in_at, out_at: f.out_at, note: f.note });
+      fixed.set(f.employee_name, p);
+    }
+    return { stamps, fixed, latest };
+  }, [days.data, fixes.data]);
+  return { ...byName, isLoading: days.isLoading || fixes.isLoading, error: days.error ?? fixes.error };
 }

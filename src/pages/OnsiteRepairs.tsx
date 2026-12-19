@@ -2,6 +2,7 @@ import { lazy, Suspense, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { useLiveStaff } from "@/hooks/useMyAttendance";
+import { TripSharePill } from "@/components/location/TripShare";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -137,6 +138,7 @@ export default function OnsiteRepairs() {
         sub={<>할 일 {counts.todo}건 · 오늘 {counts.today}건{counts.need > 0 && <> · <button type="button" className="text-amber-700 dark:text-amber-400 font-semibold underline-offset-2 hover:underline" onClick={() => { setTab("done"); setNeedOnly(true); setLimit(100); }}>수리 기록 없음 {counts.need}건</button></>}<span className="hidden sm:inline"> · 구글시트 「출장」 탭에 백업</span></>}
         actions={
           <>
+            <TripSharePill />
             {canManage && (
               <Button onClick={() => setModal({ open: true, visit: null })} className="h-11 rounded-full px-5">
                 <Plus className="h-4 w-4 mr-1" /> 방문수리 추가
