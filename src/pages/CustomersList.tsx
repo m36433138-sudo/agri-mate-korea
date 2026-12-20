@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
-import { useListFilter } from "@/hooks/useListFilter";
+import { filterCustomers } from "@/lib/customerSearch";
 import { Link } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -129,10 +129,9 @@ export default function CustomersList() {
     },
   });
 
-  const { search, setSearch, filtered } = useListFilter<Customer>({
-    data: customers,
-    searchFields: ["name", "phone"],
-  });
+  // 이름·연락처(숫자만 쳐도)·주소, 띄어 쓴 낱말은 모두 맞아야 함 (src/lib/customerSearch.ts)
+  const [search, setSearch] = useState("");
+  const filtered = useMemo(() => filterCustomers(customers, search), [customers, search]);
 
   const handleSheetImport = async () => {
     setImporting(true);
@@ -207,7 +206,7 @@ export default function CustomersList() {
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
         <div role="search" aria-label="고객 검색" className="w-full sm:max-w-xl sm:flex-1">
-          <SearchField value={search} onChange={setSearch} placeholder="이름 또는 연락처로 찾기" />
+          <SearchField value={search} onChange={setSearch} placeholder="이름·연락처·주소로 찾기" />
         </div>
         <div className="[&_button]:flex-1 sm:shrink-0">
           <Segmented<"all" | "mine"> label="보기" value={mine} onChange={setMine} options={[
@@ -227,7 +226,7 @@ export default function CustomersList() {
         <div className="space-y-2">{[1,2,3,4,5].map(i => <Skeleton key={i} className="h-16 w-full rounded-2xl" />)}</div>
       ) : list?.length === 0 ? (
         <div className="rounded-3xl border border-border/70 bg-card px-5 py-16 text-center text-muted-foreground text-sm [overflow-wrap:anywhere]">
-          {mine === "mine" && !search ? "아직 내 고객이 없어요. 고객 옆 ☆ 를 누르면 여기 모여요." : search ? (mine === "mine" ? "내 고객에 검색 결과가 없어요. 전체 고객에서도 찾아보세요." : "검색 결과가 없어요. 이름이나 연락처를 확인해 주세요.") : "등록된 고객이 없습니다."}
+          {mine === "mine" && !search ? "아직 내 고객이 없어요. 고객 옆 ☆ 를 누르면 여기 모여요." : search ? (mine === "mine" ? "내 고객에 검색 결과가 없어요. 전체 고객에서도 찾아보세요." : "검색 결과가 없어요. 이름·연락처·주소를 확인해 주세요.") : "등록된 고객이 없습니다."}
         </div>
       ) : (
         <>
