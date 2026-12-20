@@ -6409,7 +6409,17 @@ export type Database = {
       }
       _trash_block_reason: { Args: { p_tx: number }; Returns: string }
       _trash_priority: { Args: { p_table: string }; Returns: number }
-      add_machine_unit: { Args: { p: Json }; Returns: Json }
+      _unit_from_attachment: {
+        Args: {
+          a: Omit<
+            Database["public"]["Tables"]["machine_attachments"]["Row"],
+            Database["public"]["Tables"]["machine_attachments"]["ComputedFields"]
+          >
+          p_backup?: Json
+          p_strict?: boolean
+        }
+        Returns: Json
+      }
       add_board_parts_to_insurance: {
         Args: {
           p_insurance_repair_id: string
@@ -6418,6 +6428,7 @@ export type Database = {
         }
         Returns: Json
       }
+      add_machine_unit: { Args: { p: Json }; Returns: Json }
       ai_claim: { Args: { p_feature: string; p_user: string }; Returns: Json }
       ai_finish: {
         Args: {
