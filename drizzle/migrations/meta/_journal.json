@@ -689,6 +689,13 @@
       "breakpoints": true
     },
     {
+      "idx": 98,
+      "version": "7",
+      "when": 1797778556498,
+      "tag": "0098_preserve_deleted_draft_conversion",
+      "breakpoints": true
+    },
+    {
       "idx": 99,
       "version": "7",
       "when": 1797779659892,

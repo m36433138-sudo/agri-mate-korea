@@ -51,7 +51,7 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpe
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState<RepairDraft | null>(null);
-  // 이 칸의 임시 수리 상태: 쓰는 중 / 이미 수리이력으로 올림 / 올린 수리이력이 지워짐 / 예전 다른 손님 작업
+  // 이 칸의 임시 수리 상태: 쓰는 중 / 이미 올림(연결됨·예전 기록) / 올린 수리이력이 지워짐 / 예전 다른 손님 작업
   const [state, setState] = useState<DraftState>({ kind: "none" });
   const [posted, setPosted] = useState<{ repair_date: string; total_cost: number | null; customer: string | null; machine: string | null } | null>(null);
   // 예전 다른 손님 작업이 남은 칸: 처음 저장할 때 비우고 새로 쓴다
@@ -144,7 +144,7 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpe
   /** 같은 칸에 새 작업으로 다시 쓰기 (이미 올린 수리이력은 그대로 둔다) */
   const startFresh = async () => {
     if (!draft) return;
-    if (state.kind === "converted" && !confirm("이미 수리이력으로 올린 작업이에요.\n같은 수리를 또 올리면 손님에게 두 번 청구돼요.\n정말 다른 새 작업일 때만 「확인」을 눌러 주세요.")) return;
+    if ((state.kind === "converted" || state.kind === "legacy") && !confirm("이미 수리이력으로 올린 작업이에요.\n같은 수리를 또 올리면 손님에게 두 번 청구돼요.\n정말 다른 새 작업일 때만 「확인」을 눌러 주세요.")) return;
     try {
       const fresh = await resetDraft.mutateAsync({ id: draft.id, ...rowFields() });
       setDraft(fresh);
@@ -171,7 +171,7 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpe
     }
   };
 
-  const locked = state.kind === "converted" || state.kind === "orphaned";
+  const locked = state.kind === "converted" || state.kind === "legacy" || state.kind === "orphaned";
 
   // 찍어 온 사진이 있으면 불러온 뒤 바로 「사진으로 부품 넣기」를 연다
   useEffect(() => {
@@ -398,13 +398,15 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpe
 
         {loading ? (
           <div className="py-8 text-center text-muted-foreground">불러오는 중...</div>
-        ) : state.kind === "converted" ? (
+        ) : state.kind === "converted" || state.kind === "legacy" ? (
           <div className="space-y-3">
             <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm space-y-1">
               <p className="font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4" />이미 수리이력으로 올렸어요
               </p>
-              {posted ? (
+              {state.kind === "legacy" ? (
+                <p className="text-xs">예전에 올린 작업이라 연결된 수리이력 번호는 남아 있지 않아요. 삭제된 것이 아니니 같은 수리를 다시 올리지 마세요.</p>
+              ) : posted ? (
                 <p className="text-xs">
                   {posted.repair_date} · {posted.customer ?? "재고 기계"} · {posted.machine ?? "-"} · {(posted.total_cost ?? 0).toLocaleString()}원
                 </p>

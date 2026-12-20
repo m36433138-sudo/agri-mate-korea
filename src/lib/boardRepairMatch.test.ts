@@ -118,8 +118,8 @@ describe("boardMismatch", () => {
 });
 
 describe("draftState (작업현황판 한 칸의 임시 수리)", () => {
-  const d = (x: Partial<{ is_finalized: boolean; repair_id: string | null; customer_name: string | null }>) =>
-    ({ is_finalized: false, repair_id: null, customer_name: "가손님", ...x });
+  const d = (x: Partial<{ is_finalized: boolean; repair_id: string | null; converted_at: string | null; customer_name: string | null }>) =>
+    ({ is_finalized: false, repair_id: null, converted_at: null, customer_name: "가손님", ...x });
   it("없음 / 쓰는 중", () => {
     expect(draftState(null, "가손님").kind).toBe("none");
     expect(draftState(d({}), "가손님").kind).toBe("open");
@@ -127,8 +127,11 @@ describe("draftState (작업현황판 한 칸의 임시 수리)", () => {
   it("이미 올림 → 다시 못 올린다", () => {
     expect(draftState(d({ is_finalized: true, repair_id: "r1" }), "가손님(관산)")).toEqual({ kind: "converted", repairId: "r1" });
   });
-  it("올린 수리이력이 지워짐", () => {
-    expect(draftState(d({ is_finalized: true }), "가손님").kind).toBe("orphaned");
+  it("repair_id가 없는 예전 전환은 삭제가 아니라 이미 올린 작업으로 잠근다", () => {
+    expect(draftState(d({ is_finalized: true }), "가손님").kind).toBe("legacy");
+  });
+  it("연결됐던 수리이력이 실제로 지워진 작업만 다시 연다", () => {
+    expect(draftState(d({ is_finalized: true, converted_at: "2026-12-15T00:00:00Z" }), "가손님").kind).toBe("orphaned");
   });
   it("같은 칸의 예전 다른 손님 작업은 새 작업으로", () => {
     expect(draftState(d({ is_finalized: true, repair_id: "r1" }), "나손님").kind).toBe("stale");
