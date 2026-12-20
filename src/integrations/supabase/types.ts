@@ -14,6 +14,43 @@ export type Database = {
   }
   public: {
     Tables: {
+      accounting_close_log: {
+        Row: {
+          action: string
+          actor: string | null
+          actor_name: string | null
+          created_at: string
+          id: string
+          note: string | null
+          through_after: string | null
+          through_before: string | null
+          totals: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor?: string | null
+          actor_name?: string | null
+          created_at?: string
+          id?: string
+          note?: string | null
+          through_after?: string | null
+          through_before?: string | null
+          totals?: Json | null
+        }
+        Update: {
+          action?: string
+          actor?: string | null
+          actor_name?: string | null
+          created_at?: string
+          id?: string
+          note?: string | null
+          through_after?: string | null
+          through_before?: string | null
+          totals?: Json | null
+        }
+        Relationships: []
+      }
       ai_settings: {
         Row: {
           daily_budget_krw: number
@@ -2873,6 +2910,9 @@ export type Database = {
       ledger_settings: {
         Row: {
           activated_at: string
+          closed_at: string | null
+          closed_by: string | null
+          closed_through: string | null
           id: number
           switch_date: string
           updated_at: string
@@ -2881,6 +2921,9 @@ export type Database = {
         ComputedFields: never
         Insert: {
           activated_at?: string
+          closed_at?: string | null
+          closed_by?: string | null
+          closed_through?: string | null
           id?: number
           switch_date?: string
           updated_at?: string
@@ -2888,6 +2931,9 @@ export type Database = {
         }
         Update: {
           activated_at?: string
+          closed_at?: string | null
+          closed_by?: string | null
+          closed_through?: string | null
           id?: number
           switch_date?: string
           updated_at?: string
@@ -6430,6 +6476,11 @@ export type Database = {
         }
         Returns: Json
       }
+      accounting_close_preview: { Args: { p_through: string }; Returns: Json }
+      accounting_closed_through: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       add_board_parts_to_insurance: {
         Args: {
           p_insurance_repair_id: string
@@ -6909,6 +6960,10 @@ export type Database = {
       }
       search_normalize: { Args: { value: string }; Returns: string }
       sell_machine: { Args: { p: Json }; Returns: Json }
+      set_accounting_close: {
+        Args: { p_note?: string; p_through: string | null }
+        Returns: Json
+      }
       set_customer_bill_to: {
         Args: { p_bill_to: string; p_customer: string }
         Returns: Json

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import * as XLSX from "xlsx";
 import { AlertTriangle, ChevronLeft, ChevronRight, Download, Info, Users } from "lucide-react";
@@ -7,7 +7,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { PageHeader, SearchField, ShowMore } from "@/components/page/PageParts";
+import { PageHeader, SearchField, Segmented, ShowMore } from "@/components/page/PageParts";
+import { MonthCloseBoard } from "@/components/accounting/MonthCloseBoard";
 import { kstToday } from "@/components/used/usedData";
 import { fetchAllRows } from "@/lib/pagination";
 import { filterCustomers } from "@/lib/customerSearch";
@@ -21,15 +22,23 @@ import { cn } from "@/lib/utils";
 const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
 const md = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
 
+type AccTab = "vat" | "close";
+
 /**
- * 세무·마감 (관리자 또는 「세무·마감 조회」): 부가세 기·분기별로 매출(과세·영세율·면세)·매입·지출 부가세를 모아
- * 매출세액 − 매입세액 = 예상 납부세액을 본다. 세무사에게 넘기기 전 확인용 참고값.
+ * 세무·마감 (관리자 또는 「세무·마감 조회」):
+ * - 부가세 집계: 부가세 기·분기별로 매출(과세·영세율·면세)·매입·지출 부가세를 모아 매출세액 − 매입세액 = 예상 납부세액 (세무사 확인 전 참고값)
+ * - 월마감: 마감일까지의 돈 기록을 잠그고(관리자), 마감/다시 열기 기록을 본다 (?tab=close)
  */
 export default function AccountingPage() {
+  const [params, setParams] = useSearchParams();
+  const tab: AccTab = params.get("tab") === "close" ? "close" : "vat";
+  const setTab = (t: AccTab) => setParams((p) => { const n = new URLSearchParams(p); if (t === "vat") n.delete("tab"); else n.set("tab", t); return n; }, { replace: true });
   return (
     <div className="space-y-4 max-w-5xl">
-      <PageHeader title="세무·마감" sub="부가세 신고 기간별로 매출·매입 부가세를 모아 봐요" />
-      <VatBoard />
+      <PageHeader title="세무·마감" sub={tab === "close" ? "마감한 기간의 돈 기록은 고치거나 지울 수 없게 잠가요" : "부가세 신고 기간별로 매출·매입 부가세를 모아 봐요"} />
+      <div className="flex"><Segmented<AccTab> label="세무·마감 보기" value={tab} onChange={setTab}
+        options={[{ value: "vat", label: "부가세 집계" }, { value: "close", label: "월마감" }]} /></div>
+      {tab === "close" ? <MonthCloseBoard /> : <VatBoard />}
     </div>
   );
 }
