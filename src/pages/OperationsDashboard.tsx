@@ -521,7 +521,7 @@ export default function OperationsDashboard() {
 
   const formBranch = editRow?._branch ?? (branch === "전체" ? "장흥" : branch);
 
-  const GRID = "112px 54px 102px minmax(156px,1.1fr) minmax(155px,1fr) 96px 270px";
+  const GRID = "104px 54px 94px minmax(142px,1.1fr) minmax(155px,1fr) 90px 270px";
 
   return (
     <div className="space-y-4">
@@ -646,7 +646,7 @@ export default function OperationsDashboard() {
       {!isLoading && filtered.length > 0 && (
         <div className="hidden xl:block rounded-2xl border border-border/70 bg-card card-shadow overflow-x-auto">
           <div
-            className="grid text-[13px] font-medium text-muted-foreground border-b border-border/60 px-5 py-3"
+            className="grid text-[13px] font-medium text-muted-foreground border-b border-border/60 px-4 py-3"
             style={{ gridTemplateColumns: GRID }}
           >
             <span>상태</span>
@@ -678,7 +678,7 @@ export default function OperationsDashboard() {
                 className="border-b border-border/50 last:border-0 transition-colors hover:bg-foreground/[0.03]"
                 style={{ boxShadow: `inset 3px 0 0 ${meta.color}` }}
               >
-                <div className="grid items-center px-5 py-3" style={{ gridTemplateColumns: GRID }}>
+                <div className="grid items-center px-4 py-3" style={{ gridTemplateColumns: GRID }}>
                   <div className="min-w-0 pr-1"><StatusBadge status={status} label={row.status_label} /></div>
                   <div><BranchBadge branch={row._branch} /></div>
                   <div className="font-bold text-[15px] truncate pr-2 flex items-center gap-1.5 min-w-0"><RowName row={row} owner={owner} stock={stockOf(row)} /></div>
@@ -732,7 +732,7 @@ export default function OperationsDashboard() {
                   />
                 </div>
                 {reqExpanded && row.손님요구사항 && (
-                  <div className="px-5 pb-3 pl-[calc(112px+54px+20px)]">
+                  <div className="pr-4 pb-3 pl-[calc(104px+54px+1rem)]">
                     <div className="text-sm text-foreground/85 bg-muted/60 rounded-xl px-3.5 py-2.5 leading-relaxed whitespace-pre-wrap">
                       {row.손님요구사항}
                     </div>

@@ -289,7 +289,7 @@ export default function Dashboard() {
                     <p className="text-xs text-muted-foreground font-mono truncate">{m.serial_number} · {formatDate(m.entry_date)}</p>
                   </div>
                 </div>
-                <TypeBadge type={m.machine_type} />
+                <span className="shrink-0 whitespace-nowrap"><TypeBadge type={m.machine_type} /></span>
               </Link>
             ))}
           </div>
