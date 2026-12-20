@@ -23,6 +23,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           code: string
           id?: string
@@ -2577,6 +2578,40 @@ export type Database = {
         }
         Relationships: []
       }
+      inventory_location_photos: {
+        Row: {
+          branch: string
+          created_at: string
+          created_by: string | null
+          id: string
+          location: string | null
+          note: string | null
+          part_code: string
+          photo_path: string
+        }
+        ComputedFields: never
+        Insert: {
+          branch: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          location?: string | null
+          note?: string | null
+          part_code: string
+          photo_path: string
+        }
+        Update: {
+          branch?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          location?: string | null
+          note?: string | null
+          part_code?: string
+          photo_path?: string
+        }
+        Relationships: []
+      }
       inventory_moves: {
         Row: {
           actor: string | null
@@ -2638,40 +2673,6 @@ export type Database = {
           ref_id?: string | null
           ref_type?: string | null
           tx?: number
-        }
-        Relationships: []
-      }
-      inventory_location_photos: {
-        Row: {
-          branch: string
-          created_at: string
-          created_by: string | null
-          id: string
-          location: string | null
-          note: string | null
-          part_code: string
-          photo_path: string
-        }
-        ComputedFields: never
-        Insert: {
-          branch: string
-          created_at?: string
-          created_by?: string | null
-          id?: string
-          location?: string | null
-          note?: string | null
-          part_code: string
-          photo_path: string
-        }
-        Update: {
-          branch?: string
-          created_at?: string
-          created_by?: string | null
-          id?: string
-          location?: string | null
-          note?: string | null
-          part_code?: string
-          photo_path?: string
         }
         Relationships: []
       }
@@ -2864,6 +2865,64 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      ledger_close_hold: {
+        Row: {
+          discount_amount: number | null
+          entry_date: string | null
+          id: number
+          item_code: string | null
+          kind: string | null
+          origin_id: string | null
+          origin_type: string | null
+          paid_amount: number | null
+          quantity: number | null
+          source_key: string | null
+          supply_amount: number | null
+          tax_type: string | null
+          total_amount: number | null
+          tx: number
+          unit_price: number | null
+          vat_amount: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          discount_amount?: number | null
+          entry_date?: string | null
+          id?: number
+          item_code?: string | null
+          kind?: string | null
+          origin_id?: string | null
+          origin_type?: string | null
+          paid_amount?: number | null
+          quantity?: number | null
+          source_key?: string | null
+          supply_amount?: number | null
+          tax_type?: string | null
+          total_amount?: number | null
+          tx?: number
+          unit_price?: number | null
+          vat_amount?: number | null
+        }
+        Update: {
+          discount_amount?: number | null
+          entry_date?: string | null
+          id?: number
+          item_code?: string | null
+          kind?: string | null
+          origin_id?: string | null
+          origin_type?: string | null
+          paid_amount?: number | null
+          quantity?: number | null
+          source_key?: string | null
+          supply_amount?: number | null
+          tax_type?: string | null
+          total_amount?: number | null
+          tx?: number
+          unit_price?: number | null
+          vat_amount?: number | null
+        }
+        Relationships: []
       }
       ledger_entries: {
         Row: {
@@ -6479,11 +6538,47 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      _close_merging: { Args: Record<PropertyKey, never>; Returns: boolean }
+      _close_refuse: {
+        Args: { p_date: string; p_what: string }
+        Returns: undefined
+      }
+      _close_totals: { Args: { p_from: string; p_to: string }; Returns: Json }
       _customer_rebill: { Args: { p_customer: string }; Returns: Json }
       _employee_resident_store: {
         Args: { p_employee: string; p_value: string }
         Returns: string
       }
+      _inv_group: { Args: { p_kind: string; p_op: string }; Returns: string }
+      _inv_kind: { Args: { p_reason: string }; Returns: string }
+      _inv_ref_cost: {
+        Args: { p_code: string; p_purchase: number }
+        Returns: number
+      }
+      _inv_valued_moves: {
+        Args: { p_code?: string; p_to: string }
+        Returns: {
+          actor_name: string
+          amount: number
+          at: string
+          avg_after: number
+          branch: string
+          cost: number
+          grp: string
+          id: number
+          kind: string
+          move_date: string
+          op: string
+          part_code: string
+          part_name: string
+          qty: number
+          qty_after: number
+          reason: string
+          ref_id: string
+          ref_type: string
+        }[]
+      }
+      _is_closed_date: { Args: { p_date: string }; Returns: boolean }
       _ledger_line: {
         Args: {
           p_code: string
@@ -6527,6 +6622,11 @@ export type Database = {
         }
         Returns: string[]
       }
+      _merge_customers_core: {
+        Args: { p_dst: string; p_reason?: string; p_src: string }
+        Returns: Json
+      }
+      _merge_machines_core: { Args: { p: Json }; Returns: Json }
       _mount_stock_attachment: {
         Args: { p_host: string; p_unit: string }
         Returns: Json
@@ -6568,13 +6668,13 @@ export type Database = {
         Returns: Json
       }
       accounting_close_preview: { Args: { p_through: string }; Returns: Json }
-      accounting_export: {
-        Args: { p_from: string; p_to: string }
-        Returns: Json
-      }
       accounting_closed_through: {
         Args: Record<PropertyKey, never>
         Returns: string
+      }
+      accounting_export: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
       }
       add_board_parts_to_insurance: {
         Args: {
@@ -6726,7 +6826,7 @@ export type Database = {
         Returns: {
           adj_amt: number
           adj_qty: number
-          avg_cost: number | null
+          avg_cost: number
           branch: string
           close_amt: number
           close_qty: number
@@ -6739,31 +6839,34 @@ export type Database = {
           out_amt: number
           out_qty: number
           part_code: string
-          part_name: string | null
+          part_name: string
           reval_amt: number
         }[]
       }
-      inventory_moves_status: { Args: Record<PropertyKey, never>; Returns: Json }
+      inventory_moves_status: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       inventory_part_moves: {
         Args: { p_code: string; p_from: string; p_to: string }
         Returns: {
-          actor_name: string | null
+          actor_name: string
           amount: number
           at: string
-          avg_after: number | null
+          avg_after: number
           branch: string
-          cost: number | null
+          cost: number
           grp: string
           id: number
-          kind: string | null
+          kind: string
           move_date: string
           op: string
-          part_name: string | null
+          part_name: string
           qty: number
           qty_after: number
-          reason: string | null
-          ref_id: string | null
-          ref_type: string | null
+          reason: string
+          ref_id: string
+          ref_type: string
         }[]
       }
       is_chat_room_member: {
@@ -7101,7 +7204,7 @@ export type Database = {
       search_normalize: { Args: { value: string }; Returns: string }
       sell_machine: { Args: { p: Json }; Returns: Json }
       set_accounting_close: {
-        Args: { p_note?: string; p_through: string | null }
+        Args: { p_note?: string; p_through: string }
         Returns: Json
       }
       set_customer_bill_to: {
