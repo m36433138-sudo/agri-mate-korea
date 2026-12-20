@@ -14,6 +14,33 @@ export type Database = {
   }
   public: {
     Tables: {
+      accounting_account_map: {
+        Row: {
+          code: string
+          id: string
+          key: string
+          name: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          code: string
+          id?: string
+          key: string
+          name: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          code?: string
+          id?: string
+          key?: string
+          name?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       accounting_close_log: {
         Row: {
           action: string
@@ -6541,6 +6568,10 @@ export type Database = {
         Returns: Json
       }
       accounting_close_preview: { Args: { p_through: string }; Returns: Json }
+      accounting_export: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
       accounting_closed_through: {
         Args: Record<PropertyKey, never>
         Returns: string

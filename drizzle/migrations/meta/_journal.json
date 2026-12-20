@@ -729,6 +729,13 @@
       "when": 1797792175424,
       "tag": "0103_inventory_moves",
       "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1797793072451,
+      "tag": "0104_douzone_export",
+      "breakpoints": true
     }
   ]
 }
