@@ -114,7 +114,8 @@ function useStatsData(span: DateRange) {
       const { data, error } = await db
         .from("machine_sales_history")
         .select("id, event_date, price, deduction, notes, machines!machine_sales_history_machine_id_fkey(id, model_name, machine_type, salesperson), from_customer:customers!machine_sales_history_from_customer_id_fkey(name)")
-        .eq("event_type", "return").gte("event_date", span.from).lte("event_date", span.to)
+        // 같이 판 작업기의 반납 줄(related_machine_id 있음)은 본기계 반납 한 건에 들어 있어 세지 않는다
+        .eq("event_type", "return").is("related_machine_id", null).gte("event_date", span.from).lte("event_date", span.to)
         .order("event_date", { ascending: false });
       if (error) throw error;
       return data ?? [];

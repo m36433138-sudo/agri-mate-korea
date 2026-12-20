@@ -33,6 +33,8 @@ import { useStockCostSheet } from "@/components/machines/costData";
 import { signedWon } from "@/lib/ledgerSlip";
 import { SaleProfitFields, SaleProfitHeading } from "@/components/machines/SaleProfitFields";
 import { cn } from "@/lib/utils";
+import { useMountedUnits } from "@/components/machines/MachineUnits";
+import { packageNotes, packagePayload, packageTotal, type PackageUnit } from "@/lib/machineKind";
 
 const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "국제", "존디어", "기타"];
 const digits = (s: string) => s.replace(/[^\d]/g, "");
@@ -72,6 +74,15 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
   const [dupOk, setDupOk] = useState(false);
   const [mjOk, setMjOk] = useState(false);
   const [costs, setCosts] = useState<CostForm>(() => emptyCostForm(machine.purchase_price));
+  // 이 기계에 달린 재고 작업기(기계관리에 한 줄씩 있는 것): 같이 팔지, 떼어 둘지 하나씩 고른다
+  const { data: mountedRows } = useMountedUnits(open && !linkOnly ? machine.id : undefined);
+  const stockUnits = useMemo(() => (mountedRows ?? []).filter((u) => u.status === "재고중"), [mountedRows]);
+  const [units, setUnits] = useState<PackageUnit[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    setUnits(stockUnits.map((u) => ({ id: u.id, model_name: u.model_name, serial_number: u.serial_number, action: "sell", price: "" })));
+  }, [open, stockUnits]);
+  const setUnit = (id: string, p: Partial<PackageUnit>) => setUnits((xs) => xs.map((u) => (u.id === id ? { ...u, ...p } : u)));
 
   useEffect(() => {
     if (open) {
@@ -154,11 +165,11 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
 
   const save = async () => {
     setSaving(true);
-    const { data, error } = await supabase.rpc("sell_machine" as never, { p: { ...salePayload(f, machine.id, linkOnly), costs: costPayload } } as never);
+    const { data, error } = await supabase.rpc("sell_machine" as never, { p: { ...salePayload(f, machine.id, linkOnly), costs: costPayload, ...(units.length ? { attachments: packagePayload(units) } : {}) } } as never);
     setSaving(false);
     if (error) { toast.error(linkOnly ? "고객 연결을 못 했어요" : "판매 처리를 못 했어요", { description: error.message }); return; }
     const r = (data ?? {}) as { buyer_customer_id?: string | null; trade_in_machine_id?: string | null };
-    for (const k of ["machine", "machines", "machine-sales-history", "customers", "customers-search", "customer-machines", "customer-machine-history", "sale-buyer-machines", "sale-costs", "sale-profits", "stock-costs", "customer-ledger", "finance", "ledger-overlaps"]) qc.invalidateQueries({ queryKey: [k] });
+    for (const k of ["machine", "machines", "machine-units", "machine-sales-history", "customers", "customers-search", "customer-machines", "customer-machine-history", "sale-buyer-machines", "sale-costs", "sale-profits", "stock-costs", "customer-ledger", "finance", "ledger-overlaps"]) qc.invalidateQueries({ queryKey: [k] });
     invalidateUsed(qc);
     toast.success(linkOnly ? "고객에게 연결했어요" : "판매 처리했어요", {
       description: saleSummary(f, linkOnly) + (costPayload?.purchase_cost != null ? ` · 손익 ${signedWon(profit)}` : ""),
@@ -204,12 +215,16 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
     }
     if (listing) out.push("중고 매물은 판매완료가 되고, 마켓에 올렸으면 마켓에서도 판매완료로 바뀌어요");
     if (f.prevOwner?.register && !f.prevOwner.linked && f.prevOwner.name.trim()) out.push(`전 주인 「${f.prevOwner.name.trim()}」을(를) 고객으로 등록해요`);
+    const sold = units.filter((u) => u.action === "sell");
+    const kept = units.filter((u) => u.action === "detach");
+    if (sold.length) out.push(`달린 작업기 ${sold.map((u) => u.model_name).join(", ")}도 같은 손님에게 같이 팔아요${packageTotal("0", sold) > 0 ? ` · 작업기 값 ${won(packageTotal("0", sold))}` : ""}`);
+    if (kept.length) out.push(`작업기 ${kept.map((u) => u.model_name).join(", ")}은(는) 떼어서 재고로 남겨요`);
     if (!linkOnly && f.tradeIn.on) {
       const t = f.tradeIn.mode === "existing" ? (pickedTrade ? `${pickedTrade.model_name}` : "고른 손님 기계") : (f.tradeIn.model.trim().toUpperCase() || "보상 기계");
       out.push(`보상 중고 ${t}을(를) 중고 재고(판매 준비)로 넣어요 · 매입가 ${f.tradeIn.price ? won(Number(digits(f.tradeIn.price))) : "-"}, 전 주인은 구매자`);
     }
     return out;
-  }, [f, linkOnly, listing, pickedTrade, beforeSwitch, switchDate, costPayload, profit]);
+  }, [f, linkOnly, listing, pickedTrade, beforeSwitch, switchDate, costPayload, profit, units]);
 
   // 기계에 달린 작업기(측조시비기 등)는 기계와 같이 구매자에게 넘어간다
   const { data: mountedAtt = [] } = useQuery({
@@ -318,6 +333,38 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
               </MjOverlapAlert>
               {beforeSwitch && f.buyerMode !== "unknown" && (
                 <p className="text-xs text-muted-foreground">판매일이 장부 전환일({switchDate}) 전이에요. 천년경영에 이미 적힌 판매라 고객 거래 원장에는 또 적지 않아요.</p>
+              )}
+            </section>
+          )}
+
+          {!linkOnly && units.length > 0 && (
+            <section className="space-y-3 rounded-2xl border p-3">
+              <div>
+                <h3 className="text-sm font-bold">달린 작업기</h3>
+                <p className="text-[11px] text-muted-foreground">같이 팔면 같은 손님 기계가 되고 원장에 따로 한 줄 적혀요. 떼어 두면 재고로 남아요.</p>
+              </div>
+              {units.map((u) => (
+                <div key={u.id} className="space-y-2 rounded-xl bg-muted/40 p-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="min-w-0 flex-1 text-sm font-semibold [overflow-wrap:anywhere]">
+                      {u.model_name} <span className="text-xs font-normal text-muted-foreground">{u.serial_number && !isUnknownSerial(u.serial_number) ? u.serial_number : "번호 확인 필요"}</span>
+                    </span>
+                    <div className="flex gap-1.5">
+                      {chip(u.action === "sell", "같이 팔기", () => setUnit(u.id, { action: "sell" }), `${u.id}-sell`)}
+                      {chip(u.action === "detach", "떼어 두기", () => setUnit(u.id, { action: "detach" }), `${u.id}-detach`)}
+                    </div>
+                  </div>
+                  {u.action === "sell" && (
+                    <div className="flex items-center gap-2">
+                      <Label className="text-xs shrink-0">작업기 값 (원)</Label>
+                      <Input inputMode="numeric" className="h-9 max-w-[11rem] text-right tabular-nums" value={money(u.price)} onChange={(e) => setUnit(u.id, { price: digits(e.target.value) })} placeholder="0 = 본기계 값에 포함" />
+                    </div>
+                  )}
+                </div>
+              ))}
+              {packageNotes(units).map((n) => <p key={n} className="text-[11px] text-muted-foreground">{n}</p>)}
+              {units.some((u) => u.action === "sell" && Number(digits(u.price)) > 0) && price > 0 && (
+                <p className="text-sm font-semibold">손님이 내는 돈 합계 {won(packageTotal(f.price, units))} <span className="text-xs font-normal text-muted-foreground">(본기계 {won(price)} + 작업기)</span></p>
               )}
             </section>
           )}

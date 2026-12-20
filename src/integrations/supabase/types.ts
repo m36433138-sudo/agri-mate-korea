@@ -3212,6 +3212,46 @@ export type Database = {
           },
         ]
       }
+      machine_merge_log: {
+        Row: {
+          created_at: string
+          dropped: Json
+          dst_before: Json
+          dst_id: string
+          id: string
+          merged_by: string | null
+          merged_by_name: string | null
+          moved: Json
+          src_id: string
+          src_row: Json
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          dropped?: Json
+          dst_before: Json
+          dst_id: string
+          id?: string
+          merged_by?: string | null
+          merged_by_name?: string | null
+          moved?: Json
+          src_id: string
+          src_row: Json
+        }
+        Update: {
+          created_at?: string
+          dropped?: Json
+          dst_before?: Json
+          dst_id?: string
+          id?: string
+          merged_by?: string | null
+          merged_by_name?: string | null
+          moved?: Json
+          src_id?: string
+          src_row?: Json
+        }
+        Relationships: []
+      }
       machines: {
         Row: {
           catalog_id: string | null
@@ -3224,9 +3264,11 @@ export type Database = {
           entry_date: string
           id: string
           key_number: string | null
+          kind: string
           machine_type: string
           manufacturer: string | null
           model_name: string
+          mounted_on: string | null
           notes: string | null
           purchase_price: number | null
           sale_date: string | null
@@ -3251,9 +3293,11 @@ export type Database = {
           entry_date: string
           id?: string
           key_number?: string | null
+          kind?: string
           machine_type: string
           manufacturer?: string | null
           model_name: string
+          mounted_on?: string | null
           notes?: string | null
           purchase_price?: number | null
           sale_date?: string | null
@@ -3277,9 +3321,11 @@ export type Database = {
           entry_date?: string
           id?: string
           key_number?: string | null
+          kind?: string
           machine_type?: string
           manufacturer?: string | null
           model_name?: string
+          mounted_on?: string | null
           notes?: string | null
           purchase_price?: number | null
           sale_date?: string | null
@@ -3305,6 +3351,13 @@ export type Database = {
             columns: ["customer_id"]
             isOneToOne: false
             referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "machines_mounted_on_fkey"
+            columns: ["mounted_on"]
+            isOneToOne: false
+            referencedRelation: "machines"
             referencedColumns: ["id"]
           },
         ]
@@ -6819,6 +6872,13 @@ export type Database = {
         Args: { p_date: string; p_history: string }
         Returns: Json
       }
+      merge_machines: { Args: { p: Json }; Returns: Json }
+      merge_machines_preview: {
+        Args: { p_dst: string; p_src: string }
+        Returns: Json
+      }
+      mount_machine: { Args: { p_host: string; p_unit: string }; Returns: Json }
+      unmount_machine: { Args: { p_unit: string }; Returns: Json }
       set_machine_storage_location: {
         Args: { p_location: string; p_machine_id: string }
         Returns: string

@@ -13,7 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { MachineBadges } from "@/components/StatusBadge";
 import { isOtherMachine } from "@/lib/otherMachine";
 import { formatPrice, formatDate } from "@/lib/formatters";
-import { Plus, Upload, Trash2, FileSpreadsheet, Zap, MoreHorizontal, Tractor, Recycle, HandCoins } from "lucide-react";
+import { Plus, Upload, Trash2, FileSpreadsheet, Zap, MoreHorizontal, Tractor, Recycle, HandCoins, Link2, AlertTriangle } from "lucide-react";
 import { PageHeader, SearchField, ShowMore, Segmented } from "@/components/page/PageParts";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
@@ -31,24 +31,44 @@ import { fetchAllRows } from "@/lib/pagination";
 import { planterAttachment } from "@/lib/attachments";
 import { toastDeleted } from "@/components/trash/undoDelete";
 import AddMachineDialog from "@/components/machines/AddMachineDialog";
+import { kindOf, matchesKind, needsSerialCheck, type KindFilter } from "@/lib/machineKind";
 
 const CLASSIFICATIONS = ["농업용트랙터", "콤바인", "이앙기", "기타"];
 
-function MachineNumbers({ machine }: { machine: MachineWithCustomer }) {
+function MachineNumbers({ machine, hostName }: { machine: MachineWithCustomer; hostName?: string | null }) {
+  const unknown = needsSerialCheck(machine);
   return (
     <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
       {machine.manufacturer && <span>{machine.manufacturer}</span>}
-      <span className="font-mono text-foreground/85">
-        {machine.serial_number ? <><span className="sr-only">제조번호 </span>{machine.serial_number}</> : "제조번호 미등록"}
-      </span>
+      {unknown ? (
+        <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300"><AlertTriangle className="h-3 w-3" />제조번호 확인 필요</span>
+      ) : (
+        <span className="font-mono text-foreground/85">
+          {machine.serial_number ? <><span className="sr-only">제조번호 </span>{machine.serial_number}</> : "제조번호 미등록"}
+        </span>
+      )}
       {machine.key_number && <span>키 <span className="font-mono">{machine.key_number}</span></span>}
+      {hostName && <span className="inline-flex items-center gap-1"><Link2 className="h-3 w-3" />{hostName}에 달림</span>}
     </div>
   );
 }
 
+const SEARCH_FIELDS = ["model_name", "serial_number", "customers.name", "manufacturer", "key_number"];
+const matchesSearch = (m: MachineWithCustomer, q: string) => {
+  const s = q.trim().toLowerCase();
+  if (!s) return true;
+  return SEARCH_FIELDS.some((f) => {
+    const v = f.split(".").reduce<unknown>((acc, k) => (acc as Record<string, unknown> | null | undefined)?.[k], m);
+    return typeof v === "string" && v.toLowerCase().includes(s);
+  });
+};
+
 export default function MachinesList() {
   const [typeTab, setTypeTab] = useState("전체");
   const [statusTab, setStatusTab] = useState("전체");
+  // 구분: 처음엔 본기계만 (작업기는 「작업기」로), 제조번호 모르는 기계만 보기
+  const [kindTab, setKindTab] = useState<KindFilter>("본기계");
+  const [checkOnly, setCheckOnly] = useState(false);
   const [open, setOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [shown, setShown] = useState(100);
@@ -108,24 +128,34 @@ export default function MachinesList() {
       if (statusTab === "재고중") return m.status === "재고중";
       return true;
     };
-    return machines?.filter((m) => (typeTab === "전체" || normalizeClassification((m as any).classification) === typeTab) && statusOk(m));
-  }, [machines, typeTab, statusTab]);
+    const typeOk = (m: MachineWithCustomer) => kindTab === "작업기" || typeTab === "전체" || normalizeClassification((m as any).classification) === typeTab;
+    return machines?.filter((m) => matchesKind(m, kindTab) && typeOk(m) && statusOk(m) && (!checkOnly || needsSerialCheck(m)));
+  }, [machines, typeTab, statusTab, kindTab, checkOnly]);
+  const kindCount = (k: KindFilter) => machines?.filter((m) => matchesKind(m, k)).length ?? 0;
+  const checkCount = machines?.filter((m) => matchesKind(m, kindTab) && needsSerialCheck(m)).length ?? 0;
+  // 작업기가 달린 기계 이름 (목록에 다 있으니 바로 찾는다)
+  const hostNames = useMemo(() => new Map((machines ?? []).map((m) => [m.id, m.model_name])), [machines]);
   const otherCount = machines?.filter((m) => isOtherMachine(m.machine_type)).length ?? 0;
 
   const { search, setSearch, filtered } = useListFilter<MachineWithCustomer>({
     data: typeFilteredData,
-    searchFields: ["model_name", "serial_number", "customers.name", "manufacturer", "key_number"],
+    searchFields: SEARCH_FIELDS,
   });
-  useEffect(() => setShown(100), [search, typeTab, statusTab]);
+  useEffect(() => setShown(100), [search, typeTab, statusTab, kindTab, checkOnly]);
+  // 찾는 기계가 다른 구분(작업기/본기계)에 있으면 알려 준다
+  const otherKind: KindFilter | null = kindTab === "본기계" ? "작업기" : kindTab === "작업기" ? "본기계" : null;
+  const otherKindHits = search.trim() && otherKind ? (machines ?? []).filter((m) => matchesKind(m, otherKind) && matchesSearch(m, search)).length : 0;
 
   const classLabel = (c: any) => (c ? (c === "농업용트랙터" ? "트랙터" : c) : "");
   const inStockCount = machines?.filter((m) => m.status === "재고중").length ?? 0;
   const askDelete = (m: any) => { if (confirm("이 기계를 삭제하시겠습니까?")) deleteMutation.mutate(m.id); };
-  const hasFilters = !!search || typeTab !== "전체" || statusTab !== "전체";
+  const hasFilters = !!search || typeTab !== "전체" || statusTab !== "전체" || kindTab !== "본기계" || checkOnly;
   const clearFilters = () => {
     setSearch("");
     setTypeTab("전체");
     setStatusTab("전체");
+    setKindTab("본기계");
+    setCheckOnly(false);
   };
   const visible = (filtered ?? []).slice(0, shown);
   const RowMenu = ({ m }: { m: any }) => (
@@ -155,7 +185,7 @@ export default function MachinesList() {
         title="기계관리"
         className="gap-3 sm:flex-wrap"
         sub={isError ? "조회 실패" : isLoading ? "불러오는 중…" :
-          <>전체 {(machines?.length ?? 0).toLocaleString("ko-KR")}대 · 재고 {inStockCount.toLocaleString("ko-KR")}대{otherCount > 0 && ` · 타사기계 ${otherCount.toLocaleString("ko-KR")}대`}</>}
+          <>본기계 {kindCount("본기계").toLocaleString("ko-KR")}대 · 작업기 {kindCount("작업기").toLocaleString("ko-KR")}대 · 재고 {inStockCount.toLocaleString("ko-KR")}대{otherCount > 0 && ` · 타사기계 ${otherCount.toLocaleString("ko-KR")}대`}</>}
         actions={
           <>
             <Button asChild variant="outline" className="h-11 flex-1 rounded-xl bg-card px-2 sm:flex-none sm:px-4">
@@ -179,8 +209,26 @@ export default function MachinesList() {
 
       <div role="search" aria-label="기계 검색" className="space-y-2">
         <SearchField value={search} onChange={setSearch} placeholder="모델·제조번호·키 번호·고객·제조사" />
-        <div className="grid gap-2 md:grid-cols-2 [&_button]:min-w-0 [&_button]:flex-1 [&_button]:px-1 [&_button]:text-[13px] lg:[&_button]:text-sm">
+        <div className="flex flex-wrap items-center gap-2 [&_button]:text-[13px] lg:[&_button]:text-sm">
           <Segmented
+            label="구분"
+            value={kindTab}
+            onChange={(v) => setKindTab(v as KindFilter)}
+            options={[
+              { value: "본기계", label: "본기계" },
+              { value: "작업기", label: "작업기" },
+              { value: "전체", label: "모두" },
+            ]}
+          />
+          {checkCount > 0 && (
+            <button type="button" aria-pressed={checkOnly} onClick={() => setCheckOnly((v) => !v)}
+              className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3 font-medium transition-colors ${checkOnly ? "border-amber-500 bg-amber-500/15 text-amber-800 dark:text-amber-200" : "border-border/70 bg-card text-muted-foreground hover:text-foreground"}`}>
+              <AlertTriangle className="h-3.5 w-3.5" />제조번호 확인 필요 {checkCount.toLocaleString("ko-KR")}
+            </button>
+          )}
+        </div>
+        <div className="grid gap-2 md:grid-cols-2 [&_button]:min-w-0 [&_button]:flex-1 [&_button]:px-1 [&_button]:text-[13px] lg:[&_button]:text-sm">
+          {kindTab !== "작업기" && <Segmented
             label="기종"
             value={typeTab}
             onChange={setTypeTab}
@@ -191,7 +239,7 @@ export default function MachinesList() {
               { value: "이앙기", label: "이앙기" },
               { value: "기타", label: "기타" },
             ]}
-          />
+          />}
           <Segmented
             label="상태"
             value={statusTab}
@@ -209,6 +257,11 @@ export default function MachinesList() {
             <span role="status" className="font-semibold">검색 결과 {filtered.length.toLocaleString("ko-KR")}대</span>
             <button type="button" onClick={clearFilters} className="min-h-10 px-2 font-medium text-primary hover:underline">전체 초기화</button>
           </div>
+        )}
+        {otherKind && otherKindHits > 0 && !isLoading && (
+          <button type="button" onClick={() => setKindTab("전체")} className="w-full rounded-xl bg-primary/10 px-3 py-2 text-left text-sm text-primary">
+            「{search.trim()}」 {otherKind} {otherKindHits.toLocaleString("ko-KR")}대도 있어요 · 모두 보기
+          </button>
         )}
       </div>
 
@@ -251,9 +304,9 @@ export default function MachinesList() {
                         <Link to={`/machines/${m.id}`} onClick={e => e.stopPropagation()} className="font-semibold hover:text-primary">{m.model_name}</Link>
                         <Ecu m={m} />
                       </div>
-                      <MachineNumbers machine={m} />
+                      <MachineNumbers machine={m} hostName={m.mounted_on ? hostNames.get(m.mounted_on) ?? "다른 기계" : null} />
                     </td>
-                    <td className="px-3 py-3 text-muted-foreground">{classLabel(m.classification) || "-"}</td>
+                    <td className="px-3 py-3 text-muted-foreground">{classLabel(m.classification) || "-"}{kindTab === "전체" && <span className="block text-xs">{kindOf(m)}</span>}</td>
                     <td className="px-3 py-3"><div className="flex flex-wrap items-center gap-1.5"><MachineBadges type={m.machine_type} status={m.status} /></div></td>
                     <td className="px-3 py-3">
                       {m.customers?.name ? (
@@ -286,7 +339,7 @@ export default function MachinesList() {
                         <p className="font-bold [overflow-wrap:anywhere]">{m.model_name}</p>
                         <Ecu m={m} />
                       </div>
-                      <MachineNumbers machine={m} />
+                      <MachineNumbers machine={m} hostName={m.mounted_on ? hostNames.get(m.mounted_on) ?? "다른 기계" : null} />
                     </div>
                   </div>
                   <div className="mt-3 flex flex-wrap items-center gap-1.5">
