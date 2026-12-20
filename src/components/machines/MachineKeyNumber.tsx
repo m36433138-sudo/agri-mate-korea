@@ -24,11 +24,11 @@ export function MachineKeyNumber({ machineId, value, canEdit }: { machineId: str
           type="button"
           disabled={!canEdit}
           onClick={() => setOpen(true)}
-          className="mt-1 inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-sm font-semibold text-amber-800 dark:text-amber-200 enabled:hover:bg-amber-500/20 disabled:cursor-default print:border-0 print:bg-transparent print:px-0 print:text-black"
+          className="mt-1 inline-flex max-w-full items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-sm font-semibold text-amber-800 dark:text-amber-200 enabled:hover:bg-amber-500/20 disabled:cursor-default print:border-0 print:bg-transparent print:px-0 print:text-black"
           aria-label={canEdit ? `키 번호 ${shown} 고치기` : `키 번호 ${shown}`}
         >
           <KeyRound className="h-3.5 w-3.5" />
-          키 번호 <span className="font-mono">{shown}</span>
+          <span className="shrink-0">키 번호</span> <span className="min-w-0 font-mono [overflow-wrap:anywhere]">{shown}</span>
           {canEdit && <Pencil className="h-3 w-3 opacity-60 print:hidden" />}
         </button>
       ) : (

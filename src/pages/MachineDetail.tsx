@@ -167,7 +167,7 @@ export default function MachineDetail() {
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight print:text-xl">{machine.model_name}</h1>
+                <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight [overflow-wrap:anywhere] print:text-xl">{machine.model_name}</h1>
                 {(machine as any).ecu_mapped && (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold tracking-wide bg-gradient-to-r from-blue-600 to-violet-600 text-white">
                     <Zap className="h-3 w-3" />
@@ -175,7 +175,7 @@ export default function MachineDetail() {
                   </span>
                 )}
               </div>
-              <p className="text-sm text-muted-foreground font-mono mt-1">제조번호: {machine.serial_number}</p>
+              <p className="text-sm text-muted-foreground font-mono mt-1 [overflow-wrap:anywhere]">제조번호: {machine.serial_number || <span className="print:hidden">미등록</span>}</p>
               <MachineKeyNumber machineId={machine.id} value={machine.key_number} canEdit={hasPermission("add_machines")} />
               {/* 재고 기계가 어디 서 있는지 (장흥 얀마·강진 축사·강진 얀마…) — 직원 누구나 바로 바꾼다 */}
               {machine.status === "재고중" && <MachineStorageLocation machineId={machine.id} value={(machine as any).storage_location} />}
@@ -433,6 +433,11 @@ export default function MachineDetail() {
                   {repairs?.map((r) => (
                     <div key={r.id} {...serviceTarget("repair-" + r.id)} aria-current={targetId === r.id ? "true" : undefined}
                       className="relative rounded-lg aria-[current=true]:ring-2 aria-[current=true]:ring-primary aria-[current=true]:ring-offset-4 aria-[current=true]:ring-offset-card">
+                      {targetId === r.id && (
+                        <p className="mb-2 border-b border-border/70 pb-2 text-sm font-semibold [overflow-wrap:anywhere] print:hidden">
+                          {machine.model_name} <span className="font-mono text-xs font-normal text-muted-foreground">{machine.serial_number || "제조번호 미등록"}</span>
+                        </p>
+                      )}
                       <div className="absolute -left-[22px] top-1 w-2.5 h-2.5 rounded-full bg-primary ring-2 ring-card" />
                       <div className="flex items-start justify-between">
                         <div className="min-w-0 [overflow-wrap:anywhere]">
