@@ -641,11 +641,13 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
       // 작업현황판 임시 수리를 이미 수리이력으로 올렸으면 또 올리지 않는다 (같은 작업 두 번 청구 막기)
       const draftId = draftPrefill?.draftId;
       if (draftId) {
-        const { data: d } = await (supabase as any).from("operation_repair_drafts").select("repair_id").eq("id", draftId).maybeSingle();
+        const { data: d } = await (supabase as any).from("operation_repair_drafts").select("repair_id, is_finalized").eq("id", draftId).maybeSingle();
         if (d?.repair_id) {
           const { data: prev } = await supabase.from("repairs").select("repair_date").eq("id", d.repair_id).maybeSingle();
           if (prev) throw new Error(`이 작업은 이미 ${prev.repair_date} 수리이력으로 올렸어요. 같은 수리를 두 번 올리지 않게 막았어요. 고칠 게 있으면 수리이력에서 그 수리를 고쳐 주세요.`);
         }
+        // repair_id를 남기기 전의 예전 전환도 막는다 (삭제된 연결 작업은 「다시 열기」 후 is_finalized=false가 된다)
+        if (d?.is_finalized) throw new Error("이미 수리이력으로 올린 작업이에요. 같은 수리를 두 번 올리지 않게 막았어요. 고칠 게 있으면 수리이력에서 고쳐 주세요.");
       }
       const { data, error } = await supabase
         .from("repairs")

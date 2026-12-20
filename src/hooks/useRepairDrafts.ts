@@ -58,14 +58,14 @@ export function useRepairDrafts() {
     staleTime: 1000 * 15,
   });
 
-  // 수리이력으로 올린 임시 수리 (현황판 카드에 「올림」 표시 — 같은 작업을 또 올리지 않게)
+  // 수리이력으로 올린 임시 수리 (repair_id가 없는 예전 전환도 「올림」으로 잠근다)
   const { data: converted = [] } = useQuery({
     queryKey: ["repair-drafts", "converted"],
     queryFn: async () => {
       const { data, error } = await (supabase as any)
         .from("operation_repair_drafts")
         .select("id, branch, row_index, customer_name, repair_id, converted_at")
-        .not("repair_id", "is", null)
+        .eq("is_finalized", true)
         .order("converted_at", { ascending: false })
         .limit(500);
       if (error) throw error;
@@ -77,9 +77,9 @@ export function useRepairDrafts() {
   const getDraftForRow = (branch: string, rowIndex: number) =>
     drafts.find(d => d.branch === branch && d.row_index === rowIndex) || null;
 
-  /** 이 칸(같은 손님)의 작업을 이미 수리이력으로 올렸으면 그 임시 수리 */
+  /** 이 칸(같은 손님)의 작업을 이미 수리이력으로 올렸으면 그 임시 수리 (실제 삭제된 연결 작업은 제외) */
   const getConvertedForRow = (branch: string, rowIndex: number, customerName: string | null | undefined) =>
-    converted.find(d => d.branch === branch && d.row_index === rowIndex && sameName(d.customer_name, customerName)) || null;
+    converted.find(d => d.branch === branch && d.row_index === rowIndex && sameName(d.customer_name, customerName) && (d.repair_id || !d.converted_at)) || null;
 
   /** 이 칸의 임시 수리 (쓰는 중이든 올린 것이든) + 부품 */
   const fetchDraftWithParts = async (branch: string, rowIndex: number): Promise<RepairDraft | null> => {
@@ -196,7 +196,7 @@ export function useRepairDrafts() {
       const { data, error } = await (supabase as any)
         .from("operation_repair_drafts")
         .update({
-          repair_id: null, is_finalized: false, description: null, labor_cost: 0, operating_hours: null,
+          repair_id: null, converted_at: null, is_finalized: false, description: null, labor_cost: 0, operating_hours: null,
           customer_name: input.customer_name || null, machine_type: input.machine_type || null,
           model: input.model || null, technician: input.technician || null,
           updated_at: new Date().toISOString(),
@@ -215,7 +215,7 @@ export function useRepairDrafts() {
     mutationFn: async (id: string) => {
       const { error } = await (supabase as any)
         .from("operation_repair_drafts")
-        .update({ is_finalized: false, updated_at: new Date().toISOString() })
+        .update({ is_finalized: false, converted_at: null, updated_at: new Date().toISOString() })
         .eq("id", id)
         .is("repair_id", null);
       if (error) throw error;

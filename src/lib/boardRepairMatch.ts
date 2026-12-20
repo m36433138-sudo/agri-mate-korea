@@ -158,19 +158,21 @@ export type DraftState =
   | { kind: "open" }
   /** 이미 수리이력으로 올림 (같은 손님) */
   | { kind: "converted"; repairId: string }
-  /** 올렸던 수리이력이 지워짐 (같은 손님) — 다시 열 수 있다 */
+  /** repair_id를 남기기 전에 올린 작업 — 삭제로 오인하지 않고 잠근다 */
+  | { kind: "legacy" }
+  /** 연결됐던 수리이력이 지워짐 (같은 손님) — 다시 열 수 있다 */
   | { kind: "orphaned" }
   /** 같은 칸에 예전 다른 손님 작업이 남아 있음 — 새 작업으로 비우고 쓴다 */
   | { kind: "stale" };
 
 export function draftState(
-  draft: { is_finalized: boolean | null; repair_id?: string | null; customer_name: string | null } | null,
+  draft: { is_finalized: boolean | null; repair_id?: string | null; converted_at?: string | null; customer_name: string | null } | null,
   rowCustomer: string | null | undefined,
 ): DraftState {
   if (!draft) return { kind: "none" };
   const a = (draft.customer_name ?? "").trim(), b = (rowCustomer ?? "").trim();
   if (a && b && !sameName(a, b)) return { kind: "stale" };
   if (draft.repair_id) return { kind: "converted", repairId: draft.repair_id };
-  if (draft.is_finalized) return { kind: "orphaned" };
+  if (draft.is_finalized) return { kind: draft.converted_at ? "orphaned" : "legacy" };
   return { kind: "open" };
 }
