@@ -1,4 +1,5 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import PartReceiving from "@/components/partReceipts/PartReceiving";
@@ -31,46 +32,54 @@ export default function PartsList() {
     },
   });
   const { data: held = [] } = usePartHolds("held");
+  const sections = [
+    { value: "inventory", label: "부품현황", icon: Package },
+    { value: "lookup", label: "단가 조회", icon: Calculator },
+    { value: "receiving", label: "부품 입고", icon: PackageCheck, count: waiting },
+    { value: "holds", label: "빼놓은 부품", icon: PackageOpen, count: held.length },
+    { value: "transfer", label: "창고 이동", icon: ArrowLeftRight },
+    { value: "codes", label: "품번 변경", icon: GitBranch },
+    { value: "procurement", label: "부품조달", icon: Truck },
+    { value: "compare", label: "지점 비교", icon: GitCompare },
+    { value: "lowstock", label: "부족재고", icon: AlertTriangle },
+    { value: "adjustment", label: "재고조정", icon: ArrowUpDown },
+    { value: "price", label: "매출가 일괄수정", icon: Tag },
+  ];
+  const choose = (value: string) => setParams(value === "inventory" ? {} : { tab: value }, { replace: true });
   return (
     <div>
-      <PageHeader title="부품관리" sub="재고 찾기 · 단가 조회 · 빼놓은 부품 · 창고 이동 · 품번 변경 · 조달 · 재고조정" className="mb-5" />
-      <Tabs value={tab} onValueChange={(v) => setParams(v === "inventory" ? {} : { tab: v }, { replace: true })} className="w-full">
-        <TabsList className="mb-5">
-          <TabsTrigger value="inventory" className="gap-1.5">
-            <Package className="h-4 w-4" /> 부품현황
-          </TabsTrigger>
-          <TabsTrigger value="lookup" className="gap-1.5">
-            <Calculator className="h-4 w-4" /> 단가 조회
-          </TabsTrigger>
-          <TabsTrigger value="receiving" className="gap-1.5">
-            <PackageCheck className="h-4 w-4" /> 부품 입고
-            {waiting > 0 && <span className="ml-0.5 min-w-[20px] h-5 px-1.5 rounded-full bg-primary text-primary-foreground text-[11px] font-bold flex items-center justify-center">{waiting}</span>}
-          </TabsTrigger>
-          <TabsTrigger value="holds" className="gap-1.5">
-            <PackageOpen className="h-4 w-4" /> 빼놓은 부품
-            {held.length > 0 && <span className="ml-0.5 min-w-[20px] h-5 px-1.5 rounded-full bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center">{held.length}</span>}
-          </TabsTrigger>
-          <TabsTrigger value="transfer" className="gap-1.5">
-            <ArrowLeftRight className="h-4 w-4" /> 창고 이동
-          </TabsTrigger>
-          <TabsTrigger value="codes" className="gap-1.5">
-            <GitBranch className="h-4 w-4" /> 품번 변경
-          </TabsTrigger>
-          <TabsTrigger value="procurement" className="gap-1.5">
-            <Truck className="h-4 w-4" /> 부품조달
-          </TabsTrigger>
-          <TabsTrigger value="compare" className="gap-1.5">
-            <GitCompare className="h-4 w-4" /> 지점 비교
-          </TabsTrigger>
-          <TabsTrigger value="lowstock" className="gap-1.5">
-            <AlertTriangle className="h-4 w-4" /> 부족재고
-          </TabsTrigger>
-          <TabsTrigger value="adjustment" className="gap-1.5">
-            <ArrowUpDown className="h-4 w-4" /> 재고조정
-          </TabsTrigger>
-          <TabsTrigger value="price" className="gap-1.5">
-            <Tag className="h-4 w-4" /> 매출가 일괄수정
-          </TabsTrigger>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <PageHeader title="부품관리" />
+        <Select value={tab} onValueChange={choose}>
+          <SelectTrigger aria-label="부품관리 메뉴" className="h-11 w-auto gap-3 rounded-xl bg-card xl:hidden">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent className="max-h-[min(32rem,var(--radix-select-content-available-height))]">
+            {sections.map(({ value, label, icon: Icon, count }) => (
+              <SelectItem key={value} value={value} className="py-2.5">
+                <span className="flex items-center gap-2"><Icon className="h-4 w-4" />{label}{!!count && ` (${count})`}</span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      {(waiting > 0 || held.length > 0) && (
+        <div className="mb-3 flex flex-wrap gap-2 xl:hidden">
+          {sections.map(({ value, label, count }) => !!count && (
+            <button key={value} type="button" className="rounded-xl border bg-card px-3 py-2 text-sm" onClick={() => choose(value)}>
+              {label} <strong className="text-primary">{count}</strong>
+            </button>
+          ))}
+        </div>
+      )}
+      <Tabs value={tab} onValueChange={choose} className="w-full">
+        <TabsList aria-label="부품관리 메뉴" className="mb-4 hidden h-auto flex-wrap xl:flex">
+          {sections.map(({ value, label, icon: Icon, count }) => (
+            <TabsTrigger key={value} value={value} className="gap-1.5">
+              <Icon className="h-4 w-4" />{label}
+              {!!count && <span className="rounded-full bg-primary px-1.5 text-xs font-bold text-primary-foreground">{count}</span>}
+            </TabsTrigger>
+          ))}
         </TabsList>
         <TabsContent value="inventory">
           <InventoryManagement />

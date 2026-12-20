@@ -111,7 +111,7 @@ export function PartFamilyDialog({ code, onClose }: { code: string | null; onClo
       <DialogContent className="sm:max-w-3xl max-h-[92vh] overflow-y-auto overflow-x-hidden">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><GitBranch className="h-5 w-5 text-primary" /> 관련 품번</DialogTitle>
-          <DialogDescription>설계 변경(구품번 → 신품번), YNK(얀마코리아 제작), 사제(-GM) 품번과 두 창고 재고·가격을 한눈에 봐요.</DialogDescription>
+          <DialogDescription>설계 변경(구품번 → 신품번), YNK(얀마코리아 제작), 사제(-GM) 품번과 두 창고 재고·가격을 비교해요. 호환 여부는 도면의 적용 조건을 확인하세요.</DialogDescription>
         </DialogHeader>
         {code && <PartFamilyPanel code={code} />}
       </DialogContent>
@@ -151,7 +151,7 @@ export function PartFamilyPanel({ code }: { code: string }) {
   return (
     <div className="space-y-4 min-w-0">
       <div className="rounded-2xl bg-muted/50 px-4 py-3">
-        <p className="font-mono text-sm">{data.base}</p>
+        <p className="font-mono text-sm [overflow-wrap:anywhere]">{data.base}</p>
         <p className="font-semibold">{data.name ?? "품명 없음"}</p>
         {(priceOf(genuine) != null || priceOf(gm) != null) && (
           <p className="text-sm mt-1">
@@ -163,24 +163,24 @@ export function PartFamilyPanel({ code }: { code: string }) {
       </div>
 
       <div className="rounded-2xl border overflow-x-auto">
-        <table className="w-full text-sm min-w-[640px]">
-          <thead className="bg-muted/50 text-xs text-muted-foreground">
+        <table className="block w-full text-sm md:table md:min-w-[640px]">
+          <thead className="hidden md:table-header-group bg-muted/50 text-xs text-muted-foreground">
             <tr>{["구분", "품번", "품명", "장흥", "강진", "매출가", "공급가", ""].map((h) => <th key={h} className="px-3 py-2 text-left font-medium">{h}</th>)}</tr>
           </thead>
-          <tbody className="divide-y">
+          <tbody className="block divide-y md:table-row-group">
             {data.rows.map((r) => {
               const newer = r.role === "비슷한 번호" ? (r.code > data.base ? { old_code: data.base, new_code: r.code } : { old_code: r.code, new_code: data.base }) : null;
               return (
-                <tr key={`${r.role}-${r.code}`} className={r.role === "이 품번" ? "bg-primary/5" : ""}>
-                  <td className="px-3 py-2"><RoleBadge role={r.role} step={r.step} />{r.link?.source === "도면" && <span className="block text-[10px] text-muted-foreground mt-0.5">도면 4→4-1</span>}</td>
-                  <td className="px-3 py-2 font-mono text-xs whitespace-nowrap">{r.code}</td>
-                  <td className="px-3 py-2 max-w-[12rem] truncate">{r.name ?? "-"}</td>
+                <tr key={`${r.role}-${r.code}`} className={cn("grid grid-cols-2 gap-2 p-3 md:table-row [overflow-wrap:anywhere]", r.role === "이 품번" && "bg-primary/5")}>
+                  <td className="md:px-3 md:py-2"><RoleBadge role={r.role} step={r.step} />{r.link?.source === "도면" && <span className="block text-[10px] text-muted-foreground mt-0.5">도면 4→4-1</span>}</td>
+                  <td className="text-right font-mono text-xs md:px-3 md:py-2 md:text-left md:whitespace-nowrap">{r.code}</td>
+                  <td className="col-span-2 font-medium md:px-3 md:py-2 md:max-w-[12rem]">{r.name ?? "-"}</td>
                   {(["장흥", "강진"] as const).map((b) => (
-                    <td key={b} className="px-3 py-2 text-xs whitespace-nowrap">{r.stock[b] ? <><b className="tabular-nums">{r.stock[b]!.qty}개</b>{r.stock[b]!.loc ? <span className="text-muted-foreground"> {r.stock[b]!.loc}</span> : null}</> : <span className="text-muted-foreground">-</span>}</td>
+                    <td key={b} className="rounded-lg bg-muted/60 p-2 text-xs md:bg-transparent md:px-3 md:whitespace-nowrap"><span className="mb-1 block text-muted-foreground md:hidden">{b}</span>{r.stock[b] ? <><b className="tabular-nums">{r.stock[b]!.qty}개</b>{r.stock[b]!.loc ? <span className="text-muted-foreground"> {r.stock[b]!.loc}</span> : null}</> : <span className="text-muted-foreground">-</span>}</td>
                   ))}
-                  <td className="px-3 py-2 tabular-nums whitespace-nowrap">{won(priceOf(r))}</td>
-                  <td className="px-3 py-2 tabular-nums whitespace-nowrap text-muted-foreground">{won(r.supply)}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">
+                  <td className="md:px-3 md:py-2 tabular-nums md:whitespace-nowrap"><span className="mr-1 text-xs text-muted-foreground md:hidden">매출가</span>{won(priceOf(r))}</td>
+                  <td className="md:px-3 md:py-2 tabular-nums md:whitespace-nowrap text-muted-foreground"><span className="mr-1 text-xs text-muted-foreground md:hidden">공급가</span>{won(r.supply)}</td>
+                  <td className="col-span-2 empty:hidden md:table-cell md:empty:table-cell md:px-3 md:py-2 whitespace-nowrap">
                     {r.link && <Button size="sm" variant="ghost" className="h-7 gap-1 text-muted-foreground" onClick={() => { if (confirm(`${r.link!.old_code} → ${r.link!.new_code} 연결을 끊을까요?`)) unlink.mutate(r.link!.id); }}><Link2Off className="h-3.5 w-3.5" /> 끊기</Button>}
                     {newer && <Button size="sm" variant="outline" className="h-7 gap-1" disabled={link.isPending} onClick={() => link.mutate(newer)}><Link2 className="h-3.5 w-3.5" /> 설계 변경으로 연결</Button>}
                   </td>
@@ -196,7 +196,7 @@ export function PartFamilyPanel({ code }: { code: string }) {
       </p>
 
       <div className="flex flex-wrap gap-2">
-        {!gm && <Button variant="outline" className="gap-1.5" onClick={() => setGmOpen(true)}><Plus className="h-4 w-4" /> 사제 품번 만들기 ({gmCode(data.base)})</Button>}
+        {!gm && <Button variant="outline" className="h-auto max-w-full whitespace-normal gap-1.5 [overflow-wrap:anywhere]" onClick={() => setGmOpen(true)}><Plus className="h-4 w-4" /> 사제 품번 만들기 ({gmCode(data.base)})</Button>}
         <ManualLink base={data.base} onSaved={refresh} />
       </div>
       <GmDialog open={gmOpen} onOpenChange={setGmOpen} base={data.base} name={data.name} onSaved={refresh} />
