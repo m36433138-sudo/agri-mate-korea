@@ -36,6 +36,8 @@ export function SellMachinePicker({ open, onOpenChange }: { open: boolean; onOpe
       let query = db.from("machines")
         .select("id, model_name, serial_number, manufacturer, machine_type, classification, entry_date, purchase_price, storage_location")
         .eq("status", "재고중")
+        // 본기계에 달린 작업기는 그 본기계를 팔 때 같이 고른다
+        .is("mounted_on", null)
         .order("entry_date", { ascending: false, nullsFirst: false }).limit(40);
       if (debounced) query = query.or(`model_name.ilike.%${debounced}%,serial_number.ilike.%${debounced}%,manufacturer.ilike.%${debounced}%`);
       const { data, error } = await query;

@@ -100,6 +100,8 @@ function useStatsData(span: DateRange) {
         db.from("machines")
           .select("id, model_name, machine_type, classification, sale_price, sale_date, salesperson, customers(name)")
           .gte("sale_date", span.from).lte("sale_date", span.to)
+          // 본기계에 달려 같이 판(따로 값이 없는) 작업기는 본기계 판매 한 건에 들어 있다
+          .or("mounted_on.is.null,sale_price.gt.0")
           .order("sale_date", { ascending: false }).order("id").range(a, b));
       return rows.map((m) => ({
         id: m.id, date: m.sale_date, price: Number(m.sale_price) || 0, machineType: m.machine_type,

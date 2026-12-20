@@ -172,7 +172,7 @@ export function MountedUnitsSection({ host, canManage }: { host: MachineLite; ca
         )}
       </div>
       {units.isLoading ? <p className="text-sm text-muted-foreground">불러오는 중…</p>
-        : !list.length ? <p className="rounded-lg bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">기계관리에 등록된 작업기 중 이 기계에 달린 것이 없어요.</p>
+        : !list.length ? <p className="rounded-lg bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">아직 달린 작업기가 없어요.</p>
         : (
           <div className="space-y-2">
             {list.map((u) => (

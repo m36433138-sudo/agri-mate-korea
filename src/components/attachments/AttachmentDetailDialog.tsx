@@ -184,8 +184,8 @@ export default function AttachmentDetailDialog({ item, open, onOpenChange, units
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold text-sm truncate">{m.machines?.customers?.name ?? "고객 미연결"} <span className="font-normal text-xs text-muted-foreground">{m.machines?.model_name} {m.machines?.serial_number}</span></p>
                       <p className="text-xs text-muted-foreground">
-                        작업기 번호 {serialText(m.serial_number)}{(m.stock_at ?? m.created_at) ? ` · 단 날 ${(m.stock_at ?? m.created_at)!.slice(0, 10)}` : ""}
-                        {m.stock_at && <span className="ml-1 text-emerald-700 dark:text-emerald-300">· 재고에서 담{m.machines?.status === "재고중" ? " (기계 재고중)" : ""}</span>}
+                        작업기 번호 {serialText(m.serial_number)}
+                        {m.status === "재고중" && <span className="ml-1 text-emerald-700 dark:text-emerald-300">· 재고 기계에 담 (기계를 팔 때 같이 팔지 고름)</span>}
                       </p>
                     </div>
                     <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />

@@ -6409,6 +6409,7 @@ export type Database = {
       }
       _trash_block_reason: { Args: { p_tx: number }; Returns: string }
       _trash_priority: { Args: { p_table: string }; Returns: number }
+      add_machine_unit: { Args: { p: Json }; Returns: Json }
       add_board_parts_to_insurance: {
         Args: {
           p_insurance_repair_id: string

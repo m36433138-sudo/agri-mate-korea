@@ -1,7 +1,8 @@
 /**
  * 작업기 관리 ↔ 실제 작업기.
  * 대호 써레·휴립복토기 같은 작업기는 기계관리(machines)에 한 대씩 들어오고, 작업기 모델(attachment_catalog)과 catalog_id 로 이어진다
- * (DB 트리거가 모델명으로 저절로 잇는다: norm_model / attachment_catalog_match). 기계에 달린 작업기는 machine_attachments.
+ * (DB 트리거가 모델명으로 저절로 잇는다: norm_model / attachment_catalog_match).
+ * 트랙터·이앙기에 단 작업기도 기계관리의 한 대이고 machines.mounted_on 이 그 본기계를 가리킨다 (migration 0099·0100).
  */
 
 export type UnitRow = {
@@ -18,6 +19,9 @@ export type UnitRow = {
   customers?: { id?: string; name: string } | null;
   notes?: string | null;
   catalog_id: string | null;
+  /** 달린 본기계 (machines.mounted_on) */
+  mounted_on?: string | null;
+  host?: { id: string; model_name: string; serial_number: string | null; status?: string | null; customers?: { id?: string; name: string } | null } | null;
 };
 
 export type MountedRow = {
@@ -28,10 +32,27 @@ export type MountedRow = {
   serial_number: string | null;
   catalog_id: string | null;
   created_at: string | null;
-  /** 재고에서 옮겨 단 때 (from_stock.mounted_at) */
-  stock_at?: string | null;
+  /** 작업기 자신의 상태 (재고중이면 본기계와 같이 재고) */
+  status?: string | null;
   machines?: { id: string; model_name: string; serial_number: string | null; status?: string | null; customers?: { id?: string; name: string } | null } | null;
 };
+
+/** 본기계에 달린 작업기만 골라 「장착」 줄로 (machine_id = 달린 본기계) */
+export function mountedFromUnits(units: UnitRow[]): MountedRow[] {
+  return units
+    .filter((u) => !!u.mounted_on)
+    .map((u) => ({
+      id: u.id,
+      machine_id: u.mounted_on!,
+      name: u.model_name,
+      model: u.model_name,
+      serial_number: u.serial_number,
+      catalog_id: u.catalog_id,
+      created_at: null,
+      status: u.status,
+      machines: u.host ?? null,
+    }));
+}
 
 /** DB norm_model 과 같은 규칙: 대소문자·띄어쓰기·기호 무시, + 는 남김 */
 export const normModel = (s: string | null | undefined) => (s ?? "").replace(/[^0-9A-Za-z가-힣+]/g, "").toUpperCase();

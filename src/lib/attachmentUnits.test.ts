@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byYear, daysInStock, digitCore, isUnitLedgerLine, ledgerTerm, normModel, sortUnits, summariesByCatalog, unitSummary, type UnitRow } from "./attachmentUnits";
+import { byYear, daysInStock, digitCore, isUnitLedgerLine, ledgerTerm, mountedFromUnits, normModel, sortUnits, summariesByCatalog, unitSummary, type UnitRow } from "./attachmentUnits";
 
 const u = (p: Partial<UnitRow>): UnitRow => ({
   id: Math.random().toString(36), model_name: "KR5500++", serial_number: null, status: "판매완료", entry_date: null,
@@ -71,5 +71,23 @@ describe("ledger lines", () => {
     expect(digitCore("KR5100++")).toBe("5100");
     expect(digitCore("T860+")).toBe("860");
     expect(digitCore("MGW")).toBeNull();
+  });
+});
+
+describe("mounted units", () => {
+  const base: UnitRow = { id: "u1", model_name: "FT08", serial_number: "TFT08-1", status: "재고중", entry_date: "2026-01-02", purchase_price: null, sale_price: null, sale_date: null, catalog_id: "c1" };
+  it("lists only units hanging on a machine, pointing at that machine", () => {
+    const host = { id: "h1", model_name: "YR08", serial_number: "S-1", status: "재고중", customers: null };
+    const rows = mountedFromUnits([
+      { ...base, mounted_on: "h1", host },
+      { ...base, id: "u2", mounted_on: null },
+    ]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: "u1", machine_id: "h1", model: "FT08", serial_number: "TFT08-1", status: "재고중", machines: host });
+  });
+  it("counts mounted units in the catalog summary too", () => {
+    const units = [{ ...base, mounted_on: "h1" }, { ...base, id: "u2", status: "판매완료", sale_date: "2026-03-01" }];
+    const s = summariesByCatalog(units, mountedFromUnits(units)).get("c1")!;
+    expect(s).toMatchObject({ total: 2, stock: 1, sold: 1, mounted: 1 });
   });
 });

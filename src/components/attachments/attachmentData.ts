@@ -1,7 +1,7 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllRows } from "@/lib/pagination";
-import { digitCore, isUnitLedgerLine, ledgerTerm, type MountedRow, type UnitRow } from "@/lib/attachmentUnits";
+import { digitCore, isUnitLedgerLine, ledgerTerm, mountedFromUnits, type UnitRow } from "@/lib/attachmentUnits";
 
 export const db = supabase as any;
 
@@ -17,21 +17,16 @@ export type CatalogItem = {
   rotary_blade_options: string[] | null;
 };
 
-const UNIT_SELECT = "id, model_name, serial_number, status, machine_type, entry_date, purchase_price, sale_price, sale_date, customer_id, notes, catalog_id, customers(id, name)";
+const UNIT_SELECT = "id, model_name, serial_number, status, machine_type, entry_date, purchase_price, sale_price, sale_date, customer_id, notes, catalog_id, mounted_on, customers(id, name), host:machines!mounted_on(id, model_name, serial_number, status, customers(id, name))";
 
-/** 작업기 모델에 이어진 기계(한 대씩)와 기계에 단 작업기 전부 (목록 카드 숫자·상세 창이 같이 쓴다) */
+/** 작업기 모델에 이어진 기계(한 대씩)와 그중 본기계에 달린 것 (목록 카드 숫자·상세 창이 같이 쓴다) */
 export function useAttachmentUnits() {
   return useQuery({
     queryKey: ["attachment-units"],
     staleTime: 60_000,
     queryFn: async () => {
-      const [units, mounted] = await Promise.all([
-        fetchAllRows<UnitRow>((a, b) => db.from("machines").select(UNIT_SELECT).not("catalog_id", "is", null).order("id").range(a, b)),
-        fetchAllRows<MountedRow>((a, b) => db.from("machine_attachments")
-          .select("id, machine_id, name, model, serial_number, catalog_id, created_at, stock_at:from_stock->>mounted_at, machines(id, model_name, serial_number, status, customers(id, name))")
-          .not("catalog_id", "is", null).order("id").range(a, b)),
-      ]);
-      return { units, mounted };
+      const units = await fetchAllRows<UnitRow>((a, b) => db.from("machines").select(UNIT_SELECT).not("catalog_id", "is", null).order("id").range(a, b));
+      return { units, mounted: mountedFromUnits(units) };
     },
   });
 }

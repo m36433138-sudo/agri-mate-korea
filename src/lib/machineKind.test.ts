@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   kindOf, machineKindFor, matchesKind, mergeCountLines, mountProblem, needsSerialCheck, packageNotes, packagePayload,
-  packageTotal, returnUnitsPayload, returnUnitsTotal, sameOwner, suggestKeep, type PackageUnit,
+  packageTotal, returnUnitsPayload, returnUnitsTotal, sameOwner, splitMounted, suggestKeep, type PackageUnit,
 } from "./machineKind";
 
 describe("machineKindFor / kindOf", () => {
@@ -96,5 +96,20 @@ describe("기계 합치기", () => {
     expect(suggestKeep(a, b).keep.id).toBe("b");
     const c = { ...b, id: "c", serial_number: "YMJN2", created_at: "2024-01-01" };
     expect(suggestKeep(b, c).keep.id).toBe("c");
+  });
+});
+
+describe("splitMounted", () => {
+  it("본기계 밑으로 달린 작업기를 접고, 본기계가 목록에 없으면 그대로 둔다", () => {
+    const rows = [
+      { id: "t1", mounted_on: null },
+      { id: "u1", mounted_on: "t1" },
+      { id: "u2", mounted_on: "t1" },
+      { id: "u3", mounted_on: "elsewhere" },
+      { id: "p1" },
+    ];
+    const { top, unitsOf } = splitMounted(rows);
+    expect(top.map((r) => r.id)).toEqual(["t1", "u3", "p1"]);
+    expect(unitsOf.get("t1")?.map((r) => r.id)).toEqual(["u1", "u2"]);
   });
 });

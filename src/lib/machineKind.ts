@@ -110,3 +110,19 @@ export function suggestKeep<T extends { id: string; serial_number: string | null
   if (sa !== sb) return sa > sb ? { keep: a, drop: b } : { keep: b, drop: a };
   return a.created_at <= b.created_at ? { keep: a, drop: b } : { keep: b, drop: a };
 }
+
+/**
+ * 고객 기계 목록: 본기계에 달린 작업기는 그 본기계 줄 밑으로 접는다.
+ * 달린 본기계가 같은 목록에 없으면(다른 사람 기계 등) 그대로 한 줄로 남긴다.
+ */
+export function splitMounted<T extends { id: string; mounted_on?: string | null }>(rows: T[]): { top: T[]; unitsOf: Map<string, T[]> } {
+  const ids = new Set(rows.map((r) => r.id));
+  const unitsOf = new Map<string, T[]>();
+  const top: T[] = [];
+  for (const r of rows) {
+    const host = r.mounted_on ?? null;
+    if (host && host !== r.id && ids.has(host)) unitsOf.set(host, [...(unitsOf.get(host) ?? []), r]);
+    else top.push(r);
+  }
+  return { top, unitsOf };
+}
