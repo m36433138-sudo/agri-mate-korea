@@ -1,10 +1,10 @@
-import L from "leaflet";
-import "leaflet/dist/leaflet.css";
+import type * as Leaflet from "leaflet";
 
 /**
  * 앱 지도 한 벌: 카카오맵 키(VITE_KAKAO_MAP_KEY)가 있으면 카카오맵, 없거나 못 불러오면 OpenStreetMap(Leaflet).
  * 화면(방문수리 지도·기사 위치·위치 기록)은 이 모양만 쓰고, 어느 지도인지 몰라도 된다.
  * 확대 정도(zoom)는 Leaflet 기준 숫자로 받는다 (카카오 레벨 ≈ 20 - zoom).
+ * Leaflet(약 150 KB)은 지도를 처음 그릴 때 불러온다 — 첫 화면(홈) 파일에 섞이지 않게.
  */
 export type LatLng = { lat: number; lng: number };
 export type MarkerOptions = {
@@ -67,14 +67,17 @@ export function loadKakao(): Promise<Kakao | null> {
 export async function createBaseMap(el: HTMLElement, center: LatLng, zoom: number): Promise<BaseMap> {
   const kakao = await loadKakao();
   if (kakao) return kakaoMap(kakao, el, center, zoom);
-  const m = leafletMap(el, center, zoom);
+  const m = await leafletMap(el, center, zoom);
   // 키는 있는데 카카오가 거절한 경우(등록 안 된 도메인, 카카오맵 사용 꺼짐 등) 지도 아래에 작게 알린다
   if (KAKAO_MAP_KEY) m.note?.("카카오맵 연결 안 됨 — 카카오 개발자 사이트에서 도메인·카카오맵 사용 설정을 확인하세요");
   return m;
 }
 
 // ---------- OpenStreetMap (Leaflet) ----------
-function leafletMap(el: HTMLElement, center: LatLng, zoom: number): BaseMap {
+async function leafletMap(el: HTMLElement, center: LatLng, zoom: number): Promise<BaseMap> {
+  const [mod] = await Promise.all([import("leaflet"), import("leaflet/dist/leaflet.css")]);
+  // leaflet 1.9 는 CJS 라서 번들러에 따라 default 로 오기도, 통째로 오기도 한다
+  const L = ((mod as unknown as { default?: typeof Leaflet }).default ?? mod) as typeof Leaflet;
   const m = L.map(el, { zoomControl: true }).setView([center.lat, center.lng], zoom);
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap", maxZoom: 18 }).addTo(m);
   const g = L.layerGroup().addTo(m);
@@ -100,7 +103,7 @@ function leafletMap(el: HTMLElement, center: LatLng, zoom: number): BaseMap {
       // 목록으로 바로 전환해도 제거된 지도에 확대 애니메이션이 남지 않게 해요.
       m.fitBounds(L.latLngBounds(points.map((p) => [p.lat, p.lng] as [number, number])).pad(0.15), { maxZoom, animate: false });
     },
-    onClick: (cb) => { m.on("click", (e: L.LeafletMouseEvent) => cb({ lat: e.latlng.lat, lng: e.latlng.lng })); },
+    onClick: (cb) => { m.on("click", (e: Leaflet.LeafletMouseEvent) => cb({ lat: e.latlng.lat, lng: e.latlng.lng })); },
     closePopup: () => { m.closePopup(); },
     destroy: () => { m.remove(); },
     note: (text) => { m.attributionControl.setPrefix(`<span style="color:#b45309">${text}</span>`); },

@@ -11,7 +11,6 @@ import { MyLeaveCard } from "@/pages/MyLeave";
 import { useAppUpdates, useUnseenUpdates } from "@/lib/appUpdates";
 import { Megaphone } from "lucide-react";
 import { Panel } from "@/components/dashboard/Panel";
-import { SalesTrendChart } from "@/components/dashboard/SalesTrendChart";
 import { AiAssistantCard, DeltaChip, KpiCard, TechnicianLoad } from "@/components/dashboard/DashboardBits";
 import {
   Tractor, Wrench, ClipboardList, TrendingUp, Plus, FileWarning, Wallet, Coins, CalendarDays, HandCoins, Camera,
@@ -20,9 +19,8 @@ import {
 import { formatPrice, formatDate } from "@/lib/formatters";
 import { TypeBadge } from "@/components/StatusBadge";
 import { Link } from "react-router-dom";
-import { useMemo, useState } from "react";
-import { QuickPhotoDialog } from "@/components/dashboard/QuickPhotoDialog";
-import { useFinance } from "@/hooks/useFinance";
+import { Suspense, useMemo, useState } from "react";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { useUserRole } from "@/hooks/useUserRole";
 import { outstandingOf } from "@/types/workspace";
 import { buildRepairTrend, trendStart, type TrendRow } from "@/lib/repairTrend";
@@ -36,6 +34,10 @@ function shortWon(n: number) {
   return { value: n.toLocaleString("ko-KR"), unit: "원" };
 }
 
+// 첫 화면을 가볍게: 그래프(recharts ≈ 350 KB)와 「사진으로 등록」 창(수리 입력 창까지 딸려 옴)은 필요할 때 불러온다
+const SalesTrendChart = lazyWithRetry(() => import("@/components/dashboard/SalesTrendChart").then((m) => ({ default: m.SalesTrendChart })));
+const QuickPhotoDialog = lazyWithRetry(() => import("@/components/dashboard/QuickPhotoDialog").then((m) => ({ default: m.QuickPhotoDialog })));
+
 const AI_SUGGESTIONS = ["이번 달 판매 실적은 어떤가요?", "수리 이력을 요약해 주세요", "현재 재고 현황을 알려주세요"];
 
 export default function Dashboard() {
@@ -43,20 +45,40 @@ export default function Dashboard() {
   useRealtimeSync("repairs", [["repairs-recent"], ["dashboard-repair-counts"], ["dashboard-repair-trend"]]);
   const { isAdmin, hasPermission } = useUserRole();
   const [photoOpen, setPhotoOpen] = useState(false);
-  const { finance, isLoading: fl } = useFinance();
-  const receivables = finance.filter((f) => f.record_type === "receivable" && !f.is_paid);
+  // 한 번 연 뒤에는 닫혀도 남겨 둔다 (닫히는 움직임이 끊기지 않게)
+  const [photoUsed, setPhotoUsed] = useState(false);
+  const openPhoto = () => { setPhotoUsed(true); setPhotoOpen(true); };
+
+  // 미수금 잔액: 남은 미수 줄의 금액만 (예전엔 입금 내역까지 전부 받았다). ["finance"] 무효화에 같이 새로고침된다.
+  const { data: receivables = [], isLoading: fl } = useQuery({
+    queryKey: ["finance", "home-receivables"],
+    queryFn: () => fetchAllRows<{ amount: number; paid_amount: number | null }>((from, to) =>
+      supabase
+        .from("finance_records")
+        .select("amount, paid_amount")
+        .eq("record_type", "receivable")
+        .or("is_paid.is.null,is_paid.eq.false")
+        .order("id")
+        .range(from, to),
+    ),
+  });
   const receivableOutstanding = receivables.reduce((s, f) => s + outstandingOf(f), 0);
 
   const now = new Date();
   const start = trendStart(now);
 
+  // 재고 기계만 (예전엔 기계 3천여 대를 통째로 받았고, 한 번에 1,000대까지만 와서 재고 대수가 빠질 수 있었다).
+  // 기계관리의 ["machines"] 목록과 키를 나눠 서로의 캐시를 덮지 않게 한다. ["machines"] 무효화에 같이 새로고침된다.
   const { data: machines, isLoading: ml } = useQuery({
-    queryKey: ["machines"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("machines").select("*");
-      if (error) throw error;
-      return data;
-    },
+    queryKey: ["machines", "home-stock"],
+    queryFn: () => fetchAllRows<{ id: string; model_name: string; serial_number: string; entry_date: string; machine_type: string; status: string }>((from, to) =>
+      supabase
+        .from("machines")
+        .select("id, model_name, serial_number, entry_date, machine_type, status")
+        .eq("status", "재고중")
+        .order("id")
+        .range(from, to),
+    ),
   });
 
   const { data: repairs, isLoading: rl } = useQuery({
@@ -163,7 +185,7 @@ export default function Dashboard() {
                 {a.label}
               </Link>
             ))}
-            <button type="button" onClick={() => setPhotoOpen(true)} className="flex min-w-0 flex-1 flex-col items-center gap-2 rounded-2xl py-3 text-xs font-semibold hover:bg-muted">
+            <button type="button" onClick={openPhoto} className="flex min-w-0 flex-1 flex-col items-center gap-2 rounded-2xl py-3 text-xs font-semibold hover:bg-muted">
               <span className="grid h-10 w-10 place-items-center rounded-2xl bg-up/10 text-up">
                 <Camera className="h-5 w-5" />
               </span>
@@ -232,7 +254,11 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
-      <QuickPhotoDialog open={photoOpen} onOpenChange={setPhotoOpen} />
+      {photoUsed && (
+        <Suspense fallback={null}>
+          <QuickPhotoDialog open={photoOpen} onOpenChange={setPhotoOpen} />
+        </Suspense>
+      )}
       <InstallAppBanner />
       <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
         <MessengerFeedCard limit={5} />
@@ -253,7 +279,11 @@ export default function Dashboard() {
             <span className="flex items-center gap-1.5 text-muted-foreground"><i className="w-2.5 h-2.5 rounded-full bg-chart-1" />수리 매출</span>
             <span className="flex items-center gap-1.5 text-muted-foreground"><i className="w-2.5 h-2.5 rounded-full bg-chart-2" />공임비</span>
           </div>
-          {tl ? <Skeleton className="h-[260px] w-full rounded-2xl" /> : <SalesTrendChart data={trend.months} height={260} />}
+          {tl ? <Skeleton className="h-[260px] w-full rounded-2xl" /> : (
+            <Suspense fallback={<Skeleton className="h-[260px] w-full rounded-2xl" />}>
+              <SalesTrendChart data={trend.months} height={260} />
+            </Suspense>
+          )}
         </Panel>
         <Panel title="이번 달 기사별 수리" className="lg:col-span-4" bodyClassName="px-2 pb-5">
           <TechnicianLoad items={trend.technicians} loading={tl} />

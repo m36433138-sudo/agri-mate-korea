@@ -13,7 +13,10 @@ import { useUserRole } from "@/hooks/useUserRole";
 
 // 페이지 lazy loading - 첫 방문 시에만 JS 로드
 const Auth = lazy(() => import("@/pages/Auth"));
-const Dashboard = lazy(() => import("@/pages/Index"));
+const loadDashboard = () => import("@/pages/Index");
+const Dashboard = lazy(loadDashboard);
+// 홈으로 들어올 때는 로그인·권한 확인을 기다리는 동안 홈 화면 파일을 미리 받아 둔다 (순서대로 기다리지 않게)
+if (typeof window !== "undefined" && window.location.pathname === "/") void loadDashboard().catch(() => {});
 const CustomerHome = lazy(() => import("@/pages/CustomerHome"));
 const MachinesList = lazy(() => import("@/pages/MachinesList"));
 const MachineDetail = lazy(() => import("@/pages/MachineDetail"));

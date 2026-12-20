@@ -62,7 +62,8 @@ export function useUserRole() {
 
   const { data: permissions, isLoading: permLoading } = useQuery({
     queryKey: ["user-permissions", userId],
-    enabled: !!userId && role === "employee",
+    // 역할을 기다리지 않고 같이 받는다 (첫 화면이 왕복 한 번 덜 기다림). 직원이 아니면 결과를 안 쓴다.
+    enabled: !!userId,
     retry: false,
     queryFn: async () => {
       try {

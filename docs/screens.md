@@ -105,6 +105,7 @@
   - 숫자는 실제 기록으로만 계산해요. 지난달 비교는 같은 날짜까지예요 (`src/lib/repairTrend.ts`).
   - 기계 판매 바로가기는 admin, add_machines, edit_machines에게만 보여요.
 - **주의**: 위치는 공유를 켠 동안만 보내요. 끝나는 시각(share_until)을 없애면 공유가 안 꺼져요. 안드로이드 앱은 화면이 꺼져도 보내요 (네이티브 플러그인). 예전 출퇴근 기록(`attendance_records`)은 지우지 않고 보관해요.
+- **빠르게 뜨게 (첫 화면)**: 월별 그래프(`SalesTrendChart`, recharts)와 「사진으로 등록」 창은 `lazyWithRetry`로 나중에 불러와요. 홈 파일에 다시 바로 `import` 하지 마세요. 재고 기계는 `status = 재고중`만, 미수금 카드는 남은 미수 줄의 금액만 받아요(키 `["machines","home-stock"]`, `["finance","home-receivables"]`).
 
 #### 내 업무 `/workspace` — `src/components/workspace/WorkspacePage.tsx`
 - **하는 일**:
