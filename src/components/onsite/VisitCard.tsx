@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { AlertTriangle, CalendarCheck, Check, CheckCircle2, MapPin, MoreHorizontal, Navigation, Pause, Pencil, Phone, Play, RotateCcw, Tractor, Wrench } from "lucide-react";
+import { AlertTriangle, CalendarCheck, ChevronDown, Check, CheckCircle2, MapPin, MoreHorizontal, Navigation, Pause, Pencil, Phone, Play, RotateCcw, Tractor, Wrench } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { OnsiteVisit, VisitInput, VisitStatus } from "@/lib/onsiteVisits";
 import { navLinks } from "@/lib/onsiteRoute";
@@ -63,8 +63,8 @@ export function VisitCard({ visit: v, canManage, order, onEdit, onPatch, onRepai
   const needs = needsRepairRecord(v);
 
   return (
-    <div className="bg-card rounded-3xl card-shadow border border-border/70 overflow-hidden min-w-0" style={{ boxShadow: `inset 0 3px 0 ${st.bar}` }}>
-      <div className="p-4 space-y-3">
+    <div className="bg-card rounded-2xl border border-border/70 min-w-0 flex flex-col [overflow-wrap:anywhere]" style={{ boxShadow: `inset 3px 0 0 ${st.bar}` }}>
+      <div className="p-4 flex flex-1 flex-col gap-3">
         <div className="flex items-start gap-1.5">
          <div className="flex items-center gap-1.5 flex-wrap flex-1 min-w-0">
           {order && <span className="h-6 min-w-6 px-1.5 rounded-full bg-foreground text-background text-xs font-bold flex items-center justify-center">{order.no}</span>}
@@ -75,7 +75,7 @@ export function VisitCard({ visit: v, canManage, order, onEdit, onPatch, onRepai
           {v.priority && (
             <span className={cn("text-xs font-semibold px-2 py-1 rounded-full", isUrgent(v.priority) ? "bg-red-500/15 text-red-700 dark:text-red-300" : "bg-muted text-muted-foreground")}>{v.priority}</span>
           )}
-          {v.scheduled_on && v.status !== "완료" && (() => { const l = dayLabel(v.scheduled_on, today); return <span className={cn("text-xs font-semibold px-2 py-1 rounded-full", TONE[l.tone])}>📅 {l.text}</span>; })()}
+          {v.scheduled_on && v.status !== "완료" && (() => { const l = dayLabel(v.scheduled_on, today); return <span className={cn("inline-flex items-center gap-1 text-xs font-semibold px-2 py-1 rounded-full", TONE[l.tone])}><CalendarCheck className="h-3.5 w-3.5" />{l.text}</span>; })()}
           {v.status === "완료" && v.completed_on && <span className="text-xs text-muted-foreground">{v.completed_on.slice(5).replace("-", "/")} 완료</span>}
          </div>
           {canManage && (
@@ -98,12 +98,12 @@ export function VisitCard({ visit: v, canManage, order, onEdit, onPatch, onRepai
 
         <div className="flex items-center gap-2">
           <div className="flex-1 min-w-0">
-            <p className="text-xl font-extrabold tracking-tight truncate leading-tight">{v.customer_name}</p>
-            {(v.branch || v.technician) && <p className="text-xs text-muted-foreground mt-0.5 truncate">{[v.branch, v.technician && `기사 ${v.technician}`].filter(Boolean).join(" · ")}</p>}
+            <p className="text-lg font-extrabold tracking-tight leading-tight">{v.customer_name}</p>
+            {(v.branch || v.technician) && <p className="text-xs text-muted-foreground mt-0.5">{[v.branch, v.technician && `기사 ${v.technician}`].filter(Boolean).join(" · ")}</p>}
           </div>
           {v.phone && (
-            <a href={`tel:${v.phone}`} className="h-11 shrink-0 rounded-full px-3.5 flex items-center gap-1.5 text-primary bg-primary/10 hover:bg-primary/15 text-sm font-semibold tabular-nums" aria-label={`${v.customer_name}에게 전화`}>
-              <Phone className="h-4 w-4" /><span className="hidden min-[380px]:inline">{v.phone}</span>
+            <a href={`tel:${v.phone}`} className="min-h-11 max-w-[55%] rounded-xl px-3 flex items-center gap-1.5 text-primary bg-primary/10 hover:bg-primary/15 text-sm font-semibold tabular-nums" aria-label={`${v.customer_name}에게 전화`}>
+              <Phone className="h-4 w-4 shrink-0" /><span>{v.phone}</span>
             </a>
           )}
         </div>
@@ -124,64 +124,68 @@ export function VisitCard({ visit: v, canManage, order, onEdit, onPatch, onRepai
         )}
 
         {v.detail && (
-          <button type="button" onClick={() => setOpen((o) => !o)} className={cn("block w-full text-left rounded-xl bg-muted/60 px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap", !open && "line-clamp-3")}>
-            {v.detail}
+          <button type="button" aria-expanded={open} onClick={() => setOpen(o => !o)}
+            className="flex w-full items-start justify-between gap-2 rounded-xl bg-muted/60 px-3 py-2.5 text-left text-sm leading-relaxed">
+            <span className={cn("whitespace-pre-wrap", !open && "line-clamp-3")}>{v.detail}</span>
+            <ChevronDown className={cn("mt-1 h-4 w-4 shrink-0 text-muted-foreground", open && "rotate-180")} />
           </button>
         )}
 
-        {v.address && (
-          <DropdownMenu>
-            <div className="flex">
-              <Button asChild className="flex-1 rounded-l-full rounded-r-none h-11 gap-1.5">
-                <a href={links.kakao} target="_blank" rel="noreferrer"><Navigation className="h-4 w-4" />길찾기 (카카오맵)</a>
+        <div className="mt-auto flex flex-col gap-2">
+          {(v.address || (v.lat != null && v.lng != null)) && (
+            <DropdownMenu>
+              <div className={cn("flex", v.status === "완료" && "order-last")}>
+                <Button asChild variant={v.status === "완료" ? "outline" : "default"} className="flex-1 rounded-l-xl rounded-r-none h-11 gap-1.5">
+                  <a href={links.kakao} target="_blank" rel="noreferrer"><Navigation className="h-4 w-4" />길찾기 (카카오맵)</a>
+                </Button>
+                <DropdownMenuTrigger asChild>
+                  <Button variant={v.status === "완료" ? "outline" : "default"} className={cn("h-11 w-11 px-0 rounded-r-xl rounded-l-none border-l", v.status !== "완료" && "border-primary-foreground/25")} aria-label="다른 지도 앱으로 길찾기">▾</Button>
+                </DropdownMenuTrigger>
+              </div>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem asChild><a href={links.kakao} target="_blank" rel="noreferrer">카카오맵</a></DropdownMenuItem>
+                <DropdownMenuItem asChild><a href={links.tmap}>티맵</a></DropdownMenuItem>
+                <DropdownMenuItem asChild><a href={links.naver} target="_blank" rel="noreferrer">네이버 지도</a></DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+
+          {canManage && v.status !== "완료" && (
+            <div className="grid grid-cols-3 gap-2">
+              <Button variant={plannedToday ? "secondary" : "outline"} className={cn("h-11 rounded-xl px-1 gap-1 text-[13px]", plannedToday && "ring-1 ring-primary/40 text-primary")} aria-pressed={plannedToday}
+                onClick={() => onPatch(v, { scheduled_on: plannedToday ? null : today })}>
+                <CalendarCheck className="h-4 w-4 shrink-0" />{plannedToday ? "일정 빼기" : "오늘 가기"}
               </Button>
-              <DropdownMenuTrigger asChild>
-                <Button className="h-11 w-11 px-0 rounded-r-full rounded-l-none border-l border-primary-foreground/25" aria-label="다른 지도 앱으로 길찾기">▾</Button>
-              </DropdownMenuTrigger>
+              <Button variant="outline" className="h-11 rounded-xl px-1 gap-1 text-[13px]" disabled={v.status === "진행중"} onClick={() => setStatus("진행중")}>
+                <Play className="h-4 w-4 shrink-0" />{v.status === "진행중" ? "진행 중" : "시작"}
+              </Button>
+              <Button variant="outline" className="h-11 rounded-xl px-1 gap-1 text-[13px] text-emerald-700 dark:text-emerald-400 border-emerald-500/40" onClick={complete}>
+                <Check className="h-4 w-4 shrink-0" />완료
+              </Button>
             </div>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem asChild><a href={links.kakao} target="_blank" rel="noreferrer">카카오맵</a></DropdownMenuItem>
-              <DropdownMenuItem asChild><a href={links.tmap}>티맵</a></DropdownMenuItem>
-              <DropdownMenuItem asChild><a href={links.naver} target="_blank" rel="noreferrer">네이버 지도</a></DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
+          )}
 
-        {canManage && v.status !== "완료" && (
-          <div className="grid grid-cols-3 gap-2">
-            <Button variant={plannedToday ? "secondary" : "outline"} className={cn("h-11 rounded-full px-2 gap-1.5", plannedToday && "ring-1 ring-primary/40 text-primary")} aria-pressed={plannedToday}
-              onClick={() => onPatch(v, { scheduled_on: plannedToday ? null : today })}>
-              <CalendarCheck className="h-4 w-4 shrink-0" />{plannedToday ? "오늘 감" : "오늘 가기"}
-            </Button>
-            <Button variant="outline" className="h-11 rounded-full px-2 gap-1.5" disabled={v.status === "진행중"} onClick={() => setStatus("진행중")}>
-              <Play className="h-4 w-4 shrink-0" />{v.status === "진행중" ? "진행 중" : "시작"}
-            </Button>
-            <Button variant="outline" className="h-11 rounded-full px-2 gap-1.5 text-emerald-700 dark:text-emerald-400 border-emerald-500/40" onClick={complete}>
-              <Check className="h-4 w-4 shrink-0" />완료
-            </Button>
-          </div>
-        )}
-
-        {v.status === "완료" && (needs ? (
-          <div className="flex items-center gap-2 rounded-2xl bg-amber-500/10 border border-amber-500/30 px-3 py-2">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-            <span className="flex-1 min-w-0 text-xs leading-snug text-amber-800 dark:text-amber-300"><b>수리 기록 없음</b> · 청구·재고가 안 잡혀요</span>
-            {canManage && onRepair && (
-              <Button size="sm" className="h-9 rounded-full gap-1 shrink-0" onClick={() => onRepair(v)}><Wrench className="h-3.5 w-3.5" />기록하기</Button>
-            )}
-          </div>
-        ) : v.repair_id ? (
-          <button type="button" disabled={!canManage || !onRepair} onClick={() => onRepair?.(v)}
-            className="w-full flex items-center gap-2 rounded-2xl bg-emerald-500/10 px-3 py-2 text-left text-xs text-emerald-800 dark:text-emerald-300 disabled:cursor-default">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span className="flex-1 min-w-0 truncate">수리 이력에 올림{v.repair ? ` · ${v.repair.is_free_service ? "무상" : formatPrice(Number(v.repair.total_cost) || 0)}` : ""}</span>
-          </button>
-        ) : v.no_repair_reason ? (
-          <button type="button" disabled={!canManage || !onRepair} onClick={() => onRepair?.(v)}
-            className="w-full rounded-2xl bg-muted/60 px-3 py-2 text-left text-xs text-muted-foreground truncate disabled:cursor-default">
-            기록 필요 없음 · {v.no_repair_reason}
-          </button>
-        ) : null)}
+          {v.status === "완료" && (needs ? (
+            <div className="flex items-center gap-2 rounded-2xl bg-amber-500/10 border border-amber-500/30 px-3 py-2">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              <span className="flex-1 min-w-0 text-xs leading-snug text-amber-800 dark:text-amber-300"><b>수리 기록 없음</b> · 청구·재고가 안 잡혀요</span>
+              {canManage && onRepair && (
+                <Button size="sm" className="h-10 rounded-xl gap-1 shrink-0" onClick={() => onRepair(v)}><Wrench className="h-3.5 w-3.5" />기록하기</Button>
+              )}
+            </div>
+          ) : v.repair_id ? (
+            <button type="button" disabled={!canManage || !onRepair} onClick={() => onRepair?.(v)}
+              className="w-full flex items-center gap-2 rounded-2xl bg-emerald-500/10 px-3 py-2 text-left text-xs text-emerald-800 dark:text-emerald-300 disabled:cursor-default">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <span className="flex-1 min-w-0">수리 이력에 올림{v.repair ? ` · ${v.repair.is_free_service ? "무상" : formatPrice(Number(v.repair.total_cost) || 0)}` : ""}</span>
+            </button>
+          ) : v.no_repair_reason ? (
+            <button type="button" disabled={!canManage || !onRepair} onClick={() => onRepair?.(v)}
+              className="w-full rounded-2xl bg-muted/60 px-3 py-2 text-left text-xs text-muted-foreground disabled:cursor-default">
+              기록 필요 없음 · {v.no_repair_reason}
+            </button>
+          ) : null)}
+        </div>
       </div>
     </div>
   );

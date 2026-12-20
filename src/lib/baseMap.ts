@@ -97,7 +97,8 @@ function leafletMap(el: HTMLElement, center: LatLng, zoom: number): BaseMap {
     },
     fit(points, maxZoom = 14) {
       if (!points.length) return;
-      m.fitBounds(L.latLngBounds(points.map((p) => [p.lat, p.lng] as [number, number])).pad(0.15), { maxZoom });
+      // 목록으로 바로 전환해도 제거된 지도에 확대 애니메이션이 남지 않게 해요.
+      m.fitBounds(L.latLngBounds(points.map((p) => [p.lat, p.lng] as [number, number])).pad(0.15), { maxZoom, animate: false });
     },
     onClick: (cb) => { m.on("click", (e: L.LeafletMouseEvent) => cb({ lat: e.latlng.lat, lng: e.latlng.lng })); },
     closePopup: () => { m.closePopup(); },
