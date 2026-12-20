@@ -3020,6 +3020,46 @@ export type Database = {
           },
         ]
       }
+      machine_merge_log: {
+        Row: {
+          created_at: string
+          dropped: NonNullable<Json>
+          dst_before: NonNullable<Json>
+          dst_id: string
+          id: string
+          merged_by: string | null
+          merged_by_name: string | null
+          moved: NonNullable<Json>
+          src_id: string
+          src_row: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          dropped?: NonNullable<Json>
+          dst_before: NonNullable<Json>
+          dst_id: string
+          id?: string
+          merged_by?: string | null
+          merged_by_name?: string | null
+          moved?: NonNullable<Json>
+          src_id: string
+          src_row: NonNullable<Json>
+        }
+        Update: {
+          created_at?: string
+          dropped?: NonNullable<Json>
+          dst_before?: NonNullable<Json>
+          dst_id?: string
+          id?: string
+          merged_by?: string | null
+          merged_by_name?: string | null
+          moved?: NonNullable<Json>
+          src_id?: string
+          src_row?: NonNullable<Json>
+        }
+        Relationships: []
+      }
       machine_photos: {
         Row: {
           bucket: string
@@ -3212,46 +3252,6 @@ export type Database = {
           },
         ]
       }
-      machine_merge_log: {
-        Row: {
-          created_at: string
-          dropped: Json
-          dst_before: Json
-          dst_id: string
-          id: string
-          merged_by: string | null
-          merged_by_name: string | null
-          moved: Json
-          src_id: string
-          src_row: Json
-        }
-        ComputedFields: never
-        Insert: {
-          created_at?: string
-          dropped?: Json
-          dst_before: Json
-          dst_id: string
-          id?: string
-          merged_by?: string | null
-          merged_by_name?: string | null
-          moved?: Json
-          src_id: string
-          src_row: Json
-        }
-        Update: {
-          created_at?: string
-          dropped?: Json
-          dst_before?: Json
-          dst_id?: string
-          id?: string
-          merged_by?: string | null
-          merged_by_name?: string | null
-          moved?: Json
-          src_id?: string
-          src_row?: Json
-        }
-        Relationships: []
-      }
       machines: {
         Row: {
           catalog_id: string | null
@@ -3280,8 +3280,9 @@ export type Database = {
           storage_location: string | null
           updated_at: string
           updated_by: string | null
+          _machine_brief: Json | null
         }
-        ComputedFields: never
+        ComputedFields: "_machine_brief"
         Insert: {
           catalog_id?: string | null
           classification?: string | null
@@ -3293,7 +3294,7 @@ export type Database = {
           entry_date: string
           id?: string
           key_number?: string | null
-          kind?: string
+          kind: string
           machine_type: string
           manufacturer?: string | null
           model_name: string
@@ -6357,6 +6358,28 @@ export type Database = {
         Returns: undefined
       }
       _ledger_rebuild: { Args: Record<PropertyKey, never>; Returns: Json }
+      _machine_brief: {
+        Args: {
+          m: Omit<
+            Database["public"]["Tables"]["machines"]["Row"],
+            Database["public"]["Tables"]["machines"]["ComputedFields"]
+          >
+        }
+        Returns: Json
+      }
+      _machine_merge_blocks: {
+        Args: {
+          d: Omit<
+            Database["public"]["Tables"]["machines"]["Row"],
+            Database["public"]["Tables"]["machines"]["ComputedFields"]
+          >
+          s: Omit<
+            Database["public"]["Tables"]["machines"]["Row"],
+            Database["public"]["Tables"]["machines"]["ComputedFields"]
+          >
+        }
+        Returns: string[]
+      }
       _mount_stock_attachment: {
         Args: { p_host: string; p_unit: string }
         Returns: Json
@@ -6594,6 +6617,10 @@ export type Database = {
           user_id: string
         }[]
       }
+      machine_kind_for: {
+        Args: { p_class: string; p_model?: string }
+        Returns: string
+      }
       machine_sale_profits: {
         Args: { p_from: string; p_to: string }
         Returns: {
@@ -6665,6 +6692,11 @@ export type Database = {
         Returns: Json
       }
       merge_customers_named: { Args: { p: Json }; Returns: Json }
+      merge_machines: { Args: { p: Json }; Returns: Json }
+      merge_machines_preview: {
+        Args: { p_dst: string; p_src: string }
+        Returns: Json
+      }
       mj_balances_before: {
         Args: { p_customer?: string; p_date: string }
         Returns: {
@@ -6682,6 +6714,7 @@ export type Database = {
           legacy_codes: string
         }[]
       }
+      mount_machine: { Args: { p_host: string; p_unit: string }; Returns: Json }
       mount_stock_attachment: {
         Args: { p_host: string; p_unit: string }
         Returns: Json
@@ -6872,13 +6905,6 @@ export type Database = {
         Args: { p_date: string; p_history: string }
         Returns: Json
       }
-      merge_machines: { Args: { p: Json }; Returns: Json }
-      merge_machines_preview: {
-        Args: { p_dst: string; p_src: string }
-        Returns: Json
-      }
-      mount_machine: { Args: { p_host: string; p_unit: string }; Returns: Json }
-      unmount_machine: { Args: { p_unit: string }; Returns: Json }
       set_machine_storage_location: {
         Args: { p_location: string; p_machine_id: string }
         Returns: string
@@ -6928,6 +6954,7 @@ export type Database = {
           tx: number
         }[]
       }
+      unmount_machine: { Args: { p_unit: string }; Returns: Json }
       unmount_stock_attachment: {
         Args: { p_attachment: string }
         Returns: string
