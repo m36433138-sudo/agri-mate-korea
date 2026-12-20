@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { isYanmar, keyNumberForSave, machineFormReady, serialForSave, validateMachineTypeClassification } from "@/lib/machineValidation";
 import { classificationChoices, classificationLabel } from "@/lib/machineModels";
+import { machineKindFor } from "@/lib/machineKind";
 import { MachineModelField } from "./MachineModelField";
 
 const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "존디어", "펜트", "도이치바", "기타"];
@@ -48,6 +49,7 @@ export function AddMachineForCustomerDialog({ open, onOpenChange, customerId, in
         entry_date: form.entry_date, purchase_price: parseInt(form.purchase_price),
         notes: form.notes || null, customer_id: customerId, status: "판매완료",
         key_number: keyNumberForSave(form.key_number),
+        kind: machineKindFor(form.classification, form.model_name),
       }).select("id, model_name, serial_number, machine_type").single();
       if (error) throw error;
       return data;
