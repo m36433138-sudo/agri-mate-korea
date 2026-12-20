@@ -1,4 +1,5 @@
-import { koreanAmount, vatSplit, YANMAR_RED, type EstimateCompany } from "./printInsuranceEstimate";
+import { koreanAmount, YANMAR_RED, type EstimateCompany } from "./printInsuranceEstimate";
+import { taxSplit, type TaxType } from "./taxType";
 import type { PartSaleRow } from "@/components/partSales/types";
 import { buyerOf, PAYMENT_MODE_LABELS } from "@/components/partSales/types";
 
@@ -37,6 +38,10 @@ export type StatementDoc = {
   notes?: string | null;
   /** 무상(서비스) 처리: 원래 금액과 이유 — 합계는 0원으로 찍힌다 */
   freeService?: { waived: number; reason?: string | null } | null;
+  /** 받는 고객의 부가세 구분: 영세율·면세면 공급가 = 합계, 부가세 0 (모르면 과세) */
+  taxType?: TaxType;
+  /** taxType 을 모를 때 인쇄 창이 고객 과세 구분을 읽어 올 고객 id */
+  taxCustomerId?: string | null;
 };
 
 /** 거래명세서 HTML (YANMAR 빨강 마크, 공급자 직인, 금액 한글 표기, 공급가액·부가세) */
@@ -47,7 +52,10 @@ export function statementHtml(d: StatementDoc, opt: PartSalePrintOptions = {}) {
   const due = Math.max(0, total - paid);
   // 빼기(반납·반품) 전표: 합계가 음수면 「차감」으로 찍는다
   const neg = total < 0;
-  const { supply, vat } = vatSplit(total);
+  const tax = d.taxType ?? "과세";
+  const { supply, vat } = taxSplit(total, tax);
+  const inclLabel = tax === "과세" ? "부가세 포함" : tax === "영세" ? "영세율" : "면세";
+  const vatLabel = tax === "과세" ? "부가세 (10%)" : tax === "영세" ? "부가세 (영세율 0%)" : "부가세 (면세)";
   const docNo = d.docNo;
   const companyName = c.company_name || `광문농기${d.branch ? ` ${d.branch}` : ""}`;
   const buyer = d.buyerName;
@@ -92,7 +100,7 @@ ${copy ? `<div class="copy">${copy}</div>` : ""}
   </div>
 </div>
 <div class="amount">
-  <div><span>${neg ? "차감 금액" : "합계금액"} (부가세 포함)</span><div class="ko">일금 ${koreanAmount(total)}원정${neg ? " 차감" : ""}</div></div>
+  <div><span>${neg ? "차감 금액" : "합계금액"} (${inclLabel})</span><div class="ko">일금 ${koreanAmount(total)}원정${neg ? " 차감" : ""}</div></div>
   <div class="num">${neg ? "−" : ""}₩${won(Math.abs(total))}</div>
 </div>
 <table class="items"><thead><tr><th style="width:34px">No</th><th style="width:130px">부품번호</th><th>품명</th><th style="width:44px">수량</th><th style="width:84px">단가</th><th style="width:94px">금액</th></tr></thead>
@@ -112,7 +120,7 @@ ${copy ? `<div class="copy">${copy}</div>` : ""}
     ${Number(d.discount) > 0 ? `<div><span>할인</span><b>-${won(d.discount ?? 0)}원</b></div>` : ""}
     ${free ? `<div><span>무상(서비스)</span><b>-${won(free.waived)}원</b></div>` : ""}
     <div><span>공급가액</span><b>${won(supply)}원</b></div>
-    <div><span>부가세 (10%)</span><b>${won(vat)}원</b></div>
+    <div><span>${vatLabel}</span><b>${won(vat)}원</b></div>
     <div class="total"><span>합계</span><b>${won(total)}원</b></div>
   </div>
 </div>
@@ -200,6 +208,7 @@ export function partSaleToStatement(s: PartSaleRow): StatementDoc {
     paid: Number(s.paid_amount) || 0,
     payLabel: PAYMENT_MODE_LABELS[s.payment_mode] + (s.payment_method ? ` · ${s.payment_method}` : ""),
     notes: s.notes,
+    taxCustomerId: s.customer_id ?? null,
   };
 }
 

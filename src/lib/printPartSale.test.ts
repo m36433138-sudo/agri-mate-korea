@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { partSaleDocNumber, partSaleHtml } from "./printPartSale";
+import { partSaleDocNumber, partSaleHtml, partSaleToStatement, statementHtml } from "./printPartSale";
 import type { PartSaleRow } from "@/components/partSales/types";
 
 const sale: PartSaleRow = {
@@ -35,5 +35,15 @@ describe("부품 판매 거래명세서", () => {
     expect(html).toContain("공급받는자 보관용");
     expect(html).toContain("공급자 보관용");
     expect(html).toContain("광문농기 강진"); // 사업장을 못 고르면 지점 이름
+  });
+  it("영세율 고객은 공급가액 = 합계, 부가세 0 (모양은 그대로)", () => {
+    const doc = { ...partSaleToStatement({ ...sale, customers: { id: "c1", name: "고객가", phone: null, address: null } }), taxType: "영세" as const };
+    expect(partSaleToStatement(sale).taxCustomerId).toBe("c1");
+    const html = statementHtml(doc);
+    expect(html).toContain("합계금액 (영세율)");
+    expect(html).toContain("부가세 (영세율 0%)");
+    expect(html).toContain("<div><span>공급가액</span><b>120,000원</b></div>");
+    expect(html).toContain("<b>0원</b>");
+    expect(html).not.toContain("109,091원");
   });
 });

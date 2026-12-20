@@ -1,0 +1,266 @@
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import * as XLSX from "xlsx";
+import { AlertTriangle, ChevronLeft, ChevronRight, Download, Info, Users } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { PageHeader, SearchField, ShowMore } from "@/components/page/PageParts";
+import { kstToday } from "@/components/used/usedData";
+import { fetchAllRows } from "@/lib/pagination";
+import { filterCustomers } from "@/lib/customerSearch";
+import { asTaxType, TAX_TYPE_LABEL, TAX_TYPES, type TaxType } from "@/lib/taxType";
+import {
+  currentVatPeriod, monthlySheetRows, summarize, summarySheetRows, vatMonthly, vatPeriodRange, VAT_PERIOD_LABEL, VAT_PERIODS,
+  type Amt, type VatPeriodKey, type VatSummaryData,
+} from "@/lib/vatSummary";
+import { cn } from "@/lib/utils";
+
+const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
+const md = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
+
+/**
+ * 세무·마감 (관리자 또는 「세무·마감 조회」): 부가세 기·분기별로 매출(과세·영세율·면세)·매입·지출 부가세를 모아
+ * 매출세액 − 매입세액 = 예상 납부세액을 본다. 세무사에게 넘기기 전 확인용 참고값.
+ */
+export default function AccountingPage() {
+  return (
+    <div className="space-y-4 max-w-5xl">
+      <PageHeader title="세무·마감" sub="부가세 신고 기간별로 매출·매입 부가세를 모아 봐요" />
+      <VatBoard />
+    </div>
+  );
+}
+
+function VatBoard() {
+  const today = kstToday();
+  const start = currentVatPeriod(today);
+  const [year, setYear] = useState(start.year);
+  const [key, setKey] = useState<VatPeriodKey>(start.key);
+  const [from, to] = vatPeriodRange(year, key);
+  const [custOpen, setCustOpen] = useState(false);
+
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["vat-summary", from, to],
+    queryFn: async () => {
+      const { data: d, error: e } = await supabase.rpc("vat_summary", { p_from: from, p_to: to });
+      if (e) throw new Error(e.message);
+      return d as unknown as VatSummaryData;
+    },
+  });
+  const s = useMemo(() => summarize(data), [data]);
+  const months = useMemo(() => vatMonthly(data, from, to), [data, from, to]);
+  const switchDate = data?.switch_date ?? "";
+  const beforeSwitch = !!switchDate && from < switchDate;
+  const afterSwitch = !!switchDate && to >= switchDate;
+
+  const exportXlsx = () => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summarySheetRows(s)), "요약");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(monthlySheetRows(months)), "월별");
+    XLSX.writeFile(wb, `부가세집계_${from}_${to}.xlsx`);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center h-11 rounded-xl border bg-card">
+          <Button variant="ghost" size="icon" className="h-11 w-11" aria-label="지난해" onClick={() => setYear((y) => y - 1)}><ChevronLeft className="h-4 w-4" /></Button>
+          <span className="px-1 font-bold tabular-nums">{year}년</span>
+          <Button variant="ghost" size="icon" className="h-11 w-11" aria-label="다음 해" onClick={() => setYear((y) => y + 1)}><ChevronRight className="h-4 w-4" /></Button>
+        </div>
+        <Button variant="outline" className="h-11 rounded-xl gap-1.5 ml-auto" onClick={exportXlsx} disabled={isLoading || !!error}><Download className="h-4 w-4" />엑셀</Button>
+      </div>
+      <div className="flex gap-1.5 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 pb-1">
+        {VAT_PERIODS.map((k) => (
+          <button key={k} type="button" aria-pressed={key === k} onClick={() => setKey(k)}
+            className={cn("shrink-0 h-9 px-3 rounded-full border text-sm", key === k ? "border-primary bg-primary/10 text-primary font-semibold" : "text-muted-foreground")}>{VAT_PERIOD_LABEL[k]}</button>
+        ))}
+      </div>
+      <p className="text-xs text-muted-foreground tabular-nums">{from} ~ {to}</p>
+
+      {error ? <p className="text-sm text-destructive">부가세 집계를 불러오지 못했어요: {(error as Error).message}</p>
+        : isLoading ? <Skeleton className="h-64 rounded-3xl" /> : (
+        <>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+            <Tile label="매출세액" value={won(s.outputVat)} sub={`과세 매출 ${s.sales.과세.n.toLocaleString("ko-KR")}건의 부가세`} />
+            <Tile label="매입세액" value={won(s.inputVat)} sub="매입(반품 뺌) + 지출 부가세" />
+            <Tile label={s.payable < 0 ? "예상 환급세액" : "예상 납부세액"} value={won(Math.abs(s.payable))}
+              valueTone={s.payable < 0 ? "text-sky-700 dark:text-sky-300" : undefined} sub="매출세액 − 매입세액 · 세무사 확인 전 참고값" />
+            <Tile label="영세율·면세 매출" value={won(s.sales.영세.total + s.sales.면세.total)} sub={`부가세 0 · ${(s.sales.영세.n + s.sales.면세.n).toLocaleString("ko-KR")}건`} />
+          </div>
+
+          <div className="grid gap-3 lg:grid-cols-2">
+            <Section title="매출">
+              {TAX_TYPES.map((t) => <AmtRow key={t} label={TAX_TYPE_LABEL[t]} a={s.sales[t]} />)}
+              <AmtRow label="합계" a={s.salesAll} strong />
+              <Note>
+                {beforeSwitch && afterSwitch
+                  ? <>{md(switchDate)} 전은 천년경영(신천년) {won(s.salesBySrc.mj.total)}, 그 뒤는 CSGM 장부 {won(s.salesBySrc.app.total)}예요.</>
+                  : afterSwitch ? <>CSGM 장부(거래 원장) 기준이에요.</> : <>장부 전환일({switchDate || "—"}) 전이라 천년경영(신천년) 원장 기준이에요.</>}
+                {beforeSwitch && " 천년경영 줄은 부가세가 있으면 과세, 0이면 영세율로 셌어요."}
+                {" 돈을 돌려준 「환불 지급」 줄은 뺐어요."}
+              </Note>
+              {s.discounts.n > 0 && (
+                <Note>입금 할인 {won(s.discounts.mj + s.discounts.app)} ({s.discounts.n}건)은 끝전 정리·조정이 섞여 있어 매출에서 빼지 않았어요. 매출 에누리로 신고할 건이 있으면 세무사와 따로 맞춰 주세요.</Note>
+              )}
+            </Section>
+
+            <Section title="매입" action={<Link to="/purchases" className="text-xs text-primary underline-offset-2 hover:underline">매입관리</Link>}>
+              <AmtRow label="계산서 받음 표시" a={s.purchases.invoice} />
+              <AmtRow label="표시 안 됨" a={s.purchases.noInvoice} />
+              {s.purchases.returns.n > 0 && <AmtRow label="반품 (빼기)" a={s.purchases.returns} minus />}
+              <AmtRow label="합계" a={s.purchases.net} strong />
+              {s.purchases.noInvoice.n > 0 && (
+                <Warn>「계산서 받음」 표시가 안 된 매입이 {s.purchases.noInvoice.n}건 (부가세 {won(s.purchases.noInvoice.vat)}) 있어요. 세금계산서를 실제로 받은 매입만 공제되니 매입관리에서 확인해 주세요. 표시된 것만 치면 매입세액은 {won(s.inputVatInvoice)}이에요.</Warn>
+              )}
+              {s.purchases.nNoVat > 0 && <Warn>부가세 칸이 빈 매입 전표가 {s.purchases.nNoVat}건 있어요.</Warn>}
+            </Section>
+
+            <Section title="지출 (매입 전표 밖)" action={<Link to="/expenses" className="text-xs text-primary underline-offset-2 hover:underline">지출 관리</Link>}>
+              <AmtRow label="지출" a={{ n: s.expenses.n, supply: s.expenses.amount - s.expenses.vat, vat: s.expenses.vat, total: s.expenses.amount }} strong />
+              {s.expenses.nNoVat > 0 && (
+                <Warn>부가세가 안 적힌 지출이 {s.expenses.nNoVat}건 있어요. 카드·영수증의 부가세를 적어야 매입세액에 들어가요 (면세 품목이면 그대로 두세요).</Warn>
+              )}
+              <Note>매입 전표에서 같이 생긴 지출은 매입에서 세서 여기선 뺐어요.</Note>
+            </Section>
+
+            <Section title="고객 과세 구분" action={<Button variant="ghost" size="sm" className="h-8 gap-1 text-xs" onClick={() => setCustOpen(true)}><Users className="h-3.5 w-3.5" />영세율·면세 고객</Button>}>
+              <div className="grid grid-cols-3 gap-2">
+                {TAX_TYPES.map((t) => (
+                  <div key={t} className="rounded-xl bg-muted/50 px-3 py-2">
+                    <p className="text-xs text-muted-foreground">{TAX_TYPE_LABEL[t]}</p>
+                    <p className="font-bold tabular-nums">{s.customers[t].toLocaleString("ko-KR")}명</p>
+                  </div>
+                ))}
+              </div>
+              <Note>고객 정보 수정의 「부가세」에서 바꿔요. 바꾸면 장부 전환일 뒤 그 고객의 CSGM 매출 줄도 공급가·부가세가 다시 나뉘어요 (금액은 그대로).</Note>
+            </Section>
+          </div>
+
+          <Section title="달별">
+            <div className="divide-y">
+              {months.map((m) => (
+                <div key={m.ym} className="py-2.5 flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-semibold tabular-nums">{Number(m.ym.slice(5))}월 <span className="text-xs text-muted-foreground font-normal">{m.ym.slice(0, 4)}</span></p>
+                    <p className="text-xs text-muted-foreground tabular-nums">
+                      매출세액 {won(m.salesVat)} · 매입세액 {won(m.purchaseVat + m.expenseVat)}
+                      {m.zeroSales + m.exemptSales ? ` · 영세율·면세 ${won(m.zeroSales + m.exemptSales)}` : ""}
+                    </p>
+                  </div>
+                  <p className={cn("shrink-0 text-right font-bold tabular-nums", m.payable < 0 && "text-sky-700 dark:text-sky-300")}>
+                    <span className="block text-[11px] font-normal text-muted-foreground">{m.payable < 0 ? "환급" : "납부"}</span>
+                    {won(Math.abs(m.payable))}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </Section>
+        </>
+      )}
+      <TaxCustomersDialog open={custOpen} onOpenChange={setCustOpen} />
+    </div>
+  );
+}
+
+function Tile({ label, value, sub, valueTone }: { label: string; value: string; sub: string; valueTone?: string }) {
+  return (
+    <div className="rounded-2xl border bg-card px-3 py-2.5 min-w-0">
+      <p className="text-xs text-muted-foreground truncate">{label}</p>
+      <p className={cn("text-lg sm:text-xl font-extrabold tabular-nums truncate", valueTone)}>{value}</p>
+      <p className="text-[11px] text-muted-foreground line-clamp-2">{sub}</p>
+    </div>
+  );
+}
+
+function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="rounded-3xl border bg-card p-4 space-y-2 min-w-0">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-bold">{title}</h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** 한 줄: 이름 · 합계 / 그 아래 공급가 · 세액 · 건수 (휴대폰에서 옆으로 밀리지 않게 두 줄) */
+function AmtRow({ label, a, strong, minus }: { label: string; a: Amt; strong?: boolean; minus?: boolean }) {
+  const sign = minus ? "−" : "";
+  return (
+    <div className={cn("py-1.5", strong && "border-t pt-2")}>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className={cn("text-sm", strong ? "font-bold" : "text-muted-foreground")}>{label}</span>
+        <span className={cn("tabular-nums", strong ? "font-extrabold" : "font-semibold")}>{sign}{won(a.total)}</span>
+      </div>
+      <p className="text-[11px] text-muted-foreground tabular-nums text-right">
+        공급가 {sign}{won(a.supply)} · 세액 {sign}{won(a.vat)} · {a.n.toLocaleString("ko-KR")}건
+      </p>
+    </div>
+  );
+}
+
+function Note({ children }: { children: React.ReactNode }) {
+  return <p className="flex gap-1.5 text-xs text-muted-foreground"><Info className="h-3.5 w-3.5 shrink-0 mt-0.5" /><span>{children}</span></p>;
+}
+function Warn({ children }: { children: React.ReactNode }) {
+  return <p className="flex gap-1.5 text-xs text-amber-700 dark:text-amber-300 rounded-xl bg-amber-500/10 px-2.5 py-2"><AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" /><span>{children}</span></p>;
+}
+
+type TaxCustomer = { id: string; name: string; phone: string | null; phone2: string | null; address: string | null; tax_type: string };
+
+/** 영세율·면세 고객 목록 (고객을 누르면 고객 상세) */
+function TaxCustomersDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+  const [q, setQ] = useState("");
+  const [only, setOnly] = useState<TaxType | "all">("all");
+  const [limit, setLimit] = useState(100);
+  const { data = [], isLoading } = useQuery({
+    queryKey: ["tax-type-customers"],
+    enabled: open,
+    queryFn: () => fetchAllRows<TaxCustomer>((a, b) => supabase.from("customers").select("id, name, phone, phone2, address, tax_type")
+      .neq("tax_type", "과세").order("name").order("id").range(a, b)),
+  });
+  const rows = useMemo(() => {
+    const byType = only === "all" ? data : data.filter((c) => asTaxType(c.tax_type) === only);
+    return filterCustomers(byType, q);
+  }, [data, only, q]);
+  const count = (t: TaxType) => data.filter((c) => asTaxType(c.tax_type) === t).length;
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="w-[calc(100vw-1rem)] sm:max-w-lg max-h-[88vh] overflow-y-auto overflow-x-hidden">
+        <DialogHeader className="text-left">
+          <DialogTitle>영세율·면세 고객</DialogTitle>
+          <DialogDescription>천년경영에서 부가세 0으로 받던 고객을 영세율로 옮겨 두었어요. 틀린 고객은 고객 상세 → 정보 수정 → 「부가세」에서 고쳐요.</DialogDescription>
+        </DialogHeader>
+        <div className="flex gap-1.5 flex-wrap">
+          {(["all", "영세", "면세"] as const).map((t) => (
+            <button key={t} type="button" aria-pressed={only === t} onClick={() => setOnly(t)}
+              className={cn("h-9 px-3 rounded-full border text-sm", only === t ? "border-primary bg-primary/10 text-primary font-semibold" : "text-muted-foreground")}>
+              {t === "all" ? `모두 ${data.length}` : `${TAX_TYPE_LABEL[t]} ${count(t)}`}
+            </button>
+          ))}
+        </div>
+        <SearchField value={q} onChange={(v) => { setQ(v); setLimit(100); }} placeholder="이름·전화·주소" />
+        {isLoading ? <Skeleton className="h-40 rounded-2xl" /> : (
+          <div className="divide-y rounded-2xl border">
+            {rows.slice(0, limit).map((c) => (
+              <Link key={c.id} to={`/customers/${c.id}`} onClick={() => onOpenChange(false)} className="flex items-center justify-between gap-2 px-3 py-2.5 hover:bg-muted/50">
+                <span className="min-w-0">
+                  <span className="block font-medium truncate">{c.name}</span>
+                  <span className="block text-xs text-muted-foreground truncate">{[c.phone, c.address].filter(Boolean).join(" · ")}</span>
+                </span>
+                <span className="shrink-0 text-xs rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2 py-0.5">{TAX_TYPE_LABEL[asTaxType(c.tax_type)]}</span>
+              </Link>
+            ))}
+            {!rows.length && <p className="px-3 py-6 text-center text-sm text-muted-foreground">맞는 고객이 없어요</p>}
+          </div>
+        )}
+        <ShowMore shown={Math.min(limit, rows.length)} total={rows.length} onMore={() => setLimit((l) => l + 100)} />
+      </DialogContent>
+    </Dialog>
+  );
+}
