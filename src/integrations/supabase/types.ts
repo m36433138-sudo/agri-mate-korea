@@ -5600,6 +5600,7 @@ export type Database = {
           lat: number | null
           lng: number | null
           name: string
+          share_until: string | null
           sharing: boolean
           updated_at: string
           user_id: string
@@ -5611,6 +5612,7 @@ export type Database = {
           lat?: number | null
           lng?: number | null
           name: string
+          share_until?: string | null
           sharing?: boolean
           updated_at?: string
           user_id: string
@@ -5621,6 +5623,7 @@ export type Database = {
           lat?: number | null
           lng?: number | null
           name?: string
+          share_until?: string | null
           sharing?: boolean
           updated_at?: string
           user_id?: string
