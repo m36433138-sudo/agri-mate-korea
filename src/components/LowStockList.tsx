@@ -36,7 +36,8 @@ export default function LowStockList() {
         const { data, error } = await supabase
           .from("inventory")
           .select("id, branch, part_code, part_name, quantity, min_stock, sales_price, location_main, location_sub")
-          .lte("quantity", 10)
+          // 적정재고가 10을 넘는 품목은 재고가 10보다 많아도 부족할 수 있다
+          .or("quantity.lte.10,min_stock.gt.10")
           .order("branch")
           .order("part_code")
           .range(from, from + PAGE - 1);

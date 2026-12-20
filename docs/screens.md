@@ -258,6 +258,7 @@
   - 「기계 판매」 버튼(`SellMachinePicker`)은 재고중 기계만 보여 줘요.
 - **주의**:
   - 판매 처리 한 번에 구매자, 대물(보상 중고), 원장, 손익이 같이 저장돼요.
+  - 「중고 인수」도 `trade_in_machine` 한 번으로 기계 상태와 판매 이력이 같이 저장돼요.
   - 단계를 나누거나 순서를 바꾸려면 클로드와 먼저 정해요.
 
 #### 중고기계 `/used-machines` — `src/pages/UsedMachinesPage.tsx`, `src/components/used/`
@@ -337,7 +338,7 @@
   - 기계 견적: 제품 카드에서 고르기 (`ProductGrid`/`ProductDetail`), 이미지로 공유
   - 부품 견적: 보험 견적 편집기를 같이 써요.
   - 제품 사진·단종 관리
-- **주의**: 단가가 0이면 「가격 미정」으로 보여요. 단종 모델은 견적 고르기에서 빠져요.
+- **주의**: 기계 견적에 주민등록번호 칸은 없어요(다시 넣지 마세요). 단가가 0이면 「가격 미정」으로 보여요. 단종 모델은 견적 고르기에서 빠져요.
 
 #### 매입 관리 `/purchases` — `src/pages/PurchasesPage.tsx`, `src/components/purchases/`
 - **하는 일**:
@@ -349,7 +350,7 @@
 
 #### 지출 관리 `/expenses` — `src/pages/ExpensesPage.tsx`
 - **하는 일**: 지출 목록, 카드 관리, 영수증·카드 명세서 읽기 → 확인 뒤 저장
-- **주의**: AI가 읽은 내용은 직원이 확인을 눌러야 저장돼요. 확인 단계를 없애지 마세요.
+- **주의**: AI가 읽은 내용은 직원이 확인을 눌러야 저장돼요. 확인 단계를 없애지 마세요. 매입관리에서 생긴 지출은 여기서 따로 못 지워요(DB가 막아요). 매입관리에서 매입을 지워야 해요.
 
 #### 실적 현황 `/dashboard/stats` — `src/pages/RepairStats.tsx`, `src/lib/performanceStats.ts`
 - **하는 일**: 기간·지점별 수리·방문수리·부품 판매·기계 판매 집계, 기사별·월별, 판매 취소, 엑셀
@@ -366,6 +367,8 @@
 
 #### 업체관리 `/vendors` → `/vendors/:id` — `VendorsList.tsx`, `VendorDetail.tsx`
 - **하는 일**: 거래처, 미지급 잔액 (`vendor_balances`), 출금
+- **연동**: 「매입내역」은 매입관리(`purchases`)를 읽고 누르면 `/purchases?purchase=`로 열려요. 「매입 등록」은 매입관리와 같은 `PurchaseFormDialog`라 입고 대기·지출·미지급이 같이 생겨요.
+- **주의**: 예전 `vendor_purchases` 줄은 「예전 방식으로 적은 매입」으로 보기만 해요. 이 표에 다시 쓰지 마세요.
 
 #### 자산관리 `/assets` — `src/pages/AssetsPage.tsx`
 - **하는 일**: 전자장비, 차량, 토지·부동산 탭
@@ -383,7 +386,7 @@
 | 위치 이력 `/location-history` (관리자) | `LocationHistory.tsx` | 직원 위치 기록 |
 | 변경 기록 `/audit` (관리자) | `AuditLog.tsx` | 누가 무엇을 바꿨는지 |
 | AI 사용량 `/ai-usage` (관리자) | `AiUsage.tsx` | 하루 한도·예산 |
-| 사용자 관리 `/users` (관리자) | `UserManagement.tsx` | 계정·권한 (`PermissionsDialog`: 위험 권한 「주의」 배지와 확인), 「권한 한눈에」 |
+| 사용자 관리 `/users` (관리자) | `UserManagement.tsx` | 계정·권한 (`PermissionsDialog`: 위험 권한 「주의」 배지와 확인), 「권한 한눈에」. 직원 주민번호는 가린 값만 보이고 「보기」 20초(`employee_resident_masked`/`get_employee_resident`, 열람 기록). 수정 창에서는 바꿀 때만 적어요. 재직을 끄면 그 계정은 직원 자료를 못 봐요. |
 
 ### 공통 머리말 · 고객 계정 · 로그인
 - **머리말** (`Layout.tsx`):

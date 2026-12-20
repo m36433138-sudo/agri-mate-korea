@@ -11,18 +11,25 @@ import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { VendorPayables } from "@/components/vendors/VendorPayables";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { ArrowLeft, Plus, Trash2, Pencil, Package, FileSpreadsheet, Download, Truck, Banknote } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Pencil, Package, FileSpreadsheet, Download, Truck, Banknote, ChevronRight } from "lucide-react";
 import * as XLSX from "xlsx";
-
-const BRANCHES = ["장흥", "강진"] as const;
+import PurchaseFormDialog, { type PurchaseFormInitial } from "@/components/purchases/PurchaseFormDialog";
+import { invalidatePurchases } from "@/components/purchases/purchaseData";
+import { newDraftItem, purchaseTitle, type PurchaseItemRow, type PurchaseKind } from "@/lib/purchases";
 
 interface VendorItem {
   id: string; vendor_id: string; part_code: string | null; part_name: string;
   purchase_price: number; sales_price: number | null; unit: string | null; notes: string | null;
 }
-interface Purchase {
+/** 매입관리(purchases)에 있는 이 업체의 매입 전표 */
+interface VendorPurchase {
+  id: string; purchase_date: string; kind: PurchaseKind; doc_number: string | null; branch: string | null;
+  total_amount: number; payment_method: string; is_return: boolean | null;
+  purchase_items: Pick<PurchaseItemRow, "name" | "part_code" | "item_kind">[];
+}
+/** 예전 업체 화면에서 바로 적은 매입 (재고에만 더해졌고 미지급에는 안 잡힘). 이제 새로 쓰지 않고 보기만 한다 */
+interface LegacyPurchase {
   id: string; purchase_date: string; branch: string; part_code: string | null; part_name: string;
   quantity: number; purchase_price: number; sales_price: number | null; notes: string | null;
 }
@@ -36,8 +43,7 @@ export default function VendorDetail() {
 
   const [itemOpen, setItemOpen] = useState(false);
   const [itemForm, setItemForm] = useState<Partial<VendorItem>>({});
-  const [purchaseOpen, setPurchaseOpen] = useState(false);
-  const [pForm, setPForm] = useState<Partial<Purchase>>({});
+  const [purchaseInitial, setPurchaseInitial] = useState<PurchaseFormInitial | null>(null);
 
   const { data: vendor, isLoading } = useQuery({
     queryKey: ["vendor", id],
@@ -61,14 +67,35 @@ export default function VendorDetail() {
   });
 
   const { data: purchases = [] } = useQuery({
-    queryKey: ["vendor_purchases", id],
+    queryKey: ["purchases", "vendor", id],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from("purchases")
+        .select("id, purchase_date, kind, doc_number, branch, total_amount, payment_method, is_return, purchase_items(name, part_code, item_kind)")
+        .eq("vendor_id", id).order("purchase_date", { ascending: false }).order("created_at", { ascending: false });
+      if (error) throw error;
+      return (data ?? []) as VendorPurchase[];
+    },
+    enabled: !!id,
+  });
+
+  const { data: legacyPurchases = [] } = useQuery({
+    queryKey: ["vendor-purchases", "legacy", id],
     queryFn: async () => {
       const { data, error } = await (supabase as any)
         .from("vendor_purchases").select("*").eq("vendor_id", id).order("purchase_date", { ascending: false });
       if (error) throw error;
-      return data as Purchase[];
+      return data as LegacyPurchase[];
     },
     enabled: !!id,
+  });
+
+  /** 매입 등록은 매입관리와 같은 창(create_purchase): 입고 대기·지출·미지급이 한 번에 생긴다 */
+  const openPurchase = (item?: VendorItem) => setPurchaseInitial({
+    kind: "parts",
+    vendorName: vendor?.name ?? "",
+    businessNumber: vendor?.business_number ?? "",
+    items: [newDraftItem("parts", item ? { part_code: item.part_code ?? "", name: item.part_name, unit_price: Number(item.purchase_price) || 0 } : {})],
   });
 
   const saveItem = useMutation({
@@ -101,44 +128,6 @@ export default function VendorDetail() {
       if (error) throw error;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["vendor_items", id] }),
-  });
-
-  const savePurchase = useMutation({
-    mutationFn: async () => {
-      const payload = {
-        vendor_id: id,
-        purchase_date: pForm.purchase_date || new Date().toISOString().slice(0, 10),
-        branch: pForm.branch || "장흥",
-        part_code: pForm.part_code || null,
-        part_name: pForm.part_name,
-        quantity: Number(pForm.quantity) || 0,
-        purchase_price: Number(pForm.purchase_price) || 0,
-        sales_price: pForm.sales_price == null || pForm.sales_price === ("" as any) ? null : Number(pForm.sales_price),
-        notes: pForm.notes || null,
-      };
-      if (!payload.part_name) throw new Error("부품명을 입력하세요");
-      const { error } = await (supabase as any).from("vendor_purchases").insert(payload);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["vendor_purchases", id] });
-      qc.invalidateQueries({ queryKey: ["inventory"] });
-      setPurchaseOpen(false); setPForm({});
-      toast({ title: "매입 등록 완료", description: "해당 지점 부품 재고에 수량이 반영되었습니다." });
-    },
-    onError: (e: any) => toast({ title: "오류", description: e.message, variant: "destructive" }),
-  });
-
-  const removePurchase = useMutation({
-    mutationFn: async (pid: string) => {
-      const { error } = await (supabase as any).from("vendor_purchases").delete().eq("id", pid);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["vendor_purchases", id] });
-      qc.invalidateQueries({ queryKey: ["inventory"] });
-      toast({ title: "매입 내역이 삭제되고 재고 수량이 차감되었습니다." });
-    },
   });
 
   const downloadTemplate = () => {
@@ -241,8 +230,7 @@ export default function VendorDetail() {
                   <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => { setItemForm(it); setItemOpen(true); }}><Pencil className="h-3.5 w-3.5" /></Button>
                   <Button variant="ghost" size="icon" className="h-8 w-8 hover:text-destructive" onClick={() => confirm("삭제하시겠습니까?") && removeItem.mutate(it.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
                 </div>
-                <Button size="sm" variant="outline" className="shrink-0"
-                  onClick={() => { setPForm({ part_code: it.part_code || "", part_name: it.part_name, purchase_price: it.purchase_price, sales_price: it.sales_price ?? undefined, quantity: 1, branch: "장흥", purchase_date: new Date().toISOString().slice(0, 10) }); setPurchaseOpen(true); }}>
+                <Button size="sm" variant="outline" className="shrink-0" onClick={() => openPurchase(it)}>
                   매입등록
                 </Button>
               </div>
@@ -251,8 +239,9 @@ export default function VendorDetail() {
         </TabsContent>
 
         <TabsContent value="purchases" className="space-y-3">
-          <div className="flex justify-end">
-            <Button size="sm" onClick={() => { setPForm({ quantity: 1, branch: "장흥", purchase_date: new Date().toISOString().slice(0, 10) }); setPurchaseOpen(true); }}>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">매입관리에 적힌 이 업체 매입이에요. 누르면 매입관리에서 자세히 봐요.</p>
+            <Button size="sm" className="shrink-0" onClick={() => openPurchase()}>
               <Plus className="h-4 w-4 mr-1" /> 매입 등록
             </Button>
           </div>
@@ -260,24 +249,43 @@ export default function VendorDetail() {
             {purchases.length === 0 ? (
               <CardContent className="py-10 text-center text-sm text-muted-foreground">매입 내역이 없습니다.</CardContent>
             ) : purchases.map((p, idx) => (
-              <div key={p.id} className={`flex items-center gap-3 px-4 py-3 group hover:bg-muted/40 ${idx ? "border-t" : ""}`}>
+              <Link key={p.id} to={`/purchases?purchase=${p.id}`}
+                className={`flex items-center gap-3 px-4 py-3 hover:bg-muted/40 ${idx ? "border-t" : ""}`}>
                 <div className="text-xs text-muted-foreground w-20 shrink-0">{p.purchase_date}</div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold">{p.part_name} <span className="text-xs text-muted-foreground">[{p.branch}]</span></p>
-                  <p className="text-xs text-muted-foreground">{p.part_code} · {p.quantity}개</p>
-                  {p.notes && <p className="text-xs text-muted-foreground/70">{p.notes}</p>}
+                  <p className="text-sm font-semibold truncate">
+                    {p.is_return && <span className="text-sky-600 dark:text-sky-400 mr-1">[반품]</span>}
+                    {purchaseTitle(p.purchase_items ?? [], p.kind)}
+                    {p.branch && <span className="text-xs text-muted-foreground ml-1">[{p.branch}]</span>}
+                  </p>
+                  <p className="text-xs text-muted-foreground">{[p.payment_method, p.doc_number].filter(Boolean).join(" · ")}</p>
                 </div>
-                <div className="text-right text-xs shrink-0">
-                  <p>매입 <span className="font-semibold tabular-nums">{won(p.purchase_price)}</span></p>
-                  <p className="text-muted-foreground">매출 <span className="tabular-nums">{won(p.sales_price)}</span></p>
-                </div>
-                <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 opacity-0 group-hover:opacity-100 hover:text-destructive"
-                  onClick={() => confirm("삭제 시 재고 수량도 차감됩니다. 계속할까요?") && removePurchase.mutate(p.id)}>
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
-              </div>
+                <p className="text-sm font-semibold tabular-nums shrink-0">{p.is_return ? "−" : ""}{won(Number(p.total_amount))}</p>
+                <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+              </Link>
             ))}
           </Card>
+
+          {legacyPurchases.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-xs text-muted-foreground">
+                예전 방식으로 적은 매입 {legacyPurchases.length}건 — 재고에만 더해졌고 미지급·지출에는 안 잡혀 있어요. 보기만 할 수 있어요.
+              </p>
+              <Card className="overflow-hidden">
+                {legacyPurchases.map((p, idx) => (
+                  <div key={p.id} className={`flex items-center gap-3 px-4 py-3 ${idx ? "border-t" : ""}`}>
+                    <div className="text-xs text-muted-foreground w-20 shrink-0">{p.purchase_date}</div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold">{p.part_name} <span className="text-xs text-muted-foreground">[{p.branch}]</span></p>
+                      <p className="text-xs text-muted-foreground">{[p.part_code, `${p.quantity}개`].filter(Boolean).join(" · ")}</p>
+                      {p.notes && <p className="text-xs text-muted-foreground/70">{p.notes}</p>}
+                    </div>
+                    <p className="text-xs tabular-nums shrink-0">매입 <span className="font-semibold">{won(p.purchase_price)}</span></p>
+                  </div>
+                ))}
+              </Card>
+            </div>
+          )}
         </TabsContent>
       </Tabs>
 
@@ -300,33 +308,12 @@ export default function VendorDetail() {
         </DialogContent>
       </Dialog>
 
-      {/* 매입 다이얼로그 */}
-      <Dialog open={purchaseOpen} onOpenChange={setPurchaseOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader><DialogTitle>매입 등록</DialogTitle></DialogHeader>
-          <div className="grid grid-cols-2 gap-3">
-            <div><Label>매입일</Label><Input type="date" value={pForm.purchase_date || ""} onChange={(e) => setPForm({ ...pForm, purchase_date: e.target.value })} /></div>
-            <div>
-              <Label>지점</Label>
-              <Select value={pForm.branch || "장흥"} onValueChange={(v) => setPForm({ ...pForm, branch: v })}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>{BRANCHES.map((b) => <SelectItem key={b} value={b}>{b}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
-            <div className="col-span-2"><Label>부품명 *</Label><Input value={pForm.part_name || ""} onChange={(e) => setPForm({ ...pForm, part_name: e.target.value })} /></div>
-            <div><Label>부품코드</Label><Input value={pForm.part_code || ""} onChange={(e) => setPForm({ ...pForm, part_code: e.target.value })} /></div>
-            <div><Label>수량</Label><Input type="number" value={pForm.quantity ?? 1} onChange={(e) => setPForm({ ...pForm, quantity: Number(e.target.value) })} /></div>
-            <div><Label>매입가</Label><Input type="number" value={pForm.purchase_price ?? ""} onChange={(e) => setPForm({ ...pForm, purchase_price: Number(e.target.value) })} /></div>
-            <div><Label>매출가</Label><Input type="number" value={pForm.sales_price ?? ""} onChange={(e) => setPForm({ ...pForm, sales_price: Number(e.target.value) })} /></div>
-            <div className="col-span-2"><Label>비고</Label><Input value={pForm.notes || ""} onChange={(e) => setPForm({ ...pForm, notes: e.target.value })} /></div>
-          </div>
-          <p className="text-xs text-muted-foreground">저장하면 선택한 지점의 부품 재고에 수량이 더해지고 매입가·매출가가 갱신됩니다.</p>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setPurchaseOpen(false)}>취소</Button>
-            <Button onClick={() => savePurchase.mutate()} disabled={!pForm.part_name || savePurchase.isPending}>등록</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <PurchaseFormDialog
+        open={!!purchaseInitial}
+        onOpenChange={(v) => { if (!v) setPurchaseInitial(null); }}
+        initial={purchaseInitial}
+        onSaved={() => { invalidatePurchases(qc); setPurchaseInitial(null); }}
+      />
     </div>
   );
 }

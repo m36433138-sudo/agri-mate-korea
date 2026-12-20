@@ -919,35 +919,12 @@ function TradeInDialog({ open, onOpenChange, machine }: { open: boolean; onOpenC
 
   const mutation = useMutation({
     mutationFn: async () => {
-      const prevCustomerId = machine.customer_id ?? null;
       const tradePrice = form.trade_in_price ? parseInt(form.trade_in_price) : null;
-
-      const { error } = await supabase
-        .from("machines")
-        .update({
-          status: "재고중",
-          machine_type: "중고기계",
-          customer_id: null,
-          sale_price: null,
-          sale_date: null,
-          entry_date: form.trade_in_date,
-          purchase_price: tradePrice,
-          notes: machine.notes || null,
-        } as any)
-        .eq("id", machine.id);
+      // 기계 상태와 인수 이력을 한 번에 (중간에 실패해도 반쯤 바뀐 기계가 남지 않게)
+      const { error } = await (supabase as any).rpc("trade_in_machine", {
+        p: { machine_id: machine.id, date: form.trade_in_date, price: tradePrice, notes: form.notes || null },
+      });
       if (error) throw error;
-
-      // 이력 기록: 이전 소유자 -> 재고
-      const { error: histErr } = await supabase.from("machine_sales_history").insert({
-        machine_id: machine.id,
-        event_type: "trade_in",
-        event_date: form.trade_in_date,
-        from_customer_id: prevCustomerId,
-        to_customer_id: null,
-        price: tradePrice,
-        notes: form.notes || null,
-      } as any);
-      if (histErr) console.error("이력 저장 실패:", histErr);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["machine", machine.id] });
