@@ -252,7 +252,6 @@ function SingleAdjustDialog({ item, open, onOpenChange, branch }: {
         new_qty: qty,
         adjustment_qty: qty - prevQty,
         reason: reason || null,
-        adjusted_by: null,
       });
       if (logErr) throw logErr;
     },
@@ -424,7 +423,6 @@ function BulkAdjustDialog({ open, onOpenChange, branch }: {
           new_qty: r.quantity,
           adjustment_qty: r.quantity - prev,
           reason: reason || "엑셀 일괄조정",
-          adjusted_by: null,
         };
       }).filter((a) => a.adjustment_qty !== 0);
 

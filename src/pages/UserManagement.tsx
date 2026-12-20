@@ -394,7 +394,8 @@ function EmployeesTab() {
   const [search, setSearch] = useState("");
   const [addOpen, setAddOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Employee | null>(null);
-  const [showResidentNumber, setShowResidentNumber] = useState<string | null>(null);
+  // 주민번호는 암호화 보관: 목록은 가린 값만, 「보기」를 누를 때만 원래 번호를 20초 보여 준다 (볼 때마다 기록)
+  const [revealed, setRevealed] = useState<{ id: string; value: string } | null>(null);
   const [createAccountFor, setCreateAccountFor] = useState<Employee | null>(null);
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -407,6 +408,28 @@ function EmployeesTab() {
       return data as Employee[];
     },
   });
+
+  const { data: residentMasked } = useQuery({
+    queryKey: ["employee-resident-masked"],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).rpc("employee_resident_masked");
+      if (error) throw error;
+      return new Map<string, string>(((data ?? []) as { employee_id: string; masked: string }[]).map((r) => [r.employee_id, r.masked]));
+    },
+  });
+
+  useEffect(() => {
+    if (!revealed) return;
+    const t = setTimeout(() => setRevealed(null), 20_000);
+    return () => clearTimeout(t);
+  }, [revealed]);
+
+  const revealResident = async (id: string) => {
+    if (revealed?.id === id) { setRevealed(null); return; }
+    const { data, error } = await (supabase as any).rpc("get_employee_resident", { p_employee: id });
+    if (error) { toast({ title: "주민번호를 못 불러왔어요", description: error.message, variant: "destructive" }); return; }
+    if (data) setRevealed({ id, value: String(data) });
+  };
 
   // 계정 연동된 직원 확인용
   const { data: profiles } = useQuery({
@@ -452,11 +475,6 @@ function EmployeesTab() {
     영업팀: employees?.filter(e => e.team === "영업팀").length ?? 0,
     기사팀: employees?.filter(e => e.team === "기사팀").length ?? 0,
     사무팀: employees?.filter(e => e.team === "사무팀").length ?? 0,
-  };
-
-  const maskResident = (num: string | null) => {
-    if (!num) return "-";
-    return num.length >= 7 ? num.slice(0, 7) + "******" : num;
   };
 
   return (
@@ -506,7 +524,8 @@ function EmployeesTab() {
           {filtered.map(emp => {
             const teamCfg = emp.team ? TEAM_CONFIG[emp.team as TeamType] : null;
             const linkedProfile = profiles?.find((p: any) => p.id === emp.user_id);
-            const isResidentVisible = showResidentNumber === emp.id;
+            const residentMask = residentMasked?.get(emp.id) ?? null;
+            const residentShown = revealed?.id === emp.id ? revealed.value : residentMask;
 
             return (
               <Card key={emp.id} className="overflow-hidden">
@@ -561,13 +580,13 @@ function EmployeesTab() {
                           {emp.salary && (
                             <span className="flex items-center gap-1"><Banknote className="h-3 w-3 shrink-0" />{emp.salary.toLocaleString()}원</span>
                           )}
-                          {emp.resident_number && (
+                          {residentMask && (
                             <span className="flex items-center gap-1">
                               <button
                                 className="underline text-primary/70 hover:text-primary text-xs"
-                                onClick={() => setShowResidentNumber(isResidentVisible ? null : emp.id)}
+                                onClick={() => revealResident(emp.id)}
                               >
-                                주민번호: {isResidentVisible ? emp.resident_number : maskResident(emp.resident_number)}
+                                주민번호: {residentShown}
                               </button>
                             </span>
                           )}
@@ -612,6 +631,7 @@ function EmployeesTab() {
         open={addOpen}
         onOpenChange={v => { setAddOpen(v); if (!v) setEditTarget(null); }}
         editTarget={editTarget}
+        residentMask={editTarget ? residentMasked?.get(editTarget.id) ?? null : null}
       />
 
       {/* 직원에서 바로 계정 생성 */}
@@ -637,12 +657,13 @@ const emptyForm = (): EmployeeForm => ({
   team: "", position: "", salary: "", join_date: "", notes: "",
 });
 
-function EmployeeFormDialog({ open, onOpenChange, editTarget }: {
-  open: boolean; onOpenChange: (v: boolean) => void; editTarget: Employee | null;
+function EmployeeFormDialog({ open, onOpenChange, editTarget, residentMask }: {
+  open: boolean; onOpenChange: (v: boolean) => void; editTarget: Employee | null; residentMask?: string | null;
 }) {
   const { toast } = useToast();
   const qc = useQueryClient();
   const isEdit = !!editTarget;
+  const [clearResident, setClearResident] = useState(false);
   const [form, setForm] = useState<EmployeeForm>(emptyForm());
 
   useEffect(() => {
@@ -651,7 +672,7 @@ function EmployeeFormDialog({ open, onOpenChange, editTarget }: {
         name: editTarget.name,
         phone: editTarget.phone ?? "",
         address: editTarget.address ?? "",
-        resident_number: editTarget.resident_number ?? "",
+        resident_number: "",
         team: editTarget.team ?? "",
         position: editTarget.position ?? "",
         salary: editTarget.salary ? String(editTarget.salary) : "",
@@ -661,6 +682,7 @@ function EmployeeFormDialog({ open, onOpenChange, editTarget }: {
     } else if (open) {
       setForm(emptyForm());
     }
+    if (open) setClearResident(false);
   }, [open, editTarget]);
 
   const f = (field: keyof EmployeeForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
@@ -672,7 +694,8 @@ function EmployeeFormDialog({ open, onOpenChange, editTarget }: {
         name: form.name,
         phone: form.phone || null,
         address: form.address || null,
-        resident_number: form.resident_number || null,
+        // 적은 값만 보낸다: DB가 암호화해 따로 보관하고 이 칸은 비운다. 빈칸이면 그대로 둔다
+        resident_number: form.resident_number.trim() || null,
         team: form.team || null,
         position: form.position || null,
         salary: form.salary ? parseInt(form.salary.replace(/,/g, "")) : null,
@@ -682,6 +705,10 @@ function EmployeeFormDialog({ open, onOpenChange, editTarget }: {
       if (isEdit) {
         const { error } = await supabase.from("employees").update(payload).eq("id", editTarget!.id);
         if (error) throw error;
+        if (clearResident && !payload.resident_number) {
+          const { error: clearErr } = await (supabase as any).rpc("set_employee_resident", { p_employee: editTarget!.id, p_value: "" });
+          if (clearErr) throw clearErr;
+        }
         // 연동된 계정이 있으면 프로필도 동기화 (팀, 이름)
         if (editTarget!.user_id) {
           const updates: { team?: string; display_name?: string; phone?: string } = {};
@@ -699,6 +726,7 @@ function EmployeeFormDialog({ open, onOpenChange, editTarget }: {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["employees"] });
+      qc.invalidateQueries({ queryKey: ["employee-resident-masked"] });
       qc.invalidateQueries({ queryKey: ["unlinked-employees"] });
       qc.invalidateQueries({ queryKey: ["all-users"] });
       qc.invalidateQueries({ queryKey: ["profiles-basic"] });
@@ -728,8 +756,16 @@ function EmployeeFormDialog({ open, onOpenChange, editTarget }: {
               <div className="col-span-2"><Label>주소</Label><Input value={form.address} onChange={f("address")} placeholder="전남 장흥군..." /></div>
               <div className="col-span-2">
                 <Label>주민등록번호</Label>
-                <Input value={form.resident_number} onChange={f("resident_number")} placeholder="000000-0000000" />
-                <p className="text-xs text-muted-foreground mt-1">화면에는 앞 7자리만 표시됩니다.</p>
+                <Input value={form.resident_number} onChange={f("resident_number")}
+                  placeholder={residentMask && !clearResident ? `${residentMask} (바꿀 때만 적어 주세요)` : "000000-0000000"} />
+                <p className="text-xs text-muted-foreground mt-1">
+                  암호화해서 따로 보관해요. 목록에는 가린 번호만 보이고, 눌러서 볼 때마다 기록이 남아요.
+                  {isEdit && residentMask && (
+                    <button type="button" className="ml-1 underline text-destructive/80" onClick={() => setClearResident((v) => !v)}>
+                      {clearResident ? "지우기 취소" : "주민번호 지우기"}
+                    </button>
+                  )}
+                </p>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">

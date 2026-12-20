@@ -34,7 +34,6 @@ export default function QuoteEditor() {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [customerAddress, setCustomerAddress] = useState("");
-  const [customerSsn, setCustomerSsn] = useState("");
 
   const [items, setItems] = useState<QuoteItem[]>([]);
   // 견적에 담긴 제품의 사진·주요 사양 (화면 썸네일과 견적서 그림에 쓴다)
@@ -95,7 +94,6 @@ export default function QuoteEditor() {
       setCustomerName(q.customer_name || "");
       setCustomerPhone(q.customer_phone || "");
       setCustomerAddress(q.customer_address || "");
-      setCustomerSsn(q.customer_ssn || "");
       setTradeIn(Number(q.trade_in_amount) || 0);
       setMemo(q.memo || "");
       setAssignee(q.assignee || "");
@@ -153,7 +151,7 @@ export default function QuoteEditor() {
         quote_number: quoteNumber, quote_date: quoteDate,
         company_id: companyId, customer_id: customerId,
         customer_name: customerName, customer_phone: customerPhone,
-        customer_address: customerAddress, customer_ssn: customerSsn || null,
+        customer_address: customerAddress, customer_ssn: null,
         trade_in_amount: tradeIn, memo, signature_data: sig, assignee: assignee.trim() || null,
         subtotal: totals.subtotal, discount_total: totals.discount, total_amount: totals.total,
       };
@@ -252,7 +250,6 @@ export default function QuoteEditor() {
           <div><Label>성명</Label><Input value={customerName} onChange={(e) => setCustomerName(e.target.value)} /></div>
           <div><Label>전화번호</Label><Input value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} /></div>
           <div className="md:col-span-2"><Label>주소</Label><Input value={customerAddress} onChange={(e) => setCustomerAddress(e.target.value)} /></div>
-          <div><Label>주민등록번호</Label><Input value={customerSsn} onChange={(e) => setCustomerSsn(e.target.value)} placeholder="000000-0000000" /></div>
         </div>
       </Card>
 
@@ -361,7 +358,7 @@ export default function QuoteEditor() {
           quote={{
             quote_number: quoteNumber, quote_date: quoteDate,
             customer_name: customerName, customer_phone: customerPhone,
-            customer_address: customerAddress, customer_ssn: customerSsn,
+            customer_address: customerAddress, customer_ssn: null,
             memo, signature_data: signature, trade_in_amount: tradeIn,
           }}
           items={items}
