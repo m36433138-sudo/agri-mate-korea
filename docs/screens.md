@@ -129,6 +129,7 @@
 #### 작업현황판 `/dashboard/operations` — `src/pages/OperationsDashboard.tsx`, `src/components/operations/`
 - **하는 일**: 들어온 기계를 6단계 보드로 관리해요. 단계는 `src/lib/operationStatus.ts` `OP_STATUS_ORDER`에 있어요.
   - 작업 등록·편집 (`RowFormModal`)
+  - 지점과 기사를 고르면 보험수리 건수와 단계별 건수가 바뀌어요. 보험수리를 누르면 해당 작업만 단계별로 보여요. 같은 단계나 「전체 단계」를 누르면 단계만 해제하고 「전체 초기화」로 모든 조건을 해제해요.
   - 기사의 수리내역 적기 (`RepairDraftModal`: 가져간 부품, 쓴 수량, 사진으로 부품 넣기)
   - 조달·필요사항 알림
   - 변경 기록, 되살리기
