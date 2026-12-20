@@ -1,9 +1,10 @@
+import { boardView } from "@/components/operations/boardView";
 import { useState, useMemo } from "react";
 import { useGoogleSheets, markRowComplete, updateRowStatus } from "@/hooks/useGoogleSheets";
 import { supabase } from "@/integrations/supabase/client";
 import { useUserRole } from "@/hooks/useUserRole";
 import { importBranchFromSheet } from "@/lib/operationRows";
-import { SheetRow, getStatus, OperationStatus, getMachineTypeColor, getTechnicianColor, formatSheetDate, isCompleted } from "@/types/operations";
+import { SheetRow, getStatus, OperationStatus, getMachineTypeColor, getTechnicianColor, isCompleted } from "@/types/operations";
 import { RowFormModal } from "@/components/operations/RowFormModal";
 import { RepairNoteModal } from "@/components/operations/RepairNoteModal";
 import { RepairDraftModal } from "@/components/operations/RepairDraftModal";
@@ -194,7 +195,7 @@ function TechBadge({ name }: { name?: string }) {
   if (!name) return <span className="text-muted-foreground/60 text-xs">미배정</span>;
   return (
     <span
-      className="inline-flex items-center gap-1.5 text-xs font-bold text-white px-2.5 py-1 rounded-full whitespace-nowrap"
+      className="inline-flex max-w-full items-center gap-1.5 text-xs font-bold text-white px-2.5 py-1 rounded-full [overflow-wrap:anywhere]"
       style={{ backgroundColor: getTechnicianColor(name) }}
     >
       <Wrench className="h-3 w-3" />
@@ -214,20 +215,23 @@ function RowActions({
   /** 기계를 들이지 않고 방문수리로 옮기기 (방문수리 쓰기 권한이 있을 때만) */
   onOnsite?: () => void; wide?: boolean;
 }) {
-  const meta = STATUS_META[status];
   const transition = STATUS_TRANSITIONS[status];
-  const iconBtn = "relative h-9 w-9 rounded-full flex items-center justify-center transition-colors";
+  const draftLabel = posted ? "수리내역 (수리이력 올림)" : hasDraft ? "수리내역 작성 중" : "수리내역";
+  const iconBtn = cn("relative flex items-center justify-center transition-colors", wide
+    ? "h-9 w-9 rounded-full"
+    : "min-h-11 min-w-10 flex-col gap-1 rounded-lg px-1 text-[11px] font-semibold");
   return (
-    <div className={cn("flex items-center gap-1.5", wide ? "justify-end" : "justify-between w-full")}>
+    <div className={cn("flex flex-wrap items-center gap-1.5", wide ? "justify-end" : "justify-between w-full")}>
       <div className="flex items-center gap-1">
         <button
           onClick={onNote}
           className={cn(iconBtn, pendingCount > 0
             ? "text-orange-600 dark:text-orange-400 bg-orange-500/15 hover:bg-orange-500/25"
             : "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground")}
-          title="조달" aria-label="조달"
+          title="조달" aria-label={pendingCount ? `조달 미완료 ${pendingCount}건` : "조달"}
         >
           <Package className="h-4 w-4" />
+          {!wide && "조달"}
           {pendingCount > 0 && (
             <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 bg-orange-500 text-white rounded-full text-[9px] font-bold flex items-center justify-center">
               {pendingCount}
@@ -241,9 +245,10 @@ function RowActions({
               ? "text-blue-600 dark:text-blue-400 bg-blue-500/15 hover:bg-blue-500/25"
               : posted ? "text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 hover:bg-emerald-500/25"
               : "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground")}
-            title={posted ? "수리내역 · 수리이력 올림" : "수리내역"} aria-label={posted ? "수리내역 (수리이력 올림)" : "수리내역"}
+            title={draftLabel} aria-label={draftLabel}
           >
             <FileText className="h-4 w-4" />
+            {!wide && (posted ? "이력 올림" : hasDraft ? "내역 작성 중" : "수리내역")}
             {posted && (
               <span className="absolute -top-0.5 -right-0.5 h-4 w-4 rounded-full bg-emerald-500 text-white flex items-center justify-center">
                 <Check className="h-2.5 w-2.5" strokeWidth={3} />
@@ -252,19 +257,19 @@ function RowActions({
           </button>
         )}
         <button onClick={onEdit} className={cn(iconBtn, "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground")} title="수정" aria-label="수정">
-          <Pencil className="h-4 w-4" />
+          <Pencil className="h-4 w-4" />{!wide && "수정"}
         </button>
         {onOnsite && canMoveToOnsite(status) && (
           <button onClick={onOnsite} className={cn(iconBtn, "text-violet-700 dark:text-violet-300 hover:bg-violet-500/15")} title="방문수리로 옮기기" aria-label="방문수리로 옮기기">
-            <Truck className="h-4 w-4" />
+            <Truck className="h-4 w-4" />{!wide && "방문 이동"}
           </button>
         )}
       </div>
       {transition && (
         <button
           onClick={onNext}
-          className="flex items-center gap-1 text-sm font-bold h-9 px-3.5 rounded-full border transition-colors whitespace-nowrap"
-          style={{ color: meta.color, borderColor: meta.color + "55", background: meta.color + "18" }}
+          className={cn("ml-auto flex items-center gap-1 rounded-xl bg-primary/10 font-bold text-primary transition-colors hover:bg-primary/15 whitespace-nowrap",
+            wide ? "h-9 px-3 text-sm" : "h-11 px-2.5 text-[13px]")}
           title={transition.label}
         >
           {transition.label}
@@ -327,7 +332,7 @@ export default function OperationsDashboard() {
   const { data: otherMachines = [] } = useOtherMachines();
   const otherOf = (row: SheetRow) => row._machineId || otherMachines.length === 0 ? null
     : boardOtherMachine({ customerName: row.손님성명, phone: row.전화번호, model: row.품목, serial: row.제조번호 }, otherMachines);
-  const { getNotesForRow, pendingCount } = useRepairNotes();
+  const { getNotesForRow } = useRepairNotes();
   const { getDraftForRow, getConvertedForRow, finalizeDraft } = useRepairDrafts();
   const { toast } = useToast();
 
@@ -336,17 +341,18 @@ export default function OperationsDashboard() {
     return ["전체", ...Array.from(set).sort()];
   }, [allData]);
 
-  const filtered = useMemo(() => {
-    let rows = allData;
-    if (branch !== "전체") rows = rows.filter(r => r._branch === branch);
-    if (techFilter !== "전체") rows = rows.filter(r => r.수리기사 === techFilter);
-    if (statusFilter !== "전체") rows = rows.filter(r => getStatus(r) === statusFilter);
-    if (insOnly) rows = rows.filter(r => workKinds(r).insurance);
-    // 상태 순서대로 정렬
-    return rows.slice().sort((a, b) => {
-      return STATUS_ORDER.indexOf(getStatus(a)) - STATUS_ORDER.indexOf(getStatus(b));
-    });
-  }, [allData, branch, techFilter, statusFilter, insOnly]);
+  const { rowsFor, insuranceCount } = useMemo(
+    () => boardView(allData, { branch, techFilter, insOnly }),
+    [allData, branch, techFilter, insOnly],
+  );
+  const filtered = rowsFor(statusFilter);
+  const hasFilters = branch !== "전체" || statusFilter !== "전체" || techFilter !== "전체" || insOnly;
+  const resetFilters = () => {
+    setBranch("전체");
+    setTechFilter("전체");
+    setInsOnly(false);
+    setStatusFilter("전체");
+  };
   // 재고 중고 줄의 전 주인 (중고 매물에 적힌 사람)
   const stockIds = useMemo(() => allData.map(r => r._machineId).filter((x): x is string => !!x), [allData]);
   const { data: prevOwners } = useStockPrevOwners(stockIds);
@@ -354,14 +360,6 @@ export default function OperationsDashboard() {
   // 재고 기계의 지금 상태 (보관 위치·재고중/판매완료)
   const { data: stockMachines } = useStockBoardMachines(stockIds);
   const stockOf = (row: SheetRow) => (row._machineId ? stockMachines?.get(row._machineId) : undefined);
-  const insCount = useMemo(() => allData.filter(r => workKinds(r).insurance && (branch === "전체" || r._branch === branch)).length, [allData, branch]);
-
-  const counts = useMemo(() => {
-    const c: Record<string, number> = { 전체: allData.length };
-    STATUS_ORDER.forEach(s => { c[s] = allData.filter(r => getStatus(r) === s).length; });
-    return c;
-  }, [allData]);
-
   const handleTransition = (row: SheetRow) => {
     const transition = STATUS_TRANSITIONS[getStatus(row)];
     if (!transition) return;
@@ -523,38 +521,38 @@ export default function OperationsDashboard() {
 
   const formBranch = editRow?._branch ?? (branch === "전체" ? "장흥" : branch);
 
-  const GRID = "132px 56px 108px minmax(160px,1.1fr) minmax(160px,1fr) 104px 270px";
+  const GRID = "112px 54px 102px minmax(156px,1.1fr) minmax(155px,1fr) 96px 270px";
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* ── 머리말 ── */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight">작업현황판</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            진행 중 {allData.length}건
+            {isLoading ? "불러오는 중…" : `전체 지점 진행 중 ${allData.length}건`}
             {lastUpdated && <> · {lastUpdated.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })} 갱신</>}
             <span className="hidden sm:inline"> · 앱이 원본, 구글시트는 백업</span>
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <Button onClick={() => { setEditRow(null); setFormOpen(true); }} className="h-11 rounded-full px-5">
+          <Button onClick={() => { setEditRow(null); setFormOpen(true); }} className="h-11 rounded-xl px-3 sm:px-5">
             <Plus className="h-4 w-4 mr-1" /> 작업 추가
           </Button>
-          <Button onClick={() => setLogOpen(true)} variant="outline" className="h-11 w-11 p-0 sm:w-auto sm:px-4 rounded-full bg-card" aria-label="변경 기록" title="누가 올리고·고치고·지웠는지">
-            <History className="h-4 w-4 sm:mr-1.5" /><span className="hidden sm:inline">변경 기록</span>
+          <Button onClick={() => setLogOpen(true)} variant="outline" className="h-11 px-2 sm:px-4 rounded-xl bg-card" aria-label="변경 기록" title="누가 올리고·고치고·지웠는지">
+            <History className="h-4 w-4 sm:mr-1.5" /><span className="text-[13px] sm:text-sm">변경 기록</span>
           </Button>
-          <Button asChild variant="outline" className="h-11 rounded-full bg-card hidden sm:inline-flex">
+          <Button asChild variant="outline" className="h-11 rounded-xl bg-card hidden sm:inline-flex">
             <a href="/blades"><Scissors className="h-4 w-4 mr-1.5" />예취 칼날</a>
           </Button>
           {isAdmin && (
-            <Button onClick={handleImportSheet} variant="outline" disabled={importing} className="h-11 rounded-full bg-card hidden sm:inline-flex" title="구글시트 내용을 앱으로 가져오기">
+            <Button onClick={handleImportSheet} variant="outline" disabled={importing} className="h-11 rounded-xl bg-card hidden sm:inline-flex" title="구글시트 내용을 앱으로 가져오기">
               <Download className="h-4 w-4 mr-1.5" />{importing ? "가져오는 중…" : "시트 가져오기"}
             </Button>
           )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" className="h-11 w-11 p-0 rounded-full bg-card sm:hidden" aria-label="더 보기">
+              <Button variant="outline" className="h-11 w-11 p-0 rounded-xl bg-card sm:hidden" aria-label="더 보기">
                 <MoreHorizontal className="h-5 w-5" />
               </Button>
             </DropdownMenuTrigger>
@@ -565,75 +563,72 @@ export default function OperationsDashboard() {
               )}
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button onClick={refresh} variant="outline" disabled={isLoading} className="h-11 w-11 p-0 rounded-full bg-card" aria-label="새로고침" title="새로고침">
+          <Button onClick={refresh} variant="outline" disabled={isLoading} className="h-11 w-11 p-0 rounded-xl bg-card" aria-label="새로고침" title="새로고침">
             <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
           </Button>
         </div>
       </div>
 
-      {/* ── 상태 카드 (누르면 거르기) ── */}
-      <div className="flex gap-2.5 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 pb-1 sm:grid sm:grid-cols-4 xl:grid-cols-7">
-        {(["전체", ...STATUS_ORDER] as const).map(s => {
-          const active = statusFilter === s;
-          const color = s !== "전체" ? STATUS_META[s].color : "hsl(var(--primary))";
-          return (
-            <button
-              key={s}
-              onClick={() => setStatusFilter(s as any)}
-              aria-pressed={active}
-              className={cn(
-                "shrink-0 min-w-[104px] text-left rounded-3xl border bg-card card-shadow px-4 py-3.5 transition-all",
-                active ? "border-transparent ring-2" : "border-border/70 hover:border-foreground/20",
-              )}
-              style={active ? ({ ["--tw-ring-color" as any]: color } as React.CSSProperties) : undefined}
-            >
-              <span className="flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
-                <i className="w-2 h-2 rounded-full" style={{ background: color }} />
-                {s}
-              </span>
-              <span className="block mt-1.5 text-[26px] leading-none font-extrabold tabular-nums" style={active && s !== "전체" ? { color } : undefined}>
-                {counts[s] ?? 0}
-              </span>
+      <section aria-label="작업 필터" className="space-y-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center h-11 rounded-xl bg-muted p-1" role="group" aria-label="지점">
+            {(["전체", "장흥", "강진"] as Branch[]).map(b => (
+              <button
+                key={b}
+                onClick={() => setBranch(b)}
+                aria-pressed={branch === b}
+                className={cn("h-9 px-3 sm:px-4 rounded-lg text-sm font-medium transition-colors",
+                  branch === b ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}
+              >
+                {b}
+              </button>
+            ))}
+          </div>
+          <Select value={techFilter} onValueChange={setTechFilter}>
+            <SelectTrigger aria-label="수리기사" className={cn("w-auto min-w-0 flex-1 sm:flex-none sm:w-[140px] h-11 rounded-xl bg-card", techFilter !== "전체" && "border-primary text-primary")}>
+              <SelectValue placeholder="수리기사" />
+            </SelectTrigger>
+            <SelectContent>
+              {technicians.map(t => <SelectItem key={t} value={t}>{t === "전체" ? "전체 기사" : t}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <button type="button" onClick={() => setStatusFilter("전체")} aria-pressed={statusFilter === "전체"}
+              className={cn("h-10 rounded-xl border px-3 text-sm font-semibold", statusFilter === "전체" ? "border-primary/40 bg-primary/10 text-primary" : "bg-card text-muted-foreground")}>
+              전체 단계 {isLoading ? "–" : rowsFor("전체").length}
             </button>
-          );
-        })}
-      </div>
-
-      {/* ── 거르기 ── */}
-      <div className="flex items-center gap-2 flex-wrap">
-        <div className="flex items-center h-11 rounded-xl bg-muted p-1" role="group" aria-label="지점">
-          {(["전체", "장흥", "강진"] as Branch[]).map(b => (
             <button
-              key={b}
-              onClick={() => setBranch(b)}
-              aria-pressed={branch === b}
-              className={cn("h-9 px-4 rounded-lg text-sm font-medium transition-colors",
-                branch === b ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}
+              type="button"
+              onClick={() => setInsOnly(v => !v)}
+              aria-pressed={insOnly}
+              className={cn("h-10 px-3 rounded-xl text-sm font-medium flex items-center gap-1.5 border transition-colors",
+                insOnly ? "bg-sky-500/15 border-sky-500/50 text-sky-800 dark:text-sky-200" : "bg-card border-border/70 text-muted-foreground hover:text-foreground")}
+              title="보험수리가 들어 있는 작업만 보기"
             >
-              {b}
+              <ShieldCheck className="h-4 w-4" />보험수리 {isLoading ? "–" : insuranceCount}
             </button>
-          ))}
+            {hasFilters && <button type="button" className="ml-auto min-h-10 px-1 text-[13px] font-medium text-primary hover:underline" onClick={resetFilters}>전체 초기화</button>}
+          </div>
         </div>
-        <Select value={techFilter} onValueChange={setTechFilter}>
-          <SelectTrigger className={cn("w-[140px] h-11 rounded-xl bg-card", techFilter !== "전체" && "border-primary text-primary")}>
-            <SelectValue placeholder="수리기사" />
-          </SelectTrigger>
-          <SelectContent>
-            {technicians.map(t => <SelectItem key={t} value={t}>{t === "전체" ? "전체 기사" : t}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <button
-          type="button"
-          onClick={() => setInsOnly(v => !v)}
-          aria-pressed={insOnly}
-          className={cn("h-11 px-4 rounded-xl text-sm font-medium flex items-center gap-1.5 border transition-colors",
-            insOnly ? "bg-sky-500/15 border-sky-500/50 text-sky-800 dark:text-sky-200" : "bg-card border-border/70 text-muted-foreground hover:text-foreground")}
-          title="보험수리가 들어 있는 작업만 보기"
-        >
-          <ShieldCheck className="h-4 w-4" />보험수리 {insCount}
-        </button>
-        <span className="text-sm text-muted-foreground ml-1">{filtered.length}건</span>
-      </div>
+        <div className="grid grid-cols-3 gap-2 md:grid-cols-6" role="group" aria-label="작업 단계">
+          {STATUS_ORDER.map(status => {
+            const active = statusFilter === status;
+            return (
+              <button key={status} type="button" aria-pressed={active}
+                onClick={() => setStatusFilter(active ? "전체" : status)}
+                className={cn("flex min-h-12 flex-wrap items-center justify-between gap-1 rounded-xl border px-2 py-2 transition-colors sm:px-3",
+                  active ? "border-primary bg-primary/10 text-primary" : "border-border/70 bg-card hover:border-primary/50")}>
+                <span className="flex items-center gap-1.5 text-[13px] font-medium">
+                  <span className="h-2 w-2 rounded-full" style={{ background: STATUS_META[status].color }} />
+                  {status}
+                </span>
+                <strong className="tabular-nums">{isLoading ? "–" : rowsFor(status).length}</strong>
+              </button>
+            );
+          })}
+        </div>
+        {!isLoading && hasFilters && <p role="status" className="px-1 text-sm font-semibold">{statusFilter === "전체" ? "선택한 작업" : statusFilter} {filtered.length}건</p>}
+      </section>
 
       {isLoading && (
         <div className="space-y-2">
@@ -643,13 +638,13 @@ export default function OperationsDashboard() {
 
       {!isLoading && filtered.length === 0 && (
         <div className="rounded-3xl border border-border/70 bg-card py-16 text-center text-sm text-muted-foreground">
-          조건에 맞는 항목이 없습니다.
+          {hasFilters ? "조건에 맞는 작업이 없어요." : "진행 중인 작업이 없어요."}
         </div>
       )}
 
       {/* ── 넓은 화면: 표 ── */}
       {!isLoading && filtered.length > 0 && (
-        <div className="hidden xl:block rounded-3xl border border-border/70 bg-card card-shadow overflow-hidden">
+        <div className="hidden xl:block rounded-2xl border border-border/70 bg-card card-shadow overflow-x-auto">
           <div
             className="grid text-[13px] font-medium text-muted-foreground border-b border-border/60 px-5 py-3"
             style={{ gridTemplateColumns: GRID }}
@@ -692,9 +687,9 @@ export default function OperationsDashboard() {
                       {row.기계 && (
                         <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full shrink-0 ${machineColor.bg} ${machineColor.text}`}>{row.기계}</span>
                       )}
-                      {row.품목 && <span className="text-sm font-medium truncate font-mono">{row.품목}</span>}
+                      {row.품목 && <span className="text-sm font-medium font-mono [overflow-wrap:anywhere]">{row.품목}</span>}
                     </div>
-                    {row.제조번호 && <p className="text-xs font-mono text-muted-foreground truncate mt-0.5">{row.제조번호}</p>}
+                    {row.제조번호 && <p className="text-xs font-mono text-muted-foreground [overflow-wrap:anywhere] mt-0.5">{row.제조번호}</p>}
                     <div className="mt-1 empty:hidden flex flex-wrap items-center gap-1">{other && <OtherTag m={other} />}<StockTags row={row} stock={stockOf(row)} onPrep={() => setPrepRow(row)} /><KindTags row={row} insMap={insMap} onOpen={() => setInsRow(row)} /></div>
                   </div>
                   <div className="min-w-0 pr-3">
@@ -713,7 +708,7 @@ export default function OperationsDashboard() {
                       )}
                       {row.손님요구사항 && (
                         <button
-                          onClick={() => toggleReq(rowKey)}
+                          aria-expanded={reqExpanded} onClick={() => toggleReq(rowKey)}
                           className="flex items-center gap-0.5 text-xs text-primary/80 hover:text-primary transition-colors shrink-0"
                         >
                           {reqExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
@@ -737,7 +732,7 @@ export default function OperationsDashboard() {
                   />
                 </div>
                 {reqExpanded && row.손님요구사항 && (
-                  <div className="px-5 pb-3 pl-[calc(132px+56px+20px)]">
+                  <div className="px-5 pb-3 pl-[calc(112px+54px+20px)]">
                     <div className="text-sm text-foreground/85 bg-muted/60 rounded-xl px-3.5 py-2.5 leading-relaxed whitespace-pre-wrap">
                       {row.손님요구사항}
                     </div>
@@ -768,10 +763,10 @@ export default function OperationsDashboard() {
             return (
               <li
                 key={rowKey + idx}
-                className="rounded-3xl border border-border/70 bg-card card-shadow p-4 flex flex-col gap-3"
-                style={{ boxShadow: `inset 0 3px 0 ${meta.color}` }}
+                className="min-w-0 rounded-2xl border border-border/70 bg-card p-4 flex flex-col gap-3 [overflow-wrap:anywhere]"
+                style={{ boxShadow: `inset 3px 0 0 ${meta.color}` }}
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <StatusBadge status={status} label={row.status_label} />
                     <BranchBadge branch={row._branch} />
@@ -780,12 +775,12 @@ export default function OperationsDashboard() {
                 </div>
                 <div className="min-w-0">
                   <div className="text-[17px] font-bold truncate flex items-center gap-1.5 min-w-0"><RowName row={row} owner={owner} stock={stockOf(row)} big /></div>
-                  <div className="flex items-center gap-2 mt-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 min-w-0">
                     {row.기계 && (
                       <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full shrink-0 ${machineColor.bg} ${machineColor.text}`}>{row.기계}</span>
                     )}
-                    {row.품목 && <span className="text-sm text-foreground/80 truncate font-mono">{row.품목}</span>}
-                    {row.제조번호 && <span className="text-xs text-muted-foreground font-mono truncate">{row.제조번호}</span>}
+                    {row.품목 && <span className="text-sm font-semibold font-mono">{row.품목}</span>}
+                    {row.제조번호 && <span className="text-[13px] text-muted-foreground font-mono">{row.제조번호}</span>}
                   </div>
                   <div className="mt-1.5 empty:hidden flex flex-wrap items-center gap-1">{other && <OtherTag m={other} />}<StockTags row={row} stock={stockOf(row)} onPrep={() => setPrepRow(row)} /><KindTags row={row} insMap={insMap} onOpen={() => setInsRow(row)} /></div>
                 </div>
@@ -796,12 +791,13 @@ export default function OperationsDashboard() {
                         <Phone className="h-3.5 w-3.5" /> {contact.phone}{contact.who && <span className="text-xs">({contact.who})</span>}
                       </a>
                     )}
-                    {row.주소 && <span className="flex items-center gap-1.5 truncate"><MapPin className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{row.주소}</span></span>}
+                    {row.주소 && <span className="flex items-start gap-1.5"><MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span>{row.주소}</span></span>}
                   </div>
                 )}
                 {row.손님요구사항 && (
-                  <button onClick={() => toggleReq(rowKey)} className="text-left text-sm bg-muted/60 rounded-xl px-3.5 py-2.5">
+                  <button aria-expanded={reqExpanded} onClick={() => toggleReq(rowKey)} className="flex items-start justify-between gap-2 text-left text-sm bg-muted/60 rounded-xl px-3 py-2.5">
                     <span className={cn("leading-relaxed whitespace-pre-wrap", !reqExpanded && "line-clamp-2")}>{row.손님요구사항}</span>
+                    {reqExpanded ? <ChevronUp className="mt-1 h-4 w-4 shrink-0" /> : <ChevronDown className="mt-1 h-4 w-4 shrink-0" />}
                   </button>
                 )}
                 <div className="pt-2 border-t border-border/60 mt-auto">
