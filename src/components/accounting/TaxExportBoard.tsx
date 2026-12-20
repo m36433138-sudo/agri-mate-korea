@@ -18,7 +18,8 @@ import {
   journalSheetRows, normalizeExport, periodLabel, resolveAccounts, summarizeVouchers, totalsSheetRows, vatSheetRows, withoutMjBook,
   type AccountDef, type AccountMap, type AccountOverride, type ClosingStock, type ExportPeriod, type Voucher, type VoucherSource,
 } from "@/lib/douzoneExport";
-import { ledgerTotals, normalizeRow, type StockLedgerRow, type StockStatus } from "@/lib/stockLedger";
+import { ledgerTotals, type StockStatus } from "@/lib/stockLedger";
+import { fetchInventoryLedger } from "./stockLedgerData";
 import { cn } from "@/lib/utils";
 import { useCloseState } from "./closeData";
 
@@ -95,10 +96,10 @@ export function TaxExportBoard() {
       let stock: ClosingStock = null;
       const [st, led] = await Promise.all([
         supabase.rpc("inventory_moves_status"),
-        supabase.rpc("inventory_ledger", { p_from: from, p_to: to }),
+        fetchInventoryLedger(from, to).catch(() => null),
       ]);
-      if (!st.error && !led.error) {
-        const t = ledgerTotals((led.data ?? []).map((r) => normalizeRow(r as Partial<StockLedgerRow>)));
+      if (!st.error && led) {
+        const t = ledgerTotals(led);
         stock = { started_on: (st.data as unknown as StockStatus)?.started_on ?? null, open_amt: t.open_amt, in_amt: t.in_amt, out_amt: t.out_amt, close_amt: t.close_amt, noCost: t.noCost };
       }
       const wb = XLSX.utils.book_new();

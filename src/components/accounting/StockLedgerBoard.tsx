@@ -9,10 +9,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SearchField, Segmented, ShowMore } from "@/components/page/PageParts";
 import { Note, Section, Tile, Warn } from "@/components/accounting/AccParts";
+import { fetchInventoryLedger } from "@/components/accounting/stockLedgerData";
 import { kstToday } from "@/components/used/usedData";
 import {
   combineBranches, filterLedger, kindLabel, ledgerRange, ledgerSheetRows, ledgerTotals, LEDGER_SORTS, LEDGER_VIEWS,
-  moveSheetRows, normalizeRow, sortLedger, startNotice, totalsSheetRows,
+  moveSheetRows, sortLedger, startNotice, totalsSheetRows,
   type LedgerSort, type LedgerView, type StockLedgerRow, type StockMove, type StockStatus,
 } from "@/lib/stockLedger";
 import { cn } from "@/lib/utils";
@@ -51,11 +52,7 @@ export function StockLedgerBoard() {
   });
   const ledger = useQuery({
     queryKey: ["stock-ledger", from, to, branch],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("inventory_ledger", { p_from: from, p_to: to, ...(branch === "all" ? {} : { p_branch: branch }) });
-      if (error) throw new Error(error.message);
-      return (data ?? []).map((r) => normalizeRow(r as Partial<StockLedgerRow>));
-    },
+    queryFn: () => fetchInventoryLedger(from, to, branch === "all" ? null : branch),
   });
 
   const branchRows = useMemo(() => ledger.data ?? [], [ledger.data]);
