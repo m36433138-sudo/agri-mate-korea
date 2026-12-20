@@ -1570,6 +1570,56 @@ export type Database = {
         }
         Relationships: []
       }
+      employee_private: {
+        Row: {
+          employee_id: string
+          resident_enc: string
+          resident_masked: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          employee_id: string
+          resident_enc: string
+          resident_masked: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          employee_id?: string
+          resident_enc?: string
+          resident_masked?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      employee_private_access_log: {
+        Row: {
+          action: string
+          at: string
+          employee_id: string
+          id: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          at?: string
+          employee_id: string
+          id?: string
+          user_id?: string | null
+        }
+        Update: {
+          action?: string
+          at?: string
+          employee_id?: string
+          id?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       employees: {
         Row: {
           address: string | null
@@ -6229,6 +6279,10 @@ export type Database = {
         Returns: boolean
       }
       _customer_rebill: { Args: { p_customer: string }; Returns: Json }
+      _employee_resident_store: {
+        Args: { p_employee: string; p_value: string }
+        Returns: string
+      }
       _ledger_line: {
         Args: {
           p_code: string
@@ -6385,7 +6439,15 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      employee_resident_masked: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          employee_id: string
+          masked: string
+        }[]
+      }
       get_customer_resident: { Args: { p_customer: string }; Returns: string }
+      get_employee_resident: { Args: { p_employee: string }; Returns: string }
       get_user_role: {
         Args: { _user_id: string }
         Returns: Database["public"]["Enums"]["app_role"]
@@ -6747,6 +6809,10 @@ export type Database = {
         Args: { p_customer: string; p_value: string }
         Returns: string
       }
+      set_employee_resident: {
+        Args: { p_employee: string; p_value: string }
+        Returns: string
+      }
       set_ledger_switch_date: { Args: { p_date: string }; Returns: Json }
       set_machine_sale_costs: { Args: { p: Json }; Returns: string }
       set_machine_sale_date: {
@@ -6773,6 +6839,7 @@ export type Database = {
         }[]
       }
       sync_mj_receivables: { Args: { p: Json }; Returns: Json }
+      trade_in_machine: { Args: { p: Json }; Returns: string }
       transfer_parts: {
         Args: {
           _by_name?: string
