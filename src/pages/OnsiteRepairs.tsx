@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertTriangle, DownloadCloud, List, LocateFixed, Map as MapIcon, Plus, RefreshCw, UserRound } from "lucide-react";
-import { SearchField, Segmented, ShowMore } from "@/components/page/PageParts";
+import { PageHeader, SearchField, Segmented, ShowMore } from "@/components/page/PageParts";
 import { OnsiteRowFormModal } from "@/components/onsite/OnsiteRowFormModal";
 import { OnsiteRepairDialog } from "@/components/onsite/OnsiteRepairDialog";
 import { needsRepairRecord } from "@/lib/onsiteRepair";
@@ -142,13 +142,17 @@ export default function OnsiteRepairs() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight">방문수리</h1>
-        <Segmented<"list" | "map"> label="보기" value={view} onChange={setView} options={[
-          { value: "list", label: <span className="flex items-center gap-1"><List className="h-4 w-4" />목록</span> },
-          { value: "map", label: <span className="flex items-center gap-1"><MapIcon className="h-4 w-4" />지도</span> },
-        ]} />
-      </div>
+      <PageHeader
+        title="방문수리"
+        sub="구글시트 「출장」 탭에 백업"
+        className="flex-row flex-wrap items-center gap-2 sm:items-center"
+        actions={
+          <Segmented<"list" | "map"> label="보기" value={view} onChange={setView} options={[
+            { value: "list", label: <span className="flex items-center gap-1"><List className="h-4 w-4" />목록</span> },
+            { value: "map", label: <span className="flex items-center gap-1"><MapIcon className="h-4 w-4" />지도</span> },
+          ]} />
+        }
+      />
       <div className="flex flex-wrap items-center gap-2 [&_button]:rounded-xl max-sm:[&_button]:px-2.5">
         <TripSharePill />
         {canManage && (
@@ -221,7 +225,14 @@ export default function OnsiteRepairs() {
           </Button>}
           <span className="text-xs text-muted-foreground">
             {route.size > 0 && `${origin ? "내 위치" : `${homeBranch} 사무실`}에서 가까운 순으로 번호를 붙였어요.`}
-            {noCoords > 0 && ` 위치를 못 찾은 ${noCoords}곳은 지도에서 빠져요.`}
+            {noCoords > 0 && (
+              <span className="block">
+                위치를 못 찾은 {noCoords}곳은 지도에서 빠져요.{" "}
+                {canManage
+                  ? "목록에서 주소를 확인해 주세요. 핀이 엉뚱한 곳에 있으면 지도에서 핀을 누르고 「위치 옮기기」를 선택하세요."
+                  : "방문수리 담당자에게 주소 확인을 요청해 주세요."}
+              </span>
+            )}
           </span>
         </div>
       )}
@@ -230,7 +241,10 @@ export default function OnsiteRepairs() {
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">{[1, 2, 3, 4, 5, 6].map((i) => <Skeleton key={i} className="h-48 rounded-3xl" />)}</div>
       ) : error ? (
         <div className="rounded-3xl border border-destructive/50 bg-destructive/5 p-6 text-center">
-          <p className="text-destructive font-medium">불러오지 못했어요</p>
+          <p className="text-destructive font-medium">방문수리 목록을 불러오지 못했어요</p>
+          <p role="alert" className="mt-1 break-words text-sm text-muted-foreground">
+            {error.message?.trim() || "네트워크 연결과 조회 권한을 확인해 주세요."}
+          </p>
           <Button className="mt-3" variant="outline" onClick={() => void refetch()}>다시 시도</Button>
         </div>
       ) : view === "map" ? (
