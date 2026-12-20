@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLedger, fromLedgerEntries, fromPartSale, fromRepair, ledgerToStatement, ledgerYears, monthCounts, newBookView, oldBookCount, periodOf, type LedgerEntryRow } from "./customerLedger";
+import { buildLedger, fromLedgerEntries, fromPartSale, fromRepair, ledgerToStatement, ledgerYears, monthCounts, newBookView, oldBookCount, periodOf, statementTaxType, type LedgerEntryRow, type LedgerLine } from "./customerLedger";
 
 const row = (o: Partial<LedgerEntryRow> & Pick<LedgerEntryRow, "source_key" | "entry_date" | "kind">): LedgerEntryRow => ({
   id: o.source_key, item_code: null, item_name: "", spec: null, quantity: null, unit: null, unit_price: 0, supply_amount: 0, vat_amount: 0,
@@ -236,5 +236,17 @@ describe("미수 함께: 가족 대표 장부의 이름표", () => {
     const doc = ledgerToStatement(lines, { name: "손님아빠" });
     expect(doc.lines.map((l) => l.name)).toEqual(["[손님아들] 공임", "필터"]);
     expect(doc.notes).toContain("[가족] 무상 점검");
+  });
+});
+
+describe("명세서 부가세 구분", () => {
+  const line = (p: Partial<LedgerLine>): LedgerLine => ({
+    key: "k", date: "2026-12-05", kind: "sale", source: "app", group: "g", code: null, name: "부품", spec: null, qty: 1, unit: null,
+    unitPrice: 0, supply: 0, vat: 0, total: 0, paid: 0, discount: 0, isFree: false, waived: 0, time: null, ...p,
+  });
+  it("CSGM 줄은 적힌 구분, 천년경영 줄은 부가세 0이면 영세율", () => {
+    expect(statementTaxType([line({ total: 1000, supply: 1000, taxType: "영세" }), line({ total: 500, supply: 500, vat: 0 })])).toBe("영세");
+    expect(statementTaxType([line({ total: 1100, supply: 1000, vat: 100 }), line({ total: 500, supply: 500, taxType: "영세" })])).toBe("과세");
+    expect(statementTaxType([line({ kind: "payment", total: 0, paid: 1000 }), line({ total: 2200, supply: 2000, vat: 200, taxType: "과세" })])).toBe("과세");
   });
 });

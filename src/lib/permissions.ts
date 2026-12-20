@@ -129,6 +129,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       { key: "manage_receivables", label: "미수금 등록·입금 처리", requires: "view_receivables", hint: "입금·할인 처리, 거래 입력, 천년경영 미수 맞추기", risk: "money" },
       { key: "view_expenses", label: "지출 조회", hint: "지출·카드 사용 내역을 봐요", risk: "money" },
       { key: "manage_expenses", label: "지출 등록 (영수증 AI 판독)", requires: "view_expenses", hint: "지출 등록, 영수증 AI 판독. 명세서로 부품 입고 대기까지 만들려면 「매입 등록·출금 처리」도 켜요", risk: "money" },
+      { key: "view_accounting", label: "세무·마감 조회", hint: "부가세 집계(매출·매입 부가세, 예상 납부세액)와 영세율 고객 목록을 봐요", risk: "money" },
     ],
   },
   {

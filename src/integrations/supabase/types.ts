@@ -1157,6 +1157,7 @@ export type Database = {
           phone: string
           phone2: string | null
           search_vec: unknown
+          tax_type: string
           updated_at: string
           updated_by: string | null
           user_id: string | null
@@ -1179,6 +1180,7 @@ export type Database = {
           phone: string
           phone2?: string | null
           search_vec?: unknown
+          tax_type?: string
           updated_at?: string
           updated_by?: string | null
           user_id?: string | null
@@ -1200,6 +1202,7 @@ export type Database = {
           phone?: string
           phone2?: string | null
           search_vec?: unknown
+          tax_type?: string
           updated_at?: string
           updated_by?: string | null
           user_id?: string | null
@@ -2760,6 +2763,7 @@ export type Database = {
           staff: string | null
           stock_branch: string | null
           supply_amount: number
+          tax_type: string | null
           total_amount: number
           unit: string | null
           unit_price: number
@@ -2791,6 +2795,7 @@ export type Database = {
           staff?: string | null
           stock_branch?: string | null
           supply_amount?: number
+          tax_type?: string | null
           total_amount?: number
           unit?: string | null
           unit_price?: number
@@ -2821,6 +2826,7 @@ export type Database = {
           staff?: string | null
           stock_branch?: string | null
           supply_amount?: number
+          tax_type?: string | null
           total_amount?: number
           unit?: string | null
           unit_price?: number
@@ -6971,6 +6977,7 @@ export type Database = {
         Args: { p_attachment: string }
         Returns: string
       }
+      vat_summary: { Args: { p_from: string; p_to: string }; Returns: Json }
       vehicle_inspection_stage: {
         Args: { p_due: string; p_today: string }
         Returns: string

@@ -4,6 +4,7 @@
  * CSGM 줄은 저장되는 순간 DB가 적어서(트리거) 미수금(고객 계정)과 같은 숫자가 된다.
  */
 import type { StatementDoc, StatementLine } from "./printPartSale";
+import { taxTypeOfLines, type TaxType } from "./taxType";
 
 /** adjust = 신천년 이월 조정 (화면에서만 만든다) */
 export type LedgerKind = "sale" | "payment" | "discount" | "memo" | "carry" | "adjust";
@@ -42,6 +43,8 @@ export type LedgerLine = {
   /** 미수 함께: 가족 대표 장부에 적힌 줄이면 원래 고객 (이름표) */
   forCustomerId?: string | null;
   forName?: string | null;
+  /** CSGM 줄의 부가세 구분 (과세·영세·면세, migration 0101). 천년경영 줄은 없다 */
+  taxType?: string | null;
 };
 
 const n = (v: unknown) => Number(v) || 0;
@@ -53,6 +56,7 @@ export type LedgerEntryRow = {
   total_amount: number | null; paid_amount: number | null; discount_amount: number | null; is_free: boolean | null; recorded_at: string | null;
   origin_type?: string | null; origin_id?: string | null;
   for_customer_id?: string | null;
+  tax_type?: string | null;
 };
 
 const ORIGIN_SOURCE: Record<string, LedgerSource> = { repair: "repair", part_sale: "part_sale", machine: "machine", manual: "manual", payment: "app_pay", slip: "app" };
@@ -86,6 +90,7 @@ export function fromLedgerEntries(rows: LedgerEntryRow[], names?: Map<string, st
     account: `${r.book ?? ""}:${r.legacy_customer_code ?? ""}`,
     forCustomerId: r.for_customer_id ?? null,
     forName: r.for_customer_id ? names?.get(r.for_customer_id) ?? "가족" : null,
+    taxType: r.tax_type ?? null,
   }));
 }
 
@@ -355,7 +360,19 @@ export function ledgerToStatement(
     payLabel: total < 0 ? "차감 (반납·반품)" : paid >= total ? "완납" : paid > 0 ? "일부 입금" : "외상",
     notes: [memos.length ? memos.join(" · ") : null, balanceAfter != null ? `거래 후 잔액 ${balanceAfter.toLocaleString("ko-KR")}원` : null].filter(Boolean).join("\n") || null,
     freeService: waived > 0 ? { waived } : null,
+    taxType: statementTaxType(sorted),
   };
+}
+
+/**
+ * 명세서 한 장의 부가세 구분: CSGM 줄은 적힌 구분, 천년경영 줄은 부가세 0이고 공급가 = 합계면 영세율로 본다.
+ * 금액 있는 매출 줄이 모두 영세율(또는 모두 면세)일 때만 그 구분, 아니면 과세.
+ */
+export function statementTaxType(lines: LedgerLine[]): TaxType {
+  return taxTypeOfLines(lines.filter((l) => l.kind === "sale").map((l) => ({
+    total: l.total,
+    tax_type: l.taxType ?? (l.vat === 0 && l.supply === l.total ? "영세" : "과세"),
+  })));
 }
 
 /* ── 두 번 적기 막기 ─────────────────────────────────────────────

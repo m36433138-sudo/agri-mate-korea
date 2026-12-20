@@ -58,6 +58,7 @@ const HRPage = lazy(() => import("@/pages/HRPage"));
 const MyLeave = lazy(() => import("@/pages/MyLeave"));
 const AuditLog = lazy(() => import("@/pages/AuditLog"));
 const TrashPage = lazy(() => import("@/pages/TrashPage"));
+const AccountingPage = lazy(() => import("@/pages/AccountingPage"));
 const AiUsage = lazy(() => import("@/pages/AiUsage"));
 const AppUpdates = lazy(() => import("@/pages/AppUpdates"));
 
@@ -166,7 +167,7 @@ const App = () => (
                         } />
                         <Route path="/quotes/:id" element={<ProtectedRoute requiredPermission="view_quotes"><QuoteEditor /></ProtectedRoute>} />
 
-                        <Route path="/accounting" element={<Navigate to="/" replace />} />
+                        <Route path="/accounting" element={<ProtectedRoute requiredPermission="view_accounting"><AccountingPage /></ProtectedRoute>} />
                         <Route path="/banking" element={<Navigate to="/" replace />} />
                         <Route path="*" element={<NotFound />} />
                       </Routes>

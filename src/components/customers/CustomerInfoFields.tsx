@@ -7,18 +7,22 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { db } from "@/components/partReceipts/receiptData";
 import { addressFromPostcode, formatBusinessNumber, formatResident, splitAddress, composeAddress, type PostcodeResult } from "@/lib/address";
+import { asTaxType, TAX_TYPE_HINT, TAX_TYPE_LABEL, TAX_TYPES, type TaxType } from "@/lib/taxType";
+import { cn } from "@/lib/utils";
 
 /** 고객 등록·수정 칸 값 (주소는 우편번호·기본 주소·상세주소로 나눠 적는다) */
 export type CustomerFormValue = {
   name: string; phone: string; phone2: string; zip: string; base: string; detail: string;
   email: string; business_number: string; resident: string; notes: string;
+  /** 부가세 구분 (과세 · 영세율 · 면세) */
+  tax_type: TaxType;
 };
 
-export const emptyCustomerForm = (): CustomerFormValue => ({ name: "", phone: "", phone2: "", zip: "", base: "", detail: "", email: "", business_number: "", resident: "", notes: "" });
+export const emptyCustomerForm = (): CustomerFormValue => ({ name: "", phone: "", phone2: "", zip: "", base: "", detail: "", email: "", business_number: "", resident: "", notes: "", tax_type: "과세" });
 
-export function customerFormFrom(c: { name: string; phone: string | null; phone2?: string | null; zip_code?: string | null; address: string | null; address_detail?: string | null; email?: string | null; business_number?: string | null; notes: string | null }): CustomerFormValue {
+export function customerFormFrom(c: { name: string; phone: string | null; phone2?: string | null; zip_code?: string | null; address: string | null; address_detail?: string | null; email?: string | null; business_number?: string | null; notes: string | null; tax_type?: string | null }): CustomerFormValue {
   const { base, detail } = splitAddress(c.address, c.address_detail);
-  return { name: c.name, phone: c.phone ?? "", phone2: c.phone2 ?? "", zip: c.zip_code ?? "", base, detail, email: c.email ?? "", business_number: c.business_number ?? "", resident: "", notes: c.notes ?? "" };
+  return { name: c.name, phone: c.phone ?? "", phone2: c.phone2 ?? "", zip: c.zip_code ?? "", base, detail, email: c.email ?? "", business_number: c.business_number ?? "", resident: "", notes: c.notes ?? "", tax_type: asTaxType(c.tax_type) };
 }
 
 /** customers 표에 넣을 값 (주민번호는 따로 set_customer_resident) */
@@ -27,7 +31,7 @@ export function customerRowFrom(v: CustomerFormValue) {
   return {
     name: v.name.trim(), phone: v.phone.trim(), phone2: t(v.phone2), zip_code: t(v.zip),
     address: t(composeAddress(v.base, v.detail)), address_detail: t(v.detail), email: t(v.email),
-    business_number: t(v.business_number), notes: t(v.notes),
+    business_number: t(v.business_number), notes: t(v.notes), tax_type: v.tax_type,
   };
 }
 
@@ -112,7 +116,7 @@ export function AddressSearchDialog({ open, onOpenChange, onPick }: { open: bool
 
 /**
  * 고객 등록·수정 칸: 이름·연락처·다른 연락처, 우편번호 검색으로 주소, 상세주소, 이메일, 사업자등록번호,
- * 주민등록번호(권한 있는 사람만, 암호화해 따로 보관), 비고.
+ * 주민등록번호(권한 있는 사람만, 암호화해 따로 보관), 부가세 구분(과세·영세율·면세), 비고.
  */
 export function CustomerInfoFields({ value, onChange, canResident, residentMasked }: {
   value: CustomerFormValue; onChange: (v: CustomerFormValue) => void; canResident: boolean;
@@ -154,6 +158,20 @@ export function CustomerInfoFields({ value, onChange, canResident, residentMaske
             placeholder={residentMasked ? `저장됨 ${residentMasked} — 바꿀 때만 적어요` : "000000-0000000"} className="tabular-nums" />
         </div>
       )}
+
+      <div className="space-y-1.5">
+        <Label>부가세</Label>
+        <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="부가세 구분">
+          {TAX_TYPES.map((t) => (
+            <button key={t} type="button" role="radio" aria-checked={value.tax_type === t} onClick={() => set({ tax_type: t })}
+              className={cn("rounded-xl border px-2 py-2 text-left", value.tax_type === t ? "border-primary bg-primary/10" : "text-muted-foreground")}>
+              <span className={cn("block text-sm", value.tax_type === t && "font-semibold text-primary")}>{TAX_TYPE_LABEL[t]}</span>
+              <span className="block text-[11px] leading-tight text-muted-foreground">{TAX_TYPE_HINT[t]}</span>
+            </button>
+          ))}
+        </div>
+        <p className="text-[11px] text-muted-foreground">농업인 영세율 대상(천년경영에서 부가세 0으로 받던 고객)이면 영세율. 금액은 같고 명세서·원장의 공급가·부가세만 달라져요.</p>
+      </div>
 
       <div><Label>비고</Label><Input value={value.notes} onChange={(e) => set({ notes: e.target.value })} /></div>
       <AddressSearchDialog open={searchOpen} onOpenChange={setSearchOpen} onPick={pick} />

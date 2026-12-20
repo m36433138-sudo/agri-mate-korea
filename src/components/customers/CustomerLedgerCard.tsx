@@ -38,7 +38,7 @@ function useCustomerLedger(customerId: string) {
     enabled: isFetched,
     queryFn: async () => {
       const entries = await fetchAllRows<LedgerEntryRow>((from, to) => db.from("ledger_entries")
-        .select("id, book, legacy_customer_code, source_key, entry_date, kind, item_code, item_name, spec, quantity, unit, unit_price, supply_amount, vat_amount, total_amount, paid_amount, discount_amount, is_free, recorded_at, origin_type, origin_id, for_customer_id")
+        .select("id, book, legacy_customer_code, source_key, entry_date, kind, item_code, item_name, spec, quantity, unit, unit_price, supply_amount, vat_amount, total_amount, paid_amount, discount_amount, is_free, recorded_at, origin_type, origin_id, for_customer_id, tax_type")
         .eq("customer_id", customerId).order("entry_date").order("source_key").range(from, to));
       const b = bookLines(entries, switchDate ?? null);
       // 미수 함께: 가족 거래는 대표 장부에 이름표(for_customer_id)를 달고 적힌다

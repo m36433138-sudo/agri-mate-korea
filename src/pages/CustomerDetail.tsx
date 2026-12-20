@@ -40,6 +40,7 @@ import { ChangeHistory } from "@/components/audit/ChangeHistory";
 import { FavoriteNote, FavoriteStar } from "@/components/customers/FavoriteStar";
 import { AddMachineForCustomerDialog } from "@/components/machines/AddMachineForCustomerDialog";
 import { CustomerInfoFields, customerFormFrom, customerRowFrom, saveResident, useResidentAccess, type CustomerFormValue } from "@/components/customers/CustomerInfoFields";
+import { asTaxType, TAX_TYPE_LABEL } from "@/lib/taxType";
 import { CustomerExtraInfo, useResidentInfo } from "@/components/customers/CustomerExtraInfo";
 import { PromiseDialog } from "@/components/receivables/PromiseDialog";
 import { PromiseRowItem } from "@/components/receivables/PromiseRowItem";
@@ -308,6 +309,11 @@ export default function CustomerDetail() {
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-xl sm:text-[28px] font-extrabold tracking-tight [overflow-wrap:anywhere]">{customer.name}</h1>
                 {customer.grade && <CustomerGradeBadge grade={customer.grade} />}
+                {customer.tax_type && customer.tax_type !== "과세" && (
+                  <Badge variant="secondary" className="rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" title="부가세 구분 (정보 수정에서 바꿔요)">
+                    {TAX_TYPE_LABEL[asTaxType(customer.tax_type)]}
+                  </Badge>
+                )}
                 {customer.user_id && (
                   <Badge variant="secondary" className="gap-1 rounded-full">
                     <UserCheck className="h-3 w-3" /> 계정 연동됨
