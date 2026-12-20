@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { Skeleton } from "@/components/ui/skeleton";
 import MessengerFeedCard from "@/components/dashboard/MessengerFeedCard";
-import { AttendanceCard } from "@/components/dashboard/AttendanceCard";
+import { TripShareCard } from "@/components/location/TripShare";
 import { InstallAppBanner } from "@/components/dashboard/InstallAppBanner";
 import { VehicleInspectionBanner } from "@/components/assets/VehicleInspectionBanner";
 import { LiveStaffPanel } from "@/components/dashboard/LiveStaffPanel";
@@ -172,7 +172,7 @@ export default function Dashboard() {
             </button>
           </nav>
           <div className="order-2 min-w-0 space-y-4">
-            <AttendanceCard />
+            <TripShareCard />
             <MyLeaveCard />
           </div>
         </div>

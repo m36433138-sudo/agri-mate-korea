@@ -23,7 +23,7 @@ export async function watchNativeLocation(
   const id = await BackgroundGeolocation.addWatcher(
     {
       backgroundTitle: "광문농기 위치 공유 중",
-      backgroundMessage: "출근 중에만 위치를 보내요. 퇴근하면 자동으로 꺼져요.",
+      backgroundMessage: "출장 위치 공유를 켠 동안만 보내요. 정한 시각이 되면 저절로 꺼져요.",
       requestPermissions: true,
       stale: false,
       // 0: 가만히 있어도 위치가 계속 온다 (30m 로 두면 사무실·현장에 서 있는 동안 「몇십 분 전」으로 멈춰 보였다).
@@ -49,21 +49,29 @@ export function openLocationSettings() {
 /**
  * 백그라운드 5분이 지나면 안드로이드가 웹뷰의 네트워크 요청을 늦춘다.
  * 그래서 앱에서는 위치 저장만 휴대폰 네이티브 HTTP로 보낸다 (권한·RLS는 같은 로그인 토큰으로 똑같이 적용).
+ * 저장된 줄의 sharing 을 돌려준다: false 면 다른 기기에서 이 출장 공유를 끈 것 (모르면 null).
  */
-export async function nativeUpsertLive(row: Record<string, unknown>): Promise<void> {
+export async function nativeUpsertLive(row: Record<string, unknown>): Promise<boolean | null> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) return;
+  if (!token) return null;
   const res = await CapacitorHttp.request({
     method: "POST",
-    url: `${import.meta.env.VITE_SUPABASE_URL}/rest/v1/staff_live_locations?on_conflict=employee_id`,
+    url: `${import.meta.env.VITE_SUPABASE_URL}/rest/v1/staff_live_locations?on_conflict=employee_id&select=sharing`,
     headers: {
       apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
-      Prefer: "resolution=merge-duplicates,return=minimal",
+      Prefer: "resolution=merge-duplicates,return=representation",
     },
     data: row,
   });
   if (res.status >= 300) throw new Error(`위치 저장 실패 (${res.status})`);
+  try {
+    const body = typeof res.data === "string" ? JSON.parse(res.data || "[]") : res.data;
+    const saved = Array.isArray(body) ? body[0] : body;
+    return saved && typeof saved.sharing === "boolean" ? saved.sharing : null;
+  } catch {
+    return null;
+  }
 }

@@ -16,7 +16,7 @@ import { kstDate } from "@/hooks/useMyAttendance";
 import { fmtDays, leaveBalance, monthSummary, serviceText, type LeaveRequest } from "@/lib/hr";
 import {
   useAddAdjustment, useCancelLeave, useDecideLeave, useDeleteAdjustment, useHrEmployees, useLeaveAdjustments,
-  useLeaveRequests, useMonthAttendance, useSaveEmployee, type HrEmployee,
+  useLeaveRequests, useMonthFingerprint, useSaveEmployee, type HrEmployee,
 } from "@/lib/hrApi";
 import { LeaveBalanceCard, LeaveCalendar, LeaveRequestDialog, StatusBadge, periodText } from "@/components/hr/LeaveParts";
 import { Check, ClipboardCheck, Download, IdCard, Loader2, Plane, Plus, Trash2, UserRound, X, CalendarDays, BarChart3, Fingerprint } from "lucide-react";
@@ -48,7 +48,7 @@ export default function HRPage() {
         <TabsContent value="people"><People /></TabsContent>
         <TabsContent value="leave"><Approvals /></TabsContent>
         <TabsContent value="calendar"><LeaveCalendar /></TabsContent>
-        <TabsContent value="attendance"><Attendance /></TabsContent>
+        <TabsContent value="attendance"><Attendance onOpenFingerprint={() => setParams({ tab: "fingerprint" }, { replace: true })} /></TabsContent>
         <TabsContent value="fingerprint"><FingerprintAttendance /></TabsContent>
       </Tabs>
     </div>
@@ -295,23 +295,28 @@ function Approvals() {
   );
 }
 
-// ───────── 근태 현황 ─────────
-function Attendance() {
+// ───────── 근태 현황 (지문 출퇴근기 기록) ─────────
+const md = (d: string) => d.slice(5).replace("-", ".");
+const dateList = (ds: string[]) => (ds.length ? ds.map(md).join(", ") : "없음");
+
+function Attendance({ onOpenFingerprint }: { onOpenFingerprint: () => void }) {
   const today = kstDate();
   const [month, setMonth] = useState(today.slice(0, 7));
   const { data: emps = [] } = useHrEmployees();
-  const { data: recs = [], isLoading } = useMonthAttendance(month);
+  const fp = useMonthFingerprint(month);
   const { data: reqs = [] } = useLeaveRequests();
   const [open, setOpen] = useState<string | null>(null);
 
   const rows = useMemo(() => emps.map((e) => ({
-    e, s: monthSummary(month, today, recs.filter((r) => r.employee_id === e.id), reqs.filter((r) => r.employee_id === e.id), e.join_date),
-  })), [emps, recs, reqs, month, today]);
+    e, s: monthSummary(month, today, fp.stamps.get(e.name) ?? new Map(), fp.fixed.get(e.name) ?? new Map(), reqs.filter((r) => r.employee_id === e.id), e.join_date),
+  })), [emps, fp.stamps, fp.fixed, reqs, month, today]);
+  const anyData = rows.some((r) => r.s.hasData);
 
   const exportXlsx = () => {
     const ws = XLSX.utils.json_to_sheet(rows.map(({ e, s }) => ({
-      이름: e.name, 팀: e.team ?? "", 근무일: s.workdays, 출근: s.worked, 지각: s.late, 조퇴: s.early, "기록 없음(결근 포함)": s.absent,
-      휴가일수: s.leaveDays, "연장근무(시간)": Math.round(s.overtimeMin / 6) / 10, 지각한날: s.lateDates.join(", "), 기록없는날: s.absentDates.join(", "),
+      이름: e.name, 팀: e.team ?? "", 근무일: s.workdays, "도장 찍은 날": s.stamped, 지각: s.late, 조퇴: s.early, "도장 없음": s.noStamp,
+      "한 번만 찍은 날": s.oneStamp, 휴가일수: s.leaveDays, "아직 안 올린 평일": s.notUploaded,
+      지각한날: s.lateDates.join(", "), 조퇴한날: s.earlyDates.join(", "), 도장없는날: s.noStampDates.join(", "), 한번만찍은날: s.oneStampDates.join(", "),
     })));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, month);
@@ -322,33 +327,46 @@ function Attendance() {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <Input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="w-44" />
-        <p className="text-xs text-muted-foreground flex-1 min-w-[200px]">지각 = 08:30 지나 출근, 조퇴 = 18:00 전 퇴근 (반차한 날은 빼요). 기록 없음 = 오늘 이전 평일에 출근 기록도 휴가도 없는 날 (출근을 안 찍었거나 결근).</p>
-        <Button variant="outline" className="gap-1.5" onClick={exportXlsx}><Download className="h-4 w-4" /> 엑셀</Button>
+        <p className="text-xs text-muted-foreground flex-1 min-w-[200px]">
+          지문 출퇴근기 기록으로 세요{fp.latest ? ` (이 달은 ${md(fp.latest)}까지 올라옴)` : ""}. 지각 = 첫 도장 08:30 넘음 · 조퇴 = 마지막 도장 17:30 전 · 도장 없음 = 기록이 올라온 평일에 도장·휴가 없음. 반차한 날은 빼고, 「지문 근태」에서 고친 시각이 있으면 그걸로 세요.
+        </p>
+        <Button variant="outline" className="gap-1.5" onClick={exportXlsx} disabled={!anyData}><Download className="h-4 w-4" /> 엑셀</Button>
       </div>
-      {isLoading ? <Skeleton className="h-40 rounded-3xl" /> : (
+      {fp.isLoading ? <Skeleton className="h-40 rounded-3xl" /> : fp.error ? (
+        <p className="rounded-3xl border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">지문 기록을 불러오지 못했어요: {(fp.error as Error).message}</p>
+      ) : !anyData ? (
+        <div className="rounded-3xl border border-dashed p-6 text-center space-y-3">
+          <p className="text-sm text-muted-foreground">이 달 지문 출퇴근 기록이 아직 없어요. 장흥·강진 지문 기계에서 내려받은 파일을 「지문 근태」에서 올리면 여기서 세요.</p>
+          <Button variant="outline" className="gap-1.5" onClick={onOpenFingerprint}><Fingerprint className="h-4 w-4" /> 지문 근태로 가기</Button>
+        </div>
+      ) : (
         <div className="rounded-3xl border bg-card overflow-x-auto">
           <table className="w-full text-sm min-w-[640px]">
             <thead className="bg-muted/50 text-xs text-muted-foreground">
-              <tr>{["이름", "근무일", "출근", "지각", "조퇴", "기록 없음", "휴가", "연장근무"].map((h) => <th key={h} className="px-3 py-2.5 text-left font-medium">{h}</th>)}</tr>
+              <tr>{["이름", "근무일", "도장 찍은 날", "지각", "조퇴", "도장 없음", "휴가"].map((h) => <th key={h} className="px-3 py-2.5 text-left font-medium">{h}</th>)}</tr>
             </thead>
             <tbody className="divide-y">
               {rows.map(({ e, s }) => (
                 <Fragment key={e.id}>
                   <tr className="hover:bg-muted/40 cursor-pointer" onClick={() => setOpen(open === e.id ? null : e.id)}>
-                    <td className="px-3 py-2.5 font-semibold">{e.name} <span className="text-xs font-normal text-muted-foreground">{e.team}</span></td>
+                    <td className="px-3 py-2.5 font-semibold">{e.name} <span className="text-xs font-normal text-muted-foreground">{s.hasData ? e.team : "지문 기록 없음"}</span></td>
                     <td className="px-3 py-2.5 tabular-nums">{s.workdays}</td>
-                    <td className="px-3 py-2.5 tabular-nums">{s.worked}</td>
-                    <td className={cn("px-3 py-2.5 tabular-nums", s.late && "text-amber-600 font-semibold")}>{s.late}</td>
-                    <td className={cn("px-3 py-2.5 tabular-nums", s.early && "text-amber-600 font-semibold")}>{s.early}</td>
-                    <td className={cn("px-3 py-2.5 tabular-nums", s.absent && "text-rose-600 font-semibold")}>{s.absent}</td>
+                    <td className="px-3 py-2.5 tabular-nums">{s.hasData ? s.stamped : "-"}</td>
+                    <td className={cn("px-3 py-2.5 tabular-nums", s.late && "text-amber-600 font-semibold")}>{s.hasData ? s.late : "-"}</td>
+                    <td className={cn("px-3 py-2.5 tabular-nums", s.early && "text-amber-600 font-semibold")}>{s.hasData ? s.early : "-"}</td>
+                    <td className={cn("px-3 py-2.5 tabular-nums", s.noStamp && "text-rose-600 font-semibold")}>{s.hasData ? s.noStamp : "-"}</td>
                     <td className="px-3 py-2.5 tabular-nums">{s.leaveDays ? fmtDays(s.leaveDays) : 0}</td>
-                    <td className="px-3 py-2.5 tabular-nums">{s.overtimeMin ? `${Math.floor(s.overtimeMin / 60)}시간 ${s.overtimeMin % 60}분` : "-"}</td>
                   </tr>
                   {open === e.id && (
                     <tr className="bg-muted/30">
-                      <td colSpan={8} className="px-3 py-2.5 text-xs space-y-1">
-                        <p><b>지각</b> {s.lateDates.length ? s.lateDates.map((d) => d.slice(5)).join(", ") : "없음"}</p>
-                        <p><b>기록 없음</b> {s.absentDates.length ? s.absentDates.map((d) => d.slice(5)).join(", ") : "없음"} <span className="text-muted-foreground">(휴가 등록을 빠뜨렸으면 인사카드에서 대신 등록하세요)</span></p>
+                      <td colSpan={7} className="px-3 py-2.5 text-xs space-y-1">
+                        {!s.hasData ? <p className="text-muted-foreground">이 달 지문 기록에 이 이름이 없어요 (지문을 등록하지 않았거나 기계에 다른 이름으로 들어가 있어요).</p> : <>
+                          <p><b>지각</b> {dateList(s.lateDates)}</p>
+                          <p><b>조퇴</b> {dateList(s.earlyDates)}</p>
+                          <p><b>도장 없음</b> {dateList(s.noStampDates)} <span className="text-muted-foreground">(휴가 등록을 빠뜨렸으면 인사카드에서 대신 등록하세요)</span></p>
+                          {s.oneStamp > 0 && <p><b>한 번만 찍은 날</b> {dateList(s.oneStampDates)} <span className="text-muted-foreground">(「지문 근태」에서 그날 시각을 고칠 수 있어요)</span></p>}
+                          {s.notUploaded > 0 && <p className="text-muted-foreground">아직 지문 기록이 안 올라온 평일 {s.notUploaded}일은 세지 않았어요.</p>}
+                        </>}
                       </td>
                     </tr>
                   )}
@@ -358,6 +376,7 @@ function Attendance() {
           </table>
         </div>
       )}
+      <p className="text-xs text-muted-foreground">연장 시간(주 40시간 넘긴 시간)은 <button type="button" className="text-primary underline" onClick={onOpenFingerprint}>지문 근태</button>에서 봐요. 예전 홈 출퇴근 기록은 지우지 않고 보관해요.</p>
     </div>
   );
 }

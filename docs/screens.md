@@ -91,20 +91,20 @@
 #### 대시보드 `/` — `src/pages/Index.tsx` (고객 계정은 `CustomerHome.tsx`)
 - **하는 일**:
   - 「오늘의 업무」에서 수리 등록, 방문수리 접수, 지도로 보기와 업무 바로가기를 각 권한에 맞게 보여 줘요. 방문수리 그림은 목록 링크예요. 위치 공유 직원이 있으면 실제 지도와 직원 목록을 보여 줘요.
-  - 최근 정비 내역은 제조번호도 보여 줘요. 휴대폰은 출퇴근 카드 위에, PC는 방문수리 옆에 배치해요.
-  - 출근·퇴근·외출 (`AttendanceCard`)
+  - 최근 정비 내역은 제조번호도 보여 줘요. 휴대폰은 출장 위치 공유 카드 위에, PC는 방문수리 옆에 배치해요.
+  - 「출장 위치 공유」 켜기·끄기 (`TripShareCard`)
   - 「사진으로 등록」(`QuickPhotoDialog`)
   - 바로가기: 작업현황판, 방문수리 접수, 실적 현황, 기계 판매
   - 숫자 카드, 월별 수리 매출, 기사별 수리, 최근 입고·정비
   - 천년경영·YDS 미기표 카드, 차량 정기검사 안내, 실시간 직원 위치, 메신저, 업데이트 소식, AI 카드
 - **연동**:
-  - 출근하면 위치 공유가 시작되고(`useLiveLocationRunner`, Layout에 한 번만 걸려 있음), 외출하면 멈춰요.
+  - 「켜기」에서 2시간·4시간·저녁 7시까지를 고르면 그 시각에 저절로 꺼져요(`useTripShare`, 보내는 일은 Layout에 한 번만 걸린 `useLiveLocationRunner`). 켠 기기에서 보내고, 다른 기기에서 끄면 그 기기도 멈춰요.
   - 미기표 카드는 `/repairs?accounting=mj|yds`로 가요.
   - AI 카드는 `/chat?q=`로 질문만 미리 채워요.
 - **유지할 동작**:
   - 숫자는 실제 기록으로만 계산해요. 지난달 비교는 같은 날짜까지예요 (`src/lib/repairTrend.ts`).
   - 기계 판매 바로가기는 admin, add_machines, edit_machines에게만 보여요.
-- **주의**: 출퇴근 버튼은 본인 기록만 써요. 안드로이드 앱은 화면이 꺼져도 위치를 보내요 (네이티브 플러그인).
+- **주의**: 위치는 공유를 켠 동안만 보내요. 끝나는 시각(share_until)을 없애면 공유가 안 꺼져요. 안드로이드 앱은 화면이 꺼져도 보내요 (네이티브 플러그인). 예전 출퇴근 기록(`attendance_records`)은 지우지 않고 보관해요.
 
 #### 내 업무 `/workspace` — `src/components/workspace/WorkspacePage.tsx`
 - **하는 일**:
@@ -152,6 +152,7 @@
   - 할 일·오늘·보류·완료 목록과 지도
   - 오늘 갈 곳을 가까운 순서로 번호 매기기
   - 방문 카드(`VisitCard`)의 「완료」
+  - 위쪽 「내 위치 공유」(`TripSharePill`): 홈 카드와 같은 출장 위치 공유 켜기·끄기
 - **연동**:
   - 완료하면 `OnsiteRepairDialog`가 떠요. 「수리 이력 새로 넣기」(청구·재고 차감), 「잇기」(기존 수리), 「기록 없이 정리」 중 하나를 골라요.
   - 「수리 기록 없음 N건」(`?need=1`)
@@ -353,7 +354,7 @@
 
 #### 인사관리 `/hr` (관리자) — `src/pages/HRPage.tsx`, `src/components/hr/`
 - **하는 일**:
-  - 직원, 휴가 달력, 근태 현황
+  - 직원, 휴가 달력, 근태 현황(지문 기록으로 지각·조퇴·도장 없음을 세요. `useMonthFingerprint`, `monthSummary`)
   - 지문 근태: 엑셀 올리기, 날짜 고치기, 연장 계산, 「시트와 다른 날」
 - **주의**: 지문 엑셀은 저장소에 넣지 않아요. 계산 규칙은 `src/lib/fingerprintAttendance.ts`, `sheetTimes.ts`에 있어요.
 
@@ -373,7 +374,7 @@
 |---|---|---|
 | AI 어시스턴트 `/chat` | `ChatBot.tsx` | 재고·수리 자료를 바탕으로 답해요. `?q=`로 질문이 미리 채워져요. 고객 계정은 「AI 정비 상담」으로 보여요. |
 | 업데이트 소식 `/updates` | `AppUpdates.tsx` | `app_updates` 목록. 안 본 수는 메뉴 배지로 보여요. |
-| 앱·알림 설정 `/app-settings` | `AppSettings.tsx` | 앱 설치(APK 링크), 알림 켜기, 「나에게 시험 알림 보내기」 |
+| 앱·알림 설정 `/app-settings` | `AppSettings.tsx` | 앱 설치(APK 링크), 알림 켜기, 「나에게 시험 알림 보내기」, 출장 위치 공유 켜기·끄기 |
 | 휴지통 `/trash` | `TrashPage.tsx` | 지운 묶음 되살리기. 직원은 자기가 지운 것만 보여요. |
 | 지식베이스 `/knowledge` | `KnowledgeBase.tsx` | AI가 참고하는 문서 |
 | 위치 이력 `/location-history` (관리자) | `LocationHistory.tsx` | 직원 위치 기록 |
