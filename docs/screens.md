@@ -95,7 +95,7 @@
   - 「출장 위치 공유」 켜기·끄기 (`TripShareCard`)
   - 「사진으로 등록」(`QuickPhotoDialog`)
   - 바로가기: 작업현황판, 방문수리 접수, 실적 현황, 기계 판매
-  - 숫자 카드, 월별 수리 매출, 기사별 수리, 최근 입고·정비
+  - 숫자 카드, 월별 수리 매출, 기사별 수리, 최근 입고·정비 (기계 구분은 한 줄로 표시)
   - 천년경영·YDS 미기표 카드, 차량 정기검사 안내, 실시간 직원 위치, 메신저, 업데이트 소식, AI 카드
 - **연동**:
   - 「켜기」에서 2시간·4시간·저녁 7시까지를 고르면 그 시각에 저절로 꺼져요(`useTripShare`, 보내는 일은 Layout에 한 번만 걸린 `useLiveLocationRunner`). 켠 기기에서 보내고, 다른 기기에서 끄면 그 기기도 멈춰요.
@@ -128,6 +128,7 @@
 
 #### 작업현황판 `/dashboard/operations` — `src/pages/OperationsDashboard.tsx`, `src/components/operations/`
 - **하는 일**: 들어온 기계를 6단계 보드로 관리해요. 단계는 `src/lib/operationStatus.ts` `OP_STATUS_ORDER`에 있어요.
+  - PC 표 오른쪽 「동작」에서 다음 단계로 이동해요.
   - 작업 등록·편집 (`RowFormModal`)
   - 지점과 기사를 고르면 보험수리 건수와 단계별 건수가 바뀌어요. 보험수리를 누르면 해당 작업만 단계별로 보여요. 같은 단계나 「전체 단계」를 누르면 단계만 해제하고 「전체 초기화」로 모든 조건을 해제해요.
   - 기사의 수리내역 적기 (`RepairDraftModal`: 가져간 부품, 쓴 수량, 사진으로 부품 넣기)
@@ -340,6 +341,7 @@
 
 #### 견적서 관리 `/quotes` — `QuotesList.tsx`, `QuoteEditor.tsx`(기계), `PartsQuoteEditor.tsx`(부품), `QuoteProducts.tsx`(제품 카탈로그), `QuoteCompanies.tsx`(사업자)
 - **하는 일**:
+  - 휴대폰 목록에서는 금액 아래에 견적 날짜를 연월일까지 표시해요.
   - 기계 견적: 제품 카드에서 고르기 (`ProductGrid`/`ProductDetail`), 이미지로 공유
   - 부품 견적: 보험 견적 편집기를 같이 써요.
   - 제품 사진·단종 관리

@@ -97,28 +97,30 @@ export default function QuotesList() {
           {filtered.map((r) => (
             <div
               key={r.id}
-              className="group flex items-center gap-3 px-2.5 py-3 rounded-2xl hover:bg-foreground/[0.04] cursor-pointer transition-colors"
+              className="group flex flex-wrap items-center gap-x-3 gap-y-1 sm:flex-nowrap px-2.5 py-3 rounded-2xl hover:bg-foreground/[0.04] cursor-pointer transition-colors"
               onClick={() => navigate(quotePath(r))}
             >
               <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${r.quote_type === "parts" ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : "bg-primary/10 text-primary"}`}>
                 {r.quote_type === "parts" ? <Wrench className="h-[18px] w-[18px]" /> : <FileText className="h-[18px] w-[18px]" />}
               </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 min-w-0">
+              <div className="contents sm:block sm:flex-1 sm:min-w-0">
+                <div className="flex flex-1 items-center gap-2 min-w-0">
                   <span className="font-semibold text-[15px] truncate">{r.customer_name || "고객 미지정"}</span>
                   {r.quote_type === "parts" && <span className="shrink-0 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2 py-0.5 text-[11px] font-semibold">부품{r.machine_model && <span className="hidden sm:inline"> · {r.machine_model}</span>}</span>}
                   {r.customer_phone && <span className="text-xs text-muted-foreground truncate hidden sm:inline">{r.customer_phone}</span>}
                 </div>
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-0.5 min-w-0 whitespace-nowrap overflow-hidden">
-                  <span className="font-mono">{r.quote_number}</span>
-                  <span className="hidden sm:inline">· {r.quote_date}</span>
-                  <span className="sm:hidden">· {r.quote_date?.slice(5)}</span>
+                <div className="order-last flex basis-full flex-wrap items-center gap-1.5 text-xs text-muted-foreground mt-0.5 min-w-0 sm:order-none sm:flex-nowrap sm:whitespace-nowrap sm:overflow-hidden">
+                  <span className="font-mono [overflow-wrap:anywhere] sm:truncate">{r.quote_number}</span>
+                  <span className="hidden shrink-0 sm:inline">· {r.quote_date}</span>
                   {r.companies?.company_name && <span className="truncate hidden sm:inline">· {r.companies.company_name}</span>}
                   {r.created_by && authors[r.created_by] && <span className="truncate hidden md:inline">· 작성 {authors[r.created_by]}</span>}
                   {r.assignee && <span className="truncate text-primary">· 담당 {r.assignee}</span>}
                 </div>
               </div>
-              <span className="text-sm sm:text-base font-bold tabular-nums whitespace-nowrap">{won(Number(r.total_amount))}</span>
+              <div className="shrink-0 whitespace-nowrap text-right tabular-nums">
+                <div className="text-sm font-bold sm:text-base">{won(Number(r.total_amount))}</div>
+                <time className="mt-0.5 block text-xs text-muted-foreground sm:hidden" dateTime={r.quote_date}>{r.quote_date}</time>
+              </div>
               <ChevronRight className="h-4 w-4 text-muted-foreground/0 group-hover:text-muted-foreground/60 transition-colors shrink-0 hidden sm:block" />
               <div onClick={(e) => e.stopPropagation()}>
                 <DropdownMenu>
