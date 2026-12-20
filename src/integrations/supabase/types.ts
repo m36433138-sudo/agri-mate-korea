@@ -6338,6 +6338,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      _can_view_accounting: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       _customer_rebill: { Args: { p_customer: string }; Returns: Json }
       _employee_resident_store: {
         Args: { p_employee: string; p_value: string }
