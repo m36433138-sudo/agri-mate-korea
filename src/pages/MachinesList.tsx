@@ -34,6 +34,18 @@ import AddMachineDialog from "@/components/machines/AddMachineDialog";
 
 const CLASSIFICATIONS = ["농업용트랙터", "콤바인", "이앙기", "기타"];
 
+function MachineNumbers({ machine }: { machine: MachineWithCustomer }) {
+  return (
+    <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
+      {machine.manufacturer && <span>{machine.manufacturer}</span>}
+      <span className="font-mono text-foreground/85">
+        {machine.serial_number ? <><span className="sr-only">제조번호 </span>{machine.serial_number}</> : "제조번호 미등록"}
+      </span>
+      {machine.key_number && <span>키 <span className="font-mono">{machine.key_number}</span></span>}
+    </div>
+  );
+}
+
 export default function MachinesList() {
   const [typeTab, setTypeTab] = useState("전체");
   const [statusTab, setStatusTab] = useState("전체");
@@ -64,7 +76,7 @@ export default function MachinesList() {
     onError: (e: any) => toast({ title: "삭제 실패", description: e.message, variant: "destructive" }),
   });
 
-  const { data: machines, isLoading } = useQuery({
+  const { data: machines, isLoading, isError, refetch } = useQuery({
     queryKey: ["machines"],
     queryFn: async () => {
       return fetchAllRows<MachineWithCustomer>(async (from, to) => {
@@ -109,11 +121,17 @@ export default function MachinesList() {
   const classLabel = (c: any) => (c ? (c === "농업용트랙터" ? "트랙터" : c) : "");
   const inStockCount = machines?.filter((m) => m.status === "재고중").length ?? 0;
   const askDelete = (m: any) => { if (confirm("이 기계를 삭제하시겠습니까?")) deleteMutation.mutate(m.id); };
+  const hasFilters = !!search || typeTab !== "전체" || statusTab !== "전체";
+  const clearFilters = () => {
+    setSearch("");
+    setTypeTab("전체");
+    setStatusTab("전체");
+  };
   const visible = (filtered ?? []).slice(0, shown);
   const RowMenu = ({ m }: { m: any }) => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full text-muted-foreground" aria-label="더 보기" onClick={(e) => e.stopPropagation()}>
+        <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full text-muted-foreground" aria-label={`${m.model_name} ${m.serial_number ?? ""} 더 보기`} onClick={(e) => e.stopPropagation()}>
           <MoreHorizontal className="h-5 w-5" />
         </Button>
       </DropdownMenuTrigger>
@@ -132,24 +150,26 @@ export default function MachinesList() {
   ) : null;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <PageHeader
         title="기계관리"
-        sub={isLoading ? "불러오는 중…" : <>전체 {(machines?.length ?? 0).toLocaleString("ko-KR")}대 · 재고 {inStockCount.toLocaleString("ko-KR")}대{filtered && filtered.length !== machines?.length && <> · 찾은 기계 {filtered.length.toLocaleString("ko-KR")}대</>}</>}
+        className="gap-3 sm:flex-wrap"
+        sub={isError ? "조회 실패" : isLoading ? "불러오는 중…" :
+          <>전체 {(machines?.length ?? 0).toLocaleString("ko-KR")}대 · 재고 {inStockCount.toLocaleString("ko-KR")}대{otherCount > 0 && ` · 타사기계 ${otherCount.toLocaleString("ko-KR")}대`}</>}
         actions={
           <>
-            <Button asChild variant="outline" className="h-11 rounded-full bg-card">
+            <Button asChild variant="outline" className="h-11 flex-1 rounded-xl bg-card px-2 sm:flex-none sm:px-4">
               <Link to="/used-machines"><Recycle className="h-4 w-4 mr-1.5" /> 중고기계</Link>
             </Button>
             {canSell && (
-              <Button variant="outline" className="h-11 rounded-full bg-card" onClick={() => setSellOpen(true)}>
+              <Button variant="outline" className="h-11 flex-1 rounded-xl bg-card px-2 sm:flex-none sm:px-4" onClick={() => setSellOpen(true)}>
                 <HandCoins className="h-4 w-4 mr-1.5" /> 기계 판매
               </Button>
             )}
-            <Button variant="outline" className="h-11 rounded-full bg-card hidden sm:inline-flex" onClick={() => setBulkOpen(true)}>
+            <Button variant="outline" className="h-11 flex-1 rounded-xl bg-card px-2 sm:flex-none sm:px-4 hidden sm:inline-flex" onClick={() => setBulkOpen(true)}>
               <Upload className="h-4 w-4 mr-1.5" /> 일괄 등록
             </Button>
-            <Button className="h-11 rounded-full px-5" onClick={() => setOpen(true)}>
+            <Button className="h-11 flex-1 rounded-xl px-2 sm:flex-none sm:px-5" onClick={() => setOpen(true)}>
               <Plus className="h-4 w-4 mr-1" /> 기계 등록
             </Button>
           </>
@@ -157,9 +177,9 @@ export default function MachinesList() {
       />
       {canSell && <SellMachinePicker open={sellOpen} onOpenChange={setSellOpen} />}
 
-      <div className="flex flex-col xl:flex-row xl:items-center gap-2">
-        <SearchField value={search} onChange={setSearch} placeholder="모델명, 제조번호, 키 번호로 찾기" className="xl:max-w-md" />
-        <div className="flex items-center gap-2 overflow-x-auto -mx-4 px-4 xl:mx-0 xl:px-0">
+      <div role="search" aria-label="기계 검색" className="space-y-2">
+        <SearchField value={search} onChange={setSearch} placeholder="모델·제조번호·키 번호·고객·제조사" />
+        <div className="grid gap-2 md:grid-cols-2 [&_button]:min-w-0 [&_button]:flex-1 [&_button]:px-1 [&_button]:text-[13px] lg:[&_button]:text-sm">
           <Segmented
             label="기종"
             value={typeTab}
@@ -177,26 +197,37 @@ export default function MachinesList() {
             value={statusTab}
             onChange={setStatusTab}
             options={[
-              { value: "전체", label: "전체" },
+              { value: "전체", label: "전체 상태" },
               { value: "재고중", label: "재고중" },
               { value: "판매완료", label: "판매완료" },
-              { value: "타사기계", label: otherCount ? `타사기계 ${otherCount}` : "타사기계" },
+              { value: "타사기계", label: "타사기계" },
             ]}
           />
         </div>
+        {hasFilters && !isError && !isLoading && (
+          <div className="flex items-center justify-between gap-2 px-1 text-sm">
+            <span role="status" className="font-semibold">검색 결과 {filtered.length.toLocaleString("ko-KR")}대</span>
+            <button type="button" onClick={clearFilters} className="min-h-10 px-2 font-medium text-primary hover:underline">전체 초기화</button>
+          </div>
+        )}
       </div>
 
-      {isLoading ? (
+      {isError ? (
+        <div role="alert" className="rounded-3xl bg-card p-6 text-center text-sm">
+          기계 목록을 불러오지 못했어요.
+          <Button variant="outline" className="ml-2" onClick={() => void refetch()}>다시 시도</Button>
+        </div>
+      ) : isLoading ? (
         <div className="space-y-2">{[1,2,3].map(i => <Skeleton key={i} className="h-16 w-full rounded-2xl" />)}</div>
       ) : filtered?.length === 0 ? (
         <div className="rounded-3xl border border-border/70 bg-card py-16 text-center text-muted-foreground text-sm">
-          {search || typeTab !== "전체" || statusTab !== "전체" ? "조건에 맞는 기계가 없어요." : "등록된 기계가 없습니다. 새로운 기계를 등록하여 관리를 시작하세요."}
+          {hasFilters ? "조건에 맞는 기계가 없어요." : "등록된 기계가 없습니다. 새로운 기계를 등록하여 관리를 시작하세요."}
         </div>
       ) : (
         <>
           {/* PC: 표 */}
           <div className="hidden lg:block rounded-3xl border border-border/70 bg-card card-shadow overflow-hidden">
-            <table className="w-full text-sm">
+            <table className="w-full text-sm [overflow-wrap:anywhere]">
               <thead>
                 <tr className="border-b text-[13px]">
                   <th className="text-left font-medium px-5 py-3">모델 · 제조번호</th>
@@ -209,21 +240,21 @@ export default function MachinesList() {
                 </tr>
               </thead>
               <tbody>
-                {visible.map((m: any) => (
+                {visible.map((m) => (
                   <tr
                     key={m.id}
                     className="border-b border-border/60 last:border-0 hover:bg-foreground/[0.03] transition-colors cursor-pointer"
                     onClick={() => navigate(`/machines/${m.id}`)}
                   >
                     <td className="px-5 py-3">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold">{m.model_name}</span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link to={`/machines/${m.id}`} onClick={e => e.stopPropagation()} className="font-semibold hover:text-primary">{m.model_name}</Link>
                         <Ecu m={m} />
                       </div>
-                      <div className="text-xs text-muted-foreground font-mono">{m.manufacturer ? `${m.manufacturer} · ` : ""}{m.serial_number}{m.key_number ? <span className="font-sans"> · 키 {m.key_number}</span> : null}</div>
+                      <MachineNumbers machine={m} />
                     </td>
                     <td className="px-3 py-3 text-muted-foreground">{classLabel(m.classification) || "-"}</td>
-                    <td className="px-3 py-3"><div className="flex items-center gap-1.5"><MachineBadges type={m.machine_type} status={m.status} /></div></td>
+                    <td className="px-3 py-3"><div className="flex flex-wrap items-center gap-1.5"><MachineBadges type={m.machine_type} status={m.status} /></div></td>
                     <td className="px-3 py-3">
                       {m.customers?.name ? (
                         <Link to={`/customers/${m.customer_id}`} onClick={(e) => e.stopPropagation()} className="hover:text-primary">{m.customers.name}</Link>
@@ -243,29 +274,34 @@ export default function MachinesList() {
 
           {/* 휴대폰 · 태블릿: 카드 */}
           <ul className="lg:hidden grid gap-2 md:grid-cols-2">
-            {visible.map((m: any) => (
-              <li key={m.id} className="rounded-3xl border border-border/70 bg-card p-4 active:bg-foreground/[0.03]" onClick={() => navigate(`/machines/${m.id}`)}>
-                <div className="flex items-start gap-3">
-                  <div className="w-11 h-11 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                    <Tractor className="h-5 w-5" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <p className="text-[16px] font-bold truncate">{m.model_name}</p>
-                      <Ecu m={m} />
+            {visible.map((m) => (
+              <li key={m.id} className="relative min-w-0 rounded-2xl border border-border/70 bg-card transition-colors hover:border-primary/40">
+                <Link to={`/machines/${m.id}`} className="block rounded-2xl p-4 active:bg-muted/50">
+                  <div className="flex items-start gap-3 pr-9">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                      <Tractor className="h-5 w-5" />
                     </div>
-                    <p className="text-xs text-muted-foreground font-mono truncate">{m.manufacturer ? `${m.manufacturer} · ` : ""}{m.serial_number}{m.key_number ? <span className="font-sans"> · 키 {m.key_number}</span> : null}</p>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <p className="font-bold [overflow-wrap:anywhere]">{m.model_name}</p>
+                        <Ecu m={m} />
+                      </div>
+                      <MachineNumbers machine={m} />
+                    </div>
                   </div>
-                  <div className="-mr-2 -mt-1" onClick={(e) => e.stopPropagation()}><RowMenu m={m} /></div>
-                </div>
-                <div className="flex items-center gap-1.5 mt-3 flex-wrap">
-                  <MachineBadges type={m.machine_type} status={m.status} />
-                  {classLabel(m.classification) && <span className="text-xs text-muted-foreground">{classLabel(m.classification)}</span>}
-                </div>
-                <div className="flex items-center justify-between mt-3 text-sm">
-                  <span className="text-muted-foreground truncate">{m.customers?.name ?? "고객 없음"} · {formatDate(m.entry_date)}</span>
-                  {m.purchase_price ? <span className="font-bold tabular-nums shrink-0">{formatPrice(m.purchase_price)}</span> : null}
-                </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                    <MachineBadges type={m.machine_type} status={m.status} />
+                    {classLabel(m.classification) && <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{classLabel(m.classification)}</span>}
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-1 border-t border-border/60 pt-2 text-sm">
+                    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                      <span className="font-medium [overflow-wrap:anywhere]">{m.customers?.name || "고객 없음"}</span>
+                      {m.entry_date && <span className="text-xs text-muted-foreground">입고 {formatDate(m.entry_date)}</span>}
+                    </div>
+                    {m.purchase_price ? <span className="text-xs text-muted-foreground">매입가 <b className="text-sm text-foreground tabular-nums">{formatPrice(m.purchase_price)}</b></span> : null}
+                  </div>
+                </Link>
+                <div className="absolute right-2 top-2"><RowMenu m={m} /></div>
               </li>
             ))}
           </ul>
