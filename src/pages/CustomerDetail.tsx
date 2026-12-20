@@ -1,6 +1,6 @@
 import { machineRepairsPath } from "@/lib/serviceLinks";
 import { fetchAllRows } from "@/lib/pagination";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -13,7 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { OtherMachineBadge } from "@/components/StatusBadge";
 import { isOtherMachine } from "@/lib/otherMachine";
 import { formatPrice, formatDate } from "@/lib/formatters";
-import { ArrowLeft, Pencil, UserCheck, FolderOpen, Plus, Trash2, ExternalLink, History, Wallet, ShoppingCart, Phone, MapPin, Tractor, Handshake, MoreHorizontal, Combine, Users } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, Pencil, UserCheck, FolderOpen, Plus, Trash2, ExternalLink, History, Wallet, ShoppingCart, Phone, MapPin, Tractor, Handshake, MoreHorizontal, Combine, Users } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -54,6 +54,7 @@ const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "존디어"
 
 export default function CustomerDetail() {
   const { id } = useParams<{ id: string }>();
+  const machineSection = useRef<HTMLDivElement>(null);
   const [editOpen, setEditOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const [machineOpen, setMachineOpen] = useState(false);
@@ -294,13 +295,13 @@ export default function CustomerDetail() {
 
       <Card className="mb-6 overflow-hidden">
         <CardContent className="p-5 sm:p-6">
-          <div className="flex items-start gap-4">
-            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-primary/10 text-primary flex items-center justify-center text-2xl font-extrabold shrink-0">
+          <div className="flex items-start gap-2 sm:gap-4">
+            <div aria-hidden="true" className="w-11 h-11 sm:w-14 sm:h-14 rounded-2xl bg-primary/10 text-primary flex items-center justify-center text-2xl font-extrabold shrink-0">
               {customer.name.charAt(0)}
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight">{customer.name}</h1>
+                <h1 className="text-xl sm:text-[28px] font-extrabold tracking-tight [overflow-wrap:anywhere]">{customer.name}</h1>
                 {customer.grade && <CustomerGradeBadge grade={customer.grade} />}
                 {customer.user_id && (
                   <Badge variant="secondary" className="gap-1 rounded-full">
@@ -338,7 +339,7 @@ export default function CustomerDetail() {
               )}
             </div>
           </div>
-          <div className="grid gap-2 sm:grid-cols-3 mt-5">
+          <div className="grid gap-2 lg:grid-cols-3 mt-4">
             <a
               href={customer.phone ? `tel:${customer.phone}` : undefined}
               className="flex items-center gap-3 rounded-2xl bg-muted/60 px-4 py-3 min-w-0 hover:bg-muted transition-colors"
@@ -353,19 +354,30 @@ export default function CustomerDetail() {
               <MapPin className="h-4 w-4 text-primary shrink-0" />
               <span className="min-w-0">
                 <span className="block text-xs text-muted-foreground">주소{customer.zip_code ? ` (${customer.zip_code})` : ""}</span>
-                <span className="block font-semibold truncate" title={customer.address ?? undefined}>{customer.address || "-"}</span>
+                <span className="block font-semibold [overflow-wrap:anywhere]" title={customer.address ?? undefined}>{customer.address || "-"}</span>
               </span>
             </div>
-            <div className="flex items-center gap-3 rounded-2xl bg-muted/60 px-4 py-3 min-w-0">
-              <Tractor className="h-4 w-4 text-primary shrink-0" />
-              <span className="min-w-0">
+            <button
+              type="button"
+              aria-controls="customer-machines"
+              className="flex min-w-0 items-center gap-3 rounded-2xl bg-primary/10 px-4 py-3 text-left transition-colors hover:bg-primary/15"
+              onClick={() => {
+                machineSection.current?.focus({ preventScroll: true });
+                machineSection.current?.scrollIntoView({ block: "start" });
+              }}
+            >
+              <Tractor className="h-5 w-5 shrink-0 text-primary" />
+              <span className="flex-1">
                 <span className="block text-xs text-muted-foreground">보유 기계</span>
                 <span className="block font-semibold">
-                  {machines?.length ?? 0}대
+                  {machinesError ? "조회 실패" : machinesLoading ? "조회 중" : `${machines?.length ?? 0}대`}
                   {related.machines.length > 0 && <span className="text-xs font-normal text-muted-foreground"> · 관계 고객 {related.machines.length}대</span>}
                 </span>
               </span>
-            </div>
+              <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-primary">
+                목록 보기<ChevronDown className="h-4 w-4" />
+              </span>
+            </button>
           </div>
           <CustomerExtraInfo customer={customer} resident={residentInfo} />
           {customer.notes && (
@@ -560,7 +572,8 @@ export default function CustomerDetail() {
       <PromiseDialog open={promiseOpen} onOpenChange={setPromiseOpen} customer={customer ? { id: customer.id, name: customer.name } : null}
         outstanding={outstanding} />
 
-      <Card className="mb-6">
+      <Card ref={machineSection} id="customer-machines" tabIndex={-1} aria-label="보유·구매·이전 기계" role="region"
+        className="mb-6 scroll-mt-[calc(var(--sat,0px)+76px)] focus-visible:ring-2 focus-visible:ring-primary">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 pb-3">
           <CardTitle className="min-w-0 text-base font-semibold flex items-center gap-2">
             <History className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -597,20 +610,21 @@ export default function CustomerDetail() {
                   "bg-muted text-muted-foreground border-border";
 
                 return (
-                  <div key={m.id} className="flex flex-col gap-3 p-3 rounded-lg hover:bg-muted/50 transition-colors group sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-                    <Link to={`/machines/${m.id}`} className="min-w-0 sm:flex-1">
-                      <p className="text-sm font-medium [overflow-wrap:anywhere]">{m.model_name}</p>
-                      <p className="text-xs text-muted-foreground font-mono [overflow-wrap:anywhere]">{m.serial_number}</p>
+                  <div key={m.id} className="flex min-w-0 flex-col gap-1 rounded-xl bg-muted/40 p-3 transition-colors hover:bg-muted/70 group lg:flex-row lg:items-center lg:gap-4">
+                    <Link to={`/machines/${m.id}`} className="relative block min-h-11 min-w-0 pr-6 lg:flex-1">
+                      <p className="font-semibold [overflow-wrap:anywhere]">{m.model_name}</p>
+                      <ChevronRight className="absolute right-0 top-3 h-4 w-4 text-muted-foreground" />
+                      <p className="font-mono text-sm text-muted-foreground [overflow-wrap:anywhere]">{m.serial_number}</p>
                       {(m as any).engine_number && <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">엔진: {(m as any).engine_number}</p>}
                       {m.key_number && <p className="text-xs text-amber-700 dark:text-amber-300 [overflow-wrap:anywhere]">키 번호: <span className="font-mono">{m.key_number}</span></p>}
                     </Link>
-                    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 sm:justify-end sm:text-right">
-                      <div className="flex flex-wrap items-center gap-1 sm:flex-col sm:items-end">
+                    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 lg:flex lg:max-w-[60%] lg:flex-wrap lg:justify-end lg:gap-x-4 lg:text-right">
+                      <div className="col-start-1 flex flex-wrap items-center gap-1 lg:flex-col lg:items-end">
                         {other && <OtherMachineBadge />}
                         <span className={`whitespace-nowrap text-xs px-2 py-0.5 rounded-full border ${statusColor}`}>{statusLabel}</span>
                         {(m as any).classification && <Badge variant="outline" className="whitespace-nowrap text-xs">{(m as any).classification}</Badge>}
                       </div>
-                      <div className="flex min-w-0 flex-col text-xs text-muted-foreground sm:items-end">
+                      <div className="col-start-1 flex min-w-0 flex-wrap gap-x-2 text-xs text-muted-foreground lg:flex-col lg:items-end">
                         <span>보유 {m._ownershipDays.toLocaleString()}일</span>
                         {m._lastEventDate && <span>마지막 거래 {formatDate(m._lastEventDate)}</span>}
                       </div>
@@ -618,8 +632,8 @@ export default function CustomerDetail() {
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="ml-auto h-8 w-8 shrink-0 text-muted-foreground/50 hover:text-destructive sm:ml-0 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
-                          aria-label={`${m.model_name} 삭제`}
+                          className="col-start-2 row-start-1 row-span-2 h-10 w-10 shrink-0 text-muted-foreground hover:text-destructive"
+                          aria-label={`${m.model_name} ${m.serial_number ?? ""} 삭제`}
                           onClick={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
@@ -683,7 +697,8 @@ export default function CustomerDetail() {
                   <div className="space-y-2">
                     {group.items.map((r) => (
                       // 누르면 기계 상세에서 이 수리가 표시되고 사용 부품이 펼쳐진다
-                      <Link key={r.id} to={machineRepairsPath(mid, r.id)} className="block p-3 rounded-lg bg-muted/30 hover:bg-muted/60 transition-colors">
+                      <Link key={r.id} to={machineRepairsPath(mid, r.id)} className="relative block rounded-xl bg-muted/40 p-3 pr-9 hover:bg-muted/70 transition-colors">
+                        <ChevronRight className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                         <div className="flex justify-between gap-2">
                           <p className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{r.repair_content}</p>
                           {r.total_cost > 0 && <span className="shrink-0 text-sm tabular-nums font-medium">{formatPrice(r.total_cost)}</span>}
