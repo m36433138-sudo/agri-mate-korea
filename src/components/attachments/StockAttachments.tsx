@@ -13,8 +13,9 @@ import { db, invalidateAttachmentUnits } from "./attachmentData";
 
 /**
  * 재고 작업기 ↔ 기계: 측조시비기(FT06·FT08)처럼 기계와 같이 들어와 기계에 달려 나가는 작업기.
- * 「달기」는 기계관리의 재고 한 대를 그 기계의 작업기로 옮기고(mount_stock_attachment), 기계가 팔리면 작업기도 같이 넘어간다.
- * 「재고로」는 같은 기계 기록으로 재고에 되돌린다(unmount_stock_attachment, 기계가 아직 재고중일 때만).
+ * 「달기」는 기계관리의 재고 작업기 한 대가 그 재고 기계를 가리키게 한다(mount_machine, machines.mounted_on — migration 0099).
+ * 작업기 기록·원가는 그대로 남고, 기계를 팔 때 「같이 팔기 / 떼어 두기」를 고른다.
+ * 「재고로」는 예전 방식(mount_stock_attachment로 작업기 칸에 옮긴 것)을 되돌릴 때만 쓴다(unmount_stock_attachment).
  */
 
 export type StockUnit = {
@@ -44,7 +45,6 @@ export type HostMachine = {
   purchase_items?: { purchase_id: string }[] | null;
 };
 
-const MAIN_TYPES = "(농업용트랙터,콤바인,이앙기)";
 const serialText = (s: string | null) => (!s || isUnknownSerial(s) ? "번호 없음" : s);
 const won = (n: number | null | undefined) => (n ? `${Math.round(n).toLocaleString("ko-KR")}원` : null);
 const purchaseIds = (r: { purchase_items?: { purchase_id: string }[] | null }) => (r.purchase_items ?? []).map((p) => p.purchase_id);
@@ -58,12 +58,11 @@ export function useStockAttachmentUnits(enabled: boolean) {
     queryFn: async () => {
       const { data, error } = await db.from("machines")
         .select("id, model_name, serial_number, manufacturer, classification, entry_date, purchase_price, storage_location, notes, catalog_id, attachment_catalog(brand, name, model), purchase_items(purchase_id)")
-        .eq("status", "재고중")
-        .or("catalog_id.not.is.null,classification.eq.기타")
+        .eq("status", "재고중").eq("kind", "작업기").is("mounted_on", null)
         .order("entry_date", { ascending: true, nullsFirst: false })
         .limit(300);
       if (error) throw new Error(error.message);
-      return ((data ?? []) as StockUnit[]).filter((u) => !["농업용트랙터", "콤바인", "이앙기"].includes(u.classification ?? ""));
+      return (data ?? []) as StockUnit[];
     },
   });
 }
@@ -86,6 +85,8 @@ function invalidateMount(qc: QueryClient, hostId: string, unitId?: string) {
   qc.invalidateQueries({ queryKey: ["stock-attachment-units"] });
   qc.invalidateQueries({ queryKey: ["stock-costs"] });
   qc.invalidateQueries({ queryKey: ["sale-costs"] });
+  qc.invalidateQueries({ queryKey: ["machine-units"] });
+  qc.invalidateQueries({ queryKey: ["machine", hostId] });
   if (unitId) qc.invalidateQueries({ queryKey: ["machine", unitId] });
 }
 
@@ -93,15 +94,13 @@ export function useMountStock() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ hostId, unitId }: { hostId: string; unitId: string }) => {
-      const { data, error } = await db.rpc("mount_stock_attachment", { p_host: hostId, p_unit: unitId });
+      const { error } = await db.rpc("mount_machine", { p_host: hostId, p_unit: unitId });
       if (error) throw new Error(await functionErrorMessage(error));
-      return { hostId, unitId, res: data as { label: string; cost_added: number } };
+      return { hostId, unitId };
     },
-    onSuccess: ({ hostId, unitId, res }) => {
+    onSuccess: ({ hostId, unitId }) => {
       invalidateMount(qc, hostId, unitId);
-      toast.success(`${res.label}을(를) 달았어요`, {
-        description: res.cost_added > 0 ? `작업기 원가 ${won(res.cost_added)}을 이 기계 재고 원가(기타)에 더했어요` : "기계를 팔면 작업기도 같이 넘어가요",
-      });
+      toast.success("작업기를 달았어요", { description: "기계를 팔 때 같이 팔지, 떼어 둘지 고를 수 있어요" });
     },
     onError: (e: Error) => toast.error(`작업기를 달지 못했어요: ${e.message}`),
   });
@@ -141,7 +140,7 @@ export function StockAttachmentPick({ host, onDone }: { host: HostMachine; onDon
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-muted-foreground">기계관리에 재고로 들어온 작업기(측조시비기 같은 것)를 이 기계에 달아요. 기계를 팔면 작업기도 같이 넘어가요.</p>
+      <p className="text-xs text-muted-foreground">기계관리에 재고로 들어온 작업기(측조시비기 같은 것)를 이 기계에 달아요. 기계를 팔 때 같이 팔지, 떼어 둘지 골라요.</p>
       <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input className="pl-9" placeholder="모델·제조번호·보관 위치" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -164,15 +163,14 @@ export function StockAttachmentPick({ host, onDone }: { host: HostMachine; onDon
             </button>
           ))}
       </div>
-      {notStock && sel && (
+      {notStock && (
         <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
-          이 기계는 재고가 아니에요{host.customers?.name ? ` (${host.customers.name} 님 기계)` : ""}. 재고 작업기를 달면 청구 없이 넘어가요. 따로 파는 거면 그 작업기의 「판매 처리」로 해 주세요.
+          이 기계는 재고가 아니에요{host.customers?.name ? ` (${host.customers.name} 님 기계)` : ""}. 재고 작업기는 재고 기계에만 달 수 있어요. 손님에게 파는 거면 그 작업기의 「판매 처리」로 먼저 팔고, 손님 기계에 달아 주세요.
         </p>
       )}
-      <Button className="w-full" disabled={!sel || mount.isPending}
+      <Button className="w-full" disabled={!sel || mount.isPending || notStock}
         onClick={() => {
           if (!sel) return;
-          if (notStock && !window.confirm("재고가 아닌 기계에 달면 작업기가 청구 없이 넘어가요. 그래도 달까요?")) return;
           mount.mutate({ hostId: host.id, unitId: sel.u.id }, { onSuccess: () => { setPicked(null); onDone(); } });
         }}>
         {mount.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Link2 className="h-4 w-4 mr-1" />}
@@ -193,7 +191,7 @@ export function MountHostDialog({ unit, open, onOpenChange }: { unit: StockUnit 
     queryFn: async () => {
       const { data, error } = await db.from("machines")
         .select("id, model_name, serial_number, classification, status, entry_date, storage_location, purchase_items(purchase_id)")
-        .eq("status", "재고중").in("classification", MAIN_TYPES.slice(1, -1).split(","))
+        .eq("status", "재고중").eq("kind", "본기계")
         .order("entry_date", { ascending: false, nullsFirst: false }).limit(500);
       if (error) throw new Error(error.message);
       return (data ?? []) as HostMachine[];
@@ -224,7 +222,7 @@ export function MountHostDialog({ unit, open, onOpenChange }: { unit: StockUnit 
         <DialogHeader>
           <DialogTitle>기계에 달기</DialogTitle>
           <DialogDescription>
-            {unit ? `${unit.attachment_catalog?.model ?? unit.model_name} ${serialText(unit.serial_number)}` : ""}을(를) 재고 기계에 달아요. 기계를 팔면 같이 넘어가요.
+            {unit ? `${unit.attachment_catalog?.model ?? unit.model_name} ${serialText(unit.serial_number)}` : ""}을(를) 재고 기계에 달아요. 기계를 팔 때 같이 팔지 고를 수 있어요.
           </DialogDescription>
         </DialogHeader>
         <div className="relative">

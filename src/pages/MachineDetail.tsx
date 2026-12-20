@@ -5,6 +5,8 @@ import { attachmentFitWarning } from "@/lib/attachments";
 import { BillTag } from "@/components/customers/BillCustomerPicker";
 import { billNameOf } from "@/lib/billCustomer";
 import { FertilizerSerialHint, StockAttachmentPick, UnmountButton, type HostMachine } from "@/components/attachments/StockAttachments";
+import { MachineMergeDialog, MountedOnLine, MountedUnitsSection, SerialCheckBanner, useMountedUnits, type MachineLite } from "@/components/machines/MachineUnits";
+import { kindOf, machineKindFor, MACHINE_KINDS, type MachineKind } from "@/lib/machineKind";
 import { useEffect, useState } from "react";
 import { useParams, Link, useSearchParams } from "react-router-dom";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -21,7 +23,7 @@ import { formatPrice, formatDate } from "@/lib/formatters";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ArrowLeft, Plus, Pencil, Printer, ChevronDown, ChevronUp, Tractor, Trash2, Zap, Undo2, History, ArrowRight, Images, Cog, Recycle, Globe, UserPlus, RotateCcw } from "lucide-react";
+import { ArrowLeft, Plus, Pencil, Printer, ChevronDown, ChevronUp, Tractor, Trash2, Zap, Undo2, History, ArrowRight, Images, Cog, Recycle, Globe, UserPlus, RotateCcw, Combine } from "lucide-react";
 import MachineSaleDialog, { LinkBuyerDialog } from "@/components/machines/MachineSaleDialog";
 import MachineReturnDialog from "@/components/machines/MachineReturnDialog";
 import { SaleProfitCard } from "@/components/machines/SaleProfitCard";
@@ -59,6 +61,7 @@ export default function MachineDetail() {
   const [tradeInOpen, setTradeInOpen] = useState(false);
   const [linkBuyerOpen, setLinkBuyerOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
+  const [mergeOpen, setMergeOpen] = useState(false);
   // 중고 매물 「판매 처리」에서 넘어오면(?sell=1&price=) 판매 창을 바로 연다
   const [params, setParams] = useSearchParams();
   const [salePrice, setSalePrice] = useState<string>("");
@@ -69,7 +72,7 @@ export default function MachineDetail() {
     const n = new URLSearchParams(params); n.delete("sell"); n.delete("price");
     setParams(n, { replace: true });
   }, [params, setParams]);
-  const { hasPermission } = useUserRole();
+  const { hasPermission, isAdmin } = useUserRole();
   const canSeeAttachments = hasPermission("view_attachments");
   // 판매 취소는 판매 실적이 바뀌어서 기계 수정 권한만
   const canCancelSale = hasPermission("edit_machines");
@@ -99,6 +102,8 @@ export default function MachineDetail() {
       return data;
     },
   });
+
+  const { data: mountedUnits } = useMountedUnits(id);
 
   const deleteAttachment = useMutation({
     mutationFn: async (attachId: string) => {
@@ -142,6 +147,9 @@ export default function MachineDetail() {
   if (isLoading) return <div className="space-y-4"><Skeleton className="h-48 w-full" /><Skeleton className="h-64 w-full" /></div>;
   if (!machine) return <p className="text-muted-foreground">기계를 찾을 수 없습니다.</p>;
   const isOther = isOtherMachine(machine.machine_type);
+  // 본기계(트랙터·콤바인·이앙기…) / 작업기(로더·로타리·살포기…) — 작업기는 「달린 기계」를 가리킨다
+  const kind = kindOf(machine);
+  const lite = machine as unknown as MachineLite;
 
   return (
     <div>
@@ -198,18 +206,27 @@ export default function MachineDetail() {
               </div>
               {/* 우리가 판 기계가 아님을 접수·수리 때 바로 알아보게 */}
               {isOther && <OtherMachineNote />}
+              {kind === "작업기" && <MountedOnLine unit={lite} canManage={canEditSales} />}
             </div>
-            <Button variant="outline" onClick={() => setEditOpen(true)} className="h-11 w-11 p-0 rounded-full shrink-0 print:hidden" aria-label="기계 정보 수정" title="수정">
-              <Pencil className="h-4 w-4" />
-            </Button>
+            <div className="flex flex-col gap-2 shrink-0 print:hidden">
+              <Button variant="outline" onClick={() => setEditOpen(true)} className="h-11 w-11 p-0 rounded-full" aria-label="기계 정보 수정" title="수정">
+                <Pencil className="h-4 w-4" />
+              </Button>
+              {isAdmin && (
+                <Button variant="outline" onClick={() => setMergeOpen(true)} className="h-11 w-11 p-0 rounded-full" aria-label="다른 기계와 합치기" title="다른 기계와 합치기">
+                  <Combine className="h-4 w-4" />
+                </Button>
+              )}
+            </div>
           </div>
+          <SerialCheckBanner machine={machine} onEdit={() => setEditOpen(true)} onMerge={isAdmin ? () => setMergeOpen(true) : undefined} />
 
           {requested && !repairsLoading && !targetId && <p role="status" className="mt-3 text-sm text-muted-foreground">
             이 기계에서 선택한 수리를 찾지 못했어요. 수리 이력을 확인해 주세요.
           </p>}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 mt-5">
             <InfoItem label="제조사" value={machine.manufacturer || "-"} />
-            <InfoItem label="기종" value={(machine as any).classification ? ((machine as any).classification === "농업용트랙터" ? "트랙터" : (machine as any).classification) : "-"} />
+            <InfoItem label="기종" value={`${(machine as any).classification ? ((machine as any).classification === "농업용트랙터" ? "트랙터" : (machine as any).classification) : "-"} · ${kind}`} />
             <InfoItem label="입고일" value={formatDate(machine.entry_date)} />
             <InfoItem label="매입가" value={formatPrice(machine.purchase_price)} bold />
             {(machine as any).engine_number && <InfoItem label="엔진번호" value={(machine as any).engine_number} />}
@@ -349,26 +366,28 @@ export default function MachineDetail() {
         </CardContent>
       </Card>
 
-      {/* 작업기 섹션 */}
-      <Card className="mb-4 print:shadow-none print:border">
+      {/* 작업기 섹션: 본기계만 (작업기에는 작업기를 달지 않는다) */}
+      {(kind === "본기계" || (attachments?.length ?? 0) > 0) && <Card className="mb-4 print:shadow-none print:border">
         <CardHeader className="flex flex-row items-center justify-between pb-3">
           <CardTitle className="text-base font-semibold flex items-center gap-2">
             <Tractor className="h-4 w-4 text-muted-foreground" /> 작업기
-            <span className="text-sm font-normal text-muted-foreground">({attachments?.length ?? 0})</span>
+            <span className="text-sm font-normal text-muted-foreground">({(attachments?.length ?? 0) + (mountedUnits?.length ?? 0)})</span>
           </CardTitle>
           <Button size="sm" variant="outline" onClick={() => setAttachOpen(true)} className="print:hidden">
             <Plus className="h-4 w-4 mr-1" /> 작업기 추가
           </Button>
         </CardHeader>
         <CardContent>
+          {kind === "본기계" && <MountedUnitsSection host={lite} canManage={canEditSales} />}
+          {kind === "본기계" && (attachments?.length ?? 0) > 0 && <p className="mb-2 text-sm font-semibold">예전 방식으로 적은 작업기</p>}
           {!attachLoading && (
-            <FertilizerSerialHint host={machine as unknown as HostMachine} attachmentSerials={(attachments ?? []).map((a: any) => a.serial_number)}
+            <FertilizerSerialHint host={machine as unknown as HostMachine} attachmentSerials={[...(attachments ?? []).map((a: any) => a.serial_number), ...(mountedUnits ?? []).map((u) => u.serial_number)]}
               canManage={canEditSales} onAddManual={(pre) => { setAttachPre(pre); setAttachOpen(true); }} />
           )}
           {attachLoading ? (
             <Skeleton className="h-16 w-full" />
           ) : attachments?.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-4">등록된 작업기가 없습니다.</p>
+            kind === "본기계" ? null : <p className="text-sm text-muted-foreground text-center py-4">등록된 작업기가 없습니다.</p>
           ) : (
             <div className="space-y-2">
               {attachments?.map((a: any) => (
@@ -410,7 +429,7 @@ export default function MachineDetail() {
             </div>
           )}
         </CardContent>
-      </Card>
+      </Card>}
 
       <Card {...serviceTarget("repairs")} className="print:shadow-none print:border">
         <CardHeader className="flex flex-row items-center justify-between pb-3">
@@ -521,6 +540,7 @@ export default function MachineDetail() {
       <AttachmentDialog open={attachOpen} onOpenChange={(v) => { setAttachOpen(v); if (!v) setAttachPre(null); }} machineId={machine.id} hostModel={machine.model_name}
         host={machine as unknown as HostMachine} canMountStock={canEditSales} preset={attachPre} />
       <TradeInDialog open={tradeInOpen} onOpenChange={setTradeInOpen} machine={machine} />
+      {isAdmin && <MachineMergeDialog machine={lite as MachineLite & { created_at: string }} open={mergeOpen} onOpenChange={setMergeOpen} />}
       <ChangeHistory table="machines" rowId={machine.id} className="mt-6" />
     </div>
   );
@@ -787,6 +807,7 @@ function EditMachineDialog({ open, onOpenChange, machine }: { open: boolean; onO
     engine_number: (m as any).engine_number || "",
     key_number: m.key_number || "",
     salesperson: (m as any).salesperson || "",
+    kind: kindOf(m) as MachineKind,
   });
   const [form, setForm] = useState(() => formFrom(machine));
   // 열 때마다 지금 기계 값으로 다시 채운다 (상세에서 키 번호만 고친 뒤 열어도 옛 값으로 덮지 않게)
@@ -810,12 +831,14 @@ function EditMachineDialog({ open, onOpenChange, machine }: { open: boolean; onO
         engine_number: form.engine_number || null,
         key_number: keyNumberForSave(form.key_number),
         salesperson: form.salesperson || null,
+        kind: form.kind,
       } as any).eq("id", machine.id);
       if (error) throw error;
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["machine", machine.id] });
       qc.invalidateQueries({ queryKey: ["machines"] });
+      qc.invalidateQueries({ queryKey: ["machine-units"] });
       qc.invalidateQueries({ queryKey: ["used-listing"] });
       qc.invalidateQueries({ queryKey: ["used-listings"] });
       qc.invalidateQueries({ queryKey: ["other-machines"] });
@@ -839,17 +862,29 @@ function EditMachineDialog({ open, onOpenChange, machine }: { open: boolean; onO
           </div>
           <div><Label>모델명</Label>
             <MachineModelField value={form.model_name} onChange={v => setForm(f => ({...f, model_name: v}))}
-              onPick={m => setForm(f => ({ ...f, model_name: m.model, classification: m.classification, manufacturer: m.manufacturer && MANUFACTURERS.includes(m.manufacturer) ? m.manufacturer : f.manufacturer }))} />
+              onPick={m => setForm(f => ({ ...f, model_name: m.model, classification: m.classification, kind: machineKindFor(m.classification, m.model), manufacturer: m.manufacturer && MANUFACTURERS.includes(m.manufacturer) ? m.manufacturer : f.manufacturer }))} />
           </div>
           <div><Label>제조번호</Label><Input value={form.serial_number} onChange={e => setForm(f => ({...f, serial_number: e.target.value}))} /></div>
           <div><Label>엔진번호</Label><Input value={form.engine_number} onChange={e => setForm(f => ({...f, engine_number: e.target.value}))} placeholder="엔진번호 (선택)" /></div>
           <div><Label>키 번호</Label><Input value={form.key_number} onChange={e => setForm(f => ({...f, key_number: e.target.value}))} placeholder="열쇠·키 봉투에 적힌 번호 (예: A5127)" autoCapitalize="characters" /></div>
           <div>
             <Label>기종 <span className="text-xs text-muted-foreground">(트랙터/콤바인/이앙기)</span></Label>
-            <Select value={form.classification} onValueChange={v => setForm(f => ({...f, classification: v}))}>
+            <Select value={form.classification} onValueChange={v => setForm(f => ({...f, classification: v, kind: machineKindFor(v, f.model_name)}))}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>{classificationChoices(form.classification).map(c => <SelectItem key={c} value={c}>{classificationLabel(c)}</SelectItem>)}</SelectContent>
             </Select>
+          </div>
+          <div>
+            <Label>본기계 / 작업기</Label>
+            <div className="mt-1.5 grid grid-cols-2 gap-2" role="group" aria-label="본기계 또는 작업기">
+              {MACHINE_KINDS.map(k => (
+                <button key={k} type="button" aria-pressed={form.kind === k} onClick={() => setForm(f => ({ ...f, kind: k }))}
+                  className={`h-10 rounded-lg border text-sm font-medium ${form.kind === k ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground"}`}>
+                  {k}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">작업기는 로더·로타리·써레·살포기처럼 본기계에 다는 것이에요. 기종을 바꾸면 저절로 맞춰져요.</p>
           </div>
           <div>
             <Label>구분 <span className="text-xs text-muted-foreground">(새기계/중고기계)</span></Label>

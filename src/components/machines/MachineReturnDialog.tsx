@@ -15,6 +15,7 @@ import {
   RETURN_SUGGEST_DAYS, daysSince, emptyReturnForm, returnPayload, returnProblems, returnRefund, type FuelMoved, type ReturnForm, type ReturnTradeIn,
 } from "@/lib/machineSale";
 import { useHelpForm } from "@/lib/helpContext";
+import { returnUnitsPayload, returnUnitsTotal, type ReturnUnit, type ReturnUnitAction } from "@/lib/machineKind";
 import { cn } from "@/lib/utils";
 
 const digits = (s: string) => s.replace(/[^\d]/g, "");
@@ -39,7 +40,26 @@ export default function MachineReturnDialog({ open, onOpenChange, machine, onUse
   const today = kstToday();
   const [f, setF] = useState<ReturnForm>(() => emptyReturnForm(today));
   const [saving, setSaving] = useState(false);
-  useEffect(() => { if (open) setF(emptyReturnForm(kstToday())); }, [open]);
+  const [unitPicks, setUnitPicks] = useState<Record<string, ReturnUnitAction>>({});
+  useEffect(() => { if (open) { setF(emptyReturnForm(kstToday())); setUnitPicks({}); } }, [open]);
+
+  // 그 판매 때 같이 판 작업기 (판매 처리 「달린 작업기 · 같이 팔기」)
+  const { data: units = [] } = useQuery({
+    queryKey: ["sale-units", machine.id, machine.sale_date],
+    enabled: open,
+    queryFn: async () => {
+      const { data, error } = await db.from("machine_sales_history")
+        .select("machine_id, price, event_date, machines!machine_sales_history_machine_id_fkey(model_name, status, customer_id, sale_price)")
+        .eq("event_type", "sale").eq("related_machine_id", machine.id).neq("machine_id", machine.id);
+      if (error) throw error;
+      type Row = { machine_id: string; price: number | null; event_date: string; machines: { model_name: string; status: string | null; customer_id: string | null; sale_price: number | null } | null };
+      const seen = new Set<string>();
+      return ((data ?? []) as Row[])
+        .filter((h) => (!machine.sale_date || h.event_date >= machine.sale_date) && h.machines?.status === "판매완료" && h.machines.customer_id === machine.customer_id)
+        .filter((h) => (seen.has(h.machine_id) ? false : (seen.add(h.machine_id), true)))
+        .map((h): ReturnUnit => ({ machineId: h.machine_id, model: h.machines?.model_name ?? "작업기", price: h.price ?? h.machines?.sale_price ?? 0 }));
+    },
+  });
 
   // 그 판매 때 받은 보상 중고 (판매 처리에서 같이 넣은 것)
   const { data: tradeIns = [] } = useQuery({
@@ -60,7 +80,8 @@ export default function MachineReturnDialog({ open, onOpenChange, machine, onUse
   const buyer = machine.customers?.name || "이름 모름 손님";
   const days = daysSince(machine.sale_date, today);
   const late = days != null && days > RETURN_SUGGEST_DAYS;
-  const autoRefund = returnRefund(machine.sale_price, f.deduction, tradeIns, f.tradeIns);
+  // 같이 반납하는 작업기 값도 돌려준다 (손님이 가지는 작업기 값은 그대로 청구)
+  const autoRefund = returnRefund(machine.sale_price, f.deduction, tradeIns, f.tradeIns) + returnUnitsTotal(units, unitPicks);
   const refund = f.refundTouched ? Number(digits(f.refund)) || 0 : autoRefund;
   const problems = returnProblems(f, tradeIns, machine.sale_date);
   const set = <K extends keyof ReturnForm>(k: K, v: ReturnForm[K]) => setF((x) => ({ ...x, [k]: v }));
@@ -70,13 +91,18 @@ export default function MachineReturnDialog({ open, onOpenChange, machine, onUse
     out.push(`판매 이력에 「판매 취소(반납)」 · 환불 ${won(refund)}${Number(digits(f.deduction)) ? ` · 공제 ${won(Number(digits(f.deduction)))}` : ""}`);
     if (used) out.push(`중고 매물은 「판매 준비」로 돌아가요 (마켓 공개는 꺼져요)${f.fuel !== "no" ? " · 면세유는 「정리 전」으로 표시" : ""}`);
     else out.push("새기계로 판 거라 새기계 재고로 돌아가요. 많이 썼으면 「기계 정보 수정」에서 구분을 중고기계로 바꿔 주세요");
+    for (const u of units) {
+      out.push((unitPicks[u.machineId] ?? "back") === "back"
+        ? `같이 판 작업기 ${u.model}도 재고로 돌아와 이 기계에 다시 달려요${u.price ? ` (작업기 값 ${won(u.price)} 환불에 포함)` : ""}`
+        : `작업기 ${u.model}은(는) 손님이 그대로 가져요${u.price ? ` (작업기 값 ${won(u.price)}은 청구 그대로)` : ""}`);
+    }
     for (const t of tradeIns) {
       const a = f.tradeIns[t.machineId];
       if (a === "back") out.push(`보상 중고 ${t.model}은(는) 손님에게 돌려줘요 (받기 전 상태로, 재고에서 빠짐)`);
       if (a === "keep") out.push(`보상 중고 ${t.model}은(는) 재고에 그대로 둬요 (보상가 ${won(t.price)}도 손님에게 줄 돈)`);
     }
     return out;
-  }, [buyer, refund, f, used, tradeIns]);
+  }, [buyer, refund, f, used, tradeIns, units, unitPicks]);
 
   useHelpForm("machine-return", {
     screen: "판매 취소(반납)",
@@ -87,10 +113,11 @@ export default function MachineReturnDialog({ open, onOpenChange, machine, onUse
   const save = async () => {
     if (!window.confirm(`정말 판매를 취소할까요?\n\n${steps.map((s) => `• ${s}`).join("\n")}`)) return;
     setSaving(true);
-    const { error } = await supabase.rpc("cancel_machine_sale" as never, { p: returnPayload(f, machine.id, machine.sale_price, tradeIns) } as never);
+    const payload = { ...returnPayload(f, machine.id, machine.sale_price, tradeIns), refund_amount: refund, ...(units.length ? { attachments: returnUnitsPayload(units, unitPicks) } : {}) };
+    const { error } = await supabase.rpc("cancel_machine_sale" as never, { p: payload } as never);
     setSaving(false);
     if (error) { toast.error("판매 취소를 못 했어요", { description: error.message }); return; }
-    for (const k of ["machine", "machines", "machine-sales-history", "customers", "customer-machines", "customer-machine-history", "sale-trade-ins", "sale-buyer-machines"]) qc.invalidateQueries({ queryKey: [k] });
+    for (const k of ["machine", "machines", "machine-units", "machine-sales-history", "customers", "customer-machines", "customer-machine-history", "sale-trade-ins", "sale-units", "sale-buyer-machines"]) qc.invalidateQueries({ queryKey: [k] });
     invalidateUsed(qc);
     toast.success("판매를 취소했어요", { description: `환불 ${won(refund)} · 고객 거래 원장에 매출 취소·공제·환불이 적혔어요`, duration: 8000 });
     onOpenChange(false);
@@ -137,6 +164,21 @@ export default function MachineReturnDialog({ open, onOpenChange, machine, onUse
             </div>
           </section>
 
+          {units.length > 0 && (
+            <section className="space-y-2 rounded-2xl border p-3">
+              <h3 className="text-sm font-bold">이 판매 때 같이 판 작업기</h3>
+              {units.map((u) => (
+                <div key={u.machineId} className="rounded-xl bg-muted/50 p-2.5 space-y-1.5">
+                  <p className="text-sm"><span className="font-semibold">{u.model}</span> <span className="text-muted-foreground text-xs">작업기 값 {won(u.price)}</span></p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {chip((unitPicks[u.machineId] ?? "back") === "back", "같이 반납", () => setUnitPicks((x) => ({ ...x, [u.machineId]: "back" })), { key: "b" })}
+                    {chip(unitPicks[u.machineId] === "keep", "손님이 가짐", () => setUnitPicks((x) => ({ ...x, [u.machineId]: "keep" })), { key: "k" })}
+                  </div>
+                </div>
+              ))}
+            </section>
+          )}
+
           {tradeIns.length > 0 && (
             <section className="space-y-2 rounded-2xl border p-3">
               <h3 className="text-sm font-bold flex items-center gap-1.5"><Recycle className="h-4 w-4 text-primary" />이 판매 때 받은 보상 중고</h3>
@@ -168,7 +210,7 @@ export default function MachineReturnDialog({ open, onOpenChange, machine, onUse
                 <p className="text-[11px] text-muted-foreground">
                   {f.refundTouched
                     ? <button type="button" className="text-primary underline" onClick={() => setF((x) => ({ ...x, refund: "", refundTouched: false }))}>자동 계산으로 ({manwon(autoRefund)})</button>
-                    : "판매가 − 공제액 − 돌려주는 보상 중고값"}
+                    : units.length ? "판매가 + 같이 반납하는 작업기 값 − 공제액 − 돌려주는 보상 중고값" : "판매가 − 공제액 − 돌려주는 보상 중고값"}
                 </p>
               </div>
             </div>
