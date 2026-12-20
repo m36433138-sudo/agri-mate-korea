@@ -128,7 +128,7 @@ export default function RepairsList() {
 
   useRealtimeSync("repairs", [["all-repairs"]]);
 
-  const { data: repairs, isLoading, isError } = useQuery({
+  const { data: repairs, isLoading, isError, refetch } = useQuery({
     queryKey: ["all-repairs"],
     queryFn: async () => {
       const data = await fetchAllRows((from, to) => supabase
@@ -205,18 +205,18 @@ export default function RepairsList() {
 
   return (
     <div>
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-5 sm:mb-6">
+      <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-end lg:justify-between gap-4 mb-5 sm:mb-6">
         <div>
           <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight">수리이력</h1>
           {repairs && (
-            <p className="text-sm text-muted-foreground mt-1">
+            <p className="text-[13px] sm:text-sm text-muted-foreground mt-1">
               전체 {repairs.length.toLocaleString("ko-KR")}건
               {(["mj", "yds"] as const).map((sys) => unposted[sys] > 0 && (
-                <span key={sys}>
-                  {" · "}
+                <span key={sys} className="inline-block ml-1">
+                  {"· "}
                   <button
                     type="button"
-                    className="font-semibold text-amber-600 dark:text-amber-400 hover:underline"
+                    className="font-semibold text-amber-700 dark:text-amber-400 hover:underline"
                     onClick={() => setAccountingFilter(sys)}
                   >
                     {POSTING_LABEL[sys]} 미기표 {unposted[sys].toLocaleString("ko-KR")}건
@@ -228,15 +228,15 @@ export default function RepairsList() {
         </div>
         <div className="flex flex-wrap gap-2">
           {canImportLedger && (
-            <Button variant="outline" className="h-11 rounded-xl flex-1 sm:flex-none" onClick={() => setLedgerOpen(true)}>
-              <BookOpen className="h-4 w-4 mr-1.5" /> 천년경영 원장
+            <Button variant="outline" className="h-11 rounded-xl flex-1 sm:flex-none gap-1 px-2 sm:px-4 text-[13px] sm:text-sm" onClick={() => setLedgerOpen(true)}>
+              <BookOpen className="hidden sm:block h-4 w-4" /> 천년경영 원장
             </Button>
           )}
-          <Button variant="outline" className="h-11 rounded-xl flex-1 sm:flex-none" onClick={() => setImportOpen(true)}>
-            <FileUp className="h-4 w-4 mr-1.5" /> 청구서 PDF
+          <Button variant="outline" className="h-11 rounded-xl flex-1 sm:flex-none gap-1 px-2 sm:px-4 text-[13px] sm:text-sm" onClick={() => setImportOpen(true)}>
+            <FileUp className="hidden sm:block h-4 w-4" /> 청구서 PDF
           </Button>
-          <Button className="h-11 rounded-xl flex-1 sm:flex-none px-5" onClick={() => setRepairOpen(true)}>
-            <Plus className="h-4 w-4 mr-1.5" /> 수리 등록
+          <Button className="h-11 rounded-xl flex-1 sm:flex-none gap-1 px-2 sm:px-4 text-[13px] sm:text-sm" onClick={() => setRepairOpen(true)}>
+            <Plus className="hidden sm:block h-4 w-4" /> 수리 등록
           </Button>
         </div>
       </div>
@@ -250,26 +250,27 @@ export default function RepairsList() {
 
         <TabsContent value="history" className="space-y-3">
           {/* 필터 막대 */}
-          <div className="flex flex-col lg:flex-row lg:items-center gap-2">
-            <div className="relative flex-1 lg:max-w-md">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 xl:grid-cols-[minmax(0,1fr)_auto_auto]">
+            <div className="relative min-w-0">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="기계, 제조번호, 고객, 수리내용, 담당기사"
+                aria-label="모델, 제조번호, 고객, 수리 내용, 담당 기사 검색"
+                placeholder="모델·제조번호·고객·수리"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="pl-10 h-11 rounded-xl bg-card"
+                className="pl-10 h-11 rounded-xl bg-card text-sm"
               />
             </div>
 
-            <div className="flex items-center gap-2 overflow-x-auto -mx-4 px-4 lg:mx-0 lg:px-0">
+            <div className="contents">
               <Popover open={techOpen} onOpenChange={setTechOpen}>
                 <PopoverTrigger asChild>
                   <Button
                     variant="outline"
-                    className={cn("h-11 rounded-xl justify-between min-w-[128px] shrink-0 bg-card", technicianFilter && "border-primary text-primary")}
+                    className={cn("h-11 rounded-xl justify-between max-w-28 sm:max-w-44 gap-1 px-3 bg-card", technicianFilter && "border-primary text-primary")}
                   >
-                    {technicianFilter || "담당 기사"}
-                    <ChevronDown className="ml-2 h-4 w-4 opacity-60" />
+                    <span className="truncate">{technicianFilter || "담당 기사"}</span>
+                    <ChevronDown className="h-4 w-4 opacity-60" />
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-[220px] p-0" align="start">
@@ -310,7 +311,7 @@ export default function RepairsList() {
                 </PopoverContent>
               </Popover>
 
-              <div className="flex items-center h-11 shrink-0 rounded-xl bg-muted p-1" role="group" aria-label="기표 상태">
+              <div className="col-span-full xl:col-span-1 flex items-center h-11 rounded-xl bg-muted p-1" role="group" aria-label="기표 상태">
                 {POSTING_FILTERS.map(([v, label]) => (
                   <button
                     key={v}
@@ -318,7 +319,7 @@ export default function RepairsList() {
                     aria-pressed={accountingFilter === v}
                     onClick={() => setAccountingFilter(v)}
                     className={cn(
-                      "h-9 px-3.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors",
+                      "h-9 flex-auto px-1 sm:px-3.5 rounded-lg text-[13px] sm:text-sm font-medium whitespace-nowrap transition-colors",
                       accountingFilter === v ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
                     )}
                   >
@@ -326,28 +327,34 @@ export default function RepairsList() {
                   </button>
                 ))}
               </div>
-
-              {activeFilters && (
-                <Button
-                  variant="ghost"
-                  className="h-11 rounded-xl shrink-0 text-muted-foreground"
-                  onClick={() => {
-                    setTechnicianFilter("");
-                    setAccountingFilter("all");
-                    setSearch("");
-                  }}
-                >
-                  <RotateCcw className="h-4 w-4 mr-1" /> 초기화
-                </Button>
-              )}
             </div>
           </div>
 
-          {activeFilters && !isLoading && !isError && (
-            <p className="text-sm text-muted-foreground px-1">{filtered.length.toLocaleString("ko-KR")}건 찾았어요</p>
+          {activeFilters && (
+            <div className="flex items-center justify-between px-1 text-sm">
+              <span role="status" className="font-semibold">
+                {!isLoading && !isError && <>검색 결과 {filtered.length.toLocaleString("ko-KR")}건</>}
+              </span>
+              <Button
+                variant="ghost"
+                className="h-10 rounded-xl px-2 text-primary"
+                onClick={() => {
+                  setTechnicianFilter("");
+                  setAccountingFilter("all");
+                  setSearch("");
+                }}
+              >
+                <RotateCcw className="h-4 w-4" /> 전체 초기화
+              </Button>
+            </div>
           )}
 
-          {isError ? <p role="alert">수리 이력을 불러오지 못했어요.</p> : isLoading ? (
+          {isError ? (
+            <div role="alert" className="flex flex-wrap items-center justify-center gap-3 rounded-2xl bg-card p-6 text-sm">
+              수리 이력을 불러오지 못했어요.
+              <Button variant="outline" onClick={() => void refetch()}>다시 시도</Button>
+            </div>
+          ) : isLoading ? (
             <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-20 w-full rounded-2xl" />)}</div>
           ) : filtered.length === 0 ? (
             <div className="rounded-2xl bg-card border border-border/70 py-16 text-center text-muted-foreground">
@@ -356,8 +363,8 @@ export default function RepairsList() {
           ) : (
             <>
               {/* PC: 표 */}
-              <div className="hidden md:block rounded-2xl bg-card border border-border/70 card-shadow overflow-hidden">
-                <table className="w-full text-sm">
+              <div className="hidden xl:block rounded-2xl bg-card border border-border/70 card-shadow overflow-hidden">
+                <table className="w-full text-sm [overflow-wrap:anywhere]">
                   <thead>
                     <tr className="border-b text-[13px]">
                       <th className="text-left font-medium px-5 py-3 w-[110px]">수리일</th>
@@ -385,25 +392,22 @@ export default function RepairsList() {
                           >
                             {r.machines?.model_name}
                           </Link>
-                          <div className="text-xs text-muted-foreground truncate max-w-[180px]">
-                            {r.machines?.customers?.name ? (
-                              <Link
-                                to={`/customers/${r.machines.customer_id}`}
-                                onClick={(e) => e.stopPropagation()}
-                                className="hover:text-primary"
-                              >
-                                {r.machines.customers.name}
-                              </Link>
-                            ) : (
-                              <span className="font-mono">{r.machines?.serial_number}</span>
-                            )}
-                          </div>
+                          <p className="text-xs text-muted-foreground font-mono">{r.machines?.serial_number || "제조번호 미등록"}</p>
+                          {r.machines?.customers?.name && (
+                            <Link
+                              to={`/customers/${r.machines.customer_id}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="mt-1 block hover:text-primary hover:underline"
+                            >
+                              {r.machines.customers.name}
+                            </Link>
+                          )}
                           {billNameOf(r) && <BillTag name={billNameOf(r)!} className="mt-1" />}
                         </td>
                         <td className="px-3 py-3.5">
                           <p className="line-clamp-2 leading-snug">{r.repair_content}</p>
                         </td>
-                        <td className="px-3 py-3.5 text-muted-foreground whitespace-nowrap">{r.technician}</td>
+                        <td className="px-3 py-3.5 text-muted-foreground">{r.technician}</td>
                         <td className="px-3 py-3.5">
                           <PostingBadges row={r} disabled={toggleAccountingMutation.isPending} onToggle={(sys, v) => togglePosting(r, sys, v)} />
                         </td>
@@ -430,26 +434,31 @@ export default function RepairsList() {
               </div>
 
               {/* 휴대폰: 카드 목록 */}
-              <ul className="md:hidden space-y-2">
+              <ul className="xl:hidden grid gap-3 md:grid-cols-2">
                 {visible.map((r: any) => (
                   <li
                     key={r.id}
-                    className="rounded-2xl bg-card border border-border/70 p-4 active:bg-muted/40"
+                    className="rounded-2xl bg-card border border-border/70 min-w-0 p-4 active:bg-muted/40 [overflow-wrap:anywhere]"
                     onClick={() => setEditRepair(r)}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="text-[15px] font-bold truncate">
-                          {r.machines?.model_name}
+                        <div className="flex flex-wrap items-baseline gap-x-2">
+                          <span className="font-bold">{r.machines?.model_name}</span>
+                          <span className="font-mono text-[13px] text-muted-foreground">{r.machines?.serial_number || "제조번호 미등록"}</span>
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
                           {r.machines?.customers?.name && (
-                            <span className="font-normal text-muted-foreground"> · {r.machines.customers.name}</span>
+                            <Link
+                              to={`/customers/${r.machines.customer_id}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="font-medium text-primary hover:underline"
+                            >
+                              {r.machines.customers.name}
+                            </Link>
                           )}
-                        </p>
-                        <p className="text-xs text-muted-foreground mt-0.5">
-                          {formatDate(r.repair_date)}
-                          {r.technician && ` · ${r.technician}`}
-                        </p>
-                        {billNameOf(r) && <BillTag name={billNameOf(r)!} className="mt-1" />}
+                          {billNameOf(r) && <BillTag name={billNameOf(r)!} />}
+                        </div>
                       </div>
                       <div className="-mr-2 -mt-1" onClick={(e) => e.stopPropagation()}>
                         <RowMenu
@@ -457,15 +466,28 @@ export default function RepairsList() {
                           onEdit={() => setEditRepair(r)}
                           onDiagram={() => setDiagramRepair(r)}
                           onErrorCode={() => setErrorCodeRepair(r)}
-                            onStatement={() => setStatementId(r.id)}
+                          onStatement={() => setStatementId(r.id)}
                           onDelete={() => askDelete(r)}
                         />
                       </div>
                     </div>
-                    <p className="text-sm mt-2 line-clamp-2 leading-snug">{r.repair_content}</p>
-                    <div className="flex items-end justify-between gap-2 mt-3">
+                    <button type="button" className="mt-3 block w-full text-left text-sm" aria-label={`${r.repair_content} 수정`}>
+                      <span className="line-clamp-2 font-medium">{r.repair_content}</span>
+                      <span className="mt-1 block text-xs text-muted-foreground">
+                        {formatDate(r.repair_date)}
+                        {r.technician && ` · 담당 ${r.technician}`}
+                      </span>
+                    </button>
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
                       <PostingBadges row={r} className="min-w-0" disabled={toggleAccountingMutation.isPending} onToggle={(sys, v) => togglePosting(r, sys, v)} />
-                      {r.is_free_service ? <FreeBadge waived={r.waived_amount} /> : r.total_cost > 0 && <span className="text-base font-extrabold tabular-nums">{formatPrice(r.total_cost)}</span>}
+                      <div className="ml-auto text-right tabular-nums">
+                        {r.is_free_service ? <FreeBadge waived={r.waived_amount} /> : (
+                          <>
+                            {r.total_cost > 0 && <span className="block font-extrabold">{formatPrice(r.total_cost)}</span>}
+                            {r.labor_cost > 0 && <span className="block text-xs text-muted-foreground">공임 {formatPrice(r.labor_cost)}</span>}
+                          </>
+                        )}
+                      </div>
                     </div>
                   </li>
                 ))}
