@@ -1,3 +1,5 @@
+import InventoryDiagrams from "@/components/parts/InventoryDiagrams";
+import { useUserRole } from "@/hooks/useUserRole";
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -11,7 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Plus, Search, FileSpreadsheet, Trash2, Download, Pencil, Package, AlertTriangle, Boxes, Lightbulb, MapPin, MoreHorizontal, GitBranch } from "lucide-react";
+import { Plus, Map as MapIcon, FileSpreadsheet, Trash2, Download, Pencil, Lightbulb, MapPin, MoreHorizontal, GitBranch } from "lucide-react";
 import { SearchField, Segmented } from "@/components/page/PageParts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { inventorySearchFilter } from "@/lib/partSearch";
@@ -68,7 +70,7 @@ export default function InventoryManagement() {
   useRealtimeSync("inventory", [["inventory-stats", branch], ["inventory-search", branch, debouncedSearch]]);
 
   // ① 요약 통계만 먼저 로드 (빠름 - 숫자만)
-  const { data: stats, isLoading: statsLoading } = useQuery({
+  const { data: stats, isLoading: statsLoading, isError: statsError, refetch: retryStats } = useQuery({
     queryKey: ["inventory-stats", branch],
     queryFn: async () => {
       const all: { quantity: number | null; min_stock: number | null }[] = [];
@@ -97,6 +99,9 @@ export default function InventoryManagement() {
   });
 
   // 관련 품번(설계 변경·YNK·사제) 창과 목록 표시
+  const { hasPermission } = useUserRole();
+  const canViewDiagrams = hasPermission("view_diagrams");
+  const [diagramCode, setDiagramCode] = useState<string | null>(null);
   const [familyCode, setFamilyCode] = useState<string | null>(null);
 
   // 빼놓은 부품(아직 안 쓴 것) 수량 — 재고 숫자 옆 「빼놓음 N」
@@ -104,7 +109,7 @@ export default function InventoryManagement() {
   const heldQty = heldQtyByCode(holds, branch);
 
   // ② 검색 시에만 서버에서 데이터 가져옴 (최대 50개)
-  const { data: searchResults, isLoading: searchLoading } = useQuery({
+  const { data: searchResults, isLoading: searchLoading, isError: searchError, refetch: retrySearch } = useQuery({
     queryKey: ["inventory-search", branch, debouncedSearch],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -176,16 +181,16 @@ export default function InventoryManagement() {
         <Segmented
           label="지점"
           value={branch}
-          onChange={(b) => { setBranch(b); setSearch(""); }}
+          onChange={(b) => setBranch(b)}
           options={[{ value: "장흥", label: "장흥" }, { value: "강진", label: "강진" }]}
         />
         <div className="flex gap-2">
-          <Button variant="outline" className="h-11 rounded-full bg-card hidden md:inline-flex" onClick={() => setBulkOpen(true)}>
+          <Button variant="outline" className="h-11 rounded-xl bg-card hidden md:inline-flex" onClick={() => setBulkOpen(true)}>
             <FileSpreadsheet className="h-4 w-4 mr-1" /> 엑셀 등록
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" className="h-11 w-11 p-0 rounded-full bg-card md:hidden" aria-label="더 보기">
+              <Button variant="outline" className="h-11 w-11 p-0 rounded-xl bg-card md:hidden" aria-label="더 보기">
                 <MoreHorizontal className="h-5 w-5" />
               </Button>
             </DropdownMenuTrigger>
@@ -193,58 +198,41 @@ export default function InventoryManagement() {
               <DropdownMenuItem onSelect={() => setBulkOpen(true)}><FileSpreadsheet className="h-4 w-4 mr-2" /> 엑셀 등록</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button className="h-11 rounded-full px-4 sm:px-5" onClick={() => setAddOpen(true)}>
+          <Button className="h-11 rounded-xl px-4 sm:px-5" onClick={() => setAddOpen(true)}>
             <Plus className="h-4 w-4 mr-1" /> 재고 등록
           </Button>
         </div>
       </div>
 
-      {/* 요약 카드 - 항상 표시 */}
-      <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
-        {([
-          { label: "총 품목", icon: Package, value: stats?.totalItems ?? 0, unit: "종", tone: "" },
-          { label: "총 수량", icon: Boxes, value: stats?.totalQty ?? 0, unit: "개", tone: "" },
-          { label: "재고 부족", icon: AlertTriangle, value: stats?.lowStockCount ?? 0, unit: "건", tone: "warn" },
-        ] as const).map((c) => (
-          <div key={c.label} className="rounded-3xl border border-border/70 bg-card card-shadow p-3.5 sm:p-5">
-            <div className="flex items-center gap-2">
-              <span className={`hidden sm:flex w-9 h-9 rounded-full items-center justify-center ${c.tone ? "bg-destructive/10 text-destructive" : "bg-foreground/[0.06] text-foreground/80"}`}>
-                <c.icon className="h-[18px] w-[18px]" />
-              </span>
-              <span className="text-[13px] sm:text-sm font-medium text-muted-foreground">{c.label}</span>
-            </div>
-            {statsLoading ? (
-              <Skeleton className="h-8 w-16 mt-3 rounded-lg" />
-            ) : (
-              <p className={`mt-2.5 sm:mt-3 flex items-baseline gap-1 ${c.tone && c.value > 0 ? "text-destructive" : ""}`}>
-                <span className="text-[22px] sm:text-[30px] leading-none font-extrabold tracking-tight tabular-nums">{c.value.toLocaleString("ko-KR")}</span>
-                <span className="text-xs sm:text-sm font-semibold text-muted-foreground">{c.unit}</span>
-              </p>
-            )}
-          </div>
-        ))}
-      </div>
+      <SearchField value={search} onChange={setSearch} placeholder="품번·부품명·설계변경코드 (2글자 이상)" />
 
-      {/* 검색창 */}
-      <div className="flex items-center gap-3">
-        <SearchField value={search} onChange={setSearch} placeholder="부품코드 또는 부품명 (2글자 이상)" className="max-w-xl" />
-        {hasSearch && searchResults && (
-          <span className="text-sm text-muted-foreground whitespace-nowrap">
-            {searchResults.length}건{searchResults.length === 50 ? " (최대)" : ""}
-          </span>
-        )}
-      </div>
-
-      {/* 결과 영역 */}
-      {!hasSearch ? (
-        /* 검색 전 안내 */
-        <Card className="border-dashed border-2 shadow-none bg-card/60">
-          <CardContent className="py-14 text-center">
-            <Search className="h-8 w-8 mx-auto mb-3 text-muted-foreground/40" />
-            <p className="text-sm font-medium text-muted-foreground">부품코드 또는 부품명으로 검색하세요</p>
-            <p className="text-xs text-muted-foreground/60 mt-1">{branch} 지점 · 총 {statsLoading ? "..." : stats?.totalItems ?? 0}개 품목</p>
-          </CardContent>
-        </Card>
+      {search !== debouncedSearch ? (
+        <p role="status" className="text-sm text-muted-foreground">검색 중…</p>
+      ) : !hasSearch ? (
+        <section className="space-y-3">
+          <h2 className="text-sm font-semibold">{branch} 재고 현황</h2>
+          {statsError ? (
+            <p role="alert" className="text-sm">재고 현황을 불러오지 못했어요. <Button variant="outline" onClick={() => void retryStats()}>다시 시도</Button></p>
+          ) : (
+            <dl className="grid grid-cols-3 divide-x rounded-2xl border bg-card py-4 text-center">
+              {([
+                ["총 품목", stats?.totalItems, "종"],
+                ["총 수량", stats?.totalQty, "개"],
+                ["재고 부족", stats?.lowStockCount, "건"],
+              ] as const).map(([label, value, unit]) => (
+                <div key={label} className="px-1">
+                  <dt className="text-[13px] text-muted-foreground">{label}</dt>
+                  <dd className={`mt-1 text-lg font-bold tabular-nums sm:text-2xl [overflow-wrap:anywhere] ${unit === "건" && value ? "text-destructive" : ""}`}>
+                    {statsLoading ? <Skeleton className="mx-auto h-7 w-16" /> : <>{value?.toLocaleString("ko-KR")}<span className="ml-1 text-xs">{unit}</span></>}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <p className="text-sm text-muted-foreground">{search.trim() ? "두 글자 이상 입력해 주세요." : "품번 뒷자리나 영문 부품명으로도 찾을 수 있어요."}</p>
+        </section>
+      ) : searchError ? (
+        <p role="alert" className="text-sm">부품을 불러오지 못했어요. <Button variant="outline" onClick={() => void retrySearch()}>다시 시도</Button></p>
       ) : searchLoading ? (
         <div className="space-y-2">
           {[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-12 w-full rounded-xl" />)}
@@ -252,44 +240,56 @@ export default function InventoryManagement() {
       ) : !searchResults || searchResults.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center text-muted-foreground">
-            <p className="text-sm">"{debouncedSearch}"에 해당하는 부품이 없습니다.</p>
+            <p className="text-sm [overflow-wrap:anywhere]">{branch}에서 「{debouncedSearch}」에 맞는 부품을 찾지 못했어요.</p>
           </CardContent>
         </Card>
       ) : (
         <>
-        {/* 핸드폰: 위치를 크게 보이는 카드 목록 */}
-        <div className="sm:hidden space-y-2">
+        <p role="status" className="text-sm font-semibold">
+          {branch} 검색 결과 {searchResults.length}건{searchResults.length === 50 && " (최대 50건 표시)"}
+        </p>
+        <div className="grid gap-3 md:grid-cols-2 lg:hidden">
           {searchResults.map((item) => {
             const isLow = (item.quantity ?? 0) < (item.min_stock ?? 1);
             const loc = [item.location_main, item.location_sub].filter(Boolean);
             return (
               <Card key={item.id} className={isLow ? "border-destructive/40" : ""}>
-                <CardContent className="p-4 space-y-3">
+                <CardContent className="p-4 space-y-3 [overflow-wrap:anywhere]">
                   <div className="flex items-start gap-2">
                     <div className="min-w-0 flex-1">
-                      <p className="font-mono text-xs text-muted-foreground">{item.part_code}{item.alt_part_code ? ` · ${item.alt_part_code}` : ""}<CodeFlags code={item.part_code} flags={codeFlags} /></p>
-                      <p className="font-medium leading-snug">{item.part_name}</p>
+                      <p className="font-mono text-sm font-semibold">{item.part_code} <CodeFlags code={item.part_code} flags={codeFlags} /></p>
+                      <p className="mt-1 text-base font-bold leading-snug">{item.part_name}</p>
+                      {item.alt_part_code && <p className="text-xs text-muted-foreground">설계변경코드 {item.alt_part_code}</p>}
                       {item.part_name_en && item.part_name_en !== item.part_name && <p className="text-xs text-muted-foreground leading-snug">{item.part_name_en}</p>}
                     </div>
                     <div className="text-right shrink-0">
                       <p className={`text-xl font-bold tabular-nums leading-none ${isLow ? "text-destructive" : ""}`}>{item.quantity ?? 0}<span className="text-xs font-normal text-muted-foreground ml-0.5">개</span></p>
                       {heldQty.get(item.part_code) ? <span className="mt-1 inline-block rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap">빼놓음 {heldQty.get(item.part_code)}</span> : null}
-                      {item.sales_price != null && <p className="text-xs text-muted-foreground tabular-nums mt-1">{item.sales_price.toLocaleString()}원</p>}
+                      <p className="mt-1 text-xs text-muted-foreground">{isLow && <strong className="text-destructive">부족 · </strong>}적정 {item.min_stock ?? 1}개</p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <div className={`flex-1 min-w-0 flex items-center gap-1.5 rounded-xl px-3 py-2.5 ${loc.length ? "bg-primary/10 text-primary" : "bg-muted/40 text-muted-foreground"}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className={`flex min-w-0 items-center gap-1 rounded-lg px-2.5 py-2 text-sm font-semibold ${loc.length ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}>
                       <MapPin className="h-4 w-4 shrink-0" />
-                      <span className="text-sm font-semibold truncate">{loc.length ? loc.join(" · ") : "위치 미지정"}</span>
+                      <span>{loc.join(" · ") || "위치 미지정"}</span>
                     </div>
-                    <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" onClick={() => setFamilyCode(item.part_code)} aria-label="관련 품번">
-                      <GitBranch className="h-4 w-4 text-muted-foreground" />
+                    <p className="ml-auto text-xs text-muted-foreground">매출가 <strong className="text-sm text-foreground tabular-nums">{item.sales_price == null ? "미등록" : item.sales_price.toLocaleString("ko-KR") + "원"}</strong></p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1 border-t pt-2">
+                    <Button variant="ghost" className="h-10 gap-1 px-2 text-[13px]" onClick={() => setFamilyCode(item.part_code)}>
+                      <GitBranch />관련 품번
                     </Button>
-                    <Button variant="ghost" size="icon" className="h-9 w-9 relative shrink-0" onClick={() => setTipsItem(item)} aria-label="부품 팁·사진">
-                      <Lightbulb className={`h-4 w-4 ${tipCounts[item.part_code] ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`} />
+                    {canViewDiagrams && <Button variant="ghost" className="h-10 gap-1 px-2 text-[13px]" onClick={() => setDiagramCode(item.part_code)}>
+                      <MapIcon />도면
+                    </Button>}
+                    <Button variant="ghost" className="h-10 gap-1 px-2 text-[13px]" onClick={() => setTipsItem(item)}>
+                      <Lightbulb className={tipCounts[item.part_code] ? "text-amber-600 dark:text-amber-400" : ""} />팁·사진 {tipCounts[item.part_code] || ""}
                     </Button>
-                    <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" onClick={() => setEditItem(item)} aria-label="수정">
-                      <Pencil className="h-4 w-4 text-muted-foreground" />
+                    <Button variant="ghost" size="icon" className="ml-auto h-10 w-9" onClick={() => setEditItem(item)} aria-label="수정">
+                      <Pencil />
+                    </Button>
+                    <Button variant="ghost" size="icon" className="hidden h-10 w-9 sm:inline-flex" onClick={() => setDeleteId(item.id)} aria-label="삭제">
+                      <Trash2 />
                     </Button>
                   </div>
                 </CardContent>
@@ -297,18 +297,16 @@ export default function InventoryManagement() {
             );
           })}
         </div>
-        <Card className="overflow-hidden hidden sm:block">
+        <Card className="overflow-hidden hidden lg:block">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b">
                   <th className="text-left p-3 pl-5 font-medium text-muted-foreground text-xs">부품코드</th>
-                  <th className="text-left p-3 font-medium text-muted-foreground text-xs">부품명(한글)</th>
-                  <th className="text-left p-3 font-medium text-muted-foreground text-xs hidden md:table-cell">부품명(영문)</th>
-                  <th className="text-left p-3 font-medium text-muted-foreground text-xs hidden lg:table-cell">설계변경코드</th>
-                  <th className="text-right p-3 font-medium text-muted-foreground text-xs">수량</th>
-                  <th className="text-right p-3 font-medium text-muted-foreground text-xs hidden sm:table-cell">적정재고</th>
-                  <th className="text-right p-3 font-medium text-muted-foreground text-xs hidden sm:table-cell">매출가</th>
+                  <th className="text-left p-3 font-medium text-muted-foreground text-xs">부품명</th>
+                  <th className="text-right p-3 whitespace-nowrap font-medium text-muted-foreground text-xs">수량</th>
+                  <th className="text-right p-3 whitespace-nowrap font-medium text-muted-foreground text-xs hidden sm:table-cell">적정재고</th>
+                  <th className="text-right p-3 whitespace-nowrap font-medium text-muted-foreground text-xs hidden sm:table-cell">매출가</th>
                   <th className="text-left p-3 font-medium text-muted-foreground text-xs">위치</th>
                   <th className="w-20"></th>
                 </tr>
@@ -321,16 +319,15 @@ export default function InventoryManagement() {
                       key={item.id}
                       className={`border-b border-border/60 last:border-0 transition-colors ${isLow ? "bg-destructive/5 hover:bg-destructive/10" : "hover:bg-foreground/[0.03]"}`}
                     >
-                      <td className="p-3 pl-5 font-mono text-xs">{item.part_code}<CodeFlags code={item.part_code} flags={codeFlags} /></td>
-                      <td className="p-3 font-medium">
-                        <span>{item.part_name}</span>
-                        {isLow && (
-                          <span className="ml-2 text-[10px] text-destructive font-semibold bg-destructive/10 px-1.5 py-0.5 rounded-full">부족</span>
-                        )}
+                      <td className="min-w-40 p-3 pl-5 text-xs [overflow-wrap:anywhere]">
+                        <p className="font-mono text-[13px] font-semibold">{item.part_code}</p>
+                        <CodeFlags code={item.part_code} flags={codeFlags} />
+                        {item.alt_part_code && <p className="mt-1 text-muted-foreground">설계변경코드 {item.alt_part_code}</p>}
                       </td>
-                      <td className="p-3 text-xs text-muted-foreground hidden md:table-cell">{item.part_name_en || "-"}</td>
-                      <td className="p-3 font-mono text-xs text-muted-foreground hidden lg:table-cell">
-                        {item.alt_part_code || "-"}
+                      <td className="min-w-28 p-3 font-medium [overflow-wrap:anywhere]">
+                        {item.part_name}
+                        {isLow && <span className="ml-1 whitespace-nowrap rounded-full bg-destructive/10 px-1.5 py-0.5 text-[11px] font-semibold text-destructive">부족</span>}
+                        {item.part_name_en && <p className="text-xs text-muted-foreground">{item.part_name_en}</p>}
                       </td>
                       <td className={`p-3 text-right font-bold tabular-nums ${isLow ? "text-destructive" : ""}`}>
                         {item.quantity ?? 0}
@@ -339,10 +336,10 @@ export default function InventoryManagement() {
                       <td className="p-3 text-right text-muted-foreground hidden sm:table-cell">
                         {item.min_stock ?? 1}
                       </td>
-                      <td className="p-3 text-right text-muted-foreground hidden sm:table-cell tabular-nums">
-                        {item.sales_price?.toLocaleString() ?? "-"}
+                      <td className="p-3 text-right font-semibold whitespace-nowrap tabular-nums">
+                        {item.sales_price == null ? "미등록" : item.sales_price.toLocaleString("ko-KR") + "원"}
                       </td>
-                      <td className="p-3 whitespace-nowrap">
+                      <td className="p-3 min-w-36 [overflow-wrap:anywhere]">
                         <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary text-xs font-semibold px-2.5 py-1">
                         {[item.location_main, item.location_sub].filter(Boolean).join(" / ") || "위치 없음"}
                         </span>
@@ -352,6 +349,9 @@ export default function InventoryManagement() {
                           <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setFamilyCode(item.part_code)} title="관련 품번 (설계 변경·YNK·사제)">
                             <GitBranch className="h-3.5 w-3.5 text-muted-foreground" />
                           </Button>
+                          {canViewDiagrams && <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setDiagramCode(item.part_code)} title="도면 찾기">
+                            <MapIcon className="text-muted-foreground" />
+                          </Button>}
                           <Button variant="ghost" size="icon" className="h-8 w-8 relative" onClick={() => setTipsItem(item)} title="부품 팁·사진">
                             <Lightbulb className={`h-3.5 w-3.5 ${tipCounts[item.part_code] ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`} />
                             {!!tipCounts[item.part_code] && (
@@ -360,10 +360,10 @@ export default function InventoryManagement() {
                               </span>
                             )}
                           </Button>
-                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditItem(item)}>
+                          <Button variant="ghost" size="icon" className="h-8 w-8" title="수정" onClick={() => setEditItem(item)}>
                             <Pencil className="h-3.5 w-3.5 text-muted-foreground" />
                           </Button>
-                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setDeleteId(item.id)}>
+                          <Button variant="ghost" size="icon" className="h-8 w-8" title="삭제" onClick={() => setDeleteId(item.id)}>
                             <Trash2 className="h-3.5 w-3.5 text-muted-foreground" />
                           </Button>
                         </div>
@@ -378,6 +378,7 @@ export default function InventoryManagement() {
         </>
       )}
 
+      {canViewDiagrams && diagramCode && <InventoryDiagrams code={diagramCode} onClose={() => setDiagramCode(null)} />}
       <PartFamilyDialog code={familyCode} onClose={() => setFamilyCode(null)} />
       <AddInventoryDialog open={addOpen} onOpenChange={setAddOpen} branch={branch} />
       {editItem && (
