@@ -2550,6 +2550,70 @@ export type Database = {
         }
         Relationships: []
       }
+      inventory_moves: {
+        Row: {
+          actor: string | null
+          actor_name: string | null
+          adj_id: string | null
+          at: string
+          branch: string
+          id: number
+          kind: string | null
+          move_date: string
+          op: string
+          part_code: string
+          part_name: string | null
+          qty: number
+          qty_after: number
+          reason: string | null
+          ref_cost: number | null
+          ref_id: string | null
+          ref_type: string | null
+          tx: number
+        }
+        ComputedFields: never
+        Insert: {
+          actor?: string | null
+          actor_name?: string | null
+          adj_id?: string | null
+          at?: string
+          branch: string
+          id?: number
+          kind?: string | null
+          move_date?: string
+          op: string
+          part_code: string
+          part_name?: string | null
+          qty: number
+          qty_after: number
+          reason?: string | null
+          ref_cost?: number | null
+          ref_id?: string | null
+          ref_type?: string | null
+          tx?: number
+        }
+        Update: {
+          actor?: string | null
+          actor_name?: string | null
+          adj_id?: string | null
+          at?: string
+          branch?: string
+          id?: number
+          kind?: string | null
+          move_date?: string
+          op?: string
+          part_code?: string
+          part_name?: string | null
+          qty?: number
+          qty_after?: number
+          reason?: string | null
+          ref_cost?: number | null
+          ref_id?: string | null
+          ref_type?: string | null
+          tx?: number
+        }
+        Relationships: []
+      }
       inventory_location_photos: {
         Row: {
           branch: string
@@ -6625,6 +6689,51 @@ export type Database = {
       import_diagram_page: {
         Args: { p_page: Json; p_spots: Json }
         Returns: string
+      }
+      inventory_ledger: {
+        Args: { p_branch?: string; p_from: string; p_to: string }
+        Returns: {
+          adj_amt: number
+          adj_qty: number
+          avg_cost: number | null
+          branch: string
+          close_amt: number
+          close_qty: number
+          in_amt: number
+          in_qty: number
+          move_amt: number
+          move_qty: number
+          open_amt: number
+          open_qty: number
+          out_amt: number
+          out_qty: number
+          part_code: string
+          part_name: string | null
+          reval_amt: number
+        }[]
+      }
+      inventory_moves_status: { Args: Record<PropertyKey, never>; Returns: Json }
+      inventory_part_moves: {
+        Args: { p_code: string; p_from: string; p_to: string }
+        Returns: {
+          actor_name: string | null
+          amount: number
+          at: string
+          avg_after: number | null
+          branch: string
+          cost: number | null
+          grp: string
+          id: number
+          kind: string | null
+          move_date: string
+          op: string
+          part_name: string | null
+          qty: number
+          qty_after: number
+          reason: string | null
+          ref_id: string | null
+          ref_type: string | null
+        }[]
       }
       is_chat_room_member: {
         Args: { _room_id: string; _user_id: string }
