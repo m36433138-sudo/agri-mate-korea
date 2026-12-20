@@ -14,6 +14,70 @@ export type Database = {
   }
   public: {
     Tables: {
+      accounting_account_map: {
+        Row: {
+          code: string
+          id: string
+          key: string
+          name: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          code: string
+          id?: string
+          key: string
+          name: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          code?: string
+          id?: string
+          key?: string
+          name?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      accounting_close_log: {
+        Row: {
+          action: string
+          actor: string | null
+          actor_name: string | null
+          created_at: string
+          id: string
+          note: string | null
+          through_after: string | null
+          through_before: string | null
+          totals: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor?: string | null
+          actor_name?: string | null
+          created_at?: string
+          id?: string
+          note?: string | null
+          through_after?: string | null
+          through_before?: string | null
+          totals?: Json | null
+        }
+        Update: {
+          action?: string
+          actor?: string | null
+          actor_name?: string | null
+          created_at?: string
+          id?: string
+          note?: string | null
+          through_after?: string | null
+          through_before?: string | null
+          totals?: Json | null
+        }
+        Relationships: []
+      }
       ai_settings: {
         Row: {
           daily_budget_krw: number
@@ -2513,6 +2577,70 @@ export type Database = {
         }
         Relationships: []
       }
+      inventory_moves: {
+        Row: {
+          actor: string | null
+          actor_name: string | null
+          adj_id: string | null
+          at: string
+          branch: string
+          id: number
+          kind: string | null
+          move_date: string
+          op: string
+          part_code: string
+          part_name: string | null
+          qty: number
+          qty_after: number
+          reason: string | null
+          ref_cost: number | null
+          ref_id: string | null
+          ref_type: string | null
+          tx: number
+        }
+        ComputedFields: never
+        Insert: {
+          actor?: string | null
+          actor_name?: string | null
+          adj_id?: string | null
+          at?: string
+          branch: string
+          id?: number
+          kind?: string | null
+          move_date?: string
+          op: string
+          part_code: string
+          part_name?: string | null
+          qty: number
+          qty_after: number
+          reason?: string | null
+          ref_cost?: number | null
+          ref_id?: string | null
+          ref_type?: string | null
+          tx?: number
+        }
+        Update: {
+          actor?: string | null
+          actor_name?: string | null
+          adj_id?: string | null
+          at?: string
+          branch?: string
+          id?: number
+          kind?: string | null
+          move_date?: string
+          op?: string
+          part_code?: string
+          part_name?: string | null
+          qty?: number
+          qty_after?: number
+          reason?: string | null
+          ref_cost?: number | null
+          ref_id?: string | null
+          ref_type?: string | null
+          tx?: number
+        }
+        Relationships: []
+      }
       inventory_location_photos: {
         Row: {
           branch: string
@@ -2873,6 +3001,9 @@ export type Database = {
       ledger_settings: {
         Row: {
           activated_at: string
+          closed_at: string | null
+          closed_by: string | null
+          closed_through: string | null
           id: number
           switch_date: string
           updated_at: string
@@ -2881,6 +3012,9 @@ export type Database = {
         ComputedFields: never
         Insert: {
           activated_at?: string
+          closed_at?: string | null
+          closed_by?: string | null
+          closed_through?: string | null
           id?: number
           switch_date?: string
           updated_at?: string
@@ -2888,6 +3022,9 @@ export type Database = {
         }
         Update: {
           activated_at?: string
+          closed_at?: string | null
+          closed_by?: string | null
+          closed_through?: string | null
           id?: number
           switch_date?: string
           updated_at?: string
@@ -6430,6 +6567,15 @@ export type Database = {
         }
         Returns: Json
       }
+      accounting_close_preview: { Args: { p_through: string }; Returns: Json }
+      accounting_export: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
+      accounting_closed_through: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       add_board_parts_to_insurance: {
         Args: {
           p_insurance_repair_id: string
@@ -6574,6 +6720,51 @@ export type Database = {
       import_diagram_page: {
         Args: { p_page: Json; p_spots: Json }
         Returns: string
+      }
+      inventory_ledger: {
+        Args: { p_branch?: string; p_from: string; p_to: string }
+        Returns: {
+          adj_amt: number
+          adj_qty: number
+          avg_cost: number | null
+          branch: string
+          close_amt: number
+          close_qty: number
+          in_amt: number
+          in_qty: number
+          move_amt: number
+          move_qty: number
+          open_amt: number
+          open_qty: number
+          out_amt: number
+          out_qty: number
+          part_code: string
+          part_name: string | null
+          reval_amt: number
+        }[]
+      }
+      inventory_moves_status: { Args: Record<PropertyKey, never>; Returns: Json }
+      inventory_part_moves: {
+        Args: { p_code: string; p_from: string; p_to: string }
+        Returns: {
+          actor_name: string | null
+          amount: number
+          at: string
+          avg_after: number | null
+          branch: string
+          cost: number | null
+          grp: string
+          id: number
+          kind: string | null
+          move_date: string
+          op: string
+          part_name: string | null
+          qty: number
+          qty_after: number
+          reason: string | null
+          ref_id: string | null
+          ref_type: string | null
+        }[]
       }
       is_chat_room_member: {
         Args: { _room_id: string; _user_id: string }
@@ -6909,6 +7100,10 @@ export type Database = {
       }
       search_normalize: { Args: { value: string }; Returns: string }
       sell_machine: { Args: { p: Json }; Returns: Json }
+      set_accounting_close: {
+        Args: { p_note?: string; p_through: string | null }
+        Returns: Json
+      }
       set_customer_bill_to: {
         Args: { p_bill_to: string; p_customer: string }
         Returns: Json

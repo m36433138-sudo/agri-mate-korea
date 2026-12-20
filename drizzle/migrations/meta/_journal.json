@@ -715,6 +715,27 @@
       "when": 1797782997626,
       "tag": "0101_tax_type",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1797790037801,
+      "tag": "0102_month_close",
+      "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1797792175424,
+      "tag": "0103_inventory_moves",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1797793072451,
+      "tag": "0104_douzone_export",
+      "breakpoints": true
     }
   ]
 }

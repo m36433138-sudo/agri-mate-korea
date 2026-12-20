@@ -111,7 +111,7 @@ function LogoHeader({ collapsed }: { collapsed: boolean }) {
       {/* 광문 로고. 어두운 화면에서는 흰 바탕 위에 올려 원래 색을 지킨다 */}
       {collapsed ? (
         <span className="w-9 h-9 rounded-xl shrink-0 flex items-center justify-center bg-white shadow-sm">
-          <img src="/brand/gwangmun-mark.png" alt="광문" className="h-6 w-auto" />
+          <img src="/brand/gwangmun-mark-96.png" alt="광문" width={43} height={24} className="h-6 w-auto" />
         </span>
       ) : (
         <span className="dark:bg-white dark:rounded-xl dark:px-2.5 dark:py-1.5 block">

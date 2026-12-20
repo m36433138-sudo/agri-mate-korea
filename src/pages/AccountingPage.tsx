@@ -1,13 +1,17 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import * as XLSX from "xlsx";
-import { AlertTriangle, ChevronLeft, ChevronRight, Download, Info, Users } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { PageHeader, SearchField, ShowMore } from "@/components/page/PageParts";
+import { PageHeader, SearchField, Segmented, ShowMore } from "@/components/page/PageParts";
+import { MonthCloseBoard } from "@/components/accounting/MonthCloseBoard";
+import { StockLedgerBoard } from "@/components/accounting/StockLedgerBoard";
+import { TaxExportBoard } from "@/components/accounting/TaxExportBoard";
+import { Note, Section, Tile, Warn } from "@/components/accounting/AccParts";
 import { kstToday } from "@/components/used/usedData";
 import { fetchAllRows } from "@/lib/pagination";
 import { filterCustomers } from "@/lib/customerSearch";
@@ -21,17 +25,39 @@ import { cn } from "@/lib/utils";
 const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
 const md = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
 
+type AccTab = "vat" | "stock" | "export" | "close";
+const TAB_SUB: Record<AccTab, string> = {
+  vat: "부가세 신고 기간별로 매출·매입 부가세를 모아 봐요",
+  stock: "부품이 언제 얼마나 들고 났는지, 기말 재고가 얼마인지 봐요",
+  export: "매출·입금·매입·지출을 더존 전표로 바꿔 세무사에게 넘겨요",
+  close: "마감한 기간의 돈 기록은 고치거나 지울 수 없게 잠가요",
+};
+
 /**
- * 세무·마감 (관리자 또는 「세무·마감 조회」): 부가세 기·분기별로 매출(과세·영세율·면세)·매입·지출 부가세를 모아
- * 매출세액 − 매입세액 = 예상 납부세액을 본다. 세무사에게 넘기기 전 확인용 참고값.
+ * 세무·마감 (관리자 또는 「세무·마감 조회」):
+ * - 부가세 집계: 부가세 기·분기별로 매출(과세·영세율·면세)·매입·지출 부가세를 모아 매출세액 − 매입세액 = 예상 납부세액 (세무사 확인 전 참고값)
+ * - 재고 수불부: 부품별 기초·매입·출고·이동·조정·기말을 이동평균단가 금액으로 (?tab=stock)
+ * - 세무사 자료: 기간의 돈 기록을 더존 매입매출·일반전표·분개장 엑셀로 (?tab=export, 계정과목은 관리자가 세무사 계정에 맞춤)
+ * - 월마감: 마감일까지의 돈 기록을 잠그고(관리자), 마감/다시 열기 기록을 본다 (?tab=close)
  */
 export default function AccountingPage() {
+  const [params, setParams] = useSearchParams();
+  const raw = params.get("tab");
+  const tab: AccTab = raw === "close" || raw === "stock" || raw === "export" ? raw : "vat";
+  const setTab = (t: AccTab) => setParams((p) => { const n = new URLSearchParams(p); if (t === "vat") n.delete("tab"); else n.set("tab", t); return n; }, { replace: true });
   return (
     <div className="space-y-4 max-w-5xl">
-      <PageHeader title="세무·마감" sub="부가세 신고 기간별로 매출·매입 부가세를 모아 봐요" />
-      <VatBoard />
+      <PageHeader title="세무·마감" sub={TAB_SUB[tab]} />
+      <div className="flex overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0"><Segmented<AccTab> label="세무·마감 보기" value={tab} onChange={setTab}
+        options={[{ value: "vat", label: <TabLabel short="부가세" full="부가세 집계" /> }, { value: "stock", label: <TabLabel short="수불부" full="재고 수불부" /> }, { value: "export", label: "세무사 자료" }, { value: "close", label: "월마감" }]} /></div>
+      {tab === "close" ? <MonthCloseBoard /> : tab === "stock" ? <StockLedgerBoard /> : tab === "export" ? <TaxExportBoard /> : <VatBoard />}
     </div>
   );
+}
+
+/** 휴대폰에서는 네 칸이 한 줄에 들어가도록 짧은 이름을 써요. */
+function TabLabel({ short, full }: { short: string; full: string }) {
+  return <><span className="sm:hidden">{short}</span><span className="hidden sm:inline">{full}</span></>;
 }
 
 function VatBoard() {
@@ -166,28 +192,6 @@ function VatBoard() {
   );
 }
 
-function Tile({ label, value, sub, valueTone }: { label: string; value: string; sub: string; valueTone?: string }) {
-  return (
-    <div className="rounded-2xl border bg-card px-3 py-2.5 min-w-0">
-      <p className="text-xs text-muted-foreground truncate">{label}</p>
-      <p className={cn("text-lg sm:text-xl font-extrabold tabular-nums truncate", valueTone)}>{value}</p>
-      <p className="text-[11px] text-muted-foreground line-clamp-2">{sub}</p>
-    </div>
-  );
-}
-
-function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <section className="rounded-3xl border bg-card p-4 space-y-2 min-w-0">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="font-bold">{title}</h2>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
-
 /** 한 줄: 이름 · 합계 / 그 아래 공급가 · 세액 · 건수 (휴대폰에서 옆으로 밀리지 않게 두 줄) */
 function AmtRow({ label, a, strong, minus }: { label: string; a: Amt; strong?: boolean; minus?: boolean }) {
   const sign = minus ? "−" : "";
@@ -202,13 +206,6 @@ function AmtRow({ label, a, strong, minus }: { label: string; a: Amt; strong?: b
       </p>
     </div>
   );
-}
-
-function Note({ children }: { children: React.ReactNode }) {
-  return <p className="flex gap-1.5 text-xs text-muted-foreground"><Info className="h-3.5 w-3.5 shrink-0 mt-0.5" /><span>{children}</span></p>;
-}
-function Warn({ children }: { children: React.ReactNode }) {
-  return <p className="flex gap-1.5 text-xs text-amber-700 dark:text-amber-300 rounded-xl bg-amber-500/10 px-2.5 py-2"><AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" /><span>{children}</span></p>;
 }
 
 type TaxCustomer = { id: string; name: string; phone: string | null; phone2: string | null; address: string | null; tax_type: string };

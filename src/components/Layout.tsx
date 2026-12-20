@@ -129,7 +129,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <SidebarTrigger className={`shrink-0 ${tabs.length ? "hidden md:inline-flex" : ""}`} />
             <div className="w-px h-5 bg-border shrink-0 hidden md:block" />
             <Link to="/" className="md:hidden shrink-0 w-9 h-9 rounded-lg bg-white border border-border/60 flex items-center justify-center" aria-label="대시보드">
-              <img src="/brand/gwangmun-mark.png" alt="광문" className="h-6 w-auto" />
+              <img src="/brand/gwangmun-mark-96.png" alt="광문" width={43} height={24} className="h-6 w-auto" />
             </Link>
             <Breadcrumb />
             <div className="flex-1 hidden sm:block" />

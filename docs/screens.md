@@ -105,6 +105,7 @@
   - 숫자는 실제 기록으로만 계산해요. 지난달 비교는 같은 날짜까지예요 (`src/lib/repairTrend.ts`).
   - 기계 판매 바로가기는 admin, add_machines, edit_machines에게만 보여요.
 - **주의**: 위치는 공유를 켠 동안만 보내요. 끝나는 시각(share_until)을 없애면 공유가 안 꺼져요. 안드로이드 앱은 화면이 꺼져도 보내요 (네이티브 플러그인). 예전 출퇴근 기록(`attendance_records`)은 지우지 않고 보관해요.
+- **빠르게 뜨게 (첫 화면)**: 월별 그래프(`SalesTrendChart`, recharts)와 「사진으로 등록」 창은 `lazyWithRetry`로 나중에 불러와요. 홈 파일에 다시 바로 `import` 하지 마세요. 재고 기계는 `status = 재고중`만, 미수금 카드는 남은 미수 줄의 금액만 받아요(키 `["machines","home-stock"]`, `["finance","home-receivables"]`).
 
 #### 내 업무 `/workspace` — `src/components/workspace/WorkspacePage.tsx`
 - **하는 일**:
@@ -367,12 +368,18 @@
 - **하는 일**: 기간·지점별 수리·방문수리·부품 판매·기계 판매 집계, 기사별·월별, 판매 취소, 엑셀
 - **주의**: 숫자 계산은 lib에 있어요. 화면 개편 때 집계를 바꾸지 마세요. 테스트(`RepairStats.test.tsx`)가 화면 글자를 확인해요.
 
-#### 세무·마감 `/accounting` (관리자 또는 「세무·마감 조회」) — `src/pages/AccountingPage.tsx`, `src/lib/vatSummary.ts`, `src/lib/taxType.ts`
+#### 세무·마감 `/accounting` (관리자 또는 「세무·마감 조회」) — `src/pages/AccountingPage.tsx`, `src/lib/vatSummary.ts`, `src/lib/taxType.ts`, `src/components/accounting/MonthCloseBoard.tsx`, `src/lib/monthClose.ts`, `src/components/accounting/StockLedgerBoard.tsx`, `src/lib/stockLedger.ts`, `src/components/accounting/TaxExportBoard.tsx`, `src/lib/douzoneExport.ts`
 - **하는 일**:
   - 부가세 집계: 해(◀ ▶)와 기간(1기·2기·한 해·예정/확정 분기)을 고르면 매출세액·매입세액·예상 납부(환급)세액·영세율·면세 매출, 매출(과세·영세율·면세), 매입(계산서 받음 표시/표시 안 됨/반품), 매입 밖 지출, 고객 과세 구분 수, 달별, 엑셀(요약·월별)
   - 「영세율·면세 고객」 목록 (누르면 고객 상세)
+  - 재고 수불부 (`?tab=stock`): 해·달·지점(전체/장흥/강진), 기초·매입·출고(매출원가)·기말 네 칸, 기간 안 흐름(± 창고 이동·조정·단가 보정), 단가 모름·재고 마이너스 안내, 부품별 목록(찾기·거르기·순서, 누르면 그 부품의 들고 난 기록), 엑셀(요약·수불부·지점별)
+  - 세무사 자료 (`?tab=export`): 해·기간(1기·2기·한 해·1~12월), 마감 상태 안내, 전환일 전이 섞이면 「천년경영 매출·입금 넣기/빼기」, 매출·입금·매입·지출 네 칸, 확인(차변=대변, 확인할 전표와 고칠 곳), 전표 미리보기(거르기: 전체/확인할 것/매출/입금·할인·대물/매입·출금/지출), 계정과목 목록(관리자는 눌러 코드 바꾸기·더존 기본으로), 「더존용 엑셀」(안내·매입매출·일반전표·분개장·계정별 합계·계정 대응)
+  - 월마감 (`?tab=close`): 지금 상태(어디까지 마감), 「어제까지 마감」, 달별 줄(마감됨/일부 마감/열림/진행 중)과 「이 달까지 마감」·「다시 열기」, 마감 전 확인 창(기간 합계 + 빠졌을지 모르는 것 링크), 다시 열기 창(이유 필수), 마감 기록
 - **연동**: 숫자는 `vat_summary` RPC 하나에서 와요. 장부 전환일 전 매출은 천년경영(신천년), 뒤는 CSGM 장부예요. 고객 「부가세」를 바꾸면 전환일 뒤 그 고객 CSGM 매출 줄의 공급가·부가세가 DB에서 다시 나뉘어요.
-- **주의**: 입금 할인은 매출에서 빼지 않아요(참고로만). 매입 「계산서 받음」 표시 경고와 부가세 빈 지출 경고는 없애지 마세요. 월마감·재고 수불부·세무사 내보내기는 같은 화면에 탭으로 붙을 예정이에요.
+- **연동(재고 수불부)**: 기록은 DB 트리거가 남겨요(마이그레이션 0103, `inventory_moves`). 2026-12-21 재고가 기초예요. 숫자는 `inventory_ledger`, 부품 기록은 `inventory_part_moves`, 맞는지 확인은 `inventory_moves_status` RPC예요. 금액은 지점·품번별 이동평균단가예요.
+- **연동(세무사 자료)**: 원자료는 `accounting_export` RPC 하나에서 와요(마이그레이션 0104, 전환일 전 천년경영·뒤 CSGM 장부, 매입 전표가 가진 지출은 빼요). 전표·계정 나누기는 `src/lib/douzoneExport.ts`, 바꾼 계정만 `accounting_account_map`에 남아요. 엑셀 안내 장의 부품 재고 금액은 `inventory_ledger`(재고 수불부)예요.
+- **연동(월마감)**: 잠금은 DB 트리거가 해요(마이그레이션 0102). 마감·다시 열기는 `set_accounting_close`(관리자만), 확인 창 숫자는 `accounting_close_preview`예요. 수리 이력 수정 창은 마감한 수리에 안내를 띄우고 돈 칸이 바뀌었을 때만 막아요(`samePartRows`).
+- **주의**: 입금 할인은 매출에서 빼지 않아요(참고로만). 매입 「계산서 받음」 표시 경고와 부가세 빈 지출 경고는 없애지 마세요. 마감·다시 열기 버튼은 관리자에게만 보여요. 다시 열기 이유 칸은 빼지 마세요. 재고 수불부의 「단가 모름」·「재고 마이너스」·「기록과 지금 재고 수량이 다른 칸」 안내는 없애지 마세요. 세무사 자료의 「차변 합 = 대변 합」 확인과 「확인할 전표」 안내, 마감 전 안내는 없애지 마세요. 계정 바꾸기는 관리자에게만 보여요.
 
 #### 인사관리 `/hr` (관리자) — `src/pages/HRPage.tsx`, `src/components/hr/`
 - **하는 일**:

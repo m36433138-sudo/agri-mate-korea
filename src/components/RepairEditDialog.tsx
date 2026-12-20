@@ -14,7 +14,7 @@ import { FormDialogTopBar, formDialogBodyClass, formDialogContentClass } from "@
 import { useUnsavedGuard } from "@/hooks/useUnsavedGuard";
 import { COST_QUERY_KEYS } from "@/components/machines/costData";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Trash2, Search, Map as MapIcon, Camera, Gift } from "lucide-react";
+import { Plus, Trash2, Search, Map as MapIcon, Camera, Gift, Lock } from "lucide-react";
 import RepairPhotoPartsDialog from "@/components/repair/RepairPhotoPartsDialog";
 import type { EstimateItem } from "@/lib/insuranceEstimate";
 import EstimateDiagramPicker from "@/components/insurance/EstimateDiagramPicker";
@@ -33,6 +33,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { BillCustomerPicker } from "@/components/customers/BillCustomerPicker";
 import { useBillOptions } from "@/components/customers/sharedMachineData";
 import { billCustomerForSave } from "@/lib/billCustomer";
+import { samePartRows } from "@/lib/repairPartsDiff";
+import { isClosedDate, krDate } from "@/lib/monthClose";
+import { useCloseState } from "@/components/accounting/closeData";
 
 type PartRow = {
   key: string;
@@ -258,31 +261,51 @@ export default function RepairEditDialog({ open, onOpenChange, repair, addParts 
   const partsSubtotal = partRows.reduce((sum, r) => sum + (Number(r.unit_price) || 0) * (Number(r.quantity) || 0), 0);
   const totalCost = laborCostNum + partsSubtotal;
 
+  // 월마감: 마감한 날짜의 수리는 날짜·금액·부품·청구 고객을 못 바꾼다 (DB가 막음, 여기선 미리 알려 줌)
+  const { data: closeState } = useCloseState(open);
+  const closedRepair = !!repair && isClosedDate(repair.repair_date, closeState);
+  const partsUnchanged = partsLoaded && samePartRows(existingParts, partRows);
+  const moneyUnchanged = !!repair
+    && repairDate === (repair.repair_date || "")
+    && laborCostNum === (Number(repair.labor_cost) || 0)
+    && isFree === !!repair.is_free_service
+    && stockRepair === !!repair.stock_repair
+    && (!("bill_customer_id" in repair) || billId === (repair.bill_customer_id ?? null))
+    && partsUnchanged;
+  const closedBlocked = closedRepair && !moneyUnchanged;
+
   const updateMutation = useMutation({
     mutationFn: async () => {
       if (!repair) return;
+      const money = {
+        repair_date: repairDate,
+        labor_cost: laborCostNum,
+        total_cost: isFree ? 0 : totalCost,
+        is_free_service: isFree,
+        waived_amount: isFree ? totalCost : 0,
+        stock_repair: stockRepair,
+        // 청구 고객을 모르는 화면에서 열었으면(값이 안 넘어옴) 그대로 둔다
+        ...("bill_customer_id" in repair ? { bill_customer_id: stockRepair ? null : billCustomerForSave(billId, bill.owner?.id) } : {}),
+      };
       const { error } = await supabase
         .from("repairs")
         .update({
-          repair_date: repairDate,
+          // 마감한 수리는 금액 칸을 아예 보내지 않는다 (예전 합계가 다시 계산한 값과 조금 달라도 내용·메모는 고쳐지게)
+          ...(closedRepair && moneyUnchanged ? {} : money),
           repair_content: repairContent,
           technician: technician || null,
-          labor_cost: laborCostNum,
-          total_cost: isFree ? 0 : totalCost,
-          is_free_service: isFree,
           free_reason: isFree ? freeReason.trim() || null : null,
-          waived_amount: isFree ? totalCost : 0,
           operating_hours: parseInt(operatingHours) || null,
           notes: notes || null,
           accounting_posted: accountingPosted,
           // YDS 값을 모르는 화면에서 열었으면(값이 안 넘어옴) 그대로 둔다
           ...("yds_posted" in repair ? { yds_posted: ydsPosted } : {}),
-          stock_repair: stockRepair,
-          // 청구 고객을 모르는 화면에서 열었으면(값이 안 넘어옴) 그대로 둔다
-          ...("bill_customer_id" in repair ? { bill_customer_id: stockRepair ? null : billCustomerForSave(billId, bill.owner?.id) } : {}),
         } as never)
         .eq("id", repair.id);
       if (error) throw error;
+
+      // 부품을 안 바꿨으면 지우고 다시 넣지 않는다 (재고 기록·원장 줄이 다시 생기지 않게)
+      if (partsUnchanged) return;
 
       // Resolve parts: create rows in `parts` for manual entries
       const resolved: any[] = [];
@@ -401,14 +424,27 @@ export default function RepairEditDialog({ open, onOpenChange, repair, addParts 
           onClose={requestClose}
           onSave={() => updateMutation.mutate()}
           saving={updateMutation.isPending}
-          saveDisabled={!valid}
-          blockedReasons={[!repairDate && "수리일을 넣어 주세요", !repairContent && "수리 내용을 적어 주세요"].filter(Boolean) as string[]}
+          saveDisabled={!valid || closedBlocked}
+          blockedReasons={[
+            !repairDate && "수리일을 넣어 주세요",
+            !repairContent && "수리 내용을 적어 주세요",
+            closedBlocked && "마감한 기간의 수리라 날짜·금액·부품·청구 고객은 바꿀 수 없어요. 바꾼 칸을 되돌리거나 관리자에게 다시 열어 달라고 해 주세요",
+          ].filter(Boolean) as string[]}
           extra={repair && (
             <LastModifiedInfo updatedBy={repair.updated_by} updatedAt={repair.updated_at} className="pt-1 text-center sm:text-left" />
           )}
         />
 
         <div className={`flex-1 min-h-0 overflow-y-auto space-y-4 pb-2 ${formDialogBodyClass}`}>
+          {closedRepair && closeState?.closed_through && (
+            <div role="note" className={`flex gap-2 rounded-xl px-3 py-2.5 text-sm ${closedBlocked ? "bg-destructive/10 text-destructive" : "bg-amber-500/10 text-amber-800 dark:text-amber-200"}`}>
+              <Lock className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>
+                {krDate(closeState.closed_through)}까지 마감한 기간의 수리예요. 날짜·금액·부품·청구 고객은 바꿀 수 없고, 내용·기사·가동시간·메모·기표 표시는 고칠 수 있어요.
+                {closedBlocked && " 바꾼 날짜·금액·부품을 되돌려야 저장돼요."}
+              </span>
+            </div>
+          )}
           {repair?.machines && (
             <div className="rounded-md border bg-muted/30 p-2 text-sm">
               <span className="font-medium">{repair.machines.model_name}</span>{" "}
