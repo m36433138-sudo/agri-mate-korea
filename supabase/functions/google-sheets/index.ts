@@ -540,9 +540,8 @@ serve(async (req) => {
       // 4. Insert machines — skip duplicates by serial_number
       const existingMachines = await fetchAll("machines?select=id,serial_number,model_name,customer_id,sale_date,entry_date");
       const existSerials = new Set(existingMachines.map((m: any) => m.serial_number));
-      // 작업기(이앙기용 약제살포기 PS6D·PS8D, 묘매트살포기 TS6DH·TS8DH)는 기계가 아니라 같은 고객의 같은 조 이앙기(YR6D·YR8D)에 단다
-      const existingAttachments = await fetchAll("machine_attachments?select=serial_number");
-      existingAttachments.forEach((a: any) => a.serial_number && existSerials.add(a.serial_number));
+      // 작업기(이앙기용 약제살포기 PS6D·PS8D, 묘매트살포기 TS6DH·TS8DH)도 기계 한 대(kind 작업기)로 넣고,
+      // 같은 고객의 같은 조 이앙기(YR6D·YR8D)에 단다 (machines.mounted_on, migration 0099·0100)
       const attachKind = (model: string) => {
         const m = model.trim().toUpperCase().match(/^(PS|TS)([68])D/);
         return m ? { name: m[1] === "PS" ? "약제살포기" : "묘매트살포기", rows: m[2] } : null;
@@ -584,7 +583,19 @@ serve(async (req) => {
           const kind = attachKind(modelName);
           const hostId = kind ? pickHost(customerId, kind.rows, saleDate) : null;
           if (kind && hostId) {
-            attachToInsert.push({ machine_id: hostId, name: kind.name, model: modelName.toUpperCase(), serial_number: serialNumber, brand: "얀마", notes: saleDate ? `판매 ${saleDate}` : null });
+            attachToInsert.push({
+              customer_id: customerId,
+              model_name: modelName.toUpperCase(),
+              serial_number: serialNumber,
+              machine_type: "새기계",
+              entry_date: saleDate || new Date().toISOString().split("T")[0],
+              sale_date: saleDate || null,
+              status: "판매완료",
+              classification: kind.name,
+              manufacturer: "얀마",
+              kind: "작업기",
+              mounted_on: hostId,
+            });
             existSerials.add(serialNumber);
             continue;
           }
@@ -622,11 +633,17 @@ serve(async (req) => {
 
       let attachInserted = 0;
       if (attachToInsert.length > 0) {
-        const attRes = await fetch(`${supabaseUrl}/rest/v1/machine_attachments`, {
+        const post = (rows: any[]) => fetch(`${supabaseUrl}/rest/v1/machines`, {
           method: "POST",
           headers: { ...headers, "Prefer": "return=minimal" },
-          body: JSON.stringify(attachToInsert),
+          body: JSON.stringify(rows),
         });
+        let attRes = await post(attachToInsert);
+        if (!attRes.ok) {
+          // 달 수 없는 이앙기(작업기로 적힌 것 등)가 섞여 있으면 달지 않고 작업기 한 대로만 넣는다
+          console.error("Attachment mount error:", await attRes.text());
+          attRes = await post(attachToInsert.map(({ mounted_on: _m, ...r }) => r));
+        }
         if (attRes.ok) attachInserted = attachToInsert.length;
         else console.error("Attachment insert error:", await attRes.text());
       }

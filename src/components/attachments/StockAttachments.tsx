@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Link2, Loader2, Search, Sparkles, Undo2 } from "lucide-react";
+import { Link2, Loader2, Search, Sparkles } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +15,6 @@ import { db, invalidateAttachmentUnits } from "./attachmentData";
  * 재고 작업기 ↔ 기계: 측조시비기(FT06·FT08)처럼 기계와 같이 들어와 기계에 달려 나가는 작업기.
  * 「달기」는 기계관리의 재고 작업기 한 대가 그 재고 기계를 가리키게 한다(mount_machine, machines.mounted_on — migration 0099).
  * 작업기 기록·원가는 그대로 남고, 기계를 팔 때 「같이 팔기 / 떼어 두기」를 고른다.
- * 「재고로」는 예전 방식(mount_stock_attachment로 작업기 칸에 옮긴 것)을 되돌릴 때만 쓴다(unmount_stock_attachment).
  */
 
 export type StockUnit = {
@@ -103,19 +102,6 @@ export function useMountStock() {
       toast.success("작업기를 달았어요", { description: "기계를 팔 때 같이 팔지, 떼어 둘지 고를 수 있어요" });
     },
     onError: (e: Error) => toast.error(`작업기를 달지 못했어요: ${e.message}`),
-  });
-}
-
-export function useUnmountStock() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ attachmentId, hostId }: { attachmentId: string; hostId: string }) => {
-      const { data, error } = await db.rpc("unmount_stock_attachment", { p_attachment: attachmentId });
-      if (error) throw new Error(await functionErrorMessage(error));
-      return { hostId, unitId: data as string };
-    },
-    onSuccess: ({ hostId, unitId }) => { invalidateMount(qc, hostId, unitId); toast.success("작업기를 떼서 재고로 되돌렸어요"); },
-    onError: (e: Error) => toast.error(`재고로 되돌리지 못했어요: ${e.message}`),
   });
 }
 
@@ -270,7 +256,7 @@ export function FertilizerSerialHint({ host, attachmentSerials, canManage, onAdd
       <Sparkles className="h-4 w-4 text-primary shrink-0" />
       <span className="min-w-0 flex-1">
         제조번호에 측조시비기 번호 <b className="font-mono">{fert.serial}</b>가 같이 적혀 있어요.
-        {stock ? " 재고에 같은 번호 측조시비기가 있어요." : " 작업기로 올려 두면 작업기 관리에서도 보여요."}
+        {stock ? " 재고에 같은 번호 측조시비기가 있어요." : " 작업기로 올려 두면 기계관리·작업기 관리에서도 보여요."}
       </span>
       {stock ? (
         <Button size="sm" className="h-8" disabled={mount.isPending} onClick={() => mount.mutate({ hostId: host.id, unitId: stock.id })}>
@@ -280,17 +266,5 @@ export function FertilizerSerialHint({ host, attachmentSerials, canManage, onAdd
         <Button size="sm" variant="outline" className="h-8 bg-card" onClick={() => onAddManual({ model: fert.model, serial: fert.serial })}>작업기로 올리기</Button>
       )}
     </div>
-  );
-}
-
-/** 작업기 줄의 「재고로」 단추 (재고에서 단 작업기, 기계가 아직 재고중일 때만) */
-export function UnmountButton({ attachmentId, hostId, label }: { attachmentId: string; hostId: string; label: string }) {
-  const unmount = useUnmountStock();
-  return (
-    <Button variant="ghost" size="sm" className="h-7 px-2 gap-1 text-xs text-muted-foreground print:hidden" disabled={unmount.isPending}
-      title="떼서 재고로 되돌리기"
-      onClick={() => { if (window.confirm(`${label}을(를) 떼서 기계관리 재고로 되돌릴까요?`)) unmount.mutate({ attachmentId, hostId }); }}>
-      {unmount.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Undo2 className="h-3.5 w-3.5" />}재고로
-    </Button>
   );
 }

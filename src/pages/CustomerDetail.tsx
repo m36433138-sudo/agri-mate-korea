@@ -24,7 +24,8 @@ import LastModifiedInfo from "@/components/LastModifiedInfo";
 import { FinanceModal } from "@/components/workspace/modals/FinanceModal";
 import type { FinanceRecord } from "@/types/workspace";
 import { outstandingOf, SOURCE_TYPE_LABELS } from "@/types/workspace";
-import { isYanmar, machineFormReady, serialForSave, validateMachineTypeClassification } from "@/lib/machineValidation";
+import { isUnknownSerial, isYanmar, machineFormReady, serialForSave, validateMachineTypeClassification } from "@/lib/machineValidation";
+import { splitMounted } from "@/lib/machineKind";
 import { useUserRole } from "@/hooks/useUserRole";
 import { PartSaleDialog } from "@/components/partSales/PartSaleDialog";
 import { PartSaleDetailDialog } from "@/components/partSales/PartSaleDetailDialog";
@@ -247,6 +248,10 @@ export default function CustomerDetail() {
     );
   }, [machines, salesHistory, id]);
 
+  // 본기계에 달린 작업기는 그 기계 줄 밑으로 접는다 (작업기도 기계관리의 한 대: machines.mounted_on)
+  const { top: historyRows, unitsOf } = useMemo(() => splitMounted(machineHistory), [machineHistory]);
+  const mountedCount = useMemo(() => (machines ?? []).filter((m) => m.mounted_on && machines?.some((h) => h.id === m.mounted_on)).length, [machines]);
+
   const machineIds = machines?.map(m => m.id) ?? [];
   // 법인·가족으로 이어진 고객의 기계 (기계는 그 고객에게 두고 여기서 같이 본다)
   const related = useRelatedMachines(id);
@@ -370,7 +375,8 @@ export default function CustomerDetail() {
               <span className="flex-1">
                 <span className="block text-xs text-muted-foreground">보유 기계</span>
                 <span className="block font-semibold">
-                  {machinesError ? "조회 실패" : machinesLoading ? "조회 중" : `${machines?.length ?? 0}대`}
+                  {machinesError ? "조회 실패" : machinesLoading ? "조회 중" : `${(machines?.length ?? 0) - mountedCount}대`}
+                  {mountedCount > 0 && <span className="text-xs font-normal text-muted-foreground"> · 달린 작업기 {mountedCount}</span>}
                   {related.machines.length > 0 && <span className="text-xs font-normal text-muted-foreground"> · 관계 고객 {related.machines.length}대</span>}
                 </span>
               </span>
@@ -577,7 +583,7 @@ export default function CustomerDetail() {
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 pb-3">
           <CardTitle className="min-w-0 text-base font-semibold flex items-center gap-2">
             <History className="h-4 w-4 shrink-0 text-muted-foreground" />
-            보유/구매/이전 기계 ({machineHistory.length})
+            보유/구매/이전 기계 ({historyRows.length})
           </CardTitle>
           <Button size="sm" variant="outline" className="shrink-0" onClick={() => setMachineOpen(true)}>
             <Plus className="h-4 w-4 mr-1" /> 기계 추가
@@ -591,8 +597,9 @@ export default function CustomerDetail() {
             !machinesError && !salesError && <p className="text-sm text-muted-foreground">구매/보유/이전 기계 기록이 없습니다.</p>
           ) : (
             <div className="space-y-2">
-              {machineHistory.map((m) => {
+              {historyRows.map((m) => {
                 const other = isOtherMachine(m.machine_type);
+                const units = unitsOf.get(m.id) ?? [];
                 // 타사기계는 우리가 판 게 아니라 「판매완료」 대신 「고객 연결」
                 const status = other && m._lastEventType === "sale" ? "customer_link" : m._lastEventType;
                 const statusLabel =
@@ -610,7 +617,8 @@ export default function CustomerDetail() {
                   "bg-muted text-muted-foreground border-border";
 
                 return (
-                  <div key={m.id} className="flex min-w-0 flex-col gap-1 rounded-xl bg-muted/40 p-3 transition-colors hover:bg-muted/70 group lg:flex-row lg:items-center lg:gap-4">
+                  <div key={m.id} className="space-y-1">
+                  <div className="flex min-w-0 flex-col gap-1 rounded-xl bg-muted/40 p-3 transition-colors hover:bg-muted/70 group lg:flex-row lg:items-center lg:gap-4">
                     <Link to={`/machines/${m.id}`} className="relative block min-h-11 min-w-0 pr-6 lg:flex-1">
                       <p className="font-semibold [overflow-wrap:anywhere]">{m.model_name}</p>
                       <ChevronRight className="absolute right-0 top-3 h-4 w-4 text-muted-foreground" />
@@ -646,6 +654,17 @@ export default function CustomerDetail() {
                         </Button>
                       )}
                     </div>
+                  </div>
+                  {units.length > 0 && (
+                    <div className="ml-3 flex flex-wrap items-center gap-1.5 border-l-2 border-primary/20 pl-3 text-xs">
+                      <span className="text-muted-foreground">달린 작업기</span>
+                      {units.map((u) => (
+                        <Link key={u.id} to={`/machines/${u.id}`} className="rounded-full bg-muted/60 px-2 py-1 font-medium hover:bg-muted [overflow-wrap:anywhere]">
+                          {u.model_name}{u.serial_number && !isUnknownSerial(u.serial_number) ? ` · ${u.serial_number}` : ""}
+                        </Link>
+                      ))}
+                    </div>
+                  )}
                   </div>
                 );
               })}

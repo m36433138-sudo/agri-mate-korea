@@ -4,8 +4,8 @@ import { fetchAllRows } from "@/lib/pagination";
 import { attachmentFitWarning } from "@/lib/attachments";
 import { BillTag } from "@/components/customers/BillCustomerPicker";
 import { billNameOf } from "@/lib/billCustomer";
-import { FertilizerSerialHint, StockAttachmentPick, UnmountButton, type HostMachine } from "@/components/attachments/StockAttachments";
-import { MachineMergeDialog, MountedOnLine, MountedUnitsSection, SerialCheckBanner, useMountedUnits, type MachineLite } from "@/components/machines/MachineUnits";
+import { FertilizerSerialHint, StockAttachmentPick, type HostMachine } from "@/components/attachments/StockAttachments";
+import { invalidateMachineUnits, MachineMergeDialog, MountedOnLine, MountedUnitsSection, SerialCheckBanner, useMountedUnits, type MachineLite } from "@/components/machines/MachineUnits";
 import { kindOf, machineKindFor, MACHINE_KINDS, type MachineKind } from "@/lib/machineKind";
 import { useEffect, useState } from "react";
 import { useParams, Link, useSearchParams } from "react-router-dom";
@@ -23,7 +23,7 @@ import { formatPrice, formatDate } from "@/lib/formatters";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ArrowLeft, Plus, Pencil, Printer, ChevronDown, ChevronUp, Tractor, Trash2, Zap, Undo2, History, ArrowRight, Images, Cog, Recycle, Globe, UserPlus, RotateCcw, Combine } from "lucide-react";
+import { ArrowLeft, Plus, Pencil, Printer, ChevronDown, ChevronUp, Tractor, Zap, Undo2, History, ArrowRight, Images, Cog, Recycle, Globe, UserPlus, RotateCcw, Combine } from "lucide-react";
 import MachineSaleDialog, { LinkBuyerDialog } from "@/components/machines/MachineSaleDialog";
 import MachineReturnDialog from "@/components/machines/MachineReturnDialog";
 import { SaleProfitCard } from "@/components/machines/SaleProfitCard";
@@ -90,28 +90,7 @@ export default function MachineDetail() {
     },
   });
 
-  const { data: attachments, isLoading: attachLoading } = useQuery({
-    queryKey: ["machine-attachments", id],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("machine_attachments")
-        .select("*")
-        .eq("machine_id", id!)
-        .order("created_at");
-      if (error) throw error;
-      return data;
-    },
-  });
-
-  const { data: mountedUnits } = useMountedUnits(id);
-
-  const deleteAttachment = useMutation({
-    mutationFn: async (attachId: string) => {
-      const { error } = await supabase.from("machine_attachments").delete().eq("id", attachId);
-      if (error) throw error;
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["machine-attachments", id] }),
-  });
+  const { data: mountedUnits, isLoading: unitsLoading } = useMountedUnits(id);
 
   const { data: repairs, isLoading: repairsLoading, isError: repairsError } = useQuery({
     queryKey: ["repairs", id],
@@ -137,7 +116,7 @@ export default function MachineDetail() {
     },
   });
 
-  const hash = useServiceJump(!!machine && !repairsLoading && !historyLoading && !attachLoading);
+  const hash = useServiceJump(!!machine && !repairsLoading && !historyLoading && !unitsLoading);
   const requested = repairIdFromHash(hash);
   const targetId = repairs?.find(r => r.id === requested)?.id;
   useEffect(() => {
@@ -366,68 +345,23 @@ export default function MachineDetail() {
         </CardContent>
       </Card>
 
-      {/* 작업기 섹션: 본기계만 (작업기에는 작업기를 달지 않는다) */}
-      {(kind === "본기계" || (attachments?.length ?? 0) > 0) && <Card className="mb-4 print:shadow-none print:border">
+      {/* 작업기 섹션: 본기계만 (작업기에는 작업기를 달지 않는다). 작업기도 기계관리의 기계 한 대 */}
+      {kind === "본기계" && <Card className="mb-4 print:shadow-none print:border">
         <CardHeader className="flex flex-row items-center justify-between pb-3">
           <CardTitle className="text-base font-semibold flex items-center gap-2">
             <Tractor className="h-4 w-4 text-muted-foreground" /> 작업기
-            <span className="text-sm font-normal text-muted-foreground">({(attachments?.length ?? 0) + (mountedUnits?.length ?? 0)})</span>
+            <span className="text-sm font-normal text-muted-foreground">({mountedUnits?.length ?? 0})</span>
           </CardTitle>
           <Button size="sm" variant="outline" onClick={() => setAttachOpen(true)} className="print:hidden">
             <Plus className="h-4 w-4 mr-1" /> 작업기 추가
           </Button>
         </CardHeader>
         <CardContent>
-          {kind === "본기계" && <MountedUnitsSection host={lite} canManage={canEditSales} />}
-          {kind === "본기계" && (attachments?.length ?? 0) > 0 && <p className="mb-2 text-sm font-semibold">예전 방식으로 적은 작업기</p>}
-          {!attachLoading && (
-            <FertilizerSerialHint host={machine as unknown as HostMachine} attachmentSerials={[...(attachments ?? []).map((a: any) => a.serial_number), ...(mountedUnits ?? []).map((u) => u.serial_number)]}
+          {!unitsLoading && (
+            <FertilizerSerialHint host={machine as unknown as HostMachine} attachmentSerials={(mountedUnits ?? []).map((u) => u.serial_number)}
               canManage={canEditSales} onAddManual={(pre) => { setAttachPre(pre); setAttachOpen(true); }} />
           )}
-          {attachLoading ? (
-            <Skeleton className="h-16 w-full" />
-          ) : attachments?.length === 0 ? (
-            kind === "본기계" ? null : <p className="text-sm text-muted-foreground text-center py-4">등록된 작업기가 없습니다.</p>
-          ) : (
-            <div className="space-y-2">
-              {attachments?.map((a: any) => (
-                <div key={a.id} className="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-muted/40 hover:bg-muted/60 transition-colors">
-                  <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-                    <Tractor className="h-3.5 w-3.5 text-primary" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold">
-                      {a.brand && <span className="text-xs text-muted-foreground mr-1">[{a.brand}]</span>}
-                      {a.name}
-                      {a.rotary_blade && (
-                        <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded-md bg-primary/10 text-primary text-[10px] font-medium align-middle">
-                          발: {a.rotary_blade}
-                        </span>
-                      )}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {[a.model, a.serial_number ? `S/N: ${a.serial_number}` : null, a.notes].filter(Boolean).join(" · ")}
-                    </p>
-                    {a.from_stock && (
-                      <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
-                        재고에서 단 작업기{a.from_stock.machine?.entry_date ? ` · 입고 ${a.from_stock.machine.entry_date}` : ""}{machine.status === "재고중" ? " · 기계를 팔면 같이 넘어가요" : ""}
-                      </p>
-                    )}
-                  </div>
-                  {a.from_stock && machine.status === "재고중" && canEditSales && (
-                    <UnmountButton attachmentId={a.id} hostId={machine.id} label={[a.model ?? a.name, a.serial_number].filter(Boolean).join(" ")} />
-                  )}
-
-                  <Button
-                    variant="ghost" size="icon" className="h-7 w-7 print:hidden text-muted-foreground hover:text-destructive"
-                    onClick={() => { if (confirm(a.from_stock ? `${a.name}을(를) 지울까요? 재고에서 단 작업기라 지우면 재고로도 안 돌아가요. 재고로 되돌리려면 「재고로」를 누르세요.` : `${a.name}을(를) 삭제하시겠습니까?`)) deleteAttachment.mutate(a.id); }}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-          )}
+          <MountedUnitsSection host={lite} canManage={canEditSales} />
         </CardContent>
       </Card>}
 
@@ -619,26 +553,14 @@ function AttachmentDialog({ open, onOpenChange, machineId, hostModel, host, canM
   const selectedIsRotary = !!selected && (selected.category === "로터리" || selected.category === "로타리");
   const bladeOptions = (selected?.rotary_blade_options ?? []) as string[];
 
+  // 작업기도 기계 한 대: add_machine_unit 이 이 기계와 같은 주인·상태의 작업기 행을 만들어 달아 준다
+  // (같은 제조번호의 작업기가 이미 있으면 그것을 달고, 다른 기계 번호와 겹치면 알려 준다)
   const mutation = useMutation({
     mutationFn: async () => {
       const sn = (form.serial_number || "").trim();
-      if (sn) {
-        const { data: dup, error: dupErr } = await (supabase as any)
-          .from("machine_attachments")
-          .select("id, machine_id, name")
-          .eq("serial_number", sn)
-          .limit(1);
-        if (dupErr) throw dupErr;
-        if (dup && dup.length > 0) {
-          const sameMachine = dup[0].machine_id === machineId;
-          throw new Error(
-            `이미 등록된 제조번호입니다 (${sn}) — ${dup[0].name}${sameMachine ? " (이 기계)" : " (다른 기계)"}`
-          );
-        }
-      }
       const payload = mode === "catalog" && selected
         ? {
-            machine_id: machineId,
+            host_id: machineId,
             catalog_id: selected.id,
             brand: selected.brand,
             name: selected.name,
@@ -648,7 +570,7 @@ function AttachmentDialog({ open, onOpenChange, machineId, hostModel, host, canM
             rotary_blade: selectedIsRotary && form.rotary_blade ? form.rotary_blade : null,
           }
         : {
-            machine_id: machineId,
+            host_id: machineId,
             catalog_id: null,
             brand: form.brand || null,
             name: form.name,
@@ -657,14 +579,14 @@ function AttachmentDialog({ open, onOpenChange, machineId, hostModel, host, canM
             notes: form.notes || null,
             rotary_blade: null,
           };
-
-      const { error } = await (supabase as any).from("machine_attachments").insert(payload);
+      const { data, error } = await supabase.rpc("add_machine_unit", { p: payload });
       if (error) throw error;
+      return data as { unit?: string; how?: string } | null;
     },
 
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["machine-attachments", machineId] });
-      toast({ title: "작업기가 등록되었습니다." });
+    onSuccess: (r) => {
+      invalidateMachineUnits(qc, [machineId]);
+      toast({ title: r?.how === "mounted_existing" ? "이미 등록된 같은 제조번호 작업기를 이 기계에 달았어요." : "작업기를 기계관리에 등록하고 이 기계에 달았어요." });
       onOpenChange(false);
       reset();
     },
