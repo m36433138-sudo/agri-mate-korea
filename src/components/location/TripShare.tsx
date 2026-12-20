@@ -123,7 +123,7 @@ export function TripShareCard() {
   if (meLoading) return <Skeleton className="h-[76px] rounded-3xl" />;
   if (!me && !isAdmin && !isEmployee) return null; // 고객 계정
   return (
-    <section className="rounded-3xl bg-card border border-border/70 card-shadow p-4">
+    <section className="mx-4 border-t border-border/70 py-3">
       {me ? <TripShareBody /> : (
         <div className="space-y-2">
           <p className="font-semibold">출장 위치 공유</p>

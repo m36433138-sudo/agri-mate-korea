@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertTriangle, DownloadCloud, List, LocateFixed, Map as MapIcon, Plus, RefreshCw, UserRound } from "lucide-react";
-import { PageHeader, SearchField, Segmented, ShowMore } from "@/components/page/PageParts";
+import { SearchField, Segmented, ShowMore } from "@/components/page/PageParts";
 import { OnsiteRowFormModal } from "@/components/onsite/OnsiteRowFormModal";
 import { OnsiteRepairDialog } from "@/components/onsite/OnsiteRepairDialog";
 import { needsRepairRecord } from "@/lib/onsiteRepair";
@@ -131,88 +131,107 @@ export default function OnsiteRepairs() {
     );
   };
 
+  const hasFilters = !!search || mine || branch !== "전체" || (tab === "done" && needOnly);
+  const resetFilters = () => {
+    setSearch("");
+    setBranch("전체");
+    setMine(false);
+    setNeedOnly(false);
+    setLimit(100);
+  };
+
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="방문수리"
-        sub={<>할 일 {counts.todo}건 · 오늘 {counts.today}건{counts.need > 0 && <> · <button type="button" className="text-amber-700 dark:text-amber-400 font-semibold underline-offset-2 hover:underline" onClick={() => { setTab("done"); setNeedOnly(true); setLimit(100); }}>수리 기록 없음 {counts.need}건</button></>}<span className="hidden sm:inline"> · 구글시트 「출장」 탭에 백업</span></>}
-        actions={
-          <>
-            <TripSharePill />
-            {canManage && (
-              <Button onClick={() => setModal({ open: true, visit: null })} className="h-11 rounded-full px-5">
-                <Plus className="h-4 w-4 mr-1" /> 방문수리 추가
-              </Button>
-            )}
-            {isAdmin && (
-              <Button variant="outline" className="h-11 rounded-full bg-card gap-1.5" disabled={importSheet.isPending}
-                onClick={() => { if (confirm("구글 시트 「출장」 탭 내용으로 앱 기록을 맞출까요? 시트에서 고친 내용이 앱에 덮어써져요. (일정·지도 위치는 그대로)")) importSheet.mutate(); }}>
-                <DownloadCloud className="h-4 w-4" /><span className="hidden sm:inline">시트 가져오기</span>
-              </Button>
-            )}
-            <Button onClick={() => refetch()} variant="outline" disabled={isFetching} className="h-11 w-11 p-0 rounded-full bg-card" aria-label="새로고침" title="새로고침">
-              <RefreshCw className={cn("h-4 w-4", isFetching && "animate-spin")} />
-            </Button>
-          </>
-        }
-      />
-
-      <div className="grid grid-cols-4 gap-2 sm:gap-3">
-        {TABS.map((t) => {
-          const active = tab === t.value;
-          return (
-            <button key={t.value} onClick={() => { setTab(t.value); setLimit(100); }} aria-pressed={active}
-              className={cn("text-left rounded-3xl border bg-card card-shadow px-3 sm:px-4 py-3 transition-all", active ? "border-transparent ring-2 ring-primary" : "border-border/70 hover:border-foreground/20")}>
-              <span className="text-[12px] sm:text-[13px] font-medium text-muted-foreground">{t.label}</span>
-              <span className="block mt-1 text-[22px] sm:text-[26px] leading-none font-extrabold tabular-nums">{counts[t.value]}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <SearchField value={search} onChange={setSearch} placeholder="이름, 기계, 주소, 전화, 내역" className="flex-1 min-w-[200px] max-w-xl" />
-        <div className="flex items-center gap-2 overflow-x-auto max-w-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <Segmented<"전체" | "장흥" | "강진"> label="지점" value={branch} onChange={setBranch} options={[{ value: "전체", label: "전체" }, { value: "장흥", label: "장흥" }, { value: "강진", label: "강진" }]} />
-        {myName && (
-          <Button variant={mine ? "default" : "outline"} className={cn("h-11 rounded-xl gap-1.5 shrink-0 px-3", !mine && "bg-card")} aria-pressed={mine} onClick={() => setMine((m) => !m)}>
-            <UserRound className="h-4 w-4" /> 내 출장<span className="hidden sm:inline">만</span>
-          </Button>
-        )}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight">방문수리</h1>
         <Segmented<"list" | "map"> label="보기" value={view} onChange={setView} options={[
           { value: "list", label: <span className="flex items-center gap-1"><List className="h-4 w-4" />목록</span> },
           { value: "map", label: <span className="flex items-center gap-1"><MapIcon className="h-4 w-4" />지도</span> },
         ]} />
-        </div>
       </div>
+      <div className="flex flex-wrap items-center gap-2 [&_button]:rounded-xl max-sm:[&_button]:px-2.5">
+        <TripSharePill />
+        {canManage && (
+          <Button onClick={() => setModal({ open: true, visit: null })} className="h-11 rounded-xl px-3 gap-1 text-[13px] sm:text-sm">
+            <Plus className="h-4 w-4" /> 방문수리 추가
+          </Button>
+        )}
+        {isAdmin && (
+          <Button variant="outline" aria-label="시트 가져오기" className="h-11 rounded-xl bg-card gap-1.5" disabled={importSheet.isPending}
+            onClick={() => { if (confirm("구글 시트 「출장」 탭 내용으로 앱 기록을 맞출까요? 시트에서 고친 내용이 앱에 덮어써져요. (일정·지도 위치는 그대로)")) importSheet.mutate(); }}>
+            <DownloadCloud className="h-4 w-4" /><span className="hidden sm:inline">시트 가져오기</span>
+          </Button>
+        )}
+        <Button onClick={() => refetch()} variant="outline" disabled={isFetching} className="h-11 w-11 p-0 rounded-xl bg-card" aria-label="새로고침" title="새로고침">
+          <RefreshCw className={cn("h-4 w-4", isFetching && "animate-spin")} />
+        </Button>
+      </div>
+
+      <section aria-label="방문 조건" className="space-y-2">
+        <div className="grid items-center gap-2 md:grid-cols-[minmax(0,1fr)_auto]">
+          <SearchField value={search} onChange={setSearch} placeholder="고객·기계·주소·전화·기사·내역" />
+          <div className="flex items-center gap-2">
+            <div className="flex-1 [&_button]:flex-1 [&_button]:px-3">
+              <Segmented<"전체" | "장흥" | "강진"> label="지점" value={branch} onChange={setBranch} options={[{ value: "전체", label: "전체" }, { value: "장흥", label: "장흥" }, { value: "강진", label: "강진" }]} />
+            </div>
+            {myName && (
+              <Button variant={mine ? "default" : "outline"} className={cn("h-11 rounded-xl gap-1.5 px-3", !mine && "bg-card")} aria-pressed={mine} onClick={() => setMine((m) => !m)}>
+                <UserRound className="h-4 w-4" />내 출장만
+              </Button>
+            )}
+          </div>
+        </div>
+        <div role="group" aria-label="방문 일정" className="grid grid-cols-4 gap-1.5 sm:gap-3">
+          {TABS.map(t => (
+            <button key={t.value} onClick={() => { setTab(t.value); setLimit(100); }} aria-pressed={tab === t.value}
+              className={cn("flex min-h-12 flex-wrap items-center justify-center gap-1.5 rounded-xl border px-1 py-2 text-[13px] font-medium transition-colors sm:text-sm",
+                tab === t.value ? "border-primary bg-primary/10 text-primary" : "bg-card text-muted-foreground hover:border-primary/50")}>
+              {t.label}
+              <strong className="text-base tabular-nums">{isLoading || error ? "–" : counts[t.value]}</strong>
+            </button>
+          ))}
+        </div>
+        {!isLoading && !error && (
+          <div className="flex flex-wrap items-center justify-between gap-x-2 text-[13px] empty:hidden">
+            {tab === "today" && <span className="text-muted-foreground">지난 일정도 포함해요.</span>}
+            {tab !== "done" && counts.need > 0 && (
+              <button type="button" className="inline-flex min-h-9 items-center gap-1 font-semibold text-amber-700 dark:text-amber-400 hover:underline"
+                onClick={() => { setTab("done"); setNeedOnly(true); setView("list"); setLimit(100); }}>
+                <AlertTriangle className="h-4 w-4" />수리 기록 없음 {counts.need}건
+              </button>
+            )}
+            {hasFilters && <button type="button" className="ml-auto min-h-9 font-medium text-primary hover:underline" onClick={resetFilters}>조건 초기화</button>}
+          </div>
+        )}
+      </section>
 
       {tab === "done" && (counts.need > 0 || needOnly) && (
         <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-sm">
-          <Button size="sm" variant={needOnly ? "default" : "outline"} className={cn("gap-1.5 rounded-full", !needOnly && "bg-card")} aria-pressed={needOnly} onClick={() => setNeedOnly((x) => !x)}>
+          <Button size="sm" variant={needOnly ? "default" : "outline"} className={cn("gap-1.5 rounded-full", !needOnly && "bg-card")} aria-pressed={needOnly} onClick={() => { if (!needOnly) setView("list"); setNeedOnly(!needOnly); setLimit(100); }}>
             <AlertTriangle className="h-4 w-4" />수리 기록 없음 {counts.need}건{needOnly ? "만 보는 중" : "만 보기"}
           </Button>
-          <span className="text-xs text-muted-foreground">끝냈는데 수리 이력이 없는 방문이에요. 「기록하기」로 새로 넣거나 이미 넣은 수리와 이으면 원장 청구·재고가 맞아요.</span>
+          <span className="text-xs text-muted-foreground">{canManage ? "목록의 「기록하기」에서 수리 이력을 새로 넣거나 기존 수리와 이을 수 있어요." : "방문은 완료됐지만 수리 이력이 연결되지 않았어요."}</span>
         </div>
       )}
 
-      {(tab === "today" || view === "map") && shown.length > 0 && (
+      {(tab === "today" || view === "map") && (route.size > 0 || noCoords > 0) && (
         <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-dashed px-3 py-2 text-sm">
-          <Button size="sm" variant="secondary" className="gap-1.5" onClick={locate} disabled={locating}>
+          {route.size > 0 && <Button size="sm" variant="secondary" className="gap-1.5" onClick={locate} disabled={locating}>
             <LocateFixed className={cn("h-4 w-4", locating && "animate-pulse")} /> {origin ? "내 위치 다시" : "내 위치에서 가까운 순"}
-          </Button>
+          </Button>}
           <span className="text-xs text-muted-foreground">
-            {`${origin ? "내 위치" : `${homeBranch} 사무실`}에서 가까운 순으로 번호를 붙였어요.`}
-            {noCoords > 0 && ` 위치를 못 찾은 ${noCoords}곳은 지도에서 빠져요 (지도에서 「위치 옮기기」로 지정).`}
+            {route.size > 0 && `${origin ? "내 위치" : `${homeBranch} 사무실`}에서 가까운 순으로 번호를 붙였어요.`}
+            {noCoords > 0 && ` 위치를 못 찾은 ${noCoords}곳은 지도에서 빠져요.`}
           </span>
         </div>
       )}
 
       {isLoading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">{[1, 2, 3, 4, 5, 6].map((i) => <Skeleton key={i} className="h-48 rounded-3xl" />)}</div>
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">{[1, 2, 3, 4, 5, 6].map((i) => <Skeleton key={i} className="h-48 rounded-3xl" />)}</div>
       ) : error ? (
         <div className="rounded-3xl border border-destructive/50 bg-destructive/5 p-6 text-center">
           <p className="text-destructive font-medium">불러오지 못했어요</p>
-          <p className="text-sm text-muted-foreground mt-1">{(error as Error).message}</p>
+          <Button className="mt-3" variant="outline" onClick={() => void refetch()}>다시 시도</Button>
         </div>
       ) : view === "map" ? (
         <Suspense fallback={<Skeleton className="h-[60vh] rounded-3xl" />}>
@@ -227,11 +246,11 @@ export default function OnsiteRepairs() {
         </Suspense>
       ) : shown.length === 0 ? (
         <div className="rounded-3xl border border-border/70 bg-card py-16 text-center text-muted-foreground text-sm">
-          {tab === "today" ? "오늘 가기로 한 곳이 없어요. 카드의 「오늘 가기」를 눌러 담아 보세요." : search || branch !== "전체" || mine ? "조건에 맞는 방문수리가 없어요." : "방문수리 항목이 없어요."}
+          {hasFilters ? "조건에 맞는 방문수리가 없어요." : tab === "today" && canManage ? "오늘 갈 곳이 없어요. 할 일에서 「오늘 가기」를 눌러 보세요." : "방문수리 항목이 없어요."}
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
             {routed.slice(0, limit).map((v) => (
               <VisitCard key={v.id} visit={v} canManage={canManage} order={route.get(v.id)}
                 onEdit={(x) => setModal({ open: true, visit: x })}

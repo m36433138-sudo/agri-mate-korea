@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { TripShareCard } from "@/components/location/TripShare";
 import { VisitShortcut } from "./VisitShortcut";
 import { MapPin, Navigation, Map } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -37,11 +38,11 @@ export function LiveStaffPanel({ canVisit }: { canVisit: boolean }) {
   return (
     <section className="min-w-0 overflow-hidden rounded-3xl bg-card border border-border/70 card-shadow">
       {canVisit && <VisitShortcut />}
-      <div className="space-y-2 px-4 pb-4 pt-2">
+      <div className="space-y-2 px-4 py-1.5">
         <div className="flex flex-wrap items-center justify-between gap-x-2">
           <h2 className="flex min-h-11 items-center gap-2 text-sm font-bold">
             <span className={cn("h-2 w-2 rounded-full", staff.length ? "bg-up" : "bg-muted-foreground/50")} />
-            위치 공유{!isLoading && !isError && <span className="tabular-nums">{staff.length}명</span>}
+            공유 중인 직원{!isLoading && !isError && <span className="tabular-nums">{staff.length}명</span>}
           </h2>
           {canVisit && <Link to="/onsite-repairs?view=map" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary">
             <Map className="h-4 w-4" />지도로 보기
@@ -49,9 +50,7 @@ export function LiveStaffPanel({ canVisit }: { canVisit: boolean }) {
         </div>
         {isLoading ? <Skeleton className="h-20 rounded-2xl" /> : isError ? (
           <p role="alert" className="text-sm text-muted-foreground">공유 위치를 불러오지 못했어요.</p>
-        ) : staff.length === 0 ? (
-          <p className="text-xs text-muted-foreground">지금 위치를 공유 중인 직원이 없어요. 출장 갈 때 「출장 위치 공유」를 켜면 여기에 떠요.</p>
-        ) : (
+        ) : staff.length > 0 && (
           <>
             <LiveStaffMap staff={staff} />
             {staff.some((p) => p.rough) && (
@@ -84,6 +83,7 @@ export function LiveStaffPanel({ canVisit }: { canVisit: boolean }) {
           </>
         )}
       </div>
+      <TripShareCard />
     </section>
   );
 }

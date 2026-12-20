@@ -4,7 +4,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { Skeleton } from "@/components/ui/skeleton";
 import MessengerFeedCard from "@/components/dashboard/MessengerFeedCard";
-import { TripShareCard } from "@/components/location/TripShare";
 import { InstallAppBanner } from "@/components/dashboard/InstallAppBanner";
 import { VehicleInspectionBanner } from "@/components/assets/VehicleInspectionBanner";
 import { LiveStaffPanel } from "@/components/dashboard/LiveStaffPanel";
@@ -126,11 +125,11 @@ export default function Dashboard() {
   const sales = shortWon(trend.thisMonth.total);
   const won = shortWon(receivableOutstanding);
   const yearTotal = trend.months.reduce((s, m) => s + m.total, 0);
-  const quickActions: { label: string; icon: LucideIcon; to: string }[] = [
-    ...(hasPermission("view_operations") ? [{ label: "작업현황판", icon: ClipboardList, to: "/dashboard/operations" }] : []),
-    ...(hasPermission("view_stats") ? [{ label: "실적 현황", icon: TrendingUp, to: "/dashboard/stats" }] : []),
+  const quickActions: { label: string; icon: LucideIcon; tone: string; to: string }[] = [
+    ...(hasPermission("view_operations") ? [{ label: "작업현황판", icon: ClipboardList, tone: "bg-primary/10 text-primary", to: "/dashboard/operations" }] : []),
+    ...(hasPermission("view_stats") ? [{ label: "실적 현황", icon: TrendingUp, tone: "bg-violet-500/10 text-violet-600 dark:text-violet-300", to: "/dashboard/stats" }] : []),
     // 「기계 매출은 어디서 하나요?」: 재고 기계를 골라 판매 처리
-    ...(isAdmin || hasPermission("add_machines") || hasPermission("edit_machines") ? [{ label: "기계 판매", icon: HandCoins, to: "/machines?sell=1" }] : []),
+    ...(isAdmin || hasPermission("add_machines") || hasPermission("edit_machines") ? [{ label: "기계 판매", icon: HandCoins, tone: "bg-amber-500/10 text-amber-700 dark:text-amber-300", to: "/machines?sell=1" }] : []),
   ];
 
   return (
@@ -158,7 +157,7 @@ export default function Dashboard() {
           <nav aria-label="업무 바로가기" className="flex rounded-3xl border border-border/70 bg-card p-2 card-shadow">
             {quickActions.map((a) => (
               <Link key={a.to} to={a.to} className="flex min-w-0 flex-1 flex-col items-center gap-2 rounded-2xl py-3 text-center text-xs font-semibold hover:bg-muted">
-                <span className="grid h-10 w-10 place-items-center rounded-2xl bg-primary/10 text-primary">
+                <span className={`grid h-10 w-10 place-items-center rounded-2xl ${a.tone}`}>
                   <a.icon className="h-5 w-5" />
                 </span>
                 {a.label}
@@ -172,7 +171,6 @@ export default function Dashboard() {
             </button>
           </nav>
           <div className="order-2 min-w-0 space-y-4">
-            <TripShareCard />
             <MyLeaveCard />
           </div>
         </div>

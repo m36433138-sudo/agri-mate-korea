@@ -1,69 +1,36 @@
-import { ChevronRight, MapPin } from "lucide-react";
+import { ArrowUpRight, MapPin } from "lucide-react";
 import { Link } from "react-router-dom";
 
-/** 방문수리 목록으로 가는 그림 링크. 실제 직원 지도는 바로 아래에서만 표시해요. */
+/** 사진은 방문 목록의 표지예요. 실제 출장 위치는 아래 지도에만 표시해요. */
 export function VisitShortcut() {
   return (
     <Link
       to="/onsite-repairs"
-      className="group relative isolate flex min-h-32 flex-col justify-center overflow-hidden bg-primary/10 py-5 pl-5 pr-[45%] transition-colors hover:bg-primary/15 focus-visible:ring-inset"
+      className="group relative isolate flex min-h-40 flex-col items-start justify-center overflow-hidden bg-gradient-to-br from-[#eaf4ff] via-[#f1f8ff] to-[#badaff] py-5 pl-5 pr-[46%] focus-visible:ring-inset dark:from-[#102542] dark:via-[#19385c] dark:to-[#a9cdef]"
     >
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 360 136"
-        preserveAspectRatio="none"
-        className="absolute inset-0 -z-10 h-full w-full"
-      >
-        <circle cx="298" cy="34" r="21" className="fill-amber-300/80" />
-        <path
-          d="M215 45q1-10 11-10a16 16 0 0 1 31 0q12 0 14 10zM301 49a9 9 0 0 1 10-7 13 13 0 0 1 25 1q8 0 10 6z"
-          className="fill-white/80 dark:fill-white/15"
-        />
-        <path d="M78 136Q180 46 248 70T360 52V136" className="fill-primary/15" />
-        <path d="M0 129Q122 97 200 94T360 65V136H0" className="fill-up/25" />
-        <path d="M0 136Q203 79 360 94V136" className="fill-up/40" />
-        <path d="M77 136Q172 107 360 105V136" className="fill-amber-200/80 dark:fill-amber-400/25" />
-        <path
-          d="M102 136Q210 110 360 118"
-          fill="none"
-          strokeDasharray="9 7"
-          strokeWidth="2"
-          className="stroke-white/90"
-        />
-      </svg>
-      <svg aria-hidden="true" viewBox="0 0 176 116" className="absolute bottom-0 right-1 -z-10 w-[47%] max-w-48">
-        <path d="M156 85V47m-12 38V58" className="stroke-emerald-900" strokeWidth="4" />
-        <ellipse cx="156" cy="45" rx="10" ry="26" className="fill-emerald-700" />
-        <ellipse cx="143" cy="59" rx="8" ry="16" className="fill-emerald-500" />
-        <ellipse cx="84" cy="97" rx="72" ry="6" className="fill-slate-900/20" />
-        <g transform="rotate(-4 80 72)">
-          <rect x="15" y="31" width="83" height="55" rx="5" className="fill-white stroke-slate-300" />
-          <path d="M15 69h83v16H15zM101 43h22q6 0 10 6l14 21v17h-46z" className="fill-primary" />
-          <path d="M107 49h15q4 0 6 4l9 14h-30z" className="fill-slate-800" />
-          <path d="M115 50h7l-7 16h-7z" className="fill-sky-200/40" />
-          <rect x="106" y="71" width="9" height="3" rx="1" className="fill-slate-800" />
-          <rect x="138" y="73" width="10" height="6" rx="2" className="fill-amber-200" />
-          <rect x="13" y="83" width="137" height="6" rx="2" className="fill-slate-700" />
-          <text x="56" y="57" textAnchor="middle" fontWeight="900" fontSize="15" className="fill-blue-700">
-            CSGM
-          </text>
-          {[38, 124].map((x) => (
-            <g key={x}>
-              <circle cx={x} cy="88" r="12" className="fill-slate-800" />
-              <circle cx={x} cy="88" r="6" className="fill-slate-300" />
-            </g>
-          ))}
-        </g>
-      </svg>
-      <span className="flex items-center gap-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
-        <MapPin className="h-4 w-4" />
-        출장 준비
+      <div aria-hidden="true" className="absolute inset-y-0 right-0 -z-10 w-[65%] bg-gradient-to-b from-[#a7d4ff] via-[#f1f9ff] to-[#d7ecff] [mask-image:linear-gradient(90deg,transparent,black_48%)]">
+        <svg viewBox="0 0 240 160" preserveAspectRatio="none" className="h-full w-full">
+          <path fill="white" opacity=".75" d="M35 46q1-6 9-6a11 11 0 0 1 21 0q10-1 12 6zm158-19q3-6 10-5a9 9 0 0 1 17 0q6-1 9 5z" />
+          <path fill="#c1dffa" d="M0 103Q45 72 88 85T170 81T240 69V113H0Z" />
+          <path fill="#96c4ef" d="M0 112Q60 82 130 101T240 85V114H0Z" />
+          <path fill="#d7ebfb" d="M0 109H240V160H0Z" />
+          <path fill="white" d="M37 109l1-44h1l1 44zm1-44L36 44l3 8v13l17 10-10-3-8-7-17 10 6-7z" />
+          <path stroke="white" strokeWidth="2" d="M0 119H240M0 128H240M0 147H240M100 109L-50 160M104 109L9 160M108 109L65 160M112 109L118 160M116 109L176 160M120 109L237 160M124 109L315 160" />
+        </svg>
+      </div>
+      <span aria-hidden="true" className="absolute bottom-[11%] right-[6%] -z-10 h-4 w-[37%] rounded-[50%] bg-slate-900/30 blur-md" />
+      <img
+        src="/products/yt6135-yt6145.jpg"
+        alt=""
+        className="absolute right-[1%] -z-10 h-[92%] w-[48%] object-contain mix-blend-multiply motion-safe:transition-transform motion-safe:group-hover:scale-105"
+      />
+      <span className="flex items-center gap-1 text-xs font-bold text-blue-700 dark:text-blue-200">
+        <MapPin className="h-4 w-4" /> 출장 준비
       </span>
-      <span className="mt-1 flex items-center text-xl font-bold tracking-tight">
-        방문수리 접수
-        <ChevronRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />
+      <span className="mt-1 text-[22px] font-extrabold tracking-tight sm:text-2xl">방문수리 접수</span>
+      <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#153561] px-3 py-2 text-xs font-bold text-white group-hover:bg-blue-700 dark:bg-white dark:text-slate-900 dark:group-hover:bg-blue-100">
+        방문 일정 보기 <ArrowUpRight className="h-4 w-4" />
       </span>
-      <span className="mt-1 text-xs text-foreground/75">방문 일정과 순서 확인</span>
     </Link>
   );
 }
