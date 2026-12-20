@@ -108,7 +108,7 @@ export default function CustomersList() {
     }
   };
 
-  const { data: customers, isLoading } = useQuery({
+  const { data: customers, isLoading, isError, refetch } = useQuery({
     queryKey: ["customers"],
     queryFn: async () => {
       const all: Customer[] = [];
@@ -155,35 +155,34 @@ export default function CustomersList() {
     }
   };
 
-  // 이름 이니셜용 색상
   // 천 명이 넘어도 휴대폰에서 가볍게: 100명씩 그린다
   const [shown, setShown] = useState(100);
   // 나만의 고객: ☆ 로 고른 고객만 (메모 포함)
   const [mine, setMine] = useState<"all" | "mine">(() => { try { return localStorage.getItem("customers.view") === "mine" ? "mine" : "all"; } catch { return "all"; } });
-  const { data: favs = [] } = useFavorites();
+  const { data: favs = [], isLoading: favLoading, isError: favError, refetch: retryFavorites } = useFavorites();
   const favSet = new Set(favs.map((f) => f.customer_id));
   const noteOf = new Map(favs.map((f) => [f.customer_id, f.note]));
   const list = mine === "mine" ? (filtered ?? []).filter((c) => favSet.has(c.id)) : filtered;
   useEffect(() => setShown(100), [search, mine]);
   useEffect(() => { try { localStorage.setItem("customers.view", mine); } catch { /* 무시 */ } }, [mine]);
 
-  const getAvatarColor = (name: string) => {
-    const colors = ["bg-primary/80", "bg-info/80", "bg-warning/80", "bg-success/80", "bg-purple-500/80", "bg-pink-500/80"];
-    let hash = 0;
-    for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
-    return colors[Math.abs(hash) % colors.length];
-  };
+  const loading = isLoading || (mine === "mine" && favLoading);
+  const failed = isError || (mine === "mine" && favError);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <PageHeader
+        className="flex-row flex-wrap items-center gap-2"
         title="고객관리"
-        sub={isLoading ? "불러오는 중…" : <>전체 {(customers?.length ?? 0).toLocaleString("ko-KR")}명{search && <> · 찾은 고객 {(filtered?.length ?? 0).toLocaleString("ko-KR")}명</>}</>}
+        sub={<span role="status">
+          {failed ? "조회 실패" : loading ? "불러오는 중…" :
+            (search ? "검색 결과 " : mine === "mine" ? "내 고객 " : "전체 ") + list.length.toLocaleString("ko-KR") + "명"}
+        </span>}
         actions={
           <>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" className="h-11 rounded-full bg-card px-4" disabled={importing || cleaning}>
+                <Button variant="outline" className="h-11 rounded-xl bg-card px-3 sm:px-4" disabled={importing || cleaning}>
                   {importing || cleaning ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <MoreHorizontal className="h-4 w-4 mr-1.5" />}
                   {importing ? "가져오는 중…" : cleaning ? "정리 중…" : "관리"}
                 </Button>
@@ -199,48 +198,58 @@ export default function CustomersList() {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            <Button className="h-11 rounded-full px-5" onClick={() => setOpen(true)}>
+            <Button className="h-11 rounded-xl px-3 sm:px-5" onClick={() => setOpen(true)}>
               <Plus className="h-4 w-4 mr-1" /> 고객 등록
             </Button>
           </>
         }
       />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Segmented<"all" | "mine"> label="보기" value={mine} onChange={setMine} options={[{ value: "all", label: "전체 고객" }, { value: "mine", label: `★ 내 고객 ${favs.length}` }]} />
-        <SearchField value={search} onChange={setSearch} placeholder="이름, 연락처, 주소로 찾기" className="max-w-xl" />
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+        <div role="search" aria-label="고객 검색" className="w-full sm:max-w-xl sm:flex-1">
+          <SearchField value={search} onChange={setSearch} placeholder="이름 또는 연락처로 찾기" />
+        </div>
+        <div className="[&_button]:flex-1 sm:shrink-0">
+          <Segmented<"all" | "mine"> label="보기" value={mine} onChange={setMine} options={[
+            { value: "all", label: "전체 고객" },
+            { value: "mine", label: <>★ 내 고객{!favLoading && !favError && ` ${favs.length}`}</> },
+          ]} />
+        </div>
       </div>
 
       {/* 고객 목록 */}
-      {isLoading ? (
+      {failed ? (
+        <div role="alert" className="rounded-3xl bg-card p-6 text-center text-sm">
+          고객 목록을 불러오지 못했어요.
+          <Button variant="outline" className="ml-2" onClick={() => void (isError ? refetch() : retryFavorites())}>다시 시도</Button>
+        </div>
+      ) : loading ? (
         <div className="space-y-2">{[1,2,3,4,5].map(i => <Skeleton key={i} className="h-16 w-full rounded-2xl" />)}</div>
       ) : list?.length === 0 ? (
-        <div className="rounded-3xl border border-border/70 bg-card py-16 text-center text-muted-foreground text-sm">
-          {mine === "mine" && !search ? "아직 내 고객이 없어요. 고객 옆 ☆ 를 누르면 여기 모여요." : search ? `"${search}"에 해당하는 고객이 없습니다.` : "등록된 고객이 없습니다."}
+        <div className="rounded-3xl border border-border/70 bg-card px-5 py-16 text-center text-muted-foreground text-sm [overflow-wrap:anywhere]">
+          {mine === "mine" && !search ? "아직 내 고객이 없어요. 고객 옆 ☆ 를 누르면 여기 모여요." : search ? (mine === "mine" ? "내 고객에 검색 결과가 없어요. 전체 고객에서도 찾아보세요." : "검색 결과가 없어요. 이름이나 연락처를 확인해 주세요.") : "등록된 고객이 없습니다."}
         </div>
       ) : (
         <>
-          <div className="rounded-3xl border border-border/70 bg-card card-shadow overflow-hidden p-1.5 sm:p-2 grid lg:grid-cols-2 gap-x-2">
+          <div className="rounded-3xl border border-border/70 bg-card card-shadow overflow-hidden px-2 sm:px-3 grid lg:grid-cols-2 gap-x-4 divide-y divide-border/60 lg:divide-y-0">
             {list?.slice(0, shown).map((c) => (
-              <div key={c.id} className="flex items-center gap-2 px-2.5 py-2.5 rounded-2xl hover:bg-foreground/[0.04] transition-colors group">
+              <div key={c.id} className="flex min-w-0 items-center gap-1 px-1 py-3 sm:gap-2 sm:px-2 hover:bg-foreground/[0.04] transition-colors group">
                 <Link to={`/customers/${c.id}`} className="flex items-center gap-3 flex-1 min-w-0">
-                  <div className={`w-10 h-10 rounded-full flex items-center justify-center text-white text-[15px] font-bold shrink-0 ${getAvatarColor(c.name)}`}>
+                  <div aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary/10 font-bold text-primary">
                     {c.name.charAt(0)}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <p className="font-semibold text-[15px] truncate">{c.name}</p>
+                      <p className="font-semibold text-[15px] [overflow-wrap:anywhere]">{c.name}</p>
                       {c.grade && <CustomerGradeBadge grade={c.grade} />}
                     </div>
-                    <p className="text-[13px] text-muted-foreground truncate">
-                      {c.phone}
-                      {c.address ? ` · ${c.address}` : ""}
-                    </p>
+                    {c.phone && <p className="truncate text-[13px] tabular-nums text-muted-foreground">{c.phone}</p>}
+                    {c.address && <p className="line-clamp-2 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">{c.address}</p>}
                     {noteOf.get(c.id) && <p className="text-[12px] text-amber-700 dark:text-amber-300 truncate">★ {noteOf.get(c.id)}</p>}
                   </div>
                   <ChevronRight className="h-4 w-4 text-muted-foreground/0 group-hover:text-muted-foreground/60 transition-colors shrink-0 hidden sm:block" />
                 </Link>
-                <FavoriteStar customerId={c.id} size="sm" />
+                <FavoriteStar customerId={c.id} size="sm" className="h-10 w-10 shrink-0" />
                 {c.phone && (
                   <a
                     href={`tel:${c.phone}`}
