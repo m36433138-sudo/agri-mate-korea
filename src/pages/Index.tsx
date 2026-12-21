@@ -8,6 +8,7 @@ import { InstallAppBanner } from "@/components/dashboard/InstallAppBanner";
 import { VehicleInspectionBanner } from "@/components/assets/VehicleInspectionBanner";
 import { LiveStaffPanel } from "@/components/dashboard/LiveStaffPanel";
 import { MyLeaveCard } from "@/pages/MyLeave";
+import { TodayCalendarCard } from "@/components/calendar/TodayCalendarCard";
 import { useAppUpdates, useUnseenUpdates } from "@/lib/appUpdates";
 import { Megaphone } from "lucide-react";
 import { Panel } from "@/components/dashboard/Panel";
@@ -193,6 +194,7 @@ export default function Dashboard() {
             </button>
           </nav>
           <div className="order-2 min-w-0 space-y-4">
+            <TodayCalendarCard />
             <MyLeaveCard />
           </div>
         </div>
