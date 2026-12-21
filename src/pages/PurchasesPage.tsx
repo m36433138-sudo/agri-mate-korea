@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PageHeader, SearchField, Segmented, ShowMore } from "@/components/page/PageParts";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useCards, cardByLast4 } from "@/components/expenses/Cards";
@@ -38,7 +39,8 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 
 /** 매입관리 사용법: 다른 직원이 처음 볼 때 화면 사진으로 (접어 두면 기억한다) */
 function PurchaseGuide() {
-  const [open, setOpen] = useState(() => { try { return localStorage.getItem("purchases.guide") !== "closed"; } catch { return true; } });
+  // 처음에는 접어 두고 한 줄만 (펼치면 그 선택을 기억한다)
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem("purchases.guide") === "open"; } catch { return false; } });
   const [zoom, setZoom] = useState<string | null>(null);
   const toggle = () => { const v = !open; setOpen(v); try { localStorage.setItem("purchases.guide", v ? "open" : "closed"); } catch { /* 기억 못 해도 된다 */ } };
   const steps = [
@@ -95,6 +97,11 @@ export default function PurchasesPage() {
   const tab: Tab = asked === "settle" && !canSettle ? "list" : asked;
   const setTab = (t: Tab) => { const n = new URLSearchParams(params); n.set("tab", t); setParams(n, { replace: true }); };
   const today = kstToday();
+  const tabOptions: { value: Tab; label: string }[] = [
+    { value: "list", label: "매입" }, { value: "payable", label: "미지급" }, { value: "payments", label: "출금 내역" }, { value: "ledger", label: "거래처 원장" },
+    { value: "prices", label: "단가 이력" }, { value: "report", label: "현황" },
+    ...(canSettle ? [{ value: "settle" as const, label: "얀마 정산" }] : []),
+  ];
 
   const { data: purchases = [], isLoading } = useAllPurchases();
   const { data: payments = [] } = useVendorPayments();
@@ -185,12 +192,15 @@ export default function PurchasesPage() {
 
       <PurchaseGuide />
 
-      <div className="overflow-x-auto -mx-1 px-1">
-        <Segmented<Tab> label="보기" value={tab} onChange={setTab} options={[
-          { value: "list", label: "매입" }, { value: "payable", label: "미지급" }, { value: "payments", label: "출금 내역" }, { value: "ledger", label: "거래처 원장" },
-          { value: "prices", label: "단가 이력" }, { value: "report", label: "현황" },
-          ...(canSettle ? [{ value: "settle" as const, label: "얀마 정산" }] : []),
-        ]} />
+      {/* 휴대폰: 지금 보는 탭 이름 + 전체 메뉴 (옆으로 밀어야 보이는 탭이 없게) / 넓은 화면: 버튼 줄 */}
+      <div className="sm:hidden">
+        <Select value={tab} onValueChange={(v) => setTab(v as Tab)}>
+          <SelectTrigger className="h-11 rounded-xl font-semibold" aria-label="보기"><SelectValue /></SelectTrigger>
+          <SelectContent>{tabOptions.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent>
+        </Select>
+      </div>
+      <div className="hidden sm:block overflow-x-auto -mx-1 px-1">
+        <Segmented<Tab> label="보기" value={tab} onChange={setTab} options={tabOptions} />
       </div>
 
       {isLoading ? <Skeleton className="h-64 rounded-3xl" />

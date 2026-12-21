@@ -8,6 +8,7 @@ import { useDocuments } from "@/hooks/useDocuments";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useToast } from "@/hooks/use-toast";
 import { differenceInDays, parseISO } from "date-fns";
+import { todayKst } from "@/lib/kstDate";
 
 const DOC_TYPE_TABS: Array<{ key: string; label: string }> = [
   { key: "all",         label: "전체" },
@@ -30,7 +31,7 @@ export function DocumentList({ filters, onAdd, onEdit, onCreateFinance }: Props)
   const { userId, isAdmin } = useUserRole();
   const { toast } = useToast();
 
-  const today = new Date().toISOString().split("T")[0];
+  const today = todayKst();
 
   // active doc type tab (로컬 상태로 관리)
   const [docTypeTab, setDocTypeTab] = useState("all");

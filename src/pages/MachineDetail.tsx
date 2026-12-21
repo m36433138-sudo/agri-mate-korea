@@ -42,6 +42,7 @@ import { MachineKeyNumber } from "@/components/machines/MachineKeyNumber";
 import { MachineStorageLocation } from "@/components/machines/StorageLocation";
 import { MachineBoardReservation } from "@/components/operations/BoardReservation";
 import { classificationChoices, classificationLabel } from "@/lib/machineModels";
+import { todayKst } from "@/lib/kstDate";
 
 const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "존디어", "펜트", "도이치바", "기타"];
 const MACHINE_TYPES = ["새기계", "중고기계", "타사기계"];
@@ -865,7 +866,7 @@ function EditMachineDialog({ open, onOpenChange, machine }: { open: boolean; onO
 function TradeInDialog({ open, onOpenChange, machine }: { open: boolean; onOpenChange: (v: boolean) => void; machine: any }) {
   const { toast } = useToast();
   const qc = useQueryClient();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayKst();
   const [form, setForm] = useState({
     trade_in_price: "",
     trade_in_date: today,

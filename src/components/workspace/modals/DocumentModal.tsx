@@ -14,6 +14,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { useToast } from "@/hooks/use-toast";
 import type { Document, DocType } from "@/types/workspace";
 import { DOC_TYPE_LABELS, DOC_STATUS_OPTIONS } from "@/types/workspace";
+import { todayKst } from "@/lib/kstDate";
 
 interface Props {
   open: boolean;
@@ -27,7 +28,7 @@ export function DocumentModal({ open, onClose, initialData, onCreateFinance }: P
   const { addDocument, updateDocument } = useDocuments();
   const { toast } = useToast();
 
-  const today = new Date().toISOString().split("T")[0];
+  const today = todayKst();
 
   const [form, setForm] = useState({
     doc_type: "quotation" as string,

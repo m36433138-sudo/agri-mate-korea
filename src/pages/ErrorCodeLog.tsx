@@ -24,6 +24,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { ResolutionLines } from "@/components/errorCodes/ResolutionLines";
 import { RecordFeedback, useRecordFeedback } from "@/components/errorCodes/RecordFeedback";
 import { SELECT_ERROR_RECORDS, recordDate, recordMachine, recordMachineText, recordTech } from "@/lib/errorCodeRecords";
+import { todayKst } from "@/lib/kstDate";
 
 type Row = ErrorCodeLogRow;
 
@@ -86,7 +87,7 @@ export default function ErrorCodeLog() {
     mutationFn: async ({ id, value }: { id: string; value: boolean }) => {
       const { error } = await supabase
         .from("repair_error_codes" as any)
-        .update({ is_resolved: value, resolved_at: value ? new Date().toISOString().slice(0, 10) : null } as any)
+        .update({ is_resolved: value, resolved_at: value ? todayKst() : null } as any)
         .eq("id", id);
       if (error) throw error;
     },

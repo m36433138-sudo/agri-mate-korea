@@ -19,6 +19,7 @@ import { ShareQuoteDialog } from "@/components/quotes/ShareQuoteDialog";
 import { won, calcLine } from "@/lib/quoteTypes";
 import type { Company, QuoteItem, QuoteProduct } from "@/lib/quoteTypes";
 import { useQuery } from "@tanstack/react-query";
+import { todayKst } from "@/lib/kstDate";
 
 export default function QuoteEditor() {
   const { id } = useParams();
@@ -28,7 +29,7 @@ export default function QuoteEditor() {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [companyId, setCompanyId] = useState<string>("");
   const [quoteNumber, setQuoteNumber] = useState<string>("");
-  const [quoteDate, setQuoteDate] = useState(new Date().toISOString().slice(0, 10));
+  const [quoteDate, setQuoteDate] = useState(todayKst());
 
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [customerName, setCustomerName] = useState("");

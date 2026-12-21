@@ -92,7 +92,8 @@ export default function PartSalesPage() {
       </div>
 
       <div className="flex flex-col lg:flex-row lg:items-center gap-2">
-        <div className="flex items-center gap-2 overflow-x-auto -mx-4 px-4 lg:mx-0 lg:px-0">
+        {/* 휴대폰에서는 기간·지점을 한 줄씩 (한 줄에 두면 「강진」이 가려져요) */}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
           <Segmented<Period>
             label="기간"
             value={period}
@@ -100,7 +101,7 @@ export default function PartSalesPage() {
             options={[{ value: "today", label: "오늘" }, { value: "month", label: "이번 달" }, { value: "last", label: "지난 달" }, { value: "all", label: "전체" }]}
           />
           <Segmented<"all" | "장흥" | "강진">
-            label="지점"
+            label="조회 지점"
             value={branch}
             onChange={setBranch}
             options={[{ value: "all", label: "두 지점" }, { value: "장흥", label: "장흥" }, { value: "강진", label: "강진" }]}

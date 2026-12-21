@@ -51,6 +51,7 @@ import { toastDeleted } from "@/components/trash/undoDelete";
 import { useRelatedMachines } from "@/components/customers/sharedMachineData";
 import { BillTag } from "@/components/customers/BillCustomerPicker";
 import { billNameOf, mergeCustomerRepairs } from "@/lib/billCustomer";
+import { todayKst } from "@/lib/kstDate";
 
 const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "존디어", "펜트", "도이치바", "기타"];
 
@@ -165,7 +166,7 @@ export default function CustomerDetail() {
   const machineHistory = useMemo(() => {
     if (!id) return [];
     const map = new Map<string, any>();
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayKst();
 
     const diffDays = (from: string | null, to: string | null) => {
       if (!from || !to) return 0;
@@ -538,7 +539,7 @@ export default function CustomerDetail() {
             <div className="space-y-2">
               {receivables.map((r) => {
                 const balance = outstandingOf(r);
-                const todayStr = new Date().toISOString().slice(0, 10);
+                const todayStr = todayKst();
                 const overdue = !r.is_paid && !!r.due_date && r.due_date < todayStr;
                 return (
                   <button

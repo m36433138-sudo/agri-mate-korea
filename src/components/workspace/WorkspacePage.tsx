@@ -29,6 +29,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 
 import type { Task, Log, Document, FinanceRecord, CalendarEvent, WorkspaceFilters } from "@/types/workspace";
 import { CATEGORY_DOT_COLORS, CATEGORY_LABELS } from "@/types/workspace";
+import { addDaysKst, todayKst } from "@/lib/kstDate";
 
 type ModalState =
   | { type: "task"; data?: Task }
@@ -61,10 +62,8 @@ export default function WorkspacePage() {
     setFilters((f) => ({ ...f, [key]: value }));
 
   // ── 알림 배지 계산 ──────────────────────────────────────────
-  const today = new Date().toISOString().split("T")[0];
-  const d3 = new Date();
-  d3.setDate(d3.getDate() + 3);
-  const d3str = d3.toISOString().split("T")[0];
+  const today = todayKst();
+  const d3str = addDaysKst(3);
 
   const urgentCount = useMemo(() => {
     let count = 0;

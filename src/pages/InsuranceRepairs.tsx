@@ -194,7 +194,8 @@ export default function InsuranceRepairs() {
             <>
               {/* 휴대폰: 단계 고르기 + 목록 */}
               <div className="md:hidden space-y-3">
-                <div className="flex gap-2 overflow-x-auto -mx-4 px-4 pb-1">
+                {/* 전체 + 다섯 단계 = 3열 두 줄 (옆으로 밀지 않아도 다 보이게) */}
+                <div className="grid grid-cols-3 gap-1.5">
                   {(["전체", ...BOARD_STATUSES] as const).map((st) => {
                     const n = st === "전체" ? active.length : active.filter((r) => r.status === st).length;
                     const on = phoneStatus === st;
@@ -203,12 +204,12 @@ export default function InsuranceRepairs() {
                         key={st}
                         onClick={() => setPhoneStatus(st as InsuranceStatus | "전체")}
                         aria-pressed={on}
-                        className={`shrink-0 h-10 px-3.5 rounded-full border text-sm font-medium flex items-center gap-1.5 transition-colors ${
+                        className={`min-w-0 h-11 px-2 rounded-xl border text-[13px] font-medium flex items-center justify-center gap-1 transition-colors ${
                           on ? "bg-foreground text-background border-foreground" : "bg-card border-border/70 text-muted-foreground"
                         }`}
                       >
-                        {st !== "전체" && <i className="w-2 h-2 rounded-full" style={{ background: STATUS_DOT[st as InsuranceStatus] }} />}
-                        {st} <span className="tabular-nums opacity-70">{n}</span>
+                        {st !== "전체" && <i className="w-2 h-2 rounded-full shrink-0" style={{ background: STATUS_DOT[st as InsuranceStatus] }} />}
+                        <span className="truncate">{st}</span> <span className="tabular-nums opacity-70 shrink-0">{n}</span>
                       </button>
                     );
                   })}

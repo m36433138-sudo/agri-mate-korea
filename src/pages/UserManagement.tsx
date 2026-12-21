@@ -21,6 +21,7 @@ import type { AppRole } from "@/hooks/useUserRole";
 import type { Customer } from "@/types/database";
 import { PERMISSION_GROUPS, PERMISSION_LABELS, PERMISSION_PRESETS, ALL_PERMISSIONS, STAFF_SHARED_PERMISSIONS, RISK_LABEL, riskSummary, type PermissionRisk } from "@/lib/permissions";
 import PermissionOverview, { RiskBadge, RISK_TONE } from "@/components/users/PermissionOverview";
+import { todayKst } from "@/lib/kstDate";
 
 type TeamType = "영업팀" | "기사팀" | "사무팀";
 
@@ -453,7 +454,7 @@ function EmployeesTab() {
     mutationFn: async ({ id, isActive }: { id: string; isActive: boolean }) => {
       const updates: any = {
         is_active: isActive,
-        resigned_at: isActive ? null : new Date().toISOString().slice(0, 10),
+        resigned_at: isActive ? null : todayKst(),
       };
       const { error } = await (supabase as any).from("employees").update(updates).eq("id", id);
       if (error) throw error;

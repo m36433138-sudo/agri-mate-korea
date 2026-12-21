@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { CustomerSearchInput } from "@/components/CustomerSearchInput";
 import PartCodeAutocomplete from "@/components/PartCodeAutocomplete";
 import { Plus, Trash2, Pencil, Search, Truck, PackageCheck, Handshake, ClipboardList } from "lucide-react";
+import { todayKst } from "@/lib/kstDate";
 
 const BRANCHES = ["장흥", "강진"] as const;
 const STATUSES = ["주문접수", "배송중", "배송완료", "전달완료"] as const;
@@ -67,7 +68,7 @@ const emptyForm = () => ({
   customer_name: "",
   customer_phone: "",
   branch: "장흥",
-  order_date: new Date().toISOString().slice(0, 10),
+  order_date: todayKst(),
   requester: "",
   status: "주문접수" as Status,
   notes: "",
