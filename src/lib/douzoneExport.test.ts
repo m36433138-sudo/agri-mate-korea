@@ -77,6 +77,13 @@ describe("입금·할인·대물", () => {
     expect([a.source, a.lines[0].code]).toEqual(["할인", "403"]);
     expect([b.source, b.lines[0].code]).toEqual(["대물", "146"]);
   });
+  it("융자금·판매금융 입금은 얀마로 바로 간 돈이라 외상매입금과 맞바꾼다", () => {
+    const [a, b] = build({ receipts: [rc({ method: "융자금", amount: 5_000_000 }), rc({ method: "판매금융", amount: 7_000_000 })] });
+    expect(lines(a)).toEqual(["차변 251 5000000", "대변 108 5000000"]);
+    expect(lines(b)).toEqual(["차변 251 7000000", "대변 108 7000000"]);
+    expect(a.memo).toContain("얀마로 바로 들어감");
+    expect(a.flags).not.toContain("받은 방법 확인");
+  });
   it("방법을 모르는 입금은 확인 표시", () => {
     const [v] = build({ receipts: [rc({ method: null })] });
     expect(v.flags).toContain("받은 방법 확인");

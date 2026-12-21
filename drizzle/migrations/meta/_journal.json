@@ -799,6 +799,13 @@
       "when": 1797865046015,
       "tag": "0113_yanmar_settlements",
       "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1797868923457,
+      "tag": "0115_yanmar_bills",
+      "breakpoints": true
     }
   ]
 }

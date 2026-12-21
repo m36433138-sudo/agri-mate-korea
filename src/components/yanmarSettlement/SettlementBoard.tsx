@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { FileUp, Loader2, PenLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Segmented } from "@/components/page/PageParts";
 import { Note, Warn } from "@/components/accounting/AccParts";
 import type { PurchaseRow } from "@/lib/purchases";
 import {
@@ -12,10 +13,16 @@ import {
 import { SETTLEMENT_BUCKET, readSettlementFile, useSettlementUnits, useSettlements } from "./settlementData";
 import SettlementEditDialog from "./SettlementEditDialog";
 import SettlementDetailDialog from "./SettlementDetailDialog";
+import { Chip } from "./parts";
+import { day, kstToday } from "./format";
+import BillsBoard from "./BillsBoard";
+import FinanceBoard from "./FinanceBoard";
+import { useBills, useEarlyStatements } from "./billData";
+import { earlyOfSettlement, openBills } from "@/lib/yanmarEarlyPay";
+
+type View = "settle" | "bills" | "finance";
 import { supabase } from "@/integrations/supabase/client";
 
-const day = (d: string | null | undefined) => (d ? `${d.slice(2, 4)}.${d.slice(5, 7)}.${d.slice(8, 10)}` : null);
-const kstToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 const lastMonth = (today: string) => { const [y, m] = today.split("-").map(Number); return new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 10); };
 
 /**
@@ -25,12 +32,16 @@ const lastMonth = (today: string) => { const [y, m] = today.split("-").map(Numbe
 export default function SettlementBoard({ purchases, canApply }: { purchases: PurchaseRow[]; canApply: boolean }) {
   const { data: settlements = [], isLoading } = useSettlements();
   const { data: units = [] } = useSettlementUnits();
+  const { data: bills = [] } = useBills();
+  const { data: statements = [] } = useEarlyStatements();
+  const [view, setView] = useState<View>("settle");
   const [editing, setEditing] = useState<Settlement | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const today = kstToday();
   const detail = settlements.find((s) => s.id === detailId) ?? null;
+  const open = useMemo(() => openBills(bills, today), [bills, today]);
 
   // 지난달 정산서가 10일이 지나도 없으면 알려 준다 (정산서를 받아 본 지점만)
   const missing = useMemo(() => {
@@ -65,8 +76,18 @@ export default function SettlementBoard({ purchases, canApply }: { purchases: Pu
     }
   };
 
+  const switcher = (
+    <div className="overflow-x-auto -mx-1 px-1">
+      <Segmented<View> label="얀마 정산 보기" value={view} onChange={setView}
+        options={[{ value: "settle", label: "정산서" }, { value: "bills", label: `어음·조기결제${open.length ? ` ${open.length}` : ""}` }, { value: "finance", label: "판매금융·융자금" }]} />
+    </div>
+  );
+  if (view === "bills") return <div className="space-y-3">{switcher}<BillsBoard settlements={settlements} /></div>;
+  if (view === "finance") return <div className="space-y-3">{switcher}<FinanceBoard settlements={settlements} /></div>;
+
   return (
     <div className="space-y-3">
+      {switcher}
       <div className="flex flex-wrap items-center gap-2">
         <Button className="h-11 rounded-full gap-1.5" disabled={!!busy} onClick={() => fileRef.current?.click()}><FileUp className="h-4 w-4" />정산서 올리기</Button>
         <Button variant="outline" className="h-11 rounded-full bg-card gap-1.5" disabled={!!busy} onClick={() => setEditing(emptySettlement(lastMonth(today), settlements[0]?.branch ?? "장흥"))}><PenLine className="h-4 w-4" />직접 적기</Button>
@@ -75,6 +96,12 @@ export default function SettlementBoard({ purchases, canApply }: { purchases: Pu
       {busy && <div className="rounded-xl border border-primary/40 bg-primary/10 text-primary px-4 py-3 text-sm flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />{busy}</div>}
       <Note>얀마가 달마다(그달이 끝나고 열흘쯤) 보내는 「판매 정산서」 PDF나 사진을 올리면 줄별로 읽어 드려요. 확인하고 저장하면 기계 매입가, 그 달 부품 명세서, 어음·현금 결제일과 이어서 볼 수 있어요.</Note>
       {missing.map((m) => <Warn key={m.branch}>{monthLabel(m.month)} {m.branch} 정산서가 아직 없어요. 받았으면 올려 주세요.</Warn>)}
+      {open.length > 0 && (
+        <button type="button" className="w-full rounded-2xl border bg-card px-4 py-3 text-left text-sm hover:border-primary/50 transition-colors" onClick={() => setView("bills")}>
+          <b>남은 어음 {open.length}장</b> · <span className="tabular-nums">{won(open.reduce((t, x) => t + x.view.remaining, 0))}</span>
+          <span className="text-muted-foreground"> · 가장 가까운 갚는 날 {day(open[0].bill.due_on) ?? "안 적힘"}{open[0].view.state === "overdue" ? " (지남)" : ""}</span>
+        </button>
+      )}
 
       {isLoading ? <Skeleton className="h-40 rounded-3xl" />
         : !settlements.length ? <p className="rounded-3xl border bg-card p-8 text-center text-sm text-muted-foreground">아직 올린 정산서가 없어요.</p>
@@ -83,6 +110,8 @@ export default function SettlementBoard({ purchases, canApply }: { purchases: Pu
             {settlements.map((s) => {
               const t = settlementTotals(s.lines);
               const f = settlementFlags(s, purchases, units);
+              const early = earlyOfSettlement(s, statements, bills);
+              const earlyFlag = early.settlementFee == null ? null : !early.statement ? "조기결제 내역 안 올림" : early.diff ? `조기결제 ${won(Math.abs(early.diff))} 차이` : null;
               return (
                 <button key={s.id} type="button" className="rounded-3xl border bg-card p-4 text-left space-y-2 hover:border-primary/50 transition-colors" onClick={() => setDetailId(s.id!)}>
                   <div className="flex items-baseline gap-2">
@@ -102,7 +131,8 @@ export default function SettlementBoard({ purchases, canApply }: { purchases: Pu
                     {f.unlinked > 0 && <Chip tone="amber">기계 {f.unlinked}대 안 이음</Chip>}
                     {f.partsNoStatements && <Chip tone="muted">부품 명세서 없음</Chip>}
                     {f.partsDiff != null && Math.abs(f.partsDiff) > 10 && <Chip tone="amber">부품 차이 {won(f.partsDiff)}</Chip>}
-                    {!f.wrongLines && !f.unlinked && !f.partsNoStatements && !(f.partsDiff != null && Math.abs(f.partsDiff) > 10) && <Chip tone="ok">다 맞춰 봄</Chip>}
+                    {earlyFlag && <Chip tone="amber">{earlyFlag}</Chip>}
+                    {!f.wrongLines && !f.unlinked && !f.partsNoStatements && !earlyFlag && !(f.partsDiff != null && Math.abs(f.partsDiff) > 10) && <Chip tone="ok">다 맞춰 봄</Chip>}
                   </div>
                 </button>
               );
@@ -112,14 +142,9 @@ export default function SettlementBoard({ purchases, canApply }: { purchases: Pu
 
       <SettlementEditDialog initial={editing} onClose={() => setEditing(null)} onSaved={(id) => setDetailId(id)} />
       {detail && !editing && (
-        <SettlementDetailDialog settlement={detail} purchases={purchases} units={units} canApply={canApply}
+        <SettlementDetailDialog settlement={detail} purchases={purchases} units={units} canApply={canApply} bills={bills} statements={statements}
           onClose={() => setDetailId(null)} onEdit={() => setEditing(detail)} />
       )}
     </div>
   );
-}
-
-function Chip({ tone, children }: { tone: "amber" | "muted" | "ok"; children: React.ReactNode }) {
-  const cls = tone === "amber" ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : tone === "ok" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-muted text-muted-foreground";
-  return <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${cls}`}>{children}</span>;
 }
