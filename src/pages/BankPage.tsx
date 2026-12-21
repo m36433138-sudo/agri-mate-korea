@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ChevronRight, FileUp, Landmark, Settings2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader, Segmented } from "@/components/page/PageParts";
@@ -12,6 +13,7 @@ import { OutflowInbox } from "@/components/bank/OutflowInbox";
 import { TxList } from "@/components/bank/TxList";
 import { EMPTY_OPTIONS, useBankAccounts, useOutflowOptions } from "@/components/bank/bankData";
 import { useUserRole } from "@/hooks/useUserRole";
+import { pickBankFile } from "@/lib/bankExcel";
 import { ALL_COMPANIES, balanceTotals, filterAccounts } from "@/lib/bankReconcile";
 import { cn } from "@/lib/utils";
 
@@ -31,7 +33,7 @@ export default function BankPage() {
   const [settings, setSettings] = useState(false);
   const [over, setOver] = useState(false);
   const { data: accounts = [], isLoading, error } = useBankAccounts();
-  const { data: options = EMPTY_OPTIONS } = useOutflowOptions();
+  const { data: options = EMPTY_OPTIONS, isError: optionsFailed } = useOutflowOptions();
   const current = company !== ALL_COMPANIES && !accounts.some((a) => a.company_id === company) ? ALL_COMPANIES : company;
   const shown = filterAccounts(accounts, current);
   const totals = balanceTotals(shown);
@@ -41,7 +43,7 @@ export default function BankPage() {
     <div className={cn("space-y-4 max-w-5xl rounded-3xl", over && "outline outline-2 outline-dashed outline-primary outline-offset-8")}
       onDragOver={(e) => { if (canDrop && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
-      onDrop={(e) => { if (!canDrop) return; e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) setUpload({ file: f }); }}>
+      onDrop={(e) => { if (!canDrop) return; e.preventDefault(); setOver(false); const got = pickBankFile(e.dataTransfer.files); if (got.file) setUpload({ file: got.file }); else toast.error(got.error); }}>
       <PageHeader title="통장·자금" sub="회사 통장 잔액을 한 번에 보고, 나간 돈을 정리해요" actions={canManage && (
         <>
           <Button className="h-11 rounded-xl" disabled={!accounts.some((a) => a.is_active)} onClick={() => setUpload({ file: null })}><FileUp className="h-4 w-4 mr-1.5" />NH 엑셀 올리기</Button>
@@ -69,7 +71,7 @@ export default function BankPage() {
         </>
       )}
       {upload && <BankUploadDialog accounts={accounts} initialFile={upload.file} onClose={() => setUpload(null)} />}
-      {settings && <BankSettingsDialog accounts={accounts} options={options} isAdmin={isAdmin} onClose={() => setSettings(false)} />}
+      {settings && <BankSettingsDialog accounts={accounts} options={options} optionsFailed={optionsFailed} isAdmin={isAdmin} onClose={() => setSettings(false)} />}
     </div>
   );
 }

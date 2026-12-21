@@ -1,9 +1,10 @@
 /**
  * NH농협 「거래내역조회」 엑셀 → 통장 거래 줄.
  * 파일은 브라우저에서만 읽고 계좌번호는 고른 통장이 맞는지 확인하는 데만 쓴다(서버로 보내지 않는다).
- * 같은 거래인지 보는 규칙은 DB(0107 _bank_fingerprint · _bank_ingest_row)와 같다.
+ * 같은 거래인지 보는 규칙은 DB(0107 _bank_fingerprint · 0110 _bank_ingest_row)와 같다.
  */
 import { normalizeParty } from "./bankReconcile";
+import { maskAccountNumbers } from "./depositSms";
 
 export interface BankExcelRow {
   direction: "in" | "out";
@@ -21,12 +22,21 @@ export interface BankExcelRow {
   seq: number;
 }
 
+/** 줄을 넣지 않고 뺀 까닭 */
+export type SkipReason = "date" | "time" | "cancel" | "decimal" | "both" | "empty";
+export const SKIP_LABEL: Record<SkipReason, string> = {
+  date: "없는 날짜이거나 날짜를 읽지 못함", time: "시각이 잘못 적힘", cancel: "빼기(−) 금액 · 취소된 거래", decimal: "금액에 소수점이 있음",
+  both: "입금과 출금이 같이 적힘", empty: "금액이 없음",
+};
+
 export interface BankExcelResult {
   rows: BankExcelRow[];
+  /** 뺀 줄마다 엑셀 줄 번호와 까닭 */
+  issues: { row: number; reason: SkipReason }[];
+  /** 거래가 든 시트가 더 있으면 읽지 않은 시트 이름 */
+  otherSheets?: string[];
   /** 파일 위쪽에 적힌 계좌번호 숫자 (확인용, 저장하지 않음) */
   accountDigits: string | null;
-  /** 읽지 못해 뺀 줄 (엑셀 줄 번호) */
-  skipped: number[];
   /** 잔액이 앞줄과 이어지지 않는 줄 번호(lineNo) */
   breaks: number[];
   /** 첫 거래 전 잔액 */
@@ -49,11 +59,13 @@ const COLS: Record<string, RegExp> = {
 };
 
 const text = (v: unknown) => (v == null ? "" : String(v)).replace(/\s+/g, " ").trim();
-const headerKey = (v: unknown) => text(v).replace(/\s|\((원|₩|KRW)\)|[₩*:]/g, "");
+/** 「출금금액\n(원)」 「거래 후 잔액 [KRW]」 「입금금액(단위: 원)」 → 괄호 설명·줄바꿈·단위를 뗀 이름 */
+const headerKey = (v: unknown) => text(v).replace(/[(（[][^)）\]]*[)）\]]/g, "").replace(/[\s₩*:：]/g, "");
+/** 원화라 소수는 반올림하지 않고 그대로 돌려주고, 부른 쪽이 확인할 줄로 뺀다. 「(1,000)」·「△1,000」은 빼기 */
 const money = (v: unknown): number | null => {
-  if (typeof v === "number") return Number.isFinite(v) ? Math.round(v) : null;
-  const s = text(v).replace(/[,원\s]/g, "");
-  return /^-?\d+(\.\d+)?$/.test(s) ? Math.round(Number(s)) : null;
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  const s = text(v).replace(/[,원₩\s]/g, "").replace(/^\((\d.*)\)$/, "-$1").replace(/^[△▲−–]/, "-");
+  return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : null;
 };
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -65,8 +77,10 @@ function clock(v: unknown): string | null {
     return `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
   }
   const m = text(v).match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
-  return m && +m[1] < 24 && +m[2] < 60 ? `${pad(+m[1])}:${m[2]}:${m[3] ?? "00"}` : null;
+  return m && +m[1] < 24 && +m[2] < 60 && +(m[3] ?? 0) < 60 ? `${pad(+m[1])}:${m[2]}:${m[3] ?? "00"}` : null;
 }
+/** 시각처럼 적혔는데 25:00 · 10:00:75 처럼 없는 시각 */
+const badClock = (v: unknown) => typeof v !== "number" && /\d{1,2}:\d{2}/.test(text(v)) && !clock(v);
 
 function day(v: unknown): string | null {
   if (typeof v === "number") {
@@ -74,8 +88,10 @@ function day(v: unknown): string | null {
     if (v < 19900101 || v > 21001231) return null;
   }
   const m = text(v).match(/^(20\d{2})[-./년]?\s*(\d{1,2})[-./월]?\s*(\d{1,2})/);
-  if (!m || +m[2] < 1 || +m[2] > 12 || +m[3] < 1 || +m[3] > 31) return null;
-  return `${m[1]}-${pad(+m[2])}-${pad(+m[3])}`;
+  if (!m) return null;
+  // 달력에 없는 날(2월 30일)이면 다음 달로 넘어가 달라진다
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])), iso = `${m[1]}-${pad(+m[2])}-${pad(+m[3])}`;
+  return d.toISOString().slice(0, 10) === iso ? iso : null;
 }
 
 function findHeader(sheet: unknown[][]): { at: number; col: Record<string, number> } | null {
@@ -123,29 +139,35 @@ export function parseBankSheet(sheet: unknown[][]): BankExcelResult {
   if (!head) throw new Error("거래내역 표를 찾지 못했어요. NH농협 인터넷뱅킹 「거래내역조회」에서 받은 엑셀인지 확인해 주세요.");
   const { at, col } = head;
   const cell = (r: unknown[], k: string) => (col[k] == null ? null : r[col[k]]);
-  const skipped: number[] = [];
+  const issues: BankExcelResult["issues"] = [];
+  // 거래처·적요 칸에 적힌 계좌번호는 여기서 가려 서버로 보내지 않는다
+  const words = (r: unknown[], k: string) => maskAccountNumbers(text(cell(r, k)));
   let rows: BankExcelRow[] = [];
   for (let i = at + 1; i < sheet.length; i++) {
     const r = sheet[i] ?? [];
     if (!r.some((c) => text(c))) continue;
-    const out = money(cell(r, "out")) ?? 0, inn = money(cell(r, "in")) ?? 0;
+    const out = money(cell(r, "out")) ?? 0, inn = money(cell(r, "in")) ?? 0, bal = money(cell(r, "balance"));
     const date = day(cell(r, "datetime"));
+    const skip = (reason: SkipReason) => issues.push({ row: i + 1, reason });
     if (!date) {
       // 합계·안내 줄은 조용히, 금액이 있는데 날짜를 못 읽은 줄은 알린다
-      if ((out || inn) && !r.some((c) => /합계|소계|총/.test(text(c)))) skipped.push(i + 1);
+      if ((out || inn) && !r.some((c) => /합계|소계|총/.test(text(c)))) skip("date");
       continue;
     }
-    // 입금·출금 칸이 둘 다 비었거나 둘 다 찼거나, 음수(취소)면 사람이 보게 뺀다
-    if ((out > 0) === (inn > 0) || out < 0 || inn < 0) { skipped.push(i + 1); continue; }
+    // 그대로 넣으면 틀릴 수 있는 줄은 사람이 보게 뺀다
+    if (badClock(cell(r, "datetime")) || badClock(cell(r, "time"))) { skip("time"); continue; }
+    if (out < 0 || inn < 0) { skip("cancel"); continue; }
+    if ([out, inn, bal ?? 0].some((x) => !Number.isInteger(x))) { skip("decimal"); continue; }
+    if ((out > 0) === (inn > 0)) { skip(out > 0 ? "both" : "empty"); continue; }
     const time = clock(cell(r, "datetime")) ?? clock(cell(r, "time"));
-    const content = text(cell(r, "content")), record = text(cell(r, "record")), place = text(cell(r, "branch"));
+    const content = words(r, "content"), record = words(r, "record"), place = words(r, "branch");
     rows.push({
       direction: inn > 0 ? "in" : "out", amount: inn > 0 ? inn : out,
       occurredAt: `${date}T${time ?? "00:00:00"}+09:00`, timeKnown: !!time,
-      balanceAfter: money(cell(r, "balance")),
+      balanceAfter: bal,
       counterparty: record || content || null,
       description: [record ? content : "", place].filter(Boolean).join(" · ") || null,
-      memo: text(cell(r, "memo")) || null, lineNo: 0, seq: 1,
+      memo: words(r, "memo") || null, lineNo: 0, seq: 1,
     });
   }
   // 최신순 파일은 뒤집어 시간 순서로. 시각이 모두 같으면 잔액이 더 잘 이어지는 쪽으로
@@ -164,7 +186,7 @@ export function parseBankSheet(sheet: unknown[][]): BankExcelResult {
   });
   const first = rows[0], last = rows[rows.length - 1];
   return {
-    rows, skipped, accountDigits: findAccount(sheet.slice(0, at)),
+    rows, issues, accountDigits: findAccount(sheet.slice(0, at)),
     breaks: chainBreaks(rows).map((i) => i + 1),
     openingBalance: first?.balanceAfter != null ? first.balanceAfter - signed(first) : null,
     closingBalance: last?.balanceAfter ?? null,
@@ -172,22 +194,37 @@ export function parseBankSheet(sheet: unknown[][]): BankExcelResult {
   };
 }
 
+/** 진짜 엑셀(zip·CFB)이 아니면 글로 된 파일(CSV, 이름만 .xls 인 HTML): UTF-8 이 아니면 EUC-KR 로 읽는다 */
+export function textOfFile(buf: ArrayBuffer): string | null {
+  const b = new Uint8Array(buf);
+  if ((b[0] === 0x50 && b[1] === 0x4b) || (b[0] === 0xd0 && b[1] === 0xcf)) return null;
+  // 옛 엑셀(BIFF2~4)과 UTF-16 은 엑셀 라이브러리에 맡긴다
+  if (b[0] === 0x09 || (b[0] === 0xff && b[1] === 0xfe) || (b[0] === 0xfe && b[1] === 0xff)) return null;
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(b); } catch { return new TextDecoder("euc-kr").decode(b); }
+}
+
 /** 파일 → 줄. xlsx 는 눌렀을 때만 내려받는다 */
 export async function readBankFile(file: File): Promise<BankExcelResult> {
   const XLSX = await import("xlsx");
   let wb;
   try {
-    wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+    const buf = await file.arrayBuffer(), plain = textOfFile(buf);
+    // raw: 날짜·금액을 라이브러리가 바꾸지 않고 적힌 글자 그대로 받아 위 규칙으로 읽는다
+    wb = plain == null ? XLSX.read(buf, { type: "array" }) : XLSX.read(plain, { type: "string", raw: true });
   } catch {
     throw new Error("파일을 열지 못했어요. 비밀번호가 걸린 파일이면 비밀번호 없이 다시 받아 주세요.");
   }
   let err: unknown = null;
+  const read: { name: string; r: BankExcelResult }[] = [];
   for (const name of wb.SheetNames) {
     try {
       const r = parseBankSheet(XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: null }) as unknown[][]);
-      if (r.rows.length > 0 || r.skipped.length > 0) return r;
+      if (r.rows.length > 0 || r.issues.length > 0) read.push({ name, r });
     } catch (e) { err = e; }
   }
+  // 뺀 줄만 있는 시트가 앞에 있어도 거래가 든 시트를 고른다. 거래가 든 시트가 더 있으면 알린다
+  const withRows = read.filter((x) => x.r.rows.length > 0), hit = withRows[0] ?? read[0];
+  if (hit) return { ...hit.r, otherSheets: withRows.filter((x) => x !== hit).map((x) => maskAccountNumbers(x.name)) };
   throw err ?? new Error("파일에 거래가 없어요.");
 }
 
@@ -212,30 +249,69 @@ export interface ExistingTx {
   balance_after: number | null; counterparty: string | null; source: string; tx_fingerprint: string;
 }
 
-export type MergePlan = { row: BankExcelRow; state: "new" | "merge" | "duplicate" | "before_opening"; preSwitch: boolean };
+/** 사람이 고른 것: 합칠 문자 거래 id 또는 따로 넣기("new"). 열쇠는 줄 번호(lineNo) */
+export type MergeChoices = Map<number, string>;
+export type MergePlan = {
+  row: BankExcelRow;
+  /** check = 같은 거래로 보이는 문자가 여럿이라 사람이 골라야 하는 줄 */
+  state: "new" | "merge" | "duplicate" | "before_opening" | "check";
+  preSwitch: boolean;
+  /** 고를 수 있는 문자 거래 (여럿이거나 자정을 사이에 둔 것) */
+  candidates?: ExistingTx[];
+  /** 실제로 쓴 선택 */
+  choice?: string;
+};
 
-/** 올리기 전에 새로 들어갈 줄·문자와 합칠 줄·이미 있는 줄을 미리 보여 준다 */
-export function planMerge(account: string, rows: BankExcelRow[], existing: ExistingTx[], openingDate: string, switchDate: string | null): MergePlan[] {
+/**
+ * 올리기 전에 새로 들어갈 줄·문자와 합칠 줄·이미 있는 줄을 미리 보여 준다 (0110 _bank_ingest_row 와 같은 규칙).
+ * 저절로 합치는 것은 한국 날짜가 같고 후보가 하나일 때뿐이다.
+ */
+export function planMerge(account: string, rows: BankExcelRow[], existing: ExistingTx[], openingDate: string, switchDate: string | null, choices: MergeChoices = new Map()): MergePlan[] {
   const byKey = new Map(existing.map((e) => [e.tx_fingerprint, e]));
   const used = new Set<string>();
-  return rows.map((row) => {
+  return rows.map((row): MergePlan => {
     const date = row.occurredAt.slice(0, 10);
     if (date < openingDate) return { row, state: "before_opening", preSwitch: false };
     const exact = byKey.get(txFingerprint(account, row));
-    if (exact) return { row, state: exact.source === "sms" ? "merge" : "duplicate", preSwitch: false };
+    if (exact && !used.has(exact.id)) {
+      if (exact.source === "sms") used.add(exact.id);
+      return { row, state: exact.source === "sms" ? "merge" : "duplicate", preSwitch: false };
+    }
     const t = Date.parse(row.occurredAt), name = normalizeParty(row.counterparty);
-    const hit = existing
+    const gap = (e: ExistingTx) => Math.abs(Date.parse(e.occurred_at) - t);
+    const bothBalances = (e: ExistingTx) => row.balanceAfter != null && e.balance_after != null;
+    const alike = existing
       .filter((e) => e.source === "sms" && !used.has(e.id) && e.direction === row.direction && Number(e.amount) === row.amount
-        && (row.timeKnown && e.time_known ? Math.abs(Date.parse(e.occurred_at) - t) <= 300_000 : e.tx_date === date)
-        && (row.balanceAfter != null && e.balance_after != null ? Number(e.balance_after) === row.balanceAfter : name.length >= 2 && normalizeParty(e.counterparty) === name))
-      .sort((a, b) => Math.abs(Date.parse(a.occurred_at) - t) - Math.abs(Date.parse(b.occurred_at) - t))[0];
-    if (hit) { used.add(hit.id); return { row, state: "merge", preSwitch: false }; }
-    return { row, state: "new", preSwitch: !!switchDate && date < switchDate };
+        && (bothBalances(e) ? Number(e.balance_after) === row.balanceAfter : name.length >= 2 && normalizeParty(e.counterparty) === name))
+      .sort((a, b) => gap(a) - gap(b));
+    const sameDay = alike.filter((e) => e.tx_date === date && (!row.timeKnown || !e.time_known || gap(e) <= 300_000));
+    const overnight = alike.filter((e) => e.tx_date !== date && row.timeKnown && e.time_known && gap(e) <= 300_000);
+    const strong = sameDay.filter(bothBalances), hits = strong.length === 1 ? strong : sameDay;
+    const ask = hits.length > 1 ? hits : hits.length === 0 ? overnight : [];
+    const choice = choices.get(row.lineNo);
+    const fresh: MergePlan = { row, state: "new", preSwitch: !!switchDate && date < switchDate };
+    if (ask.length > 0 && choice === "new") return { ...fresh, candidates: ask, choice };
+    const hit = hits.length === 1 ? hits[0] : ask.find((e) => e.id === choice);
+    if (hit) { used.add(hit.id); return { row, state: "merge", preSwitch: false, ...(ask.length > 0 ? { candidates: ask, choice: hit.id } : {}) }; }
+    if (hits.length > 1) return { row, state: "check", preSwitch: false, candidates: ask };
+    return ask.length > 0 ? { ...fresh, candidates: ask } : fresh;
   });
 }
 
-/** upsert_bank_transactions 에 보내는 모양 */
-export const toUploadRows = (rows: BankExcelRow[]) => rows.map((r) => ({
-  direction: r.direction, amount: r.amount, occurred_at: r.occurredAt, time_known: r.timeKnown, balance_after: r.balanceAfter,
-  counterparty: r.counterparty, description: r.description, memo: r.memo, line_no: r.lineNo, seq: r.seq,
-}));
+/** upsert_bank_transactions 에 보내는 모양. 사람이 고른 줄에는 합칠 문자(merge_with)나 따로 넣기(distinct)를 붙인다 */
+export const toUploadRows = (rows: BankExcelRow[], plan: MergePlan[] = []) => rows.map((r, i) => {
+  const choice = plan[i]?.choice;
+  return {
+    direction: r.direction, amount: r.amount, occurred_at: r.occurredAt, time_known: r.timeKnown, balance_after: r.balanceAfter,
+    counterparty: r.counterparty, description: r.description, memo: r.memo, line_no: r.lineNo, seq: r.seq,
+    ...(choice === "new" ? { distinct: true } : choice ? { merge_with: choice } : {}),
+  };
+});
+
+/** 끌어다 놓거나 고른 것에서 읽을 파일 하나 */
+export function pickBankFile(files: ArrayLike<File> | null | undefined): { file: File; error?: undefined } | { file?: undefined; error: string } {
+  if (!files || files.length === 0) return { error: "파일이 아니에요. 은행에서 받은 엑셀을 내 컴퓨터에 저장한 뒤 넣어 주세요." };
+  if (files.length > 1) return { error: "한 번에 한 파일씩 넣어 주세요." };
+  if (!/\.(xls|xlsx|csv)$/i.test(files[0].name)) return { error: "엑셀 파일(.xls · .xlsx · .csv)만 넣을 수 있어요." };
+  return { file: files[0] };
+}

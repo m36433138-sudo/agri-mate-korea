@@ -30,8 +30,8 @@ type ExpenseLine = { category: string; description: string; amount: string; vat:
 const fmt = (n: number) => n.toLocaleString("ko-KR");
 
 /** 출금 한 건 정리. 추천을 눌러 채우고 사람이 「정리하기」를 눌러야 장부에 들어간다 */
-export function OutflowDialog({ tx, accounts, options, candidates, onClose }: {
-  tx: BankTxRow; accounts: BankAccountRow[]; options: OutflowOptions; candidates?: OutflowCandidates; onClose: () => void;
+export function OutflowDialog({ tx, accounts, options, candidates, failed, onClose }: {
+  tx: BankTxRow; accounts: BankAccountRow[]; options: OutflowOptions; candidates?: OutflowCandidates; failed?: boolean; onClose: () => void;
 }) {
   const qc = useQueryClient();
   const suggestions = useMemo(() => suggestOutflow(tx, options, candidates, accounts), [tx, options, candidates, accounts]);
@@ -105,12 +105,14 @@ export function OutflowDialog({ tx, accounts, options, candidates, onClose }: {
         <DialogDescription className="sr-only">통장에서 나간 돈을 거래처, 지출, 카드대금, 이체로 정리해요</DialogDescription>
         <div className={cn(formDialogBodyClass, "flex-1 overflow-y-auto overflow-x-hidden space-y-4 pb-4")}>
           <div className="rounded-2xl bg-muted/50 p-3.5">
-            <div className="flex items-baseline justify-between gap-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
               <p className="font-semibold min-w-0 break-words">{tx.counterparty ?? "받는 곳 모름"}</p>
-              <p className="shrink-0 text-lg font-extrabold tabular-nums">−{won(tx.amount)}</p>
+              <p className="ml-auto shrink-0 text-lg font-extrabold tabular-nums">−{won(tx.amount)}</p>
             </div>
-            <p className="text-xs text-muted-foreground">{[fmtTxTime(tx), from?.nickname, tx.description, tx.memo].filter(Boolean).join(" · ")}</p>
+            <p className="text-xs text-muted-foreground break-words">{[fmtTxTime(tx), from?.nickname, tx.description, tx.memo].filter(Boolean).join(" · ")}</p>
           </div>
+          {tx.note && <Warn>{tx.note}</Warn>}
+          {failed && <Warn>추천을 불러오지 못했어요. 이미 적어 둔 출금·지출이 있는지 확인하고 정리해 주세요.</Warn>}
 
           {suggestions.length > 0 && (
             <div className="space-y-1.5">
@@ -118,7 +120,7 @@ export function OutflowDialog({ tx, accounts, options, candidates, onClose }: {
               {suggestions.map((s, i) => (
                 <button key={i} type="button" onClick={() => apply(s, i)} aria-pressed={picked === i}
                   className={cn("w-full text-left rounded-xl border px-3 py-2 flex items-center gap-2", picked === i ? "border-primary bg-primary/10" : "hover:bg-muted/50")}>
-                  <span className="min-w-0 flex-1"><span className="block text-sm font-semibold truncate">{s.title}</span><span className="block text-xs text-muted-foreground">{s.reason}</span></span>
+                  <span className="min-w-0 flex-1"><span className="block text-sm font-semibold break-words">{s.title}</span><span className="block text-xs text-muted-foreground">{s.reason}</span></span>
                   {picked === i && <Check className="h-4 w-4 shrink-0 text-primary" />}
                 </button>
               ))}
@@ -193,8 +195,8 @@ export function OutflowDialog({ tx, accounts, options, candidates, onClose }: {
                 ))}
               </div>
               {to && (transferInfo(from, to).hint.includes("세무사") ? <Warn>{transferInfo(from, to).hint}</Warn> : <Note>{transferInfo(from, to).hint}</Note>)}
-              {to && (pairId ? <Note>그 통장에 들어온 같은 금액 입금과 이어요. 그 입금은 미수금 확인에서 빠져요.</Note>
-                : <Note>받은 쪽 입금이 아직 없어요. 나중에 들어오면 이 화면 위쪽에서 이어 주세요.</Note>)}
+              {to && (pairId ? <Note>그 통장에 들어온 같은 금액 입금과 연결해요. 그 입금은 미수금 확인에서 빠져요.</Note>
+                : <Note>받는 통장 입금이 아직 없어요. 나중에 들어오면 「출금 정리」 위쪽에서 연결해 주세요.</Note>)}
             </div>
           )}
 
@@ -220,7 +222,7 @@ function VendorPick({ options, value, onChange }: { options: OutflowOptions; val
   if (cur) {
     return (
       <div className="flex items-center gap-2 rounded-xl border px-3 py-2">
-        <span className="min-w-0 flex-1"><span className="block font-semibold truncate">{cur.name}</span><span className="block text-xs text-muted-foreground tabular-nums">미지급 {won(cur.balance)}</span></span>
+        <span className="min-w-0 flex-1"><span className="block font-semibold break-words">{cur.name}</span><span className="block text-xs text-muted-foreground tabular-nums">미지급 {won(cur.balance)}</span></span>
         <Button type="button" variant="ghost" size="sm" onClick={() => onChange("")}>바꾸기</Button>
       </div>
     );
@@ -233,7 +235,7 @@ function VendorPick({ options, value, onChange }: { options: OutflowOptions; val
       <div className="rounded-xl border divide-y max-h-56 overflow-y-auto">
         {hits.map((v) => (
           <button key={v.id} type="button" onClick={() => onChange(v.id)} className="w-full px-3 py-2.5 flex justify-between gap-3 text-left text-sm hover:bg-muted/50">
-            <span className="truncate">{v.name}</span><span className="shrink-0 text-xs text-muted-foreground tabular-nums">미지급 {won(v.balance)}</span>
+            <span className="min-w-0 break-words">{v.name}</span><span className="shrink-0 text-xs text-muted-foreground tabular-nums">미지급 {won(v.balance)}</span>
           </button>
         ))}
         {hits.length === 0 && <p className="px-3 py-3 text-xs text-muted-foreground">{q ? "맞는 거래처가 없어요. 업체관리에서 먼저 등록해 주세요." : "이름을 적으면 거래처가 나와요."}</p>}

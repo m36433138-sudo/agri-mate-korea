@@ -757,6 +757,13 @@
       "when": 1797817680000,
       "tag": "0107_bank_accounts_and_transactions",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1797847200000,
+      "tag": "0110_bank_review_fixes",
+      "breakpoints": true
     }
   ]
 }

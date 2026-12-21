@@ -12,13 +12,13 @@ const OUT = {
   id: "t1", bank_account_id: "a1", direction: "out", amount: 110000, occurred_at: "2026-12-10T02:00:00Z", tx_date: "2026-12-10", time_known: true, balance_after: 1000000, counterparty: "업체A", description: null, memo: null,
   source: "sms", match_status: "pending", match_type: null, pair_tx_id: null, to_account_id: null, inter_company: false, cross_company: false, card_id: null, note: null, decided_by_name: null, decided_at: null,
 };
-const { rpc, state } = vi.hoisted(() => ({ rpc: vi.fn(), state: { manage: true, fail: null as null | { message: string; hint: string } } }));
+const { rpc, state } = vi.hoisted(() => ({ rpc: vi.fn(), state: { manage: true, fail: null as null | { message: string; hint: string }, noCandidates: false, txs: null as null | Record<string, unknown>[], closed: null as null | Record<string, unknown> } }));
 
 vi.mock("@/integrations/supabase/client", () => {
   const builder = (table: string) => {
     const b: Record<string, unknown> = {};
     for (const m of ["select", "eq", "or", "in", "gte", "lte", "order", "range", "limit", "maybeSingle"]) b[m] = () => b;
-    b.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: table === "bank_transactions" ? [OUT] : table === "ledger_settings" ? null : [], error: null }).then(ok);
+    b.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: table === "bank_transactions" ? (state.txs ?? [OUT]) : table === "ledger_settings" ? state.closed : table === "companies" ? [{ id: "A", company_name: "사업장A" }, { id: "B", company_name: "사업장B" }] : [], error: null }).then(ok);
     return b;
   };
   return { supabase: { from: builder, rpc } };
@@ -33,10 +33,11 @@ const open = () => render(
 const called = (name: string) => rpc.mock.calls.filter((c) => c[0] === name).map((c) => c[1]);
 
 beforeEach(() => {
-  state.manage = true; state.fail = null; rpc.mockReset();
+  state.manage = true; state.fail = null; state.noCandidates = false; state.txs = null; state.closed = null; rpc.mockReset();
   rpc.mockImplementation(async (name: string) => {
     if (name === "bank_account_balances") return { data: [acc({}), acc({ id: "b1", company_id: "B", company_name: "사업장B", nickname: "지점 통장", balance: 2000000, pending_out_count: 0 })], error: null };
     if (name === "bank_outflow_options") return { data: { vendors: [{ id: "v1", name: "(주)업체A", balance: 110000, holders: [] }], cards: [], aliases: [], rules: [] }, error: null };
+    if (name === "bank_outflow_candidates" && state.noCandidates) return { data: null, error: { message: "끊김" } };
     if (name === "bank_outflow_candidates") return { data: { t1: { payments: [], expenses: [], transfers: [] } }, error: null };
     if (name === "bank_party_companies") return { data: [{ party_id: "v1", company_ids: ["B"] }], error: null };
     if (name.startsWith("approve_") && state.fail) return { data: null, error: state.fail };
@@ -58,7 +59,7 @@ describe("통장·자금", () => {
     fireEvent.click(await screen.findByRole("button", { name: /업체A.*110,000원/ }));
     const dlg = within(await screen.findByRole("dialog"));
     fireEvent.click(await dlg.findByRole("button", { name: /\(주\)업체A 대금/ }));
-    expect(await dlg.findByText("타 사업자 교차")).toBeInTheDocument();
+    expect(await dlg.findByText("다른 사업자 통장")).toBeInTheDocument();
     expect(called("approve_bank_outflow_vendor")).toHaveLength(0);
     fireEvent.click(dlg.getByRole("button", { name: /정리하기/ }));
     await waitFor(() => expect(called("approve_bank_outflow_vendor")).toEqual([{ p: { tx_id: "t1", note: null, force: false, allocations: [{ vendor_id: "v1", amount: 110000 }] } }]));
@@ -78,6 +79,54 @@ describe("통장·자금", () => {
     fireEvent.click(dlg.getByRole("checkbox"));
     fireEvent.click(dlg.getByRole("button", { name: /정리하기/ }));
     await waitFor(() => expect(called("approve_bank_outflow_vendor")[1]).toMatchObject({ p: { force: true } }));
+  });
+
+  it("추천을 못 불러오면 추천이 없는 것과 구분해 알린다", async () => {
+    state.noCandidates = true;
+    open();
+    expect(await screen.findByText(/추천을 불러오지 못했어요/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: /업체A.*110,000원/ }));
+    expect(await within(await screen.findByRole("dialog")).findByText(/이미 적어 둔 출금·지출이 있는지 확인/)).toBeInTheDocument();
+  });
+
+  it("확인하라고 적힌 메모와 받는 통장 입금을 기다리는 이체를 보여 준다", async () => {
+    state.txs = [{ ...OUT, note: "같은 거래인지 확인해 주세요" }, { ...OUT, id: "t2", amount: 5000, match_status: "matched", match_type: "internal_transfer", to_account_id: "b1" }];
+    open();
+    expect(await screen.findByText("같은 거래인지 확인해 주세요")).toBeInTheDocument();
+    expect(screen.getByText("받는 통장 입금 확인 중")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /이체 입금 연결하기/ })).not.toBeInTheDocument();
+  });
+
+  it("비슷한 문자가 둘이면 고르기 전에는 엑셀을 넣지 못한다", async () => {
+    const sms = { ...OUT, amount: 1000, balance_after: null, tx_fingerprint: "x" };
+    state.txs = [sms, { ...sms, id: "t9", occurred_at: "2026-12-10T02:01:00Z", tx_fingerprint: "y" }];
+    open();
+    await screen.findByTestId("bank-total");
+    fireEvent.click(screen.getByRole("button", { name: /엑셀 올리기/ }));
+    const dlg = within(await screen.findByRole("dialog"));
+    fireEvent.click(dlg.getByRole("button", { name: "본점 통장" }));
+    const csv = new TextEncoder().encode("거래일시,출금금액,입금금액,거래기록사항\n2026-12-10 11:00,1000,0,업체A\n");
+    const file = Object.assign(new File([csv], "거래.csv"), { arrayBuffer: async () => csv.slice().buffer });
+    fireEvent.change(dlg.getByLabelText("거래내역 엑셀 파일"), { target: { files: [file] } });
+    expect(await dlg.findByText("같은 거래인지 확인해 주세요")).toBeInTheDocument();
+    fireEvent.click(dlg.getByRole("button", { name: /^넣기/ }));
+    expect(called("upsert_bank_transactions")).toHaveLength(0);
+    fireEvent.click(dlg.getByRole("button", { name: /11:01.*같은 거래/ }));
+    fireEvent.click(dlg.getByRole("button", { name: /^넣기/ }));
+    await waitFor(() => expect(called("upsert_bank_transactions")).toHaveLength(1));
+    expect(called("upsert_bank_transactions")[0].p_rows).toMatchObject([{ amount: 1000, merge_with: "t9" }]);
+  });
+
+  it("거래가 있는 통장은 사업자를, 마감한 기간이 걸리면 기초 잔액을 못 바꾼다", async () => {
+    state.closed = { switch_date: "2026-12-01", closed_through: "2026-12-15", closed_at: null, closed_by: null };
+    const base = rpc.getMockImplementation()!;
+    rpc.mockImplementation(async (name: string) => name === "bank_account_balances" ? { data: [acc({ last_tx_at: "2026-12-10T02:00:00Z" })], error: null } : base(name));
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: /통장 설정/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "본점 통장 고치기" }));
+    expect(await screen.findByText(/사업자를 바꿀 수 없어요/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "사업장B" })).toBeDisabled();
+    await waitFor(() => expect(screen.getByLabelText("기초 잔액")).toBeDisabled());
   });
 
   it("조회만 하는 직원에게는 올리기·설정·정리가 없다", async () => {
