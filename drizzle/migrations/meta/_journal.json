@@ -743,6 +743,13 @@
       "when": 1797810842013,
       "tag": "0105_company_calendar",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1797812266627,
+      "tag": "0106_kr_holidays_fill",
+      "breakpoints": true
     }
   ]
 }
