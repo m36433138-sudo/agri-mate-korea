@@ -19,6 +19,7 @@ import PurchaseFormDialog, { type PurchaseFormInitial } from "@/components/purch
 import PurchaseDetailDialog, { BADGE_TONE } from "@/components/purchases/PurchaseDetailDialog";
 import VendorPaymentDialog from "@/components/purchases/VendorPaymentDialog";
 import { PriceHistoryBoard, PurchaseReportBoard } from "@/components/purchases/PurchaseReports";
+import SettlementBoard from "@/components/yanmarSettlement/SettlementBoard";
 import { PHOTO_BUCKET, RECEIPT_BUCKET, db, invalidatePurchases, kstToday, useAllPurchases, useVendorPayments, useVendorsInfo, won } from "@/components/purchases/purchaseData";
 import { readPdfText } from "@/lib/pdfText";
 import { isYanmarStatement, parseYanmarStatement, type YanmarStatement } from "@/lib/yanmarStatement";
@@ -31,7 +32,7 @@ import {
 } from "@/lib/purchases";
 import { cn } from "@/lib/utils";
 
-type Tab = "list" | "payable" | "payments" | "ledger" | "prices" | "report";
+type Tab = "list" | "payable" | "payments" | "ledger" | "prices" | "report" | "settle";
 const monthEnd = (m: string) => { const [y, mm] = m.split("-").map(Number); return new Date(Date.UTC(y, mm, 0)).toISOString().slice(0, 10); };
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 
@@ -87,8 +88,11 @@ export default function PurchasesPage() {
   const qc = useQueryClient();
   const { hasPermission } = useUserRole();
   const canManage = hasPermission("manage_purchases");
+  // 얀마 월 정산서는 관리자·세무·마감 권한만 (RLS도 같다)
+  const canSettle = hasPermission("view_accounting");
   const [params, setParams] = useSearchParams();
-  const tab = (params.get("tab") as Tab) || "list";
+  const asked = (params.get("tab") as Tab) || "list";
+  const tab: Tab = asked === "settle" && !canSettle ? "list" : asked;
   const setTab = (t: Tab) => { const n = new URLSearchParams(params); n.set("tab", t); setParams(n, { replace: true }); };
   const today = kstToday();
 
@@ -185,6 +189,7 @@ export default function PurchasesPage() {
         <Segmented<Tab> label="보기" value={tab} onChange={setTab} options={[
           { value: "list", label: "매입" }, { value: "payable", label: "미지급" }, { value: "payments", label: "출금 내역" }, { value: "ledger", label: "거래처 원장" },
           { value: "prices", label: "단가 이력" }, { value: "report", label: "현황" },
+          ...(canSettle ? [{ value: "settle" as const, label: "얀마 정산" }] : []),
         ]} />
       </div>
 
@@ -194,6 +199,7 @@ export default function PurchasesPage() {
             onPay={(vendorId) => setPayOpen({ vendorId })} onLedger={(id) => { const n = new URLSearchParams(params); n.set("tab", "ledger"); n.set("vendor", id); setParams(n, { replace: true }); }} onOpen={setDetailId} />
         : tab === "prices" ? <PriceHistoryBoard purchases={purchases} onOpen={setDetailId} />
         : tab === "report" ? <PurchaseReportBoard purchases={purchases} />
+        : tab === "settle" ? <SettlementBoard purchases={purchases} canApply={canManage} />
         : tab === "payments" ? <PaymentsList vendors={vendors} payments={payments} canManage={canManage} onChanged={() => invalidatePurchases(qc)} />
         : <LedgerBoard vendors={vendors} purchases={purchases} payments={payments} vendorId={params.get("vendor")}
             onVendor={(id) => { const n = new URLSearchParams(params); n.set("vendor", id); setParams(n, { replace: true }); }} onOpen={setDetailId} />}

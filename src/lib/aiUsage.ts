@@ -7,6 +7,7 @@ export const AI_FEATURE_LABELS: Record<string, string> = {
   "read-receipt": "영수증·명세서 읽기",
   "read-part-label": "부품 라벨 읽기",
   "read-machine-plate": "기계 명판 읽기",
+  "read-yanmar-settlement": "얀마 정산서 읽기",
   "find-part-by-photo": "사진으로 부품 찾기",
   "recognize-parts": "사진 부품 인식(정비)",
   "parse-billing-pdf": "청구서 PDF 읽기",
