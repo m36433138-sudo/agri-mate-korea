@@ -1291,6 +1291,8 @@ export type Database = {
       companies: {
         Row: {
           address: string | null
+          biz_class: string | null
+          biz_type: string | null
           business_number: string | null
           ceo_name: string | null
           company_name: string
@@ -1302,11 +1304,15 @@ export type Database = {
           phone: string | null
           sort_order: number
           stamp_url: string | null
+          sub_business_no: string | null
+          tax_email: string | null
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           address?: string | null
+          biz_class?: string | null
+          biz_type?: string | null
           business_number?: string | null
           ceo_name?: string | null
           company_name: string
@@ -1318,10 +1324,14 @@ export type Database = {
           phone?: string | null
           sort_order?: number
           stamp_url?: string | null
+          sub_business_no?: string | null
+          tax_email?: string | null
           updated_at?: string
         }
         Update: {
           address?: string | null
+          biz_class?: string | null
+          biz_type?: string | null
           business_number?: string | null
           ceo_name?: string | null
           company_name?: string
@@ -1333,6 +1343,8 @@ export type Database = {
           phone?: string | null
           sort_order?: number
           stamp_url?: string | null
+          sub_business_no?: string | null
+          tax_email?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -6635,6 +6647,224 @@ export type Database = {
           },
         ]
       }
+      tax_invoice_items: {
+        Row: {
+          id: string
+          invoice_id: string
+          item_date: string | null
+          line_no: number
+          name: string | null
+          note: string | null
+          quantity: number | null
+          spec: string | null
+          supply_amount: number | null
+          unit_price: number | null
+          vat_amount: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          invoice_id: string
+          item_date?: string | null
+          line_no: number
+          name?: string | null
+          note?: string | null
+          quantity?: number | null
+          spec?: string | null
+          supply_amount?: number | null
+          unit_price?: number | null
+          vat_amount?: number | null
+        }
+        Update: {
+          id?: string
+          invoice_id?: string
+          item_date?: string | null
+          line_no?: number
+          name?: string | null
+          note?: string | null
+          quantity?: number | null
+          spec?: string | null
+          supply_amount?: number | null
+          unit_price?: number | null
+          vat_amount?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tax_invoice_items_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "tax_invoices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tax_invoice_links: {
+        Row: {
+          allocated_amount: number
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          created_expense: boolean
+          flagged_purchase: boolean
+          id: string
+          invoice_id: string
+          target_id: string
+          target_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          allocated_amount: number
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          created_expense?: boolean
+          flagged_purchase?: boolean
+          id?: string
+          invoice_id: string
+          target_id: string
+          target_type: string
+        }
+        Update: {
+          allocated_amount?: number
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          created_expense?: boolean
+          flagged_purchase?: boolean
+          id?: string
+          invoice_id?: string
+          target_id?: string
+          target_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tax_invoice_links_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "tax_invoices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tax_invoices: {
+        Row: {
+          company_id: string
+          counterparty_biz_no: string | null
+          counterparty_ceo: string | null
+          counterparty_email: string | null
+          counterparty_id_type: string
+          counterparty_name: string
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          customer_id: string | null
+          direction: string
+          doc_kind: string
+          id: string
+          ignore_reason: string | null
+          is_modified: boolean
+          issue_date: string | null
+          nts_confirm_num: string | null
+          nts_send_date: string | null
+          purpose_type: string | null
+          raw_summary: NonNullable<Json>
+          reconcile_status: string
+          source: string
+          supply_amount: number
+          tax_type: string
+          total_amount: number
+          updated_at: string
+          vat_amount: number
+          vendor_id: string | null
+          write_date: string
+        }
+        ComputedFields: never
+        Insert: {
+          company_id: string
+          counterparty_biz_no?: string | null
+          counterparty_ceo?: string | null
+          counterparty_email?: string | null
+          counterparty_id_type?: string
+          counterparty_name: string
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          customer_id?: string | null
+          direction: string
+          doc_kind?: string
+          id?: string
+          ignore_reason?: string | null
+          is_modified?: boolean
+          issue_date?: string | null
+          nts_confirm_num?: string | null
+          nts_send_date?: string | null
+          purpose_type?: string | null
+          raw_summary?: NonNullable<Json>
+          reconcile_status?: string
+          source?: string
+          supply_amount: number
+          tax_type?: string
+          total_amount: number
+          updated_at?: string
+          vat_amount: number
+          vendor_id?: string | null
+          write_date: string
+        }
+        Update: {
+          company_id?: string
+          counterparty_biz_no?: string | null
+          counterparty_ceo?: string | null
+          counterparty_email?: string | null
+          counterparty_id_type?: string
+          counterparty_name?: string
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          customer_id?: string | null
+          direction?: string
+          doc_kind?: string
+          id?: string
+          ignore_reason?: string | null
+          is_modified?: boolean
+          issue_date?: string | null
+          nts_confirm_num?: string | null
+          nts_send_date?: string | null
+          purpose_type?: string | null
+          raw_summary?: NonNullable<Json>
+          reconcile_status?: string
+          source?: string
+          supply_amount?: number
+          tax_type?: string
+          total_amount?: number
+          updated_at?: string
+          vat_amount?: number
+          vendor_id?: string | null
+          write_date?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tax_invoices_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tax_invoices_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tax_invoices_vendor_id_fkey"
+            columns: ["vendor_id"]
+            isOneToOne: false
+            referencedRelation: "vendors"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       technician_locations: {
         Row: {
           accuracy: number | null
@@ -7696,6 +7926,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      _can_manage_tax_invoices: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       _can_view_accounting: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -7785,6 +8019,10 @@ export type Database = {
         }
         Returns: string[]
       }
+      _merge_customers_before_tax: {
+        Args: { p_dst: string; p_reason?: string; p_src: string }
+        Returns: Json
+      }
       _merge_customers_core: {
         Args: { p_dst: string; p_reason?: string; p_src: string }
         Returns: Json
@@ -7818,7 +8056,91 @@ export type Database = {
           parts: number
         }[]
       }
+      _tax_allocate: {
+        Args: {
+          p_amount: number
+          p_invoice: Omit<
+            Database["public"]["Tables"]["tax_invoices"]["Row"],
+            Database["public"]["Tables"]["tax_invoices"]["ComputedFields"]
+          >
+          p_target: string
+          p_total: number
+          p_type: string
+        }
+        Returns: number
+      }
+      _tax_biz_digits: { Args: { p: string }; Returns: string }
+      _tax_date: {
+        Args: { p: string; p_at: number; p_what: string }
+        Returns: string
+      }
+      _tax_has_resident: { Args: { p: string }; Returns: boolean }
+      _tax_invoice_refresh: { Args: { p_invoice: string }; Returns: undefined }
+      _tax_mask: { Args: { p: string }; Returns: string }
+      _tax_open_check: {
+        Args: { p_date: string; p_what: string }
+        Returns: undefined
+      }
+      _tax_purchase_full: {
+        Args: { p_purchase: string; p_return: boolean; p_total: number }
+        Returns: boolean
+      }
+      _tax_qty: {
+        Args: { p: string; p_at: number; p_what: string }
+        Returns: number
+      }
+      _tax_resident_loose: { Args: Record<PropertyKey, never>; Returns: string }
+      _tax_sub_no: { Args: { p: string }; Returns: string }
+      _tax_take_purchase_invoice: {
+        Args: { p_invoice: string }
+        Returns: {
+          company_id: string
+          counterparty_biz_no: string | null
+          counterparty_ceo: string | null
+          counterparty_email: string | null
+          counterparty_id_type: string
+          counterparty_name: string
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          customer_id: string | null
+          direction: string
+          doc_kind: string
+          id: string
+          ignore_reason: string | null
+          is_modified: boolean
+          issue_date: string | null
+          nts_confirm_num: string | null
+          nts_send_date: string | null
+          purpose_type: string | null
+          raw_summary: NonNullable<Json>
+          reconcile_status: string
+          source: string
+          supply_amount: number
+          tax_type: string
+          total_amount: number
+          updated_at: string
+          vat_amount: number
+          vendor_id: string | null
+          write_date: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "tax_invoices"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      _tax_text: { Args: { p: string; p_max: number }; Returns: string }
+      _tax_won: {
+        Args: { p: string; p_at: number; p_what: string }
+        Returns: number
+      }
       _trash_block_reason: { Args: { p_tx: number }; Returns: string }
+      _trash_block_reason_before_tax: {
+        Args: { p_tx: number }
+        Returns: string
+      }
       _trash_priority: { Args: { p_table: string }; Returns: number }
       _unit_from_attachment: {
         Args: {
@@ -7980,6 +8302,7 @@ export type Database = {
           vehicle_id: string
         }[]
       }
+      create_expense_from_tax_invoice: { Args: { p: Json }; Returns: string }
       create_ledger_repair: { Args: { p: Json }; Returns: string }
       create_part_sale: { Args: { _items: Json; _sale: Json }; Returns: string }
       create_purchase: { Args: { p: Json }; Returns: string }
@@ -8059,6 +8382,10 @@ export type Database = {
       }
       ignore_bank_outflow: {
         Args: { p_note: string; p_tx: string }
+        Returns: undefined
+      }
+      ignore_tax_invoice: {
+        Args: { p_invoice: string; p_reason: string }
         Returns: undefined
       }
       import_diagram_page: {
@@ -8167,6 +8494,23 @@ export type Database = {
         Returns: undefined
       }
       ledger_switch_date: { Args: Record<PropertyKey, never>; Returns: string }
+      link_tax_invoice_to_expense: {
+        Args: { p_expense: string; p_force?: boolean; p_invoice: string }
+        Returns: Json
+      }
+      link_tax_invoice_to_purchase: {
+        Args: {
+          p_amount?: number
+          p_force?: boolean
+          p_invoice: string
+          p_purchase: string
+        }
+        Returns: Json
+      }
+      link_tax_invoice_to_purchases: {
+        Args: { p_force?: boolean; p_invoice: string; p_purchases: string[] }
+        Returns: Json
+      }
       list_chat_staff: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -8483,6 +8827,10 @@ export type Database = {
         Args: { p_done: boolean; p_key: string; p_row: string }
         Returns: Json
       }
+      set_tax_invoice_customer: {
+        Args: { p_customer: string; p_invoice: string }
+        Returns: undefined
+      }
       set_yanmar_bill_settled: {
         Args: { p_id: string; p_note?: string; p_on: string }
         Returns: undefined
@@ -8513,6 +8861,10 @@ export type Database = {
         }[]
       }
       sync_mj_receivables: { Args: { p: Json }; Returns: Json }
+      tax_sales_compare: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
       trade_in_machine: { Args: { p: Json }; Returns: string }
       transfer_parts: {
         Args: {
@@ -8542,6 +8894,8 @@ export type Database = {
           tx: number
         }[]
       }
+      unignore_tax_invoice: { Args: { p_invoice: string }; Returns: undefined }
+      unlink_tax_invoice_link: { Args: { p_link: string }; Returns: Json }
       unlink_yanmar_settlement_unit: {
         Args: { p_machine: string }
         Returns: Json
@@ -8560,6 +8914,7 @@ export type Database = {
         }
         Returns: Json
       }
+      upsert_hometax_invoices: { Args: { p_rows: Json }; Returns: Json }
       vat_summary: { Args: { p_from: string; p_to: string }; Returns: Json }
       vehicle_inspection_stage: {
         Args: { p_due: string; p_today: string }
