@@ -47,6 +47,37 @@ function kstNow(now: Date) {
 const pad = (n: number) => String(n).padStart(2, "0");
 
 export function parseDepositSms(raw: string, now: Date = new Date()): ParsedDeposit | null {
+  return parseSms(raw, now, "입금");
+}
+
+/** 통장 문자 (입금 + 출금). 입금은 parseDepositSms 결과를 그대로 쓴다 */
+export interface ParsedBankSms extends ParsedDeposit {
+  direction: "in" | "out";
+  /** 문자에 찍힌 가린 계좌번호 (등록한 통장을 찾는 데만 쓴다) */
+  accountHint: string | null;
+}
+
+export function parseBankSms(raw: string, now: Date = new Date()): ParsedBankSms | null {
+  const dep = parseDepositSms(raw, now);
+  if (dep) return { ...dep, direction: "in", accountHint: accountHintOf(raw) };
+  // 돈이 나가지 않은 안내(예정·실패·취소)는 출금이 아니다
+  if (/예정|실패|취소|불능|거절|부족/.test(raw ?? "")) return null;
+  const out = parseSms(raw, now, "출금");
+  return out && { ...out, direction: "out", accountHint: accountHintOf(raw), dedupeKey: `out|${out.dedupeKey}` };
+}
+
+/** 「301-****-0000-00」처럼 가린 번호. 날짜(2026-11-20)는 자릿수가 모자라 걸러진다 */
+export function accountHintOf(raw: string): string | null {
+  const all = (raw ?? "").match(/(?<![0-9])[0-9]{2,6}-[0-9*xX]{2,6}-[0-9*xX]{2,8}(?:-[0-9*xX]{1,4})?/g) ?? [];
+  return all.find((s) => s.replace(/-/g, "").length >= 10) ?? null;
+}
+
+const AMOUNT_RE = {
+  입금: [/입금(?:액)?\s*[:：]?\s*([0-9][0-9,]{0,14})\s*원?/, /([0-9][0-9,]{0,14})\s*원\s*입금/],
+  출금: [/출금(?:액)?\s*[:：]?\s*([0-9][0-9,]{0,14})\s*원?/, /([0-9][0-9,]{0,14})\s*원\s*출금/],
+} as const;
+
+function parseSms(raw: string, now: Date, word: "입금" | "출금"): ParsedDeposit | null {
   if (!raw) return null;
   const text = raw
     .replace(/\[(Web발신|국외발신)\]/g, " ")
@@ -54,11 +85,9 @@ export function parseDepositSms(raw: string, now: Date = new Date()): ParsedDepo
     // 전달 앱이 앞에 붙이는 「보낸사람 : 15882100(주소록 이름)」 줄은 입금자명이 아니다
     .replace(/^\s*(보낸\s*사람|발신\s*번호|발신자|From)\s*[:：][^\n]*\n?/gim, " ")
     .trim();
-  if (!/입금/.test(text)) return null;
+  if (!text.includes(word)) return null;
   // 「출금」만 있고 입금 금액이 없는 문자는 제외
-  const amtMatch =
-    text.match(/입금(?:액)?\s*[:：]?\s*([0-9][0-9,]{0,14})\s*원?/) ??
-    text.match(/([0-9][0-9,]{0,14})\s*원\s*입금/);
+  const amtMatch = text.match(AMOUNT_RE[word][0]) ?? text.match(AMOUNT_RE[word][1]);
   if (!amtMatch) return null;
   const amount = num(amtMatch[1]);
   if (!amount || amount <= 0) return null;
@@ -93,7 +122,7 @@ export function parseDepositSms(raw: string, now: Date = new Date()): ParsedDepo
   // 입금자명: 금액·날짜·계좌번호·은행명을 지운 뒤 남는 이름 조각
   const stripped = text
     .replace(dm?.[0] ?? "\u0000", " ")
-    .replace(amtMatch[0], " 입금 ")
+    .replace(amtMatch[0], ` ${word} `)
     .replace(/잔액\s*[:：]?\s*-?[0-9][0-9,]*\s*원?/g, " ")
     .replace(/[0-9*][0-9*\-]{4,}/g, " ")
     .replace(/[0-9,]+\s*원/g, " ")
@@ -103,8 +132,9 @@ export function parseDepositSms(raw: string, now: Date = new Date()): ParsedDepo
     tok = tok.replace(/님$/, "").replace(/^입금/, "").replace(/입금$/, "").trim();
     if (tok.length < 2 || tok.length > 20) continue;
     if (STOP.has(tok)) continue;
-    if (BANKS.some(([re]) => re.test(tok) && tok.length <= 5)) continue;
-    if (!/^[가-힣A-Za-z()（）.&·]+$/.test(tok)) continue;
+    // 출금은 「신한카드」 「KT12월」처럼 은행 이름·숫자가 든 받는 곳이 많아 그대로 둔다
+    if (word === "입금" && BANKS.some(([re]) => re.test(tok) && tok.length <= 5)) continue;
+    if (!(word === "입금" ? /^[가-힣A-Za-z()（）.&·]+$/ : /^[가-힣A-Za-z0-9()（）.&·-]+$/).test(tok)) continue;
     if (!/[가-힣A-Za-z]{2,}/.test(tok.replace(/[()（）]/g, ""))) continue;
     depositorName = tok;
     break;
@@ -131,7 +161,7 @@ function textFromBrokenJson(s: string): string | null {
   if (!s.trim().startsWith("{")) return null;
   for (const k of TEXT_KEYS) {
     const m = s.match(new RegExp(`"${k}"\\s*:\\s*"([\\s\\S]*?)"\\s*(?:,\\s*"[A-Za-z_]+"\\s*:|\\})`));
-    if (m && /입금/.test(m[1])) return m[1].replace(/\\n/g, "\n").replace(/\\"/g, '"');
+    if (m && /입금|출금/.test(m[1])) return m[1].replace(/\\n/g, "\n").replace(/\\"/g, '"');
   }
   return null;
 }
@@ -149,9 +179,12 @@ export function pickSmsText(body: unknown, raw = ""): string {
       else if (v && typeof v === "object") Object.values(v).forEach((x) => walk(x, depth + 1));
     };
     walk(b, 0);
-    const hit = strings.filter((x) => /입금/.test(x)).sort((a, c) => c.length - a.length)[0];
-    if (hit) return hit;
+    // 「입금」이 든 칸을 먼저, 없으면 「출금」이 든 칸
+    for (const word of ["입금", "출금"]) {
+      const hit = strings.filter((x) => x.includes(word)).sort((a, c) => c.length - a.length)[0];
+      if (hit) return hit;
+    }
   }
-  return /입금/.test(raw) ? (textFromBrokenJson(raw) ?? raw) : "";
+  return /입금|출금/.test(raw) ? (textFromBrokenJson(raw) ?? raw) : "";
 }
 

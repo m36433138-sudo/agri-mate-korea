@@ -9,6 +9,8 @@ export type Company = {
   stamp_url: string | null;
   is_default: boolean;
   sort_order: number;
+  /** 법인 / 개인사업자 (통장·자금에서 법인↔개인 이체를 알려 줄 때 쓴다) */
+  entity_type?: "corp" | "sole" | null;
 };
 
 export type QuoteProduct = {

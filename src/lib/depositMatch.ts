@@ -1,4 +1,5 @@
 /** 입금 1건 → 미수금 후보 추천 (직원이 확인 후 승인) */
+import { normalizeParty } from "./bankReconcile";
 
 export interface OpenReceivable {
   id: string;
@@ -10,6 +11,8 @@ export interface OpenReceivable {
   label: string;
   /** 미수 함께: 이 장부에 함께 적는 가족 이름 (가족 이름으로 입금해도 찾는다) */
   aliases?: string[];
+  /** 전에 이 이름으로 들어온 돈을 이 고객에게 승인한 적이 있는 이름 (DB가 정리해 둔 모양) */
+  learned?: string[];
 }
 
 export interface Allocation { finance_id: string; amount: number }
@@ -93,6 +96,10 @@ export function suggestMatches(
       }
       if (score >= 60) reasons.push(`입금자 = 함께 적는 가족 ${who}`);
       else if (score > 0) reasons.push(`입금자 이름이 함께 적는 가족 ${who}와 비슷함`);
+    }
+    if (score < 55 && deposit.depositorName && rows.some((r) => r.learned?.includes(normalizeParty(deposit.depositorName)))) {
+      score = 55;
+      reasons.splice(0, reasons.length, "입금자 = 전에 이 고객으로 승인한 이름");
     }
 
     const exact = rows.find((r) => r.outstanding === deposit.amount);

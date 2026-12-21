@@ -1,1 +1,3 @@
-export { parseDepositSms, splitSmsBatch, pickSmsText, type ParsedDeposit } from "../../supabase/functions/_shared/depositSms.ts";
+export {
+  parseDepositSms, parseBankSms, accountHintOf, splitSmsBatch, pickSmsText, type ParsedDeposit, type ParsedBankSms,
+} from "../../supabase/functions/_shared/depositSms.ts";

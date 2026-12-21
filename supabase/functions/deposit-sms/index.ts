@@ -1,8 +1,8 @@
-// 휴대폰 문자 전달 앱 → 입금 문자 수신 → 미수금 매칭 대기 목록에 저장.
+// 휴대폰 문자 전달 앱 → 통장 문자 수신 → 입금은 미수금 매칭 대기 목록에, 등록한 통장이면 입금·출금 모두 통장 원장(record_bank_sms)에 저장.
 // 로그인 없이 호출되므로 관리자 화면에서 만든 비밀 키(token)가 맞아야만 저장한다.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
-import { parseDepositSms, pickSmsText } from "../_shared/depositSms.ts";
+import { parseBankSms, pickSmsText } from "../_shared/depositSms.ts";
 import { pushToUsers } from "../_shared/push.ts";
 
 const json = (body: unknown, status = 200) =>
@@ -67,11 +67,55 @@ Deno.serve(async (req) => {
     await log("test", text);
     return json({ ok: true, saved: false, reason: "연결 시험 성공" });
   }
-  const parsed = parseDepositSms(text);
+  const parsed = parseBankSms(text);
+  const short = text.length > 60 ? text.slice(0, 60) + "…" : text;
   if (!parsed) {
     // 입금 문자가 아닌 개인 문자일 수 있어 앞부분만 남긴다
-    await log("not_deposit", text.length > 60 ? text.slice(0, 60) + "…" : text);
+    await log("not_deposit", short);
     return json({ ok: true, saved: false, reason: "입금 문자가 아님" });
+  }
+
+  // 등록한 우리 통장이면 통장 원장에 넣는다 (입금은 확인 대기에도 함께). 통장을 못 찾거나 실패하면 입금은 아래 예전 방식 그대로
+  const { data: rec, error: recErr } = await admin.rpc("record_bank_sms", { p: {
+    direction: parsed.direction, amount: parsed.amount, occurred_at: parsed.depositedAt, balance_after: parsed.balance,
+    counterparty: parsed.depositorName, account_hint: parsed.accountHint, bank: parsed.bank, raw_text: text,
+    dedupe_key: parsed.dedupeKey, deposit_source: "sms",
+  } });
+  if (recErr) console.error("통장 원장 저장 실패", recErr.message);
+  const known = !recErr && rec && rec.result !== "no_account";
+
+  if (parsed.direction === "out") {
+    // 등록하지 않은 통장의 출금은 개인 통장일 수 있어 저장하지 않는다
+    if (!known) {
+      await log(recErr ? "error" : "no_account", short);
+      return recErr ? json({ error: "save failed" }, 500) : json({ ok: true, saved: false, reason: "등록하지 않은 통장의 출금 문자" });
+    }
+    const isNew = rec.result === "inserted";
+    await log(isNew ? "saved_out" : "duplicate", text);
+    return json({ ok: true, saved: isNew, direction: "out", amount: parsed.amount });
+  }
+
+  const notify = async (depositId: string, account: string | null) => {
+    // 관리자 휴대폰에 「입금 확인 대기」 알림 (실패해도 저장은 끝났다)
+    try {
+      const { data: admins } = await admin.from("user_roles").select("user_id").eq("role", "admin");
+      await pushToUsers(admin, (admins ?? []).map((r: { user_id: string }) => r.user_id), "deposit", {
+        title: `입금 ${parsed.amount.toLocaleString("ko-KR")}원`,
+        body: `${parsed.depositorName ?? "입금자 미상"} · ${account ?? parsed.bank} — 미수금과 맞춰 승인해 주세요`,
+        url: "/receivables",
+        tag: `deposit-${depositId}`,
+      });
+    } catch (e) { console.error("입금 알림 실패", e); }
+  };
+
+  if (known) {
+    if (rec.result !== "inserted") {
+      await log("duplicate", text, rec.deposit_id ?? null);
+      return json({ ok: true, saved: false, reason: "이미 받은 문자" });
+    }
+    await log("saved", text, rec.deposit_id ?? null);
+    if (rec.deposit_id) await notify(rec.deposit_id, rec.account ?? null);
+    return json({ ok: true, saved: true, amount: parsed.amount, depositor: parsed.depositorName });
   }
 
   const { data: saved, error } = await admin.from("bank_deposits").upsert({
@@ -94,15 +138,6 @@ Deno.serve(async (req) => {
     return json({ ok: true, saved: false, reason: "이미 받은 문자" });
   }
   await log("saved", text, saved[0].id);
-  // 관리자 휴대폰에 「입금 확인 대기」 알림 (실패해도 저장은 끝났다)
-  try {
-    const { data: admins } = await admin.from("user_roles").select("user_id").eq("role", "admin");
-    await pushToUsers(admin, (admins ?? []).map((r: { user_id: string }) => r.user_id), "deposit", {
-      title: `입금 ${parsed.amount.toLocaleString("ko-KR")}원`,
-      body: `${parsed.depositorName ?? "입금자 미상"} · ${parsed.bank} — 미수금과 맞춰 승인해 주세요`,
-      url: "/receivables",
-      tag: `deposit-${saved[0].id}`,
-    });
-  } catch (e) { console.error("입금 알림 실패", e); }
+  await notify(saved[0].id, null);
   return json({ ok: true, saved: true, amount: parsed.amount, depositor: parsed.depositorName });
 });

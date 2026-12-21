@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, Tractor, Users, Wrench, Sparkles, Package, ListChecks, UserCog, User, Home,
   MessageSquare, ClipboardList, BarChart3, Clock, Truck, Briefcase, Building2, MapPin, Landmark,
-  FileText, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane, History, Megaphone, Gauge, PackageOpen, Recycle, Trash2, Calculator, CalendarDays,
+  FileText, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane, History, Megaphone, Gauge, PackageOpen, Recycle, Trash2, Calculator, CalendarDays, Banknote,
 } from "lucide-react";
 
 export type NavItem = { title: string; url: string; icon: LucideIcon; badge?: number; /** 휴대폰 아래 탭에 쓰는 짧은 이름 */ short?: string };
@@ -62,6 +62,7 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, un
       label: "돈 · 경영",
       items: [
         ...pick(can("view_receivables"), { title: "미수금 관리", url: "/receivables", icon: Wallet, short: "미수금" }),
+        ...pick(can("view_bank"), { title: "통장·자금", url: "/bank", icon: Banknote, short: "통장" }),
         ...pick(can("view_quotes"), { title: "견적서 관리", url: "/quotes", icon: FileText, short: "견적" }),
         ...pick(can("view_purchases") || can("manage_purchases"), { title: "매입 관리", url: "/purchases", icon: PackageOpen, short: "매입" }),
         ...pick(can("view_expenses"), { title: "지출 관리", url: "/expenses", icon: Receipt, short: "지출" }),

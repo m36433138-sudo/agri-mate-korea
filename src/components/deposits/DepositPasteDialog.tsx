@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { formatPrice } from "@/lib/formatters";
-import { parseDepositSms, splitSmsBatch } from "@/lib/depositSms";
+import { accountHintOf, parseDepositSms, splitSmsBatch } from "@/lib/depositSms";
+import { db } from "@/components/purchases/purchaseData";
 import { fmtDepositTime } from "./useDeposits";
 
 export function DepositPasteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -22,17 +23,30 @@ export function DepositPasteDialog({ open, onOpenChange }: { open: boolean; onOp
 
   const save = useMutation({
     mutationFn: async () => {
-      const rows = valid.map(({ raw, parsed }) => ({
+      // 등록한 회사 통장 문자면 통장 원장에도 같이 넣는다. 통장을 못 찾은 문자는 예전처럼 입금 확인에만
+      let known = 0;
+      const rest: typeof valid = [];
+      for (const it of valid) {
+        const hint = accountHintOf(it.raw);
+        const { data, error } = hint ? await db.rpc("record_bank_sms", { p: {
+          direction: "in", amount: it.parsed!.amount, occurred_at: it.parsed!.depositedAt, balance_after: it.parsed!.balance, counterparty: it.parsed!.depositorName,
+          account_hint: hint, bank: it.parsed!.bank, raw_text: it.raw, dedupe_key: it.parsed!.dedupeKey, deposit_source: "paste",
+        } }) : { data: null, error: null };
+        if (error || !data || data.result === "no_account") rest.push(it);
+        else if (data.result === "inserted") known++;
+      }
+      if (rest.length === 0) return { added: known, total: valid.length };
+      const rows = rest.map(({ raw, parsed }) => ({
         source: "paste", bank: parsed!.bank, depositor_name: parsed!.depositorName, amount: parsed!.amount,
         deposited_at: parsed!.depositedAt, balance: parsed!.balance, raw_text: raw, dedupe_key: parsed!.dedupeKey,
       }));
       const { data, error } = await (supabase as any).from("bank_deposits")
         .upsert(rows, { onConflict: "dedupe_key", ignoreDuplicates: true }).select("id");
       if (error) throw error;
-      return { added: data?.length ?? 0, total: rows.length };
+      return { added: known + (data?.length ?? 0), total: valid.length };
     },
     onSuccess: ({ added, total }) => {
-      qc.invalidateQueries({ queryKey: ["bank-deposits"] });
+      ["bank-deposits", "bank-accounts", "bank-tx"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
       toast({ title: `입금 ${added}건을 확인 대기에 올렸어요`, description: total > added ? `${total - added}건은 이미 들어와 있던 문자예요.` : undefined });
       setText("");
       onOpenChange(false);

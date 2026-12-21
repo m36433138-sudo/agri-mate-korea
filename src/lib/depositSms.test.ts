@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseDepositSms, splitSmsBatch, pickSmsText } from "./depositSms";
+import { accountHintOf, parseBankSms, parseDepositSms, splitSmsBatch, pickSmsText } from "./depositSms";
 import { suggestMatches, allocateDeposit, normalizePersonName, type OpenReceivable } from "./depositMatch";
 
 const NOW = new Date("2026-11-20T12:00:00+09:00");
@@ -36,6 +36,37 @@ describe("입금 문자 읽기", () => {
   });
 });
 
+describe("통장 문자 (입금 + 출금)", () => {
+  const OUT = "농협 출금50,000원\n11/20 11:26 301-****-0000-00 업체A 잔액1,000원";
+  it("입금은 예전 결과에 방향·계좌만 더한다", () => {
+    expect(parseBankSms(NH, NOW)).toMatchObject({ ...parseDepositSms(NH, NOW)!, direction: "in" });
+  });
+  it("출금 문자에서 금액·받는 곳·잔액·계좌를 읽는다", () => {
+    expect(parseBankSms(OUT, NOW)).toMatchObject({
+      direction: "out", bank: "농협", amount: 50000, depositorName: "업체A", balance: 1000, accountHint: "301-****-0000-00", depositedAt: "2026-11-20T11:26:00+09:00",
+    });
+  });
+  it("은행 이름이 든 카드사·숫자가 섞인 이름도 출금 받는 곳으로", () => {
+    expect(parseBankSms(OUT.replace("업체A", "신한카드"), NOW)?.depositorName).toBe("신한카드");
+    expect(parseBankSms(OUT.replace("업체A", "KT12월"), NOW)?.depositorName).toBe("KT12월");
+  });
+  it("같은 금액의 입금과 출금은 중복 키가 다르다", () => {
+    expect(parseBankSms(OUT, NOW)!.dedupeKey).not.toBe(parseBankSms(OUT.replace("출금", "입금"), NOW)!.dedupeKey);
+  });
+  it("돈이 나가지 않은 안내와 금액 없는 문자는 거른다", () => {
+    expect(parseBankSms("농협 출금예정 50,000원 11/20 업체A", NOW)).toBeNull();
+    expect(parseBankSms("농협 자동이체 출금실패 50,000원", NOW)).toBeNull();
+    expect(parseBankSms("출금 관련 안내드립니다", NOW)).toBeNull();
+  });
+  it("날짜는 계좌번호로 보지 않는다", () => {
+    expect(accountHintOf("2026-11-20 10:00 301-****-0000-00")).toBe("301-****-0000-00");
+    expect(accountHintOf("2026-11-20 10:00")).toBeNull();
+  });
+  it("전달 앱 본문에서 출금 문자도 찾는다", () => {
+    expect(pickSmsText({ from: "15882100", data: { t: OUT } })).toBe(OUT);
+  });
+});
+
 const recv = (id: string, cid: string, name: string, outstanding: number, due: string): OpenReceivable =>
   ({ id, customer_id: cid, customer_name: name, outstanding, due_date: due, created_at: due, label: id });
 
@@ -65,6 +96,10 @@ describe("미수금 후보 추천", () => {
   });
   it("관계없는 이름·금액은 후보에 넣지 않는다", () => {
     expect(suggestMatches({ amount: 12345, depositorName: "홍길동" }, list)).toEqual([]);
+  });
+  it("전에 승인한 이름으로 들어온 입금은 그 고객을 추천한다", () => {
+    const rows = [{ ...recv("a1", "c1", "손님최", 400000, "2026-10-01"), learned: ["농장가"] }];
+    expect(suggestMatches({ amount: 100000, depositorName: "농장가" }, rows)[0]).toMatchObject({ customerId: "c1", score: 65, reasons: ["입금자 = 전에 이 고객으로 승인한 이름", "일부 입금으로 보임"] });
   });
   it("미수 함께: 대표 장부에 함께 적는 가족 이름으로 들어온 입금도 그 장부 후보로", () => {
     const fam: OpenReceivable[] = [
