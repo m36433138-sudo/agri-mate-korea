@@ -30,7 +30,7 @@ async function stampToDataUrl(file: File): Promise<string> {
 import { toast } from "sonner";
 import type { Company } from "@/lib/quoteTypes";
 
-/** 세금계산서에만 쓰는 칸. 0111 적용 전에는 칸이 없으니 고친 것만 보낸다 */
+/** 세금계산서에만 쓰는 칸. 0112 적용 전에는 칸이 없으니 고친 것만 보낸다 */
 const TAX_FIELDS = [["sub_business_no", "종사업장번호", "지점이면 4자리"], ["tax_email", "세금계산서 이메일", ""], ["biz_type", "업태", "도소매"], ["biz_class", "종목", "농기계"]] as const;
 
 export default function QuoteCompanies() {
@@ -150,7 +150,7 @@ export default function QuoteCompanies() {
                   <div key={k} className="min-w-0"><Label htmlFor={`co-${k}`}>{label}</Label><Input id={`co-${k}`} value={editing?.[k] || ""} placeholder={hint} onChange={(e) => setEditing({ ...editing, [k]: e.target.value })} /></div>
                 ))}
               </div>
-              <p className="text-xs text-muted-foreground">세무·마감 → 세금계산서에서 사업장을 찾고 홈택스 일괄발급 엑셀을 채울 때 써요. 본점과 사업자번호가 같은 지점은 종사업장번호로 구분해요.</p>
+              <p className="text-xs text-muted-foreground">세무·마감 → 세금계산서에서 사업장을 찾고 일괄발급 초안 엑셀을 채울 때 써요. 위의 사업자번호가 홈택스 파일과 똑같아야 올릴 수 있어요. 본점과 사업자번호가 같은 지점은 종사업장번호로 구분해요.</p>
             </div>
             <div className="rounded-2xl border p-3 flex items-center gap-3">
               <div className="h-16 w-16 rounded-xl bg-muted/60 flex items-center justify-center shrink-0 overflow-hidden">

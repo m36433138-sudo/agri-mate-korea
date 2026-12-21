@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx";
 import {
-  buildHometaxIssueWorkbook, guessDirection, hasResident, ISSUE_HEADER_ROW, ISSUE_HEADERS, issueProblems, maskResident, ownGroups, parseHometaxSheet, partyNo, pickableCompanies, readHometaxFile, realDate, safeInvoiceFileName, toInvoiceRows,
-  type IssueDraft, type TaxCompany,
+  buildHometaxIssueWorkbook, confirmNo, guessDirection, hasResident, ISSUE_HEADER_ROW, ISSUE_HEADERS, issueCuts, issueProblems, maskResident, ownGroups, parseHometaxSheet, parseHometaxSheets, partyNo, readHometaxFile, realDate,
+  safeInvoiceFileName, toInvoiceRows, uploadState, type ExistingInvoice, type IssueDraft, type TaxCompany,
 } from "./hometaxExcel";
 
 // 번호·상호는 모두 지어낸 것 (홈택스 「목록조회」 엑셀과 같은 칸 이름)
@@ -33,6 +33,15 @@ describe("주민번호 가리기", () => {
     expect(partyNo("")).toEqual({ type: "other", no: null });
     expect(partyNo("123456789012")).toEqual({ type: "other", no: null }); // 알 수 없는 긴 번호는 남기지 않는다
   });
+  it("숫자를 잘게 띄운 번호도 가리고, 금액이 이어진 글은 그대로 둔다", () => {
+    for (const s of ["9 0 0 1 0 1 1 2 3 4 5 6 7", "90-01-01-1-234567"]) { expect(hasResident(s)).toBe(true); expect(maskResident(s)).toBe("******-*******"); }
+    for (const s of ["1,234,567,890,123", "900101 부품 1234567", "수량 12, 단가 345,678"]) expect(maskResident(s)).toBe(s);
+  });
+  it("승인번호는 날짜로 시작하는 24자리만", () => {
+    expect(confirmNo(num(1))).toBe(num(1).replace(/-/g, ""));
+    expect(confirmNo("20261201abcd000000000001")).toBe("20261201ABCD000000000001");
+    for (const s of ["", "9001011234567", "20261301" + "0".repeat(16), "19991201" + "0".repeat(16), "20261201" + "0".repeat(15), 2.026e23]) expect(confirmNo(s)).toBeNull();
+  });
 });
 
 describe("날짜", () => {
@@ -40,6 +49,10 @@ describe("날짜", () => {
     expect([realDate("2026-02-28"), realDate("20261231"), realDate("2026.1.5"), realDate(46000)]).toEqual(["2026-02-28", "2026-12-31", "2026-01-05", "2025-12-09"]);
     expect([realDate("2026-02-30"), realDate("2026-13-01"), realDate("2026-02-29"), realDate("2026-11-31"), realDate("")]).toEqual([null, null, null, null, null]);
     expect(realDate("2028-02-29")).toBe("2028-02-29");
+  });
+  it("시각은 떼고, 뒤에 다른 글자가 붙으면 읽지 않는다", () => {
+    expect([realDate("2026-12-10 13:05:00"), realDate("2026년 12월 1일"), realDate("2026/12/01")]).toEqual(["2026-12-10", "2026-12-01", "2026-12-01"]);
+    expect([realDate("2026-12-10 외 3건"), realDate("20261210123"), realDate("12-10"), realDate("2026-12-101")]).toEqual([null, null, null, null]);
   });
 });
 
@@ -72,6 +85,56 @@ describe("홈택스 목록 읽기", () => {
     expect(f.maskedCount).toBe(1);
     expect(JSON.stringify([f, toInvoiceRows(f.rows, "sales", {})])).not.toContain("234567");
   });
+  it("주민번호가 어느 칸에 있어도 서버로 보내는 내용에는 없고, 숫자 칸에 든 줄은 뺀다", () => {
+    const at = (o: Record<number, unknown>) => row(1).map((v, i) => o[i] ?? v), d = "9001011234567";
+    const text = parseHometaxSheet(sheet(at({ 9: Number(d), 11: `고객 ${d}`, 12: d, 20: d.split("").join(" "), 23: `${d}@example.com`, 26: d, 27: d, 32: d })));
+    expect(text.maskedCount).toBe(1);
+    expect(JSON.stringify([text, toInvoiceRows(text.rows, "sales", {})])).not.toMatch(/2 ?3 ?4 ?5 ?6 ?7/);
+    for (const i of [0, 1, 2, 14, 15, 16, 28, 29, 30, 31]) {
+      const f = parseHometaxSheet(sheet(at({ [i]: d }))); // 작성일·승인번호·발급일·금액·수량·단가
+      expect(f.rows, `${i}번 칸`).toHaveLength(0);
+      expect(f.skipped).toHaveLength(1);
+      expect(JSON.stringify(f)).not.toContain("234567");
+    }
+  });
+  it("모르는 값은 짐작하지 않고 이유를 말한다", () => {
+    const why = (o: Partial<Record<string, unknown>>) => { const f = parseHometaxSheet(sheet(row(1, o))); expect(f.rows).toHaveLength(0); return f.skipped[0].reason; };
+    expect(why({ vat: "", total: "100,000" })).toContain("세액이 비어");
+    expect(why({ vat: "0", total: "100,000" })).toContain("영세율인지");
+    expect(why({ vat: "모름" })).toContain("세액을 읽지 못했어요");
+    expect(why({ supply: "100,000.5" })).toContain("공급가액을 읽지 못했어요");
+    expect(why({ cls: "" })).toContain("분류를 몰라서");
+    expect(why({ cls: "계산서", kind: "영세율" })).toContain("영세율이에요");
+    expect(why({ kind: "면세" })).toContain("면세예요");
+    expect(why({ vat: "-10,000", total: "90,000" })).toContain("공급가액과 맞지");
+  });
+  it("같은 승인번호인데 내용이 다르면 둘 다 뺀다", () => {
+    const f = parseHometaxSheet(sheet(row(1), row(1, { buyName: "고객나" }), row(1), row(2)));
+    expect(f.rows.map((r) => r.confirmNum)).toEqual([confirmNo(num(2))]);
+    expect(f.skipped.map((s) => s.line)).toEqual([5, 6, 7]);
+  });
+  it("여러 시트: 같은 쪽은 합치고, 겹친 것은 한 번만, 매출·매입이 섞이면 따로 올리게 한다", () => {
+    const f = parseHometaxSheets([{ name: "안내", rows: [["안내"]] }, { name: "1쪽", rows: sheet(row(1), row(2)) }, { name: "빈 시트", rows: [[]] }, { name: "2쪽", rows: sheet(row(2), row(3)) }, { name: "매입 목록", rows: [HEAD, row(4)] }]);
+    expect(f.rows).toHaveLength(3);
+    expect(f.sheetsRead).toEqual([{ name: "1쪽", count: 2 }, { name: "2쪽", count: 1 }]);
+    expect(f.sheetsSkipped.map((s) => s.name)).toEqual(["안내", "빈 시트", "매입 목록"]);
+    expect(f.skipped).toEqual([{ line: 5, sheet: "2쪽", reason: "「1쪽」 시트에도 있는 계산서라 한 번만 넣어요" }]);
+    const clash = parseHometaxSheets([{ name: "1쪽", rows: sheet(row(1)) }, { name: "2쪽", rows: sheet(row(1, { buyName: "고객나" })) }]);
+    expect([clash.rows.length, clash.skipped.length]).toEqual([0, 2]);
+  });
+  it("이름만 .xls 인 HTML 표: UTF-8·EUC-KR 모두 승인번호와 앞자리 0 을 그대로 읽는다", async () => {
+    const table = (charset: string, ko: (s: string) => string) => `<html><head><meta http-equiv="Content-Type" content="text/html; charset=${charset}"></head><body><table>${[HEAD, row(1, { num: num(1).replace(/-/g, ""), sup: "0000000001" })]
+      .map((r) => `<tr>${r.map((c) => `<td>${ko(String(c))}</td>`).join("")}</tr>`).join("")}</table></body></html>`;
+    const file = (b: Uint8Array) => ({ arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }) as File;
+    // EUC-KR 바이트: 브라우저에는 만드는 기능이 없어 두 바이트 글자표를 거꾸로 뒤집어 쓴다
+    const back = new Map<string, number[]>();
+    for (let a = 0x81; a <= 0xfe; a++) for (let b = 0x41; b <= 0xfe; b++) { const c = new TextDecoder("euc-kr").decode(new Uint8Array([a, b])); if (c.length === 1 && c !== "\uFFFD" && !back.has(c)) back.set(c, [a, b]); }
+    const euc = (s: string) => new Uint8Array([...s].flatMap((c) => (c.charCodeAt(0) < 128 ? [c.charCodeAt(0)] : back.get(c)!)));
+    for (const bytes of [new TextEncoder().encode(table("utf-8", (s) => s)), new TextEncoder().encode(`\uFEFF${table("utf-8", (s) => s)}`), euc(table("euc-kr", (s) => s)), euc(table("ks_c_5601-1987", (s) => s))]) {
+      const f = await readHometaxFile(file(bytes));
+      expect(f.rows[0]).toMatchObject({ confirmNum: "202612010000000000000001", total: 110000, supplier: { id: { no: "0000000001" }, name: "사업장A" }, buyer: { name: "고객가" } });
+    }
+  });
   it("다른 엑셀이면 무엇을 받아야 하는지 말한다", () => expect(() => parseHometaxSheet([["거래일시", "출금금액"]])).toThrow("전자(세금)계산서 목록조회"));
   it("실제 xls·xlsx 파일로도 읽는다", async () => {
     for (const bookType of ["biff8", "xlsx"] as const) {
@@ -93,20 +156,30 @@ describe("사업장 찾기", () => {
     const f = parseHometaxSheet([HEAD, row(1, { sup: "000-00-00009" }), row(2, { sup: "000-00-00009", buy: "000-00-00022" })]);
     expect(guessDirection(f, COS)).toBe("sales");
   });
-  it("세 사업장이 섞인 파일을 번호로 나누고, 모르는 번호는 직접 고르게 한다", () => {
+  it("세 사업장이 섞인 파일을 번호로 나누고, 모르는 번호는 고칠 방법을 알려 주고 막는다", () => {
     const f = parseHometaxSheet(sheet(purchase(1, "000-00-00001"), purchase(2, "000-00-00002"), purchase(3, "000-00-00003"), purchase(4, "000-00-00009")));
     const g = ownGroups(f.rows, "purchase", COS);
     expect(g.map((x) => x.companyId)).toEqual(["A", "B", "C", null]);
-    expect(pickableCompanies(g[3], COS)).toEqual([]);
-    expect(pickableCompanies(g[3], [...COS, co("D", null)]).map((c) => c.id)).toEqual(["D"]);
+    expect(g.map((x) => !!x.problem)).toEqual([false, false, false, true]);
+    expect(ownGroups(f.rows, "purchase", [...COS, co("D", null)])[3].companyId).toBeNull(); // 번호를 안 적은 사업장으로도 넘기지 않는다
     expect(toInvoiceRows(f.rows, "purchase", Object.fromEntries(g.map((x) => [x.key, x.companyId])))[1]).toMatchObject({ company_id: "B", own_biz_no: "0000000002", counterparty_biz_no: "0000000031", counterparty_name: "업체A" });
   });
   it("번호가 같은 본점·지점은 종사업장번호로 가린다", () => {
     const two = [co("A", "000-00-00001"), co("B", "000-00-00001", { sub_business_no: "0001" })];
     const f = parseHometaxSheet(sheet(row(1), row(2, { supSub: "0001" }), row(3, { supSub: "0002" })));
     expect(ownGroups(f.rows, "sales", two).map((g) => g.companyId)).toEqual(["A", "B", null]);
+    expect(toInvoiceRows(f.rows, "sales", { "0000000001|0001": "B" })[1]).toMatchObject({ company_id: "B", own_sub_no: "0001" });
   });
-  it("파일 이름의 사업자번호는 남기지 않는다", () => expect(safeInvoiceFileName("매출_0000000001_202612.xls")).toBe("매출_번호_202612.xls"));
+  it("이미 있는 승인번호: 새로·이미 있음·우리 사업장끼리·다른 사업장에 있음", () => {
+    const old = (direction: string, company_id: string): ExistingInvoice => ({ nts_confirm_num: "1", direction, company_id });
+    const st = (...olds: ExistingInvoice[]) => uploadState({ confirmNum: "1" }, "sales", "A", new Map([["1", olds]]));
+    expect([uploadState({ confirmNum: "2" }, "sales", "A", new Map([["1", [old("sales", "A")]]])), st(old("sales", "A")), st(old("purchase", "B")), st(old("purchase", "B"), old("sales", "A")), st(old("sales", "B"))])
+      .toEqual(["new", "duplicate", "internal", "duplicate", "conflict"]);
+  });
+  it("파일 이름의 사업자번호·주민번호는 화면에도 남기지 않는다", () => {
+    expect(safeInvoiceFileName("매출_0000000001_202612.xls")).not.toContain("0000000001");
+    for (const s of ["매출 900101-1234567.xls", "매출 9001011234567.xls", "매출 000-00-00001.xls"]) expect(safeInvoiceFileName(s)).toBe("매출 번호.xls");
+  });
 });
 
 describe("홈택스 일괄발급 엑셀", () => {
@@ -130,6 +203,7 @@ describe("홈택스 일괄발급 엑셀", () => {
     expect(JSON.stringify(s)).not.toContain("234567");
   });
   it("100건씩 파일을 나눈다", () => expect(buildHometaxIssueWorkbook(XLSX, COS[0], Array.from({ length: 201 }, (_, i) => d(i)), o).map((wb) => read(wb).length - ISSUE_HEADER_ROW)).toEqual([100, 100, 1]));
+  it("길어서 잘리는 고객을 알려 준다", () => expect(issueCuts([d(1), d(2, { address: "가".repeat(151) }), d(3, { email: `${"a".repeat(40)}@example.com` })])).toEqual(["고객2", "고객3"]));
   it("빠진 것을 알려 준다", () => {
     expect(issueProblems(COS[0], [d(1)], o)).toEqual([]);
     expect(issueProblems(null, [], { ...o, writeDate: "2026-02-30", itemName: " " })).toHaveLength(4);

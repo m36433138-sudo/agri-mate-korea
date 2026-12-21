@@ -1,8 +1,8 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { db, invalidatePurchases } from "@/components/purchases/purchaseData";
 import { fetchAllRows } from "@/lib/pagination";
-import type { TaxCompany } from "@/lib/hometaxExcel";
-import type { CompareRow, TaxInvoice } from "@/lib/taxReconcile";
+import type { ExistingInvoice, TaxCompany } from "@/lib/hometaxExcel";
+import { expenseLeft, type CompareRow, type ExpenseCand, type TaxInvoice } from "@/lib/taxReconcile";
 
 /** DB가 돌려준 말과 힌트(tax_party_mismatch · tax_duplicate · accounting_closed)를 그대로 화면으로 */
 export class TaxError extends Error {
@@ -53,17 +53,23 @@ export function usePurchaseLinks(enabled: boolean) {
   });
 }
 
-/** 계산서와 금액이 같은 지출 (이미 카드·통장으로 적어 둔 것을 두 번 넣지 않게) */
-export type SameExpense = { id: string; expense_date: string; vendor: string | null; category: string; description: string; receipt_group: string | null };
+/** 계산서와 금액이 같고 아직 연결할 금액이 남은 지출 (이미 카드·통장으로 적어 둔 것을 두 번 넣지 않게) */
+export type SameExpense = ExpenseCand & { expense_date: string; category: string; description: string; receipt_group: string | null };
 export function useSameExpenses(date: string, amount: number, enabled: boolean) {
   const shift = (n: number) => new Date(Date.parse(date) + n * 86400_000).toISOString().slice(0, 10);
   return useQuery({
     queryKey: ["tax-invoices", "same-expenses", date, amount], enabled,
     queryFn: async () => {
-      const { data, error } = await db.from("expenses").select("id, expense_date, vendor, category, description, receipt_group").eq("amount", amount)
-        .gte("expense_date", shift(-31)).lte("expense_date", shift(31)).order("expense_date", { ascending: false }).limit(20);
+      const { data, error } = await db.from("expenses").select("id, expense_date, vendor, business_number, amount, category, description, receipt_group").eq("amount", amount)
+        .gte("expense_date", shift(-31)).lte("expense_date", shift(31)).order("expense_date", { ascending: false }).limit(50);
       if (error) throw new TaxError(error);
-      return (data ?? []) as SameExpense[];
+      const rows = (data ?? []) as Omit<SameExpense, "allocated">[];
+      if (!rows.length) return [];
+      const links = await db.from("tax_invoice_links").select("target_id, allocated_amount").eq("target_type", "expense").in("target_id", rows.map((e) => e.id));
+      if (links.error) throw new TaxError(links.error);
+      const used = new Map<string, number>();
+      for (const l of (links.data ?? []) as { target_id: string; allocated_amount: number }[]) used.set(l.target_id, (used.get(l.target_id) ?? 0) + Number(l.allocated_amount));
+      return rows.map((e): SameExpense => ({ ...e, amount: Number(e.amount), allocated: used.get(e.id) ?? 0 })).filter((e) => expenseLeft(e) !== 0);
     },
   });
 }
@@ -75,11 +81,13 @@ export function useSalesCompare(from: string, to: string, enabled: boolean) {
   });
 }
 
-/** 엑셀 미리보기: 그 기간에 이미 있는 승인번호 */
+/** 엑셀 미리보기: 그 기간에 이미 있는 승인번호. 우리 사업장끼리 주고받은 계산서는 번호 하나에 매출·매입 두 줄이 있다 */
 export async function fetchExistingNums(from: string, to: string) {
-  const rows = await fetchAllRows<{ nts_confirm_num: string; direction: string; company_id: string }>((a, b) => db.from("tax_invoices").select("nts_confirm_num, direction, company_id")
+  const rows = await fetchAllRows<ExistingInvoice>((a, b) => db.from("tax_invoices").select("nts_confirm_num, direction, company_id")
     .not("nts_confirm_num", "is", null).gte("write_date", from).lte("write_date", to).order("id").range(a, b));
-  return new Map(rows.map((r) => [r.nts_confirm_num, r]));
+  const m = new Map<string, ExistingInvoice[]>();
+  for (const r of rows) m.set(r.nts_confirm_num, [...(m.get(r.nts_confirm_num) ?? []), r]);
+  return m;
 }
 
 export function invalidateTax(qc: QueryClient) {

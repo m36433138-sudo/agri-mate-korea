@@ -13,10 +13,10 @@ import { CustomerPickerDialog } from "@/components/quotes/PickerDialogs";
 import { useAllPurchases, won } from "@/components/purchases/purchaseData";
 import { EXPENSE_CATEGORIES } from "@/lib/expenses";
 import { fmtBizNo } from "@/lib/hometaxExcel";
-import { leftOf, purchaseLeft, STATUS_LABEL, suggestCategory, suggestPurchases, type TaxInvoice } from "@/lib/taxReconcile";
+import { expenseLeft, expenseMismatch, leftOf, purchaseLeft, STATUS_LABEL, suggestCategory, suggestPurchases, type TaxInvoice } from "@/lib/taxReconcile";
 import { TAX_TYPE_LABEL } from "@/lib/taxType";
 import { cn } from "@/lib/utils";
-import { Note, Warn } from "./AccParts";
+import { Note, Retry, Warn } from "./AccParts";
 import { useCloseState } from "./closeData";
 import { invalidateTax, TaxError, taxRpc, usePurchaseLinks, useSameExpenses } from "./taxInvoiceData";
 
@@ -41,13 +41,15 @@ export function TaxInvoiceDialog({ invoice, companyName, canManage, onClose }: {
     onError: (e: Error) => { if (!["tax_party_mismatch", "tax_duplicate"].includes((e as TaxError).hint ?? "")) toast.error("저장하지 못했어요", { description: e.message }); },
   });
   const ask = run.error instanceof TaxError && ["tax_party_mismatch", "tax_duplicate"].includes(run.error.hint ?? "") ? run.error : null;
+  /** 방금 물은 것이 기존 지출과의 연결이면 그 지출에만 확인 칸을 보여 준다 */
+  const askedExpense = ask && run.variables?.rpc === "link_tax_invoice_to_expense" ? String(run.variables.args.p_expense) : null;
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="w-[calc(100vw-1rem)] sm:max-w-xl max-h-[92dvh] overflow-y-auto overflow-x-hidden" onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader className="text-left min-w-0">
           <DialogTitle className="break-words pr-6">{invoice.counterparty_name}</DialogTitle>
-          <DialogDescription className="break-words">{purchase ? "받은" : "끊은"} {invoice.doc_kind} · {companyName}</DialogDescription>
+          <DialogDescription className="break-words">{purchase ? "받은" : "발급한"} {invoice.doc_kind} · {companyName}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4 min-w-0">
           <dl className="rounded-2xl bg-muted/50 px-3 py-2.5 text-sm space-y-1">
@@ -62,7 +64,7 @@ export function TaxInvoiceDialog({ invoice, companyName, canManage, onClose }: {
           {closed && <Warn>{close!.closed_through}까지 마감해서 이 계산서의 연결은 바꿀 수 없어요. 관리자가 「월마감」에서 다시 열면 돼요.</Warn>}
 
           {invoice.tax_invoice_links.length > 0 && <Links invoice={invoice} canEdit={canEdit} busy={run.isPending}
-            onUnlink={(id, made) => run.mutate({ rpc: "unlink_tax_invoice_link", args: { p_link: id }, done: made ? "연결을 풀고 만든 지출도 지웠어요" : "연결을 풀었어요" })} />}
+            onUnlink={(id, made) => run.mutate({ rpc: "unlink_tax_invoice_link", args: { p_link: id }, done: made ? "만든 지출을 지우고 연결을 해제했어요" : "연결을 해제했어요" })} />}
 
           {canEdit && invoice.reconcile_status === "ignored" && (
             <Button variant="outline" className="w-full h-11 rounded-xl" disabled={run.isPending} onClick={() => run.mutate({ rpc: "unignore_tax_invoice", args: { p_invoice: invoice.id }, done: "다시 대사할 목록에 넣었어요" })}>제외 취소</Button>
@@ -86,11 +88,11 @@ export function TaxInvoiceDialog({ invoice, companyName, canManage, onClose }: {
                 options={[{ value: "purchase", label: "매입과 연결" }, { value: "expense", label: "지출로 등록" }, { value: "ignore", label: "제외" }]} />
               {mode === "purchase" && <PurchaseForm invoice={invoice} left={left} busy={run.isPending} ask={ask?.message ?? null}
                 onSave={(ids, force) => run.mutate({ rpc: "link_tax_invoice_to_purchases", args: { p_invoice: invoice.id, p_purchases: ids, p_force: force }, done: `매입 ${ids.length}건과 연결했어요` })} />}
-              {mode === "expense" && (invoice.tax_invoice_links.length ? <Warn>이미 매입이나 지출과 이어져 있어서 새 지출로 넣을 수 없어요. 연결을 풀거나 남은 금액도 매입과 이어 주세요.</Warn>
-                : <ExpenseForm invoice={invoice} busy={run.isPending} ask={ask?.message ?? null}
-                    onLink={(id) => run.mutate({ rpc: "link_tax_invoice_to_expense", args: { p_invoice: invoice.id, p_expense: id }, done: "이미 있던 지출과 연결했어요" })}
+              {mode === "expense" && (invoice.tax_invoice_links.length ? <Warn>이미 매입이나 지출과 연결되어 있어서 새 지출로 넣을 수 없어요. 연결을 해제하거나 남은 금액도 매입과 연결해 주세요.</Warn>
+                : <ExpenseForm invoice={invoice} busy={run.isPending} ask={askedExpense ? null : ask?.message ?? null} askedLink={askedExpense ? { id: askedExpense, message: ask!.message } : null}
+                    onLink={(id, force) => run.mutate({ rpc: "link_tax_invoice_to_expense", args: { p_invoice: invoice.id, p_expense: id, p_force: force }, done: "이미 있던 지출과 연결했어요" })}
                     onSave={(p) => run.mutate({ rpc: "create_expense_from_tax_invoice", args: { p: { invoice_id: invoice.id, ...p } }, done: "지출로 등록했어요" })} />)}
-              {mode === "ignore" && (invoice.tax_invoice_links.length ? <Warn>이어진 기록이 있어요. 연결을 먼저 풀어 주세요.</Warn>
+              {mode === "ignore" && (invoice.tax_invoice_links.length ? <Warn>연결된 기록이 있어요. 연결을 먼저 해제해 주세요.</Warn>
                 : <IgnoreForm busy={run.isPending} onSave={(p_reason) => run.mutate({ rpc: "ignore_tax_invoice", args: { p_invoice: invoice.id, p_reason }, done: "제외했어요" })} />)}
             </div>
           )}
@@ -109,7 +111,7 @@ function Links({ invoice, canEdit, busy, onUnlink }: { invoice: TaxInvoice; canE
   const [sure, setSure] = useState<string | null>(null);
   return (
     <div className="space-y-1.5">
-      <p className="text-sm font-semibold">이어진 기록</p>
+      <p className="text-sm font-semibold">연결된 기록</p>
       <ul className="rounded-2xl border divide-y text-sm">
         {invoice.tax_invoice_links.map((l) => {
           const p = purchases.find((x) => x.id === l.target_id);
@@ -118,9 +120,17 @@ function Links({ invoice, canEdit, busy, onUnlink }: { invoice: TaxInvoice; canE
               <div className="flex items-center justify-between gap-2">
                 <span className="min-w-0"><span className="block break-words">{l.target_type === "purchase" ? `매입 · ${p?.vendor_name ?? "거래처"}` : l.created_expense ? "여기서 등록한 지출" : "지출"}</span>
                   <span className="block text-xs text-muted-foreground tabular-nums">{p ? `${p.purchase_date} · ` : ""}{won(l.allocated_amount)}</span></span>
-                {canEdit && <Button size="sm" variant="ghost" className="shrink-0 h-10 gap-1" disabled={busy} onClick={() => (l.created_expense && sure !== l.id ? setSure(l.id) : onUnlink(l.id, l.created_expense))}><Unlink className="h-4 w-4" />{sure === l.id ? "지출도 지우고 풀기" : "풀기"}</Button>}
+                {canEdit && sure !== l.id && <Button size="sm" variant="ghost" className="shrink-0 h-10 gap-1" disabled={busy} onClick={() => (l.created_expense ? setSure(l.id) : onUnlink(l.id, false))}><Unlink className="h-4 w-4" />연결 해제</Button>}
               </div>
-              {sure === l.id && <Warn>연결을 풀면 여기서 만든 지출도 지워져요.</Warn>}
+              {sure === l.id && (
+                <div className="space-y-2">
+                  <Warn>연결을 해제하면 여기서 만든 지출도 지워져요.</Warn>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <Button variant="outline" className="h-11 rounded-xl" disabled={busy} onClick={() => setSure(null)}>그대로 두기</Button>
+                    <Button variant="destructive" className="h-11 rounded-xl gap-1" disabled={busy} onClick={() => onUnlink(l.id, true)}><Unlink className="h-4 w-4" />지출 삭제 후 연결 해제</Button>
+                  </div>
+                </div>
+              )}
             </li>
           );
         })}
@@ -135,8 +145,9 @@ function Confirm({ message, checked, onChange, label }: { message: string; check
 }
 
 function PurchaseForm({ invoice, left, busy, ask, onSave }: { invoice: TaxInvoice; left: number; busy: boolean; ask: string | null; onSave: (ids: string[], force: boolean) => void }) {
-  const { data: purchases = [], isLoading, error } = useAllPurchases();
-  const { data: links = [] } = usePurchaseLinks(true);
+  const { data: purchases = [], isLoading, error, isFetching, refetch } = useAllPurchases();
+  const linked = usePurchaseLinks(true);
+  const links = useMemo(() => linked.data ?? [], [linked.data]);
   const [ids, setIds] = useState<string[]>([]);
   const [q, setQ] = useState("");
   const [force, setForce] = useState(false);
@@ -149,8 +160,9 @@ function PurchaseForm({ invoice, left, busy, ask, onSave }: { invoice: TaxInvoic
     .slice(0, 30), [purchases, leftFor, left, word, invoice.write_date]);
   const sum = ids.reduce((s, id) => s + (byId.get(id) ? leftFor(byId.get(id)!) : 0), 0);
   const pick = (next: string[]) => { setIds(next); setForce(false); };
-  if (error) return <Warn>매입을 불러오지 못했어요: {(error as Error).message}</Warn>;
-  if (isLoading) return <p className="text-sm text-muted-foreground">매입을 찾는 중...</p>;
+  // 이미 연결한 금액을 모르면 남은 금액이 틀리므로 둘 다 불러와야 보여 준다
+  if (error || linked.error) return <Retry busy={isFetching || linked.isFetching} onRetry={() => { void refetch(); void linked.refetch(); }}>{error ? "매입" : "이미 연결한 금액"}을 불러오지 못했어요. 다시 시도해 주세요.</Retry>;
+  if (isLoading || linked.isLoading) return <p className="text-sm text-muted-foreground">매입을 찾는 중...</p>;
   return (
     <div className="space-y-3">
       {suggestions.length > 0 ? (
@@ -173,41 +185,56 @@ function PurchaseForm({ invoice, left, busy, ask, onSave }: { invoice: TaxInvoic
         {list.map((p) => (
           <li key={p.id}><label className="flex items-center gap-3 px-3 py-2 min-h-12 cursor-pointer">
             <Checkbox checked={ids.includes(p.id)} onCheckedChange={(v) => pick(v ? [...ids, p.id] : ids.filter((i) => i !== p.id))} />
-            <span className="min-w-0 flex-1"><span className="block truncate">{p.vendor_name}{p.is_return ? " (반품)" : ""}</span><span className="block text-xs text-muted-foreground tabular-nums">{p.purchase_date}{p.tax_invoice ? " · 계산서 받음 표시됨" : ""}</span></span>
+            <span className="min-w-0 flex-1"><span className="block break-words">{p.vendor_name}{p.is_return ? " (반품)" : ""}</span><span className="block text-xs text-muted-foreground tabular-nums">{p.purchase_date}{p.tax_invoice ? " · 계산서 받음 표시됨" : ""}</span></span>
             <span className="shrink-0 tabular-nums">{won(leftFor(p))}</span>
           </label></li>
         ))}
         {!list.length && <li className="px-3 py-5 text-center text-muted-foreground">{word ? "찾는 매입이 없어요" : "한 달 안의 매입이 없어요"}</li>}
       </ul>
       {ids.length > 0 && <p className="text-sm tabular-nums">고른 매입 {won(sum)} / 계산서 {won(left)}{sum === left ? <span className="text-green-700 dark:text-green-400"> · 딱 맞아요</span> : <span className="text-amber-700 dark:text-amber-300"> · {won(Math.abs(sum - left))} 달라요</span>}</p>}
+      {ids.length > 0 && Math.abs(sum) > Math.abs(left) && <Note>계산서가 매입보다 적어서 일부만 연결돼요. 매입의 「계산서 받음」은 매입 금액만큼 계산서가 다 연결되면 켜져요.</Note>}
       {ask && <Confirm message={ask} checked={force} onChange={setForce} label="확인했어요. 같은 거래가 맞아요" />}
       <Button className="w-full h-11 rounded-xl gap-1.5" disabled={!ids.length || busy || (!!ask && !force)} onClick={() => onSave(ids, force)}><Link2 className="h-4 w-4" />{ids.length ? `매입 ${ids.length}건과 연결` : "연결할 매입을 골라 주세요"}</Button>
     </div>
   );
 }
 
-function ExpenseForm({ invoice, busy, ask, onSave, onLink }: { invoice: TaxInvoice; busy: boolean; ask: string | null; onSave: (p: Record<string, unknown>) => void; onLink: (id: string) => void }) {
+function ExpenseForm({ invoice, busy, ask, askedLink, onSave, onLink }: {
+  invoice: TaxInvoice; busy: boolean; ask: string | null; askedLink: { id: string; message: string } | null; onSave: (p: Record<string, unknown>) => void; onLink: (id: string, force: boolean) => void;
+}) {
   const items = invoice.tax_invoice_items.map((i) => i.name).filter(Boolean).join(", ");
   const [category, setCategory] = useState<string | null>(() => suggestCategory(invoice.counterparty_name, items));
   const [pay, setPay] = useState<string>("계좌이체");
   const [description, setDescription] = useState(items || invoice.counterparty_name);
   const [branch, setBranch] = useState<string | null>(null);
   const [force, setForce] = useState(false);
-  const { data: purchases = [] } = useAllPurchases();
-  const { data: same = [] } = useSameExpenses(invoice.write_date, invoice.total_amount, true);
-  const owned = useMemo(() => new Set(purchases.map((p) => p.expense_group).filter(Boolean)), [purchases]);
-  const free = same.filter((e) => !e.receipt_group || !owned.has(e.receipt_group));
+  /** 거래처가 다른 지출에 「같은 거래가 맞아요」를 누른 것 */
+  const [sure, setSure] = useState<string | null>(null);
+  const purchases = useAllPurchases();
+  const same = useSameExpenses(invoice.write_date, invoice.total_amount, true);
+  const owned = useMemo(() => new Set((purchases.data ?? []).map((p) => p.expense_group).filter(Boolean)), [purchases.data]);
+  // 두 번 넣지 않게 막는 조회라, 못 했으면 「없다」고 하지 않고 새 등록도 잠시 막는다
+  const failed = !!(same.error || purchases.error), ready = !failed && !!same.data && !!purchases.data;
+  const free = ready ? same.data!.filter((e) => !e.receipt_group || !owned.has(e.receipt_group)) : [];
   return (
     <div className="space-y-3">
-      {free.length > 0 && (
+      {failed ? <Retry busy={same.isFetching || purchases.isFetching} onRetry={() => { void same.refetch(); void purchases.refetch(); }}>기존 지출을 확인하지 못했어요. 다시 시도해 주세요. 두 번 등록되지 않게, 확인될 때까지 새 지출은 등록할 수 없어요.</Retry>
+        : !ready ? <p className="text-sm text-muted-foreground">이미 등록한 지출을 확인하고 있어요...</p>
+        : !free.length ? <Note>같은 금액의 지출이 없어요.</Note> : (
         <div className="space-y-1.5">
           <Warn>금액이 같은 지출이 이미 있어요. 같은 거래면 새로 등록하지 말고 연결해 주세요.</Warn>
-          {free.map((e) => (
-            <div key={e.id} className="flex items-center justify-between gap-2 rounded-2xl border px-3 py-2 text-sm">
-              <span className="min-w-0"><span className="block truncate">{e.vendor || e.description || "지출"}</span><span className="block text-xs text-muted-foreground">{e.expense_date} · {e.category}</span></span>
-              <Button size="sm" variant="outline" className="shrink-0 h-10" disabled={busy} onClick={() => onLink(e.id)}>이 지출과 연결</Button>
-            </div>
-          ))}
+          {free.map((e) => {
+            const differs = expenseMismatch(invoice, e);
+            const why = askedLink?.id === e.id ? askedLink.message : differs && `${differs}. 같은 거래가 맞는지 확인해 주세요`;
+            return (
+              <div key={e.id} className="rounded-2xl border px-3 py-2.5 text-sm space-y-2">
+                <span className="block"><span className="block break-words font-medium">{e.vendor || e.description || "지출"}</span><span className="block text-xs text-muted-foreground tabular-nums">{e.expense_date} · {e.category}</span>
+                  {e.allocated !== 0 && <span className="block text-xs text-sky-700 dark:text-sky-300 tabular-nums">다른 계산서와 {won(e.allocated)} 연결됨 · {won(expenseLeft(e))} 남음</span>}</span>
+                {why && <Confirm message={why} checked={sure === e.id} onChange={(v) => setSure(v ? e.id : null)} label="확인했어요. 같은 거래가 맞아요" />}
+                <Button variant="outline" className="w-full h-10 rounded-xl" disabled={busy || (!!why && sure !== e.id)} onClick={() => onLink(e.id, !!why)}>이 지출과 연결</Button>
+              </div>
+            );
+          })}
         </div>
       )}
       <div className="space-y-1.5"><Label>분류</Label><div className="flex flex-wrap gap-1.5">{EXPENSE_CATEGORIES.map((c) => <Chip key={c} on={category === c} onClick={() => setCategory(c)}>{c}</Chip>)}</div></div>
@@ -216,7 +243,7 @@ function ExpenseForm({ invoice, busy, ask, onSave, onLink }: { invoice: TaxInvoi
       <div className="space-y-1.5"><Label htmlFor="tax-exp-desc">내용</Label><Input id="tax-exp-desc" value={description} maxLength={200} onChange={(e) => setDescription(e.target.value)} className="h-11" /></div>
       <Note>{invoice.write_date} 지출 {won(invoice.total_amount)} (부가세 {won(invoice.vat_amount)}) 한 줄이 생겨요. 부품·기계를 산 것이면 매입관리에 먼저 등록하고 「매입과 연결」을 눌러 주세요.</Note>
       {ask && <Confirm message={ask} checked={force} onChange={setForce} label="확인했어요. 다른 거래예요" />}
-      <Button className="w-full h-11 rounded-xl gap-1.5" disabled={!category || busy || (!!ask && !force)} onClick={() => onSave({ category, payment_method: pay, branch, description, force })}><Check className="h-4 w-4" />{category ? "지출로 등록" : "분류를 골라 주세요"}</Button>
+      <Button className="w-full h-11 rounded-xl gap-1.5" disabled={!ready || !category || busy || (!!ask && !force)} onClick={() => onSave({ category, payment_method: pay, branch, description, force })}><Check className="h-4 w-4" />{!ready ? "기존 지출을 먼저 확인해야 해요" : category ? "지출로 등록" : "분류를 골라 주세요"}</Button>
     </div>
   );
 }
