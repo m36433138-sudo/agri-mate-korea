@@ -42,9 +42,11 @@ type Props = {
   onRemove?: (key: string) => void;
   /** 담는 곳 이름. 기본은 보험 견적 */
   target?: string;
+  /** 오른쪽(휴대폰은 아래) 「현재 … N줄」 목록. 금액이 없는 조달 메모 등은 끈다 */
+  sidePanel?: boolean;
 };
 
-export default function EstimateDiagramPicker({ open, onOpenChange, machineModel, onAdd, items = [], onUpdate, onRemove, target = "견적" }: Props) {
+export default function EstimateDiagramPicker({ open, onOpenChange, machineModel, onAdd, items = [], onUpdate, onRemove, target = "견적", sidePanel = true }: Props) {
   const { diagrams, isLoading } = useDiagrams();
   const [diagram, setDiagram] = useState<Diagram | null>(null);
   const [term, setTerm] = useState("");
@@ -275,7 +277,7 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
         )}
 
         </div>
-        <EstimateSidePanel items={items} onUpdate={onUpdate} onRemove={onRemove} target={target} machineModel={machineModel} />
+        {sidePanel && <EstimateSidePanel items={items} onUpdate={onUpdate} onRemove={onRemove} target={target} machineModel={machineModel} />}
         <QtyPrompt
           target={target}
           parts={pending}
