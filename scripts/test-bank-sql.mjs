@@ -1,4 +1,4 @@
-// 통장·자금 SQL(0107 + 0110) 회귀 시험. 내 컴퓨터의 임시 Postgres(PGlite, 메모리)에서만 돌고 운영 DB에는 닿지 않는다.
+// 통장·자금 SQL(0107 + 0110 + 0111) 회귀 시험. 내 컴퓨터의 임시 Postgres(PGlite, 메모리)에서만 돌고 운영 DB에는 닿지 않는다.
 //   npm install --prefix /tmp/pglite @electric-sql/pglite@0.6.3
 //   npx vitest run src/lib/bankSql.test.ts     (또는 node scripts/test-bank-sql.mjs)
 // PGlite 를 다른 곳에 깔았으면 PGLITE_DIR 로 알려 준다. 깔지 않았으면 vitest 는 이 시험만 건너뛴다.
@@ -74,8 +74,9 @@ const cut = (from, to) => m102.slice(m102.indexOf(from), m102.indexOf(to));
 await db.exec(cut("CREATE OR REPLACE FUNCTION public.accounting_closed_through()", "CREATE OR REPLACE FUNCTION public._close_merging()"));
 await db.exec(cut("CREATE OR REPLACE FUNCTION public.expenses_close_guard()", "FOR EACH ROW EXECUTE FUNCTION public.vendor_payments_close_guard();") + "FOR EACH ROW EXECUTE FUNCTION public.vendor_payments_close_guard();");
 await db.exec(sqlFile("0107_bank_accounts_and_transactions.sql"));
-await db.exec(sqlFile("0110_bank_review_fixes.sql"));
-await db.exec(sqlFile("0110_bank_review_fixes.sql")); // 두 번 돌려도 같다
+await db.exec(sqlFile("0110_bank_gap_same_day.sql"));
+await db.exec(sqlFile("0111_bank_review_fixes.sql"));
+await db.exec(sqlFile("0111_bank_review_fixes.sql")); // 두 번 돌려도 같다
 await db.exec(`
 INSERT INTO perms VALUES ('${ADMIN}', 'admin'), ('${MANAGER}', 'manage_bank'), ('${VIEWER}', 'view_bank'), ('${RECV}', 'manage_receivables'), ('${RESIGNED}', 'manage_bank');
 INSERT INTO resigned VALUES ('${RESIGNED}');
@@ -327,6 +328,17 @@ await scenario("시각이 같은 줄의 잔액", async () => {
   const a = await account(); const at = "2026-12-10T10:00:00+09:00";
   await excel(a, [row({ occurred_at: at, balance_after: 1070000, amount: 20000, line_no: 2 }), row({ occurred_at: at, balance_after: 1050000, line_no: 1 })]);
   eq("넣은 순서와 관계없이 줄 순서로", Object.values((await db.query("SELECT balance::int, diff::int, gap_count FROM bank_account_balances(NULL)")).rows[0]), [1070000, 0, 0]);
+});
+await scenario("0110 같은 날 순서 바뀜과 기준일 맞추기", async () => {
+  // 기준일을 앞당겨 맞추는 단추는 계좌번호 없이 save_bank_account 를 부른다
+  const a = await account({ opening_date: "2026-12-10", opening_balance: 5 });
+  await rpc("save_bank_account", { id: a, company_id: CORP, nickname: "통장가", opening_date: "2026-12-09", opening_balance: 1000000, is_active: true, sort_order: 0 });
+  const out = (time, amount, balance_after, line_no) => row({ direction: "out", occurred_at: `2026-12-10T${time}+09:00`, amount, balance_after, counterparty: `업체${line_no}`, line_no });
+  const gaps = () => one("SELECT gap_count FROM bank_account_balances(NULL) WHERE id = $1", [a]);
+  await excel(a, [out("15:03:01", 500, 999500, 1), out("15:10:26", 200, 999300, 2), out("15:03:01", 300, 999000, 3)]);
+  eq("일괄이체로 순서가 바뀐 것은 끊김이 아니다", await gaps(), 0);
+  await excel(a, [out("16:00:00", 100, 900000, 4)]);
+  eq("빠진 거래는 여전히 끊김", await gaps(), 1);
 });
 await scenario("권한", async () => {
   const a = await account(); const t = await outTx(a);

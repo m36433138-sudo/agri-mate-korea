@@ -24,7 +24,7 @@ import { useCloseState } from "@/components/accounting/closeData";
 import { isCrossCompany } from "@/lib/bankReconcile";
 import { Banknote, Check, ClipboardPaste, EyeOff, Settings2, Undo2 } from "lucide-react";
 
-/** 장부 전환일 전이라 DB가 저절로 「처리됨」에 둔 입금 (0110 _bank_pre_note 와 같은 말) */
+/** 장부 전환일 전이라 DB가 저절로 「처리됨」에 둔 입금 (0111 _bank_pre_note 와 같은 말) */
 const PRE_NOTE = "장부 전환일 전 입금";
 const kstDate = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(0, 10);
 

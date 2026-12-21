@@ -1,7 +1,7 @@
 /**
  * NH농협 「거래내역조회」 엑셀 → 통장 거래 줄.
  * 파일은 브라우저에서만 읽고 계좌번호는 고른 통장이 맞는지 확인하는 데만 쓴다(서버로 보내지 않는다).
- * 같은 거래인지 보는 규칙은 DB(0107 _bank_fingerprint · 0110 _bank_ingest_row)와 같다.
+ * 같은 거래인지 보는 규칙은 DB(0107 _bank_fingerprint · 0111 _bank_ingest_row)와 같다.
  */
 import { normalizeParty } from "./bankReconcile";
 import { maskAccountNumbers } from "./depositSms";
@@ -25,7 +25,7 @@ export interface BankExcelRow {
 /** 줄을 넣지 않고 뺀 까닭 */
 export type SkipReason = "date" | "time" | "cancel" | "decimal" | "both" | "empty";
 export const SKIP_LABEL: Record<SkipReason, string> = {
-  date: "없는 날짜이거나 날짜를 읽지 못함", time: "시각이 잘못 적힘", cancel: "빼기(−) 금액 · 취소된 거래", decimal: "금액에 소수점이 있음",
+  date: "없는 날짜이거나 날짜를 읽지 못함", time: "시각이 잘못 적힘", cancel: "빼기(−) 금액과 다른 금액이 같이 적힘", decimal: "금액에 소수점이 있음",
   both: "입금과 출금이 같이 적힘", empty: "금액이 없음",
 };
 
@@ -156,17 +156,21 @@ export function parseBankSheet(sheet: unknown[][]): BankExcelResult {
     }
     // 그대로 넣으면 틀릴 수 있는 줄은 사람이 보게 뺀다
     if (badClock(cell(r, "datetime")) || badClock(cell(r, "time"))) { skip("time"); continue; }
-    if (out < 0 || inn < 0) { skip("cancel"); continue; }
     if ([out, inn, bal ?? 0].some((x) => !Number.isInteger(x))) { skip("decimal"); continue; }
-    if ((out > 0) === (inn > 0)) { skip(out > 0 ? "both" : "empty"); continue; }
+    // 입금 칸의 음수는 입금 취소(돈이 나감), 출금 칸의 음수는 출금 취소(돈이 들어옴). 은행 잔액도 그렇게 움직인다
+    const cancel = (inn < 0 && out === 0) ? "입금 취소" : (out < 0 && inn === 0) ? "출금 취소" : null;
+    // 음수 옆에 다른 금액도 있으면 어느 쪽인지 알 수 없다
+    if (!cancel && (out < 0 || inn < 0)) { skip("cancel"); continue; }
+    if (!cancel && (out > 0) === (inn > 0)) { skip(out > 0 ? "both" : "empty"); continue; }
     const time = clock(cell(r, "datetime")) ?? clock(cell(r, "time"));
     const content = words(r, "content"), record = words(r, "record"), place = words(r, "branch");
+    const isIn = cancel ? cancel === "출금 취소" : inn > 0;
     rows.push({
-      direction: inn > 0 ? "in" : "out", amount: inn > 0 ? inn : out,
+      direction: isIn ? "in" : "out", amount: cancel ? Math.abs(inn || out) : isIn ? inn : out,
       occurredAt: `${date}T${time ?? "00:00:00"}+09:00`, timeKnown: !!time,
       balanceAfter: bal,
       counterparty: record || content || null,
-      description: [record ? content : "", place].filter(Boolean).join(" · ") || null,
+      description: [cancel ?? "", record ? content : "", place].filter(Boolean).join(" · ") || null,
       memo: words(r, "memo") || null, lineNo: 0, seq: 1,
     });
   }
@@ -175,8 +179,12 @@ export function parseBankSheet(sheet: unknown[][]): BankExcelResult {
   for (let i = 1; i < rows.length; i++) desc += Math.sign(rows[i - 1].occurredAt.localeCompare(rows[i].occurredAt));
   const flipped = [...rows].reverse();
   if (desc > 0 || (desc === 0 && chainBreaks(flipped).length < chainBreaks(rows).length)) rows = flipped;
-  // 시각이 있는 파일만 시각으로 정렬 (같은 시각은 파일 순서 그대로)
-  if (rows.every((r) => r.timeKnown)) rows = rows.map((r, i) => ({ r, i })).sort((a, b) => a.r.occurredAt.localeCompare(b.r.occurredAt) || a.i - b.i).map((x) => x.r);
+  // 시각이 있는 파일은 시각으로 정렬 (같은 시각은 파일 순서 그대로).
+  // 다만 일괄이체처럼 찍힌 시각과 잔액이 움직인 순서가 다른 묶음이 있으면, 잔액이 더 잘 이어지는 파일 순서를 둔다
+  if (rows.every((r) => r.timeKnown)) {
+    const sorted = rows.map((r, i) => ({ r, i })).sort((a, b) => a.r.occurredAt.localeCompare(b.r.occurredAt) || a.i - b.i).map((x) => x.r);
+    if (chainBreaks(rows).length >= chainBreaks(sorted).length) rows = sorted;
+  }
   const seen = new Map<string, number>();
   rows.forEach((r, i) => {
     r.lineNo = i + 1;
@@ -194,7 +202,7 @@ export function parseBankSheet(sheet: unknown[][]): BankExcelResult {
   };
 }
 
-/** 진짜 엑셀(zip·CFB)이 아니면 글로 된 파일(CSV, 이름만 .xls 인 HTML): UTF-8 이 아니면 EUC-KR 로 읽는다 */
+/** 진짜 엑셀(zip·CFB)이 아니면 글로 된 파일(CSV 등): UTF-8 이 아니면 EUC-KR 로 읽는다 */
 export function textOfFile(buf: ArrayBuffer): string | null {
   const b = new Uint8Array(buf);
   if ((b[0] === 0x50 && b[1] === 0x4b) || (b[0] === 0xd0 && b[1] === 0xcf)) return null;
@@ -203,12 +211,61 @@ export function textOfFile(buf: ArrayBuffer): string | null {
   try { return new TextDecoder("utf-8", { fatal: true }).decode(b); } catch { return new TextDecoder("euc-kr").decode(b); }
 }
 
+const ENTITY: Record<string, string> = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", "#39": "'" };
+const decodeEntities = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+\d*);/gi, (m, e: string) => {
+  const k = e.toLowerCase();
+  if (k.startsWith("#x")) return String.fromCodePoint(parseInt(k.slice(2), 16));
+  if (k.startsWith("#") && k !== "#39") return String.fromCodePoint(Number(k.slice(1)));
+  return ENTITY[k] ?? m;
+});
+
+/**
+ * 「.xls」 이름으로 받는 HTML 표 (NH 「myexcel.xls」).
+ * NH 파일은 줄마다 </tr> 만 있고 <tr> 이 빠져 있어 엑셀 라이브러리는 표 전체를 한 줄로 읽는다.
+ * 그래서 </tr>·<tr>·</table> 마다 줄을 끊고, 칸을 합친(colspan) 자리는 빈칸으로 채워 엑셀에서 보이는 모양대로 돌려준다.
+ */
+export function parseHtmlTables(html: string): unknown[][] {
+  const body = html.replace(/<!--[\s\S]*?-->/g, "").replace(/<(style|script)\b[\s\S]*?<\/\1\s*>/gi, "");
+  const rows: unknown[][] = [];
+  for (const part of body.split(/<\/tr\s*>|<tr\b[^>]*>|<\/table\s*>/i)) {
+    const row: unknown[] = [];
+    for (const m of part.matchAll(/<(td|th)\b([^>]*)>([\s\S]*?)(?=<\/t[dh]\s*>|<t[dh]\b|$)/gi)) {
+      const v = decodeEntities(m[3].replace(/<br\s*\/?>/gi, " ").replace(/<[^>]*>/g, "")).replace(/\s+/g, " ").trim();
+      row.push(v || null);
+      const span = Number(m[2].match(/colspan\s*=\s*["']?(\d+)/i)?.[1] ?? 1);
+      for (let k = 1; k < Math.min(span, 50); k++) row.push(null);
+    }
+    if (row.length) rows.push(row);
+  }
+  return rows;
+}
+
+/** 파일 머리가 HTML 인지 (BOM·빈칸 뒤 <html·<table 등). 엑셀 2003 XML(<?xml)은 엑셀 라이브러리가 읽는다 */
+export function looksLikeHtml(head: string): boolean {
+  return /^\s*(<!doctype html|<html|<head|<body|<meta|<table|<style)/i.test(head.replace(/^\uFEFF/, ""));
+}
+
+function decodeHtml(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf);
+  const head = new TextDecoder("latin1").decode(bytes.slice(0, 2048));
+  const declared = head.match(/charset\s*=\s*["']?([\w-]+)/i)?.[1]?.toLowerCase();
+  const tryDecode = (enc: string) => { try { return new TextDecoder(enc, { fatal: true }).decode(bytes); } catch { return null; } };
+  if (declared && declared !== "utf-8" && declared !== "utf8") return tryDecode(declared) ?? new TextDecoder("utf-8").decode(bytes);
+  return tryDecode("utf-8") ?? tryDecode("euc-kr") ?? new TextDecoder("utf-8").decode(bytes);
+}
+
 /** 파일 → 줄. xlsx 는 눌렀을 때만 내려받는다 */
 export async function readBankFile(file: File): Promise<BankExcelResult> {
+  const buf = await file.arrayBuffer();
+  if (looksLikeHtml(new TextDecoder("latin1").decode(new Uint8Array(buf).slice(0, 512)))) {
+    const r = parseBankSheet(parseHtmlTables(decodeHtml(buf)));
+    if (r.rows.length > 0 || r.issues.length > 0) return r;
+    throw new Error("파일에 거래가 없어요.");
+  }
   const XLSX = await import("xlsx");
   let wb;
   try {
-    const buf = await file.arrayBuffer(), plain = textOfFile(buf);
+    const plain = textOfFile(buf);
     // raw: 날짜·금액을 라이브러리가 바꾸지 않고 적힌 글자 그대로 받아 위 규칙으로 읽는다
     wb = plain == null ? XLSX.read(buf, { type: "array" }) : XLSX.read(plain, { type: "string", raw: true });
   } catch {
@@ -226,6 +283,32 @@ export async function readBankFile(file: File): Promise<BankExcelResult> {
   const withRows = read.filter((x) => x.r.rows.length > 0), hit = withRows[0] ?? read[0];
   if (hit) return { ...hit.r, otherSheets: withRows.filter((x) => x !== hit).map((x) => maskAccountNumbers(x.name)) };
   throw err ?? new Error("파일에 거래가 없어요.");
+}
+
+export interface OpeningAdvice {
+  /** mismatch: 통장 설정의 기초 잔액이 파일과 안 맞음 · earlier: 맞지만 파일에 기준일 전 거래도 있음 */
+  kind: "mismatch" | "earlier";
+  /** 맞출 기준일(파일 첫날)과 그날 첫 거래 전 잔액 */
+  date: string; balance: number;
+  /** 기준일 전이라 빠지는 줄 수 */
+  before: number;
+  /** 파일로 본, 통장 설정 기준일의 첫 거래 전 잔액 */
+  expected: number | null;
+}
+
+/**
+ * 아직 거래가 없는 통장에 파일을 처음 넣을 때 기준일·기초 잔액을 파일에 맞출지.
+ * 기초 잔액은 「기준일 첫 거래 전 잔액」이라, 오늘 잔액을 오늘 날짜로 적으면 오늘 거래만큼 틀어진다.
+ */
+export function openingAdvice(r: Pick<BankExcelResult, "rows" | "fromDate" | "openingBalance">, openingDate: string, openingBalance: number, hasTx: boolean): OpeningAdvice | null {
+  if (hasTx || !r.fromDate || r.openingBalance == null) return null;
+  const before = r.rows.filter((x) => x.occurredAt.slice(0, 10) < openingDate).length;
+  const first = r.rows.find((x) => x.occurredAt.slice(0, 10) >= openingDate);
+  const expected = first?.balanceAfter != null ? first.balanceAfter - signed(first) : null;
+  const base = { date: r.fromDate, balance: r.openingBalance, before, expected };
+  if (expected != null && expected !== openingBalance) return { kind: "mismatch", ...base };
+  if (before > 0) return { kind: "earlier", ...base };
+  return null;
 }
 
 /** 가린 번호(301-****-0000-00)와 파일의 번호가 같은 통장인지: 보이는 자리가 모두 같을 때 (5자리 이상) */
@@ -263,7 +346,7 @@ export type MergePlan = {
 };
 
 /**
- * 올리기 전에 새로 들어갈 줄·문자와 합칠 줄·이미 있는 줄을 미리 보여 준다 (0110 _bank_ingest_row 와 같은 규칙).
+ * 올리기 전에 새로 들어갈 줄·문자와 합칠 줄·이미 있는 줄을 미리 보여 준다 (0111 _bank_ingest_row 와 같은 규칙).
  * 저절로 합치는 것은 한국 날짜가 같고 후보가 하나일 때뿐이다.
  */
 export function planMerge(account: string, rows: BankExcelRow[], existing: ExistingTx[], openingDate: string, switchDate: string | null, choices: MergeChoices = new Map()): MergePlan[] {
