@@ -198,7 +198,7 @@ export function OnsiteRowFormModal({ open, onClose, visit, defaults, canDelete, 
           </div>
           <div className="space-y-1.5">
             <Label>출장기사</Label>
-            <StaffPicker multiple value={form.technician} onChange={(v) => set("technician", v)} placeholder="출장기사 선택" />
+            <StaffPicker pushHint multiple value={form.technician} onChange={(v) => set("technician", v)} placeholder="출장기사 선택" />
           </div>
         </div>
 

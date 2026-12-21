@@ -373,7 +373,7 @@ export default function InsuranceRepairModal({
             </div>
             <div>
               <Label className="text-xs">담당 기사</Label>
-              <StaffPicker multiple value={technician} onChange={setTechnician} placeholder="담당 기사 선택" />
+              <StaffPicker pushHint multiple value={technician} onChange={setTechnician} placeholder="담당 기사 선택" />
             </div>
             <div>
               <Label className="text-xs">진행상태</Label>

@@ -234,7 +234,7 @@ export default function QuoteEditor() {
         <div className="grid md:grid-cols-2 gap-3">
           <div><Label>견적번호</Label><Input value={quoteNumber} onChange={(e) => setQuoteNumber(e.target.value)} /></div>
           <div><Label>견적일자</Label><Input type="date" value={quoteDate} onChange={(e) => setQuoteDate(e.target.value)} /></div>
-          <div><Label>담당자</Label><StaffPicker value={assignee} onChange={setAssignee} placeholder="견적 담당자" /></div>
+          <div><Label>담당자</Label><StaffPicker pushHint value={assignee} onChange={setAssignee} placeholder="견적 담당자" /></div>
         </div>
       </Card>
 

@@ -46,7 +46,7 @@ function keyBytes(b64url: string) {
 }
 
 /** 이 기기의 구독 주소: 웹은 브라우저 구독 endpoint, 안드로이드 앱은 'fcm:' + 토큰 */
-async function myEndpoint(): Promise<string | null> {
+export async function myEndpoint(): Promise<string | null> {
   if (isNativeApp()) { const t = savedFcmToken(); return t ? `fcm:${t}` : null; }
   return (await currentSubscription())?.endpoint ?? null;
 }
@@ -82,6 +82,13 @@ export async function enablePush(topics?: PushTopic[]): Promise<void> {
     _endpoint: j.endpoint, _p256dh: j.keys?.p256dh, _auth: j.keys?.auth, _user_agent: navigator.userAgent, _topics: topics ?? null,
   } as never);
   if (error) throw new Error(error.message);
+}
+
+/** 등록은 돼 있는데 알림이 가지 않을 때: 이 기기 등록을 지우고 새로 켠다 (웹은 새 구독 주소, 앱은 새 토큰) */
+export async function reEnablePush(topics?: PushTopic[]): Promise<void> {
+  const keep = topics ?? (await getPushTopics()) ?? undefined;
+  await disablePush().catch(() => undefined);
+  await enablePush(keep);
 }
 
 export async function disablePush(): Promise<void> {
@@ -123,4 +130,16 @@ export async function sendPush(topic: PushTopic, to: PushTarget, msg: { title: s
 export async function isPushOn(): Promise<boolean> {
   if (isNativeApp()) return !!savedFcmToken();
   return !!(await currentSubscription());
+}
+
+/** 시험 알림 결과: 기기가 없는 것과, 기기는 있는데 못 보낸 것을 나눠서 이유까지 보여 준다 */
+export function testResultToast(r: { sent: number; failed: number; devices: number; errors?: string[]; version?: string; error?: string }) {
+  if (r.sent > 0) return { title: `알림을 보냈어요 (${r.sent}대)`, description: r.failed ? `${r.failed}대는 못 보냈어요: ${(r.errors ?? []).join(" / ")}` : "몇 초 안에 휴대폰 알림창에 떠요." };
+  if (!r.devices) return { title: "보낼 기기가 없어요", description: "「이 휴대폰에서 알림 받기」를 껐다가 다시 켜 주세요.", variant: "destructive" as const };
+  const why = [...(r.errors ?? []), r.error].filter(Boolean).join(" / ");
+  return {
+    title: `기기 ${r.devices}대가 등록돼 있는데 보내지 못했어요`,
+    description: why || "알림 서버가 이전 버전이에요. 관리자에게 「앱 업데이트(Publish)」를 부탁해 주세요.",
+    variant: "destructive" as const,
+  };
 }

@@ -150,7 +150,7 @@ export function EventFormDialog({ open, onOpenChange, date, event, myName, defau
 
           <div className="space-y-1.5">
             <Label>누가</Label>
-            <StaffPicker multiple value={f.people} onChange={(v) => set("people", v)} placeholder={f.kind === "개인" ? "누구 일정인지 골라 주세요" : "비워 두면 전 직원"} className="h-12" />
+            <StaffPicker pushHint multiple value={f.people} onChange={(v) => set("people", v)} placeholder={f.kind === "개인" ? "누구 일정인지 골라 주세요" : "비워 두면 전 직원"} className="h-12" />
             {myName && !names.includes(myName) && (
               <button type="button" className="text-sm text-primary font-medium" onClick={() => set("people", [...names, myName].join(", "))}>+ 나도 넣기</button>
             )}

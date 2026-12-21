@@ -102,7 +102,7 @@ export function RepairNoteModal({ open, onClose, row }: Props) {
 
         <div className="space-y-1">
           <p className="text-xs text-muted-foreground">적으면 알림 받을 사람</p>
-          <StaffPicker multiple value={notifyTo ?? ""} onChange={(v) => { setNotifyTo(v); rememberProcureTo(v); }} placeholder="알림 안 보냄" className="h-9" />
+          <StaffPicker pushHint multiple value={notifyTo ?? ""} onChange={(v) => { setNotifyTo(v); rememberProcureTo(v); }} placeholder="알림 안 보냄" className="h-9" />
         </div>
 
         {/* 입력 */}

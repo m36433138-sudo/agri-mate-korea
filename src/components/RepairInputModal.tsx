@@ -1512,7 +1512,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
             </div>
             <div className="space-y-1.5 px-1">
               <Label className="text-sm flex items-center gap-1.5"><BellRing className="h-4 w-4 text-primary" /> 저장하면 알림 보낼 사람</Label>
-              <StaffPicker value={notifyTo} onChange={setNotifyTo} multiple placeholder="안 보냄 (사무팀 등 골라 주세요)" />
+              <StaffPicker pushHint value={notifyTo} onChange={setNotifyTo} multiple placeholder="안 보냄 (사무팀 등 골라 주세요)" />
               <p className="text-[11px] text-muted-foreground">「수리 완료」 알림이 가요. 고른 사람은 다음에도 그대로 기억해요.</p>
             </div>
             {onSaved && (
