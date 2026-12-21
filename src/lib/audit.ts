@@ -36,7 +36,7 @@ const FIELD_LABEL: Record<string, string> = {
   promised_on: "약속일", made_on: "약속 받은 날", note: "메모", mj_balance: "천년경영 잔액", merged_into: "합친 곳",
   purchase_cost: "매입가", parts_cost: "부품대금", other_cost: "기타 비용", memo: "메모", history_id: "판매 기록",
   nickname: "통장 이름", company_id: "사업자", opening_balance: "기초 잔액", opening_date: "기준일", account_number_masked: "계좌번호", match_status: "정리 상태", match_type: "정리한 곳",
-  counterparty: "보낸·받은 곳", inter_company: "사업자간 이체", cross_company: "타 사업자 교차", depositor_name: "입금자", unallocated_amount: "남은 금액",
+  counterparty: "보낸·받은 곳", inter_company: "사업자간 이체", cross_company: "다른 사업자 통장", depositor_name: "입금자", unallocated_amount: "남은 금액",
   counterparty_name: "거래처", write_date: "작성일", tax_type: "과세 구분", reconcile_status: "대사 상태", ignore_reason: "제외 이유", nts_send_date: "국세청 전송일", allocated_amount: "연결한 금액",
   bill_to: "미수 함께(대표 장부)", customer_a: "고객", customer_b: "가족", a_role: "관계", b_role: "상대 관계",
 };

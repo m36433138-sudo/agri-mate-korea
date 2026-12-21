@@ -29,7 +29,7 @@ describe("사업자 통합·분리", () => {
   });
 });
 
-describe("타 사업자 교차 · 사업자간 이체", () => {
+describe("다른 사업자 통장 · 사업자간 이체", () => {
   it("거래한 사업자를 모르면 표시하지 않고, 알고 다를 때만 교차", () => {
     expect(isCrossCompany("A", [])).toBe(false);
     expect(isCrossCompany("A", ["A", "B"])).toBe(false);

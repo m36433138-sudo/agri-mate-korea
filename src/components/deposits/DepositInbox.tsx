@@ -20,8 +20,13 @@ import { membersByHead, useFamilyMembers } from "@/components/customers/familyDa
 import { useBankAccountLabels, usePartyCompanies, type BankAccountLabel } from "@/components/bank/bankData";
 import { db } from "@/components/purchases/purchaseData";
 import { CrossBadge } from "@/components/bank/BankParts";
+import { useCloseState } from "@/components/accounting/closeData";
 import { isCrossCompany } from "@/lib/bankReconcile";
 import { Banknote, Check, ClipboardPaste, EyeOff, Settings2, Undo2 } from "lucide-react";
+
+/** 장부 전환일 전이라 DB가 저절로 「처리됨」에 둔 입금 (0111 _bank_pre_note 와 같은 말) */
+const PRE_NOTE = "장부 전환일 전 입금";
+const kstDate = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(0, 10);
 
 const confClass = (score: number) =>
   score >= 90 ? "bg-green-500/15 text-green-700 dark:text-green-400" : score >= 60 ? "bg-blue-500/15 text-blue-700 dark:text-blue-400" : "bg-amber-500/15 text-amber-700 dark:text-amber-400";
@@ -36,6 +41,7 @@ export function DepositInbox({ finance, canManage, isAdmin }: { finance: Finance
   const familyOf = useMemo(() => membersByHead(familyRows), [familyRows]);
   const learned = useLearnedNames();
   const { data: accounts } = useBankAccountLabels();
+  const { data: close } = useCloseState();
 
   const open: OpenReceivable[] = useMemo(
     () =>
@@ -50,7 +56,7 @@ export function DepositInbox({ finance, canManage, isAdmin }: { finance: Finance
         })),
     [finance, familyOf, learned],
   );
-  // 타 사업자 교차: 통장을 아는 입금만, 추천 1순위(또는 처리한) 고객이 거래한 사업자와 견준다
+  // 다른 사업자 통장: 통장을 아는 입금만, 추천 1순위(또는 처리한) 고객이 거래한 사업자와 견준다
   const suggested = useMemo(
     () => new Map(tab === "pending" ? deposits.map((d) => [d.id, suggestMatches({ amount: Number(d.amount), depositorName: d.depositor_name }, open)]) : []),
     [deposits, open, tab],
@@ -95,7 +101,7 @@ export function DepositInbox({ finance, canManage, isAdmin }: { finance: Finance
           </p>
         ) : tab === "pending" ? (
           deposits.map((d) => (
-            <PendingRow key={d.id} deposit={d} open={open} labelOf={labelOf} canManage={canManage} candidates={suggested.get(d.id) ?? []} finance={finance}
+            <PendingRow key={d.id} deposit={d} switchDate={close?.switch_date ?? null} open={open} labelOf={labelOf} canManage={canManage} candidates={suggested.get(d.id) ?? []} finance={finance}
               account={d.bank_account_id ? accounts?.get(d.bank_account_id) : undefined} parties={parties} />
           ))
         ) : (
@@ -162,7 +168,7 @@ const NO_NAMES = new Map<string, string[]>();
 
 /** 어느 통장으로 들어왔는지. 등록한 통장이면 통장 이름, 아니면 예전처럼 은행 이름 */
 const AccountBadge = ({ deposit, account }: { deposit: BankDeposit; account?: BankAccountLabel }) =>
-  <Badge variant="outline" className="text-[11px]" title={account?.company_name}>{account?.nickname ?? deposit.bank}</Badge>;
+  <Badge variant="outline" className="text-xs max-w-full whitespace-normal break-words" title={account?.company_name}>{account?.nickname ?? deposit.bank}</Badge>;
 
 /** 같은 고객에게 같은 금액을 앞뒤 7일 안에 손으로 이미 적었으면 그 날짜 */
 function alreadyRecorded(finance: FinanceRecord[], customerId: string | null | undefined, amount: number, at: string): string | null {
@@ -177,8 +183,8 @@ function alreadyRecorded(finance: FinanceRecord[], customerId: string | null | u
   return null;
 }
 
-function PendingRow({ deposit, open, labelOf, canManage, candidates, finance, account, parties }: {
-  deposit: BankDeposit; open: OpenReceivable[]; labelOf: Map<string, OpenReceivable>; canManage: boolean;
+function PendingRow({ deposit, switchDate, open, labelOf, canManage, candidates, finance, account, parties }: {
+  deposit: BankDeposit; switchDate: string | null; open: OpenReceivable[]; labelOf: Map<string, OpenReceivable>; canManage: boolean;
   candidates: MatchCandidate[]; finance: FinanceRecord[]; account?: BankAccountLabel; parties?: Map<string, string[]>;
 }) {
   const { approve, ignore } = useDepositActions();
@@ -202,6 +208,8 @@ function PendingRow({ deposit, open, labelOf, canManage, candidates, finance, ac
   }, [pickedCustomer, customers, deposit.amount]);
 
   const chosen = manual ?? candidates[0] ?? null;
+  // 전환일 전 입금은 천년경영이 장부라 승인할 수 없다 (DB도 막는다)
+  const before = !!switchDate && kstDate(deposit.deposited_at) < switchDate;
   const busy = approve.isPending || ignore.isPending;
   const { data: picked } = usePartyCompanies("customer", account && pickedCustomer ? [pickedCustomer] : []);
   const cross = !!chosen?.customerId && isCrossCompany(account?.company_id, (manual ? picked : parties)?.get(chosen.customerId));
@@ -212,16 +220,21 @@ function PendingRow({ deposit, open, labelOf, canManage, candidates, finance, ac
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <AccountBadge deposit={deposit} account={account} />
         <span className="text-xs text-muted-foreground tabular-nums">{fmtDepositTime(deposit.deposited_at)}</span>
-        <span className="font-semibold">{deposit.depositor_name ?? "입금자 모름"}</span>
+        <span className="font-semibold min-w-0 break-words">{deposit.depositor_name ?? "입금자 모름"}</span>
         <span className="ml-auto text-base font-extrabold tabular-nums text-green-500">+{formatPrice(deposit.amount)}</span>
       </div>
-      <p className="text-[11px] text-muted-foreground whitespace-pre-line line-clamp-2">{deposit.raw_text}</p>
+      <p className="text-xs text-muted-foreground whitespace-pre-line break-words line-clamp-2">{deposit.raw_text}</p>
+      {deposit.note && <p className="text-xs text-amber-700 dark:text-amber-300">{deposit.note}</p>}
 
-      {chosen ? (
+      {before ? (
+        <p className="text-xs rounded-lg bg-amber-500/10 text-amber-800 dark:text-amber-200 p-3">
+          장부 전환일({switchDate}) 전 입금이라 여기서 승인할 수 없어요. 그 전 입금은 천년경영 장부에 적는 돈이에요. 확인했으면 「미수금 아님」으로 넘겨 주세요.
+        </p>
+      ) : chosen ? (
         <div className="rounded-lg bg-muted/40 p-3 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-semibold">{chosen.customerName}</span>
-            {!manual && <Badge className={`text-[11px] ${confClass(chosen.score)}`}>{confidenceOf(chosen.score)}</Badge>}
+            {!manual && <Badge className={`text-xs ${confClass(chosen.score)}`}>{confidenceOf(chosen.score)}</Badge>}
             <span className="text-xs text-muted-foreground">{chosen.reasons.join(" · ")}</span>
             <span className="ml-auto text-xs text-muted-foreground tabular-nums">미수 잔액 {formatPrice(chosen.outstandingTotal)}</span>
           </div>
@@ -251,7 +264,7 @@ function PendingRow({ deposit, open, labelOf, canManage, candidates, finance, ac
 
       {canManage && (
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" disabled={!chosen || busy || chosen.allocations.length === 0}
+          {!before && <><Button size="sm" disabled={!chosen || busy || chosen.allocations.length === 0}
             onClick={() => chosen && approve.mutate({ id: deposit.id, allocations: chosen.allocations, name: chosen.customerName })}>
             <Check className="h-4 w-4 mr-1" /> {chosen ? `${chosen.customerName} 입금 승인` : "승인"}
           </Button>
@@ -266,7 +279,7 @@ function PendingRow({ deposit, open, labelOf, canManage, candidates, finance, ac
                 <SelectItem key={c.id} value={c.id}>{c.name} ({formatPrice(c.total)})</SelectItem>
               ))}
             </SelectContent>
-          </Select>
+          </Select></>}
           <Button size="sm" variant="ghost" className="text-muted-foreground ml-auto" disabled={busy} onClick={() => ignore.mutate(deposit.id)}>
             <EyeOff className="h-4 w-4 mr-1" /> 미수금 아님
           </Button>
@@ -281,15 +294,16 @@ function DoneRow({ deposit, canManage, account, parties }: {
 }) {
   const { revert } = useDepositActions();
   const transfer = deposit.note === "사업자간 이체" || deposit.note === "우리 통장 간 이체";
+  const pre = deposit.status === "ignored" && deposit.note === PRE_NOTE;
   return (
     <div className="px-4 sm:px-5 py-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
       <AccountBadge deposit={deposit} account={account} />
       <span className="text-xs text-muted-foreground tabular-nums">{fmtDepositTime(deposit.deposited_at)}</span>
-      <span className="font-medium">{deposit.depositor_name ?? "입금자 모름"}</span>
+      <span className="font-medium min-w-0 break-words">{deposit.depositor_name ?? "입금자 모름"}</span>
       {deposit.status === "approved" ? (
-        <Badge className="text-[11px] bg-green-500/15 text-green-700 dark:text-green-400">→ {deposit.customers?.name ?? "고객"} 입금 처리</Badge>
+        <Badge className="text-xs bg-green-500/15 text-green-700 dark:text-green-400">→ {deposit.customers?.name ?? "고객"} 입금 처리</Badge>
       ) : (
-        <Badge variant="secondary" className="text-[11px]">{transfer ? deposit.note : "미수금 아님"}</Badge>
+        <Badge variant="secondary" className="text-xs">{transfer || pre ? deposit.note : "미수금 아님"}</Badge>
       )}
       {deposit.status === "approved" && deposit.customer_id && isCrossCompany(account?.company_id, parties?.get(deposit.customer_id)) && <CrossBadge />}
       {deposit.status === "approved" && deposit.allocations.length > 1 && (
@@ -299,7 +313,7 @@ function DoneRow({ deposit, canManage, account, parties }: {
         <span className="text-xs text-amber-600 dark:text-amber-400">남은 {formatPrice(deposit.unallocated_amount)}</span>
       )}
       <span className="ml-auto font-semibold tabular-nums">{formatPrice(deposit.amount)}</span>
-      {canManage && !transfer && (
+      {canManage && !transfer && !pre && (
         <Button size="sm" variant="ghost" className="h-7 text-muted-foreground" disabled={revert.isPending}
           onClick={() => revert.mutate(deposit.id)}>
           <Undo2 className="h-3.5 w-3.5 mr-1" /> 되돌리기

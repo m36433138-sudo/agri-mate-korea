@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { accountHintOf, parseBankSms, parseDepositSms, splitSmsBatch, pickSmsText } from "./depositSms";
+import { accountHintOf, maskAccountNumbers, parseBankSms, parseDepositSms, splitSmsBatch, pickSmsText } from "./depositSms";
 import { suggestMatches, allocateDeposit, normalizePersonName, type OpenReceivable } from "./depositMatch";
 
 const NOW = new Date("2026-11-20T12:00:00+09:00");
@@ -61,6 +61,15 @@ describe("통장 문자 (입금 + 출금)", () => {
   it("날짜는 계좌번호로 보지 않는다", () => {
     expect(accountHintOf("2026-11-20 10:00 301-****-0000-00")).toBe("301-****-0000-00");
     expect(accountHintOf("2026-11-20 10:00")).toBeNull();
+  });
+  it("저장할 원문은 계좌번호만 가리고, 금액·시각·이름은 그대로 둔다", () => {
+    for (const no of ["301-0000-1111-22", "3010000111122", "301 0000 1111 22"]) {
+      const safe = maskAccountNumbers(`농협 출금50,000원\n2026-11-20 11:26 ${no} 업체A 잔액128,549,964원`);
+      expect(safe).not.toContain(no);
+      expect(safe).toMatch(/50,000원\n2026-11-20 11:26 .* 업체A 잔액128,549,964원/);
+      expect(maskAccountNumbers(safe)).toBe(safe);
+    }
+    expect(maskAccountNumbers(OUT)).toBe(OUT);
   });
   it("전달 앱 본문에서 출금 문자도 찾는다", () => {
     expect(pickSmsText({ from: "15882100", data: { t: OUT } })).toBe(OUT);

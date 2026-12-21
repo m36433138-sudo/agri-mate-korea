@@ -1,4 +1,4 @@
-/** 통장·자금: 사업자 필터, 타 사업자 교차, 사업자간 이체, 출금 추천. 추천만 하고 돈은 사람이 승인할 때만 움직인다. */
+/** 통장·자금: 사업자 필터, 다른 사업자 통장, 사업자간 이체, 출금 추천. 추천만 하고 돈은 사람이 승인할 때만 움직인다. */
 
 export interface BankAccountRow {
   id: string; company_id: string; company_name: string; entity_type: "corp" | "sole" | null; branch: string | null; nickname: string;
@@ -62,7 +62,7 @@ export function balanceProblem(a: Pick<BankAccountRow, "diff" | "gap_count" | "f
   return a.diff ? `${when}빠진 거래가 있거나 기초 잔액이 달라요 (차이 ${Math.abs(Number(a.diff)).toLocaleString("ko-KR")}원)` : `${when}잔액이 이어지지 않는 줄이 있어요`;
 }
 
-/** 타 사업자 교차: 거래한 사업장의 사업자를 아는데 돈이 오간 통장의 사업자가 거기 없을 때 (모르면 표시하지 않는다) */
+/** 다른 사업자 통장: 거래한 사업장의 사업자를 아는데 돈이 오간 통장의 사업자가 거기 없을 때 (모르면 표시하지 않는다) */
 export const isCrossCompany = (accountCompany: string | null | undefined, partyCompanies: string[] | null | undefined) =>
   !!accountCompany && !!partyCompanies?.length && !partyCompanies.includes(accountCompany);
 

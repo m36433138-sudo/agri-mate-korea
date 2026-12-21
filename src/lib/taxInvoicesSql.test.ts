@@ -48,7 +48,7 @@ CREATE TABLE public.vendors (id uuid PRIMARY KEY, name text, business_number tex
 CREATE TABLE public.purchases (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), purchase_date date, vendor_id uuid, vendor_name text, business_number text, kind text DEFAULT 'parts', branch text,
   supply_amount bigint, vat_amount bigint, total_amount bigint, payment_method text DEFAULT '외상', card_id uuid, tax_invoice boolean NOT NULL DEFAULT false, is_return boolean NOT NULL DEFAULT false, return_of uuid, expense_group text, memo text);
 CREATE TABLE public.expenses (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), expense_date date, vendor text, business_number text, category text, description text, quantity numeric, unit_price numeric,
-  amount numeric, vat numeric, payment_method text, card_id uuid, branch text, notes text, source text DEFAULT 'manual', receipt_group uuid, created_by uuid);
+  amount numeric, vat numeric, payment_method text, card_id uuid, branch text, notes text, source text DEFAULT 'manual', receipt_group uuid, created_by uuid, bank_account_id uuid, bank_transaction_id uuid);
 CREATE TABLE public.ledger_entries (id uuid DEFAULT gen_random_uuid(), customer_id uuid, book text, entry_date date, kind text, item_name text, supply_amount bigint, vat_amount bigint, total_amount bigint, tax_type text);
 CREATE TABLE public.deleted_rows (tx bigint, table_name text, row_id text, data jsonb);
 CREATE TABLE public.customer_merge_log (src_id uuid, dst_id uuid, moved jsonb);
@@ -83,7 +83,7 @@ describe.skipIf(!existsSync(LIB))("0112 세금계산서 SQL (임시 Postgres)", 
     db = new PGlite();
     await db.exec(BASE);
     for (const [f, n] of [["0097", "has_permission"], ["0101", "_can_view_accounting"], ["0082", "audit_row"], ["0102", "accounting_closed_through"], ["0102", "_is_closed_date"], ["0102", "_close_refuse"],
-      ["0102", "purchases_close_guard"], ["0102", "expenses_close_guard"], ["0107", "_bank_norm_name"]]) await db.exec(fn(f, n));
+      ["0102", "purchases_close_guard"], ["0111", "expenses_close_guard"], ["0107", "_bank_norm_name"]]) await db.exec(fn(f, n));
     await db.exec(`CREATE TRIGGER zz_purchases_close_guard BEFORE INSERT OR UPDATE OR DELETE ON public.purchases FOR EACH ROW EXECUTE FUNCTION public.purchases_close_guard();
       CREATE TRIGGER zz_expenses_close_guard BEFORE INSERT OR UPDATE OR DELETE ON public.expenses FOR EACH ROW EXECUTE FUNCTION public.expenses_close_guard();
       GRANT SELECT ON ALL TABLES IN SCHEMA public TO authenticated;`);

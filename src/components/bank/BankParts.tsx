@@ -6,11 +6,11 @@ import { cn } from "@/lib/utils";
 
 /** 통장·자금에서 같이 쓰는 작은 칸들 */
 export function CrossBadge() {
-  return <Badge variant="outline" className="text-[11px] gap-1 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
-    title="거래한 사업장과 돈이 오간 통장의 사업자가 달라요"><TriangleAlert className="h-3 w-3" />타 사업자 교차</Badge>;
+  return <Badge variant="outline" className="text-xs gap-1 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+    title="거래한 사업장과 돈이 오간 통장의 사업자가 달라요"><TriangleAlert className="h-3 w-3" />다른 사업자 통장</Badge>;
 }
 export function InterBadge({ inter }: { inter: boolean }) {
-  return <Badge variant="outline" className={cn("text-[11px] gap-1", inter ? "border-violet-500/40 bg-violet-500/10 text-violet-700 dark:text-violet-300" : "text-muted-foreground")}>
+  return <Badge variant="outline" className={cn("text-xs gap-1", inter ? "border-violet-500/40 bg-violet-500/10 text-violet-700 dark:text-violet-300" : "text-muted-foreground")}>
     <ArrowLeftRight className="h-3 w-3" />{inter ? "사업자간 이체" : "통장 간 이체"}</Badge>;
 }
 
@@ -22,11 +22,11 @@ export function Chip({ on, onClick, children, disabled }: { on: boolean; onClick
 }
 
 /** 쉼표가 찍히는 금액 칸 (빼기는 minus 를 켠 칸만: 마이너스 통장) */
-export function MoneyInput({ value, onChange, label, className, placeholder = "0", minus }: {
-  value: string; onChange: (v: string) => void; label: string; className?: string; placeholder?: string; minus?: boolean;
+export function MoneyInput({ value, onChange, label, className, placeholder = "0", minus, disabled }: {
+  value: string; onChange: (v: string) => void; label: string; className?: string; placeholder?: string; minus?: boolean; disabled?: boolean;
 }) {
   return (
-    <Input inputMode={minus ? "text" : "numeric"} aria-label={label} placeholder={placeholder} value={value} autoComplete="off" className={cn("text-right tabular-nums", className)}
+    <Input disabled={disabled} inputMode={minus ? "text" : "numeric"} aria-label={label} placeholder={placeholder} value={value} autoComplete="off" className={cn("text-right tabular-nums", className)}
       onChange={(e) => {
         const neg = minus && e.target.value.trim().startsWith("-"), d = e.target.value.replace(/[^0-9]/g, "").slice(0, 13);
         onChange((neg ? "-" : "") + (d ? Number(d).toLocaleString("ko-KR") : ""));

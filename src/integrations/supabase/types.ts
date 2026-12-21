@@ -789,6 +789,7 @@ export type Database = {
       }
       bank_sync_runs: {
         Row: {
+          ambiguous: number
           bank_account_id: string
           before_opening: number
           book_balance: number | null
@@ -809,6 +810,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          ambiguous?: number
           bank_account_id: string
           before_opening?: number
           book_balance?: number | null
@@ -828,6 +830,7 @@ export type Database = {
           total?: number
         }
         Update: {
+          ambiguous?: number
           bank_account_id?: string
           before_opening?: number
           book_balance?: number | null
@@ -7146,6 +7149,7 @@ export type Database = {
         }
         Returns: string
       }
+      _bank_hide_digits: { Args: { p: string }; Returns: string }
       _bank_ingest_row: {
         Args: { p_account: string; p_run: string; p_source: string; r: Json }
         Returns: Json
@@ -7165,12 +7169,14 @@ export type Database = {
       }
       _bank_mask: { Args: { p_digits: string }; Returns: string }
       _bank_mask_match: { Args: { p_a: string; p_b: string }; Returns: boolean }
+      _bank_mask_text: { Args: { p: string }; Returns: string }
       _bank_norm_name: { Args: { p: string }; Returns: string }
       _bank_open_check: { Args: { p_date: string }; Returns: undefined }
       _bank_party_companies: {
         Args: { p_id: string; p_kind: string }
         Returns: string[]
       }
+      _bank_pre_note: { Args: Record<PropertyKey, never>; Returns: string }
       _bank_sync_deposit: { Args: { p_deposit: string }; Returns: undefined }
       _bank_take_outflow: {
         Args: { p_tx: string }
@@ -7212,6 +7218,11 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      _bank_text_fits: {
+        Args: { p: string; p_account: string }
+        Returns: boolean
+      }
+      _bank_text_hint: { Args: { p: string }; Returns: string }
       _bill_customer: { Args: { p_customer: string }; Returns: string }
       _can_edit_customers: {
         Args: Record<PropertyKey, never>
