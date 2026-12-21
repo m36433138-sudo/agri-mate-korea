@@ -9,7 +9,7 @@ export interface ParsedDeposit {
   /** ISO (KST 기준 시각을 +09:00 으로 표기) */
   depositedAt: string;
   balance: number | null;
-  /** 같은 문자가 두 번 들어와도 한 번만 저장하기 위한 키 */
+  /** 같은 문자가 두 번 들어와도 한 번만 저장하기 위한 키. 등록한 통장이면 DB(record_bank_sms)가 앞에 통장을 붙인다 */
   dedupeKey: string;
 }
 
@@ -71,6 +71,23 @@ export function accountHintOf(raw: string): string | null {
   const all = (raw ?? "").match(/(?<![0-9])[0-9]{2,6}-[0-9*xX]{2,6}-[0-9*xX]{2,8}(?:-[0-9*xX]{1,4})?/g) ?? [];
   return all.find((s) => s.replace(/-/g, "").length >= 10) ?? null;
 }
+
+/** 숫자 10자리부터 앞 3자리·뒤 최대 6자리만 남기고 가운데를 가린다. 이미 가린 번호는 그대로 (여러 번 해도 같다) */
+function hideDigits(s: string): string {
+  const n = s.replace(/[^0-9*xX]/g, "").length;
+  if (n < 10) return s;
+  const tail = Math.min(6, n - 7);
+  let i = 0;
+  return s.replace(/[0-9*xX]/g, (c) => (++i > 3 && i <= n - tail ? "*" : c));
+}
+const ACCOUNT_RES = [
+  /(?<![0-9*])[0-9][0-9*xX]+(?:[-‐‑–—−.][0-9*xX]{1,8}){1,4}(?![0-9*])/g,
+  // 붙여 쓴 번호. 쉼표 없는 큰 금액(…원, 잔액 …)은 번호가 아니다
+  /(?<![0-9*,.])(?<!잔액\s*[:：]?\s*)[0-9]{10,}(?![0-9*,]|\s*원)/g,
+  /(?<![0-9*:./,-])[0-9]{3,6}(?: [0-9]{2,6}){2,3}(?![0-9*:,./-]|\s*원)/g,
+];
+/** 글에 든 계좌번호를 가린다. 저장하는 문자 원문은 모두 이것을 거친다 (DB _bank_mask_text 와 같은 규칙) */
+export const maskAccountNumbers = (text: string): string => ACCOUNT_RES.reduce((t, re) => t.replace(re, hideDigits), text);
 
 const AMOUNT_RE = {
   입금: [/입금(?:액)?\s*[:：]?\s*([0-9][0-9,]{0,14})\s*원?/, /([0-9][0-9,]{0,14})\s*원\s*입금/],
