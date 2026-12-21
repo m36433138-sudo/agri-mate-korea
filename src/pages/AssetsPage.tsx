@@ -570,7 +570,7 @@ function VehiclesTab() {
               </div>
               <div>
                 <Label>알림 받을 사람</Label>
-                <StaffPicker multiple value={form.inspection_notify} onChange={v => set("inspection_notify", v)} placeholder="직원 고르기" />
+                <StaffPicker pushHint multiple value={form.inspection_notify} onChange={v => set("inspection_notify", v)} placeholder="직원 고르기" />
                 <p className="text-[11px] text-muted-foreground mt-1 leading-snug">만료 30일 전·7일 전·만료일·검사 기간 끝나기 1주 전, 그 뒤엔 검사받을 때까지 매주 아침에 휴대폰 알림이 가요. 관리자는 늘 받아요.</p>
               </div>
             </div>

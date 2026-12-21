@@ -595,12 +595,117 @@ export type Database = {
         }
         Relationships: []
       }
+      bank_accounts: {
+        Row: {
+          account_number_hash: string
+          account_number_masked: string
+          bank_code: string
+          bank_name: string
+          branch: string | null
+          company_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          is_active: boolean
+          last_bank_at: string | null
+          last_bank_balance: number | null
+          last_synced_at: string | null
+          nickname: string
+          opening_balance: number
+          opening_date: string
+          sort_order: number
+          sync_provider: string
+          sync_status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_number_hash: string
+          account_number_masked: string
+          bank_code?: string
+          bank_name?: string
+          branch?: string | null
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          last_bank_at?: string | null
+          last_bank_balance?: number | null
+          last_synced_at?: string | null
+          nickname: string
+          opening_balance?: number
+          opening_date: string
+          sort_order?: number
+          sync_provider?: string
+          sync_status?: string
+          updated_at?: string
+        }
+        Update: {
+          account_number_hash?: string
+          account_number_masked?: string
+          bank_code?: string
+          bank_name?: string
+          branch?: string | null
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          last_bank_at?: string | null
+          last_bank_balance?: number | null
+          last_synced_at?: string | null
+          nickname?: string
+          opening_balance?: number
+          opening_date?: string
+          sort_order?: number
+          sync_provider?: string
+          sync_status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_accounts_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bank_category_rules: {
+        Row: {
+          category: string
+          created_at: string
+          created_by: string | null
+          id: string
+          keyword: string
+        }
+        ComputedFields: never
+        Insert: {
+          category: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          keyword: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          keyword?: string
+        }
+        Relationships: []
+      }
       bank_deposits: {
         Row: {
           allocations: NonNullable<Json>
           amount: number
           balance: number | null
           bank: string
+          bank_account_id: string | null
+          bank_transaction_id: string | null
           created_at: string
           customer_id: string | null
           decided_at: string | null
@@ -621,6 +726,8 @@ export type Database = {
           amount: number
           balance?: number | null
           bank?: string
+          bank_account_id?: string | null
+          bank_transaction_id?: string | null
           created_at?: string
           customer_id?: string | null
           decided_at?: string | null
@@ -640,6 +747,8 @@ export type Database = {
           amount?: number
           balance?: number | null
           bank?: string
+          bank_account_id?: string | null
+          bank_transaction_id?: string | null
           created_at?: string
           customer_id?: string | null
           decided_at?: string | null
@@ -656,10 +765,307 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "bank_deposits_bank_account_id_fkey"
+            columns: ["bank_account_id"]
+            isOneToOne: false
+            referencedRelation: "bank_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_deposits_bank_transaction_id_fkey"
+            columns: ["bank_transaction_id"]
+            isOneToOne: false
+            referencedRelation: "bank_transactions"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "bank_deposits_customer_id_fkey"
             columns: ["customer_id"]
             isOneToOne: false
             referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bank_sync_runs: {
+        Row: {
+          bank_account_id: string
+          before_opening: number
+          book_balance: number | null
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          duplicate: number
+          file_balance: number | null
+          file_name: string | null
+          from_date: string | null
+          id: string
+          inserted: number
+          merged: number
+          pre_switch: number
+          source: string
+          to_date: string | null
+          total: number
+        }
+        ComputedFields: never
+        Insert: {
+          bank_account_id: string
+          before_opening?: number
+          book_balance?: number | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          duplicate?: number
+          file_balance?: number | null
+          file_name?: string | null
+          from_date?: string | null
+          id?: string
+          inserted?: number
+          merged?: number
+          pre_switch?: number
+          source: string
+          to_date?: string | null
+          total?: number
+        }
+        Update: {
+          bank_account_id?: string
+          before_opening?: number
+          book_balance?: number | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          duplicate?: number
+          file_balance?: number | null
+          file_name?: string | null
+          from_date?: string | null
+          id?: string
+          inserted?: number
+          merged?: number
+          pre_switch?: number
+          source?: string
+          to_date?: string | null
+          total?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_sync_runs_bank_account_id_fkey"
+            columns: ["bank_account_id"]
+            isOneToOne: false
+            referencedRelation: "bank_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bank_transactions: {
+        Row: {
+          amount: number
+          balance_after: number | null
+          bank_account_id: string
+          card_id: string | null
+          counterparty: string | null
+          created_at: string
+          cross_company: boolean
+          decided_at: string | null
+          decided_by: string | null
+          decided_by_name: string | null
+          description: string | null
+          direction: string
+          external_tx_id: string | null
+          id: string
+          inter_company: boolean
+          line_no: number | null
+          match_status: string
+          match_type: string | null
+          memo: string | null
+          note: string | null
+          occurred_at: string
+          pair_tx_id: string | null
+          raw_text: string | null
+          source: string
+          sync_run_id: string | null
+          time_known: boolean
+          to_account_id: string | null
+          tx_date: string
+          tx_fingerprint: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          balance_after?: number | null
+          bank_account_id: string
+          card_id?: string | null
+          counterparty?: string | null
+          created_at?: string
+          cross_company?: boolean
+          decided_at?: string | null
+          decided_by?: string | null
+          decided_by_name?: string | null
+          description?: string | null
+          direction: string
+          external_tx_id?: string | null
+          id?: string
+          inter_company?: boolean
+          line_no?: number | null
+          match_status?: string
+          match_type?: string | null
+          memo?: string | null
+          note?: string | null
+          occurred_at: string
+          pair_tx_id?: string | null
+          raw_text?: string | null
+          source: string
+          sync_run_id?: string | null
+          time_known?: boolean
+          to_account_id?: string | null
+          tx_date: string
+          tx_fingerprint: string
+        }
+        Update: {
+          amount?: number
+          balance_after?: number | null
+          bank_account_id?: string
+          card_id?: string | null
+          counterparty?: string | null
+          created_at?: string
+          cross_company?: boolean
+          decided_at?: string | null
+          decided_by?: string | null
+          decided_by_name?: string | null
+          description?: string | null
+          direction?: string
+          external_tx_id?: string | null
+          id?: string
+          inter_company?: boolean
+          line_no?: number | null
+          match_status?: string
+          match_type?: string | null
+          memo?: string | null
+          note?: string | null
+          occurred_at?: string
+          pair_tx_id?: string | null
+          raw_text?: string | null
+          source?: string
+          sync_run_id?: string | null
+          time_known?: boolean
+          to_account_id?: string | null
+          tx_date?: string
+          tx_fingerprint?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_transactions_bank_account_id_fkey"
+            columns: ["bank_account_id"]
+            isOneToOne: false
+            referencedRelation: "bank_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_transactions_card_id_fkey"
+            columns: ["card_id"]
+            isOneToOne: false
+            referencedRelation: "company_cards"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_transactions_pair_tx_id_fkey"
+            columns: ["pair_tx_id"]
+            isOneToOne: false
+            referencedRelation: "bank_transactions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_transactions_sync_run_id_fkey"
+            columns: ["sync_run_id"]
+            isOneToOne: false
+            referencedRelation: "bank_sync_runs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_transactions_to_account_id_fkey"
+            columns: ["to_account_id"]
+            isOneToOne: false
+            referencedRelation: "bank_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bank_tx_allocations: {
+        Row: {
+          amount: number
+          card_id: string | null
+          created_at: string
+          created_by: string | null
+          created_record: boolean
+          cross_company: boolean
+          customer_id: string | null
+          expense_id: string | null
+          finance_payment_id: string | null
+          id: string
+          kind: string
+          transaction_id: string
+          vendor_id: string | null
+          vendor_payment_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          card_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_record?: boolean
+          cross_company?: boolean
+          customer_id?: string | null
+          expense_id?: string | null
+          finance_payment_id?: string | null
+          id?: string
+          kind: string
+          transaction_id: string
+          vendor_id?: string | null
+          vendor_payment_id?: string | null
+        }
+        Update: {
+          amount?: number
+          card_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_record?: boolean
+          cross_company?: boolean
+          customer_id?: string | null
+          expense_id?: string | null
+          finance_payment_id?: string | null
+          id?: string
+          kind?: string
+          transaction_id?: string
+          vendor_id?: string | null
+          vendor_payment_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_tx_allocations_card_id_fkey"
+            columns: ["card_id"]
+            isOneToOne: false
+            referencedRelation: "company_cards"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_tx_allocations_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_tx_allocations_transaction_id_fkey"
+            columns: ["transaction_id"]
+            isOneToOne: false
+            referencedRelation: "bank_transactions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_tx_allocations_vendor_id_fkey"
+            columns: ["vendor_id"]
+            isOneToOne: false
+            referencedRelation: "vendors"
             referencedColumns: ["id"]
           },
         ]
@@ -886,6 +1292,7 @@ export type Database = {
           ceo_name: string | null
           company_name: string
           created_at: string
+          entity_type: string | null
           fax: string | null
           id: string
           is_default: boolean
@@ -901,6 +1308,7 @@ export type Database = {
           ceo_name?: string | null
           company_name: string
           created_at?: string
+          entity_type?: string | null
           fax?: string | null
           id?: string
           is_default?: boolean
@@ -915,6 +1323,7 @@ export type Database = {
           ceo_name?: string | null
           company_name?: string
           created_at?: string
+          entity_type?: string | null
           fax?: string | null
           id?: string
           is_default?: boolean
@@ -1019,6 +1428,52 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      counterparty_aliases: {
+        Row: {
+          alias: string
+          alias_norm: string
+          customer_id: string | null
+          hits: number
+          id: string
+          last_used_at: string
+          vendor_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          alias: string
+          alias_norm: string
+          customer_id?: string | null
+          hits?: number
+          id?: string
+          last_used_at?: string
+          vendor_id?: string | null
+        }
+        Update: {
+          alias?: string
+          alias_norm?: string
+          customer_id?: string | null
+          hits?: number
+          id?: string
+          last_used_at?: string
+          vendor_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "counterparty_aliases_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "counterparty_aliases_vendor_id_fkey"
+            columns: ["vendor_id"]
+            isOneToOne: false
+            referencedRelation: "vendors"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       customer_drive_links: {
         Row: {
@@ -1940,6 +2395,8 @@ export type Database = {
       expenses: {
         Row: {
           amount: number
+          bank_account_id: string | null
+          bank_transaction_id: string | null
           branch: string | null
           business_number: string | null
           card_id: string | null
@@ -1964,6 +2421,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           amount?: number
+          bank_account_id?: string | null
+          bank_transaction_id?: string | null
           branch?: string | null
           business_number?: string | null
           card_id?: string | null
@@ -1987,6 +2446,8 @@ export type Database = {
         }
         Update: {
           amount?: number
+          bank_account_id?: string | null
+          bank_transaction_id?: string | null
           branch?: string | null
           business_number?: string | null
           card_id?: string | null
@@ -2009,6 +2470,20 @@ export type Database = {
           vendor?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "expenses_bank_account_id_fkey"
+            columns: ["bank_account_id"]
+            isOneToOne: false
+            referencedRelation: "bank_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "expenses_bank_transaction_id_fkey"
+            columns: ["bank_transaction_id"]
+            isOneToOne: false
+            referencedRelation: "bank_transactions"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "expenses_card_id_fkey"
             columns: ["card_id"]
@@ -5651,6 +6126,9 @@ export type Database = {
           done_at: string | null
           id: string
           is_done: boolean
+          part_code: string | null
+          part_name: string | null
+          quantity: number | null
           row_index: number
         }
         ComputedFields: never
@@ -5661,6 +6139,9 @@ export type Database = {
           done_at?: string | null
           id?: string
           is_done?: boolean
+          part_code?: string | null
+          part_name?: string | null
+          quantity?: number | null
           row_index: number
         }
         Update: {
@@ -5670,6 +6151,9 @@ export type Database = {
           done_at?: string | null
           id?: string
           is_done?: boolean
+          part_code?: string | null
+          part_name?: string | null
+          quantity?: number | null
           row_index?: number
         }
         Relationships: []
@@ -6276,6 +6760,45 @@ export type Database = {
           },
         ]
       }
+      vendor_bank_accounts: {
+        Row: {
+          account_holder: string
+          account_number_masked: string | null
+          bank_name: string | null
+          created_at: string
+          created_by: string | null
+          id: string
+          vendor_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_holder: string
+          account_number_masked?: string | null
+          bank_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          vendor_id: string
+        }
+        Update: {
+          account_holder?: string
+          account_number_masked?: string | null
+          bank_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          vendor_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vendor_bank_accounts_vendor_id_fkey"
+            columns: ["vendor_id"]
+            isOneToOne: false
+            referencedRelation: "vendors"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       vendor_items: {
         Row: {
           created_at: string
@@ -6331,6 +6854,8 @@ export type Database = {
         Row: {
           amount: number
           bank_account: string | null
+          bank_account_id: string | null
+          bank_transaction_id: string | null
           created_at: string
           created_by: string | null
           id: string
@@ -6344,6 +6869,8 @@ export type Database = {
         Insert: {
           amount: number
           bank_account?: string | null
+          bank_account_id?: string | null
+          bank_transaction_id?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -6356,6 +6883,8 @@ export type Database = {
         Update: {
           amount?: number
           bank_account?: string | null
+          bank_account_id?: string | null
+          bank_transaction_id?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -6366,6 +6895,20 @@ export type Database = {
           vendor_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "vendor_payments_bank_account_id_fkey"
+            columns: ["bank_account_id"]
+            isOneToOne: false
+            referencedRelation: "bank_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vendor_payments_bank_transaction_id_fkey"
+            columns: ["bank_transaction_id"]
+            isOneToOne: false
+            referencedRelation: "bank_transactions"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "vendor_payments_vendor_id_fkey"
             columns: ["vendor_id"]
@@ -6575,16 +7118,106 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      _accounting_close_preview_core: {
+        Args: { p_through: string }
+        Returns: Json
+      }
       _actor_name: { Args: { p_uid: string }; Returns: string }
       _attach_purchase_photos: {
         Args: { p_machine?: string; p_paths: string[]; p_purchase: string }
         Returns: number
+      }
+      _bank_account_label: { Args: { p_account: string }; Returns: string }
+      _bank_close_outflow: {
+        Args: { p_card?: string; p_note: string; p_tx: string; p_type: string }
+        Returns: undefined
+      }
+      _bank_find_account: { Args: { p_hint: string }; Returns: string }
+      _bank_fingerprint: {
+        Args: {
+          p_account: string
+          p_amount: number
+          p_at: string
+          p_balance: number
+          p_dir: string
+          p_name: string
+          p_seq: number
+          p_timed: boolean
+        }
+        Returns: string
+      }
+      _bank_ingest_row: {
+        Args: { p_account: string; p_run: string; p_source: string; r: Json }
+        Returns: Json
+      }
+      _bank_is_cross: {
+        Args: { p_account: string; p_id: string; p_kind: string }
+        Returns: boolean
+      }
+      _bank_learn_alias: {
+        Args: {
+          p_customer: string
+          p_name: string
+          p_step: number
+          p_vendor: string
+        }
+        Returns: undefined
+      }
+      _bank_mask: { Args: { p_digits: string }; Returns: string }
+      _bank_mask_match: { Args: { p_a: string; p_b: string }; Returns: boolean }
+      _bank_norm_name: { Args: { p: string }; Returns: string }
+      _bank_open_check: { Args: { p_date: string }; Returns: undefined }
+      _bank_party_companies: {
+        Args: { p_id: string; p_kind: string }
+        Returns: string[]
+      }
+      _bank_sync_deposit: { Args: { p_deposit: string }; Returns: undefined }
+      _bank_take_outflow: {
+        Args: { p_tx: string }
+        Returns: {
+          amount: number
+          balance_after: number | null
+          bank_account_id: string
+          card_id: string | null
+          counterparty: string | null
+          created_at: string
+          cross_company: boolean
+          decided_at: string | null
+          decided_by: string | null
+          decided_by_name: string | null
+          description: string | null
+          direction: string
+          external_tx_id: string | null
+          id: string
+          inter_company: boolean
+          line_no: number | null
+          match_status: string
+          match_type: string | null
+          memo: string | null
+          note: string | null
+          occurred_at: string
+          pair_tx_id: string | null
+          raw_text: string | null
+          source: string
+          sync_run_id: string | null
+          time_known: boolean
+          to_account_id: string | null
+          tx_date: string
+          tx_fingerprint: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "bank_transactions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       _bill_customer: { Args: { p_customer: string }; Returns: string }
       _can_edit_customers: {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      _can_manage_bank: { Args: Record<PropertyKey, never>; Returns: boolean }
       _can_manage_receivables: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -6593,6 +7226,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      _can_view_bank: { Args: Record<PropertyKey, never>; Returns: boolean }
       _close_merging: { Args: Record<PropertyKey, never>; Returns: boolean }
       _close_refuse: {
         Args: { p_date: string; p_what: string }
@@ -6760,7 +7394,65 @@ export type Database = {
         Args: { _allocations: Json; _deposit_id: string }
         Returns: undefined
       }
+      approve_bank_outflow_card_settlement: {
+        Args: { p: Json }
+        Returns: undefined
+      }
+      approve_bank_outflow_expense: { Args: { p: Json }; Returns: undefined }
+      approve_bank_outflow_transfer: { Args: { p: Json }; Returns: undefined }
+      approve_bank_outflow_vendor: { Args: { p: Json }; Returns: undefined }
       attachment_catalog_match: { Args: { p_model: string }; Returns: string }
+      bank_account_balances: {
+        Args: { p_on?: string }
+        Returns: {
+          account_number_masked: string
+          balance: number
+          bank_balance: number
+          bank_balance_at: string
+          bank_code: string
+          bank_name: string
+          book_balance: number
+          branch: string
+          company_id: string
+          company_name: string
+          day_in: number
+          day_out: number
+          diff: number
+          entity_type: string
+          first_gap_on: string
+          gap_count: number
+          id: string
+          is_active: boolean
+          last_synced_at: string
+          last_tx_at: string
+          nickname: string
+          opening_balance: number
+          opening_date: string
+          pending_in_amount: number
+          pending_in_count: number
+          pending_out_amount: number
+          pending_out_count: number
+          sort_order: number
+        }[]
+      }
+      bank_account_labels: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          company_id: string
+          company_name: string
+          id: string
+          nickname: string
+        }[]
+      }
+      bank_outflow_candidates: { Args: { p_ids: string[] }; Returns: Json }
+      bank_outflow_options: { Args: Record<PropertyKey, never>; Returns: Json }
+      bank_party_companies: {
+        Args: { p_ids: string[]; p_kind: string }
+        Returns: {
+          company_ids: string[]
+          party_id: string
+        }[]
+      }
       can_delete_diagrams: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -6871,6 +7563,10 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      ignore_bank_outflow: {
+        Args: { p_note: string; p_tx: string }
+        Returns: undefined
       }
       import_diagram_page: {
         Args: { p_page: Json; p_spots: Json }
@@ -7156,6 +7852,7 @@ export type Database = {
         Args: { _items: Json; _receipt_id: string }
         Returns: Json
       }
+      record_bank_sms: { Args: { p: Json }; Returns: Json }
       record_customer_payment: { Args: { p: Json }; Returns: Json }
       record_sale_payment: { Args: { p: Json }; Returns: string }
       refresh_all_customer_accounts: {
@@ -7242,6 +7939,8 @@ export type Database = {
         }
       }
       revert_bank_deposit: { Args: { _deposit_id: string }; Returns: undefined }
+      revert_bank_outflow: { Args: { p_tx: string }; Returns: undefined }
+      save_bank_account: { Args: { p: Json }; Returns: string }
       save_customer_relation: { Args: { p: Json }; Returns: Json }
       save_parts_quote: {
         Args: { p_items: Json; p_quote: Json }
@@ -7299,6 +7998,20 @@ export type Database = {
           user_id: string
         }[]
       }
+      staff_push_status: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          branch: string
+          devices: number
+          last_error: string
+          last_error_at: string
+          last_success_at: string
+          name: string
+          team: string
+          user_id: string
+          working: number
+        }[]
+      }
       sync_mj_receivables: { Args: { p: Json }; Returns: Json }
       trade_in_machine: { Args: { p: Json }; Returns: string }
       transfer_parts: {
@@ -7333,6 +8046,15 @@ export type Database = {
       unmount_stock_attachment: {
         Args: { p_attachment: string }
         Returns: string
+      }
+      upsert_bank_transactions: {
+        Args: {
+          p_account: string
+          p_file?: string
+          p_rows: Json
+          p_source?: string
+        }
+        Returns: Json
       }
       vat_summary: { Args: { p_from: string; p_to: string }; Returns: Json }
       vehicle_inspection_stage: {

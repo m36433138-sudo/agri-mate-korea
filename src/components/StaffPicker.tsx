@@ -2,22 +2,28 @@ import { useMemo, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Check, ChevronDown, Plus, UserRound, X } from "lucide-react";
+import { BellOff, Check, ChevronDown, Plus, UserRound, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { splitNames, useStaffDirectory } from "@/hooks/useTechnicians";
+import { useStaffPushStatus } from "@/hooks/usePushStatus";
+import { pushReach, unreachableNames } from "@/lib/pushNudge";
 
 /**
  * 담당자 고르기: 직원·관리자 누구나(팀별로 묶어 보여 줌) + 목록에 없는 이름 직접 입력.
  * multiple 이면 여러 명을 「김영일, 마성수」로 저장한다.
+ * pushHint: 고른 사람에게 휴대폰 알림이 가는 칸이면, 알림을 안 켠 사람에게 🔕 를 붙이고 아래에 알려 준다.
  */
-export function StaffPicker({ value, onChange, multiple = false, placeholder = "담당자 선택", className }: {
+export function StaffPicker({ value, onChange, multiple = false, placeholder = "담당자 선택", className, pushHint = false }: {
   value: string;
   onChange: (v: string) => void;
   multiple?: boolean;
   placeholder?: string;
   className?: string;
+  pushHint?: boolean;
 }) {
   const { data: staff = [], isLoading } = useStaffDirectory();
+  const { data: push } = useStaffPushStatus(pushHint);
+  const noPush = (name: string) => !!push && pushReach(push.find((p) => p.name === name)) !== "on";
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const chosen = splitNames(value);
@@ -44,8 +50,9 @@ export function StaffPicker({ value, onChange, multiple = false, placeholder = "
     setTyped("");
   };
   const unknown = chosen.filter((n) => !staff.some((s) => s.name === n));
+  const unreachable = pushHint ? unreachableNames(chosen, push, staff) : [];
 
-  return (
+  const picker = (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button type="button" variant="outline" className={cn("w-full justify-between font-normal h-10 px-3", !chosen.length && "text-muted-foreground", className)}>
@@ -69,6 +76,7 @@ export function StaffPicker({ value, onChange, multiple = false, placeholder = "
                         {on && <Check className="h-3 w-3" strokeWidth={3} />}
                       </span>
                       <span className="truncate">{s.name}</span>
+                      {pushHint && noPush(s.name) && <BellOff className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="알림 안 켬" />}
                     </button>
                   );
                 })}
@@ -93,10 +101,25 @@ export function StaffPicker({ value, onChange, multiple = false, placeholder = "
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addTyped(); } }} />
           <Button type="button" size="sm" className="h-9 gap-1 shrink-0" onClick={addTyped} disabled={!typed.trim()}><Plus className="h-4 w-4" />추가</Button>
         </div>
+        {pushHint && push && push.some((p) => pushReach(p) !== "on") && (
+          <p className="border-t px-3 py-2 text-[11px] text-muted-foreground flex items-center gap-1"><BellOff className="h-3 w-3 shrink-0" />표시한 사람은 휴대폰 알림을 안 켜 두어서 못 받아요</p>
+        )}
         {chosen.length > 0 && (
           <div className="border-t p-2"><Button type="button" variant="ghost" size="sm" className="w-full" onClick={() => { onChange(""); setOpen(false); }}>지정 안 함</Button></div>
         )}
       </PopoverContent>
     </Popover>
+  );
+  if (!pushHint) return picker;
+  return (
+    <div className="space-y-1">
+      {picker}
+      {unreachable.length > 0 && (
+        <p className="flex items-start gap-1 text-xs text-amber-700 dark:text-amber-400">
+          <BellOff className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>{unreachable.join(", ")} 님은 휴대폰 알림이 꺼져 있어 못 받아요. 직접 알려 주세요.</span>
+        </p>
+      )}
+    </div>
   );
 }

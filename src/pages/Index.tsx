@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { Skeleton } from "@/components/ui/skeleton";
 import MessengerFeedCard from "@/components/dashboard/MessengerFeedCard";
-import { InstallAppBanner } from "@/components/dashboard/InstallAppBanner";
+import { PushNudge } from "@/components/dashboard/PushNudge";
 import { VehicleInspectionBanner } from "@/components/assets/VehicleInspectionBanner";
 import { LiveStaffPanel } from "@/components/dashboard/LiveStaffPanel";
 import { MyLeaveCard } from "@/pages/MyLeave";
@@ -171,6 +171,7 @@ export default function Dashboard() {
           </Link>
         )}
       </header>
+      <PushNudge />
       <VehicleInspectionBanner />
       <UpdatesBanner />
 
@@ -261,7 +262,6 @@ export default function Dashboard() {
           <QuickPhotoDialog open={photoOpen} onOpenChange={setPhotoOpen} />
         </Suspense>
       )}
-      <InstallAppBanner />
       <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
         <MessengerFeedCard limit={5} />
         <AiAssistantCard suggestions={AI_SUGGESTIONS} className="min-h-[300px]" />

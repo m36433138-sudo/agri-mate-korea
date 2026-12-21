@@ -1,11 +1,16 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import type { ProcureFields } from "@/lib/procureParts";
 
 export type RepairNote = {
   id: string;
   branch: string;
   row_index: number;
+  /** 알림·예전 화면용 한 줄 글 (아래 세 칸을 조합한 것) */
   content: string;
+  part_code?: string | null;
+  part_name?: string | null;
+  quantity?: number | null;
   is_done: boolean;
   created_at: string;
   done_at: string | null;
@@ -33,11 +38,11 @@ export function useRepairNotes() {
   const pendingCount = allNotes.filter(n => !n.is_done).length;
 
   const addNote = useMutation({
-    mutationFn: async ({ branch, rowIndex, content }: { branch: string; rowIndex: number; content: string }) => {
+    mutationFn: async ({ branch, rowIndex, fields }: { branch: string; rowIndex: number; fields: ProcureFields }) => {
       const { error } = await supabase.from("repair_notes").insert({
         branch,
         row_index: rowIndex,
-        content,
+        ...fields,
       });
       if (error) throw error;
     },

@@ -283,7 +283,7 @@ export function FinanceModal({ open, onClose, initialData, defaultDocumentId, de
 
           <div className="space-y-1.5">
             <Label>담당자</Label>
-            <StaffPicker value={form.assignee} onChange={(v) => set("assignee", v)} placeholder="수금 담당자" />
+            <StaffPicker pushHint value={form.assignee} onChange={(v) => set("assignee", v)} placeholder="수금 담당자" />
           </div>
 
           <div className="space-y-1.5">
