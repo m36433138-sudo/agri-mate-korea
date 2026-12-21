@@ -1,35 +1,17 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useCallback } from "react";
+import { isKrHoliday } from "@/lib/krHolidays";
 
-// ── Korean public holidays 2025–2027 (DB kr_is_holiday 와 같은 목록) ──
-const HOLIDAYS = new Set([
-  // 2025
-  "2025-01-01","2025-01-28","2025-01-29","2025-01-30",
-  "2025-03-01","2025-05-01","2025-05-05","2025-05-06",
-  "2025-06-06","2025-08-15","2025-10-03","2025-10-05",
-  "2025-10-06","2025-10-07","2025-10-08","2025-10-09",
-  "2025-12-25",
-  // 2026
-  "2026-01-01","2026-02-16","2026-02-17","2026-02-18",
-  "2026-03-01","2026-03-02","2026-05-01","2026-05-05",
-  "2026-05-24","2026-06-06","2026-08-15","2026-09-24",
-  "2026-09-25","2026-09-26","2026-10-03","2026-10-09",
-  "2026-12-25",
-  // 2027
-  "2027-01-01","2027-02-06","2027-02-07","2027-02-08","2027-02-09",
-  "2027-03-01","2027-05-01","2027-05-05","2027-05-13","2027-06-06",
-  "2027-08-15","2027-08-16","2027-09-14","2027-09-15","2027-09-16",
-  "2027-10-03","2027-10-04","2027-10-09","2027-10-11","2027-12-25","2027-12-27",
-]);
+// ── 법정 공휴일: src/lib/krHolidays.ts 한 목록 (DB kr_is_holiday 와 같은 날짜, migration 0106) ──
 
 /** 공휴일(대체공휴일 포함)만 — 주말은 따로 본다 */
 export function isPublicHoliday(dateStr: string): boolean {
-  return HOLIDAYS.has(dateStr);
+  return isKrHoliday(dateStr);
 }
 
 export function isHolidayOrWeekend(dateStr: string): boolean {
-  if (HOLIDAYS.has(dateStr)) return true;
+  if (isKrHoliday(dateStr)) return true;
   const d = new Date(dateStr + "T00:00:00");
   const day = d.getDay();
   return day === 0 || day === 6;
