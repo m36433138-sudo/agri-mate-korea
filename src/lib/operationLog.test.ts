@@ -2,8 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 import { canRestore, opChangeLines, opDayLabel, opLogKind, opLogTitle, restoredIds, type OpLogEntry } from "./operationLog";
 import { boardStatus, oddStatusLabel, sheetDateToday } from "./operationStatus";
-import { recordToSheetValues, sheetRowToDb } from "./operationRows";
-import type { SheetRow } from "@/types/operations";
+import { recordToSheetValues } from "./operationRows";
 
 const E = (p: Partial<OpLogEntry>): OpLogEntry => ({
   id: 1, table_name: "operation_rows", row_id: "r1", action: "수정", changed: {}, user_id: "u1", at: "2026-12-04T04:00:00Z",
@@ -86,7 +85,7 @@ describe("작업현황판 변경 기록", () => {
   });
 });
 
-describe("시트 백업 값·가져오기", () => {
+describe("시트 백업 값", () => {
   it("시트 한 줄은 A~R열 18칸 (S/N 칸은 비움)", () => {
     const v = recordToSheetValues({ status_label: "수리중", customer_name: "손님 A", requirements: "사다리", entry_date: "2026. 12. 4", notes: "비고" });
     expect(v).toHaveLength(18);
@@ -96,11 +95,5 @@ describe("시트 백업 값·가져오기", () => {
     expect(v[9]).toBe("");
     expect(v[10]).toBe("2026. 12. 4");
     expect(v[17]).toBe("비고");
-  });
-
-  it("시트에 입력자가 없으면 「구글시트」 (가져온 관리자가 올린 사람이 되지 않게)", () => {
-    const row = { 손님성명: "손님 A", 입력자: "", _branch: "장흥", _rowIndex: 3 } as unknown as SheetRow;
-    expect(sheetRowToDb(row).writer).toBe("구글시트");
-    expect(sheetRowToDb({ ...row, 입력자: "직원 B" }).writer).toBe("직원 B");
   });
 });

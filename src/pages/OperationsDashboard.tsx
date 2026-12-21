@@ -3,7 +3,6 @@ import { useState, useMemo } from "react";
 import { useGoogleSheets, markRowComplete, updateRowStatus } from "@/hooks/useGoogleSheets";
 import { supabase } from "@/integrations/supabase/client";
 import { useUserRole } from "@/hooks/useUserRole";
-import { importBranchFromSheet } from "@/lib/operationRows";
 import { SheetRow, getStatus, OperationStatus, getMachineTypeColor, getTechnicianColor, isCompleted } from "@/types/operations";
 import { RowFormModal } from "@/components/operations/RowFormModal";
 import { RepairNoteModal } from "@/components/operations/RepairNoteModal";
@@ -22,7 +21,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import {
   RefreshCw, AlertCircle, Plus, Wrench, Package, Phone, MapPin, Pencil, FileText,
-  ArrowRight, ChevronDown, ChevronUp, Scissors, Download, MoreHorizontal, Truck, History, Warehouse, Check, ShieldCheck, AlertTriangle,
+  ArrowRight, ChevronDown, ChevronUp, Scissors, MoreHorizontal, Truck, History, Warehouse, Check, ShieldCheck, AlertTriangle,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { OnsiteRowFormModal } from "@/components/onsite/OnsiteRowFormModal";
@@ -285,22 +284,7 @@ export default function OperationsDashboard() {
   const { isAdmin, hasPermission } = useUserRole();
   const canMoveOnsite = isAdmin || hasPermission("manage_onsite");
   const qc = useQueryClient();
-  const [importing, setImporting] = useState(false);
   const [onsiteRow, setOnsiteRow] = useState<{ row: SheetRow; defaults: OnsiteDefaults } | null>(null);
-  const handleImportSheet = async () => {
-    if (!confirm("구글시트 내용을 앱으로 다시 가져올까요? 시트에 있는 값으로 앱 내용이 덮어써져요 (S/N은 유지).")) return;
-    setImporting(true);
-    try {
-      const a = await importBranchFromSheet("장흥");
-      const b = await importBranchFromSheet("강진");
-      toast({ title: "시트 가져오기 완료", description: `장흥 ${a}건 · 강진 ${b}건` });
-      refresh();
-    } catch (e: any) {
-      toast({ title: "시트 가져오기 실패", description: e.message, variant: "destructive" });
-    } finally {
-      setImporting(false);
-    }
-  };
   // 완료된 항목(P열 TRUE)은 작업현황판에서 제외 — 실적현황으로 이동
   const allData = useMemo(() => rawData.filter(r => !isCompleted(r.전체완료)), [rawData]);
   const [branch, setBranch] = useState<Branch>("전체");
@@ -545,11 +529,6 @@ export default function OperationsDashboard() {
           <Button asChild variant="outline" className="h-11 rounded-xl bg-card hidden sm:inline-flex">
             <a href="/blades"><Scissors className="h-4 w-4 mr-1.5" />예취 칼날</a>
           </Button>
-          {isAdmin && (
-            <Button onClick={handleImportSheet} variant="outline" disabled={importing} className="h-11 rounded-xl bg-card hidden sm:inline-flex" title="구글시트 내용을 앱으로 가져오기">
-              <Download className="h-4 w-4 mr-1.5" />{importing ? "가져오는 중…" : "시트 가져오기"}
-            </Button>
-          )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" className="h-11 w-11 p-0 rounded-xl bg-card sm:hidden" aria-label="더 보기">
@@ -558,9 +537,6 @@ export default function OperationsDashboard() {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem asChild><a href="/blades"><Scissors className="h-4 w-4 mr-2" />예취 칼날</a></DropdownMenuItem>
-              {isAdmin && (
-                <DropdownMenuItem onSelect={handleImportSheet} disabled={importing}><Download className="h-4 w-4 mr-2" />시트 가져오기</DropdownMenuItem>
-              )}
             </DropdownMenuContent>
           </DropdownMenu>
           <Button onClick={refresh} variant="outline" disabled={isLoading} className="h-11 w-11 p-0 rounded-xl bg-card" aria-label="새로고침" title="새로고침">
