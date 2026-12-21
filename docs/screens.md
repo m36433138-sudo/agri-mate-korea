@@ -151,7 +151,7 @@
   - 작업 등록·편집 (`RowFormModal`)
   - 지점과 기사를 고르면 보험수리 건수와 단계별 건수가 바뀌어요. 보험수리를 누르면 해당 작업만 단계별로 보여요. 같은 단계나 「전체 단계」를 누르면 단계만 해제하고 「전체 초기화」로 모든 조건을 해제해요.
   - 기사의 수리내역 적기 (`RepairDraftModal`: 가져간 부품, 쓴 수량, 사진으로 부품 넣기)
-  - 조달·필요사항 알림
+  - 조달·필요사항 알림 (`RepairNoteModal`). 메모마다 부품번호를 읽어 장흥·강진 위치·재고를 바로 아래 보여 주고, 「도면·위치 보기」(`ProcurePartDialog`)에서 그 줄 기종 도면 책을 먼저 열어 봐요. 번호 없이 이름만 적힌 메모는 「이 기종 도면에서 찾기」로 이름 검색, 「○○ 도면에서 골라 넣기」로 도면에서 바로 조달 메모를 넣어요.
   - 변경 기록, 되살리기
 - **연동**:
   - 「수리이력으로 전환」은 `RepairInputModal`로 이어져요. 쓴 수량만 넘어가고, 고객·기계는 이름과 전화가 둘 다 맞을 때만 자동으로 골라요.
@@ -453,7 +453,7 @@
 | `RepairInputModal` | 수리이력 추가, 작업현황판 「수리이력으로 전환」, 방문수리 완료, 중고 매물 「부품·공임 넣기」, 사진으로 등록 |
 | `RepairEditDialog` | 수리이력 수정, 방문수리 부품 사진(이미 수리가 있을 때), 중고 매물 정비 줄 |
 | `MachineSaleDialog` | 기계 상세, 기계 판매 고르기, 중고 매물 창, 작업현황판 출고 |
-| `DiagramViewer` / `EstimateDiagramPicker` | 부품 도면, 보험 견적, 부품 견적, 수리 입력·수정 |
+| `DiagramViewer` / `EstimateDiagramPicker` | 부품 도면, 보험 견적, 부품 견적, 수리 입력·수정, 작업현황판 조달 (`sidePanel={false}`: 금액 목록 없이 메모만 넣어요) |
 | `CustomerLedgerCard` + `LedgerSlipDialog` / `PaymentSlipDialog` / `PartReturnDialog` | 고객 상세, 미수금 관리, 부품 판매 반납 |
 | `StatementPrintDialog` (`statementHtml`) | 부품 판매, 수리, 거래 원장 명세서 (영세율·면세 고객이면 공급가액 = 합계, 부가세 0으로 찍혀요. 양식 모양은 같아요) |
 | `EstimatePrintDialog` | 보험 견적, 부품 견적 |
