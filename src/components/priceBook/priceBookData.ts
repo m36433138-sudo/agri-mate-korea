@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { normalizeRow, type PriceRow, type ProductRef } from "@/lib/priceBook";
+import { normalizeRow, type OwnMachine, type PriceRow, type ProductRef } from "@/lib/priceBook";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- machine_price_book·can_view_price_book(0112)은 생성된 타입에 아직 없다
 const db = supabase as any;
@@ -46,6 +46,21 @@ export function usePriceBookProducts(enabled: boolean) {
         .order("sort_order", { ascending: true }).order("name", { ascending: true }).limit(2000);
       if (error) throw error;
       return (data ?? []) as ProductRef[];
+    },
+  });
+}
+
+/** 우리 매장 재고: 재고중 새 기계 (제조사·모델·매입가만). 공급가·원가표 화면에서만 쓴다 */
+export function usePriceBookOwnStock(enabled: boolean) {
+  return useQuery<OwnMachine[]>({
+    queryKey: ["price-book", "own-stock"],
+    enabled,
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("machines").select("manufacturer, model_name, machine_type, purchase_price")
+        .eq("status", "재고중").eq("machine_type", "새기계").limit(5000);
+      if (error) throw error;
+      return (data ?? []) as OwnMachine[];
     },
   });
 }

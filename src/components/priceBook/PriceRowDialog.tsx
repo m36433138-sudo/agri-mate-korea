@@ -81,7 +81,7 @@ export function PriceRowDialog({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <Field label="원가 기준 (선택)"><Input value={form.cost_basis} onChange={(e) => set("cost_basis", e.target.value)} placeholder="대리점평가 2% 기준" /></Field>
-            <Field label="공급 가능 대수 (선택)"><Input inputMode="numeric" value={form.stock_qty} onChange={(e) => set("stock_qty", e.target.value)} placeholder="대" /></Field>
+            <Field label="공급처 재고 대수 (안내문, 선택)"><Input inputMode="numeric" value={form.stock_qty} onChange={(e) => set("stock_qty", e.target.value)} placeholder="대" /></Field>
             <Field label="부가세">
               <Select value={form.vat || NONE} onValueChange={(v) => set("vat", v === NONE ? "" : (v as PriceForm["vat"]))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
