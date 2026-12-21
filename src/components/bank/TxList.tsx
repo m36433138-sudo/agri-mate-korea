@@ -17,7 +17,7 @@ import { Chip, CrossBadge, InterBadge } from "./BankParts";
 type View = "all" | "in" | "out" | "pending" | "inter" | "cross";
 const VIEWS: { value: View; label: string; test: (t: BankTxRow) => boolean }[] = [
   { value: "all", label: "전체", test: () => true }, { value: "in", label: "입금", test: (t) => t.direction === "in" }, { value: "out", label: "출금", test: (t) => t.direction === "out" },
-  { value: "pending", label: "정리 전", test: (t) => t.match_status === "pending" }, { value: "inter", label: "사업자간 이체", test: (t) => t.inter_company }, { value: "cross", label: "타 사업자 교차", test: (t) => t.cross_company },
+  { value: "pending", label: "정리 전", test: (t) => t.match_status === "pending" }, { value: "inter", label: "사업자간 이체", test: (t) => t.inter_company }, { value: "cross", label: "다른 사업자 통장", test: (t) => t.cross_company },
 ];
 const move = (ym: string, n: number) => { const [y, m] = ym.split("-").map(Number); return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); };
 
@@ -66,16 +66,16 @@ export function TxList({ accounts, all, canManage }: { accounts: BankAccountRow[
             <li key={t.id}>
               <button type="button" onClick={() => setOpen(t)} className="w-full text-left px-4 py-2.5 hover:bg-muted/50 space-y-1">
                 <span className="flex items-baseline justify-between gap-3">
-                  <span className="font-medium truncate min-w-0">{t.counterparty ?? (t.direction === "in" ? "입금자 모름" : "받는 곳 모름")}</span>
+                  <span className="font-medium min-w-0 break-words">{t.counterparty ?? (t.direction === "in" ? "입금자 모름" : "받는 곳 모름")}</span>
                   <span className={cn("shrink-0 font-bold tabular-nums", t.direction === "in" && "text-green-700 dark:text-green-400")}>{t.direction === "in" ? "+" : "−"}{won(t.amount)}</span>
                 </span>
                 <span className="flex items-baseline justify-between gap-3 text-xs text-muted-foreground tabular-nums">
-                  <span className="truncate">{fmtTxTime(t)} · {name.get(t.bank_account_id)}</span>
+                  <span className="min-w-0 break-words">{fmtTxTime(t)} · {name.get(t.bank_account_id)}</span>
                   {t.balance_after != null && <span className="shrink-0">잔액 {won(t.balance_after)}</span>}
                 </span>
                 <span className="flex flex-wrap gap-1.5">
                   {t.match_type === "internal_transfer" ? <InterBadge inter={t.inter_company} />
-                    : <Badge variant={t.match_status === "matched" ? "secondary" : "outline"} className={cn("text-[11px]", t.match_status === "pending" && "border-amber-500/40 text-amber-700 dark:text-amber-300")}>{matchLabel(t)}</Badge>}
+                    : <Badge variant={t.match_status === "matched" ? "secondary" : "outline"} className={cn("text-xs", t.match_status === "pending" && "border-amber-500/40 text-amber-700 dark:text-amber-300")}>{matchLabel(t)}</Badge>}
                   {t.cross_company && <CrossBadge />}
                 </span>
               </button>
@@ -122,7 +122,7 @@ function TxDetail({ tx, accounts, canManage, onClose }: { tx: BankTxRow; account
           <ul className="rounded-xl border divide-y text-sm">
             {allocs.map((a) => (
               <li key={a.id} className="px-3 py-2 flex justify-between gap-3">
-                <span className="min-w-0 truncate">
+                <span className="min-w-0 break-words">
                   {a.kind === "customer" && a.customer_id ? <Link className="text-primary underline-offset-2 hover:underline" to={`/customers/${a.customer_id}`}>{a.customers?.name ?? "고객"}</Link>
                     : a.kind === "vendor" ? (a.vendors?.name ?? "거래처") : a.kind === "card_settlement" ? (a.company_cards?.name ?? "카드") : MATCH_LABEL[a.kind]}
                   {!a.created_record && a.kind !== "card_settlement" && <span className="text-xs text-muted-foreground"> · 적어 둔 기록과 이음</span>}

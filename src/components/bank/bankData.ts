@@ -85,7 +85,7 @@ export function useOutflowCandidates(ids: string[]) {
   });
 }
 
-/** 고객·거래처가 거래한 사업자들 (타 사업자 교차 배지). 0107을 적용하기 전이면 조용히 비운다 */
+/** 고객·거래처가 거래한 사업자들 (다른 사업자 통장 배지). 0107을 적용하기 전이면 조용히 비운다 */
 export function usePartyCompanies(kind: "customer" | "vendor", ids: string[]) {
   const key = [...new Set(ids)].sort();
   return useQuery({

@@ -2,7 +2,7 @@
 // 로그인 없이 호출되므로 관리자 화면에서 만든 비밀 키(token)가 맞아야만 저장한다.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
-import { parseBankSms, pickSmsText } from "../_shared/depositSms.ts";
+import { maskAccountNumbers, parseBankSms, pickSmsText } from "../_shared/depositSms.ts";
 import { pushToUsers } from "../_shared/push.ts";
 
 const json = (body: unknown, status = 200) =>
@@ -40,10 +40,10 @@ Deno.serve(async (req) => {
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
     auth: { persistSession: false },
   });
-  // 받은 요청은 결과와 함께 모두 남긴다 (설정 화면 「최근 받은 기록」). 실패해도 응답은 그대로.
+  // 받은 요청은 결과와 함께 모두 남긴다 (설정 화면 「최근 받은 기록」). 실패해도 응답은 그대로. 계좌번호는 가린다
   const log = async (result: string, text: string | null, depositId: string | null = null) => {
     const { error } = await admin.from("deposit_sms_inbox").insert({
-      result, raw_text: text?.slice(0, 2000) ?? null, content_type: ctype.slice(0, 100) || null, body_keys: keysOf(body), deposit_id: depositId,
+      result, raw_text: text == null ? null : maskAccountNumbers(text).slice(0, 2000), content_type: ctype.slice(0, 100) || null, body_keys: keysOf(body), deposit_id: depositId,
     });
     if (error) console.error("inbox log failed", error.message);
     if (Math.random() < 0.05) await admin.from("deposit_sms_inbox").delete().lt("received_at", new Date(Date.now() - 30 * 86_400_000).toISOString());
@@ -58,8 +58,10 @@ Deno.serve(async (req) => {
   }
 
   const text = pickSmsText(body, raw).slice(0, 2000);
+  // 원문의 계좌번호는 통장을 찾는 데만 쓰고, 저장하는 글(safe)에는 가려서만 남긴다
+  const safe = maskAccountNumbers(text);
   if (!text.trim()) {
-    await log("empty", raw.slice(0, 500) || null);
+    await log("empty", maskAccountNumbers(raw).slice(0, 500) || null);
     // 전달 앱 기록에 「실패」로 보이도록 400 — 200이면 앱은 「성공」으로 표시해 원인을 숨긴다
     return json({ ok: false, saved: false, error: "본문이 비어 있음 — 전달 앱의 보낼 내용에 문자 본문을 넣어 주세요" }, 400);
   }
@@ -68,26 +70,25 @@ Deno.serve(async (req) => {
     return json({ ok: true, saved: false, reason: "연결 시험 성공" });
   }
   const parsed = parseBankSms(text);
-  const short = text.length > 60 ? text.slice(0, 60) + "…" : text;
   if (!parsed) {
     // 입금 문자가 아닌 개인 문자일 수 있어 앞부분만 남긴다
-    await log("not_deposit", short);
+    await log("not_deposit", safe.length > 60 ? safe.slice(0, 60) + "…" : safe);
     return json({ ok: true, saved: false, reason: "입금 문자가 아님" });
   }
 
   // 등록한 우리 통장이면 통장 원장에 넣는다 (입금은 확인 대기에도 함께). 통장을 못 찾거나 실패하면 입금은 아래 예전 방식 그대로
   const { data: rec, error: recErr } = await admin.rpc("record_bank_sms", { p: {
     direction: parsed.direction, amount: parsed.amount, occurred_at: parsed.depositedAt, balance_after: parsed.balance,
-    counterparty: parsed.depositorName, account_hint: parsed.accountHint, bank: parsed.bank, raw_text: text,
+    counterparty: parsed.depositorName, account_hint: parsed.accountHint, bank: parsed.bank, raw_text: safe,
     dedupe_key: parsed.dedupeKey, deposit_source: "sms",
   } });
   if (recErr) console.error("통장 원장 저장 실패", recErr.message);
   const known = !recErr && rec && rec.result !== "no_account";
 
   if (parsed.direction === "out") {
-    // 등록하지 않은 통장의 출금은 개인 통장일 수 있어 저장하지 않는다
+    // 등록하지 않은 통장의 출금은 개인 통장일 수 있어 저장하지 않고, 기록에도 결과만 남긴다
     if (!known) {
-      await log(recErr ? "error" : "no_account", short);
+      await log(recErr ? "error" : "no_account", null);
       return recErr ? json({ error: "save failed" }, 500) : json({ ok: true, saved: false, reason: "등록하지 않은 통장의 출금 문자" });
     }
     const isNew = rec.result === "inserted";
@@ -114,7 +115,8 @@ Deno.serve(async (req) => {
       return json({ ok: true, saved: false, reason: "이미 받은 문자" });
     }
     await log("saved", text, rec.deposit_id ?? null);
-    if (rec.deposit_id) await notify(rec.deposit_id, rec.account ?? null);
+    // 장부 전환일 전 입금은 승인할 것이 없어 알리지 않는다
+    if (rec.deposit_id && !rec.pre_switch) await notify(rec.deposit_id, rec.account ?? null);
     return json({ ok: true, saved: true, amount: parsed.amount, depositor: parsed.depositorName });
   }
 
@@ -125,9 +127,9 @@ Deno.serve(async (req) => {
     amount: parsed.amount,
     deposited_at: parsed.depositedAt,
     balance: parsed.balance,
-    raw_text: text,
+    raw_text: safe,
     dedupe_key: parsed.dedupeKey,
-  }, { onConflict: "dedupe_key", ignoreDuplicates: true }).select("id");
+  }, { onConflict: "dedupe_key", ignoreDuplicates: true }).select("id, status");
   if (error) {
     console.error("deposit insert failed", error.message);
     await log("error", text);
@@ -138,6 +140,6 @@ Deno.serve(async (req) => {
     return json({ ok: true, saved: false, reason: "이미 받은 문자" });
   }
   await log("saved", text, saved[0].id);
-  await notify(saved[0].id, null);
+  if (saved[0].status === "pending") await notify(saved[0].id, null);
   return json({ ok: true, saved: true, amount: parsed.amount, depositor: parsed.depositorName });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { looksLikeHtml, maskMatches, openingAdvice, parseBankSheet, parseHtmlTables, planMerge, readBankFile, safeFileName, toUploadRows, txFingerprint, type ExistingTx } from "./bankExcel";
+import { looksLikeHtml, maskMatches, openingAdvice, parseBankSheet, parseHtmlTables, pickBankFile, planMerge, readBankFile, safeFileName, toUploadRows, txFingerprint, type ExistingTx } from "./bankExcel";
 
 const ACC = "acc-1";
 const HEAD = ["순번", "거래일시", "출금금액(원)", "입금금액(원)", "거래 후 잔액(원)", "거래내용", "거래기록사항", "거래점", "거래시간", "이체메모"];
@@ -25,7 +25,7 @@ describe("NH농협 거래내역 엑셀", () => {
     expect(r.rows.map((x) => [x.lineNo, x.direction, x.amount, x.occurredAt])).toEqual([
       [1, "in", 300000, "2026-12-10T10:00:42+09:00"], [2, "out", 100000, "2026-12-10T11:01:10+09:00"], [3, "out", 200000, "2026-12-11T12:00:05+09:00"],
     ]);
-    expect(r).toMatchObject({ accountDigits: "3010000111122", breaks: [], skipped: [], openingBalance: 1000000, closingBalance: 1000000, fromDate: "2026-12-10", toDate: "2026-12-11" });
+    expect(r).toMatchObject({ accountDigits: "3010000111122", breaks: [], issues: [], openingBalance: 1000000, closingBalance: 1000000, fromDate: "2026-12-10", toDate: "2026-12-11" });
     expect(r.rows[1]).toMatchObject({ counterparty: "(주)업체A", description: "타행이체 · 농협 000000", memo: "12월분", balanceAfter: 1200000, timeKnown: true });
   });
   it("엑셀 날짜 숫자와 한 칸에 든 날짜·시각도 읽는다", () => {
@@ -45,7 +45,34 @@ describe("NH농협 거래내역 엑셀", () => {
     s.push(["9", "날짜없음", "500", "0", "1", "", "", "", "", ""]);
     const r = parseBankSheet(s);
     expect(r.breaks).toEqual([2]);
-    expect(r.skipped).toEqual([s.length]);
+    expect(r.issues).toEqual([{ row: s.length, reason: "date" }]);
+  });
+  it("없는 날짜·시각, 소수점, 입금·출금이 엉킨 금액은 고쳐 넣지 않고 까닭과 함께 뺀다", () => {
+    const r = parseBankSheet([["거래일시", "출금금액", "입금금액", "잔액", "거래시간"],
+      ["2026-02-30", 0, 1000, 1000, "10:00"], ["2026-12-10", 0, 1000, 1000, "10:00:75"], ["2026-12-10", 0, "1,000.50", 1000, "10:00"], ["2026-12-10", 0, 1000, 1000.5, "10:00"],
+      ["2026-12-10", 500, "-1,000", 0, "10:00"], ["2026-12-10", 500, 500, 0, "10:00"], ["2026-12-10", 0, 0, 0, "10:00"],
+      ["2028-02-29", 0, 1000, 1000, "10:00:59"]]);
+    expect(r.issues.map((i) => i.reason)).toEqual(["date", "time", "decimal", "decimal", "cancel", "both", "empty"]);
+    expect(r.issues[0].row).toBe(2);
+    expect(r.rows.map((x) => x.occurredAt)).toEqual(["2028-02-29T10:00:59+09:00"]);
+  });
+  it("한쪽 칸에만 빼기 금액이 있으면 취소로 넣는다 (입금 취소 = 나간 돈, 출금 취소 = 들어온 돈)", () => {
+    const r = parseBankSheet([["거래일시", "출금금액", "입금금액", "잔액", "거래내용"],
+      ["2026-12-10 10:00", 0, 5000, 5000, "입금"], ["2026-12-10 11:00", 0, "-5,000", 0, "취소"], ["2026-12-10 12:00", "(1,000)", 0, 1000, "환입"]]);
+    expect(r.issues).toEqual([]);
+    expect(r.rows.map((x) => [x.direction, x.amount, x.description])).toEqual([["in", 5000, null], ["out", 5000, "입금 취소"], ["in", 1000, "출금 취소"]]);
+    expect(r.breaks).toEqual([]);
+  });
+  it("머리글에 단위·줄바꿈·괄호 설명이 붙어도 찾는다", () => {
+    const r = parseBankSheet([["거래일시", "출금금액\n(단위: 원)", "입금금액 [KRW]", "거래 후 잔액（원）"], ["2026-12-10 10:00", 0, 1000, 1000]]);
+    expect(r.rows[0]).toMatchObject({ direction: "in", amount: 1000, balanceAfter: 1000 });
+  });
+  it("거래 칸에 적힌 계좌번호는 읽을 때 가린다", () => {
+    const s = SHEET.map((r) => [...r]);
+    s[5][6] = "업체A 3010000111122"; s[5][9] = "301-0000-1111-22 로";
+    const sent = JSON.stringify(toUploadRows(parseBankSheet(s).rows));
+    expect(sent).toContain("업체A");
+    expect(sent).not.toMatch(/3010000111122|301-0000-1111-22/);
   });
   it("표가 없으면 무엇을 받아야 하는지 말한다", () => {
     expect(() => parseBankSheet([["아무거나"]])).toThrow(/거래내역조회/);
@@ -58,6 +85,34 @@ describe("NH농협 거래내역 엑셀", () => {
     const buf = XLSX.write(wb, { type: "array", bookType: "xls" }) as ArrayBuffer;
     const r = await readBankFile({ arrayBuffer: async () => buf } as File);
     expect(r.rows).toHaveLength(3);
+    expect(r.otherSheets).toEqual([]);
+  });
+  it("뺀 줄만 있는 시트보다 거래가 든 시트를 읽고, 거래 시트가 더 있으면 알린다", async () => {
+    const XLSX = await import("xlsx");
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([HEAD, ["1", "2026/02/30", "0", "5", "5", "", "", "", "", ""]]), "잘못");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(SHEET), "12월");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(SHEET), "1월");
+    const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+    const r = await readBankFile({ arrayBuffer: async () => buf } as File);
+    expect(r.rows).toHaveLength(3);
+    expect(r.otherSheets).toEqual(["1월"]);
+  });
+  it("이름만 .xls 인 HTML 표와 EUC-KR CSV 도 읽는다", async () => {
+    const html = "<html><body><table><tr><td>거래일시</td><td>출금금액</td><td>입금금액</td><td>거래후잔액</td><td>거래기록사항</td></tr><tr><td>2026/12/10 10:00:42</td><td>0</td><td>300,000</td><td>1,300,000</td><td>고객가</td></tr></table></body></html>";
+    const a = await readBankFile({ arrayBuffer: async () => new TextEncoder().encode(html).slice().buffer } as unknown as File);
+    expect(a.rows).toMatchObject([{ occurredAt: "2026-12-10T10:00:42+09:00", amount: 300000, balanceAfter: 1300000, counterparty: "고객가" }]);
+    // 「거래일시,출금액,입금액」 을 EUC-KR 로 적은 것
+    const head = [0xb0, 0xc5, 0xb7, 0xa1, 0xc0, 0xcf, 0xbd, 0xc3, 0x2c, 0xc3, 0xe2, 0xb1, 0xdd, 0xbe, 0xd7, 0x2c, 0xc0, 0xd4, 0xb1, 0xdd, 0xbe, 0xd7];
+    const csv = new Uint8Array([...head, ...new TextEncoder().encode("\n2026-12-10 10:00,0,1000\n")]);
+    expect((await readBankFile({ arrayBuffer: async () => csv.slice().buffer } as unknown as File)).rows).toMatchObject([{ occurredAt: "2026-12-10T10:00:00+09:00", direction: "in", amount: 1000 }]);
+  });
+  it("파일이 아니거나 여러 개이거나 엑셀이 아니면 무엇을 넣어야 하는지 말한다", () => {
+    const f = (name: string) => ({ name }) as File;
+    expect(pickBankFile([]).error).toMatch(/파일이 아니에요/);
+    expect(pickBankFile([f("a.xls"), f("b.xls")]).error).toMatch(/한 파일씩/);
+    expect(pickBankFile([f("a.pdf")]).error).toMatch(/엑셀 파일/);
+    expect(pickBankFile([f("A.XLSX")]).file?.name).toBe("A.XLSX");
   });
 });
 
@@ -86,6 +141,37 @@ describe("같은 거래 찾기", () => {
   it("문자 한 통은 한 줄하고만 합친다", () => {
     const two = [rows[0], { ...rows[0], seq: 2 }];
     expect(planMerge(ACC, two, [tx({})], "2026-12-01", null).map((p) => p.state)).toEqual(["merge", "new"]);
+  });
+  it("문자가 엑셀과 같은 열쇠여도 한 번만 쓴다", () => {
+    const sms = tx({ tx_fingerprint: txFingerprint(ACC, rows[0]) });
+    expect(planMerge(ACC, [rows[0], { ...rows[0], seq: 2 }], [sms], "2026-12-01", null).map((p) => p.state)).toEqual(["merge", "new"]);
+  });
+  it("후보가 둘 이상이면 고를 때까지 확인 필요, 고른 것만 합친다", () => {
+    const two = [tx({ id: "a", balance_after: null }), tx({ id: "b", balance_after: null, occurred_at: "2026-12-10T01:02:00Z" })];
+    const ask = planMerge(ACC, [rows[0]], two, "2026-12-01", null)[0];
+    expect([ask.state, ask.candidates?.map((c) => c.id)]).toEqual(["check", ["a", "b"]]);
+    const merged = planMerge(ACC, [rows[0]], two, "2026-12-01", null, new Map([[1, "b"]]));
+    expect(merged[0]).toMatchObject({ state: "merge", choice: "b" });
+    expect(toUploadRows([rows[0]], merged)[0]).toMatchObject({ merge_with: "b" });
+    const apart = planMerge(ACC, [rows[0]], two, "2026-12-01", null, new Map([[1, "new"]]));
+    expect(apart[0].state).toBe("new");
+    expect(toUploadRows([rows[0]], apart)[0]).toMatchObject({ distinct: true });
+  });
+  it("앞줄이 고른 문자는 다음 줄 후보에서 빠진다", () => {
+    const two = [tx({ id: "a", balance_after: null }), tx({ id: "b", balance_after: null })];
+    const same = [{ ...rows[0], lineNo: 1 }, { ...rows[0], lineNo: 2, seq: 2 }];
+    expect(planMerge(ACC, same, two, "2026-12-01", null).map((p) => p.state)).toEqual(["check", "check"]);
+    expect(planMerge(ACC, same, two, "2026-12-01", null, new Map([[1, "a"]])).map((p) => p.state)).toEqual(["merge", "merge"]);
+  });
+  it("잔액까지 같은 문자가 하나면 그것으로 정한다", () => {
+    expect(planMerge(ACC, [rows[0]], [tx({ id: "a", balance_after: null }), tx({ id: "b" })], "2026-12-01", null)[0].state).toBe("merge");
+  });
+  it("자정을 사이에 두면 5분 안이어도 저절로 합치지 않는다", () => {
+    const row = { ...rows[0], occurredAt: "2026-12-11T00:01:00+09:00" };
+    const sms = tx({ id: "s", occurred_at: "2026-12-10T14:59:00Z" });
+    const p = planMerge(ACC, [row], [sms], "2026-12-01", null)[0];
+    expect([p.state, p.candidates?.length]).toEqual(["new", 1]);
+    expect(planMerge(ACC, [row], [sms], "2026-12-01", null, new Map([[1, "s"]]))[0].state).toBe("merge");
   });
   it("기준일 전은 넣지 않고, 장부 전환일 전은 따로 표시", () => {
     const plan = planMerge(ACC, rows, [], "2026-12-11", "2027-01-01");
@@ -143,7 +229,7 @@ describe("NH 「myexcel.xls」 (HTML 표)", () => {
       ["in", 300000, "10:00:42"], ["in", 50000, "11:20:00"], ["out", 50000, "11:30:00"], ["out", 200000, "12:00:05"],
     ]);
     expect(r.rows[2].description).toBe("입금 취소 · 타행이체 · 농협 000000");
-    expect(r).toMatchObject({ accountDigits: "3010000111122", skipped: [], breaks: [], openingBalance: 900000, closingBalance: 1000000, fromDate: "2026-12-10", toDate: "2026-12-11" });
+    expect(r).toMatchObject({ accountDigits: "3010000111122", issues: [], breaks: [], openingBalance: 900000, closingBalance: 1000000, fromDate: "2026-12-10", toDate: "2026-12-11" });
   });
   it("일괄이체처럼 찍힌 시각과 잔액 순서가 다르면 잔액이 이어지는 파일 순서를 둔다", () => {
     const head = ["거래일자", "출금금액", "입금금액", "거래후잔액", "거래기록사항", "거래시간"];

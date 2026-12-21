@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { FormDialogTopBar, formDialogBodyClass, formDialogContentClass } from "@/components/forms/FormDialogTopBar";
-import { Note, Section } from "@/components/accounting/AccParts";
+import { Note, Section, Warn } from "@/components/accounting/AccParts";
 import { useCloseState } from "@/components/accounting/closeData";
 import { db, won } from "@/components/purchases/purchaseData";
 import { EXPENSE_CATEGORIES } from "@/lib/expenses";
@@ -20,7 +20,7 @@ import { bankRpc, invalidateBank } from "./bankData";
 import { Chip, MoneyInput } from "./BankParts";
 
 /** 통장 등록(관리자) + 출금 추천을 돕는 규칙·예금주·배운 이름(통장 거래 정리 권한) */
-export function BankSettingsDialog({ accounts, options, isAdmin, onClose }: { accounts: BankAccountRow[]; options: OutflowOptions; isAdmin: boolean; onClose: () => void }) {
+export function BankSettingsDialog({ accounts, options, optionsFailed, isAdmin, onClose }: { accounts: BankAccountRow[]; options: OutflowOptions; optionsFailed?: boolean; isAdmin: boolean; onClose: () => void }) {
   const [form, setForm] = useState<BankAccountRow | "new" | null>(null);
   return (
     <>
@@ -33,7 +33,7 @@ export function BankSettingsDialog({ accounts, options, isAdmin, onClose }: { ac
               {accounts.map((a) => (
                 <div key={a.id} className="py-2.5 flex items-center gap-2">
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium truncate">{a.nickname}{!a.is_active && <span className="text-xs text-muted-foreground"> · 안 씀</span>}</p>
+                    <p className="font-medium break-words">{a.nickname}{!a.is_active && <span className="text-xs text-muted-foreground"> · 안 씀</span>}</p>
                     <p className="text-xs text-muted-foreground">{a.company_name}{a.branch ? ` · ${a.branch}` : ""} · {a.account_number_masked}</p>
                     <p className="text-xs text-muted-foreground tabular-nums">{a.opening_date} 기초 {won(a.opening_balance)}</p>
                   </div>
@@ -43,6 +43,7 @@ export function BankSettingsDialog({ accounts, options, isAdmin, onClose }: { ac
             </div>
             {!isAdmin && <Note>통장 등록과 수정은 관리자만 할 수 있어요.</Note>}
           </Section>
+          {optionsFailed && <Warn>지출 분류 규칙과 거래처를 불러오지 못했어요. 창을 닫고 새로고침해 주세요.</Warn>}
           <Rules rules={options.rules} />
           <Holders vendors={options.vendors} />
           <Learned />
@@ -73,6 +74,9 @@ function AccountForm({ account, onClose }: { account: BankAccountRow | null; onC
   const [active, setActive] = useState(account?.is_active ?? true);
   const date = openDate || close?.switch_date || "";
   const len = number.replace(/\D/g, "").length;
+  // 저장할 때 DB도 막는 것들: 거래가 있으면 사업자를, 마감한 날이 걸리면 기초 잔액·기준일을 바꾸지 않는다
+  const companyLocked = !!account?.last_tx_at;
+  const openingLocked = !!account && !!close?.closed_through && account.opening_date <= close.closed_through;
 
   const problems: string[] = [];
   if (!companyId) problems.push("어느 사업자 통장인지 골라 주세요");
@@ -98,13 +102,14 @@ function AccountForm({ account, onClose }: { account: BankAccountRow | null; onC
         <div className={cn(formDialogBodyClass, "flex-1 overflow-y-auto overflow-x-hidden space-y-4 pb-4")}>
           <div className="space-y-1.5">
             <Label>사업자</Label>
-            <div className="flex flex-wrap gap-1.5">{companies.map((c) => <Chip key={c.id} on={companyId === c.id} onClick={() => setCompanyId(c.id)}>{c.company_name}</Chip>)}</div>
-            <p className="text-xs text-muted-foreground">없으면 <Link to="/quotes/companies" className="text-primary underline-offset-2 hover:underline">사업자 관리</Link>에서 먼저 추가해 주세요 (법인·개인사업자 구분도 거기서 골라요).</p>
+            <div className="flex flex-wrap gap-1.5">{companies.map((c) => <Chip key={c.id} on={companyId === c.id} disabled={companyLocked && companyId !== c.id} onClick={() => setCompanyId(c.id)}>{c.company_name}</Chip>)}</div>
+            {companyLocked ? <p className="text-xs text-muted-foreground">거래가 들어온 통장이라 사업자를 바꿀 수 없어요. 사업자가 바뀌면 새 통장으로 등록해 주세요.</p>
+              : <p className="text-xs text-muted-foreground">없으면 <Link to="/quotes/companies" className="text-primary underline-offset-2 hover:underline">사업자 관리</Link>에서 먼저 추가해 주세요 (법인·개인사업자 구분도 거기서 골라요).</p>}
           </div>
           <div className="space-y-1.5">
             <Label>이 통장을 주로 쓰는 지점</Label>
             <div className="flex flex-wrap gap-1.5">{["장흥", "강진", ""].map((b) => <Chip key={b || "none"} on={branch === b} onClick={() => setBranch(b)}>{b || "정하지 않음"}</Chip>)}</div>
-            <p className="text-xs text-muted-foreground">거래한 지점과 돈이 오간 통장의 사업자가 다를 때 「타 사업자 교차」로 알려 줘요.</p>
+            <p className="text-xs text-muted-foreground">거래한 지점과 돈이 오간 통장의 사업자가 다를 때 「다른 사업자 통장」로 알려 줘요.</p>
           </div>
           <div><Label htmlFor="ba-name">통장 이름</Label><Input id="ba-name" value={nickname} maxLength={30} onChange={(e) => setNickname(e.target.value)} placeholder="예: 본점 농협" /></div>
           <div>
@@ -113,9 +118,10 @@ function AccountForm({ account, onClose }: { account: BankAccountRow | null; onC
             <p className="text-xs text-muted-foreground mt-1">번호는 저장하지 않아요. 가린 번호만 남겨서 문자·엑셀이 이 통장 것인지 맞춰 봐요.</p>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <div className="min-w-0"><Label htmlFor="ba-date">기준일</Label><Input id="ba-date" type="date" value={date} onChange={(e) => setOpenDate(e.target.value)} /></div>
-            <div className="min-w-0"><Label>기초 잔액</Label><MoneyInput label="기초 잔액" value={openBalance} onChange={setOpenBalance} minus /></div>
+            <div className="min-w-0"><Label htmlFor="ba-date">기준일</Label><Input id="ba-date" type="date" value={date} disabled={openingLocked} onChange={(e) => setOpenDate(e.target.value)} /></div>
+            <div className="min-w-0"><Label>기초 잔액</Label><MoneyInput label="기초 잔액" value={openBalance} disabled={openingLocked} onChange={setOpenBalance} minus /></div>
           </div>
+          {openingLocked && <Warn>{close!.closed_through}까지 월마감한 기간의 잔액이 바뀌기 때문에 기준일과 기초 잔액은 고칠 수 없어요. 꼭 고쳐야 하면 세무·마감에서 다시 연 뒤 고쳐 주세요.</Warn>}
           <Note>기준일 첫 거래가 있기 전 잔액(전날 마지막 잔액)을 적어요. 기준일 전 거래는 넣지 않아요.</Note>
           {account && <label className="flex items-center justify-between gap-3 text-sm min-h-10">쓰고 있는 통장<Switch checked={active} onCheckedChange={setActive} /></label>}
         </div>

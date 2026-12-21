@@ -34,13 +34,13 @@ export function BalanceCards({ accounts, company, onCompany }: { accounts: BankA
             <div key={a.id} className={cn("rounded-2xl border bg-card p-3.5 min-w-0", !a.is_active && "opacity-60")}>
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="font-semibold truncate">{a.nickname}{!a.is_active && <span className="text-xs font-normal text-muted-foreground"> · 안 씀</span>}</p>
-                  <p className="text-xs text-muted-foreground truncate">{a.company_name}{a.branch ? ` · ${a.branch}` : ""}</p>
+                  <p className="font-semibold break-words">{a.nickname}{!a.is_active && <span className="text-xs font-normal text-muted-foreground"> · 안 씀</span>}</p>
+                  <p className="text-xs text-muted-foreground break-words">{a.company_name}{a.branch ? ` · ${a.branch}` : ""}</p>
                 </div>
-                <p className="shrink-0 text-[11px] text-muted-foreground tabular-nums text-right">{a.bank_name}<br />{a.account_number_masked}</p>
+                <p className="shrink-0 text-xs text-muted-foreground tabular-nums text-right">{a.bank_name}<br />{a.account_number_masked}</p>
               </div>
               <p className="mt-2 text-xl font-extrabold tabular-nums break-all">{won(a.balance)}</p>
-              <p className="text-[11px] text-muted-foreground">{a.last_tx_at ? `마지막 거래 ${at(a.last_tx_at)}` : `${a.opening_date} 기초 잔액이에요. 거래가 아직 없어요`}</p>
+              <p className="text-xs text-muted-foreground">{a.last_tx_at ? `마지막 거래 ${at(a.last_tx_at)}` : `${a.opening_date} 기초 잔액이에요. 거래가 아직 없어요`}</p>
               {problem && <p className="mt-2 flex gap-1.5 text-xs text-amber-700 dark:text-amber-300"><TriangleAlert className="h-3.5 w-3.5 shrink-0 mt-0.5" /><span>{problem}. NH 엑셀을 올리면 빠진 거래가 채워져요.</span></p>}
             </div>
           );
