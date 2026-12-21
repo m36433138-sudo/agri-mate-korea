@@ -62,7 +62,7 @@ export default function BankPage() {
         </>
       )} />
       <Segmented<BankTab> label="통장·자금 보기" value={tab} onChange={(t) => setParams((p) => { const n = new URLSearchParams(p); if (t === "out") n.delete("tab"); else n.set("tab", t); n.delete("loan"); return n; }, { replace: true })}
-        options={[{ value: "out", label: `출금 정리${totals.pendingOut ? ` ${totals.pendingOut}` : ""}` }, { value: "tx", label: "거래 내역" }, { value: "cash", label: "현금 출납부" }, { value: "loan", label: "대출" }]} />
+        options={[{ value: "out", label: `출금 정리${totals.pendingOut ? ` ${totals.pendingOut}` : ""}` }, { value: "tx", label: "거래 내역" }, { value: "cash", label: "현금" }, { value: "loan", label: "대출" }]} />
       {tab === "cash" ? <CashBook canManage={canManage} isAdmin={isAdmin} />
         : tab === "loan" ? <LoanBoard accounts={accounts} canManage={canManage} />
         : error ? <p className="text-sm text-destructive">통장을 불러오지 못했어요: {(error as Error).message}</p> : isLoading ? <Skeleton className="h-56 rounded-3xl" /> : accounts.length === 0 ? (
