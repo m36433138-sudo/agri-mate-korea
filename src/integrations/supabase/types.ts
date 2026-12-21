@@ -7989,6 +7989,20 @@ export type Database = {
           user_id: string
         }[]
       }
+      staff_push_status: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          branch: string
+          devices: number
+          last_error: string
+          last_error_at: string
+          last_success_at: string
+          name: string
+          team: string
+          user_id: string
+          working: number
+        }[]
+      }
       sync_mj_receivables: { Args: { p: Json }; Returns: Json }
       trade_in_machine: { Args: { p: Json }; Returns: string }
       transfer_parts: {
