@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  editionChange, editionRank, emptyPriceForm, filterPriceRows, marginOf, normalizeRow, priceFormPayload,
-  priceFormProblems, priceLines, priceSections, sourceNotes, type PriceRow,
+  brandKey, editionChange, editionRank, emptyPriceForm, eok, filterPriceRows, marginOf, modelKey, normalizeRow, ownStockCounts,
+  priceFormPayload, priceFormProblems, priceLines, priceSections, sourceNotes, stockGroups, stockSummary, type PriceRow,
 } from "./priceBook";
 
 // 숫자는 모두 지어낸 값이에요 (실제 가격표 숫자는 DB 에만 있어요)
@@ -87,5 +87,62 @@ describe("priceFormProblems / priceFormPayload", () => {
   it("쉼표를 지우고 빈 칸은 null", () => {
     const p = priceFormPayload({ ...emptyPriceForm(), model: " X ", supply_price: "1,234,000 원", vat: "excluded", stock_qty: "2" });
     expect(p).toMatchObject({ model: "X", supply_price: 1234000, list_price: null, vat_excluded: true, stock_qty: 2, variant: null });
+  });
+});
+
+describe("재고 한눈에", () => {
+  const rows = [
+    row({ brand: "존디어", model: "모델R", edition: "2025년식", supply_price: 100, stock_qty: 1, sort_order: 1 }),
+    row({ brand: "존디어", model: "모델R", edition: "2026/2027년식", supply_price: 120, stock_qty: 2, sort_order: 1 }),
+    row({ brand: "존디어", model: "모델R", variant: "FPTO", edition: "2026/2027년식", supply_price: 130, stock_qty: 3, sort_order: 1 }),
+    row({ brand: "존디어", model: "모델S", edition: "2026/2027년식", price_note: "미정", sort_order: 2 }),
+    row({ brand: "존디어", model: "모델T", edition: "2025년식", stock_qty: 4, sort_order: 3 }),
+    row({ brand: "얀마", model: "모델A", edition: "현행기", supply_price: 50, sort_order: 0 }),
+  ];
+  const own = ownStockCounts([
+    { manufacturer: "얀마", model_name: "모델a", machine_type: "새기계", purchase_price: "40" },
+    { manufacturer: "YANMAR", model_name: "모델 A", machine_type: "새기계", purchase_price: null },
+    { manufacturer: "얀마", model_name: "모델A", machine_type: "중고기계", purchase_price: 10 },
+    { manufacturer: "얀마", model_name: "모델X", machine_type: "새기계", purchase_price: 1 },
+  ]);
+
+  it("제조사·모델 이름은 띄어쓰기·대소문자·영문 표기를 무시하고 맞춘다", () => {
+    expect(brandKey("JOHN DEERE")).toBe("존디어");
+    expect(brandKey(" Yanmar ")).toBe("얀마");
+    expect(modelKey("얀마", "yr06 -f")).toBe(modelKey("YANMAR", "YR06-F"));
+  });
+
+  it("우리 재고는 새 기계만, 매입가는 있는 것만 더한다", () => {
+    expect(own.get(modelKey("얀마", "모델A"))).toEqual({ qty: 2, purchase: 40, priced: 1 });
+    expect(own.get(modelKey("얀마", "모델X"))).toEqual({ qty: 1, purchase: 0, priced: 0 });
+  });
+
+  it("모델별로 연식·구분 대수와 공급가 × 대수, 가격 없는 대수는 따로 센다", () => {
+    const gs = stockGroups(rows, own);
+    expect(gs.map((g) => [g.model, g.qty, g.amount, g.unpricedQty, g.own?.qty ?? 0])).toEqual([
+      ["모델A", 0, 0, 0, 2],
+      ["모델R", 6, 100 + 240 + 390, 0, 0],
+      ["모델T", 4, 0, 4, 0],
+    ]);
+    expect(gs[1].items.map((i) => [i.variant, i.row.edition, i.qty, i.amount])).toEqual([
+      [null, "2025년식", 1, 100], [null, "2026/2027년식", 2, 240], ["FPTO", "2026/2027년식", 3, 390],
+    ]);
+  });
+
+  it("제조사별 합계: 대수·금액·연식별·우리 재고·가격 미정", () => {
+    const [yanmar, deere] = stockSummary(rows, own);
+    expect(yanmar).toMatchObject({ brand: "얀마", qty: 0, ownQty: 2, ownPurchase: 40, ownPriced: 1, pending: 0 });
+    expect(deere).toMatchObject({ brand: "존디어", qty: 10, amount: 730, unpricedQty: 4, models: 2, ownQty: 0, pending: 2 });
+    expect(deere.editions).toEqual([
+      { edition: "2025년식", qty: 5, amount: 100 },
+      { edition: "2026/2027년식", qty: 5, amount: 630 },
+    ]);
+  });
+
+  it("억·만 단위로 줄여 쓴다", () => {
+    expect(eok(1_234_567_890)).toBe("12억 3,456만원");
+    expect(eok(500_000_000)).toBe("5억원");
+    expect(eok(35_000)).toBe("3만원");
+    expect(eok(900)).toBe("900원");
   });
 });

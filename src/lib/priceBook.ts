@@ -162,6 +162,120 @@ export function sourceNotes(rows: PriceRow[]): string[] {
   return [...map.entries()].map(([s, m]) => [s, m.on.size ? `${[...m.on].sort().join(", ")} 적용` : "", [...m.vat].join("·")].filter(Boolean).join(" · "));
 }
 
+/* ───────────── 재고 한눈에 ─────────────
+ * stock_qty = 공급처 안내문에 적힌 대수 (존디어 안내문의 「공급가격 / 대수」). 우리 매장 재고가 아니다.
+ * 우리 매장 재고 = machines 의 재고중 새 기계 (같은 제조사·모델 이름).
+ */
+
+/** 제조사 이름 맞추기 (얀마/YANMAR, 존디어/JOHN DEERE) */
+export function brandKey(s: string | null | undefined): string {
+  const t = (s ?? "").trim();
+  if (/얀마|yanmar/i.test(t)) return "얀마";
+  if (/존\s*디어|deere/i.test(t)) return "존디어";
+  return t;
+}
+
+/** 제조사 + 모델 (띄어쓰기·대소문자 무시) */
+export const modelKey = (brand: string | null | undefined, model: string | null | undefined) =>
+  `${brandKey(brand)}|${(model ?? "").toUpperCase().replace(/\s+/g, "")}`;
+
+export type OwnMachine = { manufacturer: string | null; model_name: string | null; machine_type: string | null; purchase_price: number | string | null };
+export type OwnStock = { qty: number; purchase: number; priced: number };
+
+/** 우리 매장 재고 (재고중 새 기계만 넘겨받는다) → 제조사·모델별 대수와 매입가 합계 */
+export function ownStockCounts(machines: OwnMachine[]): Map<string, OwnStock> {
+  const map = new Map<string, OwnStock>();
+  for (const m of machines) {
+    if (m.machine_type !== "새기계" || !m.model_name?.trim()) continue;
+    const k = modelKey(m.manufacturer, m.model_name);
+    const s = map.get(k) ?? { qty: 0, purchase: 0, priced: 0 };
+    s.qty += 1;
+    const p = num(m.purchase_price);
+    if (p !== null && p > 1) { s.purchase += p; s.priced += 1; }
+    map.set(k, s);
+  }
+  return map;
+}
+
+export type StockItem = { row: PriceRow; variant: string | null; qty: number; amount: number | null };
+export type StockGroup = {
+  key: string; brand: string; model: string;
+  items: StockItem[]; qty: number; amount: number; unpricedQty: number;
+  own: OwnStock | null;
+};
+
+/**
+ * 모델별 재고: 공급처 대수가 있는 연식/구분 줄 + 우리 매장 재고.
+ * 금액 = 공급가 × 대수 (공급가가 없으면 금액 없이 대수만, unpricedQty 로 센다).
+ * 공급처 대수도 우리 재고도 없는 모델은 뺀다.
+ */
+export function stockGroups(rows: PriceRow[], own: Map<string, OwnStock> = new Map()): StockGroup[] {
+  const map = new Map<string, StockGroup>();
+  for (const line of priceLines(rows)) {
+    const key = modelKey(line.brand, line.model);
+    const g = map.get(key) ?? { key, brand: line.brand, model: line.model, items: [], qty: 0, amount: 0, unpricedQty: 0, own: own.get(key) ?? null };
+    for (const r of line.rows) {
+      const qty = r.stock_qty ?? 0;
+      if (qty <= 0) continue;
+      const amount = r.supply_price !== null ? r.supply_price * qty : null;
+      g.items.push({ row: r, variant: line.variant, qty, amount });
+      g.qty += qty;
+      if (amount === null) g.unpricedQty += qty; else g.amount += amount;
+    }
+    map.set(key, g);
+  }
+  return [...map.values()].filter((g) => g.qty > 0 || (g.own?.qty ?? 0) > 0);
+}
+
+export type StockSummary = {
+  brand: string;
+  qty: number; amount: number; unpricedQty: number; models: number;
+  editions: { edition: string; qty: number; amount: number }[];
+  ownQty: number; ownPurchase: number; ownPriced: number;
+  /** 가격이 「미정」인 줄 (공급가·참고가 둘 다 없음) */
+  pending: number;
+};
+
+/** 제조사별 합계: 공급처 재고 대수·금액, 연식별, 우리 재고, 가격 미정 줄 수 */
+export function stockSummary(rows: PriceRow[], own: Map<string, OwnStock> = new Map()): StockSummary[] {
+  const groups = stockGroups(rows, own);
+  return brandsOf(rows).map((brand) => {
+    const gs = groups.filter((g) => g.brand === brand);
+    const eds = new Map<string, { edition: string; qty: number; amount: number }>();
+    for (const it of gs.flatMap((g) => g.items)) {
+      const name = it.row.edition?.trim() || "연식 없음";
+      const e = eds.get(name) ?? { edition: name, qty: 0, amount: 0 };
+      e.qty += it.qty;
+      e.amount += it.amount ?? 0;
+      eds.set(name, e);
+    }
+    const sum = (f: (g: StockGroup) => number) => gs.reduce((a, g) => a + f(g), 0);
+    return {
+      brand,
+      qty: sum((g) => g.qty),
+      amount: sum((g) => g.amount),
+      unpricedQty: sum((g) => g.unpricedQty),
+      models: gs.filter((g) => g.qty > 0).length,
+      editions: [...eds.values()].sort((a, b) => editionRank(a.edition) - editionRank(b.edition)),
+      ownQty: sum((g) => g.own?.qty ?? 0),
+      ownPurchase: sum((g) => g.own?.purchase ?? 0),
+      ownPriced: sum((g) => g.own?.priced ?? 0),
+      pending: rows.filter((r) => r.brand === brand && r.list_price === null && r.supply_price === null && r.cost_price === null).length,
+    };
+  });
+}
+
+/** 큰 금액을 「12억 3,400만」 처럼 (만 원 아래는 버림). 1만 원 미만은 원 단위 그대로 */
+export function eok(n: number): string {
+  const sign = n < 0 ? "−" : "";
+  const a = Math.abs(Math.round(n));
+  if (a < 10_000) return `${sign}${won(a)}원`;
+  const e = Math.floor(a / 100_000_000);
+  const m = Math.floor((a % 100_000_000) / 10_000);
+  const parts = [e ? `${won(e)}억` : "", m ? `${won(m)}만` : ""].filter(Boolean);
+  return `${sign}${parts.join(" ")}${parts.length ? "" : "0"}원`;
+}
+
 export type PriceForm = {
   brand: string; model: string; variant: string; edition: string;
   list_price: string; supply_price: string; cost_price: string; cost_basis: string;
