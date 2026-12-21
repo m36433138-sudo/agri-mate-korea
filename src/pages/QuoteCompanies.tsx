@@ -30,6 +30,9 @@ async function stampToDataUrl(file: File): Promise<string> {
 import { toast } from "sonner";
 import type { Company } from "@/lib/quoteTypes";
 
+/** 세금계산서에만 쓰는 칸. 0111 적용 전에는 칸이 없으니 고친 것만 보낸다 */
+const TAX_FIELDS = [["sub_business_no", "종사업장번호", "지점이면 4자리"], ["tax_email", "세금계산서 이메일", ""], ["biz_type", "업태", "도소매"], ["biz_class", "종목", "농기계"]] as const;
+
 export default function QuoteCompanies() {
   const [items, setItems] = useState<Company[]>([]);
   const [open, setOpen] = useState(false);
@@ -53,6 +56,7 @@ export default function QuoteCompanies() {
       stamp_url: editing.stamp_url || null,
       sort_order: editing.sort_order ?? 99,
       ...(editing.entity_type !== undefined ? { entity_type: editing.entity_type } : {}),
+      ...Object.fromEntries(TAX_FIELDS.filter(([k]) => editing[k] !== undefined).map(([k]) => [k, editing[k]?.trim() || null])),
     };
     const { error } = editing.id
       ? await (supabase as any).from("companies").update(payload).eq("id", editing.id)
@@ -65,7 +69,7 @@ export default function QuoteCompanies() {
   const remove = async (id: string) => {
     if (!confirm("삭제하시겠습니까?")) return;
     const { error } = await (supabase as any).from("companies").delete().eq("id", id);
-    if (error) return toast.error(error.code === "23503" ? "이 사업자를 쓰는 기록(통장·견적서)이 있어서 지울 수 없어요" : error.message);
+    if (error) return toast.error(error.code === "23503" ? "이 사업자를 쓰는 기록(통장·견적서·세금계산서)이 있어서 지울 수 없어요" : error.message);
     load();
   };
 
@@ -122,7 +126,7 @@ export default function QuoteCompanies() {
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[92dvh] overflow-y-auto">
           <DialogHeader><DialogTitle>{editing?.id ? "사업자 수정" : "사업자 추가"}</DialogTitle></DialogHeader>
           <div className="space-y-3">
             <div><Label>회사명 *</Label><Input value={editing?.company_name || ""} onChange={(e) => setEditing({ ...editing, company_name: e.target.value })} /></div>
@@ -139,6 +143,15 @@ export default function QuoteCompanies() {
             </div>
             <div><Label>대표자명</Label><Input value={editing?.ceo_name || ""} onChange={(e) => setEditing({ ...editing, ceo_name: e.target.value })} /></div>
             <div><Label>주소</Label><Input value={editing?.address || ""} onChange={(e) => setEditing({ ...editing, address: e.target.value })} /></div>
+            <div className="rounded-2xl border p-3 space-y-2">
+              <p className="text-sm font-semibold">세금계산서</p>
+              <div className="grid grid-cols-2 gap-2">
+                {TAX_FIELDS.map(([k, label, hint]) => (
+                  <div key={k} className="min-w-0"><Label htmlFor={`co-${k}`}>{label}</Label><Input id={`co-${k}`} value={editing?.[k] || ""} placeholder={hint} onChange={(e) => setEditing({ ...editing, [k]: e.target.value })} /></div>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">세무·마감 → 세금계산서에서 사업장을 찾고 홈택스 일괄발급 엑셀을 채울 때 써요. 본점과 사업자번호가 같은 지점은 종사업장번호로 구분해요.</p>
+            </div>
             <div className="rounded-2xl border p-3 flex items-center gap-3">
               <div className="h-16 w-16 rounded-xl bg-muted/60 flex items-center justify-center shrink-0 overflow-hidden">
                 {editing?.stamp_url ? <img src={editing.stamp_url} alt="직인" className="h-full w-full object-contain" /> : <Stamp className="h-6 w-6 text-muted-foreground" />}

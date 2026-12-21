@@ -1,0 +1,194 @@
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { ChevronLeft, ChevronRight, FileDown, Upload } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Chip } from "@/components/bank/BankParts";
+import { SearchField, Segmented, ShowMore } from "@/components/page/PageParts";
+import { kstToday, won } from "@/components/purchases/purchaseData";
+import { useUserRole } from "@/hooks/useUserRole";
+import { fmtBizNo, type Direction } from "@/lib/hometaxExcel";
+import {
+  COMPARE_LABEL, compareSales, compareTotals, isOpen, issueDrafts, leftOf, STATUS_LABEL, summarizeInvoices,
+  type CompareCustomer, type CompareState, type ReconcileStatus, type TaxInvoice,
+} from "@/lib/taxReconcile";
+import { TAX_TYPE_LABEL, TAX_TYPES } from "@/lib/taxType";
+import { currentVatPeriod, vatPeriodRange } from "@/lib/vatSummary";
+import { cn } from "@/lib/utils";
+import { Note, Section, Tile, Warn } from "./AccParts";
+import { TaxInvoiceDialog } from "./TaxInvoiceDialog";
+import { TaxInvoiceUploadDialog } from "./TaxInvoiceUploadDialog";
+import { TaxIssueDialog } from "./TaxIssueDialog";
+import { useSalesCompare, useTaxCompanies, useTaxInvoices } from "./taxInvoiceData";
+
+type Period = "h1" | "h2" | "year" | number;
+const PERIODS: Period[] = ["h1", "h2", "year", 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+const periodLabel = (p: Period) => (typeof p === "number" ? `${p}월` : { h1: "1기", h2: "2기", year: "한 해" }[p]);
+const rangeOf = (y: number, p: Period): [string, string] => {
+  if (typeof p !== "number") return vatPeriodRange(y, p);
+  const m = String(p).padStart(2, "0");
+  return [`${y}-${m}-01`, `${y}-${m}-${new Date(Date.UTC(y, p, 0)).getUTCDate()}`];
+};
+type Filter = "all" | "open" | "matched" | "ignored";
+const STATUS_TONE: Record<ReconcileStatus, string> = {
+  unmatched: "bg-amber-500/15 text-amber-700 dark:text-amber-300", partial: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
+  matched: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300", ignored: "bg-muted text-muted-foreground",
+};
+const COMPARE_TONE: Record<CompareState, string> = { ok: STATUS_TONE.matched, rounding: STATUS_TONE.ignored, missing: STATUS_TONE.unmatched, over: "bg-rose-500/15 text-rose-700 dark:text-rose-300" };
+const Badge = ({ tone, children }: { tone: string; children: string }) => <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold", tone)}>{children}</span>;
+
+/** 세무·마감 「세금계산서」: 홈택스 매출·매입 엑셀을 올려 매입·지출과 잇고, 매출은 거래 원장과 비교한다 (월 고정비 없음) */
+export function TaxInvoiceBoard() {
+  const { isAdmin, hasPermission } = useUserRole();
+  const canManage = isAdmin || (hasPermission("view_accounting") && hasPermission("manage_purchases"));
+  const today = kstToday();
+  const start = currentVatPeriod(today);
+  const [year, setYear] = useState(start.year);
+  const [period, setPeriod] = useState<Period>(start.key === "h1" ? "h1" : "h2");
+  const [from, to] = rangeOf(year, period);
+  const [companyId, setCompanyId] = useState<string | null>(null);
+  const [direction, setDirection] = useState<Direction>("purchase");
+  const [view, setView] = useState<"compare" | "list">("compare");
+  const [uploading, setUploading] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  const { data: companies = [] } = useTaxCompanies();
+  const { data: invoices = [], isLoading, error } = useTaxInvoices(from, to);
+  const nameOf = useMemo(() => new Map(companies.map((c) => [c.id, c.company_name])), [companies]);
+  const mine = useMemo(() => invoices.filter((r) => r.direction === direction && (!companyId || r.company_id === companyId)), [invoices, direction, companyId]);
+  const s = useMemo(() => summarizeInvoices(mine), [mine]);
+  const open = invoices.find((r) => r.id === openId);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center h-11 rounded-xl border bg-card">
+          <Button variant="ghost" size="icon" className="h-11 w-11" aria-label="지난해" onClick={() => setYear((y) => y - 1)}><ChevronLeft className="h-4 w-4" /></Button>
+          <span className="px-1 font-bold tabular-nums">{year}년</span>
+          <Button variant="ghost" size="icon" className="h-11 w-11" aria-label="다음 해" onClick={() => setYear((y) => y + 1)}><ChevronRight className="h-4 w-4" /></Button>
+        </div>
+        {canManage && <Button className="h-11 rounded-xl gap-1.5 ml-auto" onClick={() => setUploading(true)}><Upload className="h-4 w-4" />홈택스 엑셀 올리기</Button>}
+      </div>
+      <div className="flex gap-1.5 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap pb-1">{PERIODS.map((p) => <Chip key={p} on={period === p} onClick={() => setPeriod(p)}>{periodLabel(p)}</Chip>)}</div>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="사업장">
+        <Chip on={!companyId} onClick={() => setCompanyId(null)}>전체 통합</Chip>
+        {companies.map((c) => <Chip key={c.id} on={companyId === c.id} onClick={() => setCompanyId(c.id)}><span className="block max-w-[14rem] truncate">{c.company_name}</span></Chip>)}
+      </div>
+      <Segmented<Direction> label="매출·매입" value={direction} onChange={setDirection} options={[{ value: "purchase", label: "매입 (받은 것)" }, { value: "sales", label: "매출 (끊은 것)" }]} />
+
+      {error ? <p className="text-sm text-destructive">세금계산서를 불러오지 못했어요: {(error as Error).message}</p> : isLoading ? <Skeleton className="h-64 rounded-3xl" /> : (
+        <>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+            {TAX_TYPES.map((t) => <Tile key={t} label={TAX_TYPE_LABEL[t]} value={won(s.byType[t].total)} sub={`${s.byType[t].n.toLocaleString("ko-KR")}건${t === "과세" ? ` · 세액 ${won(s.byType[t].vat)}` : ""}`} />)}
+            <Tile label={direction === "purchase" ? "대사 전" : "고객 모름"} value={`${s.open.n.toLocaleString("ko-KR")}건`} valueTone={s.open.n ? "text-amber-700 dark:text-amber-300" : undefined}
+              sub={s.open.n ? won(s.open.total) : s.all.n ? "모두 정리했어요" : "올린 계산서가 없어요"} />
+          </div>
+          {direction === "sales" && <Segmented<"compare" | "list"> label="매출 보기" value={view} onChange={setView} options={[{ value: "compare", label: "원장과 비교" }, { value: "list", label: "계산서 목록" }]} />}
+          {direction === "sales" && view === "compare"
+            ? <SalesCompare from={from} to={to} today={today} companyId={companyId} canManage={canManage} hasSales={invoices.some((r) => r.direction === "sales")} unknown={invoices.filter((r) => r.direction === "sales" && isOpen(r)).length} />
+            : <InvoiceList key={`${direction}${companyId}${from}${to}`} rows={mine} direction={direction} nameOf={companyId ? null : nameOf} onOpen={setOpenId} canManage={canManage} />}
+        </>
+      )}
+      {uploading && <TaxInvoiceUploadDialog companies={companies} onClose={() => setUploading(false)} onDone={(d, last) => {
+        // 보고 있던 기간 밖의 파일이면 그 달로 옮겨 방금 넣은 것이 보이게
+        setDirection(d); setView(d === "sales" ? view : "compare");
+        if (last < from || last > to) { setYear(Number(last.slice(0, 4))); setPeriod(Number(last.slice(5, 7))); }
+      }} />}
+      {open && <TaxInvoiceDialog key={open.id} invoice={open} companyName={nameOf.get(open.company_id) ?? ""} canManage={canManage} onClose={() => setOpenId(null)} />}
+    </div>
+  );
+}
+
+function InvoiceList({ rows, direction, nameOf, onOpen, canManage }: { rows: TaxInvoice[]; direction: Direction; nameOf: Map<string, string> | null; onOpen: (id: string) => void; canManage: boolean }) {
+  const [filter, setFilter] = useState<Filter>("all");
+  const [q, setQ] = useState("");
+  const [limit, setLimit] = useState(100);
+  const word = q.trim().toLowerCase(), num = word.replace(/[,\-\s]/g, "");
+  const by = (f: Filter) => rows.filter((r) => (f === "all" ? r.reconcile_status !== "ignored" : f === "open" ? isOpen(r) : r.reconcile_status === f));
+  const list = by(filter).filter((r) => !word || r.counterparty_name.toLowerCase().includes(word) || (num && [r.counterparty_biz_no, String(r.total_amount), r.write_date.replace(/-/g, "")].some((x) => x?.includes(num)))
+    || r.tax_invoice_items.some((i) => i.name?.toLowerCase().includes(word)));
+  const labels: [Filter, string][] = [["all", "전체"], ["open", STATUS_LABEL[direction].unmatched], ["matched", STATUS_LABEL[direction].matched], ["ignored", "제외"]];
+  return (
+    <div className="space-y-3">
+      <SearchField value={q} onChange={(v) => { setQ(v); setLimit(100); }} placeholder="상호·사업자번호·금액·품목" />
+      <div className="flex flex-wrap gap-1.5">{labels.map(([f, l]) => <Chip key={f} on={filter === f} onClick={() => { setFilter(f); setLimit(100); }}>{l} {by(f).length.toLocaleString("ko-KR")}</Chip>)}</div>
+      <ul className="rounded-3xl border bg-card divide-y overflow-hidden">
+        {list.slice(0, limit).map((r) => (
+          <li key={r.id}>
+            <button type="button" onClick={() => onOpen(r.id)} className="w-full px-4 py-3 text-left hover:bg-muted/50">
+              <span className="flex items-start justify-between gap-3">
+                <span className="min-w-0 font-semibold break-words line-clamp-2">{r.counterparty_name}</span>
+                <span className={cn("shrink-0 font-bold tabular-nums", r.total_amount < 0 && "text-sky-700 dark:text-sky-300")}>{won(r.total_amount)}</span>
+              </span>
+              <span className="mt-1 flex items-center justify-between gap-2">
+                <span className="min-w-0 truncate text-xs text-muted-foreground tabular-nums">{[r.write_date.slice(5).replace("-", "."), TAX_TYPE_LABEL[r.tax_type], r.is_modified && "수정", nameOf?.get(r.company_id), r.tax_invoice_items[0]?.name].filter(Boolean).join(" · ")}</span>
+                <Badge tone={STATUS_TONE[r.reconcile_status]}>{STATUS_LABEL[direction][r.reconcile_status]}</Badge>
+              </span>
+              {r.reconcile_status === "partial" && <span className="block text-xs text-sky-700 dark:text-sky-300 tabular-nums">{won(leftOf(r))} 남음</span>}
+            </button>
+          </li>
+        ))}
+        {!list.length && <li className="px-4 py-10 text-center text-sm text-muted-foreground">{rows.length ? "맞는 계산서가 없어요" : canManage ? "이 기간에 올린 계산서가 없어요. 「홈택스 엑셀 올리기」로 넣어 주세요." : "이 기간에 올린 계산서가 없어요"}</li>}
+      </ul>
+      <ShowMore shown={Math.min(limit, list.length)} total={list.length} onMore={() => setLimit((l) => l + 100)} />
+      {direction === "purchase" && <Note>계산서를 누르면 매입과 연결하거나 지출로 등록할 수 있어요. 저절로 이어지거나 매입·지출이 생기지는 않아요.</Note>}
+    </div>
+  );
+}
+
+function SalesCompare({ from, to, today, companyId, canManage, hasSales, unknown }: { from: string; to: string; today: string; companyId: string | null; canManage: boolean; hasSales: boolean; unknown: number }) {
+  const { data, isLoading, error } = useSalesCompare(from, to, true);
+  const { data: companies = [] } = useTaxCompanies();
+  const [only, setOnly] = useState<"diff" | CompareState>("diff");
+  const [q, setQ] = useState("");
+  const [limit, setLimit] = useState(100);
+  const [issuing, setIssuing] = useState(false);
+  const all = useMemo(() => compareSales(data), [data]);
+  const totals = useMemo(() => compareTotals(all), [all]);
+  const issue = useMemo(() => issueDrafts(all), [all]);
+  if (error) return <p className="text-sm text-destructive">비교를 불러오지 못했어요: {(error as Error).message}</p>;
+  if (isLoading) return <Skeleton className="h-48 rounded-3xl" />;
+  const match = (c: CompareCustomer, f: typeof only) => (f === "diff" ? c.state === "missing" || c.state === "over" : c.state === f);
+  const num = q.replace(/\D/g, "");
+  const list = all.filter((c) => match(c, only) && (!q.trim() || c.name.includes(q.trim()) || (num.length >= 3 && !!c.bizNo?.includes(num))));
+  return (
+    <div className="space-y-3">
+      <Section title="거래 원장 매출 − 홈택스 매출">
+        {TAX_TYPES.map((t) => (
+          <div key={t} className="py-1.5 border-t first:border-t-0">
+            <div className="flex items-baseline justify-between gap-2"><span className="text-sm">{TAX_TYPE_LABEL[t]}</span><span className={cn("font-bold tabular-nums", totals[t].diff && "text-amber-700 dark:text-amber-300")}>{won(totals[t].diff)}</span></div>
+            <p className="text-[11px] text-muted-foreground tabular-nums text-right">원장 {won(totals[t].ledger)} · 계산서 {won(totals[t].invoice)}</p>
+          </div>
+        ))}
+        {companyId && <Warn>거래 원장에는 사업장 구분이 없어서 비교는 늘 전체 통합이에요. 사업장별 계산서는 「계산서 목록」에서 봐요.</Warn>}
+        {!hasSales && <Warn>이 기간에 올린 홈택스 매출 계산서가 없어서 모두 「덜 끊음」으로 보여요.</Warn>}
+        <Note>미수를 함께 보는 가족의 계산서는 대표 장부 고객에 모아요. 카드·현금영수증으로 끊은 매출도 「덜 끊음」에 나와요.</Note>
+      </Section>
+      {canManage && <Button variant="outline" className="w-full h-11 rounded-xl gap-1.5 bg-card" disabled={!issue.drafts.length} onClick={() => setIssuing(true)}><FileDown className="h-4 w-4" />홈택스 일괄발급 엑셀 받기</Button>}
+      <SearchField value={q} onChange={(v) => { setQ(v); setLimit(100); }} placeholder="고객 이름·사업자번호" />
+      <div className="flex flex-wrap gap-1.5">
+        {(["diff", "missing", "over", "rounding", "ok"] as const).map((f) => <Chip key={f} on={only === f} onClick={() => { setOnly(f); setLimit(100); }}>{f === "diff" ? "차이 있음" : COMPARE_LABEL[f]} {all.filter((c) => match(c, f)).length.toLocaleString("ko-KR")}</Chip>)}
+      </div>
+      <ul className="rounded-3xl border bg-card divide-y overflow-hidden">
+        {list.slice(0, limit).map((c) => (
+          <li key={c.id ?? "none"} className="px-4 py-3 space-y-1.5">
+            <div className="flex items-start justify-between gap-3">
+              <span className="min-w-0"><span className="block font-semibold break-words">{c.id ? <Link to={`/customers/${c.id}`} className="hover:underline">{c.name}</Link> : c.name}</span>
+                {c.id && <span className="block text-xs text-muted-foreground tabular-nums">{c.bizNo ? fmtBizNo(c.bizNo) : "사업자번호 없음"}</span>}</span>
+              <Badge tone={COMPARE_TONE[c.state]}>{COMPARE_LABEL[c.state]}</Badge>
+            </div>
+            {c.lines.map((l) => (
+              <div key={l.type} className="text-xs tabular-nums">
+                <div className="flex justify-between gap-2"><span className="text-muted-foreground">{TAX_TYPE_LABEL[l.type]} 차이</span><span className="text-sm font-semibold">{won(l.diff)}</span></div>
+                <p className="text-right text-[11px] text-muted-foreground">원장 {won(l.ledger_total)} · 계산서 {won(l.invoice_total)} ({l.invoice_n}건)</p>
+              </div>
+            ))}
+          </li>
+        ))}
+        {!list.length && <li className="px-4 py-10 text-center text-sm text-muted-foreground">{only === "diff" && !q ? "차이 나는 고객이 없어요" : "맞는 고객이 없어요"}</li>}
+      </ul>
+      <ShowMore shown={Math.min(limit, list.length)} total={list.length} onMore={() => setLimit((l) => l + 100)} />
+      {issuing && <TaxIssueDialog companies={companies} companyId={companyId} drafts={issue.drafts} exempt={issue.exempt} defaultDate={to < today ? to : today} hasSales={hasSales} unknown={unknown} onClose={() => setIssuing(false)} />}
+    </div>
+  );
+}

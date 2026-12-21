@@ -11,6 +11,7 @@ import { PageHeader, SearchField, Segmented, ShowMore } from "@/components/page/
 import { MonthCloseBoard } from "@/components/accounting/MonthCloseBoard";
 import { StockLedgerBoard } from "@/components/accounting/StockLedgerBoard";
 import { TaxExportBoard } from "@/components/accounting/TaxExportBoard";
+import { TaxInvoiceBoard } from "@/components/accounting/TaxInvoiceBoard";
 import { Note, Section, Tile, Warn } from "@/components/accounting/AccParts";
 import { kstToday } from "@/components/used/usedData";
 import { fetchAllRows } from "@/lib/pagination";
@@ -25,9 +26,10 @@ import { cn } from "@/lib/utils";
 const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
 const md = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
 
-type AccTab = "vat" | "stock" | "export" | "close";
+type AccTab = "vat" | "invoice" | "stock" | "export" | "close";
 const TAB_SUB: Record<AccTab, string> = {
   vat: "부가세 신고 기간별로 매출·매입 부가세를 모아 봐요",
+  invoice: "홈택스 매출·매입 엑셀을 올려 매입·원장과 맞춰 봐요",
   stock: "부품이 언제 얼마나 들고 났는지, 기말 재고가 얼마인지 봐요",
   export: "매출·입금·매입·지출을 더존 전표로 바꿔 세무사에게 넘겨요",
   close: "마감한 기간의 돈 기록은 고치거나 지울 수 없게 잠가요",
@@ -36,6 +38,7 @@ const TAB_SUB: Record<AccTab, string> = {
 /**
  * 세무·마감 (관리자 또는 「세무·마감 조회」):
  * - 부가세 집계: 부가세 기·분기별로 매출(과세·영세율·면세)·매입·지출 부가세를 모아 매출세액 − 매입세액 = 예상 납부세액 (세무사 확인 전 참고값)
+ * - 세금계산서: 홈택스 매출·매입 엑셀을 올려 매입·지출과 잇고, 매출은 원장과 비교, 일괄발급 엑셀 (?tab=invoice)
  * - 재고 수불부: 부품별 기초·매입·출고·이동·조정·기말을 이동평균단가 금액으로 (?tab=stock)
  * - 세무사 자료: 기간의 돈 기록을 더존 매입매출·일반전표·분개장 엑셀로 (?tab=export, 계정과목은 관리자가 세무사 계정에 맞춤)
  * - 월마감: 마감일까지의 돈 기록을 잠그고(관리자), 마감/다시 열기 기록을 본다 (?tab=close)
@@ -43,19 +46,19 @@ const TAB_SUB: Record<AccTab, string> = {
 export default function AccountingPage() {
   const [params, setParams] = useSearchParams();
   const raw = params.get("tab");
-  const tab: AccTab = raw === "close" || raw === "stock" || raw === "export" ? raw : "vat";
+  const tab: AccTab = raw === "close" || raw === "invoice" || raw === "stock" || raw === "export" ? raw : "vat";
   const setTab = (t: AccTab) => setParams((p) => { const n = new URLSearchParams(p); if (t === "vat") n.delete("tab"); else n.set("tab", t); return n; }, { replace: true });
   return (
     <div className="space-y-4 max-w-5xl">
       <PageHeader title="세무·마감" sub={TAB_SUB[tab]} />
       <div className="flex overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0"><Segmented<AccTab> label="세무·마감 보기" value={tab} onChange={setTab}
-        options={[{ value: "vat", label: <TabLabel short="부가세" full="부가세 집계" /> }, { value: "stock", label: <TabLabel short="수불부" full="재고 수불부" /> }, { value: "export", label: "세무사 자료" }, { value: "close", label: "월마감" }]} /></div>
-      {tab === "close" ? <MonthCloseBoard /> : tab === "stock" ? <StockLedgerBoard /> : tab === "export" ? <TaxExportBoard /> : <VatBoard />}
+        options={[{ value: "vat", label: <TabLabel short="부가세" full="부가세 집계" /> }, { value: "invoice", label: <TabLabel short="계산서" full="세금계산서" /> }, { value: "stock", label: <TabLabel short="수불부" full="재고 수불부" /> }, { value: "export", label: "세무사 자료" }, { value: "close", label: "월마감" }]} /></div>
+      {tab === "close" ? <MonthCloseBoard /> : tab === "invoice" ? <TaxInvoiceBoard /> : tab === "stock" ? <StockLedgerBoard /> : tab === "export" ? <TaxExportBoard /> : <VatBoard />}
     </div>
   );
 }
 
-/** 휴대폰에서는 네 칸이 한 줄에 들어가도록 짧은 이름을 써요. */
+/** 휴대폰에서는 짧은 이름을 써요 (다섯 칸이 넘치면 이 줄만 옆으로 밀려요). */
 function TabLabel({ short, full }: { short: string; full: string }) {
   return <><span className="sm:hidden">{short}</span><span className="hidden sm:inline">{full}</span></>;
 }
