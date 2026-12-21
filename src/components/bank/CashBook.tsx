@@ -19,7 +19,7 @@ type BranchView = "전체" | CashBranch;
 const move = (ym: string, n: number) => { const [y, m] = ym.split("-").map(Number); return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); };
 const kstDate = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(0, 10);
 
-/** 현금 출납부: 지점마다 현금이 들어오고 나간 것을 적고 시재를 본다 (0114). 지출·미수금·통장 기록은 만들지 않는다 */
+/** 현금 출납부: 지점마다 현금이 들어오고 나간 것을 적고 시재를 본다 (0115). 지출·미수금·통장 기록은 만들지 않는다 */
 export function CashBook({ canManage, isAdmin }: { canManage: boolean; isAdmin: boolean }) {
   const today = kstToday(), now = today.slice(0, 7);
   const [branch, setBranch] = useState<BranchView>("전체");

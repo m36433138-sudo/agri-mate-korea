@@ -1,4 +1,4 @@
-// 현금 출납부 SQL(0114) 회귀 시험. 내 컴퓨터의 임시 Postgres(PGlite, 메모리)에서만 돌고 운영 DB에는 닿지 않는다.
+// 현금 출납부 SQL(0115) 회귀 시험. 내 컴퓨터의 임시 Postgres(PGlite, 메모리)에서만 돌고 운영 DB에는 닿지 않는다.
 // 준비와 실행 방법은 scripts/test-bank-sql.mjs 와 같다. 권한(0107)·가리기(0111)·월마감(0102) 함수는 실제 파일에서 잘라 쓴다.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -35,8 +35,8 @@ await db.exec(cut("0102_month_close.sql", "CREATE OR REPLACE FUNCTION public.acc
 await db.exec(cut("0107_bank_accounts_and_transactions.sql", "CREATE OR REPLACE FUNCTION public._can_view_bank()", "-- ── 3)"));
 await db.exec(cut("0111_bank_review_fixes.sql", "CREATE OR REPLACE FUNCTION public._bank_hide_digits", "-- 통장에 보여 주는 가린 번호도"));
 await db.exec("REVOKE ALL ON FUNCTION public._bank_hide_digits(text), public._bank_mask_text(text) FROM PUBLIC, anon, authenticated");
-await db.exec(sqlFile("0114_cash_book.sql"));
-await db.exec(sqlFile("0114_cash_book.sql")); // 두 번 돌려도 같다
+await db.exec(sqlFile("0115_cash_book.sql"));
+await db.exec(sqlFile("0115_cash_book.sql")); // 두 번 돌려도 같다
 
 const one = async (q, p) => Object.values((await db.query(q, p)).rows[0] ?? {})[0];
 const as = (uid) => db.query("SELECT set_config('test.uid', $1, false)", [uid ?? ""]);

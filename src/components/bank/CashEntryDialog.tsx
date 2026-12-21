@@ -57,7 +57,7 @@ function CashForm({ entry, branch: startBranch, settings, onClose }: Props) {
   const [sure, setSure] = useState(false);
   const { data: close } = useCloseState();
   const guard = useUnsavedGuard({ open: true, snapshot: JSON.stringify([branch, date, direction, amount, category, description, counterparty, memo]), onClose });
-  // 마감한 날짜의 거래는 적요·거래처·비고만 고칠 수 있다 (0114 가 DB에서도 막는다)
+  // 마감한 날짜의 거래는 적요·거래처·비고만 고칠 수 있다 (0115 가 DB에서도 막는다)
   const locked = !!entry && isClosedDate(entry.entry_date, close);
   const value = Number(amount.replace(/,/g, "")), opening = settings.find((s) => s.branch === branch)?.opening_date;
 
