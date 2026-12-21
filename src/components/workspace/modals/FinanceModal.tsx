@@ -21,6 +21,7 @@ import type { FinanceRecord, FinanceRecordType, FinanceSourceType } from "@/type
 import {
   FINANCE_TYPE_LABELS, SOURCE_TYPE_LABELS, PAYMENT_METHODS, outstandingOf,
 } from "@/types/workspace";
+import { todayKst } from "@/lib/kstDate";
 
 interface Props {
   open: boolean;
@@ -38,7 +39,7 @@ export function FinanceModal({ open, onClose, initialData, defaultDocumentId, de
   const { documents } = useDocuments();
   const { toast } = useToast();
 
-  const today = new Date().toISOString().split("T")[0];
+  const today = todayKst();
 
   const [form, setForm] = useState({
     record_type: "receivable" as string,

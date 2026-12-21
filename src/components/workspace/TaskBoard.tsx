@@ -12,6 +12,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { ko } from "date-fns/locale";
+import { todayKst } from "@/lib/kstDate";
 
 const STATUS_COLS: Array<{ key: Task["status"]; label: string; color: string }> = [
   { key: "todo",        label: "미완료",  color: "border-slate-200" },
@@ -31,7 +32,7 @@ export function TaskBoard({ filters, onAdd, onEdit }: Props) {
   const { userId, isAdmin } = useUserRole();
   const { toast } = useToast();
 
-  const today = new Date().toISOString().split("T")[0];
+  const today = todayKst();
 
   // 필터 적용
   const filtered = tasks.filter((t) => {

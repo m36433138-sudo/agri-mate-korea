@@ -271,11 +271,7 @@ export default function InsuranceRepairModal({
         className={`max-w-4xl max-h-[92vh] flex flex-col ${formDialogContentClass}`}
       >
         <FormDialogTopBar
-          title={<>
-            <ShieldCheck className="h-5 w-5 text-primary shrink-0" />
-            <span className="truncate">{repair ? "보험수리 수정" : "보험수리 등록"}</span>
-            <Badge variant="secondary" className="shrink-0">{status}</Badge>
-          </>}
+          title={repair ? "보험수리 수정" : "보험수리 등록"}
           onClose={requestClose}
           onSave={handleSave}
           saving={save.isPending}
@@ -283,6 +279,12 @@ export default function InsuranceRepairModal({
         />
 
         <div className={`flex-1 min-h-0 overflow-y-auto space-y-4 pb-2 ${formDialogBodyClass}`}>
+          <p className="flex items-center gap-2 text-sm">
+            <ShieldCheck className="h-4 w-4 text-primary shrink-0" />
+            <span className="text-muted-foreground">진행 단계</span>
+            <Badge variant="secondary" className="shrink-0">{status}</Badge>
+            <span className="text-xs text-muted-foreground">아래 「진행상태」에서 바꿔요</span>
+          </p>
           {notice && (
             <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-900 dark:text-sky-200">{notice}</div>
           )}

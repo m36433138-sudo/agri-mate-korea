@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription } from "@/components/ui/dialog";
+import { FormDialogTopBar, formDialogBodyClass, formDialogContentClass } from "@/components/forms/FormDialogTopBar";
+import { useUnsavedGuard } from "@/hooks/useUnsavedGuard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -109,6 +111,8 @@ export function PartSaleDialog({ open, onOpenChange, initialCustomer, onSaved }:
   const totals = partSaleTotals(lines, discountNum, mode, partialNum);
   const problem = validatePartSale({ lines, customerId, buyerName, discount: discountNum, mode, partialPaid: partialNum });
   const shortages = shortageLines(linesWithStock);
+  // 담은 부품·고객·금액을 바꾼 뒤 닫으면 한 번 묻는다
+  const guard = useUnsavedGuard({ open, snapshot: JSON.stringify([saleDate, branch, customerId, buyerName, buyerPhone, lines, discount, mode, partialPaid, method, notes]), onClose: () => onOpenChange(false) });
 
   const addHit = (h: InvHit) => {
     setLines((prev) => addPartSaleLine(prev, {
@@ -165,17 +169,19 @@ export function PartSaleDialog({ open, onOpenChange, initialCustomer, onSaved }:
   });
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(v) => (v ? onOpenChange(true) : guard.requestClose())}>
       <DialogContent
+        hideClose
         onInteractOutside={(e) => e.preventDefault()}
-        onEscapeKeyDown={(e) => e.preventDefault()}
-        className="max-w-3xl max-h-[92vh] overflow-y-auto"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        onEscapeKeyDown={(e) => { e.preventDefault(); guard.requestClose(); }}
+        className={`max-w-3xl max-h-[92vh] flex flex-col ${formDialogContentClass}`}
       >
-        <DialogHeader>
-          <DialogTitle>부품 판매 등록</DialogTitle>
-        </DialogHeader>
+        <FormDialogTopBar title="부품 판매 등록" onClose={guard.requestClose} onSave={() => save.mutate()} saving={save.isPending}
+          saveLabel="판매 저장" blockedReasons={problem ? [problem] : undefined} />
+        <DialogDescription className="sr-only">부품 판매 등록</DialogDescription>
 
-        <div className="space-y-5">
+        <div className={`flex-1 min-h-0 overflow-y-auto space-y-5 pb-4 ${formDialogBodyClass}`}>
           {/* 기본 정보 */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="space-y-1.5">
@@ -268,7 +274,7 @@ export function PartSaleDialog({ open, onOpenChange, initialCustomer, onSaved }:
                 ))}
               </div>
             )}
-            <button type="button" className="text-xs text-primary hover:underline" onClick={() => setShowManual((v) => !v)}>
+            <button type="button" className="min-h-11 -my-1 px-1 text-left text-xs text-primary hover:underline" aria-expanded={showManual} onClick={() => setShowManual((v) => !v)}>
               {showManual ? "직접 입력 닫기" : "+ 목록에 없는 부품 직접 입력 (타사 부품 등)"}
             </button>
             {showManual && (
@@ -384,15 +390,8 @@ export function PartSaleDialog({ open, onOpenChange, initialCustomer, onSaved }:
               )}
             </div>
           </div>
+          {problem && lines.length > 0 && <p className="text-xs text-destructive">{problem}</p>}
         </div>
-
-        <DialogFooter className="gap-2 sm:items-center">
-          {problem && lines.length > 0 && <p className="text-xs text-destructive mr-auto">{problem}</p>}
-          <Button variant="outline" onClick={() => onOpenChange(false)}>취소</Button>
-          <Button onClick={() => save.mutate()} disabled={!!problem || save.isPending}>
-            {save.isPending ? "저장 중..." : `판매 저장 ${totals.total > 0 ? formatPrice(totals.total) : ""}`}
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

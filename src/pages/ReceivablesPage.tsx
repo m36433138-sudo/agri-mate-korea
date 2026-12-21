@@ -172,6 +172,9 @@ export default function ReceivablesPage() {
 
       {source === "mj" ? <MjReceivables appOutstanding={csgmBalance} /> : source === "promise" ? <PromisesBoard /> : source === "payments" ? <PaymentsBoard canManage={canManage || isAdmin} />
         : source === "overlap" ? <LedgerOverlapBoard canManage={canManage || isAdmin} canFixDate={canFixSaleDate} /> : <>
+      {/* 고객 찾기가 먼저: 요약·입금 확인을 지나지 않고 바로 찾게 */}
+      <SearchField value={q} onChange={(v) => { setQ(v); setShown(100); }} placeholder="고객·가족 이름, 메모, 담당으로 찾기" className="max-w-md" />
+
       {/* 요약 카드 (누르면 거르기) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {([
@@ -218,8 +221,6 @@ export default function ReceivablesPage() {
           ]}
         />
       </div>
-
-      <SearchField value={q} onChange={(v) => { setQ(v); setShown(100); }} placeholder="고객·가족 이름, 메모, 담당으로 찾기" className="max-w-md" />
 
       {/* 고객별 목록 */}
       {isLoading ? (

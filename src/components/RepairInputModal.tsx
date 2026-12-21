@@ -46,6 +46,7 @@ import { COST_QUERY_KEYS } from "@/components/machines/costData";
 import { BillCustomerPicker } from "@/components/customers/BillCustomerPicker";
 import { useBillOptions, useRelatedMachines } from "@/components/customers/sharedMachineData";
 import { billCustomerForSave, defaultBillId } from "@/lib/billCustomer";
+import { todayKst } from "@/lib/kstDate";
 
 type PartRow = {
   part_id: string;
@@ -147,7 +148,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
     }
   }, []);
 
-  const [repairDate, setRepairDate] = useState(new Date().toISOString().split("T")[0]);
+  const [repairDate, setRepairDate] = useState(todayKst());
   const [repairContent, setRepairContent] = useState("");
   // 이 수리에서 본 에러코드 (매뉴얼에서 고르거나 직접 입력) — 저장할 때 에러코드 기록에 함께 남긴다
   const [errorCodes, setErrorCodes] = useState<PickedErrorCode[]>([]);
@@ -375,7 +376,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
     let cancelled = false;
 
     if (open) {
-      setRepairDate(draftPrefill?.repairDate || new Date().toISOString().split("T")[0]);
+      setRepairDate(draftPrefill?.repairDate || todayKst());
       setRepairContent(draftPrefill?.repairContent || "");
       setErrorCodes([]);
       setCodesResolved(true);

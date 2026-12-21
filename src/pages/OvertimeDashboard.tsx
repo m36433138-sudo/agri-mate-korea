@@ -26,6 +26,7 @@ import {
 } from "@/hooks/useAttendance";
 import TechnicianMap from "@/components/TechnicianMap";
 import OvertimePayoutPanel from "@/components/overtime/OvertimePayoutPanel";
+import { todayKst } from "@/lib/kstDate";
 
 const TECH_COLORS: Record<string, { bg: string; text: string; accent: string }> = {
   유호상: { bg: "bg-blue-500/10", text: "text-blue-400", accent: "bg-blue-500" },
@@ -61,7 +62,7 @@ function EmployeeCard({
   isMutating: boolean;
 }) {
   const colors = TECH_COLORS[emp.name] || { bg: "bg-muted", text: "text-foreground", accent: "bg-muted-foreground" };
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayKst();
   const todayRec = records.find((r) => r.employee_id === emp.id && r.date === today);
   const empRecords = records.filter((r) => r.employee_id === emp.id);
 
@@ -461,7 +462,7 @@ export default function OvertimeDashboard() {
   };
 
   // Summary
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayKst();
   const monthKey = today.slice(0, 7);
   const totalMonthOT = allRecords
     .filter((r) => r.date.startsWith(monthKey))

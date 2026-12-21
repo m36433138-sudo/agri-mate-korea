@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { ExternalLink, FileText, Link2, Loader2, Pencil, Trash2, X } from "lucide-react";
+import { ExternalLink, FileText, Link2, Loader2, Paperclip, Pencil, Trash2, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -14,7 +14,7 @@ import {
   type CandidateMachine, type MachineCandidate, type Settlement, type SettlementLine, type SettlementUnit,
 } from "@/lib/yanmarSettlement";
 import { cn } from "@/lib/utils";
-import { applyLine, deleteSettlement, invalidateSettlements, originalUrl, unlinkUnit, useCandidateMachines, useFiftyHourCount } from "./settlementData";
+import { applyLine, attachOriginal, deleteSettlement, invalidateSettlements, originalUrl, unlinkUnit, useCandidateMachines, useFiftyHourCount } from "./settlementData";
 import { BILL_STATE_LABEL, billNoTail, billView, earlyOfSettlement, type Bill, type EarlyStatement } from "@/lib/yanmarEarlyPay";
 import { BillFormDialog } from "./BillsBoard";
 import { emptyBillDraft, type BillDraft } from "./billData";
@@ -39,6 +39,8 @@ export default function SettlementDetailDialog({ settlement: s, purchases, units
   const [linking, setLinking] = useState<SettlementLine | null>(null);
   const [billDraft, setBillDraft] = useState<BillDraft | null>(null);
   const [busy, setBusy] = useState(false);
+  const [attaching, setAttaching] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
   const today = kstToday();
   // 이 달 정산분으로 끊은 어음과, 이 달에 미리 갚은 내역(조기결제)
   const monthBills = useMemo(() => bills.filter((b) => b.branch === s.branch && b.sale_month === s.settle_month), [bills, s.branch, s.settle_month]);
@@ -52,6 +54,13 @@ export default function SettlementDetailDialog({ settlement: s, purchases, units
 
   const openOriginal = async () => {
     try { window.open(await originalUrl(s.file_path!), "_blank", "noopener"); } catch { toast.error("원본을 열지 못했어요"); }
+  };
+  // 원본 없이 넣어 둔 정산서에 PDF·사진만 붙인다 (숫자는 그대로)
+  const attach = async (file: File) => {
+    setAttaching(true);
+    try { await attachOriginal(s, file); invalidateSettlements(qc); toast.success("원본을 붙였어요", { description: `${monthLabel(s.settle_month)} ${s.branch} 정산서` }); }
+    catch (e) { toast.error("원본을 붙이지 못했어요", { description: (e as Error).message }); }
+    finally { setAttaching(false); }
   };
   const remove = async () => {
     if (!window.confirm(`${monthLabel(s.settle_month)} ${s.branch} 정산서를 지울까요?\n이어 둔 기계는 연결만 풀리고, 채워 둔 매입가는 그대로 남아요.`)) return;
@@ -249,7 +258,14 @@ export default function SettlementDetailDialog({ settlement: s, purchases, units
           </Section>
 
           <div className="flex flex-wrap gap-2">
-            {s.file_path && <Button type="button" variant="outline" className="gap-1.5" onClick={() => void openOriginal()}><FileText className="h-4 w-4" />원본 보기<ExternalLink className="h-3.5 w-3.5" /></Button>}
+            {s.file_path ? <Button type="button" variant="outline" className="gap-1.5" onClick={() => void openOriginal()}><FileText className="h-4 w-4" />원본 보기<ExternalLink className="h-3.5 w-3.5" /></Button>
+              : <>
+                <Button type="button" variant="outline" className="gap-1.5" disabled={attaching} onClick={() => fileInput.current?.click()}>
+                  {attaching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}원본 붙이기
+                </Button>
+                <input ref={fileInput} type="file" accept="application/pdf,image/*" className="hidden" aria-label="정산서 원본 파일"
+                  onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void attach(f); }} />
+              </>}
             <Button type="button" variant="ghost" className="gap-1.5 text-destructive ml-auto" disabled={busy} onClick={() => void remove()}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}정산서 지우기</Button>
           </div>
         </div>

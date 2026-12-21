@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { CustomerSearchInput } from "@/components/CustomerSearchInput";
 import { StaffPicker } from "@/components/StaffPicker";
 import { MachineSearchInput } from "@/components/MachineSearchInput";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription } from "@/components/ui/dialog";
+import { FormDialogTopBar, formDialogBodyClass, formDialogContentClass } from "@/components/forms/FormDialogTopBar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -121,10 +122,12 @@ export function OnsiteRowFormModal({ open, onClose, visit, defaults, canDelete, 
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && !saving && onClose()}>
-      <DialogContent className="max-w-lg max-h-[92vh] overflow-y-auto overflow-x-hidden" onOpenAutoFocus={(e) => e.preventDefault()} onInteractOutside={(e) => e.preventDefault()}>
-        <DialogHeader>
-          <DialogTitle>{title ?? (isEdit ? "방문수리 수정" : "방문수리 추가")}</DialogTitle>
-        </DialogHeader>
+      <DialogContent hideClose className={`max-w-lg max-h-[92vh] flex flex-col ${formDialogContentClass}`} onOpenAutoFocus={(e) => e.preventDefault()} onInteractOutside={(e) => e.preventDefault()}>
+        {/* 닫기·저장은 위에 둬서 긴 창에서도 첫 화면에 보이게 */}
+        <FormDialogTopBar title={title ?? (isEdit ? "방문수리 수정" : "방문수리 추가")} onClose={() => !saving && onClose()} onSave={() => void save()} saving={saving}
+          saveLabel={saveLabel ?? (isEdit ? "저장" : "추가")} blockedReasons={form.customer_name.trim() ? undefined : ["고객 이름을 적어 주세요"]} />
+        <DialogDescription className="sr-only">방문수리 내용</DialogDescription>
+        <div className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden space-y-4 pb-4 ${formDialogBodyClass}`}>
         {notice && <div className="rounded-2xl bg-primary/10 px-3.5 py-2.5 text-sm">{notice}</div>}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
           <div className="sm:col-span-2 space-y-1.5">
@@ -202,22 +205,22 @@ export function OnsiteRowFormModal({ open, onClose, visit, defaults, canDelete, 
           </div>
         </div>
 
-        <DialogFooter className="flex-col sm:flex-row gap-2">
-          {isEdit && canDelete && onDelete && !confirmDelete && (
-            <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(true)} disabled={saving} className="sm:mr-auto text-destructive">
-              <Trash2 className="h-4 w-4 mr-1" /> 삭제
-            </Button>
-          )}
-          {confirmDelete && (
-            <div className="flex items-center gap-2 sm:mr-auto">
-              <span className="text-sm text-destructive font-medium">정말 삭제할까요?</span>
-              <Button size="sm" variant="destructive" onClick={remove} disabled={saving}>삭제</Button>
-              <Button size="sm" variant="outline" onClick={() => setConfirmDelete(false)}>취소</Button>
-            </div>
-          )}
-          <Button variant="outline" onClick={onClose} disabled={saving}>취소</Button>
-          <Button onClick={save} disabled={saving || !form.customer_name.trim()}>{saving ? "저장 중..." : saveLabel ?? (isEdit ? "저장" : "추가")}</Button>
-        </DialogFooter>
+        {isEdit && canDelete && onDelete && (
+          <div className="flex items-center gap-2 border-t pt-3">
+            {!confirmDelete ? (
+              <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(true)} disabled={saving} className="text-destructive">
+                <Trash2 className="h-4 w-4 mr-1" /> 삭제
+              </Button>
+            ) : (
+              <>
+                <span className="text-sm text-destructive font-medium">정말 삭제할까요?</span>
+                <Button size="sm" variant="destructive" onClick={remove} disabled={saving}>삭제</Button>
+                <Button size="sm" variant="outline" onClick={() => setConfirmDelete(false)}>취소</Button>
+              </>
+            )}
+          </div>
+        )}
+        </div>
       </DialogContent>
     </Dialog>
   );

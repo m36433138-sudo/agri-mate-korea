@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { MapPin, Clock, User, LogIn, LogOut, RefreshCw, Calendar } from "lucide-react";
+import { todayKst } from "@/lib/kstDate";
 
 const TECH_COLORS: Record<string, string> = {
   유호상: "#3b82f6",
@@ -110,7 +111,7 @@ function HistoryMap({ records }: { records: LocationRecord[] }) {
 }
 
 export default function LocationHistory() {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayKst();
   const [techFilter, setTechFilter] = useState("all");
   const [dateFrom, setDateFrom] = useState(today);
   const [dateTo, setDateTo] = useState(today);

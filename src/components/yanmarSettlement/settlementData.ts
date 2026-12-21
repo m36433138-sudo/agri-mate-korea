@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { db } from "@/components/purchases/purchaseData";
 import { functionErrorMessage } from "@/lib/functionError";
 import {
-  candidateWindow, fitForAi, halves, isYanmarVendor, normalizeSettlement,
+  candidateWindow, fitForAi, halves, isYanmarVendor, normalizeSettlement, settlementPayload,
   type AiSettlementRead, type CandidateMachine, type Settlement, type SettlementUnit,
 } from "@/lib/yanmarSettlement";
 import { isOtherMachine } from "@/lib/otherMachine";
@@ -206,6 +206,26 @@ function cropJpeg(src: HTMLCanvasElement, x: number, width: number, height: numb
   return c.toDataURL("image/jpeg", 0.9);
 }
 
+/** 원본 파일을 보관함에 올리고 경로를 돌려준다 */
+async function uploadOriginal(file: File): Promise<string> {
+  const pdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+  const ext = pdf ? "pdf" : (file.name.split(".").pop() ?? "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+  const path = `${new Date().getFullYear()}/${crypto.randomUUID()}.${ext}`;
+  const up = await supabase.storage.from(SETTLEMENT_BUCKET).upload(path, file, { contentType: file.type || (pdf ? "application/pdf" : "image/jpeg") });
+  if (up.error) throw new Error(`원본을 올리지 못했어요: ${up.error.message}`);
+  return path;
+}
+
+/** 원본 없이 저장한 정산서에 PDF·사진만 붙인다 (숫자·줄·이은 기계는 그대로) */
+export async function attachOriginal(s: Settlement, file: File): Promise<void> {
+  if (!s.id) throw new Error("저장한 정산서에만 붙일 수 있어요");
+  if (file.size > 20 * 1024 * 1024) throw new Error("20MB 이하 파일만 올릴 수 있어요");
+  if (!/^(application\/pdf|image\/)/.test(file.type) && !/\.(pdf|jpe?g|png|webp|heic)$/i.test(file.name)) throw new Error("PDF나 사진만 붙일 수 있어요");
+  const path = await uploadOriginal(file);
+  try { await saveSettlement(settlementPayload({ ...s, file_path: path })); }
+  catch (e) { await supabase.storage.from(SETTLEMENT_BUCKET).remove([path]).catch(() => undefined); throw e; }
+}
+
 /** 정산서 PDF·사진 → 원본은 보관함에, 그림 세 장(전체·왼쪽·오른쪽)은 AI로 → 줄별 숫자 */
 export async function readSettlementFile(file: File): Promise<{ read: AiSettlementRead; path: string }> {
   if (file.size > 20 * 1024 * 1024) throw new Error("20MB 이하 파일만 올릴 수 있어요");
@@ -215,10 +235,7 @@ export async function readSettlementFile(file: File): Promise<{ read: AiSettleme
   const bottom = inkBottom(canvas, 0, canvas.height);
   const height = bottom < 0 ? canvas.height : Math.min(canvas.height, bottom + 24);
   const images = halves(canvas.width).map((h) => cropJpeg(canvas, h.x, h.width, height));
-  const ext = pdf ? "pdf" : (file.name.split(".").pop() ?? "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
-  const path = `${new Date().getFullYear()}/${crypto.randomUUID()}.${ext}`;
-  const up = await supabase.storage.from(SETTLEMENT_BUCKET).upload(path, file, { contentType: file.type || (pdf ? "application/pdf" : "image/jpeg") });
-  if (up.error) throw new Error(`원본을 올리지 못했어요: ${up.error.message}`);
+  const path = await uploadOriginal(file);
   const { data, error } = await supabase.functions.invoke("read-yanmar-settlement", { body: { images } });
   if (error || data?.error) {
     await supabase.storage.from(SETTLEMENT_BUCKET).remove([path]);

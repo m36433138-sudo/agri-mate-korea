@@ -17,6 +17,7 @@ import ErrorCodePhotos, { ERROR_CODE_PHOTO_BUCKET } from "@/components/ErrorCode
 import { ResolutionLines } from "@/components/errorCodes/ResolutionLines";
 import type { ErrorCodeLogRow } from "@/components/errorCodes/types";
 import { partsText } from "@/lib/errorCodeRecords";
+import { todayKst } from "@/lib/kstDate";
 
 export type ErrorCodeRow = {
   id: string;
@@ -41,7 +42,7 @@ type Props = {
   initialCode?: string;
 };
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayKst();
 
 export default function RepairErrorCodeDialog({ open, onOpenChange, repair, initialCode }: Props) {
   const qc = useQueryClient();
