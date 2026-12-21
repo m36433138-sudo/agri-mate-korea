@@ -13,7 +13,7 @@ import { Note, Warn } from "@/components/accounting/AccParts";
 import { FormDialogTopBar, formDialogBodyClass, formDialogContentClass } from "@/components/forms/FormDialogTopBar";
 import { kstToday, won } from "@/components/purchases/purchaseData";
 import {
-  branchOfTab, carryHasNote, CASH_BRANCHES, CASH_ISSUE_LABEL, CASH_SKIP_LABEL, cashSourceKeys, defaultCashTab, parseCashSheet, parseCashText, pickCashSheet, readCashFile, reasonLines, toImportRows,
+  branchCheck, carryHasNote, CASH_BRANCHES, CASH_ISSUE_LABEL, CASH_SKIP_LABEL, cashSourceKeys, defaultCashTab, parseCashSheet, parseCashText, pickCashSheet, readCashFile, reasonLines, toImportRows,
   type CashBranch, type CashSheetResult,
 } from "@/lib/cashBookSheet";
 import { pickBankFile, safeFileName } from "@/lib/bankExcel";
@@ -23,7 +23,9 @@ import { Chip } from "./BankParts";
 import { invalidateCash, readSheetTab, useCashSourceKeys, type CashSummary, type ImportResult } from "./cashData";
 
 const kstDate = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(0, 10);
-type Loaded = { values: unknown[][]; from: string; source: "sheet_import" | "excel_import" };
+/** names = 지점을 확인할 이름들 (자세한 것부터: 시트 이름 → 파일 이름) */
+type Loaded = { values: unknown[][]; from: string; names: string[]; source: "sheet_import" | "excel_import" };
+const wrap = "[overflow-wrap:anywhere]";
 /** 날짜를 못 읽은 줄에 골라 준 날짜 (시트 줄 번호 → 날짜와 그 줄의 원래 글) */
 type DateFix = Record<number, { date: string; raw: string; preview: string }>;
 const OPENING_FROM: Record<CashSheetResult["openingFrom"], string> = { row: "이월 줄에서 읽음", derived: "첫 줄 잔액에서 거꾸로 셈", none: "시트에 없어서 0원으로 봄" };
@@ -37,7 +39,8 @@ export function CashImportDialog({ settings, initialBranch, onClose }: { setting
   const [startYear, setStartYear] = useState("");
   const [reading, setReading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [okIssues, setOkIssues] = useState(false);
+  // 읽지 못한 줄 확인: 표시한 그때의 목록을 적어 두고, 목록이 달라지면 다시 묻는다
+  const [okSig, setOkSig] = useState<string | null>(null);
   const [okAgain, setOkAgain] = useState(false);
   const [dateFix, setDateFix] = useState<DateFix>({});
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -45,7 +48,7 @@ export function CashImportDialog({ settings, initialBranch, onClose }: { setting
   const input = useRef<HTMLInputElement>(null), turn = useRef(0);
   const current = settings.find((s) => s.branch === branch);
 
-  const reset = () => { turn.current++; setLoaded(null); setErr(null); setReading(false); setOkIssues(false); setOkAgain(false); setStartYear(""); setDateFix({}); };
+  const reset = () => { turn.current++; setLoaded(null); setErr(null); setReading(false); setOkSig(null); setOkAgain(false); setStartYear(""); setDateFix({}); };
   const read = async (get: () => Promise<Loaded>) => {
     reset();
     const mine = turn.current;
@@ -54,7 +57,7 @@ export function CashImportDialog({ settings, initialBranch, onClose }: { setting
     catch (e) { if (mine === turn.current) setErr((e as Error).message); }
     finally { if (mine === turn.current) setReading(false); }
   };
-  const readTab = () => read(async () => ({ values: await readSheetTab(tab.trim()), from: tab.trim(), source: "sheet_import" }));
+  const readTab = () => read(async () => ({ values: await readSheetTab(tab.trim()), from: tab.trim(), names: [tab.trim()], source: "sheet_import" }));
   const readFile = (files: FileList | null) => {
     const got = pickBankFile(files);
     if (!got.file) { setErr(got.error ?? null); return; }
@@ -62,16 +65,18 @@ export function CashImportDialog({ settings, initialBranch, onClose }: { setting
     void read(async () => {
       const hit = pickCashSheet(await readCashFile(file), tab);
       if (!hit) throw new Error("파일에서 현금 출납부를 찾지 못했어요. 「날짜」와 「입금」·「출금」 열이 있는지 확인해 주세요.");
-      return { values: hit.values, from: `${safeFileName(file.name)} · ${hit.name}`, source: "excel_import" };
+      return { values: hit.values, from: `${safeFileName(file.name)} · ${hit.name}`, names: [hit.name, file.name], source: "excel_import" };
     });
   };
   const readPaste = () => {
     reset();
     if (!pasteText.trim()) { setErr("붙여 넣은 글이 없어요. 시트에서 머리글 줄부터 끝 줄까지 복사해 붙여 넣어 주세요."); return; }
-    setLoaded({ values: parseCashText(pasteText), from: "표 붙여넣기", source: "sheet_import" });
+    try { setLoaded({ values: parseCashText(pasteText), from: `표 붙여넣기 (${branch})`, names: [], source: "sheet_import" }); }
+    catch (e) { setErr((e as Error).message); return; }
     setPasteOpen(false);
   };
-  const pickBranch = (b: CashBranch) => { if (b === branch) return; setBranch(b); setTab(defaultCashTab(b)); reset(); };
+  // 지점을 바꾸면 붙여 넣어 둔 표도 비운다 (다른 지점 표가 새 지점으로 들어가지 않게)
+  const pickBranch = (b: CashBranch) => { if (b === branch) return; setBranch(b); setTab(defaultCashTab(b)); setPasteText(""); setPasteOpen(false); reset(); };
 
   const parsed = useMemo((): { d?: CashSheetResult; error?: string } => {
     if (!loaded) return {};
@@ -86,19 +91,25 @@ export function CashImportDialog({ settings, initialBranch, onClose }: { setting
     for (const i of d?.issues ?? []) if ((i.reason === "date" || i.reason === "nodate") && !m.has(i.row)) m.set(i.row, { row: i.row, raw: i.raw ?? "", preview: i.preview ?? "" });
     return [...m.values()].sort((a, b) => a.row - b.row);
   }, [d, dateFix]);
-  const fixDate = (it: { row: number; raw: string; preview: string }, date: string) => setDateFix((prev) => {
-    const next = { ...prev };
-    if (/^\d{4}-\d{2}-\d{2}$/.test(date)) next[it.row] = { date, raw: it.raw, preview: it.preview }; else delete next[it.row];
-    return next;
-  });
+  const fixDate = (it: { row: number; raw: string; preview: string }, date: string) => {
+    setOkSig(null);
+    setDateFix((prev) => {
+      const next = { ...prev };
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date)) next[it.row] = { date, raw: it.raw, preview: it.preview }; else delete next[it.row];
+      return next;
+    });
+  };
+  const issueSig = d ? d.issues.map((i) => `${i.row}:${i.reason}`).join(",") : "", okIssues = okSig != null && okSig === issueSig;
   const known = useCashSourceKeys(branch, !!d);
   const fresh = useMemo(() => (d && known.data ? cashSourceKeys(branch, d.rows).map((k) => !known.data!.has(k)) : null), [d, known.data, branch]);
   const freshCount = fresh?.filter(Boolean).length ?? 0;
-  const named = loaded ? branchOfTab(loaded.from) : null, wrongBranch = !!named && named !== branch;
+  const { named, wrong: wrongBranch, mixed: mixedBranch } = branchCheck(loaded?.names ?? [], branch);
   const again = !!current?.imported_at;
   // DB(0115)와 같은 규칙: 더 이른 기초 잔액이 이기고, 이미 가져온 지점의 같은 날짜 기초 잔액은 그대로 둔다
   const keepsOpening = !!d?.openingDate && !!current?.opening_date && (d.openingDate > current.opening_date || (d.openingDate === current.opening_date && again));
   const gapBefore = !!d && !keepsOpening && !!current?.opening_date && d.rows.length > 0 && d.rows.every((r) => r.date < current.opening_date!) && d.closing !== current.opening_balance;
+  // 기초 잔액 줄을 읽지 못했고 다른 데서도 알 수 없으면 0원으로 넣지 않는다
+  const noOpening = !!d?.openingUnread && d.openingFrom === "none" && !keepsOpening;
 
   const problems: string[] = [];
   if (!d) problems.push(reading ? "시트를 읽고 있어요" : "먼저 「시트 읽기」를 누르거나 파일을 고르거나 표를 붙여 넣어 주세요");
@@ -109,6 +120,7 @@ export function CashImportDialog({ settings, initialBranch, onClose }: { setting
     else if (freshCount === 0) problems.push("새로 넣을 줄이 없어요. 모두 이미 가져왔어요");
     if (d.rows.length > 20000) problems.push("한 번에 20,000줄까지 가져올 수 있어요");
     if (d.future > 0) problems.push(`오늘보다 뒤 날짜인 줄이 ${d.future}개 있어요. 연도를 확인해 주세요`);
+    if (noOpening) problems.push(`${d.openingUnread!.row}행 기초 잔액 줄의 금액을 읽지 못했어요. 시트에서 숫자로 고친 뒤 다시 읽어 주세요`);
     if (d.issues.length > 0 && !okIssues) problems.push("읽지 못한 줄을 확인하고 표시해 주세요");
     if (again && !okAgain) problems.push("이미 가져온 지점이에요. 다시 가져올지 표시해 주세요");
   }
@@ -152,21 +164,21 @@ export function CashImportDialog({ settings, initialBranch, onClose }: { setting
             <input ref={input} type="file" accept=".xls,.xlsx,.csv" className="hidden" aria-label="현금 출납부 파일" onChange={(e) => { if (e.target.files?.length) readFile(e.target.files); e.target.value = ""; }} />
             {pasteOpen && (
               <div className="rounded-2xl border p-3 space-y-2">
-                <Label htmlFor="cash-paste">시트에서 복사한 표</Label>
+                <Label htmlFor="cash-paste"><b>{branch}</b> 현금 출납부로 붙여넣기</Label>
                 <Textarea id="cash-paste" rows={6} className="font-mono text-xs" placeholder="구글 시트나 엑셀에서 머리글 줄(날짜·입금·출금…)부터 끝 줄까지 골라 복사한 뒤 여기에 붙여 넣어 주세요" value={pasteText} disabled={save.isPending} onChange={(e) => setPasteText(e.target.value)} />
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs text-muted-foreground">붙여 넣은 글은 저장하지 않고 미리보기에만 써요.</p>
+                  <p className="text-xs text-muted-foreground">지금 고른 지점은 <b className="text-foreground">{branch}</b>이에요. 지점을 바꾸면 붙여 넣은 표는 비워져요. 붙여 넣은 글은 저장하지 않고 미리보기에만 써요.</p>
                   <Button className="h-10 ml-auto" disabled={save.isPending} onClick={readPaste}>표 읽기</Button>
                 </div>
               </div>
             )}
           </div>
-          {(err ?? parsed.error) && <Warn>{err ?? parsed.error}</Warn>}
+          {(err ?? parsed.error) && <Warn><span className={wrap}>{err ?? parsed.error}</span></Warn>}
 
           {again && (
             <label className="flex items-start gap-2 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
               <Checkbox className="mt-0.5" checked={okAgain} onCheckedChange={(v) => setOkAgain(v === true)} />
-              <span className="min-w-0"><b>{branch}은 {kstDate(current!.imported_at!)}에 이미 가져왔어요</b> ({current!.imported_tab}, {current!.imported_count.toLocaleString("ko-KR")}줄). 다시 가져오면 똑같은 줄은 건너뛰어요. 시트에서 날짜·금액·적요를 고친 줄과 앱에서 지운 줄은 새로 들어와요. 확인했으면 표시해 주세요.</span>
+              <span className={cn("min-w-0", wrap)}><b>{branch}은 {kstDate(current!.imported_at!)}에 이미 가져왔어요</b> ({current!.imported_tab}, {current!.imported_count.toLocaleString("ko-KR")}줄). 다시 가져오면 똑같은 줄은 건너뛰어요. 시트에서 날짜·금액·적요를 고친 줄과 앱에서 지운 줄은 새로 들어와요. 확인했으면 표시해 주세요.</span>
             </label>
           )}
 
@@ -174,10 +186,11 @@ export function CashImportDialog({ settings, initialBranch, onClose }: { setting
             <section aria-label="미리보기" className="space-y-3">
               <p className="text-sm font-semibold break-all">{loaded.from}</p>
               {wrongBranch && <Warn>이름은 {named}인데 지점은 {branch}으로 골라져 있어요. 지점을 바꿔 주세요.</Warn>}
+              {mixedBranch && <Warn>파일이나 시트 이름에 다른 지점 이름도 적혀 있어요. <b>{branch}</b> 현금 출납부가 맞는지 확인해 주세요.</Warn>}
               {d.yearless && (
                 <div className="rounded-2xl border p-3 space-y-1.5 text-sm">
                   <Label htmlFor="cash-year">첫 줄의 연도</Label>
-                  <Input id="cash-year" inputMode="numeric" maxLength={4} className="h-10 w-28" placeholder={d.rows[0]?.date.slice(0, 4)} value={startYear} onChange={(e) => setStartYear(e.target.value.replace(/\D/g, ""))} />
+                  <Input id="cash-year" inputMode="numeric" maxLength={4} className="h-10 w-28" placeholder={d.rows[0]?.date.slice(0, 4)} value={startYear} onChange={(e) => { setStartYear(e.target.value.replace(/\D/g, "")); setOkSig(null); }} />
                   <p className="text-xs text-muted-foreground">{d.yearGuessed ? "시트에 연도가 없어서 짐작했어요. 아래 기간이 맞는지 꼭 확인해 주세요." : "연도 없이 적힌 날짜가 있어요. 아래 기간이 다르면 고쳐 주세요."}</p>
                 </div>
               )}
@@ -192,11 +205,18 @@ export function CashImportDialog({ settings, initialBranch, onClose }: { setting
                 <Line k="시트 잔액과 다른 줄" v={<span className={cn(d.mismatches > 0 && "text-amber-700 dark:text-amber-300")}>{d.mismatches.toLocaleString("ko-KR")}건</span>} />
               </dl>
               {keepsOpening && <Note>기초 잔액은 이미 적힌 것({current!.opening_date}, {won(current!.opening_balance)})을 그대로 써요.</Note>}
-              {!keepsOpening && d.openingFrom === "none" && <Warn>이월 줄도 잔액 열도 없어서 기초 잔액을 모르겠어요. 가져온 뒤 「기초 잔액」에서 적어 주세요.</Warn>}
+              {d.openingUnread && (
+                <Warn>
+                  <span className={wrap}><b>{d.openingUnread.row}행 기초 잔액 줄의 금액을 읽지 못했어요</b>{d.openingUnread.preview && <> ({d.openingUnread.preview})</>}. {keepsOpening ? "기초 잔액은 이미 적힌 것을 그대로 써요."
+                    : d.openingFrom === "derived" ? `그 줄 대신 첫 거래 줄의 잔액에서 거꾸로 세어 ${won(d.openingBalance)}으로 봤어요. 맞는지 꼭 확인해 주세요.`
+                    : "0원으로 넣지 않아요. 시트에서 숫자로 고친 뒤 다시 읽어 주세요."}</span>
+                </Warn>
+              )}
+              {!keepsOpening && !d.openingUnread && d.openingFrom === "none" && <Warn>이월 줄도 잔액 열도 없어서 기초 잔액을 모르겠어요. 가져온 뒤 「기초 잔액」에서 적어 주세요.</Warn>}
               {gapBefore && <Warn>이 시트의 마지막 잔액이 지금 기초 잔액({won(current!.opening_balance)})과 달라요. 빠진 기간이 없는지 확인해 주세요.</Warn>}
               <div className="text-xs text-muted-foreground space-y-1">
-                <p className="break-words"><b>인식한 열</b> {d.columns.map((c) => (c.header === c.label ? c.label : `${c.label} ← ${c.header}`)).join(", ")}</p>
-                {d.ignoredColumns.length > 0 && <p className="break-words"><b>안 쓰는 열</b> {d.ignoredColumns.join(", ")}</p>}
+                <p className={wrap}><b>인식한 열</b> {d.columns.map((c) => (c.header === c.label ? c.label : `${c.label} ← ${c.header}`)).join(", ")}</p>
+                {d.ignoredColumns.length > 0 && <p className={wrap}><b>안 쓰는 열</b> {d.ignoredColumns.join(", ")}</p>}
                 {d.skipped.length > 0 && <p className="break-words"><b>건너뛴 줄 {d.skipped.length}개</b> {reasonLines(d.skipped, CASH_SKIP_LABEL)}</p>}
               </div>
               {d.mismatches > 0 && <Warn>시트 잔액과 더한 값이 다른 줄이 있어요. 처음 어긋나는 곳: {d.rows.filter((r) => r.breaks).slice(0, 8).map((r) => `${r.row}행(${won(r.diff)})`).join(", ")}{d.rows.filter((r) => r.breaks).length > 8 ? " …" : ""}. 가져온 뒤의 잔액은 시트 잔액이 아니라 입금·출금을 더한 값이에요.</Warn>}
@@ -212,8 +232,8 @@ export function CashImportDialog({ settings, initialBranch, onClose }: { setting
                       return (
                         <li key={it.row} className="py-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
                           <span className="min-w-0 flex-1 basis-40">
-                            <span className="block tabular-nums">{it.row}행 · {it.raw ? `날짜 칸 「${it.raw}」` : "날짜 칸 비어 있음"}{fixed && <Badge variant="secondary" className="ml-1.5 text-xs">고침</Badge>}</span>
-                            {it.preview && <span className="block text-xs text-muted-foreground break-words">{it.preview}</span>}
+                            <span className={cn("block tabular-nums", wrap)}>{it.row}행 · {it.raw ? `날짜 칸 「${it.raw}」` : "날짜 칸 비어 있음"}{fixed && <Badge variant="secondary" className="ml-1.5 text-xs">고침</Badge>}</span>
+                            {it.preview && <span className={cn("block text-xs text-muted-foreground", wrap)}>{it.preview}</span>}
                           </span>
                           <span className="flex items-center gap-1">
                             <Input type="date" className="h-10 w-40" aria-label={`${it.row}행 날짜`} max={today} value={fixed} disabled={save.isPending} onChange={(e) => fixDate(it, e.target.value)} />
@@ -227,7 +247,7 @@ export function CashImportDialog({ settings, initialBranch, onClose }: { setting
               )}
               {d.issues.length > 0 && (
                 <label className="flex items-start gap-2 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
-                  <Checkbox className="mt-0.5" checked={okIssues} onCheckedChange={(v) => setOkIssues(v === true)} />
+                  <Checkbox className="mt-0.5" checked={okIssues} onCheckedChange={(v) => setOkSig(v === true ? issueSig : null)} />
                   <span className="min-w-0 break-words"><b>읽지 못한 줄이 {d.issues.length}개 있어요.</b> {reasonLines(d.issues, CASH_ISSUE_LABEL)}. 시트에서 고친 뒤 다시 읽거나, 이 줄을 빼고 가져오려면 표시해 주세요.</span>
                 </label>
               )}

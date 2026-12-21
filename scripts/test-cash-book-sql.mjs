@@ -75,6 +75,13 @@ await scenario("가져오기", async () => {
   eq("더 이른 탭은 기초 잔액을 바꾼다", (await imp([row({ entry_date: "2026-11-02" })], { opening: 9000, date: "2026-11-01" })).opening_balance, 9000);
   eq("늦은 탭은 그대로", (await imp([row({ entry_date: "2026-12-20", amount: 5 })], { opening: 1, date: "2026-12-20" })).opening_date, "2026-11-01");
   eq("엑셀 출처", [(await imp([row({ amount: 9, source: "excel_import" })])).inserted, await one("SELECT source FROM cash_book_entries WHERE amount = 9")], [1, "excel_import"]);
+  // 가리지 않은 번호가 그대로 와도(옛 화면) 구분·열쇠까지 가려서 남긴다
+  const acct = row({ amount: 11, description: "송금 301-0000-1111-22", category: "이체 301-0000-1111-22" });
+  eq("번호가 든 줄", (await imp([acct])).inserted, 1);
+  eq("구분·적요·열쇠의 계좌번호를 가린다", Object.values((await db.query("SELECT category, description, source_key FROM cash_book_entries WHERE amount = 11")).rows[0]),
+    ["이체 301-****-1111-22", "송금 301-****-1111-22", "sheet|장흥|2026-12-05|in|11|송금 301-****-1111-22|1"]);
+  eq("가린 열쇠로도 같은 줄은 한 번", [(await imp([acct])).inserted, (await imp([{ ...acct, source_key: acct.source_key.replace("0000", "****") }])).inserted], [0, 0]);
+  eq("번호 없는 열쇠는 그대로", await one("SELECT source_key FROM cash_book_entries WHERE amount = 9"), "sheet|장흥|2026-12-05|in|9|판매|1");
 });
 await scenario("가져오기 막기", async () => {
   await refuses("지점이 다른 열쇠", /지점이 맞지 않아요/, () => imp([row()], { branch: "강진" }));
@@ -101,8 +108,13 @@ await scenario("월마감", async () => {
   await refuses("금액 고치기", /마감한 기간/, () => db.query("UPDATE cash_book_entries SET amount = 1 WHERE id = $1", [id]));
   await refuses("지우기", /마감한 기간/, () => db.query("DELETE FROM cash_book_entries WHERE id = $1", [id]));
   await refuses("마감한 날로 옮기기", /마감한 기간/, () => db.query("UPDATE cash_book_entries SET entry_date = '2026-12-09' WHERE id = $1", [late]));
-  await db.query("UPDATE cash_book_entries SET memo = '확인', description = '부품 판매' WHERE id = $1", [id]);
-  eq("적요·비고는 된다", await one("SELECT memo FROM cash_book_entries WHERE id = $1", [id]), "확인");
+  await refuses("순서 고치기", /마감한 기간/, () => db.query("UPDATE cash_book_entries SET seq_no = seq_no + 5 WHERE id = $1", [id]));
+  await refuses("구분 고치기", /마감한 기간/, () => db.query("UPDATE cash_book_entries SET category = '식대' WHERE id = $1", [id]));
+  const seq = await one("SELECT seq_no FROM cash_book_entries WHERE id = $1", [id]);
+  await db.query("UPDATE cash_book_entries SET memo = '확인', description = '부품 판매', counterparty = '고객나' WHERE id = $1", [id]);
+  eq("적요·거래처·비고는 되고 순서는 그대로", Object.values((await db.query("SELECT memo, counterparty, seq_no FROM cash_book_entries WHERE id = $1", [id])).rows[0]), ["확인", "고객나", seq]);
+  await db.query("UPDATE cash_book_entries SET seq_no = 7 WHERE id = $1", [late]);
+  eq("열린 날의 순서는 고칠 수 있다", await one("SELECT seq_no FROM cash_book_entries WHERE id = $1", [late]), 7);
   await refuses("기초 잔액", /마감한 기간/, () => db.query("UPDATE cash_book_settings SET opening_balance = 1"));
   await db.query("INSERT INTO cash_book_settings (branch, opening_date, opening_balance) VALUES ('강진', '2026-12-11', 500)");
   eq("마감 뒤에 시작하는 지점은 된다", await sum("강진"), [500, 500, 0, 0]);
@@ -119,6 +131,13 @@ await scenario("앱에서 적기", async () => {
   eq("그날 마지막 순서", await one("SELECT seq_no FROM cash_book_entries WHERE id = $1", [b]), 2);
   await db.query("UPDATE cash_book_entries SET entry_date = '2026-12-11', source = 'sheet_import', created_by_name = 'x' WHERE id = $1", [b]);
   eq("날짜를 옮기면 그날 끝, 출처는 그대로", Object.values((await db.query("SELECT seq_no, source, created_by_name FROM cash_book_entries WHERE id = $1", [b])).rows[0]), [1, "app", "직원A"]);
+  const c = await add({ category: " 이체 301-0000-1111-22 " });
+  eq("구분의 계좌번호도 가린다", await one("SELECT category FROM cash_book_entries WHERE id = $1", [c]), "이체 301-****-1111-22");
+  await db.query("UPDATE cash_book_entries SET memo = '메모', category = '송금 301-0000-1111-22' WHERE id = $1", [a]);
+  eq("고칠 때도 가리고 순서는 그대로", Object.values((await db.query("SELECT category, seq_no FROM cash_book_entries WHERE id = $1", [a])).rows[0]), ["송금 301-****-1111-22", 1]);
+  await db.query("UPDATE cash_book_entries SET branch = '강진' WHERE id = $1", [c]);
+  eq("지점을 옮기면 그 지점 그날 끝", Object.values((await db.query("SELECT branch, seq_no FROM cash_book_entries WHERE id = $1", [c])).rows[0]), ["강진", 1]);
+  eq("지점 잠금은 한 열쇠", await one("SELECT count(DISTINCT objid)::int FROM pg_locks WHERE locktype = 'advisory'"), 2);
   await refuses("기초 날짜 전", /부터예요/, () => add({ entry_date: "2026-11-30" }));
   await refuses("빈 적요", /check constraint/, () => add({ description: "  " }));
   eq("정리 권한은 기초 잔액을 못 바꾼다", (await db.query("UPDATE cash_book_settings SET opening_balance = 1 RETURNING branch")).rows.length, 0);

@@ -70,11 +70,17 @@ CREATE POLICY "Bank managers delete cash entries" ON public.cash_book_entries FO
 
 -- ── 지키는 트리거 ────────────────────────────────────────────
 -- app.cash_import: 'first' = 그 지점을 처음 가져오는 중(마감한 날짜도 됨), 'again' = 다시 가져오는 중. import_cash_book_entries 만 켠다
+-- 지점 잠금: 그날 순서(seq_no) 매기기, 기초 날짜 검사, 기초 잔액 바꾸기, 가져오기는 모두 같은 열쇠
+-- pg_advisory_xact_lock(hashtext('cash_book|' || 지점)) 을 잡아 지점마다 한 줄로 선다 (두 사람이 같은 날 같은 순서를 받거나,
+-- 기초 날짜를 옮기는 사이에 그 전 날짜 거래가 끼어들지 않게). 기초 잔액 줄(row) 잠금 → 지점 잠금 순서를 지켜 서로 물리지 않는다.
 CREATE OR REPLACE FUNCTION public.cash_book_entries_stamp()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
-DECLARE _import boolean := coalesce(current_setting('app.cash_import', true), '') IN ('first', 'again'); _open date;
+DECLARE
+  _import boolean := coalesce(current_setting('app.cash_import', true), '') IN ('first', 'again'); _open date;
+  -- 새로 놓이는 줄 (새로 적기, 또는 날짜·지점 옮기기)
+  _placed boolean := CASE WHEN TG_OP = 'INSERT' THEN true ELSE (NEW.branch, NEW.entry_date) IS DISTINCT FROM (OLD.branch, OLD.entry_date) END;
 BEGIN
-  NEW.category := nullif(btrim(coalesce(NEW.category, '')), '');
+  NEW.category := nullif(btrim(coalesce(public._bank_mask_text(NEW.category), '')), '');
   NEW.description := btrim(public._bank_mask_text(NEW.description));
   NEW.counterparty := nullif(btrim(coalesce(public._bank_mask_text(NEW.counterparty), '')), '');
   NEW.memo := nullif(btrim(coalesce(public._bank_mask_text(NEW.memo), '')), '');
@@ -92,12 +98,19 @@ BEGIN
     NEW.source := OLD.source; NEW.source_key := OLD.source_key; NEW.sheet_balance := OLD.sheet_balance;
     NEW.created_by := OLD.created_by; NEW.created_by_name := OLD.created_by_name; NEW.created_at := OLD.created_at;
   END IF;
-  -- 앱에서 새로 적거나 날짜·지점을 옮기면 그날 맨 끝에 놓는다
-  IF NOT _import AND (TG_OP = 'INSERT' OR (NEW.branch, NEW.entry_date) IS DISTINCT FROM (OLD.branch, OLD.entry_date)) THEN
-    SELECT coalesce(max(e.seq_no), 0) + 1 INTO NEW.seq_no FROM public.cash_book_entries e
-     WHERE e.branch = NEW.branch AND e.entry_date = NEW.entry_date AND e.id <> NEW.id;
-  END IF;
-  IF TG_OP = 'INSERT' OR (NEW.branch, NEW.entry_date) IS DISTINCT FROM (OLD.branch, OLD.entry_date) THEN
+  IF _placed THEN
+    -- 지점을 옮길 때는 두 지점을 이름 순서로 잡는다
+    IF TG_OP = 'UPDATE' AND OLD.branch IS DISTINCT FROM NEW.branch THEN
+      PERFORM pg_advisory_xact_lock(hashtext('cash_book|' || least(OLD.branch, NEW.branch)));
+      PERFORM pg_advisory_xact_lock(hashtext('cash_book|' || greatest(OLD.branch, NEW.branch)));
+    ELSE
+      PERFORM pg_advisory_xact_lock(hashtext('cash_book|' || NEW.branch));
+    END IF;
+    -- 앱에서 새로 적거나 날짜·지점을 옮기면 그날 맨 끝에 놓는다. 그 밖의 고치기는 순서를 그대로 둔다
+    IF NOT _import THEN
+      SELECT coalesce(max(e.seq_no), 0) + 1 INTO NEW.seq_no FROM public.cash_book_entries e
+       WHERE e.branch = NEW.branch AND e.entry_date = NEW.entry_date AND e.id <> NEW.id;
+    END IF;
     SELECT s.opening_date INTO _open FROM public.cash_book_settings s WHERE s.branch = NEW.branch;
     IF NEW.entry_date < _open THEN
       RAISE EXCEPTION '% 현금 출납부는 %부터예요. 그 전 날짜는 기초 잔액에 들어 있어서 적을 수 없어요.', NEW.branch, to_char(_open, 'YYYY"년" FMMM"월" FMDD"일"');
@@ -110,7 +123,7 @@ DROP TRIGGER IF EXISTS trg_cash_book_entries_stamp ON public.cash_book_entries;
 CREATE TRIGGER trg_cash_book_entries_stamp BEFORE INSERT OR UPDATE ON public.cash_book_entries
   FOR EACH ROW EXECUTE FUNCTION public.cash_book_entries_stamp();
 
--- 월마감 (0102): 마감한 날짜는 넣기·지우기·금액/날짜/지점/구분 고치기를 막는다. 적요·메모는 고칠 수 있다
+-- 월마감 (0102): 마감한 날짜는 넣기·지우기·금액/날짜/지점/순서/구분 고치기를 막는다. 적요·거래처·메모는 고칠 수 있다
 CREATE OR REPLACE FUNCTION public.cash_book_entries_close_guard()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
@@ -124,10 +137,10 @@ BEGIN
     RETURN OLD;
   END IF;
   IF (public._is_closed_date(OLD.entry_date) OR public._is_closed_date(NEW.entry_date))
-     AND (NEW.branch, NEW.entry_date, NEW.direction, NEW.amount, NEW.category)
-         IS DISTINCT FROM (OLD.branch, OLD.entry_date, OLD.direction, OLD.amount, OLD.category) THEN
+     AND (NEW.branch, NEW.entry_date, NEW.seq_no, NEW.direction, NEW.amount, NEW.category)
+         IS DISTINCT FROM (OLD.branch, OLD.entry_date, OLD.seq_no, OLD.direction, OLD.amount, OLD.category) THEN
     PERFORM public._close_refuse(CASE WHEN public._is_closed_date(OLD.entry_date) THEN OLD.entry_date ELSE NEW.entry_date END,
-                                 '현금 출납의 지점·날짜·금액·구분은');
+                                 '현금 출납의 지점·날짜·순서·금액·구분은');
   END IF;
   RETURN NEW;
 END $$;
@@ -152,6 +165,8 @@ BEGIN
     END IF;
   END IF;
   IF _changed THEN
+    -- 거래 적기(cash_book_entries_stamp)와 같은 지점 잠금: 아래 첫 거래 날짜 검사 사이에 더 이른 거래가 끼어들지 않게
+    PERFORM pg_advisory_xact_lock(hashtext('cash_book|' || NEW.branch));
     IF NEW.opening_date IS NULL AND NEW.opening_balance <> 0 THEN RAISE EXCEPTION '기초 잔액의 날짜를 넣어 주세요'; END IF;
     SELECT min(e.entry_date) INTO _first FROM public.cash_book_entries e WHERE e.branch = NEW.branch;
     IF _first < NEW.opening_date THEN
@@ -195,6 +210,8 @@ BEGIN
     RAISE EXCEPTION '가져올 줄의 지점이 맞지 않아요. 미리보기를 다시 열어 주세요';
   END IF;
 
+  -- 잠금 순서는 기초 잔액 줄 → 지점 (화면에서 기초 잔액을 고칠 때와 같은 순서). 지점 잠금을 잡은 뒤에 다시 읽는다
+  PERFORM 1 FROM public.cash_book_settings WHERE branch = p_branch FOR UPDATE;
   PERFORM pg_advisory_xact_lock(hashtext('cash_book|' || p_branch));
   SELECT * INTO _s FROM public.cash_book_settings WHERE branch = p_branch FOR UPDATE;
   _first := _s.imported_at IS NULL;
@@ -209,12 +226,14 @@ BEGIN
   END IF;
 
   -- 이미 있는 줄은 먼저 뺀다 (마감 지킴이는 ON CONFLICT 보다 먼저 돌아서, 있는 줄 때문에 막히지 않게)
+  -- 열쇠에는 적요·거래처가 들어 있어서 계좌번호를 가린 모양으로만 남긴다 (화면의 cashSourceKeys 도 같은 규칙으로 가려 보낸다)
   INSERT INTO public.cash_book_entries (branch, entry_date, seq_no, direction, amount, category, description, counterparty, memo, sheet_balance, source, source_key)
   SELECT p_branch, (r->>'entry_date')::date, coalesce((r->>'seq_no')::int, i::int), r->>'direction', (r->>'amount')::bigint,
          left(r->>'category', 60), left(coalesce(nullif(btrim(r->>'description'), ''), '(적요 없음)'), 300), left(r->>'counterparty', 100), left(r->>'memo', 500),
-         (r->>'sheet_balance')::bigint, CASE WHEN r->>'source' = 'excel_import' THEN 'excel_import' ELSE 'sheet_import' END, r->>'source_key'
+         (r->>'sheet_balance')::bigint, CASE WHEN r->>'source' = 'excel_import' THEN 'excel_import' ELSE 'sheet_import' END, k.key
     FROM jsonb_array_elements(p_rows) WITH ORDINALITY AS t(r, i)
-   WHERE NOT EXISTS (SELECT 1 FROM public.cash_book_entries e WHERE e.source_key = r->>'source_key')
+   CROSS JOIN LATERAL (SELECT public._bank_mask_text(r->>'source_key') AS key) k
+   WHERE NOT EXISTS (SELECT 1 FROM public.cash_book_entries e WHERE e.source_key = k.key)
    ORDER BY i
   ON CONFLICT (source_key) DO NOTHING;
   GET DIAGNOSTICS _ins = ROW_COUNT;
