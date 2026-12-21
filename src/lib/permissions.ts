@@ -131,7 +131,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       { key: "manage_expenses", label: "지출 등록 (영수증 AI 판독)", requires: "view_expenses", hint: "지출 등록, 영수증 AI 판독. 명세서로 부품 입고 대기까지 만들려면 「매입 등록·출금 처리」도 켜요", risk: "money" },
       { key: "view_bank", label: "통장·자금 조회", hint: "회사 통장 잔액과 입출금 내역을 봐요", risk: "money" },
       { key: "manage_bank", label: "통장 거래 정리", requires: "view_bank", hint: "NH 엑셀 올리기, 출금을 거래처·지출·카드대금·이체로 정리하기 (통장 등록은 관리자만)", risk: "money" },
-      { key: "view_accounting", label: "세무·마감 조회", hint: "부가세 집계(매출·매입 부가세, 예상 납부세액)와 영세율 고객 목록, 매입 관리의 얀마 월 정산서(공급가·장려금)를 보고 넣어요", risk: "money" },
+      { key: "view_accounting", label: "세무·마감 조회", hint: "부가세 집계(매출·매입 부가세, 예상 납부세액), 세금계산서, 영세율 고객 목록을 보고, 매입 관리의 얀마 월 정산서(공급가·장려금)를 보고 넣어요. 「매입 등록」 권한도 있으면 홈택스 엑셀을 올리고 연결해요", risk: "money" },
     ],
   },
   {

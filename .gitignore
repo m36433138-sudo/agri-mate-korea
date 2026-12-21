@@ -11,6 +11,8 @@ node_modules
 dist
 dist-ssr
 *.local
+# SQL 시험용 임시 Postgres (src/lib/taxInvoicesSql.test.ts)
+.pgtmp
 
 # Editor directories and files
 .vscode/*
