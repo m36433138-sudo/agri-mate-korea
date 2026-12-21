@@ -7179,6 +7179,186 @@ export type Database = {
         }
         Relationships: []
       }
+      yanmar_bill_payments: {
+        Row: {
+          amount: number
+          bill_id: string
+          created_at: string
+          fee: number
+          id: string
+          line_no: number
+          method: string
+          months: number | null
+          paid_label: string | null
+          paid_on: string | null
+          rate: number | null
+          statement_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          bill_id: string
+          created_at?: string
+          fee?: number
+          id?: string
+          line_no?: number
+          method: string
+          months?: number | null
+          paid_label?: string | null
+          paid_on?: string | null
+          rate?: number | null
+          statement_id?: string | null
+        }
+        Update: {
+          amount?: number
+          bill_id?: string
+          created_at?: string
+          fee?: number
+          id?: string
+          line_no?: number
+          method?: string
+          months?: number | null
+          paid_label?: string | null
+          paid_on?: string | null
+          rate?: number | null
+          statement_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "yanmar_bill_payments_bill_id_fkey"
+            columns: ["bill_id"]
+            isOneToOne: false
+            referencedRelation: "yanmar_bills"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "yanmar_bill_payments_statement_id_fkey"
+            columns: ["statement_id"]
+            isOneToOne: false
+            referencedRelation: "yanmar_early_statements"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      yanmar_bills: {
+        Row: {
+          amount: number
+          bill_no: string | null
+          bill_type: string | null
+          branch: string
+          created_at: string
+          created_by: string | null
+          due_on: string | null
+          early_limit_on: string | null
+          id: string
+          issued_on: string | null
+          items: string | null
+          nominal_due_on: string | null
+          note: string | null
+          parent_bill_id: string | null
+          sale_month: string | null
+          settled_note: string | null
+          settled_on: string | null
+          statement_id: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          bill_no?: string | null
+          bill_type?: string | null
+          branch: string
+          created_at?: string
+          created_by?: string | null
+          due_on?: string | null
+          early_limit_on?: string | null
+          id?: string
+          issued_on?: string | null
+          items?: string | null
+          nominal_due_on?: string | null
+          note?: string | null
+          parent_bill_id?: string | null
+          sale_month?: string | null
+          settled_note?: string | null
+          settled_on?: string | null
+          statement_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          bill_no?: string | null
+          bill_type?: string | null
+          branch?: string
+          created_at?: string
+          created_by?: string | null
+          due_on?: string | null
+          early_limit_on?: string | null
+          id?: string
+          issued_on?: string | null
+          items?: string | null
+          nominal_due_on?: string | null
+          note?: string | null
+          parent_bill_id?: string | null
+          sale_month?: string | null
+          settled_note?: string | null
+          settled_on?: string | null
+          statement_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "yanmar_bills_parent_bill_id_fkey"
+            columns: ["parent_bill_id"]
+            isOneToOne: false
+            referencedRelation: "yanmar_bills"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "yanmar_bills_statement_id_fkey"
+            columns: ["statement_id"]
+            isOneToOne: false
+            referencedRelation: "yanmar_early_statements"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      yanmar_early_statements: {
+        Row: {
+          branch: string
+          created_at: string
+          created_by: string | null
+          fee_total: number
+          id: string
+          note: string | null
+          source_file: string | null
+          statement_month: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          branch: string
+          created_at?: string
+          created_by?: string | null
+          fee_total?: number
+          id?: string
+          note?: string | null
+          source_file?: string | null
+          statement_month: string
+          updated_at?: string
+        }
+        Update: {
+          branch?: string
+          created_at?: string
+          created_by?: string | null
+          fee_total?: number
+          id?: string
+          note?: string | null
+          source_file?: string | null
+          statement_month?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       yanmar_settlement_lines: {
         Row: {
           cash_fee: number
@@ -7625,6 +7805,7 @@ export type Database = {
         Returns: string
       }
       _sale_cancelled: { Args: { p_history: string }; Returns: boolean }
+      _save_yanmar_early_statement: { Args: { p: Json }; Returns: string }
       _stock_repair_sale: {
         Args: { p_date: string; p_machine: string }
         Returns: string
@@ -7823,6 +8004,11 @@ export type Database = {
       delete_manual_receivable: { Args: { p_id: string }; Returns: string }
       delete_part_sale: { Args: { _sale_id: string }; Returns: undefined }
       delete_purchase: { Args: { p_id: string }; Returns: string[] }
+      delete_yanmar_bill: { Args: { p_id: string }; Returns: undefined }
+      delete_yanmar_early_statement: {
+        Args: { p_id: string }
+        Returns: undefined
+      }
       delete_yanmar_settlement: { Args: { p_id: string }; Returns: string }
       diagram_models: {
         Args: Record<PropertyKey, never>
@@ -8254,6 +8440,8 @@ export type Database = {
         Returns: string
       }
       save_prep_items: { Args: { p_items: Json; p_row: string }; Returns: Json }
+      save_yanmar_bill: { Args: { p: Json }; Returns: string }
+      save_yanmar_early_statement: { Args: { p: Json }; Returns: string }
       save_yanmar_settlement: { Args: { p: Json }; Returns: string }
       search_diagram_parts: {
         Args: { query: string; result_limit?: number }
@@ -8294,6 +8482,10 @@ export type Database = {
       set_prep_check: {
         Args: { p_done: boolean; p_key: string; p_row: string }
         Returns: Json
+      }
+      set_yanmar_bill_settled: {
+        Args: { p_id: string; p_note?: string; p_on: string }
+        Returns: undefined
       }
       staff_directory: {
         Args: Record<PropertyKey, never>
@@ -8384,6 +8576,16 @@ export type Database = {
           statement_balance: number
           statement_date: string
           vendor_id: string
+        }[]
+      }
+      yanmar_direct_payments: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          amount: number
+          customer_id: string
+          customer_name: string
+          method: string
+          paid_date: string
         }[]
       }
     }
