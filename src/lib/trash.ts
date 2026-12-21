@@ -43,6 +43,8 @@ export const TRASH_KINDS: Record<string, KindMeta> = {
   customer_relations: { label: "가족·관계", unit: "건" },
   part_holds: { label: "빼놓은 부품", unit: "건", note: "빼놓은 부품 사진은 지울 때 같이 지워져서 돌아오지 않아요." },
   machine_attachments: { label: "장착 작업기", unit: "대" },
+  loans: { label: "대출", unit: "건" },
+  loan_events: { label: "대출 기록", unit: "줄" },
 };
 
 /** 묶음에 같이 들어 있는 딸린 자료 이름 */
@@ -86,6 +88,9 @@ const join = (...xs: string[]) => xs.filter(Boolean).join(" · ");
 export const serialText = (v: unknown) => (s(v).startsWith("미확인-") ? "" : s(v));
 export const machineText = (d: Record<string, unknown>) => join(s(d.model_name) || s(d.name) || s(d.model), serialText(d.serial_number));
 
+/** 대출 기록 종류 (src/lib/loans.ts EVENT_KINDS 와 같은 이름; 휴지통은 무거운 모듈을 들이지 않으려고 따로 둔다) */
+const LOAN_EVENT_LABEL: Record<string, string> = { 이자: "이자 냄", 상환: "원금 갚음", 추가대출: "더 빌림", 금리변경: "금리 바뀜", 만기연장: "만기 연장" };
+
 /** 한 행의 제목과 보조 줄 */
 export function rowTitle(kind: string, d: Record<string, unknown>, names: TrashNames = NO_NAMES): { title: string; sub: string } {
   const cust = (id: unknown) => (id ? names.customer(String(id)) : undefined) ?? "";
@@ -111,6 +116,8 @@ export function rowTitle(kind: string, d: Record<string, unknown>, names: TrashN
     case "customer_relations": return { title: `${cust(d.customer_a) || "고객"} · ${cust(d.customer_b) || "고객"}`, sub: join(s(d.a_role), s(d.b_role)) };
     case "part_holds": return { title: `${s(d.customer_name) || cust(d.customer_id) || s(d.assignee) || "누군가"} 빼놓은 부품`, sub: join(s(d.branch), cut(d.purpose, 30)) };
     case "machine_attachments": return { title: machineText(d) || "작업기", sub: mach(d.machine_id) };
+    case "loans": return { title: join(s(d.nickname) || `${s(d.lender)} ${s(d.loan_kind)}`.trim() || "대출", s(d.account_tail) ? `…${s(d.account_tail)}` : ""), sub: join(won(d.balance), s(d.maturity_date) ? `만기 ${s(d.maturity_date)}` : "") };
+    case "loan_events": return { title: `대출 기록 · ${LOAN_EVENT_LABEL[s(d.kind)] ?? s(d.kind)}`, sub: join(s(d.event_date), won(d.amount), d.applied_rate != null ? `${s(d.applied_rate)}%` : "", s(d.new_maturity) ? `${s(d.new_maturity)}까지` : "") };
     default: return { title: kindLabel(kind), sub: "" };
   }
 }
@@ -136,6 +143,8 @@ export function openPath(kind: string, d: Record<string, unknown>): string | nul
       return d.customer_id ? `/customers/${s(d.customer_id)}` : "/receivables";
     case "customer_relations": return d.customer_a ? `/customers/${s(d.customer_a)}` : null;
     case "repair_error_codes": return "/error-codes";
+    case "loans": return id ? `/bank?tab=loan&loan=${id}` : "/bank?tab=loan";
+    case "loan_events": return d.loan_id ? `/bank?tab=loan&loan=${s(d.loan_id)}` : "/bank?tab=loan";
     default: return null;
   }
 }

@@ -15,6 +15,7 @@ export const TABLE_LABEL: Record<string, string> = {
   machine_sale_costs: "판매 손익", customer_relations: "가족·관계",
   bank_accounts: "통장", bank_transactions: "통장 거래", bank_deposits: "입금 확인", bank_tx_allocations: "통장 거래 정리",
   tax_invoices: "세금계산서", tax_invoice_links: "세금계산서 연결",
+  loans: "대출", loan_events: "대출 기록",
 };
 
 const FIELD_LABEL: Record<string, string> = {
@@ -39,8 +40,18 @@ const FIELD_LABEL: Record<string, string> = {
   counterparty: "보낸·받은 곳", inter_company: "사업자간 이체", cross_company: "다른 사업자 통장", depositor_name: "입금자", unallocated_amount: "남은 금액",
   counterparty_name: "거래처", write_date: "작성일", tax_type: "과세 구분", reconcile_status: "대사 상태", ignore_reason: "제외 이유", nts_send_date: "국세청 전송일", allocated_amount: "연결한 금액",
   bill_to: "미수 함께(대표 장부)", customer_a: "고객", customer_b: "가족", a_role: "관계", b_role: "상대 관계",
+  lender: "은행", lender_office: "지점", office_phone: "지점 전화", loan_kind: "대출 종류", account_tail: "대출 계좌 끝 4자리", principal: "대출금액",
+  first_maturity: "처음 만기", maturity_date: "만기", repayment_type: "상환 방식", rate_kind: "금리 종류", rate_reset_months: "금리 바뀌는 주기(개월)",
+  interest_day: "이자 내는 날", interest_cycle_months: "이자 주기(개월)", pay_account_id: "이자 나가는 통장", collateral: "담보·보증", notify: "알림 받는 사람",
+  interest_alert: "이자 알림", balance: "잔액", repaid_on: "다 갚은 날", loan_id: "대출", event_date: "날짜", base_rate: "기준 금리", spread: "가산 금리",
+  applied_rate: "적용 금리", new_maturity: "새 만기",
 };
-export const fieldLabel = (k: string) => FIELD_LABEL[k] ?? k;
+/** 같은 칸 이름이 표마다 뜻이 다를 때 (통장 nickname = 통장 이름, 대출 nickname = 대출 이름) */
+const TABLE_FIELD_LABEL: Record<string, Record<string, string>> = {
+  loans: { nickname: "대출 이름", start_date: "대출일", company_id: "빌린 사업자" },
+  loan_events: { kind: "기록 종류" },
+};
+export const fieldLabel = (k: string, table?: string) => (table ? TABLE_FIELD_LABEL[table]?.[k] : undefined) ?? FIELD_LABEL[k] ?? k;
 
 /** 기록에 보이지 않게 할 칸 (내부 번호·좌표 등) */
 // 기표한 사람·때는 트리거가 기표 칸과 같이 적으므로 기록에서는 숨긴다 (바꾼 사람 = 기록의 사람)
@@ -61,16 +72,16 @@ export function formatValue(v: unknown): string {
 }
 
 /** 사람이 읽는 변경 줄: 수정은 「칸: 전 → 후」, 등록·삭제는 이름 같은 대표 칸 몇 개 */
-export function changeLines(e: Pick<AuditEntry, "action" | "changed">): string[] {
+export function changeLines(e: Pick<AuditEntry, "action" | "changed"> & { table_name?: string }): string[] {
   const c = e.changed ?? {};
   if (e.action === "수정") {
     return Object.entries(c).filter(([k]) => !HIDDEN.has(k)).map(([k, v]) => {
       const [a, b] = Array.isArray(v) ? v : [undefined, v];
-      return `${fieldLabel(k)}: ${formatValue(a)} → ${formatValue(b)}`;
+      return `${fieldLabel(k, e.table_name)}: ${formatValue(a)} → ${formatValue(b)}`;
     });
   }
-  const pick = ["name", "customer_name", "part_code", "part_name", "model_name", "serial_number", "repair_content", "description", "amount", "total_cost", "quantity", "kind", "start_date", "a_role", "b_role", "counterparty_name", "write_date", "allocated_amount"];
-  return pick.filter((k) => c[k] !== undefined && c[k] !== null && c[k] !== "").slice(0, 4).map((k) => `${fieldLabel(k)}: ${formatValue(c[k])}`);
+  const pick = ["name", "customer_name", "part_code", "part_name", "model_name", "serial_number", "repair_content", "description", "amount", "total_cost", "quantity", "kind", "start_date", "a_role", "b_role", "counterparty_name", "write_date", "allocated_amount", "loan_kind", "event_date", "applied_rate", "maturity_date"];
+  return pick.filter((k) => c[k] !== undefined && c[k] !== null && c[k] !== "").slice(0, 4).map((k) => `${fieldLabel(k, e.table_name)}: ${formatValue(c[k])}`);
 }
 
 /** 한 자료(표+행)의 변경 기록 */
