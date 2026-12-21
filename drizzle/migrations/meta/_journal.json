@@ -792,6 +792,13 @@
       "when": 1797863373231,
       "tag": "0112_machine_price_book",
       "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1797866294000,
+      "tag": "0114_cash_book",
+      "breakpoints": true
     }
   ]
 }

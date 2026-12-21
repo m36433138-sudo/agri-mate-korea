@@ -14,6 +14,7 @@ export const TABLE_LABEL: Record<string, string> = {
   operation_rows: "작업현황판", vendor_payments: "거래처 입금", company_cards: "카드", part_code_links: "품번 변경", machine_50h_services: "50시간 A/S", receivable_promises: "입금 약속", diagrams: "부품 도면",
   machine_sale_costs: "판매 손익", customer_relations: "가족·관계",
   bank_accounts: "통장", bank_transactions: "통장 거래", bank_deposits: "입금 확인", bank_tx_allocations: "통장 거래 정리",
+  cash_book_entries: "현금 출납부", cash_book_settings: "현금 기초 잔액",
 };
 
 const FIELD_LABEL: Record<string, string> = {
@@ -36,6 +37,7 @@ const FIELD_LABEL: Record<string, string> = {
   purchase_cost: "매입가", parts_cost: "부품대금", other_cost: "기타 비용", memo: "메모", history_id: "판매 기록",
   nickname: "통장 이름", company_id: "사업자", opening_balance: "기초 잔액", opening_date: "기준일", account_number_masked: "계좌번호", match_status: "정리 상태", match_type: "정리한 곳",
   counterparty: "보낸·받은 곳", inter_company: "사업자간 이체", cross_company: "다른 사업자 통장", depositor_name: "입금자", unallocated_amount: "남은 금액",
+  direction: "입금·출금(in·out)", imported_at: "가져온 때", imported_tab: "가져온 탭", imported_count: "가져온 줄 수",
   bill_to: "미수 함께(대표 장부)", customer_a: "고객", customer_b: "가족", a_role: "관계", b_role: "상대 관계",
 };
 export const fieldLabel = (k: string) => FIELD_LABEL[k] ?? k;
@@ -43,7 +45,7 @@ export const fieldLabel = (k: string) => FIELD_LABEL[k] ?? k;
 /** 기록에 보이지 않게 할 칸 (내부 번호·좌표 등) */
 // 기표한 사람·때는 트리거가 기표 칸과 같이 적으므로 기록에서는 숨긴다 (바꾼 사람 = 기록의 사람)
 const HIDDEN = new Set(["mj_posted_by", "mj_posted_at", "yds_posted_by", "yds_posted_at", "id", "user_id", "created_by", "lat", "lng", "latitude_in", "longitude_in", "latitude_out", "longitude_out", "sheet_raw", "source_key", "photo_paths", "receipt_path", "receipt_group",
-  "account_number_hash", "tx_fingerprint", "raw_text", "dedupe_key", "sync_run_id", "line_no", "decided_by", "decided_by_name", "decided_at", "allocations"]);
+  "account_number_hash", "tx_fingerprint", "raw_text", "dedupe_key", "sync_run_id", "line_no", "seq_no", "decided_by", "decided_by_name", "decided_at", "allocations"]);
 
 export function formatValue(v: unknown): string {
   if (v === null || v === undefined || v === "") return "(빈칸)";
