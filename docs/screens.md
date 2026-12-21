@@ -97,6 +97,7 @@
   - 바로가기: 작업현황판, 방문수리 접수, 실적 현황, 기계 판매
   - 숫자 카드, 월별 수리 매출, 기사별 수리, 최근 입고·정비 (기계 구분은 한 줄로 표시)
   - 천년경영·YDS 미기표 카드, 차량 정기검사 안내, 실시간 직원 위치, 메신저, 업데이트 소식, AI 카드
+  - 「회사 달력」 카드(`TodayCalendarCard`): 오늘·내일의 공휴일, 휴가(한 칩으로 묶음), 회사 일정 4개까지. 방문수리는 넣지 않아요. 누르면 `/calendar`.
 - **연동**:
   - 「켜기」에서 2시간·4시간·저녁 7시까지를 고르면 그 시각에 저절로 꺼져요(`useTripShare`, 보내는 일은 Layout에 한 번만 걸린 `useLiveLocationRunner`). 켠 기기에서 보내고, 다른 기기에서 끄면 그 기기도 멈춰요.
   - 미기표 카드는 `/repairs?accounting=mj|yds`로 가요.
@@ -120,6 +121,23 @@
 - **하는 일**: 휴가 신청·취소, 남은 연차 보기
 - **연동**: 인사관리 휴가 달력, `request_leave`/`cancel_leave` DB 함수
 - **주의**: 날짜 수는 서버가 공휴일을 빼고 세요. 화면에서 따로 계산하지 않아요.
+
+#### 회사 달력 `/calendar` — `src/pages/CompanyCalendar.tsx`, `src/components/calendar/`, `src/lib/companyCalendar.ts`, `src/lib/krHolidays.ts`
+- **하는 일**:
+  - 한 달 칸(「달력」)과 날짜별 줄(「목록」)로 법정 공휴일, 휴가, 회사 일정(교육·회사·출장·외근·출근·당번·개인·회사 쉬는 날), 날짜가 잡힌 방문수리를 보여 줘요. 날짜를 누르면 그날 목록이 아래(PC는 오른쪽 고정)에 크게 나와요.
+  - 「일정 올리기」·그날 「+ 일정」(`EventFormDialog`), 일정 자세히 보기·고치기·지우기(`EventDetailDialog`)
+  - 걸러 보기: 내 일정만, 지점 전체/장흥/강진, 종류 숨기기. 보기와 걸러 보기는 기기에 기억해요(`calendar.view.v1`, `calendar.filter.v1`).
+- **연동**:
+  - 휴가는 `leave_calendar` RPC(이름·날짜·종류·상태만), 지점은 `staff_directory`로 붙여요.
+  - 회사 일정은 `company_events`(migration 0105), 방문수리는 `onsite_visits`(방문수리 조회 권한일 때만)예요.
+  - 알림은 `sendPush("general")`로 이름이 들어간 사람에게, 주소는 `/calendar?d=날짜`예요. `?new=1`은 일정 올리기 창을 열어요.
+  - 휴가 줄은 내 휴가면 `/leave`, 방문수리 줄은 `/onsite-repairs`로 가요.
+- **유지할 동작**:
+  - 휴가는 달력에서 만들지 않아요. 「내 휴가」 신청이 저절로 떠요.
+  - 고치기·지우기는 올린 사람과 관리자만 돼요(RLS와 같은 규칙, `canEditEvent`).
+  - 여러 날 휴가 사이의 주말·공휴일 칸에는 휴가를 안 그려요(휴가 일수와 맞춤).
+  - 공휴일과 회사 쉬는 날은 걸러 보기로 숨기지 않아요.
+- **주의**: 휴대폰 390px에서 달력 칸은 하루 2개까지 보여 주고 나머지는 「+N」, 방문수리는 트럭 아이콘 + 건수 하나로 묶어요. 공휴일 이름표는 `krHolidays.ts`(2025–2028)이고, 근태·휴가 일수 계산(`useAttendance` HOLIDAYS, DB `kr_is_holiday`)과는 따로예요.
 
 #### 사내 메신저 `/messenger` — `src/pages/Messenger.tsx`
 - **하는 일**: 1:1 대화, 단체 대화방. 안 읽은 수는 메뉴 배지로 보여요.

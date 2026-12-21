@@ -736,6 +736,13 @@
       "when": 1797793072451,
       "tag": "0104_douzone_export",
       "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1797810842013,
+      "tag": "0105_company_calendar",
+      "breakpoints": true
     }
   ]
 }

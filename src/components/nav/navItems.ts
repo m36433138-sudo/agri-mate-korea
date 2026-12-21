@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, Tractor, Users, Wrench, Sparkles, Package, ListChecks, UserCog, User, Home,
   MessageSquare, ClipboardList, BarChart3, Clock, Truck, Briefcase, Building2, MapPin, Landmark,
-  FileText, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane, History, Megaphone, Gauge, PackageOpen, Recycle, Trash2, Calculator,
+  FileText, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane, History, Megaphone, Gauge, PackageOpen, Recycle, Trash2, Calculator, CalendarDays,
 } from "lucide-react";
 
 export type NavItem = { title: string; url: string; icon: LucideIcon; badge?: number; /** 휴대폰 아래 탭에 쓰는 짧은 이름 */ short?: string };
@@ -21,6 +21,7 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, un
         { title: "대시보드", url: "/", icon: LayoutDashboard, short: "홈" },
         { title: "내 업무", url: "/workspace", icon: Briefcase },
         { title: "내 휴가", url: "/leave", icon: Plane },
+        { title: "회사 달력", url: "/calendar", icon: CalendarDays, short: "달력" },
         { title: "사내 메신저", url: "/messenger", icon: MessageSquare, badge: unreadMessages, short: "메신저" },
       ],
     },

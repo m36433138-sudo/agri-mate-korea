@@ -965,6 +965,61 @@ export type Database = {
         }
         Relationships: []
       }
+      company_events: {
+        Row: {
+          branch: string | null
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          end_date: string
+          end_time: string | null
+          id: string
+          kind: string
+          memo: string | null
+          people: string | null
+          place: string | null
+          start_date: string
+          start_time: string | null
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          branch?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          end_date: string
+          end_time?: string | null
+          id?: string
+          kind?: string
+          memo?: string | null
+          people?: string | null
+          place?: string | null
+          start_date: string
+          start_time?: string | null
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          branch?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          end_date?: string
+          end_time?: string | null
+          id?: string
+          kind?: string
+          memo?: string | null
+          people?: string | null
+          place?: string | null
+          start_date?: string
+          start_time?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       customer_drive_links: {
         Row: {
           created_at: string | null
