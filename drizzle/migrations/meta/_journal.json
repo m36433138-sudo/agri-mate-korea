@@ -750,6 +750,13 @@
       "when": 1797812266627,
       "tag": "0106_kr_holidays_fill",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1797820101000,
+      "tag": "0108_procure_part_fields",
+      "breakpoints": true
     }
   ]
 }
