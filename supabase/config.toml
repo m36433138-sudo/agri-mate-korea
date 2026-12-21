@@ -10,3 +10,5 @@ verify_jwt = false
 verify_jwt = false
 [functions.vehicle-reminders]
 verify_jwt = false
+[functions.loan-reminders]
+verify_jwt = false

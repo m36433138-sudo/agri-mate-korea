@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import MessengerFeedCard from "@/components/dashboard/MessengerFeedCard";
 import { PushNudge } from "@/components/dashboard/PushNudge";
 import { VehicleInspectionBanner } from "@/components/assets/VehicleInspectionBanner";
+import { LoanBanner } from "@/components/bank/loans/LoanBanner";
 import { LiveStaffPanel } from "@/components/dashboard/LiveStaffPanel";
 import { MyLeaveCard } from "@/pages/MyLeave";
 import { TodayCalendarCard } from "@/components/calendar/TodayCalendarCard";
@@ -173,6 +174,7 @@ export default function Dashboard() {
       </header>
       <PushNudge />
       <VehicleInspectionBanner />
+      <LoanBanner />
       <UpdatesBanner />
 
       <div className="grid items-start gap-4 lg:grid-cols-12 lg:gap-5">

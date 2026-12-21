@@ -10,6 +10,11 @@ describe("변경 기록 글", () => {
   it("등록·삭제는 대표 칸만", () => {
     expect(changeLines({ action: "삭제", changed: { id: "x", name: "홍길동", phone: "010", address: "장흥" } })).toEqual(["이름: 홍길동"]);
   });
+  it("같은 칸 이름도 표에 맞는 이름으로 (대출 nickname ≠ 통장 이름)", () => {
+    expect(changeLines({ action: "수정", table_name: "loans", changed: { nickname: ["가", "나"], maturity_date: ["2027-03-18", "2028-03-18"] } }))
+      .toEqual(["대출 이름: 가 → 나", "만기: 2027-03-18 → 2028-03-18"]);
+    expect(changeLines({ action: "수정", changed: { nickname: ["가", "나"] } })).toEqual(["통장 이름: 가 → 나"]);
+  });
   it("값 보기", () => {
     expect(formatValue(true)).toBe("예");
     expect(formatValue(1500000)).toBe("1,500,000");
