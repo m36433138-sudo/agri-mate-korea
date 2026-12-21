@@ -155,6 +155,8 @@ const m_ = (method: string | null | undefined) => (method ?? "").trim();
 export function receiptKey(method: string | null | undefined): string {
   const m = m_(method);
   if (m === "대물") return "inventory";
+  // 융자금·판매금융: 고객 돈이 얀마로 바로 가서 우리 매입채무가 줄어든다 (외상매출금 ↔ 외상매입금)
+  if (/융자|판매금융/.test(m)) return "payable";
   if (/현금/.test(m)) return "cash";
   if (/카드/.test(m)) return "card_receipt";
   if (/통장|이체|계좌|은행/.test(m)) return "bank";
@@ -272,7 +274,7 @@ function draftReceipt(r: ExportReceipt): Draft {
   else if (r.method === "대물") { source = "대물"; debit = "inventory"; memo = clip(r.item) || "보상 중고 (대물)"; }
   else {
     source = "입금"; debit = receiptKey(r.method);
-    memo = clip([`입금${r.method ? `(${r.method})` : ""}`, r.bank_account?.replace(/;/g, " ")].filter(Boolean).join(" "));
+    memo = clip([`입금${r.method ? `(${r.method})` : ""}`, debit === "payable" ? "얀마로 바로 들어감" : null, r.bank_account?.replace(/;/g, " ")].filter(Boolean).join(" "));
     if (debit === "receipt_other") base.flags.push("받은 방법 확인");
   }
   const lines: [Side, string, number][] = [["차변", debit, a], ["대변", "receivable", a]];

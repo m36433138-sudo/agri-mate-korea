@@ -16,22 +16,11 @@ import {
 } from "@/lib/yanmarSettlement";
 import { cn } from "@/lib/utils";
 import { SETTLEMENT_BUCKET, invalidateSettlements, saveSettlement } from "./settlementData";
+import { Money } from "./parts";
+import { fmtMoney as fmt, parseMoney as parse } from "./format";
 import { supabase } from "@/integrations/supabase/client";
 
 const KINDS: SettlementKind[] = ["machine", "parts", "repair", "other"];
-const fmt = (n: number | null | undefined) => (n == null ? "" : Math.abs(Math.round(n)).toLocaleString("ko-KR"));
-const parse = (s: string): number | null => { const d = s.replace(/[^0-9]/g, "").slice(0, 13); return d ? Number(d) : null; };
-
-function Money({ label, value, onChange, nullable, className }: { label: string; value: number | null; onChange: (n: number | null) => void; nullable?: boolean; className?: string }) {
-  return (
-    <div className={className}>
-      <Label className="text-[11px] text-muted-foreground">{label}</Label>
-      <Input aria-label={label} inputMode="numeric" autoComplete="off" className="h-10 text-right tabular-nums" placeholder={nullable ? "-" : "0"}
-        value={value == null || (!nullable && value === 0) ? "" : fmt(value)} onChange={(e) => { const n = parse(e.target.value); onChange(nullable ? n : n ?? 0); }} />
-    </div>
-  );
-}
-
 /**
  * 얀마 월 정산서 확인·고치기 (AI가 읽은 것도 여기서 사람이 확인하고 저장한다).
  * 줄마다 계산이 정산서 규칙과 안 맞으면 노란 글로 알려 준다 (저장은 된다).

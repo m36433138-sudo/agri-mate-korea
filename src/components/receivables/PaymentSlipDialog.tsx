@@ -11,7 +11,8 @@ import { CustomerSearchInput } from "@/components/CustomerSearchInput";
 import { db } from "@/components/partReceipts/receiptData";
 import { invalidateReceivables, kstToday } from "@/components/receivables/receivableData";
 import { roundingDiscount, slipSummary } from "@/lib/paymentSlips";
-import { PAYMENT_METHODS } from "@/types/workspace";
+import { CUSTOMER_PAYMENT_METHODS } from "@/types/workspace";
+import { isYanmarDirect } from "@/lib/yanmarEarlyPay";
 import { cn } from "@/lib/utils";
 
 const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
@@ -140,12 +141,17 @@ export function PaymentSlipDialog({ open, onOpenChange, customer, balance, famil
           )}
           <Row label="결제방법">
             <div className="flex flex-wrap gap-1.5">
-              {PAYMENT_METHODS.map((m) => (
+              {CUSTOMER_PAYMENT_METHODS.map((m) => (
                 <button key={m} type="button" aria-pressed={method === m} onClick={() => setMethod(m)}
                   className={cn("h-8 px-3 rounded-full border text-sm", method === m ? "border-primary bg-primary/10 text-primary font-semibold" : "text-muted-foreground")}>{m === "계좌이체" ? "통장" : m}</button>
               ))}
             </div>
           </Row>
+          {isYanmarDirect(method) && (
+            <p className="rounded-xl bg-sky-500/10 px-3 py-2 text-xs text-sky-800 dark:text-sky-300">
+              {method}은 우리 통장이 아니라 얀마로 바로 들어간 돈이에요. 고객 미수는 줄어들고, 얀마 정산 「판매금융·융자금」에서 얀마가 받았다고 한 돈과 견줘 봐요.
+            </p>
+          )}
           {method === "계좌이체" && (
             <Row label="받은 통장">
               <Input list="payment-banks" value={bank} onChange={(e) => setBank(e.target.value)} placeholder="예: 농협 (주)광문지점 301-0151-1052-31" className="h-9" />
