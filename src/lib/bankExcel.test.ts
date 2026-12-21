@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { maskMatches, parseBankSheet, planMerge, readBankFile, safeFileName, toUploadRows, txFingerprint, type ExistingTx } from "./bankExcel";
+import { looksLikeHtml, maskMatches, openingAdvice, parseBankSheet, parseHtmlTables, planMerge, readBankFile, safeFileName, toUploadRows, txFingerprint, type ExistingTx } from "./bankExcel";
 
 const ACC = "acc-1";
 const HEAD = ["순번", "거래일시", "출금금액(원)", "입금금액(원)", "거래 후 잔액(원)", "거래내용", "거래기록사항", "거래점", "거래시간", "이체메모"];
@@ -102,5 +102,75 @@ describe("계좌번호", () => {
   it("보내는 줄과 파일 이름에 계좌번호를 남기지 않는다", () => {
     expect(JSON.stringify(toUploadRows(parseBankSheet(SHEET).rows))).not.toContain("0000-1111");
     expect(safeFileName("거래내역_301-0000-1111-22_20261211.xls")).toBe("거래내역_계좌_20261211.xls");
+  });
+});
+
+// NH 「myexcel.xls」 모양: 표가 여러 개이고, 거래 줄은 </tr> 만 있고 <tr> 이 없다 (최신 거래가 위)
+const td = (cls: number, v: string) => `<td class="tdstyle${cls}">${v}</td>`;
+const nhRow = (n: number, day: string, out: string, inn: string, bal: string, kind: string, who: string, time: string) =>
+  [td(0, String(n)), td(1, day), td(2, out), td(3, inn), td(4, bal), td(5, kind), td(6, who), td(7, "농협 000000"), td(8, time), td(9, ""), td(10, "")].join("") + "</tr>";
+const NH_HTML = `<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><style>td {border:thin black solid;}</style></head><body>`
+  + `<table><tr><td class="title" rowspan="3" colspan="11">입출금거래내역조회 결과</td></tr></table>`
+  + `<table><tr><td class="datetime" colspan="11">현재시간 : 2026/12/11 20:00:00</td></tr></table><br/>`
+  + `<table><tr><th class="theader" colspan="2">계좌번호</th><td align="center" colspan="3"> 301-0000-1111-22 </td><th class="theader" colspan="2">조회일</th><td align="center" colspan="4">2026/12/01 ~ 2026/12/11</td></tr>`
+  + `<tr><th class="theader" colspan="2">예금주명</th><td align="center" colspan="3">사업장A</td></tr>`
+  + `<tr><th class="theader" colspan="2">현재통장잔액</th><td align="center" colspan="3"> 1,000,000원 </td></tr></table><br/>`
+  + `<table><tr>${["구분", "거래일자", "출금금액(원)", "입금금액(원)", "거래 후 잔액(원)", "거래내용", "거래기록사항", "거래점", "거래시간", "이체메모", "거래메모"].map((h) => `<th class="theader">${h}</th>`).join("")}</tr>`
+  + nhRow(1, "2026/12/11", "200,000", "", "1,000,000", "인터넷당행", "사업장&amp;B", "12:00:05")
+  + nhRow(2, "2026/12/10", "", "-50,000", "1,200,000", "타행이체", "고객나", "11:30:00")
+  + nhRow(3, "2026/12/10", "", "50,000", "1,250,000", "타행이체", "고객나", "11:20:00")
+  + nhRow(4, "2026/12/10", "", "300,000", "1,200,000", "타행이체", "김고객", "10:00:42")
+  + `</table></body></html>`;
+
+describe("NH 「myexcel.xls」 (HTML 표)", () => {
+  it("<tr> 이 빠진 줄도 </tr> 마다 끊어 읽고, 합친 칸은 빈칸으로 채운다", () => {
+    const rows = parseHtmlTables(NH_HTML);
+    expect(rows[0]).toEqual(["입출금거래내역조회 결과", ...Array(10).fill(null)]);
+    expect(rows.find((r) => r[0] === "계좌번호")?.slice(0, 3)).toEqual(["계좌번호", null, "301-0000-1111-22"]);
+    expect(rows.filter((r) => /^\d+$/.test(String(r[0])))).toHaveLength(4);
+    expect(rows.find((r) => r[0] === "1")?.[6]).toBe("사업장&B");
+  });
+  it("HTML 파일인지 머리로 안다 (엑셀 2003 XML은 아님)", () => {
+    expect(looksLikeHtml("\uFEFF  <html><head>")).toBe(true);
+    expect(looksLikeHtml("<table><tr>")).toBe(true);
+    expect(looksLikeHtml('<?xml version="1.0"?><Workbook>')).toBe(false);
+    expect(looksLikeHtml("\u00d0\u00cf\u0011\u00e0")).toBe(false);
+  });
+  it("파일로 읽으면 시간 순서·계좌번호·잔액이 맞고, 입금 취소(음수)는 나간 돈으로 넣는다", async () => {
+    const bytes = new TextEncoder().encode(NH_HTML);
+    const r = await readBankFile({ arrayBuffer: async () => bytes.buffer.slice(0) } as File);
+    expect(r.rows.map((x) => [x.direction, x.amount, x.occurredAt.slice(11, 19)])).toEqual([
+      ["in", 300000, "10:00:42"], ["in", 50000, "11:20:00"], ["out", 50000, "11:30:00"], ["out", 200000, "12:00:05"],
+    ]);
+    expect(r.rows[2].description).toBe("입금 취소 · 타행이체 · 농협 000000");
+    expect(r).toMatchObject({ accountDigits: "3010000111122", skipped: [], breaks: [], openingBalance: 900000, closingBalance: 1000000, fromDate: "2026-12-10", toDate: "2026-12-11" });
+  });
+  it("일괄이체처럼 찍힌 시각과 잔액 순서가 다르면 잔액이 이어지는 파일 순서를 둔다", () => {
+    const head = ["거래일자", "출금금액", "입금금액", "거래후잔액", "거래기록사항", "거래시간"];
+    // 최신이 위. 15:03:01 묶음 가운데에 15:03:26 거래가 끼어 있다
+    const r = parseBankSheet([head,
+      ["2026/01/30", "", 4000, 5000, "다", "15:16:26"],
+      ["2026/01/30", 300, "", 1000, "묶음2", "15:03:01"],
+      ["2026/01/30", 200, "", 1300, "끼어듦", "15:03:26"],
+      ["2026/01/30", 500, "", 1500, "묶음1", "15:03:01"],
+    ]);
+    expect(r.rows.map((x) => x.counterparty)).toEqual(["묶음1", "끼어듦", "묶음2", "다"]);
+    expect(r.breaks).toEqual([]);
+    expect(r.openingBalance).toBe(2000);
+  });
+});
+
+describe("처음 넣을 때 기준일 맞추기", () => {
+  const r = parseBankSheet(SHEET); // 12/10 첫 거래 전 1,000,000 → 12/11 첫 거래 전 1,200,000
+  it("오늘 잔액을 오늘 날짜 기초 잔액으로 적었으면 틀렸다고 알리고 파일 첫날로 맞추게 한다", () => {
+    expect(openingAdvice(r, "2026-12-11", 1000000, false)).toEqual({ kind: "mismatch", date: "2026-12-10", balance: 1000000, before: 2, expected: 1200000 });
+  });
+  it("기초 잔액이 맞으면 지난 거래를 넣을지만 묻고, 다 들어가면 말하지 않는다", () => {
+    expect(openingAdvice(r, "2026-12-11", 1200000, false)).toMatchObject({ kind: "earlier", before: 2 });
+    expect(openingAdvice(r, "2026-12-10", 1000000, false)).toBeNull();
+    expect(openingAdvice(r, "2026-12-01", 1000000, false)).toBeNull();
+  });
+  it("이미 거래가 들어간 통장은 건드리지 않는다", () => {
+    expect(openingAdvice(r, "2026-12-11", 1000000, true)).toBeNull();
   });
 });
