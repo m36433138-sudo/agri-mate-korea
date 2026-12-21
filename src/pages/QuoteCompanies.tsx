@@ -52,6 +52,7 @@ export default function QuoteCompanies() {
       fax: editing.fax || null,
       stamp_url: editing.stamp_url || null,
       sort_order: editing.sort_order ?? 99,
+      ...(editing.entity_type !== undefined ? { entity_type: editing.entity_type } : {}),
     };
     const { error } = editing.id
       ? await (supabase as any).from("companies").update(payload).eq("id", editing.id)
@@ -64,7 +65,7 @@ export default function QuoteCompanies() {
   const remove = async (id: string) => {
     if (!confirm("삭제하시겠습니까?")) return;
     const { error } = await (supabase as any).from("companies").delete().eq("id", id);
-    if (error) return toast.error(error.message);
+    if (error) return toast.error(error.code === "23503" ? "이 사업자를 쓰는 기록(통장·견적서)이 있어서 지울 수 없어요" : error.message);
     load();
   };
 
@@ -93,6 +94,7 @@ export default function QuoteCompanies() {
               <div className="flex items-center gap-2">
                 <h3 className="font-semibold text-lg">{c.company_name}</h3>
                 {c.is_default && <span className="text-xs bg-primary/20 text-primary px-2 py-0.5 rounded">기본</span>}
+                {c.entity_type && <span className="text-xs bg-muted text-muted-foreground px-2 py-0.5 rounded">{c.entity_type === "corp" ? "법인" : "개인사업자"}</span>}
               </div>
               <div className="text-sm text-muted-foreground space-y-0.5">
                 {c.business_number && <div>사업자번호: {c.business_number}</div>}
@@ -125,6 +127,16 @@ export default function QuoteCompanies() {
           <div className="space-y-3">
             <div><Label>회사명 *</Label><Input value={editing?.company_name || ""} onChange={(e) => setEditing({ ...editing, company_name: e.target.value })} /></div>
             <div><Label>사업자번호</Label><Input value={editing?.business_number || ""} onChange={(e) => setEditing({ ...editing, business_number: e.target.value })} placeholder="000-00-00000" /></div>
+            <div>
+              <Label>사업자 구분</Label>
+              <div className="flex gap-2 mt-1">
+                {([["corp", "법인 (본점·지점)"], ["sole", "개인사업자"]] as const).map(([v, label]) => (
+                  <Button key={v} type="button" size="sm" variant={editing?.entity_type === v ? "default" : "outline"} className="rounded-full" aria-pressed={editing?.entity_type === v}
+                    onClick={() => setEditing({ ...editing, entity_type: editing?.entity_type === v ? null : v })}>{label}</Button>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">통장·자금에서 법인과 개인 사이에 옮긴 돈을 알려 줄 때 써요</p>
+            </div>
             <div><Label>대표자명</Label><Input value={editing?.ceo_name || ""} onChange={(e) => setEditing({ ...editing, ceo_name: e.target.value })} /></div>
             <div><Label>주소</Label><Input value={editing?.address || ""} onChange={(e) => setEditing({ ...editing, address: e.target.value })} /></div>
             <div className="rounded-2xl border p-3 flex items-center gap-3">

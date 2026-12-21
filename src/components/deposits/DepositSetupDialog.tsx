@@ -13,6 +13,8 @@ type InboxRow = { id: string; received_at: string; result: string; raw_text: str
 
 const RESULT: Record<string, { label: string; tone: string; hint?: string }> = {
   saved: { label: "저장됨", tone: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
+  saved_out: { label: "출금 저장됨", tone: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300", hint: "통장·자금의 「출금 정리」에 올라갔어요" },
+  no_account: { label: "모르는 통장 출금", tone: "bg-slate-500/15 text-slate-700 dark:text-slate-300", hint: "등록한 회사 통장이 아니라서 저장하지 않았어요. 회사 통장이면 통장·자금 → 「통장 설정」에서 등록해 주세요" },
   duplicate: { label: "이미 받음", tone: "bg-slate-500/15 text-slate-700 dark:text-slate-300", hint: "같은 문자가 두 번 와서 한 번만 저장했어요" },
   not_deposit: { label: "입금 문자 아님", tone: "bg-amber-500/15 text-amber-700 dark:text-amber-300", hint: "「입금」과 금액을 못 찾았어요. 내용이 문자 본문 그대로인지 확인하세요" },
   empty: { label: "내용 없음", tone: "bg-red-500/15 text-red-700 dark:text-red-300", hint: "본문이 비어 왔어요. 전달 앱을 POST · JSON으로 두고 보낼 내용에 문자 본문 변수(예: {\"text\":\"{msg}\"})를 넣어 주세요" },
@@ -169,7 +171,7 @@ export function DepositSetupDialog({ open, onOpenChange }: { open: boolean; onOp
 /** 휴대폰에서 실제로 받은 적이 있는지 한눈에 (관리 화면의 「연결 시험」·틀린 주소는 제외) */
 function PhoneStatus({ inbox, loading }: { inbox: InboxRow[]; loading: boolean }) {
   if (loading) return null;
-  const last = inbox.find((r) => r.result === "saved" || r.result === "duplicate" || r.result === "not_deposit" || r.result === "empty");
+  const last = inbox.find((r) => ["saved", "saved_out", "no_account", "duplicate", "not_deposit", "empty"].includes(r.result));
   if (!last) {
     return (
       <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs">

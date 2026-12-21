@@ -3,7 +3,11 @@ import { supabase } from "@/integrations/supabase/client";
 
 export interface BankDeposit {
   id: string;
-  source: "sms" | "paste";
+  source: "sms" | "paste" | "excel" | "api";
+  /** 등록한 회사 통장 (0107부터, 모르면 비어 있음) */
+  bank_account_id?: string | null;
+  bank_transaction_id?: string | null;
+  note?: string | null;
   bank: string;
   depositor_name: string | null;
   amount: number;

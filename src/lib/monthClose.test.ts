@@ -105,6 +105,7 @@ describe("readTotals / checkCount", () => {
   });
   it("sums the checks", () => {
     expect(checkCount({ deposits_pending: 1, onsite_unrecorded: 2, purchases_no_invoice: 0, expenses_no_vat: 3, receipts_waiting: 0 })).toBe(6);
+    expect(checkCount({ deposits_pending: 1, onsite_unrecorded: 0, purchases_no_invoice: 0, expenses_no_vat: 0, receipts_waiting: 0, bank_out_pending: 4 })).toBe(5);
     expect(checkCount(null)).toBe(0);
   });
 });
