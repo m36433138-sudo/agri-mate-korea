@@ -515,7 +515,7 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
           {/* 수리기사 */}
           <div>
             <Label>수리기사</Label>
-            <StaffPicker multiple value={form.technician} onChange={v => set("technician", v)} placeholder="기사 선택 (여러 명 가능)" />
+            <StaffPicker pushHint multiple value={form.technician} onChange={v => set("technician", v)} placeholder="기사 선택 (여러 명 가능)" />
           </div>
 
           {/* 연락여부 */}

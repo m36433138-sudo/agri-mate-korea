@@ -2,15 +2,17 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
-import { BellRing, CheckCircle2, Download, Loader2, MapPin, Send, Share, Smartphone, SquarePlus } from "lucide-react";
+import { BellRing, CheckCircle2, Download, Loader2, MapPin, Send, Share, Smartphone, SquarePlus, Users } from "lucide-react";
 import { PageHeader } from "@/components/page/PageParts";
 import { useInstallPrompt } from "@/lib/installPrompt";
 import {
-  TOPIC_LABELS, disablePush, isPushOn, enablePush, getPushTopics, isIos, isStandalone, pushSupported, sendPush, setPushTopics, type PushTopic,
+  TOPIC_LABELS, disablePush, isPushOn, enablePush, getPushTopics, isIos, isStandalone, pushSupported, sendPush, setPushTopics, testResultToast, type PushTopic,
 } from "@/lib/appPush";
 import { useMe } from "@/hooks/useMyAttendance";
 import { TripShareBody } from "@/components/location/TripShare";
 import { ANDROID_APK_URL, isNativeApp } from "@/lib/nativeLocation";
+import { StaffPushOverview } from "@/components/push/StaffPushOverview";
+import { useQueryClient } from "@tanstack/react-query";
 
 const native = isNativeApp();
 import { useUserRole } from "@/hooks/useUserRole";
@@ -28,6 +30,7 @@ function Section({ icon: Icon, title, children }: { icon: typeof BellRing; title
 
 export default function AppSettings() {
   const { toast } = useToast();
+  const qc = useQueryClient();
   const { isAdmin } = useUserRole();
   const { data: me } = useMe();
   const { canPrompt, prompt, justInstalled } = useInstallPrompt();
@@ -52,7 +55,11 @@ export default function AppSettings() {
     try {
       if (on) { await enablePush(topics); setSubscribed(true); toast({ title: "이 휴대폰에서 알림을 받아요" }); }
       else { await disablePush(); setSubscribed(false); toast({ title: "이 휴대폰 알림을 껐어요" }); }
-    } catch (e) { err(e); } finally { setBusy(false); }
+    } catch (e) { err(e); } finally {
+      setBusy(false);
+      void qc.invalidateQueries({ queryKey: ["push", "mine"] });
+      void qc.invalidateQueries({ queryKey: ["staff-push-status"] });
+    }
   };
 
   const toggleTopic = async (t: PushTopic, on: boolean) => {
@@ -129,6 +136,12 @@ export default function AppSettings() {
         )}
       </Section>
 
+      {isAdmin && (
+        <Section icon={Users} title="직원 알림 현황">
+          <StaffPushOverview />
+        </Section>
+      )}
+
       {me && (
         <Section icon={MapPin} title="출장 위치 공유">
           <div className="rounded-2xl border p-4"><TripShareBody /></div>
@@ -153,14 +166,4 @@ export default function AppSettings() {
   );
 }
 
-/** 시험 알림 결과: 기기가 없는 것과, 기기는 있는데 못 보낸 것을 나눠서 이유까지 보여 준다 */
-export function testResultToast(r: { sent: number; failed: number; devices: number; errors?: string[]; version?: string; error?: string }) {
-  if (r.sent > 0) return { title: `알림을 보냈어요 (${r.sent}대)`, description: r.failed ? `${r.failed}대는 못 보냈어요: ${(r.errors ?? []).join(" / ")}` : "몇 초 안에 휴대폰 알림창에 떠요." };
-  if (!r.devices) return { title: "보낼 기기가 없어요", description: "「이 휴대폰에서 알림 받기」를 껐다가 다시 켜 주세요.", variant: "destructive" as const };
-  const why = [...(r.errors ?? []), r.error].filter(Boolean).join(" / ");
-  return {
-    title: `기기 ${r.devices}대가 등록돼 있는데 보내지 못했어요`,
-    description: why || "알림 서버가 이전 버전이에요. 관리자에게 「앱 업데이트(Publish)」를 부탁해 주세요.",
-    variant: "destructive" as const,
-  };
-}
+export { testResultToast } from "@/lib/appPush";
