@@ -377,10 +377,10 @@ export default function DiagramsPage() {
           <ShoppingCart className="h-4 w-4" /> 주문 목록{cartItems.length > 0 && <span className="ml-0.5 rounded-full bg-primary text-primary-foreground text-xs px-1.5">{cartItems.length}</span>}
         </Button>
         <Button variant="outline" className="gap-1.5" onClick={() => setFinderOpen(true)}>
-          <Sparkles className="h-4 w-4" /> 사진으로 찾기
+          <Sparkles className="h-4 w-4" /> 사진으로 부품 찾기
         </Button>
         <Button variant="outline" className="gap-1.5" onClick={() => setLabelOpen(true)}>
-          <Tag className="h-4 w-4" /> 부품 사진(라벨)
+          <Tag className="h-4 w-4" /> 라벨 사진 등록
         </Button>
         {isAdmin && (
           <Button variant="outline" className="gap-1.5" onClick={() => setPdfOpen(true)}>

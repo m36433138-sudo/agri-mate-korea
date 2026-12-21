@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useUserRole } from "@/hooks/useUserRole";
+import { todayKst } from "@/lib/kstDate";
 
 const db = supabase as any;
 const ROOM_NAME = "미수금 알림";
@@ -15,7 +16,7 @@ export function useReceivablesAlert() {
   useEffect(() => {
     if (isLoading || !userId || isCustomer) return;
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayKst();
     const guardKey = `receivables-alert-${today}`;
     if (localStorage.getItem(guardKey)) return;
 

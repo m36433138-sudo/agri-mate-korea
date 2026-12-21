@@ -66,9 +66,11 @@ export function DepositInbox({ finance, canManage, isAdmin }: { finance: Finance
   const labelOf = useMemo(() => new Map(open.map((r) => [r.id, r])), [open]);
   const financeById = useMemo(() => new Map(finance.map((f) => [f.id, f])), [finance]);
 
+  // 확인할 입금이 없으면 한 줄로 접는다 (문자 붙여넣기·처리됨은 그대로)
+  const emptyPending = tab === "pending" && !isLoading && deposits.length === 0;
   return (
     <Card>
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 border-b border-border/40">
+      <div className={`flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 ${emptyPending ? "" : "border-b border-border/40"}`}>
         <div className="flex items-center gap-2">
           <Banknote className="h-4 w-4 text-primary" />
           <span className="font-semibold text-sm">입금 확인</span>
@@ -78,6 +80,7 @@ export function DepositInbox({ finance, canManage, isAdmin }: { finance: Finance
             </Button>
             <Button size="sm" variant={tab === "done" ? "secondary" : "ghost"} className="h-7" onClick={() => setTab("done")}>처리됨</Button>
           </div>
+          {emptyPending && <span className="text-xs text-muted-foreground">확인할 입금 없음</span>}
         </div>
         <div className="flex gap-2">
           {canManage && (
@@ -92,7 +95,7 @@ export function DepositInbox({ finance, canManage, isAdmin }: { finance: Finance
           )}
         </div>
       </div>
-      <CardContent className="p-0 divide-y divide-border/40">
+      {!emptyPending && <CardContent className="p-0 divide-y divide-border/40">
         {isLoading ? (
           <p className="p-6 text-center text-sm text-muted-foreground">불러오는 중...</p>
         ) : deposits.length === 0 ? (
@@ -108,7 +111,7 @@ export function DepositInbox({ finance, canManage, isAdmin }: { finance: Finance
           deposits.map((d) => <DoneRow key={d.id} deposit={d} financeById={financeById} canManage={canManage}
             account={d.bank_account_id ? accounts?.get(d.bank_account_id) : undefined} parties={parties} />)
         )}
-      </CardContent>
+      </CardContent>}
       <DepositPasteDialog open={pasteOpen} onOpenChange={setPasteOpen} />
       {isAdmin && <DepositSetupDialog open={setupOpen} onOpenChange={setSetupOpen} />}
     </Card>

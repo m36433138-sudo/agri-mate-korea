@@ -9,6 +9,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { useToast } from "@/hooks/use-toast";
 import { differenceInDays, format } from "date-fns";
 import { ko } from "date-fns/locale";
+import { todayKst } from "@/lib/kstDate";
 
 interface Props {
   filters: WorkspaceFilters;
@@ -23,7 +24,7 @@ export function FinanceDashboard({ filters, onAdd, onEdit }: Props) {
 
   const [showPaid, setShowPaid] = useState(false);
 
-  const today = new Date().toISOString().split("T")[0];
+  const today = todayKst();
 
   // 필터 적용
   const filtered = finance.filter((f) => {
@@ -42,7 +43,7 @@ export function FinanceDashboard({ filters, onAdd, onEdit }: Props) {
   const totalReceivable = unpaid.reduce((sum, f) => sum + Math.max(0, Number(f.amount) - Number(f.paid_amount ?? 0)), 0);
   const overdueCount = unpaid.filter((f) => f.due_date && f.due_date < today).length;
 
-  const thisMonth = new Date().toISOString().slice(0, 7);
+  const thisMonth = todayKst().slice(0, 7);
   const monthlyPayments = finance
     .filter((f) => f.is_paid && f.paid_date?.startsWith(thisMonth))
     .reduce((sum, f) => sum + Number(f.amount), 0);

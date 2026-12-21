@@ -16,7 +16,7 @@ import { MINUS_QUICK, PLUS_QUICK, signedWon, slipLineAmount, slipLineQty, slipMo
 import { mjOverlaps } from "@/lib/mjOverlap";
 import { Checkbox } from "@/components/ui/checkbox";
 import { inventorySearchFilter } from "@/lib/partSearch";
-import { PAYMENT_METHODS } from "@/types/workspace";
+import { CUSTOMER_PAYMENT_METHODS } from "@/types/workspace";
 import { cn } from "@/lib/utils";
 
 const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
@@ -27,7 +27,7 @@ const kstToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0
 function MethodChips({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
     <div className="flex flex-wrap gap-1.5">
-      {PAYMENT_METHODS.map((m) => (
+      {CUSTOMER_PAYMENT_METHODS.map((m) => (
         <button key={m} type="button" aria-pressed={value === m} onClick={() => onChange(m)}
           className={cn("h-9 px-3 rounded-full border text-sm", value === m ? "border-primary bg-primary/10 text-primary font-semibold" : "text-muted-foreground")}>{m}</button>
       ))}

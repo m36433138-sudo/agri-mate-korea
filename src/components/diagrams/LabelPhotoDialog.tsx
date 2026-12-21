@@ -79,7 +79,7 @@ export default function LabelPhotoDialog({ open, onOpenChange }: { open: boolean
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) reset(); onOpenChange(v); }}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader><DialogTitle>부품 사진 등록 (라벨 자동 인식)</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>라벨 사진 등록 (부품에 사진 잇기)</DialogTitle></DialogHeader>
         <div className="space-y-3">
           {preview ? (
             <img src={preview} alt="" className="w-full max-h-56 object-contain rounded-lg border bg-muted/30" />

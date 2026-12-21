@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { ExternalLink, FileText, Link2, Loader2, Pencil, Trash2, X } from "lucide-react";
+import { ExternalLink, FileText, Link2, Loader2, Paperclip, Pencil, Trash2, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -14,7 +14,11 @@ import {
   type CandidateMachine, type MachineCandidate, type Settlement, type SettlementLine, type SettlementUnit,
 } from "@/lib/yanmarSettlement";
 import { cn } from "@/lib/utils";
-import { applyLine, deleteSettlement, invalidateSettlements, originalUrl, unlinkUnit, useCandidateMachines, useFiftyHourCount } from "./settlementData";
+import { applyLine, attachOriginal, deleteSettlement, invalidateSettlements, originalUrl, unlinkUnit, useCandidateMachines, useFiftyHourCount } from "./settlementData";
+import { BILL_STATE_LABEL, billNoTail, billView, earlyOfSettlement, type Bill, type EarlyStatement } from "@/lib/yanmarEarlyPay";
+import { BillFormDialog } from "./BillsBoard";
+import { emptyBillDraft, type BillDraft } from "./billData";
+import { kstToday } from "./format";
 
 const day = (d: string | null | undefined) => (d ? `${d.slice(2, 4)}.${d.slice(5, 7)}.${d.slice(8, 10)}` : "날짜 모름");
 const machineState = (m: CandidateMachine) => [m.status, m.customer_name ? `${m.customer_name} 님` : null].filter(Boolean).join(" · ");
@@ -23,8 +27,8 @@ const machineState = (m: CandidateMachine) => [m.status, m.customer_name ? `${m.
  * 정산서 한 장: 낼 돈·결제일, 빼고 더하는 것, 줄별 숫자, 그리고 앱의 다른 기록과 이은 것
  * (기계 줄 ↔ 기계·매입, 부품매출 ↔ 그 달 얀마 부품 명세서, 50시간비용 ↔ 50시간 A/S 명부).
  */
-export default function SettlementDetailDialog({ settlement: s, purchases, units, canApply, onClose, onEdit }: {
-  settlement: Settlement; purchases: PurchaseRow[]; units: SettlementUnit[]; canApply: boolean; onClose: () => void; onEdit: () => void;
+export default function SettlementDetailDialog({ settlement: s, purchases, units, canApply, bills, statements, onClose, onEdit }: {
+  settlement: Settlement; purchases: PurchaseRow[]; units: SettlementUnit[]; canApply: boolean; bills: Bill[]; statements: EarlyStatement[]; onClose: () => void; onEdit: () => void;
 }) {
   const qc = useQueryClient();
   const totals = useMemo(() => settlementTotals(s.lines), [s.lines]);
@@ -33,7 +37,14 @@ export default function SettlementDetailDialog({ settlement: s, purchases, units
   const { data: machines = [], isLoading: loadingMachines } = useCandidateMachines(s.settle_month, myUnits.map((u) => u.machine_id));
   const { data: fifty } = useFiftyHourCount(s.settle_month);
   const [linking, setLinking] = useState<SettlementLine | null>(null);
+  const [billDraft, setBillDraft] = useState<BillDraft | null>(null);
   const [busy, setBusy] = useState(false);
+  const [attaching, setAttaching] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const today = kstToday();
+  // 이 달 정산분으로 끊은 어음과, 이 달에 미리 갚은 내역(조기결제)
+  const monthBills = useMemo(() => bills.filter((b) => b.branch === s.branch && b.sale_month === s.settle_month), [bills, s.branch, s.settle_month]);
+  const early = useMemo(() => earlyOfSettlement(s, statements, bills), [s, statements, bills]);
 
   const partsLine = s.lines.find((l) => l.kind === "parts");
   const parts = partsLine ? partsCompare(partsLine, s.settle_month, s.branch, purchases) : null;
@@ -43,6 +54,13 @@ export default function SettlementDetailDialog({ settlement: s, purchases, units
 
   const openOriginal = async () => {
     try { window.open(await originalUrl(s.file_path!), "_blank", "noopener"); } catch { toast.error("원본을 열지 못했어요"); }
+  };
+  // 원본 없이 넣어 둔 정산서에 PDF·사진만 붙인다 (숫자는 그대로)
+  const attach = async (file: File) => {
+    setAttaching(true);
+    try { await attachOriginal(s, file); invalidateSettlements(qc); toast.success("원본을 붙였어요", { description: `${monthLabel(s.settle_month)} ${s.branch} 정산서` }); }
+    catch (e) { toast.error("원본을 붙이지 못했어요", { description: (e as Error).message }); }
+    finally { setAttaching(false); }
   };
   const remove = async () => {
     if (!window.confirm(`${monthLabel(s.settle_month)} ${s.branch} 정산서를 지울까요?\n이어 둔 기계는 연결만 풀리고, 채워 둔 매입가는 그대로 남아요.`)) return;
@@ -89,6 +107,26 @@ export default function SettlementDetailDialog({ settlement: s, purchases, units
               {s.bill_cash_fee !== 0 && <li className="flex justify-between gap-2 py-1.5"><span>15일 어음 현금 결제 수수료</span><span className="tabular-nums">{won(s.bill_cash_fee)}</span></li>}
             </ul>
             {s.e_bill_issue_on && <Note>전자어음으로 낼 때는 <b>{day(s.e_bill_issue_on)}</b>에 발행해 달라고 적혀 있어요.</Note>}
+            {monthBills.length > 0 && (
+              <ul className="text-sm divide-y border-t">
+                {monthBills.map((b) => {
+                  const v = billView(b, bills, today);
+                  return (
+                    <li key={b.id} className="flex flex-wrap items-center justify-between gap-x-2 py-1.5">
+                      <span>끊은 어음 {b.bill_no ? billNoTail(b.bill_no) : ""} <span className="text-xs text-muted-foreground">갚는 날 {day(b.due_on)} · {BILL_STATE_LABEL[v.state]}{v.remaining > 0 && v.remaining !== b.amount ? ` · 남은 ${won(v.remaining)}` : ""}</span></span>
+                      <span className="tabular-nums">{won(b.amount)}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-muted-foreground">{monthBills.length ? "어음을 더 끊었으면 적어 두세요." : "이 달 정산분을 어음으로 끊었으면 적어 두세요. 갚는 날이 「어음·조기결제」에 보여요."}</span>
+              <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={() => setBillDraft({
+                ...emptyBillDraft(s.branch), sale_month: s.settle_month, issued_on: s.e_bill_issue_on,
+                due_on: totals.bills.find((b) => b.due_on)?.due_on ?? null, amount: monthBills.length ? 0 : totals.bills.reduce((t, b) => t + b.amount, 0),
+              })}>어음 적기</Button>
+            </div>
           </Section>
 
           {s.adjustments.length > 0 && (
@@ -102,6 +140,13 @@ export default function SettlementDetailDialog({ settlement: s, purchases, units
                 ))}
                 <li className="flex justify-between gap-2 py-1.5 font-semibold"><span>합계</span><span className="tabular-nums">{net > 0 ? "+" : ""}{won(net)}</span></li>
               </ul>
+              {early.settlementFee != null && (
+                !early.statement
+                  ? <Warn>이 달 「조기결제 접수 양식」 엑셀을 아직 안 올렸어요. 「어음·조기결제」에서 올리면 수수료 {won(early.settlementFee)}가 어느 어음을 미리 갚아서 나온 것인지 볼 수 있어요.</Warn>
+                  : early.diff
+                    ? <Warn>조기결제 내역의 수수료 합계는 {won(early.statement.fee_total)}라 정산서와 {won(Math.abs(early.diff))} 차이가 나요.</Warn>
+                    : <Note>조기결제수수료는 이 달 조기결제 내역 {early.payments.length}줄({[...new Set(early.payments.map((p) => p.method))].join("·")})의 수수료 합계와 맞아요.</Note>
+              )}
               {has50 && fifty && (
                 <Note>
                   50시간 A/S 명부에 적힌 것: 이 달 {fifty.month.done}건(YCMS 등록 {fifty.month.ycms}건), 전달 {fifty.prev.done}건(YCMS 등록 {fifty.prev.ycms}건).{" "}
@@ -213,10 +258,18 @@ export default function SettlementDetailDialog({ settlement: s, purchases, units
           </Section>
 
           <div className="flex flex-wrap gap-2">
-            {s.file_path && <Button type="button" variant="outline" className="gap-1.5" onClick={() => void openOriginal()}><FileText className="h-4 w-4" />원본 보기<ExternalLink className="h-3.5 w-3.5" /></Button>}
+            {s.file_path ? <Button type="button" variant="outline" className="gap-1.5" onClick={() => void openOriginal()}><FileText className="h-4 w-4" />원본 보기<ExternalLink className="h-3.5 w-3.5" /></Button>
+              : <>
+                <Button type="button" variant="outline" className="gap-1.5" disabled={attaching} onClick={() => fileInput.current?.click()}>
+                  {attaching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}원본 붙이기
+                </Button>
+                <input ref={fileInput} type="file" accept="application/pdf,image/*" className="hidden" aria-label="정산서 원본 파일"
+                  onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void attach(f); }} />
+              </>}
             <Button type="button" variant="ghost" className="gap-1.5 text-destructive ml-auto" disabled={busy} onClick={() => void remove()}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}정산서 지우기</Button>
           </div>
         </div>
+        <BillFormDialog draft={billDraft} onClose={() => setBillDraft(null)} />
         {linking && (
           <LinkMachinesDialog line={linking} left={Math.max(0, (linking.qty ?? 0) - myUnits.filter((u) => u.line_id === linking.id).length)}
             candidates={machineCandidates(linking, s.settle_month, s.branch, machines, units).filter((c) => c.linkedLine !== linking.id)}

@@ -5,6 +5,7 @@
  */
 import { isMine } from "@/lib/assignments";
 import { phoneDigits, pickCustomerByPhone } from "@/lib/onsiteMove";
+import { todayKst } from "@/lib/kstDate";
 
 export type VisitLink = {
   status: string;
@@ -23,7 +24,7 @@ export const needsRepairRecord = (v: VisitLink) => v.status === "완료" && !v.r
 
 /** 일한 날: 완료일 → 가기로 한 날 → 마지막으로 고친 날 (완료일을 안 적은 옛 기록이 많다) */
 export function visitWorkDate(v: VisitLink, today?: string): string {
-  return v.completed_on || v.scheduled_on || (v.updated_at ? v.updated_at.slice(0, 10) : today ?? new Date().toISOString().slice(0, 10));
+  return v.completed_on || v.scheduled_on || (v.updated_at ? v.updated_at.slice(0, 10) : today ?? todayKst());
 }
 
 /** 「YT5113 (12345)」 → 모델 YT5113, 제조번호 12345 (방문수리 입력 창이 모델 뒤에 제조번호를 괄호로 붙인다) */

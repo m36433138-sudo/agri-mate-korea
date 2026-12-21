@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { todayKst } from "@/lib/kstDate";
 
 const db = supabase as any;
 
@@ -156,7 +157,7 @@ export function useSaveInsuranceRepair() {
 
 /** 상태 변경 시 관련 날짜를 자동으로 채운다 */
 export function statusSideEffects(status: InsuranceStatus) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayKst();
   switch (status) {
     case "수리중":
       return { repair_started_at: today };

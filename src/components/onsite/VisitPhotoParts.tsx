@@ -12,9 +12,10 @@ import { onsiteRepairPrefill, visitWorkDate, visitsForParts } from "@/lib/onsite
 import type { OnsiteVisit } from "@/lib/onsiteVisits";
 import { cn } from "@/lib/utils";
 import { findForVisit } from "./OnsiteRepairDialog";
+import { addDaysKst, todayKst } from "@/lib/kstDate";
 
 const db = supabase as any;
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayKst();
 
 type PickVisit = Pick<OnsiteVisit, "id" | "status" | "customer_name" | "machine" | "model" | "technician" | "scheduled_on" | "completed_on" | "updated_at" | "repair_id" | "no_repair_reason" | "branch">;
 
@@ -26,7 +27,7 @@ export function useVisitsForParts(enabled: boolean) {
     enabled,
     staleTime: 30_000,
     queryFn: async () => {
-      const since = new Date(Date.now() - 45 * 86_400_000).toISOString().slice(0, 10);
+      const since = addDaysKst(-45);
       const { data, error } = await db.from("onsite_visits")
         .select("id, status, customer_name, machine, model, technician, scheduled_on, completed_on, updated_at, repair_id, no_repair_reason, branch")
         .or(`status.neq.완료,completed_on.gte.${since},updated_at.gte.${since}`)

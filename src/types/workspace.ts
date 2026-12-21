@@ -259,3 +259,5 @@ export const SOURCE_TYPE_LABELS: Record<FinanceSourceType, string> = {
 };
 
 export const PAYMENT_METHODS = ['계좌이체', '현금', '카드', '상품권', '기타'];
+/** 고객 입금 방법 (입금전표·거래 입력): 융자금·판매금융은 얀마로 바로 들어간 돈이라 우리 통장에는 안 들어온다 (얀마 정산 「판매금융·융자금」과 견준다) */
+export const CUSTOMER_PAYMENT_METHODS = [...PAYMENT_METHODS, '융자금', '판매금융'];
