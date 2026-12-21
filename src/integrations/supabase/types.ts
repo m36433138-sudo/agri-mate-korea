@@ -3636,6 +3636,217 @@ export type Database = {
         }
         Relationships: []
       }
+      loan_alerts: {
+        Row: {
+          created_at: string
+          delivered: number | null
+          devices: number | null
+          due: string
+          error: string | null
+          kind: string
+          loan_id: string
+          recipients: number
+          stage: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          delivered?: number | null
+          devices?: number | null
+          due: string
+          error?: string | null
+          kind: string
+          loan_id: string
+          recipients?: number
+          stage: string
+        }
+        Update: {
+          created_at?: string
+          delivered?: number | null
+          devices?: number | null
+          due?: string
+          error?: string | null
+          kind?: string
+          loan_id?: string
+          recipients?: number
+          stage?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "loan_alerts_loan_id_fkey"
+            columns: ["loan_id"]
+            isOneToOne: false
+            referencedRelation: "loans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      loan_events: {
+        Row: {
+          amount: number | null
+          applied_rate: number | null
+          base_rate: number | null
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          event_date: string
+          id: string
+          kind: string
+          loan_id: string
+          memo: string | null
+          new_maturity: string | null
+          spread: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          applied_rate?: number | null
+          base_rate?: number | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          event_date: string
+          id?: string
+          kind: string
+          loan_id: string
+          memo?: string | null
+          new_maturity?: string | null
+          spread?: number | null
+        }
+        Update: {
+          amount?: number | null
+          applied_rate?: number | null
+          base_rate?: number | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          event_date?: string
+          id?: string
+          kind?: string
+          loan_id?: string
+          memo?: string | null
+          new_maturity?: string | null
+          spread?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "loan_events_loan_id_fkey"
+            columns: ["loan_id"]
+            isOneToOne: false
+            referencedRelation: "loans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      loans: {
+        Row: {
+          account_tail: string | null
+          balance: number
+          collateral: string | null
+          company_id: string
+          created_at: string
+          created_by: string | null
+          first_maturity: string
+          id: string
+          interest_alert: boolean
+          interest_cycle_months: number
+          interest_day: number | null
+          lender: string
+          lender_office: string | null
+          loan_kind: string
+          maturity_date: string
+          memo: string | null
+          nickname: string | null
+          notify: string | null
+          office_phone: string | null
+          pay_account_id: string | null
+          principal: number
+          rate_kind: string | null
+          rate_reset_months: number | null
+          repaid_on: string | null
+          repayment_type: string
+          start_date: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_tail?: string | null
+          balance?: number
+          collateral?: string | null
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          first_maturity: string
+          id?: string
+          interest_alert?: boolean
+          interest_cycle_months?: number
+          interest_day?: number | null
+          lender: string
+          lender_office?: string | null
+          loan_kind: string
+          maturity_date: string
+          memo?: string | null
+          nickname?: string | null
+          notify?: string | null
+          office_phone?: string | null
+          pay_account_id?: string | null
+          principal: number
+          rate_kind?: string | null
+          rate_reset_months?: number | null
+          repaid_on?: string | null
+          repayment_type?: string
+          start_date: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          account_tail?: string | null
+          balance?: number
+          collateral?: string | null
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          first_maturity?: string
+          id?: string
+          interest_alert?: boolean
+          interest_cycle_months?: number
+          interest_day?: number | null
+          lender?: string
+          lender_office?: string | null
+          loan_kind?: string
+          maturity_date?: string
+          memo?: string | null
+          nickname?: string | null
+          notify?: string | null
+          office_phone?: string | null
+          pay_account_id?: string | null
+          principal?: number
+          rate_kind?: string | null
+          rate_reset_months?: number | null
+          repaid_on?: string | null
+          repayment_type?: string
+          start_date?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "loans_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "loans_pay_account_id_fkey"
+            columns: ["pay_account_id"]
+            isOneToOne: false
+            referencedRelation: "bank_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       machine_50h_services: {
         Row: {
           created_at: string
@@ -7997,6 +8208,9 @@ export type Database = {
         Returns: undefined
       }
       _ledger_rebuild: { Args: Record<PropertyKey, never>; Returns: Json }
+      _loan_alert_recipients: { Args: { p_notify: string }; Returns: string[] }
+      _loan_business_day: { Args: { p: string }; Returns: string }
+      _loan_refresh: { Args: { p_loan: string }; Returns: undefined }
       _machine_brief: {
         Args: {
           m: Omit<
@@ -8174,6 +8388,7 @@ export type Database = {
         }
         Returns: Json
       }
+      add_loan_event: { Args: { p: Json }; Returns: string }
       add_machine_unit: { Args: { p: Json }; Returns: Json }
       ai_claim: { Args: { p_feature: string; p_user: string }; Returns: Json }
       ai_finish: {
@@ -8290,6 +8505,22 @@ export type Database = {
         Args: { p_name: string; p_secret: string }
         Returns: boolean
       }
+      claim_loan_alerts: {
+        Args: { p_today?: string }
+        Returns: {
+          account_tail: string
+          company_name: string
+          days: number
+          due: string
+          kind: string
+          lender: string
+          loan_id: string
+          loan_kind: string
+          nickname: string
+          recipients: string[]
+          stage: string
+        }[]
+      }
       claim_vehicle_inspection_alerts: {
         Args: { p_today?: string }
         Returns: {
@@ -8324,6 +8555,8 @@ export type Database = {
         Returns: Json
       }
       delete_ledger_slip: { Args: { p_slip: string }; Returns: undefined }
+      delete_loan: { Args: { p_id: string }; Returns: undefined }
+      delete_loan_event: { Args: { p_id: string }; Returns: undefined }
       delete_manual_receivable: { Args: { p_id: string }; Returns: string }
       delete_part_sale: { Args: { _sale_id: string }; Returns: undefined }
       delete_purchase: { Args: { p_id: string }; Returns: string[] }
@@ -8520,6 +8753,19 @@ export type Database = {
           team: string
           user_id: string
         }[]
+      }
+      loan_maturity_stage: {
+        Args: { p_due: string; p_today: string }
+        Returns: string
+      }
+      loan_next_interest: {
+        Args: {
+          p_cycle: number
+          p_day: number
+          p_start: string
+          p_today: string
+        }
+        Returns: string
       }
       machine_kind_for: {
         Args: { p_class: string; p_model?: string }
@@ -8779,6 +9025,7 @@ export type Database = {
       revert_bank_outflow: { Args: { p_tx: string }; Returns: undefined }
       save_bank_account: { Args: { p: Json }; Returns: string }
       save_customer_relation: { Args: { p: Json }; Returns: Json }
+      save_loan: { Args: { p: Json }; Returns: string }
       save_parts_quote: {
         Args: { p_items: Json; p_quote: Json }
         Returns: string
