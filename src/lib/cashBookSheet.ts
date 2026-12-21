@@ -1,6 +1,6 @@
 /**
  * 현금 출납부 시트(구글 시트 값 또는 엑셀·CSV) → 현금 거래 줄.
- * 저장하지 않고 읽기만 한다. 관리자가 미리보기를 확인한 뒤 import_cash_book_entries(0114)로 한 번에 넣는다.
+ * 저장하지 않고 읽기만 한다. 관리자가 미리보기를 확인한 뒤 import_cash_book_entries(0115)로 한 번에 넣는다.
  */
 import { textOfFile } from "./bankExcel";
 import { maskAccountNumbers } from "./depositSms";
@@ -60,8 +60,11 @@ export interface CashSheetResult {
   closing: number;
   /** 시트 마지막 잔액 */
   sheetClosing: number | null;
+  /** 이월 줄에 적힌 글 그대로 (계좌번호는 가림). 이월 줄이 없으면 null */
+  openingNote: string | null;
   mismatches: number;
-  issues: { row: number; reason: CashIssueReason }[];
+  /** raw = 날짜 칸에 적힌 글, preview = 적요·금액 요약 (날짜 오류 줄에만) */
+  issues: { row: number; reason: CashIssueReason; raw?: string; preview?: string }[];
   skipped: { row: number; reason: CashSkipReason }[];
   /** 연도 없이 적힌 날짜가 있음 / 그 연도를 오늘 날짜로 짐작함 */
   yearless: boolean;
@@ -128,6 +131,12 @@ function money(v: unknown): number | null | "bad" {
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
+/** 0 → A, 26 → AA */
+function colLetter(j: number): string {
+  let s = "";
+  for (let n = j + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
+  return s;
+}
 type RawDate = { y?: number; m: number; d: number };
 const full = (y: string) => (y.length === 2 ? 2000 + Number(y) : Number(y));
 
@@ -171,19 +180,37 @@ function resolveYears(ds: RawDate[], start: number | null, today: string): numbe
   return ds.map((d, i) => { if (d.y != null) base = d.y - rel[i]; return base + rel[i]; });
 }
 
-const CARRY = /^(\d{0,4}[년월]?)?(전기|전월|전일|전년|전년도|전달|지난달|작년)?(에서)?이월(금|액|금액|잔액|잔고|시재)?$|^기초(잔액|잔고|시재|현금|금액)?$|^(시작|이전|전일|전월)(잔액|잔고|시재)$/;
+/** 이월 낱말만 적힌 줄 */
+const CARRY_PLAIN = /^(\d{0,4}[년월]?)?(전기|전월|전일|전년|전년도|전달|지난달|작년)?(에서)?이월(금|액|금액|잔액|잔고|시재)?$|^기초(잔액|잔고|시재|현금|금액)?$|^(시작|이전|전일|전월)(잔액|잔고|시재)$/;
+/** 뒤에 설명이 붙어도 이월로 보는 긴 낱말 (「기초 잔액(상품권 포함)」). 「이월」「기초」 한 낱말은 뒤에 글이 붙으면 거래로 본다 */
+const CARRY_LEAD = /^기초(잔액|잔고|시재|현금|금액)|^(\d{0,4}[년월]?)?(전기|전월|전일|전년|전년도|전달|지난달|작년)(에서)?이월|^이월(잔액|잔고|시재|금액|금)|^(시작|이전|전일|전월)(잔액|잔고|시재)/;
+const isCarryKey = (k: string) => CARRY_PLAIN.test(k) || CARRY_LEAD.test(k);
+/** 기초 잔액 줄의 글에 이월 낱말 말고 설명이 더 있는지 */
+export const carryHasNote = (note: string | null | undefined) => !!note && !CARRY_PLAIN.test(labelKey(note));
 const SUMMARY = /^[\d년월일./]*(월|일|주|년)?(간)?(합계|소계|총계|총합계|월계|누계|일계|연계|계)$|^(입금|출금|수입|지출)(합계|총계|계)$|^(차기|차월|다음달)이월(금|액|잔액)?$/;
 
 /** 시트 값 → 줄. 머리글을 못 찾으면 던진다 */
-export function parseCashSheet(values: unknown[][], opts: { today: string; startYear?: number | null }): CashSheetResult {
+export function parseCashSheet(values: unknown[][], opts: { today: string; startYear?: number | null; /** 날짜를 못 읽은 줄 고치기: 시트 줄 번호(1부터) → YYYY-MM-DD */ dateOverrides?: Record<number, string> }): CashSheetResult {
   const h = findHeader(values);
   if (!h) throw new Error("머리글을 찾지 못했어요. 「날짜」와 「입금」·「출금」 열이 있는 탭인지 확인해 주세요.");
   const c = h.col, header = values[h.at];
   const cell = (r: unknown[], name: Col) => (c[name] == null ? null : r[c[name]!]);
   const str = (r: unknown[], name: Col) => maskAccountNumbers(text(cell(r, name)));
   const issues: CashSheetResult["issues"] = [], skipped: CashSheetResult["skipped"] = [];
+  // 비고 열이 없을 때: 머리글이 빈 열 가운데 본문에 글이 적힌 열을 비고로 쓴다
+  const taken = new Set<number>([...Object.values(c), ...h.extra, ...h.ignored]);
+  const width = values.slice(h.at).reduce((m, r) => Math.max(m, r?.length ?? 0), 0);
+  const loose = c.memo != null ? [] : Array.from({ length: width }, (_, j) => j).filter((j) => !taken.has(j) && !headerKey(header[j])
+    && values.slice(h.at + 1).some((r) => typeof r?.[j] === "string" && !!compact(r[j]) && money(r[j]) === "bad"));
+  const looseMemo = (r: unknown[]) => loose.map((j) => maskAccountNumbers(text(r[j]))).filter(Boolean);
+  const fixedDate = (row: number): RawDate | null => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(opts.dateOverrides?.[row] ?? "");
+    return m && realDate(+m[1], +m[2], +m[3]) ? { y: +m[1], m: +m[2], d: +m[3] } : null;
+  };
+  const num = (n: number) => n.toLocaleString("ko-KR");
+  let openingNote: string | null = null;
 
-  type Draft = { row: number; when: number; cash: { direction: CashDirection; amount: number }[]; category: string | null; description: string; counterparty: string | null; memo: string | null; balance: number | null };
+  type Draft = { row: number; when: number; raw: string; preview: string; cash: { direction: CashDirection; amount: number }[]; category: string | null; description: string; counterparty: string | null; memo: string | null; balance: number | null };
   const dates: (RawDate & { row: number })[] = [], drafts: Draft[] = [];
   let last = -1, carry: { when: number; balance: number } | null = null;
   let year: number | undefined, month: number | null = null, day: number | null = null;
@@ -195,10 +222,11 @@ export function parseCashSheet(values: unknown[][], opts: { today: string; start
 
     const amounts = [cell(r, "in"), cell(r, "out"), cell(r, "amount")].map(money), bal = money(cell(r, "balance"));
     const labels = [cell(r, "date"), cell(r, "month"), cell(r, "day"), cell(r, "category"), cell(r, "description"), cell(r, "counterparty")].map(labelKey).filter(Boolean);
-    const isCarry = labels.some((k) => CARRY.test(k));
+    const isCarry = labels.some(isCarryKey);
     if (!isCarry && labels.some((k) => SUMMARY.test(k))) { skipped.push({ row, reason: "summary" }); continue; }
 
-    const hasDate = c.date != null ? !!compact(cell(r, "date")) : !!compact(cell(r, "month")) || !!compact(cell(r, "day"));
+    const fixed = fixedDate(row);
+    const hasDate = !!fixed || (c.date != null ? !!compact(cell(r, "date")) : !!compact(cell(r, "month")) || !!compact(cell(r, "day")));
     const words = [str(r, "category"), str(r, "description"), str(r, "counterparty"), str(r, "memo"), ...h.extra.map((j) => maskAccountNumbers(text(r[j])))].filter(Boolean);
     const hasMoney = amounts.some((a) => a === "bad" || (a != null && a !== 0));
     // 잔액 수식이나 날짜만 끌어내린 빈 줄
@@ -206,7 +234,10 @@ export function parseCashSheet(values: unknown[][], opts: { today: string; start
 
     // 날짜: 비어 있으면 앞줄 날짜를 잇는다
     let when: number | "bad" | null = last >= 0 ? last : null;
-    if (c.date != null) {
+    if (fixed) {
+      dates.push({ ...fixed, row }); when = dates.length - 1;
+      year = fixed.y; month = fixed.m; day = fixed.d;
+    } else if (c.date != null) {
       const d = isCarry && !/\d/.test(text(cell(r, "date"))) ? null : rawDate(cell(r, "date"));
       if (d === "bad") when = "bad"; else if (d) { dates.push({ ...d, row }); when = dates.length - 1; }
     } else if (hasDate || compact(cell(r, "year"))) {
@@ -223,15 +254,20 @@ export function parseCashSheet(values: unknown[][], opts: { today: string; start
     if (isCarry) {
       const [a, b, one] = amounts;
       const v = typeof bal === "number" ? bal : (typeof a === "number" ? a : 0) - (typeof b === "number" ? b : 0) || (typeof one === "number" ? one : 0);
-      if (drafts.length === 0 && !carry && Number.isInteger(v)) carry = { when: typeof when === "number" ? when : -1, balance: v };
-      else skipped.push({ row, reason: "carry" });
+      if (drafts.length === 0 && !carry && Number.isInteger(v)) {
+        carry = { when: typeof when === "number" ? when : -1, balance: v };
+        const at = (["description", "category", "counterparty", "date"] as Col[]).find((k) => isCarryKey(labelKey(cell(r, k))));
+        openingNote = [at ? str(r, at) : "", ...looseMemo(r)].filter(Boolean).join(" · ").slice(0, 300) || null;
+      } else skipped.push({ row, reason: "carry" });
       if (typeof when === "number") last = when;
       continue;
     }
     if (!hasMoney) { skipped.push({ row, reason: "empty" }); if (typeof when === "number") last = when; continue; }
     if (!hasDate && words.length === 0) { issues.push({ row, reason: "nolabel" }); continue; }
-    if (when === "bad") { last = -1; issues.push({ row, reason: "date" }); continue; }
-    if (when == null) { issues.push({ row, reason: "nodate" }); continue; }
+    const raw = c.date != null ? text(cell(r, "date")) : (["year", "month", "day"] as Col[]).map((k) => text(cell(r, k))).filter(Boolean).join("/");
+    const preview = [...words.slice(0, 2), ...amounts.map((a, k) => (typeof a === "number" && a !== 0 ? `${["입금 ", "출금 ", ""][k]}${num(a)}` : ""))].filter(Boolean).join(" · ").slice(0, 120);
+    if (when === "bad") { last = -1; issues.push({ row, reason: "date", raw, preview }); continue; }
+    if (when == null) { issues.push({ row, reason: "nodate", raw, preview }); continue; }
     last = when;
     if (amounts.includes("bad") || bal === "bad") { issues.push({ row, reason: "amount" }); continue; }
     if ([...amounts, bal].some((a) => a != null && !Number.isInteger(a))) { issues.push({ row, reason: "decimal" }); continue; }
@@ -250,9 +286,9 @@ export function parseCashSheet(values: unknown[][], opts: { today: string; start
     const main = [str(r, "description"), ...extra].filter(Boolean);
     const category = str(r, "category") || null, counterparty = str(r, "counterparty") || null;
     drafts.push({
-      row, when, cash, category: category?.slice(0, 60) ?? null, counterparty: counterparty?.slice(0, 100) ?? null,
+      row, when, raw, preview, cash, category: category?.slice(0, 60) ?? null, counterparty: counterparty?.slice(0, 100) ?? null,
       description: (main[0] || category || counterparty || str(r, "memo") || "(적요 없음)").slice(0, 300),
-      memo: [...main.slice(1), str(r, "memo")].filter(Boolean).join(" · ").slice(0, 500) || null, balance: bal as number | null,
+      memo: [...main.slice(1), str(r, "memo"), ...looseMemo(r)].filter(Boolean).join(" · ").slice(0, 500) || null, balance: bal as number | null,
     });
   }
 
@@ -263,7 +299,7 @@ export function parseCashSheet(values: unknown[][], opts: { today: string; start
   const iso = dates.map((d, i) => realDate(years[i], d.m, d.d));
 
   const rows: CashSheetRow[] = [];
-  const good = drafts.filter((d) => { if (iso[d.when]) return true; issues.push({ row: d.row, reason: "date" }); return false; });
+  const good = drafts.filter((d) => { if (iso[d.when]) return true; issues.push({ row: d.row, reason: "date", raw: d.raw, preview: d.preview }); return false; });
   let opening = carry?.balance ?? 0, openingFrom: CashSheetResult["openingFrom"] = carry ? "row" : "none";
   const signedOf = (d: Draft) => d.cash.reduce((s, x) => s + (x.direction === "in" ? x.amount : -x.amount), 0);
   if (!carry && good[0]?.balance != null) { opening = good[0].balance - signedOf(good[0]); openingFrom = "derived"; }
@@ -286,14 +322,37 @@ export function parseCashSheet(values: unknown[][], opts: { today: string; start
   return {
     rows, issues: issues.sort((a, b) => a.row - b.row), skipped,
     columns: (Object.keys(COLS) as Col[]).filter((k) => c[k] != null).map((k) => ({ label: COLS[k].label as string, header: text(header[c[k]!]) }))
-      .concat(h.extra.map((j) => ({ label: "비고에 붙임", header: text(header[j]) }))),
+      .concat(h.extra.map((j) => ({ label: "비고에 붙임", header: text(header[j]) })))
+      .concat(loose.map((j) => ({ label: "비고(이름 없는 열)", header: `${colLetter(j)}열` }))),
     ignoredColumns: h.ignored.map((j) => text(header[j])),
-    openingBalance: opening, openingDate, openingFrom, totalIn: sum("in"), totalOut: sum("out"), closing: running,
+    openingBalance: opening, openingDate, openingFrom, openingNote, totalIn: sum("in"), totalOut: sum("out"), closing: running,
     sheetClosing: [...rows].reverse().find((r) => r.sheetBalance != null)?.sheetBalance ?? null,
     mismatches: rows.filter((r) => r.diff).length,
     yearless, yearGuessed: yearless && start == null && !dates.some((d) => d.y != null),
     backward, future: rows.filter((r) => r.date > opts.today).length,
   };
+}
+
+/** 시트·엑셀에서 복사해 붙여 넣은 표(탭으로 나뉜 글) → 칸. 큰따옴표로 감싼 칸 안의 탭·줄바꿈·"" 도 읽는다 */
+export function parseCashText(raw: string): string[][] {
+  const out: string[][] = [];
+  let line: string[] = [], cur = "", quoted = false, start = true;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (quoted) {
+      if (ch !== '"') cur += ch;
+      else if (raw[i + 1] === '"') { cur += '"'; i++; }
+      else quoted = false;
+    } else if (ch === '"' && start) { quoted = true; start = false; }
+    else if (ch === "\t") { line.push(cur); cur = ""; start = true; }
+    else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && raw[i + 1] === "\n") i++;
+      line.push(cur); out.push(line); line = []; cur = ""; start = true;
+    } else { cur += ch; start = false; }
+  }
+  if (cur || line.length) { line.push(cur); out.push(line); }
+  while (out.length && out[out.length - 1].every((v) => !v.trim())) out.pop();
+  return out;
 }
 
 /** 줄마다의 열쇠. 시트에 줄이 끼어들어도 바뀌지 않게 줄 번호 대신 내용으로 만들고, 똑같은 줄은 몇 번째인지로 나눈다 */

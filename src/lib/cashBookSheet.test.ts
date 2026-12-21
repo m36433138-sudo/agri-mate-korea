@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  branchOfTab, cashSourceKeys, matchesCash, parseCashSheet, pickCashSheet, readCashFile, reasonLines, CASH_ISSUE_LABEL, toImportRows, withRunning, type CashEntry,
+  branchOfTab, carryHasNote, cashSourceKeys, matchesCash, parseCashSheet, parseCashText, pickCashSheet, readCashFile, reasonLines, CASH_ISSUE_LABEL, toImportRows, withRunning, type CashEntry,
 } from "./cashBookSheet";
 
 const today = "2026-12-22";
@@ -96,7 +96,64 @@ describe("현금 출납부 시트 읽기", () => {
     expect(r.rows[0].memo).toBe("상세 · 301-****-1111-22");
   });
 
-  it("머리글이 없으면 알려 준다", () => { expect(() => parse([["이름", "전화"], ["고객가", "-"]])).toThrow(/머리글을 찾지 못했어요/); });
+  it("뒤에 설명이 붙은 기초 잔액 줄도 이월로 읽고 그 글을 돌려준다", () => {
+    const head = ["날짜", "내용", "거래처", "입금", "출금", "잔액"];
+    const r = parse([head, ["2026-06-10", "기초 잔액(지역 상품권 10만원) , 동전 제외", "", "636,000", "0", "636,000"], ["2026-06-11", "부품 대금", "고객가", "50,000", "", "686,000"]]);
+    expect(r).toMatchObject({ openingFrom: "row", openingBalance: 636000, openingDate: "2026-06-10", openingNote: "기초 잔액(지역 상품권 10만원) , 동전 제외", mismatches: 0, issues: [], skipped: [] });
+    expect(r.rows.map((x) => [x.description, x.running])).toEqual([["부품 대금", 686000]]);
+    expect(carryHasNote(r.openingNote)).toBe(true);
+    const plain = parse([head, ["", "전월에서 이월", "", "", "", "1,000"], ["2026-06-11", "가", "", "1", "", "1,001"]]);
+    expect(plain).toMatchObject({ openingFrom: "row", openingBalance: 1000, openingNote: "전월에서 이월" });
+    expect([carryHasNote(plain.openingNote), carryHasNote(null)]).toEqual([false, false]);
+    expect(parse([head, ["2026-06-10", "전기이월 (금고 현금)", "", "", "", "500"], ["2026-06-11", "가", "", "1", "", "501"]])).toMatchObject({ openingFrom: "row", openingBalance: 500 });
+    const normal = parse([head, ["2026-06-10", "이월 상품 판매", "", "1,000", "", ""], ["2026-06-11", "기초 공사비", "업체A", "", "500", ""]]);
+    expect(normal.rows.map((x) => x.description)).toEqual(["이월 상품 판매", "기초 공사비"]);
+    expect(normal).toMatchObject({ openingFrom: "none", openingNote: null, skipped: [] });
+  });
+
+  it("머리글이 빈 뒤쪽 메모 열은 비고로 붙이고, 이름 있는 모르는 열은 그대로 안 쓴다", () => {
+    const r = parse([
+      ["날짜", "내용", "거래처", "입금", "출금", "잔액", ""],
+      ["2026-06-11", "부품 대금", "고객가", "50,000", "", "50,000", "(잔고 맞음)"],
+      ["2026-06-12", "점심", "업체A", "", "20,000", "30,000", ""],
+      ["", "", "", "", "", "", "잔고맞음"],
+      ["2026-06-13", "송금", "", "", "10,000", "20,000", "301-0000-1111-22"],
+    ]);
+    expect(r.rows.map((x) => x.memo)).toEqual(["(잔고 맞음)", null, "301-****-1111-22"]);
+    expect(r).toMatchObject({ mismatches: 0, issues: [], skipped: [], ignoredColumns: [] });
+    expect(r.columns[r.columns.length - 1]).toEqual({ label: "비고(이름 없는 열)", header: "G열" });
+    const named = parse([["날짜", "내용", "입금", "출금", "잔액", "확인", ""], ["2026-06-11", "가", "1,000", "", "1,000", "맞음", 5]]);
+    expect(named.ignoredColumns).toEqual(["확인"]);
+    expect(named.rows[0].memo).toBeNull();
+    expect(named.columns.map((c) => c.label)).not.toContain("비고(이름 없는 열)");
+  });
+
+  it("한 줄에 입금·출금이 같이 있으면 둘로 나누고 뒤쪽에만 시트 잔액을 붙인다", () => {
+    const r = parse([["날짜", "내용", "입금", "출금", "잔액"], ["2026-06-11", "가", "10,000", "", "10,000"], ["2026-06-12", "맞바꿈", "5,000", "3,000", "12,000"]]);
+    expect(r.rows.map((x) => [x.row, x.direction, x.amount, x.sheetBalance, x.running])).toEqual([[2, "in", 10000, 10000, 10000], [3, "in", 5000, null, 15000], [3, "out", 3000, 12000, 12000]]);
+    expect(r).toMatchObject({ mismatches: 0, closing: 12000 });
+  });
+
+  it("연도 없는 6/16·10-14 날짜, 쉼표 없는 숫자, 빈 줄이 섞여도 읽는다", () => {
+    const r = parse([["날짜", "내용", "입금", "출금", "잔액"], ["6/16", "가", 10000, "", 10000], [], ["", "", "", "", ""], ["10-14", "나", "", "3000", "7000"], ["", "", "", "", "7000"], ["10-14", "다", "1500", "", 8500]]);
+    expect(r.rows.map((x) => [x.row, x.date, x.direction, x.amount])).toEqual([[2, "2026-06-16", "in", 10000], [5, "2026-10-14", "out", 3000], [7, "2026-10-14", "in", 1500]]);
+    expect(r).toMatchObject({ yearless: true, mismatches: 0, issues: [], skipped: [], closing: 8500 });
+  });
+
+  it("날짜를 잘못 적은 줄은 오류로 두고, 날짜를 골라 주면 그 줄부터 다시 이어진다", () => {
+    const v = [["날짜", "내용", "입금", "출금", "잔액"], ["7/1", "가", "10,000", "", "10,000"], ["76", "나", "", "3,000", "7,000"], ["", "다", "", "1,000", "6,000"], ["7/6", "라", "2,000", "", "8,000"]];
+    const bad = parseCashSheet(v, { today });
+    expect(bad.issues).toEqual([{ row: 3, reason: "date", raw: "76", preview: "나 · 출금 3,000" }, { row: 4, reason: "nodate", raw: "", preview: "다 · 출금 1,000" }]);
+    expect(bad.rows).toHaveLength(2);
+    expect(bad.mismatches).toBe(1);
+    const fixed = parseCashSheet(v, { today, dateOverrides: { 3: "2026-07-06" } });
+    expect(fixed.rows.map((x) => [x.row, x.date, x.running])).toEqual([[2, "2026-07-01", 10000], [3, "2026-07-06", 7000], [4, "2026-07-06", 6000], [5, "2026-07-06", 8000]]);
+    expect(fixed).toMatchObject({ issues: [], mismatches: 0, closing: 8000 });
+    expect(parseCashSheet(v, { today, dateOverrides: { 3: "2026-02-30" } }).issues.map((i) => i.row)).toEqual([3, 4]);
+    expect(parseCashSheet(v, { today, dateOverrides: { 4: "2026-07-06" } }).issues.map((i) => i.row)).toEqual([3]);
+  });
+
+  it("머리글이 없으면 알려 준다",() => { expect(() => parse([["이름", "전화"], ["고객가", "-"]])).toThrow(/머리글을 찾지 못했어요/); });
 });
 
 describe("가져오기 열쇠와 파일", () => {
@@ -109,7 +166,15 @@ describe("가져오기 열쇠와 파일", () => {
     expect(cashSourceKeys("강진", rows)[0]).not.toBe(keys[0]);
     expect(toImportRows("장흥", rows, "sheet_import")[1]).toMatchObject({ entry_date: "2026-12-01", seq_no: 2, direction: "out", amount: 100, source: "sheet_import", source_key: keys[1] });
   });
-  it("탭 이름의 지점", () => { expect([branchOfTab("현금출납부(장흥)"), branchOfTab("현금출납부 (강진)"), branchOfTab("현금출납부")]).toEqual(["장흥", "강진", null]); });
+  it("붙여 넣은 표: 탭·줄바꿈·큰따옴표 칸을 읽고 빈 끝 줄은 뺀다", () => {
+    expect(parseCashText("날짜\t내용\t입금\r\n6/16\t\"두 줄\n메모\t\"\"따옴표\"\"\"\t10,000\n6/17\t5\"자\t\r\n\r\n")).toEqual([["날짜", "내용", "입금"], ["6/16", "두 줄\n메모\t\"따옴표\"", "10,000"], ["6/17", "5\"자", ""]]);
+    expect(parseCashText("가\t나")).toEqual([["가", "나"]]);
+    expect(parseCashText("가\n\n나\n")).toEqual([["가"], [""], ["나"]]);
+    expect(parseCashText("  \n")).toEqual([]);
+    const r = parse(parseCashText("날짜\t내용\t입금\t출금\t잔액\n2026-06-16\t가\t10,000\t\t10,000\n2026-06-17\t나\t\t3,000\t7,000\n"));
+    expect(r).toMatchObject({ totalIn: 10000, totalOut: 3000, closing: 7000, mismatches: 0, issues: [] });
+  });
+  it("탭 이름의 지점",() => { expect([branchOfTab("현금출납부(장흥)"), branchOfTab("현금출납부 (강진)"), branchOfTab("현금출납부")]).toEqual(["장흥", "강진", null]); });
   it("CSV 파일도 같은 규칙으로 읽고, 엑셀은 탭 이름이 같은 시트를 먼저 고른다", async () => {
     const csv = new TextEncoder().encode("현금출납부\n날짜,적요,입금,출금,잔액\n2026-12-01,판매,\"1,000\",,\"1,000\"\n");
     const file = Object.assign(new File([csv], "a.csv"), { arrayBuffer: async () => csv.slice().buffer });
