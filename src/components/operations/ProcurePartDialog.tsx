@@ -10,15 +10,16 @@ import { CatalogInfo } from "@/components/diagrams/CatalogTools";
 import { modelsOf } from "@/lib/diagramModelGroup";
 import { bookMatchesMachine, machineModelChip, rankRepairDiagrams, type RepairDiagramCandidate } from "@/lib/repairDiagrams";
 import { jdVariants } from "@/lib/partSearch";
-import { nameCandidates, normalizeNote, parseProcureNote, stockCells, type StockRow } from "@/lib/procureParts";
+import { nameCandidates, normalizeNote, stockCells, type ProcureNote, type StockRow } from "@/lib/procureParts";
 import { useProcureDiagramHits, useProcureNameHits, useProcureStock } from "./procureData";
 import { StockChips } from "./ProcureStock";
 
 type Props = {
   open: boolean;
   onOpenChange: (v: boolean) => void;
-  /** 조달 메모 글 */
+  /** 조달 메모 글과 거기서 읽은 부품번호·이름 낱말 */
   note: string;
+  parsed: ProcureNote;
   /** 작업현황판 줄의 기종(품목)과 기계 종류 */
   model: string | null;
   machine?: string | null;
@@ -27,8 +28,7 @@ type Props = {
 type Viewing = { diagram: Diagram; part: string | null; checked: string[] };
 
 /** 조달 메모의 부품을 그 줄 기종의 도면에서 찾고, 두 창고의 위치·재고를 보여 준다 */
-export default function ProcurePartDialog({ open, onOpenChange, note, model, machine }: Props) {
-  const parsed = useMemo(() => parseProcureNote(note, model), [note, model]);
+export default function ProcurePartDialog({ open, onOpenChange, note, parsed, model, machine }: Props) {
   const codes = parsed.items.map((i) => i.code);
   const { diagrams, isLoading: diagramsLoading } = useDiagrams();
   const byId = useMemo(() => new Map(diagrams.map((d) => [d.id, d])), [diagrams]);

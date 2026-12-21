@@ -6126,6 +6126,9 @@ export type Database = {
           done_at: string | null
           id: string
           is_done: boolean
+          part_code: string | null
+          part_name: string | null
+          quantity: number | null
           row_index: number
         }
         ComputedFields: never
@@ -6136,6 +6139,9 @@ export type Database = {
           done_at?: string | null
           id?: string
           is_done?: boolean
+          part_code?: string | null
+          part_name?: string | null
+          quantity?: number | null
           row_index: number
         }
         Update: {
@@ -6145,6 +6151,9 @@ export type Database = {
           done_at?: string | null
           id?: string
           is_done?: boolean
+          part_code?: string | null
+          part_name?: string | null
+          quantity?: number | null
           row_index?: number
         }
         Relationships: []
