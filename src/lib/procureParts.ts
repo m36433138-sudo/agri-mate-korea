@@ -81,6 +81,64 @@ export function procureNoteText(p: { part_code: string; part_name?: string | nul
   return [p.part_code.trim(), name, `×${qty}`].filter(Boolean).join(" ");
 }
 
+/** repair_notes에 저장하는 칸. content는 알림·예전 화면용으로 나머지를 조합한 글 */
+export type ProcureFields = { content: string; part_code: string | null; part_name: string | null; quantity: number | null };
+
+export const MAX_PROCURE_QTY = 9999;
+
+/** 수량 칸에 친 글 → 1 이상 정수. 비었거나 0이면 null (전각 숫자도 읽는다) */
+export function procureQty(text: string): number | null {
+  const s = text.normalize("NFKC").trim();
+  if (!/^\d+$/.test(s)) return null;
+  const n = Number(s);
+  return n >= 1 && n <= MAX_PROCURE_QTY ? n : null;
+}
+
+/** 부품번호 칸의 글이 번호인지. 한글이 섞였거나 숫자가 없으면(「오일필터」) 이름으로 본다 */
+export function procureCode(text: string | null | undefined): string | null {
+  const s = normalizeNote(text ?? "").replace(/\s+/g, " ").trim().toUpperCase();
+  return s && /\d/.test(s) && !/[ㄱ-ㅎㅏ-ㅣ가-힣]/.test(s) ? s : null;
+}
+
+/**
+ * 입력 칸·도면에서 고른 부품 → 저장할 칸. 적은 것이 없으면 null.
+ * 번호 없는 메모에 수량이 1(기본값)이면 수량을 적지 않는다: 「사무실로 전화」 같은 전달사항에 ×1이 붙지 않게.
+ */
+export function procureFields(p: { part_code?: string | null; part_name?: string | null; quantity?: number | null }): ProcureFields | null {
+  const code = procureCode(p.part_code);
+  const name = [code ? "" : (p.part_code ?? "").trim(), (p.part_name ?? "").trim()].filter(Boolean).join(" ");
+  if (!code && !name) return null;
+  const qty = Math.min(MAX_PROCURE_QTY, Math.max(1, Math.round(Number(p.quantity) || 1)));
+  const quantity = code || qty > 1 ? qty : null;
+  return {
+    content: quantity == null ? name : procureNoteText({ part_code: code ?? "", part_name: name, quantity }),
+    part_code: code,
+    part_name: name || null,
+    quantity,
+  };
+}
+
+export type ProcureView = ProcureNote & {
+  /** 칸으로 나눠 저장된 부품번호 (자유 글이면 null) */
+  code: string | null;
+  /** 부품명/메모 또는 예전 자유 글 */
+  text: string;
+  /** 줄 전체의 필요 수량. 자유 글에서 번호별로 읽은 수량은 items에 있다 */
+  qty: number | null;
+};
+
+/** 저장된 조달 줄 → 화면에 보일 것. 부품번호 칸이 있으면 그것을 쓰고, 없으면 글에서 읽는다 */
+export function readProcureNote(
+  note: { content: string; part_code?: string | null; part_name?: string | null; quantity?: number | null },
+  model?: string | null,
+): ProcureView {
+  const code = note.part_code?.trim() || null;
+  const qty = note.quantity ?? null;
+  if (code) return { code, text: note.part_name?.trim() ?? "", qty, items: [{ code, qty }], words: [] };
+  const parsed = parseProcureNote(note.content, model);
+  return { ...parsed, code: null, text: note.part_name?.trim() || note.content, qty: parsed.items.length ? null : qty };
+}
+
 export type StockRow = {
   part_code: string;
   alt_part_code: string | null;
@@ -121,6 +179,18 @@ export function stockCells(code: string, rows: StockRow[]): StockCell[] {
     }
   }
   return out;
+}
+
+/** 재고 조회가 되는 번호인지 (영문·숫자·하이픈만 서버에서 찾는다) */
+export const canCheckStock = (code: string) => /^[A-Z0-9-]+$/.test(code.trim().toUpperCase());
+
+/**
+ * 두 창고를 합쳐도 모자란 수량 (0이면 충분). 수량을 안 적었으면 1개로 본다.
+ * 「비슷한 번호」 재고는 같은 부품이라는 뜻이 아니라서 세지 않고, 한 창고의 마이너스 재고가 다른 창고 재고를 깎지 않는다.
+ */
+export function stockShortage(cells: StockCell[], qty: number | null): number {
+  const have = cells.reduce((sum, c) => sum + (c.exact ? Math.max(0, c.qty) : 0), 0);
+  return Math.max(0, (qty ?? 1) - have);
 }
 
 /** 칩 한 개에 쓸 글: 「장흥 A-3 · 2개」, 재고 0이면 「장흥 0개」 */
