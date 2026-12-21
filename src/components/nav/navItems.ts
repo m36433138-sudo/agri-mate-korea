@@ -2,16 +2,20 @@ import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, Tractor, Users, Wrench, Sparkles, Package, ListChecks, UserCog, User, Home,
   MessageSquare, ClipboardList, BarChart3, Clock, Truck, Briefcase, Building2, MapPin, Landmark,
-  FileText, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane, History, Megaphone, Gauge, PackageOpen, Recycle, Trash2, Calculator, CalendarDays, Banknote,
+  FileText, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane, History, Megaphone, Gauge, PackageOpen, Recycle, Trash2, Calculator, CalendarDays, Banknote, Lock,
 } from "lucide-react";
 
 export type NavItem = { title: string; url: string; icon: LucideIcon; badge?: number; /** 휴대폰 아래 탭에 쓰는 짧은 이름 */ short?: string };
 export type NavGroup = { id: string; label: string; items: NavItem[] };
 
-type Access = { isAdmin: boolean; hasPermission: (key: string) => boolean; unreadMessages: number; unseenUpdates?: number };
+type Access = {
+  isAdmin: boolean; hasPermission: (key: string) => boolean; unreadMessages: number; unseenUpdates?: number;
+  /** 공급가·원가표를 볼 수 있는 계정인지 (price_book_viewers, 관리자라도 따로 지정) */
+  priceBook?: boolean;
+};
 
 /** 직원 메뉴. 하는 일 기준으로 묶어 긴 목록 대신 접히는 묶음으로 보여 준다. 권한 없는 메뉴는 빠진다. */
-export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, unseenUpdates = 0 }: Access): NavGroup[] {
+export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, unseenUpdates = 0, priceBook = false }: Access): NavGroup[] {
   const pick = (cond: boolean, item: NavItem) => (cond ? [item] : []);
   const groups: NavGroup[] = [
     {
@@ -68,6 +72,7 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, un
         ...pick(can("view_expenses"), { title: "지출 관리", url: "/expenses", icon: Receipt, short: "지출" }),
         ...pick(can("view_stats"), { title: "실적 현황", url: "/dashboard/stats", icon: BarChart3, short: "실적" }),
         ...pick(can("view_accounting"), { title: "세무·마감", url: "/accounting", icon: Calculator, short: "세무" }),
+        ...pick(priceBook, { title: "공급가·원가표", url: "/price-book", icon: Lock, short: "원가표" }),
         ...pick(isAdmin, { title: "인사관리", url: "/hr", icon: IdCard }),
         ...pick(can("view_overtime"), { title: "초과근무 현황", url: "/dashboard/overtime", icon: Clock, short: "초과근무" }),
         ...pick(can("view_vendors"), { title: "업체관리", url: "/vendors", icon: Building2, short: "업체" }),
