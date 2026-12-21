@@ -1,5 +1,5 @@
 /**
- * 세금계산서 대사 (migration 0113): 매입은 매입관리 전표 추천, 매출은 거래 원장과 비교.
+ * 세금계산서 대사 (migration 0114): 매입은 매입관리 전표 추천, 매출은 거래 원장과 비교.
  * 여기서는 추천만 하고, 연결·지출 등록은 직원이 눌러야 RPC 가 한다.
  */
 import { normalizeParty } from "./bankReconcile";

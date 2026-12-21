@@ -1,5 +1,5 @@
 /**
- * 0113_tax_invoices.sql 을 임시 Postgres(PGlite)에서 실제로 돌려 보는 시험.
+ * 0114_tax_invoices.sql 을 임시 Postgres(PGlite)에서 실제로 돌려 보는 시험.
  * PGlite 는 앱 의존성이 아니라서, .pgtmp 폴더(git 제외)에 따로 받아 두었을 때만 돌고 없으면 건너뛴다:
  *   npm install --prefix .pgtmp --no-save @electric-sql/pglite@0.3.14
  *   npx vitest run src/lib/taxInvoicesSql.test.ts
@@ -57,7 +57,7 @@ CREATE FUNCTION public.merge_customers(p_src uuid, p_dst uuid, p_reason text DEF
 BEGIN INSERT INTO public.customer_merge_log VALUES (p_src, p_dst, '{"repairs.customer_id": 1}'); DELETE FROM public.customers WHERE id = p_src; RETURN '{"ok": true}'; END $$;
 `;
 
-describe.skipIf(!existsSync(LIB))("0113 세금계산서 SQL (임시 Postgres)", () => {
+describe.skipIf(!existsSync(LIB))("0114 세금계산서 SQL (임시 Postgres)", () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let db: any;
   const q = async <T = Record<string, unknown>>(sql: string, args: unknown[] = []) => (await db.query(sql, args)).rows as T[];
@@ -87,8 +87,8 @@ describe.skipIf(!existsSync(LIB))("0113 세금계산서 SQL (임시 Postgres)", 
     await db.exec(`CREATE TRIGGER zz_purchases_close_guard BEFORE INSERT OR UPDATE OR DELETE ON public.purchases FOR EACH ROW EXECUTE FUNCTION public.purchases_close_guard();
       CREATE TRIGGER zz_expenses_close_guard BEFORE INSERT OR UPDATE OR DELETE ON public.expenses FOR EACH ROW EXECUTE FUNCTION public.expenses_close_guard();
       GRANT SELECT ON ALL TABLES IN SCHEMA public TO authenticated;`);
-    await db.exec(read("0113"));
-    await db.exec(read("0113")); // 두 번 돌려도 같아야 한다
+    await db.exec(read("0114"));
+    await db.exec(read("0114")); // 두 번 돌려도 같아야 한다
     await db.exec(`
       INSERT INTO public.user_roles VALUES ('${ADMIN}', 'admin'), ('${STAFF}', 'employee'), ('${VIEWER}', 'employee'), ('${RESIGNED}', 'employee');
       INSERT INTO public.employees (user_id, name, is_active) VALUES ('${ADMIN}', '관리자', true), ('${STAFF}', '직원A', true), ('${VIEWER}', '직원B', true), ('${RESIGNED}', '직원C', false);

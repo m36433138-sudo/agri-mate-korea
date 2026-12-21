@@ -3856,6 +3856,78 @@ export type Database = {
           },
         ]
       }
+      machine_price_book: {
+        Row: {
+          brand: string
+          cost_basis: string | null
+          cost_price: number | null
+          created_at: string
+          edition: string | null
+          effective_on: string | null
+          id: string
+          list_price: number | null
+          model: string
+          price_note: string | null
+          product_id: string | null
+          sort_order: number
+          source: string | null
+          stock_qty: number | null
+          supply_price: number | null
+          updated_at: string
+          variant: string | null
+          vat_excluded: boolean | null
+        }
+        ComputedFields: never
+        Insert: {
+          brand: string
+          cost_basis?: string | null
+          cost_price?: number | null
+          created_at?: string
+          edition?: string | null
+          effective_on?: string | null
+          id?: string
+          list_price?: number | null
+          model: string
+          price_note?: string | null
+          product_id?: string | null
+          sort_order?: number
+          source?: string | null
+          stock_qty?: number | null
+          supply_price?: number | null
+          updated_at?: string
+          variant?: string | null
+          vat_excluded?: boolean | null
+        }
+        Update: {
+          brand?: string
+          cost_basis?: string | null
+          cost_price?: number | null
+          created_at?: string
+          edition?: string | null
+          effective_on?: string | null
+          id?: string
+          list_price?: number | null
+          model?: string
+          price_note?: string | null
+          product_id?: string | null
+          sort_order?: number
+          source?: string | null
+          stock_qty?: number | null
+          supply_price?: number | null
+          updated_at?: string
+          variant?: string | null
+          vat_excluded?: boolean | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "machine_price_book_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "quote_products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       machine_sale_costs: {
         Row: {
           created_at: string
@@ -5292,6 +5364,22 @@ export type Database = {
           unit?: string | null
           updated_at?: string
           updated_by?: string | null
+        }
+        Relationships: []
+      }
+      price_book_viewers: {
+        Row: {
+          added_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          added_at?: string
+          user_id: string
+        }
+        Update: {
+          added_at?: string
+          user_id?: string
         }
         Relationships: []
       }
@@ -7091,6 +7179,201 @@ export type Database = {
         }
         Relationships: []
       }
+      yanmar_settlement_lines: {
+        Row: {
+          cash_fee: number
+          deduct_bill: number
+          deduct_cash: number
+          due_bill: number | null
+          due_bill_on: string | null
+          due_cash: number | null
+          extra: NonNullable<Json>
+          id: string
+          incentives: NonNullable<Json>
+          kind: string
+          label: string
+          line_no: number
+          note: string | null
+          qty: number | null
+          settlement_id: string
+          supply: number
+          unit_price: number | null
+          vat_incl: number
+        }
+        ComputedFields: never
+        Insert: {
+          cash_fee?: number
+          deduct_bill?: number
+          deduct_cash?: number
+          due_bill?: number | null
+          due_bill_on?: string | null
+          due_cash?: number | null
+          extra?: NonNullable<Json>
+          id?: string
+          incentives?: NonNullable<Json>
+          kind: string
+          label: string
+          line_no: number
+          note?: string | null
+          qty?: number | null
+          settlement_id: string
+          supply?: number
+          unit_price?: number | null
+          vat_incl?: number
+        }
+        Update: {
+          cash_fee?: number
+          deduct_bill?: number
+          deduct_cash?: number
+          due_bill?: number | null
+          due_bill_on?: string | null
+          due_cash?: number | null
+          extra?: NonNullable<Json>
+          id?: string
+          incentives?: NonNullable<Json>
+          kind?: string
+          label?: string
+          line_no?: number
+          note?: string | null
+          qty?: number | null
+          settlement_id?: string
+          supply?: number
+          unit_price?: number | null
+          vat_incl?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "yanmar_settlement_lines_settlement_id_fkey"
+            columns: ["settlement_id"]
+            isOneToOne: false
+            referencedRelation: "yanmar_settlements"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      yanmar_settlement_units: {
+        Row: {
+          id: string
+          item_set: boolean
+          line_id: string
+          linked_at: string
+          linked_by: string | null
+          machine_id: string
+          prev_item_amount: number | null
+          prev_item_unit: number | null
+          prev_price: number | null
+          price_set: boolean
+          purchase_item_id: string | null
+          unit_supply: number
+          unit_total: number
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          item_set?: boolean
+          line_id: string
+          linked_at?: string
+          linked_by?: string | null
+          machine_id: string
+          prev_item_amount?: number | null
+          prev_item_unit?: number | null
+          prev_price?: number | null
+          price_set?: boolean
+          purchase_item_id?: string | null
+          unit_supply: number
+          unit_total: number
+        }
+        Update: {
+          id?: string
+          item_set?: boolean
+          line_id?: string
+          linked_at?: string
+          linked_by?: string | null
+          machine_id?: string
+          prev_item_amount?: number | null
+          prev_item_unit?: number | null
+          prev_price?: number | null
+          price_set?: boolean
+          purchase_item_id?: string | null
+          unit_supply?: number
+          unit_total?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "yanmar_settlement_units_line_id_fkey"
+            columns: ["line_id"]
+            isOneToOne: false
+            referencedRelation: "yanmar_settlement_lines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "yanmar_settlement_units_machine_id_fkey"
+            columns: ["machine_id"]
+            isOneToOne: true
+            referencedRelation: "machines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "yanmar_settlement_units_purchase_item_id_fkey"
+            columns: ["purchase_item_id"]
+            isOneToOne: true
+            referencedRelation: "purchase_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      yanmar_settlements: {
+        Row: {
+          adjustments: NonNullable<Json>
+          bill_cash_fee: number
+          branch: string
+          carry_over: number
+          cash_due_on: string | null
+          created_at: string
+          created_by: string | null
+          e_bill_issue_on: string | null
+          file_path: string | null
+          id: string
+          note: string | null
+          settle_month: string
+          source: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          adjustments?: NonNullable<Json>
+          bill_cash_fee?: number
+          branch: string
+          carry_over?: number
+          cash_due_on?: string | null
+          created_at?: string
+          created_by?: string | null
+          e_bill_issue_on?: string | null
+          file_path?: string | null
+          id?: string
+          note?: string | null
+          settle_month: string
+          source?: string
+          updated_at?: string
+        }
+        Update: {
+          adjustments?: NonNullable<Json>
+          bill_cash_fee?: number
+          branch?: string
+          carry_over?: number
+          cash_due_on?: string | null
+          created_at?: string
+          created_by?: string | null
+          e_bill_issue_on?: string | null
+          file_path?: string | null
+          id?: string
+          note?: string | null
+          settle_month?: string
+          source?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       yanmar_supply_prices: {
         Row: {
           created_at: string
@@ -7367,6 +7650,10 @@ export type Database = {
         }
         Returns: Json
       }
+      _yanmar_purchase_retotal: {
+        Args: { p_bill_on: string; p_cash_on: string; p_purchase: string }
+        Returns: undefined
+      }
       accounting_close_preview: { Args: { p_through: string }; Returns: Json }
       accounting_closed_through: {
         Args: Record<PropertyKey, never>
@@ -7401,6 +7688,10 @@ export type Database = {
         Returns: undefined
       }
       ai_my_today: { Args: Record<PropertyKey, never>; Returns: Json }
+      apply_yanmar_settlement_line: {
+        Args: { p_line: string; p_machines: string[]; p_overwrite?: boolean }
+        Returns: Json
+      }
       approve_bank_deposit: {
         Args: { _allocations: Json; _deposit_id: string }
         Returns: undefined
@@ -7481,6 +7772,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      can_view_price_book: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       can_view_purchases: { Args: Record<PropertyKey, never>; Returns: boolean }
       can_view_sale_costs: {
         Args: Record<PropertyKey, never>
@@ -7528,6 +7823,7 @@ export type Database = {
       delete_manual_receivable: { Args: { p_id: string }; Returns: string }
       delete_part_sale: { Args: { _sale_id: string }; Returns: undefined }
       delete_purchase: { Args: { p_id: string }; Returns: string[] }
+      delete_yanmar_settlement: { Args: { p_id: string }; Returns: string }
       diagram_models: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -7958,6 +8254,7 @@ export type Database = {
         Returns: string
       }
       save_prep_items: { Args: { p_items: Json; p_row: string }; Returns: Json }
+      save_yanmar_settlement: { Args: { p: Json }; Returns: string }
       search_diagram_parts: {
         Args: { query: string; result_limit?: number }
         Returns: {
@@ -8052,6 +8349,10 @@ export type Database = {
           total: number
           tx: number
         }[]
+      }
+      unlink_yanmar_settlement_unit: {
+        Args: { p_machine: string }
+        Returns: Json
       }
       unmount_machine: { Args: { p_unit: string }; Returns: Json }
       unmount_stock_attachment: {
