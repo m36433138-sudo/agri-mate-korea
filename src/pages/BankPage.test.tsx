@@ -129,6 +129,17 @@ describe("통장·자금", () => {
     await waitFor(() => expect(screen.getByLabelText("기초 잔액")).toBeDisabled());
   });
 
+  it("등록한 통장이 없어도 현금 출납부 탭은 열린다", async () => {
+    const base = rpc.getMockImplementation()!;
+    rpc.mockImplementation(async (name: string) => name === "bank_account_balances" ? { data: [], error: null } : base(name));
+    open();
+    expect(await screen.findByText("등록한 통장이 없어요")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "현금" }));
+    expect(await screen.findByRole("button", { name: "현금 적기" })).toBeInTheDocument();
+    expect(screen.queryByText("등록한 통장이 없어요")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /엑셀 올리기/ })).not.toBeInTheDocument();
+  });
+
   it("조회만 하는 직원에게는 올리기·설정·정리가 없다", async () => {
     state.manage = false;
     open();
