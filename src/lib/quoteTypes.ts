@@ -11,7 +11,7 @@ export type Company = {
   sort_order: number;
   /** 법인 / 개인사업자 (통장·자금에서 법인↔개인 이체를 알려 줄 때 쓴다) */
   entity_type?: "corp" | "sole" | null;
-  /** 세금계산서 칸 (0112): 종사업장번호 4자리, 업태, 종목, 세금계산서 이메일 */
+  /** 세금계산서 칸 (0113): 종사업장번호 4자리, 업태, 종목, 세금계산서 이메일 */
   sub_business_no?: string | null;
   biz_type?: string | null;
   biz_class?: string | null;
