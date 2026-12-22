@@ -58,7 +58,7 @@ type UsageRow = {
   customer: string | null;
   technician: string | null;
   qty: number;
-  source: "수리이력" | "수리일지";
+  source: "수리이력";
 };
 
 const won = (n: number | null | undefined) => (n == null ? "—" : `${n.toLocaleString("ko-KR")}원`);
@@ -105,34 +105,13 @@ export default function PartDetailSheet({ partCode, partName, quantityNote, cata
     queryFn: async () => {
       const rows: UsageRow[] = [];
 
-      // 수리일지 (repair_logs) 기반
-      const { data: logs, error: e1 } = await db
-        .from("repair_log_parts")
-        .select("quantity_used, created_at, repair_logs(repair_date, machines(model_name, serial_number), customers(name))")
-        .in("part_code", jdVariants(partCode!))
-        .order("created_at", { ascending: false })
-        .limit(30);
-      if (e1) throw e1;
-      (logs || []).forEach((r: any) => {
-        const rl = r.repair_logs || {};
-        rows.push({
-          date: rl.repair_date || r.created_at?.slice(0, 10) || null,
-          machine: rl.machines?.model_name || "—",
-          serial: rl.machines?.serial_number || "",
-          customer: rl.customers?.name || null,
-          technician: null,
-          qty: r.quantity_used ?? 0,
-          source: "수리일지",
-        });
-      });
-
       // 수리이력 (repairs + repair_parts → parts.part_number) 기반
-      const { data: rps, error: e2 } = await db
+      const { data: rps, error } = await db
         .from("repair_parts")
         .select("quantity, repairs(repair_date, technician, machines(model_name, serial_number)), parts!inner(part_number, part_name)")
         .in("parts.part_number", jdVariants(partCode!))
         .limit(30);
-      if (e2) throw e2;
+      if (error) throw error;
       (rps || []).forEach((r: any) => {
         const rep = r.repairs || {};
         rows.push({
