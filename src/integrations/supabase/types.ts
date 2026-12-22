@@ -3361,15 +3361,21 @@ export type Database = {
       knowledge_documents: {
         Row: {
           chunk_count: number | null
+          cover_path: string | null
           created_at: string
           error_message: string | null
           file_path: string
           file_size: number | null
+          format: string
           id: string
+          made_from: string[] | null
           mime_type: string | null
+          page_count: number | null
           processed_segments: number | null
+          source_name: string | null
           status: string
           title: string
+          toc: Json | null
           total_segments: number | null
           updated_at: string
           uploaded_by: string | null
@@ -3377,35 +3383,113 @@ export type Database = {
         ComputedFields: never
         Insert: {
           chunk_count?: number | null
+          cover_path?: string | null
           created_at?: string
           error_message?: string | null
           file_path: string
           file_size?: number | null
+          format?: string
           id?: string
+          made_from?: string[] | null
           mime_type?: string | null
+          page_count?: number | null
           processed_segments?: number | null
+          source_name?: string | null
           status?: string
           title: string
+          toc?: Json | null
           total_segments?: number | null
           updated_at?: string
           uploaded_by?: string | null
         }
         Update: {
           chunk_count?: number | null
+          cover_path?: string | null
           created_at?: string
           error_message?: string | null
           file_path?: string
           file_size?: number | null
+          format?: string
           id?: string
+          made_from?: string[] | null
           mime_type?: string | null
+          page_count?: number | null
           processed_segments?: number | null
+          source_name?: string | null
           status?: string
           title?: string
+          toc?: Json | null
           total_segments?: number | null
           updated_at?: string
           uploaded_by?: string | null
         }
         Relationships: []
+      }
+      knowledge_pages: {
+        Row: {
+          claimed_at: string | null
+          content: string
+          content_from: string
+          created_at: string
+          document_id: string
+          height: number
+          id: string
+          image_path: string
+          indexed_at: string | null
+          page_no: number
+          read_error: string | null
+          read_state: string
+          search_text: string | null
+          thumb_path: string | null
+          updated_at: string
+          width: number
+        }
+        ComputedFields: never
+        Insert: {
+          claimed_at?: string | null
+          content?: string
+          content_from?: string
+          created_at?: string
+          document_id: string
+          height: number
+          id?: string
+          image_path: string
+          indexed_at?: string | null
+          page_no: number
+          read_error?: string | null
+          read_state?: string
+          search_text?: never
+          thumb_path?: string | null
+          updated_at?: string
+          width: number
+        }
+        Update: {
+          claimed_at?: string | null
+          content?: string
+          content_from?: string
+          created_at?: string
+          document_id?: string
+          height?: number
+          id?: string
+          image_path?: string
+          indexed_at?: string | null
+          page_no?: number
+          read_error?: string | null
+          read_state?: string
+          search_text?: never
+          thumb_path?: string | null
+          updated_at?: string
+          width?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "knowledge_pages_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_documents"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       leave_adjustments: {
         Row: {
@@ -8228,6 +8312,10 @@ export type Database = {
         Returns: boolean
       }
       _can_manage_bank: { Args: Record<PropertyKey, never>; Returns: boolean }
+      _can_manage_knowledge: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       _can_manage_receivables: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -8617,6 +8705,15 @@ export type Database = {
         Args: { p_name: string; p_secret: string }
         Returns: boolean
       }
+      claim_knowledge_pages: {
+        Args: { p_document: string; p_limit?: number; p_mode: string }
+        Returns: {
+          content: string
+          id: string
+          image_path: string
+          page_no: number
+        }[]
+      }
       claim_loan_alerts: {
         Args: { p_today?: string }
         Returns: {
@@ -8800,6 +8897,31 @@ export type Database = {
         Returns: boolean
       }
       is_staff: { Args: { _user_id: string }; Returns: boolean }
+      knowledge_library: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          chunk_count: number
+          cover_path: string
+          created_at: string
+          error_message: string
+          file_path: string
+          file_size: number
+          format: string
+          id: string
+          made_from: string[]
+          mime_type: string
+          page_count: number
+          pages_failed: number
+          pages_todo: number
+          pages_unindexed: number
+          pages_up: number
+          refused: boolean
+          source_name: string
+          status: string
+          title: string
+          uploaded_by: string
+        }[]
+      }
       kr_is_holiday: { Args: { _d: string }; Returns: boolean }
       leave_calendar: {
         Args: { _from: string; _to: string }
@@ -8956,6 +9078,16 @@ export type Database = {
           content: string
           document_id: string
           document_title: string
+          similarity: number
+        }[]
+      }
+      match_knowledge_pages: {
+        Args: { match_count?: number; query_embedding: string }
+        Returns: {
+          content: string
+          document_id: string
+          document_title: string
+          page_no: number
           similarity: number
         }[]
       }
@@ -9162,6 +9294,17 @@ export type Database = {
           diagram_id: string
           match_count: number
           part_codes: string[]
+        }[]
+      }
+      search_knowledge_pages: {
+        Args: { p_document?: string; p_limit?: number; p_q: string }
+        Returns: {
+          document_id: string
+          page_no: number
+          snippet: string
+          thumb_path: string
+          title: string
+          total: number
         }[]
       }
       search_normalize: { Args: { value: string }; Returns: string }
