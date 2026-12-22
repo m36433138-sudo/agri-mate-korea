@@ -4,13 +4,11 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { formatPrice, formatDate } from "@/lib/formatters";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
@@ -19,13 +17,12 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import {
-  Plus, Pencil, Trash2, Laptop, Car, MapPin, Wrench, CalendarDays,
-  Gauge, Banknote, PackageOpen, Map, ChevronDown, ChevronUp, AlertCircle, ClipboardCheck, Bell,
-} from "lucide-react";
+import { Plus, Pencil, Trash2, Laptop, Car, MapPin, Wrench, CalendarDays, Gauge, Banknote, PackageOpen, Map, ChevronDown, ChevronUp, ClipboardCheck, Bell } from "lucide-react";
+import { splitNames } from "@/hooks/useTechnicians";
+import { PageHeader, SectionNav } from "@/components/page/PageParts";
+import { ASSET_SECTIONS, validTab } from "@/lib/sectionTabs";
 import { cn } from "@/lib/utils";
 import { StaffPicker } from "@/components/StaffPicker";
-import { splitNames } from "@/hooks/useTechnicians";
 import {
   CYCLE_CHOICES, INSPECTION_TONE_STYLE, INSPECTION_TYPE, WINDOW_AFTER, WINDOW_BEFORE, addDays, addMonths,
   inInspectionWindow, inspectionStatus, localToday, needsAttention, nextDueBase, stageLabel, suggestNextDue,
@@ -163,7 +160,7 @@ function EquipmentTab() {
     <div className="space-y-3">
       <div className="flex justify-between items-center">
         <p className="text-sm text-muted-foreground font-medium">{isLoading ? "..." : `전체 ${items.length}개`}</p>
-        <Button size="sm" onClick={openAdd}><Plus className="h-4 w-4 mr-1" /> 장비 등록</Button>
+        <Button className="h-11 rounded-xl px-5" onClick={openAdd}><Plus className="h-4 w-4" /> 장비 등록</Button>
       </div>
 
       {isLoading ? (
@@ -421,7 +418,7 @@ function VehiclesTab() {
     <div className="space-y-3">
       <div className="flex justify-between items-center">
         <p className="text-sm text-muted-foreground font-medium">{isLoading ? "..." : `전체 ${vehicles.length}대`}</p>
-        <Button size="sm" onClick={openAdd}><Plus className="h-4 w-4 mr-1" /> 차량 등록</Button>
+        <Button className="h-11 rounded-xl px-5" onClick={openAdd}><Plus className="h-4 w-4" /> 차량 등록</Button>
       </div>
 
       {isLoading ? (
@@ -847,7 +844,7 @@ function PropertiesTab() {
     <div className="space-y-3">
       <div className="flex justify-between items-center">
         <p className="text-sm text-muted-foreground font-medium">{isLoading ? "..." : `전체 ${items.length}건`}</p>
-        <Button size="sm" onClick={openAdd}><Plus className="h-4 w-4 mr-1" /> 부동산 등록</Button>
+        <Button className="h-11 rounded-xl px-5" onClick={openAdd}><Plus className="h-4 w-4" /> 부동산 등록</Button>
       </div>
 
       {isLoading ? (
@@ -1024,40 +1021,15 @@ function PropertiesTab() {
 // ── 메인 페이지
 // ══════════════════════════════════════════════════════════════
 
-const ASSET_TABS = ["equipment", "vehicles", "properties"];
-
 export default function AssetsPage() {
   const [params, setParams] = useSearchParams();
-  const tab = ASSET_TABS.includes(params.get("tab") ?? "") ? params.get("tab")! : "equipment";
+  const tab = validTab(ASSET_SECTIONS, params.get("tab"));
   const changeTab = (v: string) => setParams(p => { const n = new URLSearchParams(p); n.set("tab", v); return n; }, { replace: true });
   return (
-    <div className="space-y-5">
-      <div className="flex items-center gap-3">
-        <div className="p-2.5 rounded-xl bg-primary/10">
-          <Banknote className="h-5 w-5 text-primary" />
-        </div>
-        <div>
-          <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight leading-tight">자산 관리</h1>
-          <p className="text-sm text-muted-foreground">전자장비 · 차량 · 토지 및 부동산</p>
-        </div>
-      </div>
-
-      <Tabs value={tab} onValueChange={changeTab}>
-        <TabsList className="w-full sm:w-auto">
-          <TabsTrigger value="equipment" className="flex items-center gap-1.5">
-            <Laptop className="h-4 w-4" /> 전자장비
-          </TabsTrigger>
-          <TabsTrigger value="vehicles" className="flex items-center gap-1.5">
-            <Car className="h-4 w-4" /> 차량
-          </TabsTrigger>
-          <TabsTrigger value="properties" className="flex items-center gap-1.5">
-            <MapPin className="h-4 w-4" /> 토지·부동산
-          </TabsTrigger>
-        </TabsList>
-        <TabsContent value="equipment" className="mt-4"><EquipmentTab /></TabsContent>
-        <TabsContent value="vehicles" className="mt-4"><VehiclesTab /></TabsContent>
-        <TabsContent value="properties" className="mt-4"><PropertiesTab /></TabsContent>
-      </Tabs>
+    <div className="space-y-4">
+      <PageHeader title="자산관리" sub="회사 전자장비, 차량과 정기검사, 토지·부동산을 적어 둬요" />
+      <SectionNav label="자산관리 화면" groups={ASSET_SECTIONS} value={tab} onChange={changeTab} />
+      {tab === "vehicles" ? <VehiclesTab /> : tab === "properties" ? <PropertiesTab /> : <EquipmentTab />}
     </div>
   );
 }

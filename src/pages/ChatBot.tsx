@@ -1,10 +1,11 @@
 import { useState, useRef, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Send, Bot, User, Loader2, Sparkles } from "lucide-react";
+import { Send, Bot, User, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "@/hooks/use-toast";
+import { PageHeader } from "@/components/page/PageParts";
 import { supabase } from "@/integrations/supabase/client";
 
 type Message = { role: "user" | "assistant"; content: string };
@@ -136,15 +137,7 @@ export default function ChatBot() {
 
   return (
     <div className="flex flex-col h-[calc(100vh-7rem)]">
-      <div className="mb-4">
-        <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight text-foreground flex items-center gap-2">
-          <Sparkles className="h-6 w-6 text-primary" />
-          AI 어시스턴트
-        </h1>
-        <p className="text-muted-foreground text-sm mt-1">
-          농기계 재고, 수리 이력, 고객 정보 및 <span className="text-primary font-medium">업로드한 자료(매뉴얼·카탈로그)</span>에 대해 질문해 보세요.
-        </p>
-      </div>
+      <PageHeader className="mb-4" title="AI 어시스턴트" sub="재고, 수리 이력, 고객, 올려 둔 매뉴얼·카탈로그에 대해 물어보세요" />
 
       <div className="flex-1 border rounded-lg bg-card overflow-hidden flex flex-col">
         <ScrollArea className="flex-1 p-4" ref={scrollRef}>

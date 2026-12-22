@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { PageHeader, SearchField, Segmented } from "@/components/page/PageParts";
+import { FilterPick, PageHeader, SearchField } from "@/components/page/PageParts";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useStaffDirectory } from "@/hooks/useTechnicians";
 import { missingPhotosNote, restoreGroup } from "@/components/trash/undoDelete";
@@ -140,17 +140,17 @@ export default function TrashPage() {
   }, [groups, staff]);
 
   return (
-    <div className="space-y-4 max-w-4xl">
+    <div className="space-y-4">
       <PageHeader
         title="휴지통"
         sub={isAdmin ? "모든 직원이 지운 것을 볼 수 있어요. 지운 뒤 180일 동안 보관해요." : "내가 지운 것만 보여요. 지운 뒤 180일 동안 보관해요."}
       />
 
-      <div className="flex flex-wrap gap-2 items-center">
-        <Segmented<Status> label="상태" value={status} onChange={setStatus}
+      <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-center">
+        <FilterPick<Status> label="상태" value={status} onChange={setStatus}
           options={[{ value: "open", label: "되살릴 수 있음" }, { value: "restored", label: "되살림" }, { value: "all", label: "전체" }]} />
         <Select value={kind} onValueChange={setKind}>
-          <SelectTrigger className="w-40 h-11 rounded-xl bg-card" aria-label="종류"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="min-w-0 md:w-40 h-11 rounded-xl bg-card" aria-label="종류"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">모든 종류</SelectItem>
             {Object.entries(TRASH_KINDS).map(([k, m]) => <SelectItem key={k} value={k}>{m.label}</SelectItem>)}
@@ -158,14 +158,14 @@ export default function TrashPage() {
         </Select>
         {isAdmin && people.length > 0 && (
           <Select value={person} onValueChange={setPerson}>
-            <SelectTrigger className="w-36 h-11 rounded-xl bg-card" aria-label="지운 사람"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="min-w-0 md:w-36 h-11 rounded-xl bg-card" aria-label="지운 사람"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">모든 사람</SelectItem>
               {people.map((s) => <SelectItem key={s.user_id!} value={s.user_id!}>{s.name}</SelectItem>)}
             </SelectContent>
           </Select>
         )}
-        <SearchField value={q} onChange={setQ} placeholder="이름 · 모델 · 내용으로 찾기" className="min-w-[200px]" />
+        <SearchField value={q} onChange={setQ} placeholder="이름 · 모델 · 내용으로 찾기" className="col-span-full md:min-w-[200px]" />
       </div>
 
       <p className="text-xs text-muted-foreground flex gap-1.5 items-start">

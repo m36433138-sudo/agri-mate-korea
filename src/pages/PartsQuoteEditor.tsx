@@ -158,7 +158,7 @@ export default function PartsQuoteEditor() {
   return (
     <div className="space-y-4 max-w-5xl mx-auto pb-24">
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="ghost" size="icon" className="h-10 w-10 rounded-full" aria-label="견적서 목록" onClick={() => navigate("/quotes")}><ArrowLeft className="h-5 w-5" /></Button>
+        <Button variant="ghost" size="icon" className="h-10 w-10 rounded-xl" aria-label="견적서 목록" onClick={() => navigate("/quotes")}><ArrowLeft className="h-5 w-5" /></Button>
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight truncate">{savedId ? "부품 견적서" : "부품 견적서 작성"}</h1>
           <p className="text-xs text-muted-foreground truncate">

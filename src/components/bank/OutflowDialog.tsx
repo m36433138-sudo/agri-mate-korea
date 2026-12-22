@@ -182,7 +182,7 @@ export function OutflowDialog({ tx, accounts, options, candidates, failed, onClo
               <div className="flex flex-wrap gap-1.5">
                 {options.cards.map((c) => <Chip key={c.id} on={cardId === c.id} onClick={() => setCardId(c.id)}>{c.name}{c.last4 ? ` (${c.last4})` : ""}</Chip>)}
               </div>
-              {options.cards.length === 0 && <Warn>등록한 카드가 없어요. 지출 관리의 카드 관리에서 먼저 등록해 주세요.</Warn>}
+              {options.cards.length === 0 && <Warn>등록한 카드가 없어요. 지출 관리의 「회사 카드」에서 먼저 등록해 주세요.</Warn>}
               <Note>카드로 쓴 돈은 쓴 날 지출로 이미 들어가 있어서, 카드대금은 지출로 또 넣지 않아요.</Note>
             </div>
           )}

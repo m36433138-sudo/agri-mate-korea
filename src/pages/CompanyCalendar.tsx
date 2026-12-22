@@ -127,9 +127,9 @@ export default function CompanyCalendar() {
   const selItems = visibleDay(map.get(sel), filter, myName);
 
   return (
-    <div className="space-y-4 max-w-6xl">
+    <div className="space-y-4">
       <PageHeader title="회사 달력" sub="공휴일·휴가·교육·출장·출근·방문수리를 한눈에"
-        actions={<Button className="h-11 rounded-full gap-1.5" onClick={() => openNew(sel)}><Plus className="h-4 w-4" /> 일정 올리기</Button>} />
+        actions={<Button className="h-11 rounded-xl gap-1.5" onClick={() => openNew(sel)}><Plus className="h-4 w-4" /> 일정 올리기</Button>} />
 
       {/* 달 바꾸기 + 보기 (390px 한 줄) */}
       <div className="flex items-center gap-1">
@@ -138,10 +138,10 @@ export default function CompanyCalendar() {
         <Button variant="ghost" size="icon" className="h-10 w-9 sm:w-10 shrink-0" onClick={() => move(1)} aria-label="다음 달"><ChevronRight className="h-5 w-5" /></Button>
         {(!isThisMonth || sel !== today) && <Button variant="outline" className="h-9 px-2.5 sm:px-3 rounded-full shrink-0" onClick={goToday}>오늘</Button>}
         {loading && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />}
-        <div className="ml-auto flex h-10 shrink-0 items-center rounded-full bg-muted p-1" role="group" aria-label="보기">
+        <div className="ml-auto flex h-10 shrink-0 items-center rounded-xl bg-foreground/[0.06] p-1" role="group" aria-label="보기">
           {([["month", "달력"], ["list", "목록"]] as const).map(([v, l]) => (
             <button key={v} type="button" aria-pressed={view === v} onClick={() => setV(v)}
-              className={cn("h-8 px-2.5 sm:px-3 rounded-full text-sm", view === v ? "bg-card shadow-sm font-semibold" : "text-muted-foreground")}>{l}</button>
+              className={cn("h-8 px-2.5 sm:px-3 rounded-lg text-sm", view === v ? "bg-card shadow-sm font-semibold" : "text-muted-foreground")}>{l}</button>
           ))}
         </div>
       </div>
@@ -152,10 +152,10 @@ export default function CompanyCalendar() {
           className={cn("h-10 px-3 sm:px-3.5 rounded-full border text-sm font-medium inline-flex items-center gap-1.5", filter.mine ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground")}>
           <UserRound className="h-4 w-4" /> 내 일정만
         </button>
-        <div className="flex h-10 items-center rounded-full bg-muted p-1" role="group" aria-label="지점">
+        <div className="flex h-10 items-center rounded-xl bg-foreground/[0.06] p-1" role="group" aria-label="지점">
           {(["all", "장흥", "강진"] as const).map((b) => (
             <button key={b} type="button" aria-pressed={filter.branch === b} onClick={() => setF({ ...filter, branch: b })}
-              className={cn("h-8 px-2.5 sm:px-3 rounded-full text-sm", filter.branch === b ? "bg-card shadow-sm font-semibold" : "text-muted-foreground")}>{b === "all" ? "전체" : b}</button>
+              className={cn("h-8 px-2.5 sm:px-3 rounded-lg text-sm", filter.branch === b ? "bg-card shadow-sm font-semibold" : "text-muted-foreground")}>{b === "all" ? "전체" : b}</button>
           ))}
         </div>
         <Popover>
@@ -229,7 +229,7 @@ export default function CompanyCalendar() {
             <div className="flex items-center gap-2">
               <h2 className="text-lg font-bold">{dayLabel(sel)}</h2>
               {relLabel(sel, today) && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{relLabel(sel, today)}</span>}
-              <Button variant="outline" className="ml-auto h-10 rounded-full gap-1" onClick={() => openNew(sel)}><Plus className="h-4 w-4" /> 일정</Button>
+              <Button variant="outline" className="ml-auto h-10 rounded-xl gap-1" onClick={() => openNew(sel)}><Plus className="h-4 w-4" /> 일정</Button>
             </div>
             <DayList items={selItems} myName={myName} onOpen={openItem} offDay={isOffDay(sel, map.get(sel))} />
             {canVisits && (undated.data ?? 0) > 0 && (

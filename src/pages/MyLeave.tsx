@@ -24,12 +24,17 @@ export default function MyLeave() {
   const today = kstDate();
 
   if (meLoading) return <Skeleton className="h-40 rounded-3xl" />;
-  if (!me) return <p className="text-sm text-muted-foreground">이 계정에 직원 정보가 연결돼 있지 않아요. 대시보드에서 연결하거나 관리자에게 부탁해 주세요.</p>;
+  if (!me) return (
+    <div className="space-y-4">
+      <PageHeader title="내 휴가" />
+      <p className="text-sm text-muted-foreground">이 계정에 직원 정보가 연결돼 있지 않아요. 대시보드에서 연결하거나 관리자에게 부탁해 주세요.</p>
+    </div>
+  );
 
   return (
-    <div className="space-y-5 max-w-4xl">
+    <div className="space-y-4">
       <PageHeader title="내 휴가" sub={`${me.name} · 연차·반차·병가 신청과 기록`}
-        actions={<Button className="h-11 rounded-full gap-1.5" onClick={() => setOpen(true)}><Plus className="h-4 w-4" /> 휴가 신청</Button>} />
+        actions={<Button className="h-11 rounded-xl gap-1.5" onClick={() => setOpen(true)}><Plus className="h-4 w-4" /> 휴가 신청</Button>} />
 
       <section className="rounded-3xl border border-border/70 bg-card card-shadow p-4 sm:p-5 space-y-3">
         <h2 className="font-bold flex items-center gap-2"><Plane className="h-5 w-5 text-primary" /> 연차 현황</h2>

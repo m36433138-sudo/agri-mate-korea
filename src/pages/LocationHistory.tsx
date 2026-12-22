@@ -15,7 +15,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { MapPin, Clock, User, LogIn, LogOut, RefreshCw, Calendar } from "lucide-react";
+import { Clock, User, LogIn, LogOut, RefreshCw, Calendar } from "lucide-react";
+import { PageHeader } from "@/components/page/PageParts";
 import { todayKst } from "@/lib/kstDate";
 
 const TECH_COLORS: Record<string, string> = {
@@ -134,18 +135,10 @@ export default function LocationHistory() {
   }, [records]);
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight flex items-center gap-2">
-          <MapPin className="h-6 w-6" />
-          출퇴근 위치 이력
-        </h1>
-        <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isLoading}>
-          <RefreshCw className={`h-4 w-4 mr-1 ${isLoading ? "animate-spin" : ""}`} />
-          새로고침
-        </Button>
-      </div>
+    <div className="space-y-4">
+      <PageHeader title="위치 이력" sub="출근·퇴근할 때 남은 위치예요" actions={
+        <Button variant="outline" className="h-11 w-11 rounded-xl bg-card p-0" onClick={() => refetch()} disabled={isLoading} aria-label="새로고침" title="새로고침"><RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} /></Button>
+      } />
 
       {/* Filters */}
       <Card>

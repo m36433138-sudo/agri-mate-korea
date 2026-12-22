@@ -63,7 +63,7 @@ export function ProductGrid({ products, onOpen, renderAction, showInactive = tru
           return (
             <button key={g} role="tab" aria-selected={on} onClick={() => { setGroup(g); setCat(""); }}
               className={cn("shrink-0 h-10 px-3.5 rounded-full border text-sm font-medium flex items-center gap-1.5 transition-colors",
-                on ? "bg-foreground text-background border-foreground" : "bg-card text-muted-foreground hover:text-foreground")}>
+                on ? "border-primary bg-primary/10 font-semibold text-primary" : "bg-card text-muted-foreground hover:text-foreground")}>
               <Icon className="h-4 w-4" />{g}<span className={cn("text-xs tabular-nums", on ? "opacity-70" : "opacity-60")}>{g === "전체" ? visible.length : counts.get(g)}</span>
             </button>
           );

@@ -48,7 +48,7 @@ export default function AppUpdates() {
   return (
     <div className="space-y-5 max-w-3xl">
       <PageHeader title="업데이트 소식" sub="전산에 무엇이 새로 생기고, 바뀌고, 없어졌는지"
-        actions={isAdmin ? <Button className="h-11 rounded-full gap-1.5" onClick={() => setEdit({ kind: "추가", published_on: kst() })}><Plus className="h-4 w-4" /> 소식 쓰기</Button> : undefined} />
+        actions={isAdmin ? <Button className="h-11 rounded-xl gap-1.5" onClick={() => setEdit({ kind: "추가", published_on: kst() })}><Plus className="h-4 w-4" /> 소식 쓰기</Button> : undefined} />
       <Segmented<"전체" | AppUpdate["kind"]> label="종류" value={kind} onChange={setKind} options={(["전체", ...UPDATE_KINDS] as const).map((k) => ({ value: k, label: k }))} />
       {isLoading ? <Skeleton className="h-40 rounded-3xl" /> : byDate.length === 0 ? (
         <p className="text-sm text-muted-foreground rounded-3xl border border-dashed p-6 text-center">아직 소식이 없어요.</p>

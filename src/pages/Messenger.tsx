@@ -1,9 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import {
-  MessageSquare, Send, Paperclip, Search, Plus, Users, X, Download,
-  Trash2, LogOut, Tractor, User as UserIcon, Loader2,
-} from "lucide-react";
+import { Send, Paperclip, Search, Plus, Users, X, Download, Trash2, LogOut, Tractor, User as UserIcon, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -16,6 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useUserRole } from "@/hooks/useUserRole";
 import { CustomerSearchInput } from "@/components/CustomerSearchInput";
 import { MachineSearchInput } from "@/components/MachineSearchInput";
+import { PageHeader } from "@/components/page/PageParts";
 import {
   useChatRooms, useChatMessages, useChatStaff, useMessengerActions,
   useMessageSearch, getChatFileUrl, type RoomSummary,
@@ -79,25 +77,10 @@ export default function Messenger() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight flex items-center gap-2">
-            <MessageSquare className="h-5 w-5 text-primary" />
-            사내 메신저
-          </h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            관리자·직원 전용 · 1:1 및 단체 대화
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => setSearchOpen(true)}>
-            <Search className="h-4 w-4 mr-1.5" /> 메시지 검색
-          </Button>
-          <Button size="sm" onClick={() => setNewRoomOpen(true)}>
-            <Plus className="h-4 w-4 mr-1.5" /> 새 대화
-          </Button>
-        </div>
-      </div>
+      <PageHeader title="사내 메신저" sub="관리자·직원 전용 · 1:1 및 단체 대화" actions={<>
+        <Button variant="outline" className="h-11 rounded-xl bg-card" onClick={() => setSearchOpen(true)}><Search className="h-4 w-4" /> 메시지 검색</Button>
+        <Button className="h-11 rounded-xl px-5" onClick={() => setNewRoomOpen(true)}><Plus className="h-4 w-4" /> 새 대화</Button>
+      </>} />
 
       <div className="grid grid-cols-1 md:grid-cols-[300px_1fr] gap-4 h-[calc(100vh-190px)] min-h-[500px]">
         {/* 대화방 목록 */}

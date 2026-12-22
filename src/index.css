@@ -118,8 +118,8 @@
     --sidebar-foreground: 240 5% 80%;
     --sidebar-primary: 0 0% 96%;
     --sidebar-primary-foreground: 240 6% 8%;
-    --sidebar-accent: 0 0% 96%;          /* 선택된 메뉴: 흰 알약 */
-    --sidebar-accent-foreground: 240 6% 8%;
+    --sidebar-accent: 215 55% 19%;         /* 선택된 메뉴: 옅은 파랑 (밝은 화면·즐겨찾기와 같은 뜻) */
+    --sidebar-accent-foreground: 213 95% 76%;
     --sidebar-border: 240 4% 17%;
     --sidebar-ring: 215 91% 62%;
 
@@ -208,6 +208,9 @@
 .page-enter {
   animation: page-enter 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
+/* 같은 메뉴 안에서 탭만 바꿀 때: 제목 줄이 흔들리지 않게 흐리게만 바뀐다 */
+@keyframes page-swap { from { opacity: 0.35; } to { opacity: 1; } }
+.page-swap { animation: page-swap 0.2s ease-out both; }
 @keyframes route-progress {
   0%   { transform: scaleX(0); opacity: 1; }
   70%  { transform: scaleX(0.85); opacity: 1; }
@@ -220,7 +223,7 @@
   animation: route-progress 0.6s ease-out forwards;
 }
 @media (prefers-reduced-motion: reduce) {
-  .page-enter, .route-progress { animation-duration: 0.01s; }
+  .page-enter, .page-swap, .route-progress { animation-duration: 0.01s; }
 }
 
 /* ── Ripple ── */
@@ -272,16 +275,6 @@
 .dark .card-shadow {
   box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.05), 0 8px 24px hsl(0 0% 0% / 0.25);
 }
-/* 선택된 메뉴: 알약 안의 아이콘 원을 반대색으로 (밝은 모드 파랑 원, 어두운 모드 검은 원) */
-.nav-active .nav-icon {
-  background: hsl(var(--primary));
-  color: hsl(var(--primary-foreground));
-}
-.dark .nav-active .nav-icon {
-  background: hsl(var(--sidebar-accent-foreground));
-  color: hsl(var(--sidebar-accent));
-}
-
 /* AI 카드 배경 */
 .ai-gradient {
   background:
@@ -323,6 +316,10 @@
   main { padding: 0 !important; }
   .min-h-screen { min-height: auto !important; }
 }
+
+/* 옆으로 밀리는 탭 줄: 스크롤 막대는 감추고 끝을 흐리게 해서 알린다 (ScrollRow) */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
 
 /* 도면 카드: 화면 밖 카드는 그리지 않아 느린 컴퓨터에서도 스크롤이 부드럽다 */
 .diagram-card {

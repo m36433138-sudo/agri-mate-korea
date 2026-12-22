@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import { useUserRole } from "@/hooks/useUserRole";
 import { formatPrice } from "@/lib/formatters";
 import { PartSaleDialog } from "@/components/partSales/PartSaleDialog";
@@ -10,8 +9,8 @@ import { PartSaleDetailDialog } from "@/components/partSales/PartSaleDetailDialo
 import { usePartSales } from "@/components/partSales/usePartSales";
 import type { PartSaleRow } from "@/components/partSales/types";
 import { buyerOf, PAYMENT_MODE_LABELS } from "@/components/partSales/types";
-import { ShoppingCart, Plus, Search } from "lucide-react";
-import { PageHeader, SearchField, Segmented } from "@/components/page/PageParts";
+import { Plus } from "lucide-react";
+import { FilterPick, PageHeader, SearchField } from "@/components/page/PageParts";
 
 type Period = "today" | "month" | "last" | "all";
 
@@ -65,7 +64,7 @@ export default function PartSalesPage() {
         title="부품 판매"
         sub="카운터 판매 · 외상은 미수금으로 자동 등록"
         actions={canManage ? (
-          <Button onClick={() => setNewOpen(true)} className="h-11 rounded-full px-5">
+          <Button onClick={() => setNewOpen(true)} className="h-11 rounded-xl px-5">
             <Plus className="h-4 w-4 mr-1" /> 부품 판매 등록
           </Button>
         ) : undefined}
@@ -91,23 +90,12 @@ export default function PartSalesPage() {
         </CardContent></Card>
       </div>
 
-      <div className="flex flex-col lg:flex-row lg:items-center gap-2">
-        {/* 휴대폰에서는 기간·지점을 한 줄씩 (한 줄에 두면 「강진」이 가려져요) */}
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-          <Segmented<Period>
-            label="기간"
-            value={period}
-            onChange={setPeriod}
-            options={[{ value: "today", label: "오늘" }, { value: "month", label: "이번 달" }, { value: "last", label: "지난 달" }, { value: "all", label: "전체" }]}
-          />
-          <Segmented<"all" | "장흥" | "강진">
-            label="조회 지점"
-            value={branch}
-            onChange={setBranch}
-            options={[{ value: "all", label: "두 지점" }, { value: "장흥", label: "장흥" }, { value: "강진", label: "강진" }]}
-          />
-        </div>
-        <SearchField value={q} onChange={setQ} placeholder="고객, 전화, 부품번호, 품명" className="lg:max-w-sm lg:ml-auto" />
+      <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-center">
+        <SearchField value={q} onChange={setQ} placeholder="고객, 전화, 부품번호, 품명" className="col-span-full md:min-w-[14rem]" />
+        <FilterPick<Period> label="기간" value={period} onChange={setPeriod}
+          options={[{ value: "today", label: "오늘" }, { value: "month", label: "이번 달" }, { value: "last", label: "지난 달" }, { value: "all", label: "전체 기간" }]} />
+        <FilterPick<"all" | "장흥" | "강진"> label="조회 지점" value={branch} onChange={setBranch}
+          options={[{ value: "all", label: "두 지점" }, { value: "장흥", label: "장흥" }, { value: "강진", label: "강진" }]} />
       </div>
 
       <Card>

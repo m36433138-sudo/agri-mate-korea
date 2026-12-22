@@ -130,8 +130,8 @@ export default function BillsBoard({ settlements }: { settlements: Settlement[] 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Button className="h-11 rounded-full gap-1.5" disabled={busy} onClick={() => fileRef.current?.click()}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}조기결제 내역 올리기</Button>
-        <Button variant="outline" className="h-11 rounded-full bg-card gap-1.5" onClick={() => setDraft(emptyBillDraft(settlements[0]?.branch ?? "장흥"))}><PenLine className="h-4 w-4" />어음 적기</Button>
+        <Button className="h-11 rounded-xl gap-1.5" disabled={busy} onClick={() => fileRef.current?.click()}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}조기결제 내역 올리기</Button>
+        <Button variant="outline" className="h-11 rounded-xl bg-card gap-1.5" onClick={() => setDraft(emptyBillDraft(settlements[0]?.branch ?? "장흥"))}><PenLine className="h-4 w-4" />어음 적기</Button>
         <input ref={fileRef} type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" className="hidden"
           onChange={(e) => { const f = e.target.files?.[0]; if (f) void read(f); e.target.value = ""; }} />
       </div>

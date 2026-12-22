@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import {
   BOARD_STATUSES,
@@ -20,7 +20,7 @@ import {
   Building2, ChevronRight, Pencil, Plus, Trash2, Camera, CheckCircle2, MoreHorizontal, ClipboardList,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { PageHeader, SearchField } from "@/components/page/PageParts";
+import { PageHeader, SearchField, SectionTabs } from "@/components/page/PageParts";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -57,6 +57,7 @@ export default function InsuranceRepairs() {
   const qc = useQueryClient();
 
   const [search, setSearch] = useState("");
+  const [tab, setTab] = useState<"board" | "done">("board");
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<InsuranceRepair | null>(null);
   const [companyOpen, setCompanyOpen] = useState(false);
@@ -163,31 +164,29 @@ export default function InsuranceRepairs() {
   const claimSum = active.reduce((s, r) => s + (r.claim_amount ?? 0), 0);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <PageHeader
-        title="보험수리 관리"
+        title="보험수리"
         sub={<>진행중 {active.length}건{claimSum > 0 && <> · 청구 예정 {won(claimSum)}</>}<span className="hidden lg:inline"> · 접수 → 수리 → 청구 → 입금 → 완료</span></>}
         actions={
           <>
-            <Button variant="outline" className="h-11 rounded-full bg-card" onClick={() => setCompanyOpen(true)}>
+            <Button variant="outline" className="h-11 rounded-xl bg-card" onClick={() => setCompanyOpen(true)}>
               <Building2 className="h-4 w-4 mr-1.5" /> 보험사 주소록
             </Button>
-            <Button className="h-11 rounded-full px-5" onClick={openNew}>
+            <Button className="h-11 rounded-xl px-5" onClick={openNew}>
               <Plus className="h-4 w-4 mr-1" /> 보험수리 등록
             </Button>
           </>
         }
       />
 
+      <SectionTabs<"board" | "done"> label="보험수리 화면" value={tab} onChange={setTab}
+        options={[{ value: "board", label: "진행 중", count: active.length }, { value: "done", label: "완료", count: done.length }]} />
       <SearchField value={search} onChange={setSearch} placeholder="고객, 기계, 보험사, 접수번호로 찾기" className="max-w-xl" />
 
-      <Tabs defaultValue="board">
-        <TabsList>
-          <TabsTrigger value="board">진행중 {active.length}</TabsTrigger>
-          <TabsTrigger value="done">완료된 항목 {done.length}</TabsTrigger>
-        </TabsList>
+      <Tabs value={tab}>
 
-        <TabsContent value="board" className="mt-4">
+        <TabsContent value="board" className="mt-0">
           {isLoading ? (
             <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-5">{[1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-48 rounded-3xl" />)}</div>
           ) : (
@@ -205,7 +204,7 @@ export default function InsuranceRepairs() {
                         onClick={() => setPhoneStatus(st as InsuranceStatus | "전체")}
                         aria-pressed={on}
                         className={`min-w-0 h-11 px-2 rounded-xl border text-[13px] font-medium flex items-center justify-center gap-1 transition-colors ${
-                          on ? "bg-foreground text-background border-foreground" : "bg-card border-border/70 text-muted-foreground"
+                          on ? "border-primary bg-primary/10 font-semibold text-primary" : "bg-card border-border/70 text-muted-foreground"
                         }`}
                       >
                         {st !== "전체" && <i className="w-2 h-2 rounded-full shrink-0" style={{ background: STATUS_DOT[st as InsuranceStatus] }} />}
@@ -248,7 +247,7 @@ export default function InsuranceRepairs() {
         </TabsContent>
 
         {/* 완료된 항목 */}
-        <TabsContent value="done" className="mt-4">
+        <TabsContent value="done" className="mt-0">
           {done.length === 0 ? (
             <div className="rounded-3xl border border-border/70 bg-card py-12 text-center text-sm text-muted-foreground">완료된 항목이 없습니다.</div>
           ) : (

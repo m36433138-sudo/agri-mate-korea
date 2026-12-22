@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { FileUp, Loader2, PenLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Segmented } from "@/components/page/PageParts";
+import { SubTabs } from "@/components/page/PageParts";
 import { Note, Warn } from "@/components/accounting/AccParts";
 import type { PurchaseRow } from "@/lib/purchases";
 import {
@@ -77,10 +77,8 @@ export default function SettlementBoard({ purchases, canApply }: { purchases: Pu
   };
 
   const switcher = (
-    <div className="overflow-x-auto -mx-1 px-1">
-      <Segmented<View> label="얀마 정산 보기" value={view} onChange={setView}
-        options={[{ value: "settle", label: "정산서" }, { value: "bills", label: `어음·조기결제${open.length ? ` ${open.length}` : ""}` }, { value: "finance", label: "판매금융·융자금" }]} />
-    </div>
+    <SubTabs<View> label="얀마 정산 보기" value={view} onChange={setView}
+      options={[{ value: "settle", label: "정산서" }, { value: "bills", label: "어음·조기결제", count: open.length }, { value: "finance", label: "판매금융·융자금" }]} />
   );
   if (view === "bills") return <div className="space-y-3">{switcher}<BillsBoard settlements={settlements} /></div>;
   if (view === "finance") return <div className="space-y-3">{switcher}<FinanceBoard settlements={settlements} /></div>;
@@ -89,8 +87,8 @@ export default function SettlementBoard({ purchases, canApply }: { purchases: Pu
     <div className="space-y-3">
       {switcher}
       <div className="flex flex-wrap items-center gap-2">
-        <Button className="h-11 rounded-full gap-1.5" disabled={!!busy} onClick={() => fileRef.current?.click()}><FileUp className="h-4 w-4" />정산서 올리기</Button>
-        <Button variant="outline" className="h-11 rounded-full bg-card gap-1.5" disabled={!!busy} onClick={() => setEditing(emptySettlement(lastMonth(today), settlements[0]?.branch ?? "장흥"))}><PenLine className="h-4 w-4" />직접 적기</Button>
+        <Button className="h-11 rounded-xl gap-1.5" disabled={!!busy} onClick={() => fileRef.current?.click()}><FileUp className="h-4 w-4" />정산서 올리기</Button>
+        <Button variant="outline" className="h-11 rounded-xl bg-card gap-1.5" disabled={!!busy} onClick={() => setEditing(emptySettlement(lastMonth(today), settlements[0]?.branch ?? "장흥"))}><PenLine className="h-4 w-4" />직접 적기</Button>
         <input ref={fileRef} type="file" accept="application/pdf,image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void read(f); e.target.value = ""; }} />
       </div>
       {busy && <div className="rounded-xl border border-primary/40 bg-primary/10 text-primary px-4 py-3 text-sm flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />{busy}</div>}

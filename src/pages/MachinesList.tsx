@@ -6,15 +6,14 @@ import { useListFilter } from "@/hooks/useListFilter";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useUserRole } from "@/hooks/useUserRole";
 import { SellMachinePicker } from "@/components/machines/SellMachinePicker";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MachineBadges } from "@/components/StatusBadge";
 import { isOtherMachine } from "@/lib/otherMachine";
 import { formatPrice, formatDate } from "@/lib/formatters";
-import { Plus, Upload, Trash2, FileSpreadsheet, Zap, MoreHorizontal, Tractor, Recycle, HandCoins, Link2, AlertTriangle } from "lucide-react";
-import { PageHeader, SearchField, ShowMore, Segmented } from "@/components/page/PageParts";
+import { Plus, Upload, Trash2, FileSpreadsheet, Zap, MoreHorizontal, Tractor, HandCoins, Link2, AlertTriangle } from "lucide-react";
+import { FilterPick, PageHeader, SearchField, ShowMore } from "@/components/page/PageParts";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -23,7 +22,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { MachineWithCustomer } from "@/types/database";
 import { validateMachineTypeClassification } from "@/lib/machineValidation";
@@ -31,6 +29,7 @@ import { fetchAllRows } from "@/lib/pagination";
 import { planterAttachment } from "@/lib/attachments";
 import { toastDeleted } from "@/components/trash/undoDelete";
 import AddMachineDialog from "@/components/machines/AddMachineDialog";
+import { cn } from "@/lib/utils";
 import { kindOf, matchesKind, needsSerialCheck, type KindFilter } from "@/lib/machineKind";
 
 const CLASSIFICATIONS = ["농업용트랙터", "콤바인", "이앙기", "기타"];
@@ -183,23 +182,19 @@ export default function MachinesList() {
     <div className="space-y-4 sm:space-y-5">
       <PageHeader
         title="기계관리"
-        className="gap-3 sm:flex-wrap"
         sub={isError ? "조회 실패" : isLoading ? "불러오는 중…" :
           <>본기계 {kindCount("본기계").toLocaleString("ko-KR")}대 · 작업기 {kindCount("작업기").toLocaleString("ko-KR")}대 · 재고 {inStockCount.toLocaleString("ko-KR")}대{otherCount > 0 && ` · 타사기계 ${otherCount.toLocaleString("ko-KR")}대`}</>}
         actions={
           <>
-            <Button asChild variant="outline" className="h-11 flex-1 rounded-xl bg-card px-2 sm:flex-none sm:px-4">
-              <Link to="/used-machines"><Recycle className="h-4 w-4 mr-1.5" /> 중고기계</Link>
-            </Button>
             {canSell && (
-              <Button variant="outline" className="h-11 flex-1 rounded-xl bg-card px-2 sm:flex-none sm:px-4" onClick={() => setSellOpen(true)}>
+              <Button variant="outline" className="h-11 rounded-xl bg-card px-2 sm:px-4" onClick={() => setSellOpen(true)}>
                 <HandCoins className="h-4 w-4 mr-1.5" /> 기계 판매
               </Button>
             )}
-            <Button variant="outline" className="h-11 flex-1 rounded-xl bg-card px-2 sm:flex-none sm:px-4 hidden sm:inline-flex" onClick={() => setBulkOpen(true)}>
+            <Button variant="outline" className="h-11 rounded-xl bg-card px-2 sm:px-4 hidden sm:inline-flex" onClick={() => setBulkOpen(true)}>
               <Upload className="h-4 w-4 mr-1.5" /> 일괄 등록
             </Button>
-            <Button className="h-11 flex-1 rounded-xl px-2 sm:flex-none sm:px-5" onClick={() => setOpen(true)}>
+            <Button className="h-11 rounded-xl px-2 sm:px-5" onClick={() => setOpen(true)}>
               <Plus className="h-4 w-4 mr-1" /> 기계 등록
             </Button>
           </>
@@ -209,48 +204,19 @@ export default function MachinesList() {
 
       <div role="search" aria-label="기계 검색" className="space-y-2">
         <SearchField value={search} onChange={setSearch} placeholder="모델·제조번호·키 번호·고객·제조사" />
-        <div className="flex flex-wrap items-center gap-2 [&_button]:text-[13px] lg:[&_button]:text-sm">
-          <Segmented
-            label="구분"
-            value={kindTab}
-            onChange={(v) => setKindTab(v as KindFilter)}
-            options={[
-              { value: "본기계", label: "본기계" },
-              { value: "작업기", label: "작업기" },
-              { value: "전체", label: "모두" },
-            ]}
-          />
+        <div className={cn("grid gap-2 md:flex md:flex-wrap md:items-center", kindTab === "작업기" ? "grid-cols-2" : "grid-cols-3")}>
+          <FilterPick<KindFilter> label="구분" value={kindTab} onChange={setKindTab}
+            options={[{ value: "본기계", label: "본기계" }, { value: "작업기", label: "작업기" }, { value: "전체", label: "모두" }]} />
+          {kindTab !== "작업기" && <FilterPick label="기종" value={typeTab} onChange={setTypeTab}
+            options={[{ value: "전체", label: "전체 기종" }, { value: "농업용트랙터", label: "트랙터" }, { value: "콤바인", label: "콤바인" }, { value: "이앙기", label: "이앙기" }, { value: "기타", label: "기타" }]} />}
+          <FilterPick label="상태" value={statusTab} onChange={setStatusTab}
+            options={[{ value: "전체", label: "전체 상태" }, { value: "재고중", label: "재고중" }, { value: "판매완료", label: "판매완료" }, { value: "타사기계", label: "타사기계" }]} />
           {checkCount > 0 && (
             <button type="button" aria-pressed={checkOnly} onClick={() => setCheckOnly((v) => !v)}
-              className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3 font-medium transition-colors ${checkOnly ? "border-amber-500 bg-amber-500/15 text-amber-800 dark:text-amber-200" : "border-border/70 bg-card text-muted-foreground hover:text-foreground"}`}>
+              className={`col-span-full inline-flex min-h-10 items-center gap-1.5 justify-self-start rounded-full border px-3 text-[13px] font-medium transition-colors ${checkOnly ? "border-amber-500 bg-amber-500/15 text-amber-800 dark:text-amber-200" : "border-border/70 bg-card text-muted-foreground hover:text-foreground"}`}>
               <AlertTriangle className="h-3.5 w-3.5" />제조번호 확인 필요 {checkCount.toLocaleString("ko-KR")}
             </button>
           )}
-        </div>
-        <div className="grid gap-2 md:grid-cols-2 [&_button]:min-w-0 [&_button]:flex-1 [&_button]:px-1 [&_button]:text-[13px] lg:[&_button]:text-sm">
-          {kindTab !== "작업기" && <Segmented
-            label="기종"
-            value={typeTab}
-            onChange={setTypeTab}
-            options={[
-              { value: "전체", label: "전체 기종" },
-              { value: "농업용트랙터", label: "트랙터" },
-              { value: "콤바인", label: "콤바인" },
-              { value: "이앙기", label: "이앙기" },
-              { value: "기타", label: "기타" },
-            ]}
-          />}
-          <Segmented
-            label="상태"
-            value={statusTab}
-            onChange={setStatusTab}
-            options={[
-              { value: "전체", label: "전체 상태" },
-              { value: "재고중", label: "재고중" },
-              { value: "판매완료", label: "판매완료" },
-              { value: "타사기계", label: "타사기계" },
-            ]}
-          />
         </div>
         {hasFilters && !isError && !isLoading && (
           <div className="flex items-center justify-between gap-2 px-1 text-sm">

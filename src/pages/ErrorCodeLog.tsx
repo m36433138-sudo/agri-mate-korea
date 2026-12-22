@@ -8,9 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/hooks/use-toast";
-import { AlertTriangle, BookOpen, CheckCircle2, ClipboardList, Loader2, Plus, Search } from "lucide-react";
-import { PageHeader } from "@/components/page/PageParts";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AlertTriangle, CheckCircle2, Loader2, Plus, Search } from "lucide-react";
+import { PageHeader, SectionTabs } from "@/components/page/PageParts";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { fetchAllRows } from "@/lib/pagination";
 import { buildRecordIndex, type CatalogEntry } from "@/lib/errorCodeCatalog";
 import { errorCodeMatches } from "@/lib/errorCodes";
@@ -128,28 +128,25 @@ export default function ErrorCodeLog() {
   const unresolved = rows.filter((r) => !r.is_resolved).length;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <PageHeader
         title="에러코드"
         sub={<>얀마 TTS 2025·QR 자료 {catalog.length.toLocaleString()}개<span className="hidden sm:inline"> · 코드를 누르면 매뉴얼 조치와 우리 수리 기록을 함께 봐요</span></>}
         actions={canManage ? (
-          <Button className="h-11 rounded-full px-5 gap-1.5" onClick={() => startAdd("")}>
+          <Button className="h-11 rounded-xl px-5 gap-1.5" onClick={() => startAdd("")}>
             <Plus className="h-4 w-4" /> 에러코드 등록
           </Button>
         ) : undefined}
       />
 
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="grid grid-cols-2 w-full sm:w-auto sm:inline-grid">
-          <TabsTrigger value="catalog" className="gap-1.5"><BookOpen className="h-4 w-4" /> 전체 에러코드</TabsTrigger>
-          <TabsTrigger value="records" className="gap-1.5"><ClipboardList className="h-4 w-4" /> 수리 기록 {rows.length}</TabsTrigger>
-        </TabsList>
+      <SectionTabs label="에러코드 화면" value={tab} onChange={setTab} options={[{ value: "catalog", label: "전체 에러코드" }, { value: "records", label: "우리 수리 기록", count: rows.length }]} />
 
-        <TabsContent value="catalog" className="mt-4">
+      <Tabs value={tab}>
+        <TabsContent value="catalog" className="mt-0">
           <ErrorCodeCatalogList entries={catalog} loading={catalogLoading} recordCount={recordCount} onOpen={setDetail} />
         </TabsContent>
 
-        <TabsContent value="records" className="mt-4 space-y-5">
+        <TabsContent value="records" className="mt-0 space-y-5">
       <div className="grid grid-cols-3 gap-3">
         <Card>
           <CardContent className="p-4">

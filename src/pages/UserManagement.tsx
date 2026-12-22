@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
@@ -9,18 +10,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
-import {
-  Search, Plus, Settings, Shield, ShieldCheck, User,
-  Briefcase, Wrench, ClipboardList, Pencil, Trash2,
-  UserCheck, Calendar, MapPin, Phone, Banknote, Link2, UserPlus, Unlink, Eye,
-} from "lucide-react";
+import { Search, Plus, Settings, Shield, ShieldCheck, User, Briefcase, Wrench, ClipboardList, Pencil, Trash2, Calendar, MapPin, Phone, Banknote, Link2, UserPlus, Unlink } from "lucide-react";
 import type { AppRole } from "@/hooks/useUserRole";
 import type { Customer } from "@/types/database";
 import { PERMISSION_GROUPS, PERMISSION_LABELS, PERMISSION_PRESETS, ALL_PERMISSIONS, STAFF_SHARED_PERMISSIONS, RISK_LABEL, riskSummary, type PermissionRisk } from "@/lib/permissions";
 import PermissionOverview, { RiskBadge, RISK_TONE } from "@/components/users/PermissionOverview";
+import { PageHeader, SectionNav } from "@/components/page/PageParts";
+import { USER_SECTIONS, validTab } from "@/lib/sectionTabs";
 import { todayKst } from "@/lib/kstDate";
 
 type TeamType = "영업팀" | "기사팀" | "사무팀";
@@ -58,34 +56,15 @@ type Employee = {
 
 // ─── 메인 컴포넌트 ────────────────────────────────────────────
 export default function UserManagement() {
-  const [tab, setTab] = useState<"accounts" | "employees" | "overview">("accounts");
+  const [params, setParams] = useSearchParams();
+  const tab = validTab(USER_SECTIONS, params.get("tab"));
   const [overviewPerm, setOverviewPerm] = useState<string | null>(null);
 
   return (
-    <div className="space-y-5">
-      <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight">사용자 관리</h1>
-      <Tabs value={tab} onValueChange={v => setTab(v as any)}>
-        <TabsList>
-          <TabsTrigger value="accounts" className="gap-1.5">
-            <Shield className="h-4 w-4" /> 계정 관리
-          </TabsTrigger>
-          <TabsTrigger value="employees" className="gap-1.5">
-            <UserCheck className="h-4 w-4" /> 직원 관리
-          </TabsTrigger>
-          <TabsTrigger value="overview" className="gap-1.5">
-            <Eye className="h-4 w-4" /> 권한 한눈에
-          </TabsTrigger>
-        </TabsList>
-        <TabsContent value="accounts" className="mt-4">
-          <AccountsTab />
-        </TabsContent>
-        <TabsContent value="employees" className="mt-4">
-          <EmployeesTab />
-        </TabsContent>
-        <TabsContent value="overview" className="mt-4">
-          <PermissionOverview onOpen={setOverviewPerm} />
-        </TabsContent>
-      </Tabs>
+    <div className="space-y-4">
+      <PageHeader title="사용자 관리" sub="로그인 계정과 직원 정보를 잇고, 메뉴마다 볼 수 있는 사람을 정해요" />
+      <SectionNav label="사용자 관리 화면" groups={USER_SECTIONS} value={tab} onChange={(v) => setParams(v === "accounts" ? {} : { tab: v }, { replace: true })} />
+      {tab === "employees" ? <EmployeesTab /> : tab === "overview" ? <PermissionOverview onOpen={setOverviewPerm} /> : <AccountsTab />}
       {overviewPerm && <PermissionsDialog employeeId={overviewPerm} onClose={() => setOverviewPerm(null)} />}
     </div>
   );
@@ -188,8 +167,8 @@ function AccountsTab() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <p className="text-sm text-muted-foreground">전체 {users?.length ?? 0}명</p>
-        <Button onClick={() => setCreateOpen(true)} size="sm">
-          <Plus className="h-4 w-4 mr-1" /> 계정 생성
+        <Button onClick={() => setCreateOpen(true)} className="h-11 rounded-xl px-5">
+          <Plus className="h-4 w-4" /> 계정 생성
         </Button>
       </div>
 
@@ -482,8 +461,8 @@ function EmployeesTab() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <p className="text-sm text-muted-foreground">전체 {employees?.length ?? 0}명</p>
-        <Button onClick={() => { setEditTarget(null); setAddOpen(true); }} size="sm">
-          <Plus className="h-4 w-4 mr-1" /> 직원 등록
+        <Button onClick={() => { setEditTarget(null); setAddOpen(true); }} className="h-11 rounded-xl px-5">
+          <Plus className="h-4 w-4" /> 직원 등록
         </Button>
       </div>
 

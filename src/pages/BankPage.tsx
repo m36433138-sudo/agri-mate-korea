@@ -4,7 +4,8 @@ import { ChevronRight, FileUp, Landmark, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { PageHeader, Segmented } from "@/components/page/PageParts";
+import { PageHeader, SectionNav } from "@/components/page/PageParts";
+import { BANK_SECTIONS, validTab } from "@/lib/sectionTabs";
 import { won } from "@/components/purchases/purchaseData";
 import { BalanceCards } from "@/components/bank/BalanceCards";
 import { BankSettingsDialog } from "@/components/bank/BankSettingsDialog";
@@ -20,7 +21,6 @@ import { ALL_COMPANIES, balanceTotals, filterAccounts } from "@/lib/bankReconcil
 import { cn } from "@/lib/utils";
 
 type BankTab = "out" | "tx" | "cash" | "loan";
-const TABS: BankTab[] = ["out", "tx", "cash", "loan"];
 const SUBS: Record<BankTab, string> = {
   out: "회사 통장 잔액을 한 번에 보고, 나간 돈을 정리해요",
   tx: "회사 통장 잔액을 한 번에 보고, 나간 돈을 정리해요",
@@ -37,7 +37,7 @@ export default function BankPage() {
   const { isAdmin, hasPermission } = useUserRole();
   const canManage = hasPermission("manage_bank");
   const [params, setParams] = useSearchParams();
-  const tab: BankTab = TABS.find((t) => t === params.get("tab")) ?? "out";
+  const tab = validTab(BANK_SECTIONS, params.get("tab")) as BankTab;
   const bankTab = tab === "out" || tab === "tx";
   const [company, setCompany] = useState<string>(ALL_COMPANIES);
   const [upload, setUpload] = useState<{ file: File | null } | null>(null);
@@ -51,7 +51,7 @@ export default function BankPage() {
   const canDrop = canManage && bankTab && accounts.some((a) => a.is_active) && !upload && !settings;
 
   return (
-    <div className={cn("space-y-4 max-w-5xl rounded-3xl", over && "outline outline-2 outline-dashed outline-primary outline-offset-8")}
+    <div className={cn("space-y-4 rounded-3xl", over && "outline outline-2 outline-dashed outline-primary outline-offset-8")}
       onDragOver={(e) => { if (canDrop && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
       onDrop={(e) => { if (!canDrop) return; e.preventDefault(); setOver(false); const got = pickBankFile(e.dataTransfer.files); if (got.file) setUpload({ file: got.file }); else toast.error(got.error); }}>
@@ -61,8 +61,8 @@ export default function BankPage() {
           <Button variant="outline" className="h-11 rounded-xl" onClick={() => setSettings(true)}><Settings2 className="h-4 w-4 mr-1.5" />통장 설정</Button>
         </>
       )} />
-      <Segmented<BankTab> label="통장·자금 보기" value={tab} onChange={(t) => setParams((p) => { const n = new URLSearchParams(p); if (t === "out") n.delete("tab"); else n.set("tab", t); n.delete("loan"); return n; }, { replace: true })}
-        options={[{ value: "out", label: `출금 정리${totals.pendingOut ? ` ${totals.pendingOut}` : ""}` }, { value: "tx", label: "거래 내역" }, { value: "cash", label: "현금" }, { value: "loan", label: "대출" }]} />
+      <SectionNav label="통장·자금 화면" groups={BANK_SECTIONS} value={tab} counts={{ out: totals.pendingOut }}
+        onChange={(t) => setParams((p) => { const n = new URLSearchParams(p); if (t === "out") n.delete("tab"); else n.set("tab", t); n.delete("loan"); return n; }, { replace: true })} />
       {tab === "cash" ? <CashBook canManage={canManage} isAdmin={isAdmin} />
         : tab === "loan" ? <LoanBoard accounts={accounts} canManage={canManage} />
         : error ? <p className="text-sm text-destructive">통장을 불러오지 못했어요: {(error as Error).message}</p> : isLoading ? <Skeleton className="h-56 rounded-3xl" /> : accounts.length === 0 ? (

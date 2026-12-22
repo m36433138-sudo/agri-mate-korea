@@ -137,7 +137,7 @@ export default function MachineDetail() {
         <Link to="/machines" className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="h-4 w-4 mr-1" /> 기계 목록
         </Link>
-        <Button variant="outline" className="h-10 rounded-full bg-card" onClick={() => window.print()}>
+        <Button variant="outline" className="h-10 rounded-xl bg-card" onClick={() => window.print()}>
           <Printer className="h-4 w-4 mr-1.5" /> 인쇄
         </Button>
       </div>
@@ -189,11 +189,11 @@ export default function MachineDetail() {
               {kind === "작업기" && <MountedOnLine unit={lite} canManage={canEditSales} />}
             </div>
             <div className="flex flex-col gap-2 shrink-0 print:hidden">
-              <Button variant="outline" onClick={() => setEditOpen(true)} className="h-11 w-11 p-0 rounded-full" aria-label="기계 정보 수정" title="수정">
+              <Button variant="outline" onClick={() => setEditOpen(true)} className="h-11 w-11 p-0 rounded-xl" aria-label="기계 정보 수정" title="수정">
                 <Pencil className="h-4 w-4" />
               </Button>
               {isAdmin && (
-                <Button variant="outline" onClick={() => setMergeOpen(true)} className="h-11 w-11 p-0 rounded-full" aria-label="다른 기계와 합치기" title="다른 기계와 합치기">
+                <Button variant="outline" onClick={() => setMergeOpen(true)} className="h-11 w-11 p-0 rounded-xl" aria-label="다른 기계와 합치기" title="다른 기계와 합치기">
                   <Combine className="h-4 w-4" />
                 </Button>
               )}

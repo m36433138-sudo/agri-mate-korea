@@ -10,8 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { PageHeader, SearchField, Segmented, ShowMore } from "@/components/page/PageParts";
+import { FilterChips, PageHeader, SearchField, SectionNav, ShowMore } from "@/components/page/PageParts";
+import { PURCHASE_SECTIONS, validTab, withoutTabs } from "@/lib/sectionTabs";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useCards, cardByLast4 } from "@/components/expenses/Cards";
 import { supabase } from "@/integrations/supabase/client";
@@ -27,10 +27,7 @@ import { isYanmarStatement, parseYanmarStatement, type YanmarStatement } from "@
 import { isPdf, toDataUrl } from "@/lib/receiptFile";
 import { printHtmlDocument } from "@/lib/printInsuranceEstimate";
 import type { ReceiptRead } from "@/lib/expenses";
-import {
-  KIND_LABEL, PURCHASE_KINDS, allocatePayments, draftFromReceipt, dueSoon, isCredit, payBadge, purchaseTitle, signedTotal, summarize, vendorBalance, vendorLedger,
-  type PurchaseKind, type PurchaseRow, type VendorInfo, type VendorPaymentRow,
-} from "@/lib/purchases";
+import { KIND_LABEL, PURCHASE_KINDS, allocatePayments, draftFromReceipt, dueSoon, isCredit, payBadge, purchaseTitle, signedTotal, summarize, vendorBalance, vendorLedger, type PurchaseKind, type PurchaseRow, type VendorInfo, type VendorPaymentRow } from "@/lib/purchases";
 import { cn } from "@/lib/utils";
 
 type Tab = "list" | "payable" | "payments" | "ledger" | "prices" | "report" | "settle";
@@ -93,15 +90,10 @@ export default function PurchasesPage() {
   // 얀마 월 정산서는 관리자·세무·마감 권한만 (RLS도 같다)
   const canSettle = hasPermission("view_accounting");
   const [params, setParams] = useSearchParams();
-  const asked = (params.get("tab") as Tab) || "list";
-  const tab: Tab = asked === "settle" && !canSettle ? "list" : asked;
+  const sections = useMemo(() => withoutTabs(PURCHASE_SECTIONS, canSettle ? [] : ["settle"]), [canSettle]);
+  const tab = validTab(sections, params.get("tab")) as Tab;
   const setTab = (t: Tab) => { const n = new URLSearchParams(params); n.set("tab", t); setParams(n, { replace: true }); };
   const today = kstToday();
-  const tabOptions: { value: Tab; label: string }[] = [
-    { value: "list", label: "매입" }, { value: "payable", label: "미지급" }, { value: "payments", label: "출금 내역" }, { value: "ledger", label: "거래처 원장" },
-    { value: "prices", label: "단가 이력" }, { value: "report", label: "현황" },
-    ...(canSettle ? [{ value: "settle" as const, label: "얀마 정산" }] : []),
-  ];
 
   const { data: purchases = [], isLoading } = useAllPurchases();
   const { data: payments = [] } = useVendorPayments();
@@ -181,30 +173,19 @@ export default function PurchasesPage() {
         sub={<>미지급 {won(totalPayable)} · 매입 {purchases.length}건</>}
         actions={canManage ? (
           <>
-            <Button variant="outline" className="h-11 rounded-full bg-card gap-1.5 hidden sm:inline-flex" onClick={() => setPayOpen({ vendorId: null })}><Wallet className="h-4 w-4" />출금</Button>
-            <Button variant="outline" className="h-11 rounded-full bg-card gap-1.5" onClick={() => fileRef.current?.click()} disabled={!!busy}><FileUp className="h-4 w-4" />명세서<span className="hidden sm:inline"> 올리기</span></Button>
-            <Button className="h-11 rounded-full px-5 gap-1.5" onClick={() => openNew()}><Plus className="h-4 w-4" />매입 등록</Button>
+            <Button variant="outline" className="h-11 rounded-xl bg-card gap-1.5 hidden sm:inline-flex" onClick={() => setPayOpen({ vendorId: null })}><Wallet className="h-4 w-4" />출금</Button>
+            <Button variant="outline" className="h-11 rounded-xl bg-card gap-1.5" onClick={() => fileRef.current?.click()} disabled={!!busy}><FileUp className="h-4 w-4" />명세서<span className="hidden sm:inline"> 올리기</span></Button>
+            <Button className="h-11 rounded-xl px-5 gap-1.5" onClick={() => openNew()}><Plus className="h-4 w-4" />매입 등록</Button>
           </>
         ) : undefined}
       />
       <input ref={fileRef} type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void readFile(f); e.target.value = ""; }} />
       {busy && <div className="rounded-xl border border-primary/40 bg-primary/10 text-primary px-4 py-3 text-sm flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />{busy}</div>}
 
-      <PurchaseGuide />
-
-      {/* 휴대폰: 지금 보는 탭 이름 + 전체 메뉴 (옆으로 밀어야 보이는 탭이 없게) / 넓은 화면: 버튼 줄 */}
-      <div className="sm:hidden">
-        <Select value={tab} onValueChange={(v) => setTab(v as Tab)}>
-          <SelectTrigger className="h-11 rounded-xl font-semibold" aria-label="보기"><SelectValue /></SelectTrigger>
-          <SelectContent>{tabOptions.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent>
-        </Select>
-      </div>
-      <div className="hidden sm:block overflow-x-auto -mx-1 px-1">
-        <Segmented<Tab> label="보기" value={tab} onChange={setTab} options={tabOptions} />
-      </div>
+      <SectionNav label="매입 관리 화면" groups={sections} value={tab} onChange={(t) => setTab(t as Tab)} />
 
       {isLoading ? <Skeleton className="h-64 rounded-3xl" />
-        : tab === "list" ? <PurchaseList rows={purchases} alloc={alloc} onOpen={setDetailId} />
+        : tab === "list" ? <><PurchaseList rows={purchases} alloc={alloc} onOpen={setDetailId} /><PurchaseGuide /></>
         : tab === "payable" ? <PayableBoard payable={payable} purchases={purchases} alloc={alloc} canManage={canManage} onPayAny={() => setPayOpen({ vendorId: null })}
             onPay={(vendorId) => setPayOpen({ vendorId })} onLedger={(id) => { const n = new URLSearchParams(params); n.set("tab", "ledger"); n.set("vendor", id); setParams(n, { replace: true }); }} onOpen={setDetailId} />
         : tab === "prices" ? <PriceHistoryBoard purchases={purchases} onOpen={setDetailId} />
@@ -261,21 +242,17 @@ function PurchaseList({ rows, alloc, onOpen }: { rows: PurchaseRow[]; alloc: Ret
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Input type="month" value={month} onChange={(e) => { if (e.target.value) { setMonth(e.target.value); setAllTime(false); } }} className="w-40 h-11 rounded-xl bg-card" aria-label="월" disabled={allTime} />
-        <label className="flex items-center gap-1.5 text-sm cursor-pointer"><Checkbox checked={allTime} onCheckedChange={(v) => setAllTime(!!v)} />전체 기간</label>
-        <SearchField value={q} onChange={setQ} placeholder="거래처, 품목, 부품번호, 명세서 번호" className="min-w-[14rem] flex-1" />
-        <Button variant="outline" className="h-11 rounded-full bg-card gap-1.5" onClick={exportXlsx} disabled={!shown.length}><Download className="h-4 w-4" />엑셀</Button>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 md:flex">
+        <SearchField value={q} onChange={setQ} placeholder="거래처, 품목, 부품번호, 명세서 번호" className="col-span-full md:order-3" />
+        <Input type="month" value={month} onChange={(e) => { if (e.target.value) { setMonth(e.target.value); setAllTime(false); } }} className="h-11 min-w-0 rounded-xl bg-card md:order-1 md:w-40" aria-label="월" disabled={allTime} />
+        <label className="flex h-11 cursor-pointer items-center gap-1.5 text-sm md:order-2"><Checkbox checked={allTime} onCheckedChange={(v) => setAllTime(!!v)} />전체 기간</label>
+        <Button variant="outline" className="h-11 rounded-xl bg-card md:order-4" onClick={exportXlsx} disabled={!shown.length}><Download className="h-4 w-4" />엑셀</Button>
       </div>
-      <div className="flex flex-wrap items-center gap-1.5">
-        {(["all", ...PURCHASE_KINDS] as const).map((k) => (
-          <button key={k} type="button" onClick={() => setKind(k)}
-            className={cn("rounded-full border px-3 py-1 text-sm", kind === k ? "border-primary bg-primary/15 text-primary font-semibold" : "text-muted-foreground hover:bg-muted")}>
-            {k === "all" ? "전체" : KIND_LABEL[k]} <span className="text-xs opacity-70">{k === "all" ? s.count : s.byKind.find((x) => x.kind === k)?.count ?? 0}</span>
-          </button>
-        ))}
-        <label className="ml-2 flex items-center gap-1.5 text-sm cursor-pointer"><Checkbox checked={onlyCredit} onCheckedChange={(v) => setOnlyCredit(!!v)} />안 갚은 외상만</label>
-        <label className="flex items-center gap-1.5 text-sm cursor-pointer"><Checkbox checked={noTax} onCheckedChange={(v) => setNoTax(!!v)} />계산서 안 받은 것</label>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <FilterChips<PurchaseKind | "all"> label="매입 종류" value={kind} onChange={setKind} className="min-w-0 max-sm:w-[calc(100%+2rem)]"
+          options={(["all", ...PURCHASE_KINDS] as const).map((k) => ({ value: k, label: k === "all" ? "전체" : KIND_LABEL[k], count: k === "all" ? s.count : s.byKind.find((x) => x.kind === k)?.count ?? 0 }))} />
+        <label className="flex min-h-9 cursor-pointer items-center gap-1.5 text-sm"><Checkbox checked={onlyCredit} onCheckedChange={(v) => setOnlyCredit(!!v)} />안 갚은 외상만</label>
+        <label className="flex min-h-9 cursor-pointer items-center gap-1.5 text-sm"><Checkbox checked={noTax} onCheckedChange={(v) => setNoTax(!!v)} />계산서 안 받은 것</label>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
@@ -436,7 +413,7 @@ function PaymentsList({ vendors, payments, canManage, onChanged }: { vendors: Ve
         <span className="text-muted-foreground">~</span>
         <Input type="date" className="w-40 h-11 bg-card" value={to} onChange={(e) => setTo(e.target.value)} aria-label="까지" />
         <SearchField value={q} onChange={setQ} placeholder="거래처, 통장, 메모" className="min-w-[12rem] flex-1" />
-        <Button variant="outline" className="h-11 rounded-full bg-card gap-1.5" onClick={exportXlsx} disabled={!rows.length}><Download className="h-4 w-4" />엑셀</Button>
+        <Button variant="outline" className="h-11 rounded-xl bg-card gap-1.5" onClick={exportXlsx} disabled={!rows.length}><Download className="h-4 w-4" />엑셀</Button>
       </div>
       <p className="text-sm">출금 <b>{rows.length}건</b> · 합계 <b className="tabular-nums">{won(sum)}</b></p>
       {rows.length === 0 ? <p className="rounded-3xl border border-dashed p-10 text-center text-sm text-muted-foreground">이 기간 출금이 없어요.</p> : (

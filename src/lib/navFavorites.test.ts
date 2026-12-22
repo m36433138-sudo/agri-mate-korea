@@ -6,7 +6,7 @@ const all = [
   { url: "/workspace", title: "내 업무" },
   { url: "/dashboard/operations", title: "작업현황판" },
   { url: "/repairs", title: "수리이력" },
-  { url: "/error-codes", title: "에러코드 기록" },
+  { url: "/error-codes", title: "에러코드" },
   { url: "/customers", title: "고객관리" },
 ];
 

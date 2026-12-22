@@ -1,14 +1,13 @@
-import { Link, useLocation } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Menu } from "lucide-react";
 import { useSidebar } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
-import { isActivePath, type NavItem } from "./navItems";
+import type { NavItem } from "./navItems";
 
 /** 휴대폰 아래쪽 탭. 홈 + 즐겨찾기 앞의 4개 + 전체 메뉴(서랍) */
-export function BottomTabBar({ items }: { items: NavItem[] }) {
-  const { pathname } = useLocation();
+export function BottomTabBar({ items, activeUrl }: { items: NavItem[]; activeUrl?: string }) {
   const { setOpenMobile } = useSidebar();
-  const anyActive = items.some((it) => isActivePath(pathname, it.url));
+  const anyActive = items.some((it) => it.url === activeUrl);
   return (
     <nav
       className="md:hidden fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 print:hidden"
@@ -17,7 +16,7 @@ export function BottomTabBar({ items }: { items: NavItem[] }) {
     >
       <ul className="grid" style={{ gridTemplateColumns: `repeat(${items.length + 1}, minmax(0, 1fr))` }}>
         {items.map((it) => {
-          const active = isActivePath(pathname, it.url);
+          const active = it.url === activeUrl;
           return (
             <li key={it.url}>
               <Link

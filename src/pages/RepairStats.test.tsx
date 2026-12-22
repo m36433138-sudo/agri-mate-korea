@@ -91,7 +91,7 @@ describe("RepairStats", () => {
   it("기계 판매 탭: 기종별과 영업담당 안내", async () => {
     renderPage();
     await waitFor(() => expect(value("기계 판매")).toMatch(/^1[건대]/));
-    fireEvent.click(screen.getByRole("button", { name: "기계 판매 1" }));
+    fireEvent.click(screen.getByRole("tab", { name: "기계 판매 1" }));
     expect(screen.getAllByText("이앙기").length).toBeGreaterThan(0);
     expect(screen.getByText(/영업담당이 적혀 있지 않아요/)).toBeInTheDocument();
     expect(screen.getAllByText("YR6D").length).toBeGreaterThan(0);

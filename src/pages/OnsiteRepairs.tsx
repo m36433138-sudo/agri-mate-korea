@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertTriangle, DownloadCloud, List, LocateFixed, Map as MapIcon, Plus, RefreshCw, UserRound } from "lucide-react";
-import { PageHeader, SearchField, Segmented, ShowMore } from "@/components/page/PageParts";
+import { FilterPick, PageHeader, SearchField, Segmented, ShowMore } from "@/components/page/PageParts";
 import { OnsiteRowFormModal } from "@/components/onsite/OnsiteRowFormModal";
 import { OnsiteRepairDialog } from "@/components/onsite/OnsiteRepairDialog";
 import { needsRepairRecord } from "@/lib/onsiteRepair";
@@ -16,6 +16,7 @@ import { useOnsiteVisits, useGeocodeQueue } from "@/hooks/useOnsiteVisits";
 import { useUserRole } from "@/hooks/useUserRole";
 import { BRANCH_ORIGIN, isRoughFarFix, nearestOrder, type LatLng } from "@/lib/onsiteRoute";
 import type { OnsiteVisit } from "@/lib/onsiteVisits";
+import { MoreMenu } from "@/components/page/MoreMenu";
 import { cn } from "@/lib/utils";
 
 const OnsiteMap = lazy(() => import("@/components/onsite/OnsiteMap"));
@@ -145,45 +146,42 @@ export default function OnsiteRepairs() {
       <PageHeader
         title="방문수리"
         sub="구글시트 「출장」 탭에 백업"
-        className="flex-row flex-wrap items-center gap-2 sm:items-center"
         actions={
+          <>
+            <TripSharePill />
+            {canManage && (
+              <Button onClick={() => setModal({ open: true, visit: null })} className="h-11 rounded-xl px-3 sm:px-5">
+                <Plus className="h-4 w-4" /> 방문수리 추가
+              </Button>
+            )}
+            <Button onClick={() => refetch()} variant="outline" disabled={isFetching} className="h-11 w-11 p-0 rounded-xl bg-card" aria-label="새로고침" title="새로고침">
+              <RefreshCw className={cn("h-4 w-4", isFetching && "animate-spin")} />
+            </Button>
+            <MoreMenu actions={[
+              isAdmin && {
+                label: "시트 가져오기", icon: DownloadCloud, disabled: importSheet.isPending,
+                onSelect: () => { if (confirm("구글 시트 「출장」 탭 내용으로 앱 기록을 맞출까요? 시트에서 고친 내용이 앱에 덮어써져요. (일정·지도 위치는 그대로)")) importSheet.mutate(); },
+              },
+            ]} />
+          </>
+        }
+      />
+
+      <section aria-label="방문 조건" className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchField value={search} onChange={setSearch} placeholder="고객·기계·주소·전화·기사·내역" className="max-md:basis-full" />
+          <div className="max-md:min-w-0 max-md:flex-1">
+            <FilterPick<"전체" | "장흥" | "강진"> label="지점" value={branch} onChange={setBranch} options={[{ value: "전체", label: "두 지점" }, { value: "장흥", label: "장흥" }, { value: "강진", label: "강진" }]} />
+          </div>
+          {myName && (
+            <Button variant={mine ? "default" : "outline"} className={cn("h-11 rounded-xl px-3 text-[13px] sm:text-sm", !mine && "bg-card")} aria-pressed={mine} onClick={() => setMine((m) => !m)}>
+              <UserRound className="h-4 w-4" />내 출장만
+            </Button>
+          )}
           <Segmented<"list" | "map"> label="보기" value={view} onChange={setView} options={[
             { value: "list", label: <span className="flex items-center gap-1"><List className="h-4 w-4" />목록</span> },
             { value: "map", label: <span className="flex items-center gap-1"><MapIcon className="h-4 w-4" />지도</span> },
           ]} />
-        }
-      />
-      <div className="flex flex-wrap items-center gap-2 [&_button]:rounded-xl max-sm:[&_button]:px-2.5">
-        <TripSharePill />
-        {canManage && (
-          <Button onClick={() => setModal({ open: true, visit: null })} className="h-11 rounded-xl px-3 gap-1 text-[13px] sm:text-sm">
-            <Plus className="h-4 w-4" /> 방문수리 추가
-          </Button>
-        )}
-        {isAdmin && (
-          <Button variant="outline" aria-label="시트 가져오기" className="h-11 rounded-xl bg-card gap-1.5" disabled={importSheet.isPending}
-            onClick={() => { if (confirm("구글 시트 「출장」 탭 내용으로 앱 기록을 맞출까요? 시트에서 고친 내용이 앱에 덮어써져요. (일정·지도 위치는 그대로)")) importSheet.mutate(); }}>
-            <DownloadCloud className="h-4 w-4" /><span className="hidden sm:inline">시트 가져오기</span>
-          </Button>
-        )}
-        <Button onClick={() => refetch()} variant="outline" disabled={isFetching} className="h-11 w-11 p-0 rounded-xl bg-card" aria-label="새로고침" title="새로고침">
-          <RefreshCw className={cn("h-4 w-4", isFetching && "animate-spin")} />
-        </Button>
-      </div>
-
-      <section aria-label="방문 조건" className="space-y-2">
-        <div className="grid items-center gap-2 md:grid-cols-[minmax(0,1fr)_auto]">
-          <SearchField value={search} onChange={setSearch} placeholder="고객·기계·주소·전화·기사·내역" />
-          <div className="flex items-center gap-2">
-            <div className="flex-1 [&_button]:flex-1 [&_button]:px-3">
-              <Segmented<"전체" | "장흥" | "강진"> label="지점" value={branch} onChange={setBranch} options={[{ value: "전체", label: "전체" }, { value: "장흥", label: "장흥" }, { value: "강진", label: "강진" }]} />
-            </div>
-            {myName && (
-              <Button variant={mine ? "default" : "outline"} className={cn("h-11 rounded-xl gap-1.5 px-3", !mine && "bg-card")} aria-pressed={mine} onClick={() => setMine((m) => !m)}>
-                <UserRound className="h-4 w-4" />내 출장만
-              </Button>
-            )}
-          </div>
         </div>
         <div role="group" aria-label="방문 일정" className="grid grid-cols-4 gap-1.5 sm:gap-3">
           {TABS.map(t => (

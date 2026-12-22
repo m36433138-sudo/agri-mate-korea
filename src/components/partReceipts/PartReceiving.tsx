@@ -120,7 +120,7 @@ export default function PartReceiving() {
                 </div>
                 <Button
                   variant={r.status === "done" || r.status === "cancelled" ? "outline" : "default"}
-                  className="h-11 rounded-full"
+                  className="h-11 rounded-xl"
                   onClick={() => setOpened(r)}
                 >
                   {r.status === "done" || r.status === "cancelled" ? "내역 보기" : <><PackageCheck className="h-4 w-4 mr-1.5" />입고하기</>}

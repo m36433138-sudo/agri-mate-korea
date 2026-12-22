@@ -11,8 +11,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EXPENSE_CATEGORIES, expenseSheet, receiptToRows, totalsByCategory, type Expense, type ReceiptRead } from "@/lib/expenses";
-import { Camera, CreditCard, Download, FileText, Loader2, Plus, Receipt, Search, Trash2, Upload, Image as ImageIcon } from "lucide-react";
-import { PageHeader, SearchField, Segmented } from "@/components/page/PageParts";
+import { Camera, CreditCard, Download, FileText, Loader2, Plus, Receipt, Trash2, Upload, Image as ImageIcon } from "lucide-react";
+import { PageHeader, SearchField, SectionTabs, Segmented } from "@/components/page/PageParts";
 import { readPdfText } from "@/lib/pdfText";
 import { isYanmarStatement, parseYanmarStatement, type YanmarStatement } from "@/lib/yanmarStatement";
 import YanmarStatementDialog from "@/components/partReceipts/YanmarStatementDialog";
@@ -28,6 +28,7 @@ import { StaffPicker } from "@/components/StaffPicker";
 import { useVendorBalances } from "@/components/vendors/VendorPayables";
 import { useMe } from "@/hooks/useMyAttendance";
 import { isPdf, toDataUrl } from "@/lib/receiptFile";
+import { cn } from "@/lib/utils";
 import { toastDeleted } from "@/components/trash/undoDelete";
 
 const db = supabase as any;
@@ -249,14 +250,14 @@ export default function ExpensesPage() {
         sub={<>{month.replace("-", "년 ")}월 지출 {won(monthSum)} · {rows.length}건</>}
         actions={
           <>
-            <Button variant="outline" className="h-11 rounded-full bg-card gap-1.5 hidden sm:inline-flex" onClick={exportXlsx} disabled={filtered.length === 0}>
+            <Button variant="outline" className="h-11 rounded-xl bg-card gap-1.5 hidden sm:inline-flex" onClick={exportXlsx} disabled={filtered.length === 0}>
               <Download className="h-4 w-4" /> 엑셀
             </Button>
             {canManage && (
               <>
-                <Button variant="outline" className="h-11 rounded-full bg-card gap-1.5" onClick={() => setManualOpen(true)}><Plus className="h-4 w-4" /> 직접 입력</Button>
-                <Button variant="outline" className="h-11 rounded-full bg-card gap-1.5 sm:hidden" onClick={() => cameraRef.current?.click()} disabled={!!busy}><Camera className="h-4 w-4" /> 촬영</Button>
-                <Button className="h-11 rounded-full px-5 gap-1.5" onClick={() => fileRef.current?.click()} disabled={!!busy}><Upload className="h-4 w-4" /> 영수증 올리기</Button>
+                <Button variant="outline" className="h-11 rounded-xl bg-card gap-1.5" onClick={() => setManualOpen(true)}><Plus className="h-4 w-4" /> 직접 입력</Button>
+                <Button variant="outline" className="h-11 rounded-xl bg-card gap-1.5 sm:hidden" onClick={() => cameraRef.current?.click()} disabled={!!busy}><Camera className="h-4 w-4" /> 촬영</Button>
+                <Button className="h-11 rounded-xl px-5 gap-1.5" onClick={() => fileRef.current?.click()} disabled={!!busy}><Upload className="h-4 w-4" /> 영수증 올리기</Button>
               </>
             )}
           </>
@@ -271,25 +272,26 @@ export default function ExpensesPage() {
         </div>
       )}
 
-      <div className="flex gap-2 flex-wrap items-center">
-        <Input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="w-40 h-11 rounded-xl bg-card" aria-label="월" />
+      <SectionTabs<"list" | "cards"> label="지출 관리 화면" value={view} onChange={setView} options={[{ value: "list", label: "지출 목록" }, { value: "cards", label: "회사 카드" }]} />
+
+      <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center">
+        <Input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="min-w-0 px-2 text-[13px] sm:w-40 sm:px-3 sm:text-sm h-11 rounded-xl bg-card" aria-label="월" />
         <Select value={category} onValueChange={setCategory}>
-          <SelectTrigger className="w-40 h-11 rounded-xl bg-card" aria-label="분류"><SelectValue /></SelectTrigger>
+          <SelectTrigger className={cn("min-w-0 gap-1 px-3 text-[13px] sm:w-40 sm:text-sm h-11 rounded-xl bg-card [&>span]:truncate", category !== "전체" && "border-primary text-primary")} aria-label="분류"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="전체">전체 분류</SelectItem>
             {EXPENSE_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={cardFilter} onValueChange={setCardFilter}>
-          <SelectTrigger className="w-44 h-11 rounded-xl bg-card" aria-label="카드"><SelectValue /></SelectTrigger>
+          <SelectTrigger className={cn("min-w-0 gap-1 px-3 text-[13px] sm:w-44 sm:text-sm h-11 rounded-xl bg-card [&>span]:truncate", cardFilter !== "all" && "border-primary text-primary")} aria-label="카드"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">모든 결제</SelectItem>
             <SelectItem value="none">카드 안 고른 것</SelectItem>
             {cards.map((c) => <SelectItem key={c.id} value={c.id}>{cardLabel(c)}</SelectItem>)}
           </SelectContent>
         </Select>
-        <SearchField value={q} onChange={setQ} placeholder="거래처, 내용으로 찾기" className="min-w-[12rem]" />
-        <Segmented<"list" | "cards"> label="보기" value={view} onChange={setView} options={[{ value: "list", label: "지출 목록" }, { value: "cards", label: "카드 관리" }]} />
+        <SearchField value={q} onChange={setQ} placeholder="거래처, 내용으로 찾기" className="col-span-full sm:min-w-[12rem]" />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

@@ -134,7 +134,7 @@ describe("통장·자금", () => {
     rpc.mockImplementation(async (name: string) => name === "bank_account_balances" ? { data: [], error: null } : base(name));
     open();
     expect(await screen.findByText("등록한 통장이 없어요")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "현금" }));
+    fireEvent.click(screen.getByRole("tab", { name: "현금" }));
     expect(await screen.findByRole("button", { name: "현금 적기" })).toBeInTheDocument();
     expect(screen.queryByText("등록한 통장이 없어요")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /엑셀 올리기/ })).not.toBeInTheDocument();

@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Plus, Package, Building2, Trash2, FileText, MoreHorizontal, ChevronRight, Wrench } from "lucide-react";
+import { Plus, Trash2, FileText, MoreHorizontal, ChevronRight, Wrench } from "lucide-react";
 import { PageHeader, SearchField, Segmented } from "@/components/page/PageParts";
 import { quotePath } from "@/lib/partsQuote";
 import {
@@ -63,19 +63,8 @@ export default function QuotesList() {
         sub={loading ? "불러오는 중…" : <>최근 {rows.length}건{q && <> · 찾은 견적 {filtered.length}건</>} · 합계 {won(total)}</>}
         actions={
           <>
-            <Button variant="outline" className="h-11 rounded-full bg-card hidden sm:inline-flex" onClick={() => navigate("/quotes/companies")}><Building2 className="w-4 h-4 mr-1.5" />사업자</Button>
-            <Button variant="outline" className="h-11 rounded-full bg-card hidden sm:inline-flex" onClick={() => navigate("/quotes/products")}><Package className="w-4 h-4 mr-1.5" />제품</Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" className="h-11 w-11 p-0 rounded-full bg-card sm:hidden" aria-label="더 보기"><MoreHorizontal className="h-5 w-5" /></Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => navigate("/quotes/companies")}><Building2 className="w-4 h-4 mr-2" />사업자 관리</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => navigate("/quotes/products")}><Package className="w-4 h-4 mr-2" />제품 관리</DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <Button variant="outline" className="h-11 rounded-full px-4 bg-card" onClick={() => navigate("/quotes/parts/new")}><Wrench className="w-4 h-4 mr-1" />부품 견적서</Button>
-            <Button className="h-11 rounded-full px-5" onClick={() => navigate("/quotes/new")}><Plus className="w-4 h-4 mr-1" />기계 견적서</Button>
+            <Button variant="outline" className="h-11 rounded-xl px-4 bg-card" onClick={() => navigate("/quotes/parts/new")}><Wrench className="w-4 h-4" />부품 견적서</Button>
+            <Button className="h-11 rounded-xl px-5" onClick={() => navigate("/quotes/new")}><Plus className="w-4 h-4" />기계 견적서</Button>
           </>
         }
       />

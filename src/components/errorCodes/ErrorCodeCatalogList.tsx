@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2, Search, Wrench } from "lucide-react";
+import { Loader2, Wrench } from "lucide-react";
+import { FilterChips, SearchField } from "@/components/page/PageParts";
 import { MACHINE_TYPES, catalogHaystack, matchesCatalogQuery, type CatalogEntry } from "@/lib/errorCodeCatalog";
 
 type Props = {
@@ -58,32 +57,11 @@ export default function ErrorCodeCatalogList({ entries, loading, recordCount, on
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-1.5">
-        {["전체", ...MACHINE_TYPES].map((t) => (
-          <Button
-            key={t}
-            size="sm"
-            variant={type === t ? "default" : "outline"}
-            className="h-8"
-            onClick={() => { setType(t); setSeries("전체"); }}
-          >
-            {t}
-          </Button>
-        ))}
-      </div>
+      <FilterChips label="기종" value={type} onChange={(t) => { setType(t); setSeries("전체"); }} options={["전체", ...MACHINE_TYPES].map((t) => ({ value: t, label: t }))} />
       <div className="flex flex-col sm:flex-row gap-2">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="코드·부위·증상 (예: 04610, C1-220)"
-            className="pl-9"
-            inputMode="search"
-          />
-        </div>
+        <SearchField value={q} onChange={setQ} placeholder="코드·부위·증상 (예: 04610, C1-220)" />
         <Select value={series} onValueChange={setSeries}>
-          <SelectTrigger className="sm:w-72"><SelectValue placeholder="기종 자료" /></SelectTrigger>
+          <SelectTrigger className="h-11 rounded-xl bg-card sm:w-72"><SelectValue placeholder="기종 자료" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="전체">모든 기종 자료</SelectItem>
             {seriesOptions.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}

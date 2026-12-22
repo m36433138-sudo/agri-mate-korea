@@ -7,7 +7,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { PageHeader, SearchField, Segmented, ShowMore } from "@/components/page/PageParts";
+import { PageHeader, SearchField, SectionNav, ShowMore } from "@/components/page/PageParts";
+import { ACCOUNTING_SECTIONS, validTab } from "@/lib/sectionTabs";
 import { MonthCloseBoard } from "@/components/accounting/MonthCloseBoard";
 import { StockLedgerBoard } from "@/components/accounting/StockLedgerBoard";
 import { TaxExportBoard } from "@/components/accounting/TaxExportBoard";
@@ -45,22 +46,15 @@ const TAB_SUB: Record<AccTab, string> = {
  */
 export default function AccountingPage() {
   const [params, setParams] = useSearchParams();
-  const raw = params.get("tab");
-  const tab: AccTab = raw === "close" || raw === "invoice" || raw === "stock" || raw === "export" ? raw : "vat";
+  const tab = validTab(ACCOUNTING_SECTIONS, params.get("tab")) as AccTab;
   const setTab = (t: AccTab) => setParams((p) => { const n = new URLSearchParams(p); if (t === "vat") n.delete("tab"); else n.set("tab", t); return n; }, { replace: true });
   return (
-    <div className="space-y-4 max-w-5xl">
+    <div className="space-y-4">
       <PageHeader title="세무·마감" sub={TAB_SUB[tab]} />
-      <div className="flex overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0"><Segmented<AccTab> label="세무·마감 보기" value={tab} onChange={setTab}
-        options={[{ value: "vat", label: <TabLabel short="부가세" full="부가세 집계" /> }, { value: "invoice", label: <TabLabel short="계산서" full="세금계산서" /> }, { value: "stock", label: <TabLabel short="수불부" full="재고 수불부" /> }, { value: "export", label: "세무사 자료" }, { value: "close", label: "월마감" }]} /></div>
+      <SectionNav label="세무·마감 화면" groups={ACCOUNTING_SECTIONS} value={tab} onChange={(t) => setTab(t as AccTab)} />
       {tab === "close" ? <MonthCloseBoard /> : tab === "invoice" ? <TaxInvoiceBoard /> : tab === "stock" ? <StockLedgerBoard /> : tab === "export" ? <TaxExportBoard /> : <VatBoard />}
     </div>
   );
-}
-
-/** 휴대폰에서는 짧은 이름을 써요 (다섯 칸이 넘치면 이 줄만 옆으로 밀려요). */
-function TabLabel({ short, full }: { short: string; full: string }) {
-  return <><span className="sm:hidden">{short}</span><span className="hidden sm:inline">{full}</span></>;
 }
 
 function VatBoard() {

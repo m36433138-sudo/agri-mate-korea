@@ -14,10 +14,7 @@ import { useAppUpdates, useUnseenUpdates } from "@/lib/appUpdates";
 import { Megaphone } from "lucide-react";
 import { Panel } from "@/components/dashboard/Panel";
 import { AiAssistantCard, DeltaChip, KpiCard, TechnicianLoad } from "@/components/dashboard/DashboardBits";
-import {
-  Tractor, Wrench, ClipboardList, TrendingUp, Plus, FileWarning, Wallet, Coins, CalendarDays, HandCoins, Camera,
-  type LucideIcon,
-} from "lucide-react";
+import { Tractor, Wrench, ClipboardList, TrendingUp, Plus, FileWarning, Wallet, Coins, HandCoins, Camera, type LucideIcon } from "lucide-react";
 import { formatPrice, formatDate } from "@/lib/formatters";
 import { TypeBadge } from "@/components/StatusBadge";
 import { Link } from "react-router-dom";
@@ -27,6 +24,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { outstandingOf } from "@/types/workspace";
 import { buildRepairTrend, trendStart, type TrendRow } from "@/lib/repairTrend";
 import { unpostedCounts } from "@/lib/repairPosting";
+import { PageHeader } from "@/components/page/PageParts";
 import { fetchAllRows } from "@/lib/pagination";
 
 /** 금액을 "1,234만" 처럼 짧게 */
@@ -158,20 +156,12 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">오늘의 업무</h1>
-          <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
-            <CalendarDays className="h-4 w-4" />
-            {now.toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "long" })}
-          </p>
-        </div>
-        {hasPermission("manage_repairs") && (
+      <PageHeader title="오늘의 업무" sub={now.toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "long" })}
+        actions={hasPermission("manage_repairs") ? (
           <Link to="/repairs?new=1" className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90">
             <Plus className="h-4 w-4" /> 수리 등록
           </Link>
-        )}
-      </header>
+        ) : undefined} />
       <PushNudge />
       <VehicleInspectionBanner />
       <LoanBanner />
