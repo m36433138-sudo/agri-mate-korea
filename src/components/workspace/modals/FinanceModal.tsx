@@ -101,6 +101,8 @@ export function FinanceModal({ open, onClose, initialData, defaultDocumentId, de
     setForm((f) => ({ ...f, [key]: value }));
 
   const isReceivable = form.record_type === "receivable";
+  // 거래 원장 잔액 행: 종류·원천·고객·금액을 바꾸면 원장과 떨어진 미수가 하나 더 생긴다 (담당·만기·메모만 고친다)
+  const isAccount = initialData?.source_type === "ledger";
   // 목록 쿼리에서 최신 상태를 읽어 입금 후 잔액·내역이 즉시 갱신되게 함
   const live = initialData ? finance.find((f) => f.id === initialData.id) ?? initialData : undefined;
   const currentPaid = Number(live?.paid_amount ?? 0);
@@ -128,7 +130,9 @@ export function FinanceModal({ open, onClose, initialData, defaultDocumentId, de
 
     try {
       if (initialData) {
-        await updateFinance.mutateAsync({ id: initialData.id, ...payload });
+        // 거래 원장 잔액 행은 담당·만기·메모만 보낸다 (열어 둔 사이 바뀐 잔액을 옛 금액으로 덮지 않게)
+        const patch = isAccount ? { due_date: payload.due_date, notes: payload.notes, assignee: payload.assignee } : payload;
+        await updateFinance.mutateAsync({ id: initialData.id, ...patch });
         toast({ title: "미수금 기록이 수정됐어요." });
         void notifyAssignees(payload.assignee, initialData.assignee, { title: `미수금 담당 · ${customerName || "고객"}`, body: `${payload.amount.toLocaleString("ko-KR")}원 — 수금을 챙겨 주세요`, url: "/receivables", tag: `recv-${initialData.id}` });
       } else {
@@ -195,7 +199,7 @@ export function FinanceModal({ open, onClose, initialData, defaultDocumentId, de
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>유형</Label>
-              <Select value={form.record_type} onValueChange={(v) => set("record_type", v)}>
+              <Select value={form.record_type} onValueChange={(v) => set("record_type", v)} disabled={isAccount}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -209,7 +213,7 @@ export function FinanceModal({ open, onClose, initialData, defaultDocumentId, de
 
             <div className="space-y-1.5">
               <Label>원천</Label>
-              <Select value={form.source_type} onValueChange={(v) => set("source_type", v)}>
+              <Select value={form.source_type} onValueChange={(v) => set("source_type", v)} disabled={isAccount}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -244,9 +248,9 @@ export function FinanceModal({ open, onClose, initialData, defaultDocumentId, de
                 value={form.amount}
                 onChange={(e) => set("amount", e.target.value)}
                 placeholder="예: 5000000"
-                disabled={form.source_type === "ledger"}
+                disabled={isAccount}
               />
-              {form.source_type === "ledger" && (
+              {isAccount && (
                 <p className="text-[11px] text-muted-foreground">천년경영 잔액으로 맞춰지는 금액이라 「천년경영 미수와 맞추기」로만 바뀌어요. 입금·담당·만기·메모는 여기서 적어요.</p>
               )}
             </div>

@@ -1,7 +1,7 @@
 /**
  * 세무·마감 「세무사 자료」: accounting_export 원자료를 더존(Smart A·WEHAGO T)에 맞춘 전표로 바꾼다.
  *
- * - 매입매출: 매출(과세 11·영세 12·면세 13), 매입(51 과세·53 면세·57 카과·58 카면), 부가세 있는 지출(51·57·61)
+ * - 매입매출: 매출(과세 11·영세 12·면세 13), 매입(51 과세·52 영세·53 면세·57 카과·58 카면), 부가세 있는 지출(51·57·61)
  * - 일반전표: 입금·할인·대물·환불·거래처 출금·부가세 없는 지출 (월·일·번호·구분 3 차변/4 대변·계정·거래처·적요·금액)
  * - 분개장(전체): 위 둘을 합친 모든 전표 — 차변 합 = 대변 합 확인용
  *
@@ -87,6 +87,7 @@ export type ExportReceipt = {
 export type ExportPurchase = {
   id: string; d: string; vendor: string; bizno: string | null; kind: string | null; supply: number; vat: number; total: number;
   no_vat: boolean; method: string | null; tax_invoice: boolean; is_return: boolean; card: string | null;
+  /** 매입 등록 때 고른 부가세 구분 (포함/별도/면세/영세, 예전 매입은 null) */ vat_mode?: string | null;
   doc_number: string | null; branch: string | null; items: string | null;
 };
 export type ExportVendorPayment = { id: string; d: string; vendor: string; bizno: string | null; amount: number; method: string | null; bank_account: string | null; notes: string | null };
@@ -125,7 +126,7 @@ export function normalizeExport(raw: unknown): ExportData {
       id: String(p.id), d: String(p.d), vendor: String(p.vendor ?? "(거래처 없음)"), bizno: str(p.bizno), kind: str(p.kind),
       supply: num(p.supply), vat: num(p.vat), total: num(p.total), no_vat: !!p.no_vat, method: str(p.method),
       tax_invoice: !!p.tax_invoice, is_return: !!p.is_return, card: str(p.card), doc_number: str(p.doc_number),
-      branch: str(p.branch), items: str(p.items),
+      branch: str(p.branch), items: str(p.items), vat_mode: str(p.vat_mode),
     })),
     vendor_payments: arr(r.vendor_payments).map((v) => ({
       id: String(v.id), d: String(v.d), vendor: String(v.vendor ?? "(거래처 없음)"), bizno: str(v.bizno),
@@ -205,9 +206,10 @@ export function salesVatKind(taxType: string): VatKind {
   if (taxType === "면세") return { code: "13", name: "면세" };
   return { code: "11", name: "과세" };
 }
-export function purchaseVatKind(p: Pick<ExportPurchase, "vat" | "method" | "tax_invoice">): VatKind {
+export function purchaseVatKind(p: Pick<ExportPurchase, "vat" | "method" | "tax_invoice"> & { vat_mode?: string | null }): VatKind {
   if (isCard(p.method)) return p.vat > 0 ? { code: "57", name: "카과" } : { code: "58", name: "카면" };
-  return p.vat > 0 ? { code: "51", name: "과세" } : { code: "53", name: "면세" };
+  if (p.vat > 0) return { code: "51", name: "과세" };
+  return p.vat_mode === "영세" ? { code: "52", name: "영세" } : { code: "53", name: "면세" };
 }
 export function expenseVatKind(e: Pick<ExportExpense, "method">): VatKind {
   if (isCard(e.method)) return { code: "57", name: "카과" };
@@ -501,7 +503,7 @@ export function guideSheetRows(p: { from: string; to: string; switchDate: string
   rows.push(
     ["올리는 법", "「매입매출」은 더존 매입매출전표, 「일반전표」는 일반전표 입력 양식에 맞춰 붙여요. 「분개장」은 둘을 합친 확인용이라 따로 올리지 않아요."],
     ["거래처코드", "비어 있어요. 더존에 등록된 거래처코드로 채우거나 거래처명으로 맞춰 주세요."],
-    ["유형", "세금계산서·카드·현금영수증 발행 여부는 CSGM에 없어 과세 구분으로만 나눴어요. 매출 11·12·13, 매입 51·53·57·58, 지출 51·57·61 — 실제 증빙에 맞게 고쳐 주세요."],
+    ["유형", "세금계산서·카드·현금영수증 발행 여부는 CSGM에 없어 과세 구분으로만 나눴어요. 매출 11·12·13, 매입 51·52(영세율로 적은 매입)·53·57·58, 지출 51·57·61 — 실제 증빙에 맞게 고쳐 주세요."],
     ["계정과목", "「계정 대응」 시트의 코드예요. 세무사 계정과 다르면 CSGM 세무·마감 「세무사 자료」에서 관리자가 바꿀 수 있어요."],
   );
   return rows.map(([항목, 내용]) => ({ 항목, 내용 }));

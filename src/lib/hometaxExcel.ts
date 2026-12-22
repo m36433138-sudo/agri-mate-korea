@@ -299,10 +299,16 @@ export type TaxCompany = {
 
 const ours = (p: Party, companies: TaxCompany[]) => p.id.type === "biz_no" && companies.some((c) => bizDigits(c.business_number) === p.id.no);
 
+/** 사업자 관리(우리 사업장)의 번호가 공급자 쪽에 더 많으면 매출, 공급받는자 쪽에 더 많으면 매입. 같으면 모른다 */
+export function directionByNumbers(rows: HometaxRow[], companies: TaxCompany[]): Direction | null {
+  const sup = rows.filter((r) => ours(r.supplier, companies)).length, buy = rows.filter((r) => ours(r.buyer, companies)).length;
+  return sup === buy ? null : sup > buy ? "sales" : "purchase";
+}
+
 /** 우리 번호가 공급자 쪽이면 매출, 공급받는자 쪽이면 매입. 번호로 모르면 파일 제목, 그래도 모르면 늘 같은 쪽이 우리 */
 export function guessDirection(f: Pick<HometaxFile, "rows" | "titleDirection">, companies: TaxCompany[]): Direction | null {
-  const sup = f.rows.filter((r) => ours(r.supplier, companies)).length, buy = f.rows.filter((r) => ours(r.buyer, companies)).length;
-  if (sup !== buy) return sup > buy ? "sales" : "purchase";
+  const byNo = directionByNumbers(f.rows, companies);
+  if (byNo) return byNo;
   if (f.titleDirection) return f.titleDirection;
   const kinds = (side: "supplier" | "buyer") => new Set(f.rows.map((r) => r[side].id.no)).size;
   if (kinds("supplier") === 1 && kinds("buyer") > 1) return "sales";
@@ -319,9 +325,9 @@ const subNo = (s: string | null | undefined) => String(s ?? "").replace(/\D/g, "
 
 /** 서버(upsert_hometax_invoices)와 같은 규칙: 사업자번호가 같아야 하고, 번호를 여럿이 쓰거나 종사업장번호를 적어 둔 곳이면 그것도 같아야 한다 */
 function findCompany(p: Party, companies: TaxCompany[]): { id: string | null; problem: string | null } {
-  if (p.id.type !== "biz_no") return { id: null, problem: "파일에 우리 사업자번호가 없어요. 홈택스에서 다시 받은 파일로 올리거나, 매출·매입을 바꿔 골라 주세요." };
+  if (p.id.type !== "biz_no") return { id: null, problem: "우리 쪽 칸에 사업자번호가 없어요. 매출·매입을 바르게 골랐는지 확인하거나 홈택스에서 다시 받은 파일로 올려 주세요." };
   const same = companies.filter((c) => bizDigits(c.business_number) === p.id.no);
-  if (!same.length) return { id: null, problem: "이 사업자번호로 등록된 사업장이 없어요. 매출·매입을 바꿔 고르거나, 견적서 관리 → 사업자 관리에 사업자번호를 적고 다시 올려 주세요." };
+  if (!same.length) return { id: null, problem: "우리 사업장 번호가 아니에요. 매출·매입이 반대로 골라졌을 수 있어요. 우리 사업장이 맞다면 견적서 관리 → 사업자 관리(우리 사업장)에 이 번호를 적어 주세요. 거래처는 사업자 관리가 아니라 업체관리에 있어요." };
   const hit = same.filter((c) => subNo(c.sub_business_no) === subNo(p.sub) || (same.length === 1 && !subNo(c.sub_business_no)));
   return hit.length === 1 ? { id: hit[0].id, problem: null } : { id: null, problem: "종사업장번호가 맞는 사업장이 없어요. 견적서 관리 → 사업자 관리의 종사업장번호를 확인하고 다시 올려 주세요." };
 }

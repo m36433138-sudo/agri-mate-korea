@@ -827,6 +827,13 @@
       "when": 1797896613563,
       "tag": "0117_cash_book",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1797897688832,
+      "tag": "0118_purchase_vat_mode",
+      "breakpoints": true
     }
   ]
 }
