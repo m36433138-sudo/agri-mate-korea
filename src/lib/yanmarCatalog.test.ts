@@ -34,6 +34,12 @@ describe("얀마 공용 부품표", () => {
     expect(resolveDiagramQty(note, "YT5113").qty).toBeNull();
     expect(resolveDiagramQty(note, "YT5101AR").notUsed).toBe(true);
   });
+  it("비고 글 속의 번호는 그림 번호로 보지 않는다", () => {
+    const text = [t("10", 200, 300), t("및", 90, 560), t("10-1", 102, 560, 12), t("은 세트로 교체", 116, 560, 40)];
+    const page = extractPageTable([...header, ...rows, ...text], 842, 595);
+    expect(page.hotspots.filter(h => h.callout_no).map(h => h.callout_no)).toEqual(["10"]);
+    expect(page.textCallouts).toBe(1);
+  });
   it("다음 쪽 첫 조건은 동일한 모델 구성에만 잇는다", () => {
     const { hotspots, columns } = table();
     const row = hotspots[0].fitment!;
