@@ -12,7 +12,6 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Command,
@@ -30,10 +29,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { formatPrice, formatDate } from "@/lib/formatters";
-import { Search, Plus, Trash2, Check, ChevronDown, RotateCcw, Pencil, FileUp, AlertTriangle, Map as MapIcon, MoreHorizontal, Printer, Gift, BookOpen, Tractor, NotebookPen, History } from "lucide-react";
+import { Search, Plus, Trash2, Check, ChevronDown, RotateCcw, Pencil, FileUp, AlertTriangle, Map as MapIcon, MoreHorizontal, Printer, Gift, BookOpen, Tractor } from "lucide-react";
 import { RepairStatementDialog } from "@/components/print/RepairStatementDialog";
 import RepairDiagramDialog from "@/components/diagrams/RepairDiagramDialog";
-import { FilterPick, PageHeader, SectionTabs } from "@/components/page/PageParts";
+import { FilterPick, PageHeader } from "@/components/page/PageParts";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { PostingBadges } from "@/components/repairs/PostingBadges";
@@ -47,9 +46,6 @@ import RepairErrorCodeDialog from "@/components/RepairErrorCodeDialog";
 import BillingPdfImportDialog from "@/components/BillingPdfImportDialog";
 import LedgerRepairImportDialog from "@/components/repairs/LedgerRepairImportDialog";
 import { useUserRole } from "@/hooks/useUserRole";
-
-import MechanicRepairForm from "@/components/MechanicRepairForm";
-import RepairLogHistory from "@/components/RepairLogHistory";
 import type { RepairWithMachine } from "@/types/database";
 import { MoreMenu } from "@/components/page/MoreMenu";
 import { toastDeleted } from "@/components/trash/undoDelete";
@@ -101,13 +97,8 @@ function RowMenu({ onDiagram, onErrorCode, onEdit, onDelete, onStatement, machin
   );
 }
 
-type RepairTab = "history" | "mechanic-input" | "mechanic-history";
-
 export default function RepairsList() {
   const [params, setParams] = useSearchParams();
-  const asked = params.get("tab");
-  const tab: RepairTab = asked === "mechanic-input" || asked === "mechanic-history" ? asked : "history";
-  const setTab = (t: RepairTab) => setParams((p) => { const n = new URLSearchParams(p); if (t === "history") n.delete("tab"); else n.set("tab", t); return n; }, { replace: true });
   const [repairOpen, setRepairOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
 
@@ -221,7 +212,7 @@ export default function RepairsList() {
             {(["mj", "yds"] as const).map((sys) => unposted[sys] > 0 && (
               <span key={sys} className="inline-block ml-1">
                 {"· "}
-                <button type="button" className="font-semibold text-amber-700 dark:text-amber-400 hover:underline" onClick={() => { setTab("history"); setAccountingFilter(sys); }}>
+                <button type="button" className="font-semibold text-amber-700 dark:text-amber-400 hover:underline" onClick={() => setAccountingFilter(sys)}>
                   {POSTING_LABEL[sys]} 미기표 {unposted[sys].toLocaleString("ko-KR")}건
                 </button>
               </span>
@@ -244,267 +235,249 @@ export default function RepairsList() {
             <MoreMenu actions={[
               canImportLedger && { label: "천년경영 원장에서 가져오기", icon: BookOpen, onSelect: () => setLedgerOpen(true), phoneOnly: true },
               { label: "청구서 PDF 넣기", icon: FileUp, onSelect: () => setImportOpen(true), phoneOnly: true },
-              { label: "정비 입력 (정비 일지)", icon: NotebookPen, onSelect: () => setTab("mechanic-input") },
-              { label: "정비 이력 (정비 일지)", icon: History, onSelect: () => setTab("mechanic-history") },
             ]} />
           </>
         }
       />
 
-      {/* 정비 일지는 ⋯ 메뉴에서 열었을 때만 탭이 보인다 (평소에는 수리 이력만) */}
-      {tab !== "history" && (
-        <SectionTabs<RepairTab> className="mb-4" label="수리이력 화면" value={tab} onChange={setTab}
-          options={[{ value: "history", label: "수리 이력" }, { value: "mechanic-input", label: "정비 입력" }, { value: "mechanic-history", label: "정비 이력" }]} />
-      )}
+      <div className="space-y-3">
+        {/* 필터 막대 */}
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-[minmax(0,1fr)_auto_auto]">
+          <div className="relative col-span-full min-w-0 md:col-span-1">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              aria-label="모델, 제조번호, 고객, 수리 내용, 담당 기사 검색"
+              placeholder="모델·제조번호·고객·수리"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="pl-10 h-11 rounded-xl bg-card text-sm"
+            />
+          </div>
 
-      <Tabs value={tab} className="space-y-4">
-        <TabsContent value="history" className="mt-0 space-y-3">
-          {/* 필터 막대 */}
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-[minmax(0,1fr)_auto_auto]">
-            <div className="relative col-span-full min-w-0 md:col-span-1">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                aria-label="모델, 제조번호, 고객, 수리 내용, 담당 기사 검색"
-                placeholder="모델·제조번호·고객·수리"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="pl-10 h-11 rounded-xl bg-card text-sm"
-              />
-            </div>
-
-            <div className="contents">
-              <Popover open={techOpen} onOpenChange={setTechOpen}>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="outline"
-                    className={cn("h-11 w-full min-w-0 rounded-xl justify-between gap-1 px-3 bg-card text-[13px] sm:text-sm md:w-auto md:max-w-44", technicianFilter && "border-primary text-primary")}
-                  >
-                    <span className="truncate">{technicianFilter || "담당 기사"}</span>
-                    <ChevronDown className="h-4 w-4 opacity-60" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-[220px] p-0" align="start">
-                  <Command>
-                    <CommandInput placeholder="기사 검색..." />
-                    <CommandList>
-                      <CommandEmpty>결과 없음</CommandEmpty>
-                      <CommandGroup>
+          <div className="contents">
+            <Popover open={techOpen} onOpenChange={setTechOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="outline"
+                  className={cn("h-11 w-full min-w-0 rounded-xl justify-between gap-1 px-3 bg-card text-[13px] sm:text-sm md:w-auto md:max-w-44", technicianFilter && "border-primary text-primary")}
+                >
+                  <span className="truncate">{technicianFilter || "담당 기사"}</span>
+                  <ChevronDown className="h-4 w-4 opacity-60" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-[220px] p-0" align="start">
+                <Command>
+                  <CommandInput placeholder="기사 검색..." />
+                  <CommandList>
+                    <CommandEmpty>결과 없음</CommandEmpty>
+                    <CommandGroup>
+                      <CommandItem
+                        onSelect={() => {
+                          setTechnicianFilter("");
+                          setTechOpen(false);
+                        }}
+                      >
+                        <Check className={cn("mr-2 h-4 w-4", technicianFilter === "" ? "opacity-100" : "opacity-0")} />
+                        전체 기사
+                      </CommandItem>
+                      {employees?.map((emp: any) => (
                         <CommandItem
+                          key={emp.id}
                           onSelect={() => {
-                            setTechnicianFilter("");
+                            setTechnicianFilter(emp.name);
                             setTechOpen(false);
                           }}
                         >
-                          <Check className={cn("mr-2 h-4 w-4", technicianFilter === "" ? "opacity-100" : "opacity-0")} />
-                          전체 기사
-                        </CommandItem>
-                        {employees?.map((emp: any) => (
-                          <CommandItem
-                            key={emp.id}
-                            onSelect={() => {
-                              setTechnicianFilter(emp.name);
-                              setTechOpen(false);
-                            }}
-                          >
-                            <Check
-                              className={cn(
-                                "mr-2 h-4 w-4",
-                                technicianFilter === emp.name ? "opacity-100" : "opacity-0"
-                              )}
-                            />
-                            {emp.name}
-                          </CommandItem>
-                        ))}
-                      </CommandGroup>
-                    </CommandList>
-                  </Command>
-                </PopoverContent>
-              </Popover>
-
-              <FilterPick<PostingFilter> label="기표 상태" value={accountingFilter} onChange={setAccountingFilter} options={POSTING_FILTERS.map(([value, label]) => ({ value, label: value === "all" ? <><span className="md:hidden">기표 </span>{label}</> : label }))} />
-            </div>
-          </div>
-
-          {activeFilters && (
-            <div className="flex items-center justify-between px-1 text-sm">
-              <span role="status" className="font-semibold">
-                {!isLoading && !isError && <>검색 결과 {filtered.length.toLocaleString("ko-KR")}건</>}
-              </span>
-              <Button
-                variant="ghost"
-                className="h-10 rounded-xl px-2 text-primary"
-                onClick={() => {
-                  setTechnicianFilter("");
-                  setAccountingFilter("all");
-                  setSearch("");
-                }}
-              >
-                <RotateCcw className="h-4 w-4" /> 전체 초기화
-              </Button>
-            </div>
-          )}
-
-          {isError ? (
-            <div role="alert" className="flex flex-wrap items-center justify-center gap-3 rounded-2xl bg-card p-6 text-sm">
-              수리 이력을 불러오지 못했어요.
-              <Button variant="outline" onClick={() => void refetch()}>다시 시도</Button>
-            </div>
-          ) : isLoading ? (
-            <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-20 w-full rounded-2xl" />)}</div>
-          ) : filtered.length === 0 ? (
-            <div className="rounded-2xl bg-card border border-border/70 py-16 text-center text-muted-foreground">
-              {activeFilters ? "조건에 맞는 수리 이력이 없어요." : "수리 이력이 없습니다."}
-            </div>
-          ) : (
-            <>
-              {/* PC: 표 */}
-              <div className="hidden xl:block rounded-2xl bg-card border border-border/70 card-shadow overflow-hidden">
-                <table className="w-full text-sm [overflow-wrap:anywhere]">
-                  <thead>
-                    <tr className="border-b text-[13px]">
-                      <th className="text-left font-medium px-5 py-3 w-[110px]">수리일</th>
-                      <th className="text-left font-medium px-3 py-3 w-[190px]">기계 · 고객</th>
-                      <th className="text-left font-medium px-3 py-3">수리내용</th>
-                      <th className="text-left font-medium px-3 py-3 w-[90px]">담당</th>
-                      <th className="text-left font-medium px-3 py-3 w-[190px]">기표 (천년경영 · YDS)</th>
-                      <th className="text-right font-medium px-3 py-3 w-[120px]">총비용</th>
-                      <th className="px-3 py-3 w-[56px]"><span className="sr-only">메뉴</span></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visible.map((r: any) => (
-                      <tr
-                        key={r.id}
-                        className="border-b border-border/60 last:border-0 hover:bg-muted/40 transition-colors cursor-pointer"
-                        onClick={() => setEditRepair(r)}
-                      >
-                        <td className="px-5 py-3.5 whitespace-nowrap text-muted-foreground tabular-nums">{formatDate(r.repair_date)}</td>
-                        <td className="px-3 py-3.5">
-                          <Link
-                            to={machineRepairsPath(r.machine_id, r.id)}
-                            onClick={(e) => e.stopPropagation()}
-                            className="font-semibold hover:text-primary"
-                          >
-                            {r.machines?.model_name}
-                          </Link>
-                          <p className="text-xs text-muted-foreground font-mono">{r.machines?.serial_number || "제조번호 미등록"}</p>
-                          {r.machines?.customers?.name && (
-                            <Link
-                              to={`/customers/${r.machines.customer_id}`}
-                              onClick={(e) => e.stopPropagation()}
-                              className="mt-1 block hover:text-primary hover:underline"
-                            >
-                              {r.machines.customers.name}
-                            </Link>
-                          )}
-                          {billNameOf(r) && <BillTag name={billNameOf(r)!} className="mt-1" />}
-                        </td>
-                        <td className="px-3 py-3.5">
-                          <p className="line-clamp-2 leading-snug">{r.repair_content}</p>
-                        </td>
-                        <td className="px-3 py-3.5 text-muted-foreground">{r.technician}</td>
-                        <td className="px-3 py-3.5">
-                          <PostingBadges row={r} disabled={toggleAccountingMutation.isPending} onToggle={(sys, v) => togglePosting(r, sys, v)} />
-                        </td>
-                        <td className="px-3 py-3.5 text-right tabular-nums whitespace-nowrap">
-                          {r.is_free_service && <FreeBadge waived={r.waived_amount} />}
-                          {r.total_cost > 0 && <span className="font-bold">{formatPrice(r.total_cost)}</span>}
-                          {r.labor_cost > 0 && (
-                            <span className="block text-xs text-muted-foreground">공임 {formatPrice(r.labor_cost)}</span>
-                          )}
-                        </td>
-                        <td className="px-2 py-3.5" onClick={(e) => e.stopPropagation()}>
-                          <RowMenu
-                            onEdit={() => setEditRepair(r)}
-                            onDiagram={() => setDiagramRepair(r)}
-                            onErrorCode={() => setErrorCodeRepair(r)}
-                            onStatement={() => setStatementId(r.id)}
-                            onDelete={() => askDelete(r)}
+                          <Check
+                            className={cn(
+                              "mr-2 h-4 w-4",
+                              technicianFilter === emp.name ? "opacity-100" : "opacity-0"
+                            )}
                           />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                          {emp.name}
+                        </CommandItem>
+                      ))}
+                    </CommandGroup>
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
 
-              {/* 휴대폰: 카드 목록 */}
-              <ul className="xl:hidden grid gap-3 md:grid-cols-2">
-                {visible.map((r: any) => (
-                  <li
-                    key={r.id}
-                    className="rounded-2xl bg-card border border-border/70 min-w-0 p-4 active:bg-muted/40 [overflow-wrap:anywhere]"
-                    onClick={() => setEditRepair(r)}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-baseline gap-x-2">
-                          <span className="font-bold">{r.machines?.model_name}</span>
-                          <span className="font-mono text-[13px] text-muted-foreground">{r.machines?.serial_number || "제조번호 미등록"}</span>
-                        </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
-                          {r.machines?.customers?.name && (
-                            <Link
-                              to={`/customers/${r.machines.customer_id}`}
-                              onClick={(e) => e.stopPropagation()}
-                              className="font-medium text-primary hover:underline"
-                            >
-                              {r.machines.customers.name}
-                            </Link>
-                          )}
-                          {billNameOf(r) && <BillTag name={billNameOf(r)!} />}
-                        </div>
-                      </div>
-                      <div className="-mr-2 -mt-1" onClick={(e) => e.stopPropagation()}>
+            <FilterPick<PostingFilter> label="기표 상태" value={accountingFilter} onChange={setAccountingFilter} options={POSTING_FILTERS.map(([value, label]) => ({ value, label: value === "all" ? <><span className="md:hidden">기표 </span>{label}</> : label }))} />
+          </div>
+        </div>
+
+        {activeFilters && (
+          <div className="flex items-center justify-between px-1 text-sm">
+            <span role="status" className="font-semibold">
+              {!isLoading && !isError && <>검색 결과 {filtered.length.toLocaleString("ko-KR")}건</>}
+            </span>
+            <Button
+              variant="ghost"
+              className="h-10 rounded-xl px-2 text-primary"
+              onClick={() => {
+                setTechnicianFilter("");
+                setAccountingFilter("all");
+                setSearch("");
+              }}
+            >
+              <RotateCcw className="h-4 w-4" /> 전체 초기화
+            </Button>
+          </div>
+        )}
+
+        {isError ? (
+          <div role="alert" className="flex flex-wrap items-center justify-center gap-3 rounded-2xl bg-card p-6 text-sm">
+            수리 이력을 불러오지 못했어요.
+            <Button variant="outline" onClick={() => void refetch()}>다시 시도</Button>
+          </div>
+        ) : isLoading ? (
+          <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-20 w-full rounded-2xl" />)}</div>
+        ) : filtered.length === 0 ? (
+          <div className="rounded-2xl bg-card border border-border/70 py-16 text-center text-muted-foreground">
+            {activeFilters ? "조건에 맞는 수리 이력이 없어요." : "수리 이력이 없습니다."}
+          </div>
+        ) : (
+          <>
+            {/* PC: 표 */}
+            <div className="hidden xl:block rounded-2xl bg-card border border-border/70 card-shadow overflow-hidden">
+              <table className="w-full text-sm [overflow-wrap:anywhere]">
+                <thead>
+                  <tr className="border-b text-[13px]">
+                    <th className="text-left font-medium px-5 py-3 w-[110px]">수리일</th>
+                    <th className="text-left font-medium px-3 py-3 w-[190px]">기계 · 고객</th>
+                    <th className="text-left font-medium px-3 py-3">수리내용</th>
+                    <th className="text-left font-medium px-3 py-3 w-[90px]">담당</th>
+                    <th className="text-left font-medium px-3 py-3 w-[190px]">기표 (천년경영 · YDS)</th>
+                    <th className="text-right font-medium px-3 py-3 w-[120px]">총비용</th>
+                    <th className="px-3 py-3 w-[56px]"><span className="sr-only">메뉴</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visible.map((r: any) => (
+                    <tr
+                      key={r.id}
+                      className="border-b border-border/60 last:border-0 hover:bg-muted/40 transition-colors cursor-pointer"
+                      onClick={() => setEditRepair(r)}
+                    >
+                      <td className="px-5 py-3.5 whitespace-nowrap text-muted-foreground tabular-nums">{formatDate(r.repair_date)}</td>
+                      <td className="px-3 py-3.5">
+                        <Link
+                          to={machineRepairsPath(r.machine_id, r.id)}
+                          onClick={(e) => e.stopPropagation()}
+                          className="font-semibold hover:text-primary"
+                        >
+                          {r.machines?.model_name}
+                        </Link>
+                        <p className="text-xs text-muted-foreground font-mono">{r.machines?.serial_number || "제조번호 미등록"}</p>
+                        {r.machines?.customers?.name && (
+                          <Link
+                            to={`/customers/${r.machines.customer_id}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="mt-1 block hover:text-primary hover:underline"
+                          >
+                            {r.machines.customers.name}
+                          </Link>
+                        )}
+                        {billNameOf(r) && <BillTag name={billNameOf(r)!} className="mt-1" />}
+                      </td>
+                      <td className="px-3 py-3.5">
+                        <p className="line-clamp-2 leading-snug">{r.repair_content}</p>
+                      </td>
+                      <td className="px-3 py-3.5 text-muted-foreground">{r.technician}</td>
+                      <td className="px-3 py-3.5">
+                        <PostingBadges row={r} disabled={toggleAccountingMutation.isPending} onToggle={(sys, v) => togglePosting(r, sys, v)} />
+                      </td>
+                      <td className="px-3 py-3.5 text-right tabular-nums whitespace-nowrap">
+                        {r.is_free_service && <FreeBadge waived={r.waived_amount} />}
+                        {r.total_cost > 0 && <span className="font-bold">{formatPrice(r.total_cost)}</span>}
+                        {r.labor_cost > 0 && (
+                          <span className="block text-xs text-muted-foreground">공임 {formatPrice(r.labor_cost)}</span>
+                        )}
+                      </td>
+                      <td className="px-2 py-3.5" onClick={(e) => e.stopPropagation()}>
                         <RowMenu
-                          machinePath={r.machine_id ? machineRepairsPath(r.machine_id, r.id) : null}
                           onEdit={() => setEditRepair(r)}
                           onDiagram={() => setDiagramRepair(r)}
                           onErrorCode={() => setErrorCodeRepair(r)}
                           onStatement={() => setStatementId(r.id)}
                           onDelete={() => askDelete(r)}
                         />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* 휴대폰: 카드 목록 */}
+            <ul className="xl:hidden grid gap-3 md:grid-cols-2">
+              {visible.map((r: any) => (
+                <li
+                  key={r.id}
+                  className="rounded-2xl bg-card border border-border/70 min-w-0 p-4 active:bg-muted/40 [overflow-wrap:anywhere]"
+                  onClick={() => setEditRepair(r)}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-baseline gap-x-2">
+                        <span className="font-bold">{r.machines?.model_name}</span>
+                        <span className="font-mono text-[13px] text-muted-foreground">{r.machines?.serial_number || "제조번호 미등록"}</span>
                       </div>
-                    </div>
-                    <button type="button" className="mt-3 block w-full text-left text-sm" aria-label={`${r.repair_content} 수정`}>
-                      <span className="line-clamp-2 font-medium">{r.repair_content}</span>
-                      <span className="mt-1 block text-xs text-muted-foreground">
-                        {formatDate(r.repair_date)}
-                        {r.technician && ` · 담당 ${r.technician}`}
-                      </span>
-                    </button>
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
-                      <PostingBadges row={r} className="min-w-0" disabled={toggleAccountingMutation.isPending} onToggle={(sys, v) => togglePosting(r, sys, v)} />
-                      <div className="ml-auto text-right tabular-nums">
-                        {r.is_free_service ? <FreeBadge waived={r.waived_amount} /> : (
-                          <>
-                            {r.total_cost > 0 && <span className="block font-extrabold">{formatPrice(r.total_cost)}</span>}
-                            {r.labor_cost > 0 && <span className="block text-xs text-muted-foreground">공임 {formatPrice(r.labor_cost)}</span>}
-                          </>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+                        {r.machines?.customers?.name && (
+                          <Link
+                            to={`/customers/${r.machines.customer_id}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="font-medium text-primary hover:underline"
+                          >
+                            {r.machines.customers.name}
+                          </Link>
                         )}
+                        {billNameOf(r) && <BillTag name={billNameOf(r)!} />}
                       </div>
                     </div>
-                  </li>
-                ))}
-              </ul>
+                    <div className="-mr-2 -mt-1" onClick={(e) => e.stopPropagation()}>
+                      <RowMenu
+                        machinePath={r.machine_id ? machineRepairsPath(r.machine_id, r.id) : null}
+                        onEdit={() => setEditRepair(r)}
+                        onDiagram={() => setDiagramRepair(r)}
+                        onErrorCode={() => setErrorCodeRepair(r)}
+                        onStatement={() => setStatementId(r.id)}
+                        onDelete={() => askDelete(r)}
+                      />
+                    </div>
+                  </div>
+                  <button type="button" className="mt-3 block w-full text-left text-sm" aria-label={`${r.repair_content} 수정`}>
+                    <span className="line-clamp-2 font-medium">{r.repair_content}</span>
+                    <span className="mt-1 block text-xs text-muted-foreground">
+                      {formatDate(r.repair_date)}
+                      {r.technician && ` · 담당 ${r.technician}`}
+                    </span>
+                  </button>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
+                    <PostingBadges row={r} className="min-w-0" disabled={toggleAccountingMutation.isPending} onToggle={(sys, v) => togglePosting(r, sys, v)} />
+                    <div className="ml-auto text-right tabular-nums">
+                      {r.is_free_service ? <FreeBadge waived={r.waived_amount} /> : (
+                        <>
+                          {r.total_cost > 0 && <span className="block font-extrabold">{formatPrice(r.total_cost)}</span>}
+                          {r.labor_cost > 0 && <span className="block text-xs text-muted-foreground">공임 {formatPrice(r.labor_cost)}</span>}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
 
-              {filtered.length > shown && (
-                <Button variant="outline" className="w-full h-12 rounded-xl bg-card" onClick={() => setShown((n) => n + PAGE)}>
-                  더 보기 ({shown.toLocaleString("ko-KR")} / {filtered.length.toLocaleString("ko-KR")}건)
-                </Button>
-              )}
-            </>
-          )}
-        </TabsContent>
-
-        <TabsContent value="mechanic-input">
-          <MechanicRepairForm />
-        </TabsContent>
-
-        <TabsContent value="mechanic-history">
-          <RepairLogHistory />
-        </TabsContent>
-      </Tabs>
+            {filtered.length > shown && (
+              <Button variant="outline" className="w-full h-12 rounded-xl bg-card" onClick={() => setShown((n) => n + PAGE)}>
+                더 보기 ({shown.toLocaleString("ko-KR")} / {filtered.length.toLocaleString("ko-KR")}건)
+              </Button>
+            )}
+          </>
+        )}
+      </div>
 
       <RepairInputModal open={repairOpen} onOpenChange={setRepairOpen} onSaved={(id) => setStatementId(id)} />
       <LedgerRepairImportDialog open={ledgerOpen} onOpenChange={setLedgerOpen} />

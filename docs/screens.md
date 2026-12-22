@@ -64,7 +64,7 @@
 | `/onsite-repairs?need=1`, `?view=` | 수리 기록 없는 완료 방문, 보기 전환 |
 | `/diagrams?d=<id>` (`check`, `p`) | 특정 도면 바로 열기 (뒤로 가기 하면 목록) |
 | `/machines/:id#repair-<수리 id>` | 기계 상세에서 그 수리를 테두리로 표시하고 사용 부품을 펼치기 (홈 최근 수리, 수리이력, 고객 상세에서 들어와요) |
-| `/parts?tab=`, `/purchases?tab=&vendor=&purchase=`, `/hr?tab=`, `/assets?tab=`, `/receivables?tab=`, `/bank?tab=`, `/accounting?tab=`, `/users?tab=`, `/workspace?tab=`, `/repairs?tab=mechanic-input\|mechanic-history` | 탭 바로 열기 (값은 `src/lib/sectionTabs.ts`) |
+| `/parts?tab=`, `/purchases?tab=&vendor=&purchase=`, `/hr?tab=`, `/assets?tab=`, `/receivables?tab=`, `/bank?tab=`, `/accounting?tab=`, `/users?tab=`, `/workspace?tab=` | 탭 바로 열기 (값은 `src/lib/sectionTabs.ts`) |
 | `/attachments?item=`, `/messenger?room=`, `/chat?q=` | 작업기 상세, 대화방, AI에 질문 미리 채우기 |
 | `/customers/:id`, `/machines/:id`, `/vendors/:id`, `/quotes/:id`, `/quotes/parts/:id` | 상세 화면 |
 
@@ -209,7 +209,6 @@
 #### 수리이력 `/repairs` — `src/pages/RepairsList.tsx`, `RepairInputModal.tsx`, `RepairEditDialog.tsx`
 - **하는 일**:
   - 수리 이력 목록과 추가·수정
-  - 정비 입력·정비 이력은 ⋯ 안에 있어요 (`?tab=mechanic-input`, `?tab=mechanic-history`)
   - 「천년경영 원장」·「청구서 PDF」는 PC에서 버튼, 휴대폰에서 ⋯ 안
   - 기표 배지: 천년경영·YDS와 기표한 사람 이름 (`PostingBadges`)
   - 「천년경영 원장」 가져오기
