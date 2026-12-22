@@ -11,14 +11,14 @@ import PartTipsDialog from "@/components/parts/PartTipsDialog";
 import { Lightbulb, MapPin, Wrench, Package, Image as ImageIcon, FileImage, GitBranch } from "lucide-react";
 import { brandOf, modelsOf } from "@/lib/diagramModelGroup";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { cart, useCart } from "@/lib/partOrderCart";
-import PartOrderCartContents from "./PartOrderCartContents";
 import PartOrderCartDialog from "./PartOrderCartDialog";
-import { fetchDiagramInventory } from "@/lib/diagramInventory";
-import { partPriceOf, useSupplyPrices } from "./PartsStockList";
+import { exactRows } from "@/lib/designChange";
+import { partPriceOf, SimilarPartList, useSupplyPrices } from "./PartsStockList";
+import { usePartStock } from "./partStockData";
 import { toast } from "sonner";
-import { ShoppingCart } from "lucide-react";
+import { Plus } from "lucide-react";
 import { LocationPhotos } from "@/components/partReceipts/LocationPhotos";
 
 const db = supabase as any;
@@ -37,18 +37,6 @@ type Props = {
   highlight?: { x: number; y: number; w: number; h: number } | null;
   currentDiagramId?: string;
   onOpenDiagram?: (diagramId: string) => void;
-};
-
-type InvRow = {
-  id: string;
-  part_code: string;
-  part_name: string | null;
-  branch: string;
-  quantity: number | null;
-  location_main: string | null;
-  location_sub: string | null;
-  purchase_price: number | null;
-  sales_price: number | null;
 };
 
 type UsageRow = {
@@ -91,14 +79,14 @@ export default function PartDetailSheet({ partCode, partName, quantityNote, cata
     },
   });
 
-  const { data: inventory = [], isLoading: invLoading } = useQuery<InvRow[]>({
-    queryKey: ["diagram-part-inventory", partCode],
-    enabled: open && !!partCode,
-    queryFn: ({ signal }) => fetchDiagramInventory(partCode ? [partCode] : [], signal),
-  });
+  const asked = useMemo(() => (partCode ? [{ code: partCode, name: partName }] : []), [partCode, partName]);
+  const stock = usePartStock(asked, open);
+  const invReady = !!partCode && stock.ready(partCode);
+  const inventory = invReady ? exactRows(partCode!, stock.rows) : [];
+  const similar = invReady ? stock.similarOf(partCode!) : [];
 
   const { data: supply } = useSupplyPrices(partCode ? [partCode] : [], open && !!partCode);
-  const price = partCode ? partPriceOf(partCode, inventory as any, supply) : null;
+  const price = partCode ? partPriceOf(partCode, stock.rows, supply) : null;
   const { data: usage = [], isLoading: usageLoading } = useQuery<UsageRow[]>({
     queryKey: ["diagram-part-usage", partCode],
     enabled: open && !!partCode,
@@ -177,17 +165,24 @@ export default function PartDetailSheet({ partCode, partName, quantityNote, cata
             >
               <Lightbulb className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" /> 부품 팁 · 사진 보기
             </Button>
-            <Button
-              size="sm"
-              className="w-fit gap-1.5"
-              onClick={() => {
-                if (!partCode) return;
-                cart.add({ partCode, partName: partName || inventory[0]?.part_name || "", qty: 1, model: diagramTitle?.split(" ")[0], unitPrice: (price?.price ?? null) as any });
-                toast.success(`${partCode} 주문 목록에 담았어요`);
-              }}
-            >
-              <ShoppingCart className="h-3.5 w-3.5" /> {inCart ? `한 개 더 담기 · 현재 ${inCart.qty}개` : "주문 목록에 담기"}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                className="gap-1.5"
+                onClick={() => {
+                  if (!partCode) return;
+                  cart.add({ partCode, partName: partName || inventory[0]?.part_name || "", qty: 1, model: diagramTitle?.split(" ")[0], unitPrice: price?.price ?? null });
+                  toast.success(`${partCode} 담았어요`, { description: "담은 부품들의 위치를 한꺼번에 볼 수 있어요.", action: { label: "위치 보기", onClick: () => setCartOpen(true) } });
+                }}
+              >
+                <Plus className="h-3.5 w-3.5" /> {inCart ? `하나 더 담기 · 현재 ${inCart.qty}개` : "담기"}
+              </Button>
+              {cartItems.length > 0 && (
+                <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setCartOpen(true)}>
+                  <MapPin className="h-3.5 w-3.5 text-primary" /> 담은 부품 {cartItems.length}개 위치 보기
+                </Button>
+              )}
+            </div>
           </SheetHeader>
 
           {deere && partCode && <div className="mt-3 flex flex-wrap gap-2 text-xs text-primary">
@@ -206,7 +201,9 @@ export default function PartDetailSheet({ partCode, partName, quantityNote, cata
                 <span className="block text-[11px] text-muted-foreground">부품관리에 매출가가 없어 얀마 공급가 × 1.1 × 1.35로 계산했어요.</span>
               </p>
             )}
-            {invLoading ? (
+            {stock.isError ? (
+              <p role="alert" className="text-sm text-destructive">재고를 불러오지 못했어요. <Button variant="ghost" size="sm" onClick={() => void stock.refetch()}>다시 시도</Button></p>
+            ) : !invReady ? (
               <Skeleton className="h-24 w-full rounded-lg" />
             ) : inventory.length === 0 ? (
               <p className="text-sm text-muted-foreground border rounded-lg p-3">
@@ -241,6 +238,8 @@ export default function PartDetailSheet({ partCode, partName, quantityNote, cata
                 );
               })
             )}
+            {/* 설계 변경으로 한두 자리 바뀐 번호의 재고·위치 */}
+            <SimilarPartList similar={similar} />
           </section>
 
 
@@ -258,13 +257,6 @@ export default function PartDetailSheet({ partCode, partName, quantityNote, cata
             </section>
           )}
 
-          {cartItems.length > 0 && <section aria-label="담은 주문 목록" className="mt-4 border-y py-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold">담은 부품 ({cartItems.length})</h3>
-              <Button variant="ghost" size="sm" onClick={() => setCartOpen(true)}>주문 목록 · 엑셀</Button>
-            </div>
-            <PartOrderCartContents compact />
-          </section>}
           <PartOrderCartDialog open={cartOpen} onOpenChange={setCartOpen} />
 
           {/* 부품 사진 */}

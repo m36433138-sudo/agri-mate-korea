@@ -21,9 +21,8 @@ import { searchDiagrams } from "@/lib/diagramSearch";
 import LabelPhotoDialog from "@/components/diagrams/LabelPhotoDialog";
 import PhotoPartFinderDialog from "@/components/diagrams/PhotoPartFinderDialog";
 import PdfDiagramImportDialog from "@/components/diagrams/PdfDiagramImportDialog";
-import PartOrderCartDialog from "@/components/diagrams/PartOrderCartDialog";
-import { useCart } from "@/lib/partOrderCart";
-import { ShoppingCart, ArchiveRestore, HardDrive } from "lucide-react";
+import { CartButton } from "@/components/diagrams/PartOrderCartDialog";
+import { ArchiveRestore, HardDrive } from "lucide-react";
 import { toast as sonner } from "sonner";
 import DiagramTrashDialog from "@/components/diagrams/DiagramTrashDialog";
 import DiagramStorageDialog from "@/components/diagrams/DiagramStorageDialog";
@@ -294,8 +293,6 @@ export default function DiagramsPage() {
   const [labelOpen, setLabelOpen] = useState(false);
   const [finderOpen, setFinderOpen] = useState(false);
   const [pdfOpen, setPdfOpen] = useState(false);
-  const [cartOpen, setCartOpen] = useState(false);
-  const cartItems = useCart();
   const [uploadOpen, setUploadOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [modelName, setModelName] = useState("");
@@ -370,14 +367,11 @@ export default function DiagramsPage() {
     <>
     {viewer}
     <div className={viewer ? "hidden" : undefined}>
-      <PartOrderCartDialog open={cartOpen} onOpenChange={setCartOpen} />
       <PageHeader title="부품 도면" className="mb-4" actions={<>
         <Button variant="outline" className="h-11 rounded-xl bg-card" onClick={() => setFinderOpen(true)}>
           <Sparkles className="h-4 w-4" /> 사진으로 찾기
         </Button>
-        <Button variant="outline" className="h-11 rounded-xl bg-card" onClick={() => setCartOpen(true)}>
-          <ShoppingCart className="h-4 w-4" /> 주문 목록{cartItems.length > 0 && <span className="rounded-full bg-primary text-primary-foreground text-xs px-1.5">{cartItems.length}</span>}
-        </Button>
+        <CartButton className="h-11 rounded-xl bg-card" />
         {canManage && (
           <Button className="h-11 rounded-xl px-5 hidden sm:inline-flex" onClick={() => setUploadOpen(true)}>
             <Plus className="h-4 w-4" /> 도면 등록
