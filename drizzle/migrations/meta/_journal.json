@@ -841,6 +841,13 @@
       "when": 1797912538925,
       "tag": "0119_knowledge_books",
       "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1797924102456,
+      "tag": "0120_settlement_concurrency",
+      "breakpoints": true
     }
   ]
 }

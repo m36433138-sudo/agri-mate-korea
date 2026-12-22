@@ -62,6 +62,8 @@ export type Settlement = {
   lines: SettlementLine[];
   created_at?: string;
   updated_at?: string;
+  /** 고칠 때마다 오르는 번호. 열어 둔 사이 다른 사람이 고쳤으면 저장이 거절된다 */
+  rev?: number;
 };
 
 export const KIND_LABEL: Record<SettlementKind, string> = { machine: "기계", parts: "부품", repair: "유상수리", other: "그 밖" };
@@ -329,7 +331,7 @@ export function settlementPayload(s: Settlement) {
   return {
     id: s.id ?? null, settle_month: s.settle_month, branch: s.branch, carry_over: s.carry_over, bill_cash_fee: s.bill_cash_fee,
     e_bill_issue_on: s.e_bill_issue_on, cash_due_on: s.cash_due_on, adjustments: s.adjustments, file_path: s.file_path,
-    source: s.source, note: s.note,
+    source: s.source, note: s.note, rev: s.rev ?? null,
     lines: s.lines.map((l, i) => ({ ...l, line_no: i + 1, label: l.label.trim() })),
   };
 }
@@ -350,6 +352,7 @@ export function normalizeSettlement(row: Record<string, unknown>): Settlement {
     adjustments: ((row.adjustments as Adjustment[] | null) ?? []).map((a) => ({ label: a.label, amount: num(a.amount), side: a.side === "collect" ? "collect" : "pay" })),
     file_path: (row.file_path as string | null) ?? null, source: row.source === "ai" ? "ai" : "manual", note: (row.note as string | null) ?? null,
     lines, created_at: row.created_at as string | undefined, updated_at: row.updated_at as string | undefined,
+    rev: row.rev == null ? undefined : Number(row.rev),
   };
 }
 

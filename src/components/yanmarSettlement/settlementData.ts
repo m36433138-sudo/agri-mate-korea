@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { db } from "@/components/purchases/purchaseData";
 import { functionErrorMessage } from "@/lib/functionError";
 import {
-  candidateWindow, fitForAi, halves, isYanmarVendor, normalizeSettlement, settlementPayload,
+  candidateWindow, fitForAi, halves, isYanmarVendor, normalizeSettlement,
   type AiSettlementRead, type CandidateMachine, type Settlement, type SettlementUnit,
 } from "@/lib/yanmarSettlement";
 import { isOtherMachine } from "@/lib/otherMachine";
@@ -216,14 +216,17 @@ async function uploadOriginal(file: File): Promise<string> {
   return path;
 }
 
-/** 원본 없이 저장한 정산서에 PDF·사진만 붙인다 (숫자·줄·이은 기계는 그대로) */
+/** 원본 없이 저장한 정산서에 PDF·사진만 붙인다. 숫자·줄은 다시 저장하지 않아 다른 사람이 고친 값을 덮지 않는다 */
 export async function attachOriginal(s: Settlement, file: File): Promise<void> {
   if (!s.id) throw new Error("저장한 정산서에만 붙일 수 있어요");
   if (file.size > 20 * 1024 * 1024) throw new Error("20MB 이하 파일만 올릴 수 있어요");
   if (!/^(application\/pdf|image\/)/.test(file.type) && !/\.(pdf|jpe?g|png|webp|heic)$/i.test(file.name)) throw new Error("PDF나 사진만 붙일 수 있어요");
   const path = await uploadOriginal(file);
-  try { await saveSettlement(settlementPayload({ ...s, file_path: path })); }
-  catch (e) { await supabase.storage.from(SETTLEMENT_BUCKET).remove([path]).catch(() => undefined); throw e; }
+  const { error } = await db.rpc("attach_yanmar_settlement_file", { p_id: s.id, p_path: path });
+  if (error) {
+    await supabase.storage.from(SETTLEMENT_BUCKET).remove([path]).catch(() => undefined);
+    throw rpcError(error, "원본을 붙이지 못했어요");
+  }
 }
 
 /** 정산서 PDF·사진 → 원본은 보관함에, 그림 세 장(전체·왼쪽·오른쪽)은 AI로 → 줄별 숫자 */

@@ -80,11 +80,15 @@ export default function SettlementEditDialog({ initial, onClose, onSaved }: {
     try {
       const id = await saveSettlement(settlementPayload(s));
       invalidateSettlements(qc);
+      // 새로 읽은 뒤에 넘어가야, 바로 다시 고칠 때 방금 저장한 상태에서 시작한다
+      await qc.refetchQueries({ queryKey: ["yanmar-settlements"], type: "active" }).catch(() => undefined);
       toast.success(`${monthLabel(s.settle_month)} ${s.branch} 정산서를 저장했어요`);
       guard.markClean();
       await close(true);
       onSaved(id);
     } catch (e) {
+      // 다른 사람이 먼저 고친 경우: 목록은 새로 읽어 두고, 적던 창은 견줘 볼 수 있게 그대로 둔다
+      void qc.invalidateQueries({ queryKey: ["yanmar-settlements"] });
       toast.error((e as Error).message);
     } finally {
       setSaving(false);
