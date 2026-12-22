@@ -104,6 +104,11 @@ describe("매입·출금·지출", () => {
     expect([b.lines[2].code, b.vat?.code, b.flags.length]).toEqual(["253", "57", 0]);
     expect([c.vat?.code, c.flags]).toEqual(["53", ["계산서 표시 안 됨"]]);
   });
+  it("영세율로 적은 매입은 52, 면세는 53 (부가세 줄 없음)", () => {
+    const [a, b] = build({ purchases: [pu({ vat_mode: "영세", vat: 0, supply: 50000, total: 50000 }), pu({ id: "p2", vat_mode: "면세", vat: 0, supply: 50000, total: 50000 })] });
+    expect([a.vat?.code, a.vat?.name, lines(a)]).toEqual(["52", "영세", ["차변 146 50000", "대변 251 50000"]]);
+    expect(b.vat?.code).toBe("53");
+  });
   it("매입 반품은 반대로, 매입매출 금액은 음수", () => {
     const [v] = build({ purchases: [pu({ is_return: true })] });
     expect(v.source).toBe("매입 반품");

@@ -19,11 +19,12 @@ import { EXPENSE_CATEGORIES } from "@/lib/expenses";
 import { classificationChoices, classificationLabel } from "@/lib/machineModels";
 import {
   KIND_LABEL, PAY_METHODS, PURCHASE_KINDS, draftItemsPayload, draftProblem, draftTotals, dueChoices, isCredit, lastPartPrice, lineAmount, newDraftItem,
-  type DraftItem, type PayMethod, type PriceRow, type PurchaseKind,
+  type DraftItem, type PayMethod, type PriceRow, type PurchaseKind, type VatMode,
 } from "@/lib/purchases";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { PHOTO_BUCKET, db, invalidatePurchases, kstToday, uploadPurchasePhotos, useAllPurchases, useVendorsInfo, won } from "./purchaseData";
+import VatModeChips from "./VatModeChips";
 
 const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "존디어", "펜트", "도이치바", "기타"];
 const digits = (s: string) => s.replace(/[^\d]/g, "");
@@ -32,7 +33,7 @@ const money = (n: number) => (n ? n.toLocaleString("ko-KR") : "");
 export type PurchaseFormInitial = Partial<{
   kind: PurchaseKind; vendorName: string; businessNumber: string; date: string; docNumber: string; branch: "장흥" | "강진";
   payment: PayMethod; cardId: string | null; items: DraftItem[]; statementBalance: number | null; filePath: string | null;
-  source: "manual" | "statement"; memo: string; photos: File[];
+  source: "manual" | "statement"; memo: string; photos: File[]; vatMode: VatMode;
 }>;
 
 type CatalogOption = { id: string; brand: string; name: string; model: string | null };
@@ -57,7 +58,7 @@ export default function PurchaseFormDialog({ open, onOpenChange, initial, onSave
   const [docNumber, setDocNumber] = useState("");
   const [branch, setBranch] = useState<"장흥" | "강진">("장흥");
   const [items, setItems] = useState<DraftItem[]>([newDraftItem("parts")]);
-  const [vatExcluded, setVatExcluded] = useState(false);
+  const [vatMode, setVatMode] = useState<VatMode>("포함");
   const [payment, setPayment] = useState<PayMethod>("외상");
   const [cardId, setCardId] = useState<string | null>(null);
   const [dueDate, setDueDate] = useState("");
@@ -76,7 +77,7 @@ export default function PurchaseFormDialog({ open, onOpenChange, initial, onSave
     setVendorId(null); setVendorName(initial?.vendorName ?? ""); setBizNo(initial?.businessNumber ?? "");
     setDate(initial?.date ?? kstToday()); setDocNumber(initial?.docNumber ?? ""); setBranch(initial?.branch ?? "장흥");
     setItems(initial?.items?.length ? initial.items : [newDraftItem(k)]);
-    setVatExcluded(false); setPayment(initial?.payment ?? "외상"); setCardId(initial?.cardId ?? null);
+    setVatMode(initial?.vatMode ?? "포함"); setPayment(initial?.payment ?? "외상"); setCardId(initial?.cardId ?? null);
     setDueDate(""); setTaxInvoice(false); setMemo(initial?.memo ?? ""); setPhotos(initial?.photos ?? []);
   }, [open, initial]);
 
@@ -98,8 +99,8 @@ export default function PurchaseFormDialog({ open, onOpenChange, initial, onSave
     },
   });
 
-  const totals = draftTotals(items, vatExcluded);
-  const snapshot = JSON.stringify([kind, vendorName, date, docNumber, items, payment, memo, photos.length]);
+  const totals = draftTotals(items, vatMode);
+  const snapshot = JSON.stringify([kind, vendorName, date, docNumber, items, vatMode, payment, memo, photos.length]);
   const guard = useUnsavedGuard({ open, snapshot, onClose: () => onOpenChange(false) });
 
   const changeKind = (k: PurchaseKind) => {
@@ -135,12 +136,12 @@ export default function PurchaseFormDialog({ open, onOpenChange, initial, onSave
     let uploaded: string[] = [];
     try {
       uploaded = photos.length ? await uploadPurchasePhotos(photos, crypto.randomUUID()) : [];
-      const lines = draftItemsPayload(items, vendorName, vatExcluded);
+      const lines = draftItemsPayload(items, vendorName, vatMode);
       const { data, error } = await db.rpc("create_purchase", {
         p: {
           kind, source: initial?.source ?? "manual", vendor_id: vendorId, vendor_name: vendorName.trim(), business_number: bizNo.trim() || null,
           purchase_date: date, doc_number: docNumber.trim() || null, branch,
-          supply_amount: totals.supply, vat_amount: totals.vat, total_amount: totals.total,
+          supply_amount: totals.supply, vat_amount: totals.vat, total_amount: totals.total, vat_mode: vatMode,
           payment_method: payment, card_id: payment === "카드" ? cardId : null, due_date: isCredit(payment) ? dueDate || null : null,
           tax_invoice: taxInvoice, statement_balance: initial?.statementBalance ?? null, file_path: initial?.filePath ?? null,
           photo_paths: uploaded, memo: memo.trim() || null,
@@ -223,12 +224,8 @@ export default function PurchaseFormDialog({ open, onOpenChange, initial, onSave
           </section>
 
           <section className="space-y-2">
-            <div className="flex items-center gap-2 flex-wrap">
-              <Label className="flex-1">품목</Label>
-              <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer">
-                <Checkbox checked={vatExcluded} onCheckedChange={(v) => setVatExcluded(!!v)} />단가가 부가세 별도
-              </label>
-            </div>
+            <Label>품목</Label>
+            <VatModeChips value={vatMode} onChange={setVatMode} label="단가에 부가세가 어떻게 들어 있어요?" />
             {kind === "parts" && (
               <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
                 <PartCodeAutocomplete branch={branch} onSelect={(p) => void addFromStock(p)} placeholder="재고에서 부품번호·이름으로 찾아 담기 (3자 이상)" />

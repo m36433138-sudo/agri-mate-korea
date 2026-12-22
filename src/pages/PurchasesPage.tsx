@@ -155,7 +155,7 @@ export default function PurchasesPage() {
       const card = cardByLast4(cards, d.cardLast4);
       // 사진으로 찍은 명세서는 매입 사진에도 붙여 다른 직원이 바로 본다
       openNew({
-        kind: d.kind, vendorName: d.vendorName, businessNumber: d.businessNumber, date: d.date, items: d.items,
+        kind: d.kind, vendorName: d.vendorName, businessNumber: d.businessNumber, date: d.date, items: d.items, vatMode: d.vatMode,
         payment: card ? "카드" : d.payment, cardId: card?.id ?? null, statementBalance: d.statementBalance, filePath: path, source: "statement",
         photos: [file, ...more].filter((f) => f.type.startsWith("image/")),
       });

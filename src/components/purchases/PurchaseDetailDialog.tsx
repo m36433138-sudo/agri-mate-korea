@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Camera, ChevronRight, ExternalLink, FileText, Loader2, PackageCheck, Receipt, Trash2, Tractor, Undo2, X } from "lucide-react";
+import { Camera, ChevronRight, ExternalLink, FileText, Loader2, PackageCheck, Percent, Receipt, Trash2, Tractor, Undo2, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,9 +13,10 @@ import { formDialogContentClass } from "@/components/forms/FormDialogTopBar";
 import { useCards, cardLabel } from "@/components/expenses/Cards";
 import { supabase } from "@/integrations/supabase/client";
 import { isUnknownSerial } from "@/lib/machineValidation";
-import { KIND_LABEL, PAY_METHODS, SOURCE_LABEL, dueChoices, isCredit, payBadge, purchaseTitle, returnableLines, type Allocation, type PurchaseRow } from "@/lib/purchases";
+import { KIND_LABEL, PAY_METHODS, SOURCE_LABEL, dueChoices, isCredit, payBadge, purchaseTitle, returnableLines, vatModeLabel, type Allocation, type PurchaseRow } from "@/lib/purchases";
 import { cn } from "@/lib/utils";
 import PurchaseReturnDialog from "./PurchaseReturnDialog";
+import PurchaseVatDialog from "./PurchaseVatDialog";
 import { PHOTO_BUCKET, db, invalidatePurchases, kstToday, openReceiptFile, uploadPurchasePhotos, usePhotoUrls, won } from "./purchaseData";
 
 export const BADGE_TONE: Record<string, string> = {
@@ -107,6 +108,7 @@ export default function PurchaseDetailDialog({ purchase, purchases = [], alloc, 
   const [edit, setEdit] = useState<{ payment_method: string; card_id: string | null; due_date: string; tax_invoice: boolean; memo: string; doc_number: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [returning, setReturning] = useState(false);
+  const [revat, setRevat] = useState(false);
   useEffect(() => {
     if (!purchase) return;
     setEdit({ payment_method: purchase.payment_method, card_id: purchase.card_id ?? null, due_date: purchase.due_date ?? "", tax_invoice: purchase.tax_invoice, memo: purchase.memo ?? "", doc_number: purchase.doc_number ?? "" });
@@ -190,6 +192,7 @@ export default function PurchaseDetailDialog({ purchase, purchases = [], alloc, 
               [isReturn ? "반품일" : "매입일", purchase.purchase_date],
               ["지점", purchase.branch ?? "-"],
               ["공급가 · 부가세", purchase.supply_amount != null ? `${won(purchase.supply_amount)} · ${won(purchase.vat_amount)}` : "-"],
+              ["부가세 구분", vatModeLabel(purchase.vat_mode)],
               ["등록", SOURCE_LABEL[purchase.source] ?? purchase.source],
               isReturn ? ["정산", isCredit(purchase.payment_method) ? "미지급에서 뺌" : `${purchase.payment_method}로 돌려받음`]
                 : ["결제 예정일", purchase.due_date ?? (isCredit(purchase.payment_method) ? "안 정함" : "-")],
@@ -244,6 +247,11 @@ export default function PurchaseDetailDialog({ purchase, purchases = [], alloc, 
               {canReturn && (
                 <Button size="sm" variant="outline" className="gap-1 border-violet-500/40 text-violet-700 dark:text-violet-300" onClick={() => setReturning(true)}>
                   <Undo2 className="h-4 w-4" />반품
+                </Button>
+              )}
+              {canEdit && !isReturn && returns.length === 0 && (
+                <Button size="sm" variant="outline" className="gap-1" onClick={() => setRevat(true)}>
+                  <Percent className="h-4 w-4" />부가세 고치기
                 </Button>
               )}
               {expenses.length > 0 && (
@@ -317,6 +325,7 @@ export default function PurchaseDetailDialog({ purchase, purchases = [], alloc, 
           ) : purchase.memo ? <p className="text-sm whitespace-pre-wrap rounded-2xl bg-muted/60 px-3 py-2">{purchase.memo}</p> : null}
         </div>
         {canReturn && <PurchaseReturnDialog orig={purchase} purchases={purchases} open={returning} onOpenChange={setReturning} onSaved={(id) => onOpenPurchase?.(id)} />}
+        {canEdit && !isReturn && <PurchaseVatDialog purchase={purchase} open={revat} onOpenChange={setRevat} />}
       </DialogContent>
     </Dialog>
   );

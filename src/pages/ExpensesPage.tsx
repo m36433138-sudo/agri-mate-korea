@@ -17,6 +17,8 @@ import { readPdfText } from "@/lib/pdfText";
 import { isYanmarStatement, parseYanmarStatement, type YanmarStatement } from "@/lib/yanmarStatement";
 import YanmarStatementDialog from "@/components/partReceipts/YanmarStatementDialog";
 import { codeFromDescription, generalPartCode, matchVendor, type Branch } from "@/lib/partReceipts";
+import { applyVatMode, guessVatMode, vatTotals, type VatMode } from "@/lib/purchases";
+import VatModeChips from "@/components/purchases/VatModeChips";
 import { loadVendors } from "@/components/partReceipts/receiptData";
 import { ToastAction } from "@/components/ui/toast";
 import { useNavigate } from "react-router-dom";
@@ -46,7 +48,7 @@ export default function ExpensesPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [review, setReview] = useState<{
     rows: Draft[]; fileName: string; total: number | null; vendor: string | null;
-    docType: ReceiptRead["doc_type"]; statementBalance: number | null; cardId: string; usedBy: string; payStatus: "외상" | "결제완료";
+    docType: ReceiptRead["doc_type"]; statementBalance: number | null; cardId: string; usedBy: string; payStatus: "외상" | "결제완료"; vatMode: VatMode;
   } | null>(null);
   const [view, setView] = useState<"list" | "cards">("list");
   const [cardFilter, setCardFilter] = useState("all");
@@ -152,6 +154,7 @@ export default function ExpensesPage() {
         cardId: card?.id ?? "none", usedBy: card?.holder ?? (read.doc_type === "카드명세서" ? "" : me?.name ?? ""),
         // 카드·현금으로 바로 낸 것은 미지급에 넣지 않는다
         payStatus: card || /카드|현금/.test(read.payment_method ?? "") ? "결제완료" : "외상",
+        vatMode: read.doc_type === "카드명세서" ? "포함" : guessVatMode(read),
       });
     } catch (e: any) {
       const hint = notYanmarPdf ? " (얀마 거래명세서 형식이 아니어서 AI로 읽으려 했습니다. 얀마 사이트에서 받은 원본 PDF는 AI 없이 바로 읽힙니다.)" : "";
@@ -169,7 +172,8 @@ export default function ExpensesPage() {
   const saveReview = async () => {
     if (!review) return;
     const card = cards.find((c) => c.id === review.cardId);
-    const valid = review.rows.filter((r) => r.description.trim() && Number(r.amount))
+    // 단가가 부가세 별도면 낸 금액(10% 더한 값)으로 저장한다
+    const valid = applyVatMode(review.rows.filter((r) => r.description.trim() && Number(r.amount)), review.vatMode)
       .map((r) => ({ ...r, card_id: card?.id ?? null, used_by: review.usedBy.trim() || card?.holder || null, payment_method: card ? "카드" : r.payment_method }));
     const partRows = valid.filter((r) => r.category === "부품 매입");
     const { error } = await db.from("expenses").insert(valid);
@@ -180,10 +184,12 @@ export default function ExpensesPage() {
       try {
         const first = partRows[0];
         const total = partRows.reduce((s, r) => s + Number(r.amount), 0);
+        const supply = review.vatMode === "별도" ? total - partRows.reduce((s, r) => s + Number(r.vat ?? 0), 0) : vatTotals(total, review.vatMode).supply;
         const { error: pErr } = await db.rpc("create_purchase", {
           p: {
             kind: "parts", source: "statement", vendor_name: first.vendor || "거래처", business_number: first.business_number,
-            purchase_date: first.expense_date, branch: receiveBranch, total_amount: total,
+            purchase_date: first.expense_date, branch: receiveBranch,
+            supply_amount: supply, vat_amount: total - supply, total_amount: total, vat_mode: review.vatMode,
             payment_method: card ? "카드" : review.payStatus === "외상" ? "외상" : "기타", card_id: card?.id ?? null,
             statement_balance: review.statementBalance, file_path: first.receipt_path, expense_group: first.receipt_group,
             items: partRows.map((r) => {
@@ -436,7 +442,7 @@ export default function ExpensesPage() {
               {(() => {
                 const v = matchVendor(vendorList, review.rows[0]?.vendor ?? null, review.rows[0]?.business_number ?? null);
                 const bal = v ? vendorBalances?.get(v.id) : undefined;
-                const partSum = review.rows.filter((r) => r.category === "부품 매입").reduce((s2, r) => s2 + Number(r.amount || 0), 0);
+                const partSum = applyVatMode(review.rows, review.vatMode).filter((r) => r.category === "부품 매입").reduce((s2, r) => s2 + Number(r.amount || 0), 0);
                 if (!v && review.statementBalance == null) return null;
                 return (
                   <div className="rounded-2xl border bg-muted/30 p-3 space-y-1.5 text-sm">
@@ -451,8 +457,11 @@ export default function ExpensesPage() {
                   </div>
                 );
               })()}
+              {review.docType !== "카드명세서" && (
+                <VatModeChips value={review.vatMode} onChange={(m) => setReview({ ...review, vatMode: m })} label="위에 적힌 금액에 부가세가 어떻게 들어 있어요?" />
+              )}
               <p className="text-sm text-right">
-                항목 합계 <b className="tabular-nums">{won(review.rows.reduce((s, r) => s + Number(r.amount || 0), 0))}</b>
+                {review.vatMode === "별도" ? "부가세 더한 합계" : "항목 합계"} <b className="tabular-nums">{won(applyVatMode(review.rows, review.vatMode).reduce((s, r) => s + Number(r.amount || 0), 0))}</b>
                 {review.total != null && <span className="text-muted-foreground"> · 영수증 합계 {won(review.total)}</span>}
               </p>
             </div>

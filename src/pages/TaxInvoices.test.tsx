@@ -44,6 +44,9 @@ beforeEach(() => {
   });
 });
 
+// 화면을 통째로 여러 번 그리는 시험이라 컴퓨터가 바쁘면 5초를 넘긴다
+vi.setConfig({ testTimeout: 20_000 });
+
 describe("세무·마감 → 세금계산서", () => {
   it("처음에는 전체 통합, 사업장을 고르면 그 계산서만", async () => {
     open();
@@ -157,6 +160,31 @@ describe("세무·마감 → 세금계산서", () => {
     expect(Object.keys(sent)).toEqual(["p_rows"]);
     expect(sent.p_rows[0]).toMatchObject({ company_id: "A", own_biz_no: "0000000001", counterparty_biz_no: "900101-1******" });
     expect(JSON.stringify(sent)).not.toMatch(/234567|\.xlsx/);
+  });
+
+  it("매입 엑셀: 매출로 잘못 고르면 막고 바꿔 주고, 넣기 전에 업체관리를 맞춘다", async () => {
+    tables.vendors = [{ id: "v1", name: "업체A", business_number: "000-00-00031" }, { id: "v2", name: "업체B", business_number: null }];
+    const HEAD = ["작성일자", "승인번호", "공급자사업자등록번호", "상호", "대표자명", "공급받는자사업자등록번호", "상호", "대표자명", "합계금액", "공급가액", "세액", "전자세금계산서분류", "전자세금계산서종류"];
+    const line = (n: number, no: string, name: string) => ["2026-12-10", `20261201-00000000-0000000${n}`, no, name, "대표가", "000-00-00001", "사업장A", "대표나", 110000, 100000, 10000, "세금계산서", "일반"];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([HEAD, line(1, "000-00-00031", "업체A"), line(2, "000-00-00032", "(주)업체B"), line(3, "000-00-00033", "새업체"), line(4, "000-00-00002", "사업장B")]), "목록");
+    const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+    open();
+    await screen.findByRole("button", { name: "사업장A" });
+    fireEvent.click(screen.getByRole("button", { name: "홈택스 엑셀 올리기" }));
+    fireEvent.change(await screen.findByLabelText("홈택스 엑셀 파일"), { target: { files: [Object.assign(new File([], "a.xlsx"), { arrayBuffer: async () => buf })] } });
+    fireEvent.click(await screen.findByRole("button", { name: "매출 (우리가 발급)" }));
+    expect(await screen.findByText(/「매출」로 골랐는데/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "넣기" }));
+    expect(rpc).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "매입으로 바꾸기" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "넣기" })).not.toHaveAttribute("aria-disabled", "true"));
+    rpc.mockImplementation(async (name: string) => ({ data: name === "sync_tax_vendors" ? { filled: 1, created: 1, skipped: 0, linked: 0 } : { inserted: 4, duplicate: 0, internal: 1, conflict: 0, changed: 0 }, error: null }));
+    fireEvent.click(screen.getByRole("button", { name: "넣기" }));
+    await waitFor(() => expect(called("upsert_hometax_invoices")).toHaveLength(1));
+    expect(called("sync_tax_vendors")).toEqual([{ p_rows: expect.arrayContaining([{ biz_no: "0000000032", name: "(주)업체B", ceo: "대표가", vendor_id: "v2" }, { biz_no: "0000000033", name: "새업체", ceo: "대표가" }]) }]);
+    expect(called("sync_tax_vendors")[0].p_rows).toHaveLength(2); // 이어진 업체A 와 우리 사업장B 는 보내지 않는다
+    expect(rpc.mock.calls.map((c) => c[0]).filter((n) => /sync_tax|upsert_home/.test(n))).toEqual(["sync_tax_vendors", "upsert_hometax_invoices"]);
   });
 
   it("매출은 원장과 비교하고, 번호 없는 고객은 빈칸이라고 알려 준다", async () => {

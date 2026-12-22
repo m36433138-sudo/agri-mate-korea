@@ -29,6 +29,8 @@ export type PurchaseRow = {
   payment_method: string; card_id?: string | null; due_date: string | null; tax_invoice: boolean; statement_balance?: number | null;
   file_path?: string | null; photo_paths: string[]; part_receipt_id?: string | null; expense_group?: string | null;
   owns_expenses?: boolean; memo: string | null; created_at: string;
+  /** 단가를 어떻게 적었는지 (비어 있으면 포함) */
+  vat_mode?: string | null;
   /** 반품 전표 (금액은 양수로 두고 계산에서 뺀다), 어느 매입의 반품인지 */
   is_return?: boolean; return_of?: string | null;
   purchase_items?: PurchaseItemRow[];
@@ -224,12 +226,58 @@ export const newDraftItem = (kind: PurchaseKind, patch: Partial<DraftItem> = {})
 
 export const lineAmount = (i: Pick<DraftItem, "quantity" | "unit_price">) => Math.round((Number(i.quantity) || 0) * (Number(i.unit_price) || 0));
 
-/** 단가가 부가세 별도면 합계에 10%를 얹는다. 합계는 원 단위 */
-export function draftTotals(items: DraftItem[], vatExcluded: boolean) {
-  const sum = items.reduce((s, i) => s + lineAmount(i), 0);
-  if (vatExcluded) { const vat = Math.round(sum * 0.1); return { supply: sum, vat, total: sum + vat }; }
+/** 매입 단가를 어떻게 적었는지. 비어 있는 예전 매입은 「포함」으로 본다 (SQL purchases.vat_mode 와 같은 값) */
+export type VatMode = "포함" | "별도" | "면세" | "영세";
+export const VAT_MODES: { value: VatMode; label: string; hint: string }[] = [
+  { value: "포함", label: "부가세 포함", hint: "적은 단가에 부가세가 들어 있어요" },
+  { value: "별도", label: "부가세 별도", hint: "적은 단가에 10%를 더해요" },
+  { value: "면세", label: "면세", hint: "부가세 없는 계산서예요" },
+  { value: "영세", label: "영세율", hint: "부가세 0% 세금계산서예요" },
+];
+export const vatModeOf = (m: string | null | undefined): VatMode => (m === "별도" || m === "면세" || m === "영세" ? m : "포함");
+export const vatModeLabel = (m: string | null | undefined) => VAT_MODES.find((x) => x.value === vatModeOf(m))!.label;
+
+/** 적은 금액 합계 → 공급가액·부가세·합계 (set_purchase_vat_mode 와 같은 계산) */
+export function vatTotals(sum: number, mode: VatMode) {
+  if (mode === "별도") { const vat = Math.round(sum * 0.1); return { supply: sum, vat, total: sum + vat }; }
+  if (mode === "면세" || mode === "영세") return { supply: sum, vat: 0, total: sum };
   const { supply, vat } = vatSplit(sum);
   return { supply, vat, total: sum };
+}
+
+/** 부가세 별도면 합계에 10%를 얹고, 면세·영세면 부가세가 없다. 합계는 원 단위 (예전 호출: true = 별도, false = 포함) */
+export function draftTotals(items: DraftItem[], mode: VatMode | boolean) {
+  const m: VatMode = mode === true ? "별도" : mode === false ? "포함" : mode;
+  return vatTotals(items.reduce((s, i) => s + lineAmount(i), 0), m);
+}
+
+/** 저장한 매입의 부가세 구분을 바꾸면 합계가 어떻게 되는지 (SQL set_purchase_vat_mode 와 같은 규칙: 적은 금액은 그대로) */
+export function revatPurchase(p: { total_amount: number; supply_amount: number | null; vat_mode?: string | null }, to: VatMode) {
+  const from = vatModeOf(p.vat_mode);
+  const base = from === "별도" ? (p.supply_amount ?? Math.round(Number(p.total_amount) / 1.1)) : Number(p.total_amount);
+  return { from, ...vatTotals(base, to) };
+}
+/** 저장한 줄 단가 → 새 구분의 줄 단가 (별도면 저장 단가가 적은 단가 × 1.1) */
+export function revatUnit(unit: number, from: VatMode, to: VatMode) {
+  const entered = from === "별도" ? Math.round(unit / 1.1) : unit;
+  return to === "별도" ? Math.round(entered * 1.1) : entered;
+}
+
+/**
+ * 영수증에서 읽은 지출 줄에 부가세 구분을 입힌다 (지출 관리 → 부품 매입). 지출은 실제로 낸 금액이라 별도면 줄마다 10%를 얹고,
+ * 반올림으로 남는 몇 원은 가장 큰 줄에 맞춰 줄 합계 = vatTotals 합계가 되게 한다. 포함은 그대로 둔다.
+ */
+export function applyVatMode<T extends { amount: number; unit_price: number | null; vat: number | null }>(rows: T[], mode: VatMode): T[] {
+  if (mode === "포함") return rows;
+  if (mode !== "별도") return rows.map((r) => ({ ...r, vat: 0 }));
+  const base = rows.map((r) => Math.round(Number(r.amount) || 0));
+  const vats = base.map((a) => Math.round(a * 0.1));
+  const left = vatTotals(base.reduce((s, a) => s + a, 0), "별도").vat - vats.reduce((s, v) => s + v, 0);
+  const big = base.reduce((b, a, i) => (Math.abs(a) > Math.abs(base[b]) ? i : b), 0);
+  return rows.map((r, i) => {
+    const vat = vats[i] + (i === big ? left : 0);
+    return { ...r, amount: base[i] + vat, vat, unit_price: r.unit_price == null ? null : Math.round(Number(r.unit_price) * 1.1) };
+  });
 }
 
 /** 저장 전에 막을 것 (없으면 null) */
@@ -255,8 +303,8 @@ export function draftProblem(d: { kind: PurchaseKind; vendorName: string; date: 
 }
 
 /** create_purchase 에 보낼 줄 (부품번호 없는 일반 부품은 거래처+품명으로 번호를 만든다) */
-export function draftItemsPayload(items: DraftItem[], vendorName: string, vatExcluded: boolean) {
-  const mul = vatExcluded ? 1.1 : 1;
+export function draftItemsPayload(items: DraftItem[], vendorName: string, mode: VatMode | boolean) {
+  const mul = mode === true || mode === "별도" ? 1.1 : 1;
   return items
     .filter((i) => i.name.trim() || i.part_code.trim() || i.unit_price)
     .map((i) => {
@@ -274,6 +322,16 @@ export function draftItemsPayload(items: DraftItem[], vendorName: string, vatExc
       }
       return { ...base, expense_category: i.expense_category || "기타" };
     });
+}
+
+/** 명세서에 찍힌 합계·세액으로 단가가 부가세 별도인지 본다: 줄 합계 + 세액 = 합계면 별도, 줄 합계 = 합계면 포함 (모르면 포함) */
+export function guessVatMode(r: Pick<ReceiptRead, "items" | "total" | "vat">): VatMode {
+  const sum = r.items.reduce((s, i) => s + (Number.isFinite(i.amount) ? Number(i.amount) : 0), 0);
+  const total = Number(r.total) || 0, vat = Number(r.vat) || 0;
+  if (!sum || !total) return "포함";
+  const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(10, Math.abs(b) * 0.002);
+  if (vat > 0 && near(sum + vat, total) && !near(sum, total)) return "별도";
+  return "포함";
 }
 
 /** AI가 읽은 명세서·영수증 → 매입 등록 칸 (부품 매입 줄이 많으면 부품 매입으로) */
@@ -295,7 +353,7 @@ export function draftFromReceipt(r: ReceiptRead, today: string) {
       });
     });
   return {
-    kind, date, vendorName: r.vendor ?? "", businessNumber: r.business_number ?? "", items: rows,
+    kind, date, vendorName: r.vendor ?? "", businessNumber: r.business_number ?? "", items: rows, vatMode: guessVatMode(r),
     statementBalance: typeof r.statement_balance === "number" ? r.statement_balance : null,
     payment: (/카드/.test(r.payment_method ?? "") || r.card_last4 ? "카드" : /현금/.test(r.payment_method ?? "") ? "현금" : "외상") as PayMethod,
     cardLast4: r.card_last4 ?? null,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   lastPartPrice, monthlyReport, priceHistory, priceKeys, reportYears, returnableLines, vendorMonthly,
-  allocatePayments, draftFromReceipt, draftItemsPayload, draftProblem, draftTotals, dueChoices, dueSoon, newDraftItem,
+  allocatePayments, applyVatMode, draftFromReceipt, draftItemsPayload, draftProblem, draftTotals, dueChoices, dueSoon, guessVatMode, newDraftItem, revatPurchase, revatUnit, vatModeLabel, vatModeOf, vatTotals,
   payBadge, purchaseTitle, summarize, vendorBalance, vendorLedger, type PurchaseRow, type VendorPaymentRow,
 } from "./purchases";
 
@@ -88,6 +88,47 @@ describe("등록 칸", () => {
     const items = [newDraftItem("parts", { quantity: 2, unit_price: 50_000 })];
     expect(draftTotals(items, false)).toEqual({ supply: 90_909, vat: 9_091, total: 100_000 });
     expect(draftTotals(items, true)).toEqual({ supply: 100_000, vat: 10_000, total: 110_000 });
+  });
+  it("부가세 구분 네 가지: 포함·별도·면세·영세", () => {
+    const items = [newDraftItem("parts", { quantity: 12, unit_price: 50_000 })];
+    expect(draftTotals(items, "포함")).toEqual({ supply: 545_455, vat: 54_545, total: 600_000 });
+    expect(draftTotals(items, "별도")).toEqual({ supply: 600_000, vat: 60_000, total: 660_000 });
+    expect(draftTotals(items, "면세")).toEqual({ supply: 600_000, vat: 0, total: 600_000 });
+    expect(draftTotals(items, "영세")).toEqual({ supply: 600_000, vat: 0, total: 600_000 });
+    expect(vatModeOf(null)).toBe("포함");
+    expect(vatModeOf("면세")).toBe("면세");
+    expect(vatModeLabel(undefined)).toBe("부가세 포함");
+    expect(draftItemsPayload(items, "업체A", "면세")[0]).toMatchObject({ unit_price: 50_000, amount: 600_000 });
+    expect(draftItemsPayload(items, "업체A", "별도")[0]).toMatchObject({ unit_price: 55_000, amount: 660_000 });
+  });
+  it("저장한 매입 부가세 고치기: 적은 금액은 그대로, 합계만 다시", () => {
+    const inc = { total_amount: 600_000, supply_amount: null, vat_mode: null };
+    expect(revatPurchase(inc, "별도")).toEqual({ from: "포함", supply: 600_000, vat: 60_000, total: 660_000 });
+    expect(revatPurchase(inc, "영세")).toEqual({ from: "포함", supply: 600_000, vat: 0, total: 600_000 });
+    const exc = { total_amount: 660_000, supply_amount: 600_000, vat_mode: "별도" };
+    expect(revatPurchase(exc, "포함")).toEqual({ from: "별도", supply: 545_455, vat: 54_545, total: 600_000 });
+    expect(revatPurchase(exc, "면세").total).toBe(600_000);
+    expect(revatUnit(50_000, "포함", "별도")).toBe(55_000);
+    expect(revatUnit(55_000, "별도", "포함")).toBe(50_000);
+    expect(revatUnit(55_000, "별도", "면세")).toBe(50_000);
+  });
+  it("명세서 합계로 별도인지 알아보기", () => {
+    const items = [{ description: "필터", quantity: 12, unit_price: 50_000, amount: 600_000, category: "부품 매입" }];
+    expect(guessVatMode({ items, total: 660_000, vat: 60_000 })).toBe("별도");
+    expect(guessVatMode({ items, total: 600_000, vat: 54_545 })).toBe("포함");
+    expect(guessVatMode({ items, total: null, vat: null })).toBe("포함");
+  });
+
+  it("지출 영수증 줄에 부가세 구분을 입힌다: 별도면 낸 금액으로, 합계는 vatTotals 와 같게", () => {
+    const rows = [{ amount: 50_000, unit_price: 50_000, vat: null }, { amount: 333, unit_price: null, vat: null }, { amount: 333, unit_price: 111, vat: null }, { amount: 333, unit_price: 111, vat: null }];
+    const out = applyVatMode(rows, "별도");
+    expect(out.reduce((s, r) => s + r.amount, 0)).toBe(vatTotals(50_999, "별도").total);
+    expect(out[0].unit_price).toBe(55_000);
+    expect(out[1].unit_price).toBeNull();
+    expect(out.every((r, i) => r.amount - r.vat! === rows[i].amount)).toBe(true);
+    expect(applyVatMode(rows, "포함")).toBe(rows);
+    expect(applyVatMode(rows, "면세").map((r) => [r.amount, r.vat])).toEqual(rows.map((r) => [r.amount, 0]));
+    expect(applyVatMode([], "별도")).toEqual([]);
   });
   it("막을 것: 거래처·얀마 제조번호·같은 번호·카드", () => {
     const ok = { kind: "machine" as const, vendorName: "얀마", date: "2026-12-01", payment: "외상", cardId: null };
