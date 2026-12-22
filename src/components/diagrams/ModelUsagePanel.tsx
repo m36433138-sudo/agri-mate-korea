@@ -39,6 +39,7 @@ export function ModelUsagePanel({ rows, code, onSelect }: {
               <button type="button" className="font-mono font-semibold text-primary underline py-1" onClick={() => onSelect(rows[i])}>{item} 보기</button>
               : <span className="font-mono font-semibold">{item}</span>}
           </div>
+          {data.parent && <p className="text-muted-foreground">{data.parent.no}번 묶음 부품 <span className="font-mono">{data.parent.code}</span>에 들어 있는 부품이에요.</p>}
           {data.change && <p className={`font-semibold ${["S", "Z", "F"].includes(data.change) ? "text-destructive" : "text-foreground"}`}>
             {data.change} · {changes[data.change] ?? "원본 기호 확인"}
           </p>}
