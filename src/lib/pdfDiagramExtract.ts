@@ -161,10 +161,12 @@ export function extractPageTable(items: PageText[], vw: number, vh: number, opts
   }
 
   // 그림 쪽(부품표 왼쪽)에 글자로 박힌 번호가 있으면 그 번호도 눌러지게 한다
+  // (그림 아래 「비고」 글에 나오는 「15 및 16은 세트로…」의 번호는 그림 번호가 아니다)
   let textCallouts = 0;
+  const noteY = clean.find((i) => /^비고/.test(i.str) && i.x < tableLeft)?.y ?? Infinity;
   if (rowNo.size > 0) {
     for (const i of clean) {
-      if (i.x + i.w >= tableLeft || !CALLOUT_RE.test(i.str)) continue;
+      if (i.x + i.w >= tableLeft || i.y >= noteY || !CALLOUT_RE.test(i.str)) continue;
       const code = rowNo.get(i.str);
       if (!code) continue;
       const cx = i.x + i.w / 2, cy = i.y + i.h / 2, r = Math.max(i.w, i.h) / 2 + 2;
