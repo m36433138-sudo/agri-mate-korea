@@ -14,13 +14,14 @@ import { supabase } from "@/integrations/supabase/client";
 import { useDiagrams, useDiagramImageUrl, useDiagramPartSearch, useDiagramThumbUrls, DIAGRAM_BUCKET, type Diagram } from "@/hooks/useDiagrams";
 import DiagramViewer from "@/components/diagrams/DiagramViewer";
 import { FastThumb, SlowThumb } from "@/components/diagrams/DiagramThumb";
-import { Plus, Camera, ImagePlus, Trash2, Loader2, Tag, FileUp, Sparkles } from "lucide-react";
+import { Plus, Camera, ImagePlus, Trash2, Loader2, Tag, FileUp, Sparkles, Library } from "lucide-react";
 import { useUserRole } from "@/hooks/useUserRole";
 import { brandOf, categoryOf, modelsOf, DIAGRAM_BRANDS, DIAGRAM_CATEGORIES, type DiagramCategory } from "@/lib/diagramModelGroup";
 import { searchDiagrams } from "@/lib/diagramSearch";
 import LabelPhotoDialog from "@/components/diagrams/LabelPhotoDialog";
 import PhotoPartFinderDialog from "@/components/diagrams/PhotoPartFinderDialog";
 import PdfDiagramImportDialog from "@/components/diagrams/PdfDiagramImportDialog";
+import YanmarShelfDialog from "@/components/diagrams/YanmarShelfDialog";
 import { CartButton } from "@/components/diagrams/PartOrderCartDialog";
 import { ArchiveRestore, HardDrive } from "lucide-react";
 import { toast as sonner } from "sonner";
@@ -293,6 +294,8 @@ export default function DiagramsPage() {
   const [labelOpen, setLabelOpen] = useState(false);
   const [finderOpen, setFinderOpen] = useState(false);
   const [pdfOpen, setPdfOpen] = useState(false);
+  const [shelfOpen, setShelfOpen] = useState(false);
+  const yanmarChips = useMemo(() => [...new Set(diagrams.filter((d) => d.kind === "diagram" && brandOf(d.manufacturer) === "얀마").flatMap((d) => modelsOf(d.model_name)))], [diagrams]);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [modelName, setModelName] = useState("");
@@ -381,6 +384,7 @@ export default function DiagramsPage() {
           canManage && { label: "도면 등록", icon: Plus, onSelect: () => setUploadOpen(true), phoneOnly: true },
           { label: "라벨 사진 등록", icon: Tag, onSelect: () => setLabelOpen(true) },
           isAdmin && { label: "PDF 자동 등록", icon: FileUp, onSelect: () => setPdfOpen(true) },
+          { label: "얀마 책 목록", icon: Library, onSelect: () => setShelfOpen(true) },
           isAdmin && { label: "저장 공간", icon: HardDrive, onSelect: () => setStorageOpen(true) },
           canDelete && { label: "도면 휴지통", icon: ArchiveRestore, onSelect: () => setTrashOpen(true) },
         ]} />
@@ -527,6 +531,8 @@ export default function DiagramsPage() {
       <PhotoPartFinderDialog open={finderOpen} onOpenChange={setFinderOpen} diagrams={diagrams} defaultModel={modelFilter} onOpen={openDiagram} />
       {canDelete && <DiagramTrashDialog open={trashOpen} onOpenChange={setTrashOpen} isAdmin={isAdmin} />}
       {isAdmin && <DiagramStorageDialog open={storageOpen} onOpenChange={setStorageOpen} />}
+      <YanmarShelfDialog open={shelfOpen} onOpenChange={setShelfOpen} chips={yanmarChips} canManage={canManage}
+        onImport={isAdmin ? () => { setShelfOpen(false); setPdfOpen(true); } : undefined} />
       {isAdmin && <PdfDiagramImportDialog open={pdfOpen} onOpenChange={setPdfOpen} modelNames={diagrams.map((d) => d.model_name)} />}
     </div>
     </>

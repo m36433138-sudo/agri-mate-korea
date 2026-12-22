@@ -4,6 +4,10 @@ export type ModelColumn = { key: string; model: string };
 export type ModelUsage = ModelColumn & { qty: number | null; from?: string };
 export type Fitment = {
   no: string;
+  /** 「레벨」 칸: 2면 바로 위 레벨 1 조립품에 들어가는 부품 */
+  level?: number;
+  /** 이 부품이 들어가는 조립품 (같은 쪽에 있을 때만) */
+  parent?: { no: string; code: string };
   models: ModelUsage[];
   change?: string;
   remark?: string;
@@ -34,6 +38,33 @@ export function coverEdition(items: PageText[]) {
   return [id.str.trim(), date].filter(Boolean).join(" · ");
 }
 
+/**
+ * 「(A)=YR6DA,G-KR」 칸 이름 → 「YR6DA,G」. 끝의 -KR·,KR은 한국 사양 표시라 떼고,
+ * 쉼표 뒤 G·D는 부품이 다른 사양이라 남긴다 (같은 책에 「YR06-KR」과 「YR06,G-KR」이 나란히 있다).
+ */
+export function columnModel(raw: string): string {
+  const [base, ...rest] = raw.trim().toUpperCase().replace(/\(\*\)$/, "").split(",").map(t => t.trim().replace(/-?KR$/, ""));
+  return [base, ...rest].filter(Boolean).join(",");
+}
+
+/**
+ * 책 전체에 쓸 기종 이름(기종 버튼). 반 넘는 쪽에 나오는 칸만 보고(시비기·레일처럼 몇 쪽뿐인 칸은 뺀다),
+ * 사양 글자 없는 칸이 있으면 그 이름(YR06), 모든 칸에 사양 글자가 있으면 붙여 쓴다(YR6DA,G → YR6DAG).
+ */
+export function bookModelName(pages: (ModelColumn[] | undefined)[]): string {
+  const count = new Map<string, number>();
+  const tables = pages.filter((p): p is ModelColumn[] => !!p?.length);
+  for (const cols of tables) for (const m of new Set(cols.map(c => c.model))) count.set(m, (count.get(m) ?? 0) + 1);
+  const main = [...count.keys()].filter(m => count.get(m)! * 2 > tables.length);
+  const names: string[] = [];
+  for (const m of main.length ? main : [...count.keys()]) {
+    const [base] = m.split(",");
+    const name = main.includes(base) ? base : m.replace(/,/g, "");
+    if (!names.includes(name)) names.push(name);
+  }
+  return names.join(" / ");
+}
+
 // 비고 번호(R열)만으로 다른 부품을 추정하지 않고 같은 쪽의 해당 비고를 읽는다.
 function footnotes(items: PageText[]) {
   const head = items.find(i => i.str === "비고");
@@ -61,8 +92,8 @@ export function yanmarTable(items: PageText[], header: PageText) {
   const labels = new Map<string, string>();
   for (const i of items) {
     if (i.y >= header.y) continue;
-    const m = i.str.match(/^\(([A-F])\)\s*=\s*([A-Z0-9-]+)(?:,.*)?$/i);
-    if (m) labels.set(m[1], m[2].toUpperCase());
+    const m = i.str.match(/^\(([A-F])\)\s*=\s*([A-Z0-9-]+(?:,[A-Z0-9-]+)*)$/i);
+    if (m) labels.set(m[1].toUpperCase(), columnModel(m[2]));
   }
   const columns = items.filter(i => i.x > header.x && Math.abs(i.y - header.y) < 2.5 * header.h && /^\([A-F]\)$/.test(i.str))
     .sort(byX).map(i => ({ key: i.str[1], model: labels.get(i.str[1]), x: center(i) }));
@@ -70,9 +101,14 @@ export function yanmarTable(items: PageText[], header: PageText) {
   const marker = (key: string) => items.find(i => i.str === key && sameLine(i, header) && i.x > columns[columns.length - 1].x);
   const change = marker("I"), remark = marker("R");
   const notes = footnotes(items);
+  const level = items.find(i => i.str === "레벨" && sameLine(i, header) && i.x < header.x);
+  // 레벨별 마지막 부품: 표를 위에서부터 읽으므로 레벨 2의 조립품은 바로 앞 레벨 1이다
+  const above: { no: string; code: string }[] = [];
   const rows = items.filter(i => i.y > header.y && i.x >= header.x - header.w * 1.5);
   const thresholds = items.filter(i => /^\([A-F]=/.test(i.str));
   return {
+    /** 표 오른쪽 끝 (I·R 칸까지) */
+    right: Math.max(...items.filter(i => i.x > header.x && Math.abs(i.y - header.y) < 2.5 * header.h && /^(\([A-F]\)|I|R)$/.test(i.str)).map(i => i.x + i.w)),
     columns: columns.flatMap(c => c.model ? [{ key: c.key, model: c.model }] : []),
     row(code: PageText, no: string, nextY: number): Fitment {
       const line = rows.filter(i => sameLine(i, code));
@@ -88,7 +124,11 @@ export function yanmarTable(items: PageText[], header: PageText) {
         return [{ key, model, qty: raw && /^\d+$/.test(raw) ? Number(raw) : null, from: from.get(key) }];
       });
       const ref = remark && at(center(remark));
-      return { no, models, change: change && at(center(change)), remark: ref, detail: ref && notes.get(ref) };
+      const depth = level && at(center(level));
+      const lv = depth && /^[1-9]$/.test(depth) ? Number(depth) : undefined;
+      const parent = lv && lv > 1 ? above[lv - 1] : undefined;
+      if (lv) { above.length = lv; above[lv] = { no, code: code.str.toUpperCase() }; }
+      return { no, ...(lv ? { level: lv } : {}), ...(parent ? { parent } : {}), models, change: change && at(center(change)), remark: ref, detail: ref && notes.get(ref) };
     },
   };
 }

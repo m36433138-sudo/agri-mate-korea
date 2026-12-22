@@ -83,8 +83,19 @@ export function brandOf(manufacturer?: string | null): string {
   return m || "얀마";
 }
 
-/** 얀마 트랙터 모델은 뒤 사양 중 변경형·자율주행 표기를 구분한다. */
+/**
+ * 얀마 YR 이앙기 이름을 계열과 사양 글자로 나눈다. 기계는 「YR6DZA-F」, 책은 「YR6DA」처럼 적혀 있어
+ * 부품책이 나뉘지 않는 Z·T·F와 한국 표시(KR)는 빼고 A·G·R 같은 글자만 남긴다. 이앙기가 아니면 null.
+ */
+export function planterModel(name: string): { series: string; flags: string } | null {
+  const m = name.toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/KR$/, "").match(/^(YR\d{1,2}D?)([A-Z]*)$/);
+  return m && { series: m[1], flags: [...new Set(m[2].replace(/[ZTF]/g, ""))].sort().join("") };
+}
+
+/** 얀마 트랙터 모델은 뒤 사양 중 변경형·자율주행 표기를 구분한다. 이앙기 책은 그 사양 글자가 기계에도 있어야 맞는다. */
 export function matchesModel(name: string, machine: string) {
+  const book = planterModel(name), planter = planterModel(machine);
+  if (book && planter) return book.series === planter.series && [...book.flags].every(f => planter.flags.includes(f));
   if (/^(YT|EG)\d+(AR|A|R)?$/.test(name) && /^(YT|EG)\d+/.test(machine)) {
     return name === machine.match(/^(?:YT|EG)\d+(?:AR|A|R)?/)?.[0];
   }

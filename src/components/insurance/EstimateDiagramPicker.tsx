@@ -16,7 +16,7 @@ import DiagramThumb from "@/components/diagrams/DiagramThumb";
 import { brandOf, categoryOf, modelsOf, DIAGRAM_CATEGORIES, type DiagramCategory } from "@/lib/diagramModelGroup";
 import DiagramViewer, { type PickedPart } from "@/components/diagrams/DiagramViewer";
 import { searchDiagrams } from "@/lib/diagramSearch";
-import { machineModelChip } from "@/lib/repairDiagrams";
+import { seriesBooks } from "@/lib/repairDiagrams";
 import { fetchPartPrices } from "@/lib/diagramInventory";
 import QtyNoteChips from "./QtyNoteChips";
 import { estimateTotals, lineAmount, newKey, resolveDiagramQty, type EstimateItem } from "@/lib/insuranceEstimate";
@@ -75,7 +75,11 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
     for (const d of sheets) for (const m of modelsOf(d.model_name)) c.set(m, (c.get(m) ?? 0) + 1);
     return c;
   }, [sheets]);
-  const machineChip = useMemo(() => machineModelChip(allChips, machineModel), [allChips, machineModel]);
+  const series = useMemo(() => seriesBooks(allChips, machineModel), [allChips, machineModel]);
+  const machineChip = series.chip;
+  // 엔진 책만 있는 기종(YR6D)은 이름이 맞아도 본체 도면이 없으니 같은 계열 책을 권한다
+  const chipSheets = machineChip ? chipCount.get(machineChip) ?? 0 : 0;
+  const partial = series.exact && chipSheets < 60 && series.near.some(c => (chipCount.get(c) ?? 0) >= 150);
   const autoPicked = useRef(false);
   useEffect(() => {
     if (!open) { autoPicked.current = false; return; }
@@ -211,6 +215,17 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
               {["전체", ...brands].map(b => <Button key={b} size="sm" variant={brand === b ? "default" : "outline"}
                 onClick={() => { setBrand(b); setCategory("전체"); chooseModel(null); }}>{b}</Button>)}
             </div>}
+            {machineModel && machineChip && (!series.exact || series.near.length > 0) && (
+              <div className={`rounded-xl border p-3 space-y-2 text-xs ${series.exact && !partial ? "" : "border-amber-500/40 bg-amber-500/10"}`}>
+                <p>{partial ? `${machineChip} 도면은 엔진 등 ${chipSheets}장뿐이에요. 본체 부품은 같은 계열 책에서 찾아보고 품번을 꼭 확인해 주세요.`
+                  : series.exact ? `${machineModel}와(과) 같은 계열 책이에요. 사양이 다르면 부품도 달라요.`
+                  : `${machineModel}에 딱 맞는 책이 아직 없어 가장 가까운 ${machineChip} 책을 골랐어요. 부품이 다를 수 있으니 품번을 확인해 주세요.`}</p>
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="같은 계열 책">
+                  {[machineChip, ...series.near].map(c => <Button key={c} size="sm" variant={model === c ? "default" : "outline"} aria-pressed={model === c}
+                    className="h-auto min-h-8 whitespace-normal text-left" onClick={() => chooseModel(c)}>{c} <span className="opacity-70">{chipCount.get(c)}장</span></Button>)}
+                </div>
+              </div>
+            )}
             {model && <CatalogTools editions={editions} edition={edition} onEdition={setEdition}
               serial={serial} onSerial={setSerial} hasRanges={books.some(d => !!d.serial_start)} deere={brand === "존디어"} />}
             {model === null || model === "전체" ? (

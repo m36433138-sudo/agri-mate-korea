@@ -23,7 +23,7 @@ const CALLOUT_RE = /^\d{1,3}(-\d{1,2})?$/;
 
 const pct = (v: number, total: number) => Math.round((v / total) * 10000) / 100;
 const sameRow = (a: PageText, b: PageText) => Math.abs(a.y + a.h / 2 - (b.y + b.h / 2)) < Math.max(2.5, Math.min(a.h, b.h) * 0.6);
-const NUMERIC_RE = /^[\d.,]+$/;
+const NUMERIC_RE = /^[\d.,]*\d[\d.,]*$/;
 /** 이보다 아래(쪽 높이 비율)는 꼬리말: 쪽 번호·책 번호·문서 번호 */
 const FOOTER = 0.945;
 
@@ -67,6 +67,9 @@ function rowRun(all: PageText[], start: PageText, maxWords: number, stop: (o: Pa
   }
   return cur;
 }
+
+/** 낱말로 끊긴 이름을 이으며 생긴 빈칸 정리: 「서포트 , 액셀 와이어」 → 「서포트, 액셀 와이어」 */
+const tidyName = (s: string) => s.replace(/\s+([,)])/g, "$1").replace(/\(\s+/g, "(").replace(/\s+/g, " ").trim() || null;
 
 /** 머리글 찾기: 한 덩어리(「부품번호」)거나, 낱말로 나뉜 것(「Part」「No.」)을 세 낱말까지 이어서 본다 */
 function findHeader(all: PageText[], re: RegExp): PageText | undefined {
@@ -142,14 +145,17 @@ export function extractPageTable(items: PageText[], vw: number, vh: number, opts
       .filter((o) => o !== c && sameRow(o, c) && o.x + o.w <= c.x + 1 && (CALLOUT_RE.test(o.str) || (table && /^\d{1,3}[A-Z]$/.test(o.str))) && (!noHeader || Math.abs(o.x + o.w / 2 - (noHeader.x + noHeader.w / 2)) < Math.max(12, noHeader.w * 1.5)))
       .sort((a, b) => a.x - b.x)[0];
     if (left && !rowNo.has(left.str)) rowNo.set(left.str, c.str.toUpperCase());
+    // 모델별 수량표가 있는 책은 번호 칸부터 표 끝까지 한 줄을 다 눌러지게 한다
+    const from = table ? Math.min(left?.x ?? c.x, c.x) : c.x;
+    const width = table ? Math.max(table.right, c.x + c.w) - from : c.w;
     out.push({
       ...(table && left ? { fitment: table.row(c, left.str, codes[index + 1]?.y ?? vh) } : {}),
       part_code: c.str.toUpperCase(),
-      part_name: right?.str || null,
+      part_name: right ? tidyName(right.str) : null,
       callout_no: null,
-      x: Math.max(0, pct(c.x, vw) - pad),
+      x: Math.max(0, pct(from, vw) - pad),
       y: Math.max(0, pct(c.y, vh) - pad),
-      w: Math.min(100, pct(c.w, vw) + pad * 2),
+      w: Math.min(100, pct(width, vw) + pad * 2),
       h: Math.min(100, pct(c.h, vh) + pad * 2),
     });
   }
