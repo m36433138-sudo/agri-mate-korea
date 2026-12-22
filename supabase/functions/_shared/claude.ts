@@ -180,8 +180,9 @@ export function pdfBlock(base64: string): Anthropic.DocumentBlockParam {
 /**
  * 채팅 화면용: Claude 스트림을 화면이 이미 읽는 형식(data: {"choices":[{"delta":{"content":…}}]})으로 바꿔 흘려 보낸다.
  * 끝나면 사용 기록을 닫는다. 도중에 끊기면 그 이유를 글로 덧붙인다.
+ * head: 글보다 먼저 한 번 보내는 덧붙임 자료 (채팅의 참고 자료 목록)
  */
-export function streamChat(run: AiRun, params: Params, signal: AbortSignal, headers: Record<string, string>): Response {
+export function streamChat(run: AiRun, params: Params, signal: AbortSignal, headers: Record<string, string>, head?: Record<string, unknown>): Response {
   run.streaming = true;
   const enc = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
@@ -189,6 +190,7 @@ export function streamChat(run: AiRun, params: Params, signal: AbortSignal, head
       const send = (t: string) => {
         try { ctrl.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: t } }] })}\n\n`)); } catch { /* 화면이 닫힘 */ }
       };
+      if (head) { try { ctrl.enqueue(enc.encode(`data: ${JSON.stringify(head)}\n\n`)); } catch { /* 화면이 닫힘 */ } }
       const stream = claude().messages.stream({ ...params, model: CLAUDE_MODEL }, { signal });
       stream.on("text", (t) => send(t));
       try {

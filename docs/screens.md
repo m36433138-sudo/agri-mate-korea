@@ -480,7 +480,7 @@
 | 업데이트 소식 `/updates` | `AppUpdates.tsx` | `app_updates` 목록. 안 본 수는 메뉴 배지로 보여요. |
 | 앱·알림 설정 `/app-settings` | `AppSettings.tsx` | 앱 설치(APK 링크), 알림 켜기, 「나에게 시험 알림 보내기」, 관리자 「직원 알림 현황」(`StaffPushOverview`: 직원마다 받는 중·알림 안 감·안 켬, 기기 수, 마지막 받은 날), 출장 위치 공유 켜기·끄기 |
 | 휴지통 `/trash` | `TrashPage.tsx` | 지운 묶음 되살리기. 직원은 자기가 지운 것만 보여요. |
-| 지식베이스 `/knowledge` | `KnowledgeBase.tsx` | AI가 참고하는 문서 |
+| 지식베이스 `/knowledge` | `KnowledgeBase.tsx`, `components/knowledge/*` | 정비서·카탈로그 책장. 책을 누르면 전체 화면으로 넘겨 봐요(`?d=책&p=쪽`, 뒤로 가기로 닫힘): PC는 두 쪽 펼침, 휴대폰은 밀어서, 확대·쪽 번호·목차·쪽 모아 보기·책 안에서 찾기·쪽 글. 책장 검색칸은 책 이름과 책 내용을 같이 찾아요. 「책 올리기」·이름 바꾸기·지우기는 `manage_knowledge`만. 올리기는 쪽마다 나눠 올리고 이어 올릴 수 있어요. AI 어시스턴트 답변의 책 버튼이 이 주소로 와요. |
 | 위치 이력 `/location-history` (관리자) | `LocationHistory.tsx` | 직원 위치 기록 |
 | 변경 기록 `/audit` (관리자) | `AuditLog.tsx` | 누가 무엇을 바꿨는지 |
 | AI 사용량 `/ai-usage` (관리자) | `AiUsage.tsx` | 하루 한도·예산 |
