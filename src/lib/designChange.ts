@@ -1,6 +1,7 @@
 import { matchesInventory, inventoryBranchName, type DiagramInventoryRow } from "@/lib/diagramInventory";
 import { jdVariants } from "@/lib/partSearch";
 import { normCode, splitVariant, type CodeLink } from "@/lib/partCodes";
+import { compareLocText } from "@/lib/partLocation";
 
 /**
  * 담은 부품·체크한 부품의 「설계 변경 · 비슷한 번호」.
@@ -246,7 +247,7 @@ export function pickPlan(parts: { code: string; name?: string | null; need?: num
   const branches = [...by].sort((a, b) => branchRank(a[0]) - branchRank(b[0])).map(([branch, spots]) => ({
     branch,
     // 위치를 안 적은 것은 맨 뒤
-    spots: spots.sort((a, b) => Number(!a.loc) - Number(!b.loc) || a.loc.localeCompare(b.loc, "ko", { numeric: true }) || a.code.localeCompare(b.code)),
+    spots: spots.sort((a, b) => Number(!a.loc) - Number(!b.loc) || compareLocText(a.loc, b.loc) || a.code.localeCompare(b.code)),
   }));
   return { branches, missing };
 }
