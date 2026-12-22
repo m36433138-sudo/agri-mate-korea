@@ -64,7 +64,7 @@ describe("공급가·원가표", () => {
     expect(screen.getByRole("heading", { name: "다른회사 재고 한눈에" })).toBeInTheDocument();
     expect(screen.getByText("1,000만원")).toBeInTheDocument(); // 5,000,000 × 2
     expect(screen.getByRole("heading", { name: "얀마 재고 한눈에" })).toBeInTheDocument(); // 우리 매장 재고 1대
-    fireEvent.click(screen.getByRole("button", { name: "재고 현황" }));
+    fireEvent.click(screen.getByRole("tab", { name: "재고 현황" }));
     expect(screen.getAllByText("10,000,000")).toHaveLength(2); // 줄 금액 + 합계
     expect(screen.getByText("공급처 안내문 재고 없음")).toBeInTheDocument(); // 모델A: 우리 재고만
     fireEvent.click(screen.getByRole("button", { name: "숫자 가리기" }));

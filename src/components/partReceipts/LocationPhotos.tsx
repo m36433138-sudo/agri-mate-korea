@@ -114,7 +114,7 @@ export function LocationPhotos({
           </button>
         ))}
         {canAdd && (
-          <Button type="button" variant="outline" className="h-10 rounded-full px-3 gap-1.5 shrink-0" onClick={() => input.current?.click()} disabled={busy}>
+          <Button type="button" variant="outline" className="h-10 rounded-xl px-3 gap-1.5 shrink-0" onClick={() => input.current?.click()} disabled={busy}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
             <span className="text-xs">{photos.length ? "추가" : "위치 사진"}</span>
           </Button>

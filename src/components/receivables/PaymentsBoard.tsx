@@ -83,7 +83,7 @@ export function PaymentsBoard({ canManage }: { canManage: boolean }) {
         </div>
         <div className="ml-auto flex gap-2">
           <Button variant="outline" className="h-11 rounded-xl gap-1.5" onClick={exportXlsx} disabled={!slips.length}><Download className="h-4 w-4" />엑셀</Button>
-          {canManage && <Button className="h-11 rounded-full px-5 gap-1" onClick={() => setAdding(true)}><Plus className="h-4 w-4" />입금 등록</Button>}
+          {canManage && <Button className="h-11 rounded-xl px-5 gap-1" onClick={() => setAdding(true)}><Plus className="h-4 w-4" />입금 등록</Button>}
         </div>
       </div>
       <SearchField value={q} onChange={setQ} placeholder="거래처·비고·통장으로 찾기" className="max-w-md" />

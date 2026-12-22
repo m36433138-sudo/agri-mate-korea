@@ -179,7 +179,7 @@ export function OnsiteRepairDialog({ visit, open, onOpenChange, canAddRepair }: 
           ) : (
             <>
               {canAddRepair ? (
-                <Button className="w-full h-12 rounded-full gap-1.5 text-base" disabled={isLoading} onClick={() => setRepairOpen(true)}>
+                <Button className="w-full h-12 rounded-xl gap-1.5 text-base" disabled={isLoading} onClick={() => setRepairOpen(true)}>
                   <Plus className="h-5 w-5" />수리 이력 새로 넣기
                 </Button>
               ) : (

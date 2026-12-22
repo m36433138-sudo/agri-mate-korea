@@ -1,22 +1,35 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, Tractor, Users, Wrench, Package } from "lucide-react";
+import { Search, Tractor, Users, Wrench, Package, LayoutGrid } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { useGlobalSearch, type SearchResult as Result } from "@/hooks/useGlobalSearch";
+import { useGlobalSearch, type SearchResult } from "@/hooks/useGlobalSearch";
+import { useStaffNav } from "@/components/nav/useNavFavorites";
+import { useUserRole } from "@/hooks/useUserRole";
+import { menuTargets, searchMenus } from "@/lib/sectionTabs";
+
+type Result = Omit<SearchResult, "category"> & { category: SearchResult["category"] | "menu" };
 
 const CATEGORY_META = {
+  menu: { label: "메뉴", icon: LayoutGrid },
   machine: { label: "기계", icon: Tractor },
   customer: { label: "고객", icon: Users },
   repair: { label: "수리이력", icon: Wrench },
   part: { label: "부품", icon: Package },
 } as const;
 
-const CATEGORIES = ["machine", "customer", "repair", "part"] as const;
+const CATEGORIES = ["menu", "machine", "customer", "repair", "part"] as const;
 
 export default function GlobalSearch() {
   const [query, setQuery] = useState("");
-  const { results, pending, isError, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useGlobalSearch(query);
+  const { results: found, pending, isError, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useGlobalSearch(query);
+  // 메뉴·화면 안 탭 이름도 같이 찾는다 (묶인 메뉴 안에 있는 화면을 바로 열게)
+  const { groups } = useStaffNav();
+  const { hasPermission } = useUserRole();
+  const canSettle = hasPermission("view_accounting");
+  const targets = useMemo(() => menuTargets(groups, canSettle), [groups, canSettle]);
+  const menus = useMemo<Result[]>(() => searchMenus(targets, query).map((t) => ({ id: t.id, category: "menu", label: t.label, sub: t.sub, link: t.link })), [targets, query]);
+  const results = useMemo<Result[]>(() => [...menus, ...found], [menus, found]);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const navigate = useNavigate();
@@ -85,13 +98,13 @@ export default function GlobalSearch() {
         role="combobox"
         aria-expanded={open}
         onKeyDown={handleKeyDown}
-        placeholder="검색 (기계, 고객, 수리, 부품)"
+        placeholder="고객·기계·부품·메뉴 찾기"
         className="pl-9 h-10 rounded-xl bg-muted/60 border-transparent focus-visible:bg-background focus-visible:border-border"
       />
 
       {open && (
-        <div ref={listRef} className="absolute top-full left-0 right-0 mt-1 bg-popover border rounded-md shadow-lg z-50 overflow-hidden max-h-80 overflow-y-auto">
-          {pending && <div className="p-3 text-sm text-muted-foreground" role="status">검색 중…</div>}
+        <div ref={listRef} className="absolute top-full left-0 right-0 mt-1.5 bg-popover border rounded-2xl shadow-lg z-50 max-h-[min(28rem,70vh)] overflow-y-auto overscroll-contain">
+          {pending && !menus.length && <div className="p-3 text-sm text-muted-foreground" role="status">검색 중…</div>}
           {isError && <div className="p-3 text-sm text-destructive" role="alert">검색을 불러오지 못했습니다.<Button variant="ghost" size="sm" onClick={() => refetch()}>다시 시도</Button></div>}
           {!pending && !isError && !results.length && <div className="p-3 text-sm text-muted-foreground">검색 결과가 없습니다.</div>}
           {CATEGORIES.map((cat) => {

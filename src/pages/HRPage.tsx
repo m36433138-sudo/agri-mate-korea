@@ -1,7 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import * as XLSX from "xlsx";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { PageHeader, SearchField } from "@/components/page/PageParts";
+import { PageHeader, SearchField, SectionNav } from "@/components/page/PageParts";
+import { HR_SECTIONS, validTab } from "@/lib/sectionTabs";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { kstDate } from "@/hooks/useMyAttendance";
@@ -19,7 +19,7 @@ import {
   useLeaveRequests, useMonthFingerprint, useSaveEmployee, type HrEmployee,
 } from "@/lib/hrApi";
 import { LeaveBalanceCard, LeaveCalendar, LeaveRequestDialog, StatusBadge, periodText } from "@/components/hr/LeaveParts";
-import { Check, ClipboardCheck, Download, IdCard, Loader2, Plane, Plus, Trash2, UserRound, X, CalendarDays, BarChart3, Fingerprint } from "lucide-react";
+import { Check, Download, Loader2, Plane, Plus, Trash2, UserRound, X, Fingerprint } from "lucide-react";
 import FingerprintAttendance from "@/components/hr/FingerprintAttendance";
 
 const EMPLOYMENT = ["정규직", "계약직", "파트타임", "일용직", "수습"];
@@ -28,29 +28,19 @@ const TEAMS = ["사무팀", "기사팀", "영업팀"];
 /** 인사관리 (관리자): 인사카드, 휴가 승인, 휴가 달력, 월간 근태 */
 export default function HRPage() {
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") || "people";
+  const tab = validTab(HR_SECTIONS, params.get("tab"));
   const { data: reqs = [] } = useLeaveRequests();
   const waiting = reqs.filter((r) => r.status === "신청").length;
   return (
-    <div className="space-y-5">
-      <PageHeader title="인사관리" sub="인사카드 · 연차·휴가 승인 · 휴가 달력 · 월간 근태 · 지문 근태" />
-      <Tabs value={tab} onValueChange={(v) => setParams(v === "people" ? {} : { tab: v }, { replace: true })}>
-        <TabsList className="mb-4 max-w-full overflow-x-auto justify-start">
-          <TabsTrigger value="people" className="gap-1.5"><IdCard className="h-4 w-4" /> 직원</TabsTrigger>
-          <TabsTrigger value="leave" className="gap-1.5">
-            <ClipboardCheck className="h-4 w-4" /> 휴가 승인
-            {waiting > 0 && <span className="ml-0.5 min-w-[20px] h-5 px-1.5 rounded-full bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center">{waiting}</span>}
-          </TabsTrigger>
-          <TabsTrigger value="calendar" className="gap-1.5"><CalendarDays className="h-4 w-4" /> 휴가 달력</TabsTrigger>
-          <TabsTrigger value="attendance" className="gap-1.5"><BarChart3 className="h-4 w-4" /> 근태 현황</TabsTrigger>
-          <TabsTrigger value="fingerprint" className="gap-1.5"><Fingerprint className="h-4 w-4" /> 지문 근태</TabsTrigger>
-        </TabsList>
-        <TabsContent value="people"><People /></TabsContent>
-        <TabsContent value="leave"><Approvals /></TabsContent>
-        <TabsContent value="calendar"><LeaveCalendar /></TabsContent>
-        <TabsContent value="attendance"><Attendance onOpenFingerprint={() => setParams({ tab: "fingerprint" }, { replace: true })} /></TabsContent>
-        <TabsContent value="fingerprint"><FingerprintAttendance /></TabsContent>
-      </Tabs>
+    <div className="space-y-4">
+      <PageHeader title="인사관리" sub="인사카드, 연차·휴가 승인, 출퇴근과 연장 시간을 봐요" />
+      <SectionNav label="인사관리 화면" groups={HR_SECTIONS} value={tab} counts={{ leave: waiting }}
+        onChange={(v) => setParams(v === "people" ? {} : { tab: v }, { replace: true })} />
+      {tab === "leave" ? <Approvals />
+        : tab === "calendar" ? <LeaveCalendar />
+        : tab === "attendance" ? <Attendance onOpenFingerprint={() => setParams({ tab: "fingerprint" }, { replace: true })} />
+        : tab === "fingerprint" ? <FingerprintAttendance />
+        : <People />}
     </div>
   );
 }

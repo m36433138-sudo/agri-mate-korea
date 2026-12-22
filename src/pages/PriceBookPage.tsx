@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Eye, EyeOff, Loader2, Lock, Pencil, Plus } from "lucide-react";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { PageHeader, SearchField, Segmented } from "@/components/page/PageParts";
+import { PageHeader, SearchField, SectionTabs, Segmented } from "@/components/page/PageParts";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -245,19 +245,19 @@ export default function PriceBookPage() {
         sub={<span className="inline-flex items-center gap-1"><Lock className="h-3.5 w-3.5" /> 지정한 계정만 봐요 · 다른 관리자·직원에게는 메뉴도 안 보여요</span>}
         actions={
           <div className="flex gap-2">
-            <Button variant="outline" onClick={toggleHide} aria-pressed={hide}>
+            <Button variant="outline" className="h-11 rounded-xl bg-card" onClick={toggleHide} aria-pressed={hide}>
               {hide ? <Eye className="h-4 w-4 mr-1.5" /> : <EyeOff className="h-4 w-4 mr-1.5" />}{hide ? "숫자 보기" : "숫자 가리기"}
             </Button>
-            <Button onClick={() => { setEditing(null); setOpen(true); }}><Plus className="h-4 w-4 mr-1.5" />줄 넣기</Button>
+            <Button className="h-11 rounded-xl px-5" onClick={() => { setEditing(null); setOpen(true); }}><Plus className="h-4 w-4" />줄 넣기</Button>
           </div>
         }
       />
 
       {summaries.length ? <StockSummaryPanel summaries={summaries} hide={hide} sourceOf={sourceOf} /> : null}
 
+      <SectionTabs label="공급가·원가표 보기" value={view} onChange={changeView} options={[{ value: "price", label: "가격 비교" }, { value: "stock", label: "재고 현황" }]} />
+
       <div className="flex flex-col sm:flex-row gap-2">
-        <Segmented label="보기" value={view} onChange={changeView}
-          options={[{ value: "price", label: "가격 비교" }, { value: "stock", label: "재고 현황" }]} />
         {brands.length > 1 ? (
           <Segmented label="제조사" value={brand} onChange={setBrand}
             options={[{ value: "all", label: "전체" }, ...brands.map((b) => ({ value: b, label: b }))]} />

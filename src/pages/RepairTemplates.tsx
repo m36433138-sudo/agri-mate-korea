@@ -94,7 +94,7 @@ export default function RepairTemplates() {
       <PageHeader
         title="수리 템플릿"
         sub="자주 하는 수리의 부품 묶음 · 맞는 기종·모델을 체크해 두면 수리 등록 때 그 기계에 맞는 템플릿부터 보여요"
-        actions={<Button className="h-11 rounded-full px-5" onClick={() => setAddOpen(true)}><Plus className="h-4 w-4 mr-1" /> 템플릿 추가</Button>}
+        actions={<Button className="h-11 rounded-xl px-5" onClick={() => setAddOpen(true)}><Plus className="h-4 w-4 mr-1" /> 템플릿 추가</Button>}
       />
 
       <div className="space-y-3">

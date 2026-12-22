@@ -166,7 +166,7 @@ export function PurchaseReportBoard({ purchases }: { purchases: PurchaseRow[] })
           {years.map((y) => <option key={y} value={y}>{y}년</option>)}
         </select>
         <span className="text-xs text-muted-foreground flex-1">반품은 빼고 셌어요</span>
-        <Button variant="outline" className="h-11 rounded-full bg-card gap-1.5" onClick={exportXlsx}><Download className="h-4 w-4" />엑셀</Button>
+        <Button variant="outline" className="h-11 rounded-xl bg-card gap-1.5" onClick={exportXlsx}><Download className="h-4 w-4" />엑셀</Button>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">

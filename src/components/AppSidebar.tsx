@@ -1,7 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LogOut, ChevronDown, Pencil, Star } from "lucide-react";
-import { NavLink } from "@/components/NavLink";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useUserRole } from "@/hooks/useUserRole";
 import { cn } from "@/lib/utils";
@@ -17,24 +16,24 @@ import {
   SidebarHeader,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { customerNavItems, isActivePath, type NavGroup, type NavItem } from "@/components/nav/navItems";
+import { customerNavItems, hubBadge, hubHint, isActivePath, navPlace, type NavGroup, type NavHub, type NavItem } from "@/components/nav/navItems";
 import { useStaffNav } from "@/components/nav/useNavFavorites";
 import { NavFavoritesDialog } from "@/components/nav/NavFavoritesDialog";
 
-// v2: 즐겨찾기가 생기면서 처음엔 즐겨찾기만 펼친다 (예전 펼침 기억은 쓰지 않는다)
-const OPEN_KEY = "agrimate-nav-open-v2";
+// v3: 메뉴를 묶어 짧아졌으니 처음엔 다 펼친다. 접은 묶음만 기기에 기억한다.
+const CLOSED_KEY = "agrimate-nav-closed-v1";
 
-function readOpenGroups(): Record<string, boolean> {
+function readClosedGroups(): Record<string, boolean> {
   try {
-    return JSON.parse(localStorage.getItem(OPEN_KEY) || "{}");
+    return JSON.parse(localStorage.getItem(CLOSED_KEY) || "{}");
   } catch {
     return {};
   }
 }
 
 export function AppSidebar() {
-  const { state } = useSidebar();
-  const collapsed = state === "collapsed";
+  const { state, isMobile, setOpenMobile } = useSidebar();
+  const collapsed = !isMobile && state === "collapsed";
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { role, isCustomer, profile } = useUserRole();
@@ -46,54 +45,48 @@ export function AppSidebar() {
     navigate("/auth");
   };
 
-  // 직원: 맨 위에 즐겨찾기(항상 펼침), 그 아래 하는 일별 묶음
+  // 직원: 맨 위에 즐겨찾기 칸(늘 보임), 그 아래 하는 일별 묶음
   const groups: NavGroup[] = isCustomer
-    ? [{ id: "customer", label: "메뉴", items: customerNavItems }]
-    : [{ id: "fav", label: "즐겨찾기", items: nav.favorites }, ...nav.groups];
+    ? [{ id: "customer", label: "메뉴", items: customerNavItems, hubs: customerNavItems.map((it) => ({ id: it.url, title: it.title, icon: it.icon, tabs: [it] })) }]
+    : nav.groups;
+  const place = navPlace(groups, pathname);
 
-  // 묶음 펼침 상태는 기기에 기억한다. 처음엔 즐겨찾기만 펼친다.
-  const [open, setOpen] = useState<Record<string, boolean>>(() => ({ fav: true, customer: true, ...readOpenGroups() }));
+  const [closed, setClosed] = useState<Record<string, boolean>>(readClosedGroups);
   const toggle = (id: string) =>
-    setOpen((prev) => {
+    setClosed((prev) => {
       const next = { ...prev, [id]: !prev[id] };
-      try { localStorage.setItem(OPEN_KEY, JSON.stringify(next)); } catch { /* 저장 못 해도 화면은 동작 */ }
+      try { localStorage.setItem(CLOSED_KEY, JSON.stringify(next)); } catch { /* 저장 못 해도 화면은 동작 */ }
       return next;
     });
 
-  // 지금 보고 있는 화면이 든 묶음은 항상 펼친다 (접어도 지금 화면 메뉴가 사라지지 않게). 즐겨찾기에 있으면 즐겨찾기로 충분하다.
-  const activeGroup = groups.find((g) => g.items.some((it) => isActivePath(pathname, it.url)))?.id;
-  const favAction = (
-    <button
-      type="button"
-      onClick={(e) => { e.stopPropagation(); setEditFav(true); }}
-      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground hover:bg-foreground/[0.06] hover:text-sidebar-foreground"
-      aria-label="즐겨찾기 고르기"
-    >
-      <Pencil className="h-3 w-3" />고르기
-    </button>
-  );
+  // 핸드폰에서는 메뉴를 고르면 서랍을 닫아 바뀐 화면이 바로 보이게 한다
+  const pick = () => { if (isMobile) setOpenMobile(false); };
+
+  // 지금 보는 화면의 메뉴 줄이 목록 밖에 있으면 보이는 곳까지만 옮긴다
+  const listRef = useRef<HTMLDivElement>(null);
+  const activeHub = place?.hub.id;
+  useEffect(() => {
+    listRef.current?.querySelector<HTMLElement>('[data-hub-active="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [activeHub]);
 
   return (
     <Sidebar collapsible="icon" variant="floating" className="p-3 pr-0">
       <SidebarHeader className="px-4 pt-5 pb-3">
         <LogoHeader collapsed={collapsed} />
       </SidebarHeader>
-      <SidebarContent className="gap-0 px-2">
+      <SidebarContent className="gap-0 px-2" ref={listRef}>
+        {!isCustomer && <Favorites items={nav.favorites} pathname={pathname} collapsed={collapsed} onPick={pick} onEdit={() => setEditFav(true)} />}
         {groups.map((g, i) => (
           <NavSection
             key={g.id}
             group={g}
+            activeHub={activeHub}
             collapsed={collapsed}
-            open={g.id === "fav" || !!open[g.id] || g.id === activeGroup || groups.length === 1}
-            locked={g.id === "fav" || g.id === activeGroup || groups.length === 1}
+            // 지금 보는 화면이 든 묶음은 접혀 있어도 펼쳐 보인다
+            open={!closed[g.id] || g.hubs.some((h) => h.id === activeHub)}
+            plain={isCustomer || i === 0}
             onToggle={() => toggle(g.id)}
-            first={i === 0}
-            action={g.id === "fav" ? favAction : undefined}
-            empty={g.id === "fav" && !collapsed ? (
-              <button type="button" onClick={() => setEditFav(true)} className="flex w-full items-center gap-2 rounded-full px-3 py-2 text-[13px] text-muted-foreground hover:bg-foreground/[0.05]">
-                <Star className="h-4 w-4" />자주 쓰는 메뉴 고르기
-              </button>
-            ) : undefined}
+            onPick={pick}
           />
         ))}
         {!isCustomer && <NavFavoritesDialog open={editFav} onOpenChange={setEditFav} />}
@@ -122,40 +115,79 @@ function LogoHeader({ collapsed }: { collapsed: boolean }) {
   );
 }
 
-function NavSection({ group, collapsed, open, locked, onToggle, first, action, empty }: {
-  group: NavGroup; collapsed: boolean; open: boolean; locked: boolean; onToggle: () => void; first: boolean;
-  action?: React.ReactNode; empty?: React.ReactNode;
-}) {
-  // 핸드폰에서는 메뉴를 고르면 서랍을 닫아 바뀐 화면이 바로 보이게 한다
-  const { isMobile, setOpenMobile } = useSidebar();
-  const showItems = collapsed || open;
+/** 즐겨찾기: 그림 + 짧은 이름 칸. 메뉴 줄과 모양이 달라 같은 이름이 두 번 나와도 헷갈리지 않는다. */
+function Favorites({ items, pathname, collapsed, onPick, onEdit }: { items: NavItem[]; pathname: string; collapsed: boolean; onPick: () => void; onEdit: () => void }) {
+  if (collapsed) {
+    return items.length === 0 ? null : (
+      <SidebarGroup className="py-0.5 mb-1 border-b border-sidebar-border pb-1.5">
+        <SidebarMenu className="gap-0.5">{items.map((it) => <IconRow key={it.url} title={it.title} url={it.url} icon={it.icon} badge={it.badge} active={isActivePath(pathname, it.url)} onPick={onPick} />)}</SidebarMenu>
+      </SidebarGroup>
+    );
+  }
   return (
-    <SidebarGroup className={cn("py-0.5", !first && collapsed && "border-t border-sidebar-border mt-1 pt-1.5")}>
-      {!collapsed && (action ? (
-        <div className="flex w-full items-center justify-between px-3 py-1.5 text-[12px] font-semibold text-muted-foreground">
-          <span className="inline-flex items-center gap-1"><Star className="h-3 w-3 fill-amber-400 text-amber-500" />{group.label}</span>
-          {action}
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={locked ? undefined : onToggle}
-          aria-expanded={open}
-          aria-disabled={locked || undefined}
-          title={locked ? "지금 보는 화면이 든 묶음이라 펼쳐 둬요" : undefined}
-          className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-[12px] font-semibold text-muted-foreground hover:text-sidebar-foreground transition-colors"
-        >
-          {group.label}
-          {!locked && <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", !open && "-rotate-90")} />}
+    <SidebarGroup className="px-1 pt-0 pb-3">
+      <div className="flex items-center justify-between px-2 pb-1.5 text-[12px] font-semibold text-muted-foreground">
+        <span className="inline-flex items-center gap-1"><Star className="h-3 w-3 fill-amber-400 text-amber-500" />즐겨찾기</span>
+        <button type="button" onClick={onEdit} aria-label="즐겨찾기 고르기"
+          className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium hover:bg-foreground/[0.06] hover:text-sidebar-foreground">
+          <Pencil className="h-3 w-3" />고르기
         </button>
-      ))}
-      {showItems && group.items.length === 0 && empty}
-      {showItems && group.items.length > 0 && (
+      </div>
+      {items.length === 0 ? (
+        <button type="button" onClick={onEdit} className="flex w-full items-center gap-2 rounded-xl border border-dashed border-sidebar-border px-3 py-3 text-[13px] text-muted-foreground hover:bg-foreground/[0.04]">
+          <Star className="h-4 w-4" />자주 쓰는 메뉴 고르기
+        </button>
+      ) : (
+        <ul className={cn("grid gap-1", items.length === 5 ? "grid-cols-5" : "grid-cols-4")}>
+          {items.map((it) => {
+            const on = isActivePath(pathname, it.url);
+            return (
+              <li key={it.url}>
+                <Link to={it.url} onClick={onPick} title={it.title} aria-current={on ? "page" : undefined}
+                  className={cn("relative flex h-[58px] flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium transition-colors",
+                    on ? "bg-primary/10 text-primary" : "bg-foreground/[0.04] text-sidebar-foreground/80 hover:bg-foreground/[0.08] hover:text-sidebar-foreground")}>
+                  <it.icon className="h-[18px] w-[18px]" strokeWidth={1.9} />
+                  <span className={cn("max-w-full truncate leading-none", items.length === 5 ? "text-[10px] tracking-tighter" : "px-0.5")}>{it.short ?? it.title}</span>
+                  {!!it.badge && it.badge > 0 && <Badge n={it.badge} className="absolute right-1 top-1 h-4 min-w-[16px] px-1 text-[10px]" />}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </SidebarGroup>
+  );
+}
+
+function Badge({ n, className }: { n: number; className?: string }) {
+  return <span className={cn("flex h-5 min-w-[20px] items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-bold text-white", className)}>{n > 99 ? "99+" : n}</span>;
+}
+
+function NavSection({ group, activeHub, collapsed, open, plain, onToggle, onPick }: {
+  group: NavGroup; activeHub?: string; collapsed: boolean; open: boolean; plain: boolean; onToggle: () => void; onPick: () => void;
+}) {
+  if (collapsed) {
+    return (
+      <SidebarGroup className={cn("py-0.5", !plain && "border-t border-sidebar-border mt-1 pt-1.5")}>
+        <SidebarMenu className="gap-0.5">
+          {group.hubs.map((h) => <IconRow key={h.id} title={h.title} url={h.tabs[0].url} icon={h.icon} badge={hubBadge(h)} active={h.id === activeHub} onPick={onPick} />)}
+        </SidebarMenu>
+      </SidebarGroup>
+    );
+  }
+  return (
+    <SidebarGroup className="px-1 py-0 pb-2">
+      {!plain && (
+        <button type="button" onClick={onToggle} aria-expanded={open}
+          className="flex w-full items-center justify-between rounded-lg px-2 pb-1 pt-2 text-[12px] font-semibold text-muted-foreground transition-colors hover:text-sidebar-foreground">
+          {group.label}
+          <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", !open && "-rotate-90")} />
+        </button>
+      )}
+      {open && (
         <SidebarGroupContent>
-          <SidebarMenu className="gap-0.5">
-            {group.items.map((item) => (
-              <NavRow key={item.url} item={item} collapsed={collapsed} onPick={() => { if (isMobile) setOpenMobile(false); }} />
-            ))}
+          <SidebarMenu className="gap-px">
+            {group.hubs.map((h) => <HubRow key={h.id} hub={h} active={h.id === activeHub} onPick={onPick} />)}
           </SidebarMenu>
         </SidebarGroupContent>
       )}
@@ -163,31 +195,35 @@ function NavSection({ group, collapsed, open, locked, onToggle, first, action, e
   );
 }
 
-function NavRow({ item, collapsed, onPick }: { item: NavItem; collapsed: boolean; onPick: () => void }) {
+/** 메뉴 한 줄: 이름 + (묶인 화면이 있으면) 오른쪽에 흐린 이름들 + 숫자 */
+function HubRow({ hub, active, onPick }: { hub: NavHub; active: boolean; onPick: () => void }) {
+  const badge = hubBadge(hub);
+  const hint = hubHint(hub);
   return (
     <SidebarMenuItem>
-      <SidebarMenuButton
-        asChild
-        tooltip={collapsed ? item.title : undefined}
-        className="h-11 p-0 hover:bg-transparent active:bg-transparent group-data-[collapsible=icon]:!p-0"
-      >
-        <NavLink
-          to={item.url}
-          end={item.url === "/" || item.url === "/my-page"}
-          onClick={onPick}
-          className="group/nav flex items-center gap-3 pl-1.5 pr-3 rounded-full text-sidebar-foreground/85 hover:bg-foreground/[0.05] hover:text-sidebar-foreground transition-colors duration-150"
-          activeClassName="nav-active bg-sidebar-accent !text-sidebar-accent-foreground font-semibold shadow-sm hover:!bg-sidebar-accent"
-        >
-          <span className="nav-icon w-8 h-8 shrink-0 rounded-full bg-foreground/[0.06] flex items-center justify-center transition-colors">
-            <item.icon className="h-[17px] w-[17px]" strokeWidth={1.9} />
-          </span>
-          {!collapsed && <span className="text-[14px] leading-none flex-1 truncate">{item.title}</span>}
-          {!!item.badge && item.badge > 0 && (
-            <span className="ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-destructive text-white text-[11px] font-bold flex items-center justify-center">
-              {item.badge > 99 ? "99+" : item.badge}
-            </span>
-          )}
-        </NavLink>
+      <Link to={hub.tabs[0].url} onClick={onPick} aria-current={active ? "page" : undefined} data-hub-active={active || undefined}
+        title={hub.tabs.length > 1 ? hub.tabs.map((t) => t.title).join(" · ") : undefined}
+        className={cn("flex h-11 items-center gap-2.5 rounded-xl px-2.5 transition-colors md:h-9",
+          active ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground" : "text-sidebar-foreground/85 hover:bg-foreground/[0.05] hover:text-sidebar-foreground")}>
+        <hub.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={active ? 2.2 : 1.8} />
+        <span className="shrink-0 text-[14px] leading-none">{hub.title}</span>
+        {hint && <span className={cn("min-w-0 flex-1 truncate text-right text-[11px] font-normal leading-none", active ? "opacity-60" : "text-muted-foreground/80")}>{hint}</span>}
+        {badge > 0 && <Badge n={badge} className={hint ? "" : "ml-auto"} />}
+      </Link>
+    </SidebarMenuItem>
+  );
+}
+
+/** 메뉴를 접었을 때: 그림만, 이름은 말풍선으로 */
+function IconRow({ title, url, icon: Icon, badge = 0, active, onPick }: { title: string; url: string; icon: NavItem["icon"]; badge?: number; active: boolean; onPick: () => void }) {
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton asChild tooltip={title} className="h-9 group-data-[collapsible=icon]:!size-8">
+        <Link to={url} onClick={onPick} aria-label={title} aria-current={active ? "page" : undefined} data-hub-active={active || undefined}
+          className={cn("relative flex items-center justify-center rounded-xl", active && "bg-sidebar-accent text-sidebar-accent-foreground")}>
+          <Icon className="!h-[18px] !w-[18px]" strokeWidth={active ? 2.2 : 1.8} />
+          {badge > 0 && <span className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-destructive" />}
+        </Link>
       </SidebarMenuButton>
     </SidebarMenuItem>
   );

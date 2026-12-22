@@ -140,7 +140,7 @@ export default function VendorsList() {
         title="업체관리"
         sub={isLoading ? "불러오는 중…" : <>전체 {vendors.length}개{search && <> · 찾은 업체 {filtered.length}개</>}</>}
         actions={
-          <Button className="h-11 rounded-full px-5" onClick={openAdd}>
+          <Button className="h-11 rounded-xl px-5" onClick={openAdd}>
             <Plus className="h-4 w-4 mr-1" /> 업체 등록
           </Button>
         }

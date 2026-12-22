@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Copy, Globe, Image as ImageIcon, MapPin, Plus, Tractor } from "lucide-react";
+import { Copy, Globe, Image as ImageIcon, MapPin, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { PageHeader, SearchField, Segmented, ShowMore } from "@/components/page/PageParts";
+import { FilterChips, PageHeader, SearchField, SectionTabs, ShowMore } from "@/components/page/PageParts";
 import { useUserRole } from "@/hooks/useUserRole";
 import UsedListingDialog from "@/components/used/UsedListingDialog";
 import AddUsedMachineDialog from "@/components/used/AddUsedMachineDialog";
@@ -13,7 +13,7 @@ import { useStockCosts } from "@/components/machines/costData";
 import { stockView, type StockView } from "@/lib/saleProfit";
 import { MARKET_FEED_URL, kstToday, manwon, useCoverUrls, useUsedListings, won } from "@/components/used/usedData";
 import { FUEL_CARD_LABEL, USED_STATUS_LABEL, USED_STATUS_TONE, daysInStock, defaultTitle, usedMatches, usedSummary, type UsedRow } from "@/lib/usedMachines";
-import { NO_LOCATION, matchesStorageLocation, storageLocationCounts, storageLocationForSave } from "@/lib/storageLocation";
+import { matchesStorageLocation, storageLocationCounts, storageLocationForSave } from "@/lib/storageLocation";
 import { cn } from "@/lib/utils";
 
 type Tab = "stock" | "preparing" | "listed" | "reserved" | "sold" | "hidden";
@@ -85,16 +85,11 @@ export default function UsedMachinesPage() {
         title="중고기계"
         sub={view === "profit" ? "손익 = 판매가 − (매입가 + 부품대금 + 공임 + 운송비 + 기타)" : isLoading ? "불러오는 중…" : <>재고 {s.inStock}대 · 판매중 {s.by.listed}대 · 마켓에 올림 {s.onMarket}대</>}
         actions={<>
-          <Button asChild variant="outline" className="h-11 rounded-full bg-card gap-1.5 hidden sm:inline-flex"><Link to="/machines"><Tractor className="h-4 w-4" />기계관리</Link></Button>
-          {canEdit && <Button className="h-11 rounded-full px-5 gap-1.5" onClick={() => setAddOpen(true)}><Plus className="h-4 w-4" />중고 입고</Button>}
+          {canEdit && <Button className="h-11 rounded-xl px-5 gap-1.5" onClick={() => setAddOpen(true)}><Plus className="h-4 w-4" />중고 입고</Button>}
         </>}
       />
 
-      {canSeeProfit && (
-        <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
-          <Segmented<View> label="보기" value={view} onChange={setView} options={[{ value: "listings", label: "매물" }, { value: "profit", label: "손익·매출" }]} />
-        </div>
-      )}
+      {canSeeProfit && <SectionTabs<View> label="중고기계 화면" value={view} onChange={setView} options={[{ value: "listings", label: "매물" }, { value: "profit", label: "손익·매출" }]} />}
 
       {view === "profit" ? <SaleProfitBoard canEdit={canEdit} /> : <>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
@@ -117,32 +112,18 @@ export default function UsedMachinesPage() {
         ))}
       </div>
 
-      <div className="flex flex-col xl:flex-row xl:items-center gap-2">
+      <div className="flex gap-2 max-xl:flex-col xl:items-center">
         <SearchField value={q} onChange={setQ} placeholder="모델, 제조번호, 제목, 전 주인, 위치" className="xl:max-w-md" />
-        <div className="overflow-x-auto -mx-4 px-4 xl:mx-0 xl:px-0">
-          <Segmented<Tab> label="상태" value={tab} onChange={setTab} options={[
-            { value: "stock", label: `재고 ${s.inStock}` }, { value: "preparing", label: `판매 준비 ${s.by.preparing}` }, { value: "listed", label: `판매중 ${s.by.listed}` },
-            { value: "reserved", label: `예약 ${s.by.reserved}` }, { value: "sold", label: `판매완료 ${s.by.sold}` }, { value: "hidden", label: `숨김 ${s.by.hidden}` },
-          ]} />
-        </div>
+        <FilterChips<Tab> label="상태" value={tab} onChange={setTab} options={[
+          { value: "stock", label: "재고", count: s.inStock }, { value: "preparing", label: "판매 준비", count: s.by.preparing }, { value: "listed", label: "판매중", count: s.by.listed },
+          { value: "reserved", label: "예약", count: s.by.reserved }, { value: "sold", label: "판매완료", count: s.by.sold }, { value: "hidden", label: "숨김", count: s.by.hidden },
+        ]} />
       </div>
 
       {stockTab && inTab.length > 0 && (
         // 어디 있는지: 장흥 얀마 · 강진 축사 · 강진 얀마 (+ 직접 적은 곳, 안 적은 기계)
-        <div role="group" aria-label="보관 위치" className="flex gap-1.5 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 pb-0.5">
-          <MapPin className="h-4 w-4 text-muted-foreground shrink-0 self-center" />
-          {[{ label: "", count: inTab.length }, ...locChips].map((c) => {
-            const on = loc === c.label;
-            return (
-              <button key={c.label || "all"} type="button" aria-pressed={on} onClick={() => setLoc(on && c.label ? "" : c.label)}
-                className={cn("h-8 shrink-0 rounded-full border px-3 text-xs whitespace-nowrap tabular-nums transition-colors",
-                  on ? "border-primary bg-primary/10 text-primary font-semibold" : "bg-card text-muted-foreground hover:text-foreground",
-                  c.label === NO_LOCATION && !on && "border-dashed")}>
-                {c.label || "전체 위치"} {c.count}
-              </button>
-            );
-          })}
-        </div>
+        <FilterChips label="보관 위치" value={loc} onChange={(v) => setLoc(v && v === loc ? "" : v)} lead={<MapPin className="h-4 w-4 shrink-0 text-muted-foreground" />}
+          options={[{ value: "", label: "전체 위치", count: inTab.length }, ...locChips.map((c) => ({ value: c.label, label: c.label, count: c.count }))]} />
       )}
 
       {isLoading ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-72 rounded-3xl" />)}</div>

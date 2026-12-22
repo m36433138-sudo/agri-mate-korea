@@ -26,6 +26,7 @@ import {
 } from "@/hooks/useAttendance";
 import TechnicianMap from "@/components/TechnicianMap";
 import OvertimePayoutPanel from "@/components/overtime/OvertimePayoutPanel";
+import { PageHeader } from "@/components/page/PageParts";
 import { todayKst } from "@/lib/kstDate";
 
 const TECH_COLORS: Record<string, { bg: string; text: string; accent: string }> = {
@@ -480,7 +481,7 @@ export default function OvertimeDashboard() {
 
   if (isLoading) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-4">
         <Skeleton className="h-10 w-64" />
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {[1, 2, 3, 4, 5, 6].map((i) => <Skeleton key={i} className="h-48" />)}
@@ -494,18 +495,10 @@ export default function OvertimeDashboard() {
     const myRecords = records.filter((r) => r.employee_id === myEmployee.id);
     const myAllRecords = allRecords.filter((r) => r.employee_id === myEmployee.id && !r.is_settled);
     return (
-      <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-          <div>
-            <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight flex items-center gap-2">
-              <Clock className="h-6 w-6" /> 내 출퇴근
-            </h1>
-            <p className="text-sm text-muted-foreground mt-1">현재 시각: {nowStr}</p>
-          </div>
-          <Button variant="outline" size="sm" onClick={refresh}>
-            <RefreshCw className="h-4 w-4 mr-1" /> 새로고침
-          </Button>
-        </div>
+      <div className="space-y-4">
+        <PageHeader title="초과근무" sub={<>내 출퇴근 · 현재 시각 {nowStr}</>} actions={
+          <Button variant="outline" className="h-11 w-11 rounded-xl bg-card p-0" onClick={refresh} aria-label="새로고침" title="새로고침"><RefreshCw className="h-4 w-4" /></Button>
+        } />
 
         <EmployeeCard
           emp={myEmployee}
@@ -546,24 +539,13 @@ export default function OvertimeDashboard() {
 
   // Admin view
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight flex items-center gap-2">
-            <Clock className="h-6 w-6" /> 초과근무 현황
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">현재 시각: {nowStr}</p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => setShowSettlement(true)}>
-            <Wallet className="h-4 w-4 mr-1" /> 정산
-          </Button>
-          <Button variant="outline" size="sm" onClick={refresh} disabled={isLoading}>
-            <RefreshCw className={`h-4 w-4 mr-1 ${isLoading ? "animate-spin" : ""}`} /> 새로고침
-          </Button>
-        </div>
-      </div>
+    <div className="space-y-4">
+      <PageHeader title="초과근무" sub={<>현재 시각 {nowStr}</>} actions={
+        <>
+          <Button variant="outline" className="h-11 rounded-xl bg-card" onClick={() => setShowSettlement(true)}><Wallet className="h-4 w-4" /> 정산</Button>
+          <Button variant="outline" className="h-11 w-11 rounded-xl bg-card p-0" onClick={refresh} disabled={isLoading} aria-label="새로고침" title="새로고침"><RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} /></Button>
+        </>
+      } />
 
       {/* Summary */}
       <Card>
@@ -600,7 +582,7 @@ export default function OvertimeDashboard() {
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-4">
           {(["기사팀", "영업팀", "사무팀", "기타"] as const).map((teamName) => {
             const teamEmps = employees.filter((e) =>
               teamName === "기타" ? !["기사팀", "영업팀", "사무팀"].includes(e.team || "") : e.team === teamName

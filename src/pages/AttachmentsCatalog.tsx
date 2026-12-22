@@ -10,11 +10,12 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Pencil, Trash2, Tractor, Search, Tags } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, Tags } from "lucide-react";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useSearchParams } from "react-router-dom";
 import { ATTACHMENT_CATEGORIES, summariesByCatalog } from "@/lib/attachmentUnits";
 import { invalidateAttachmentUnits, useAttachmentUnits, type CatalogItem } from "@/components/attachments/attachmentData";
+import { PageHeader } from "@/components/page/PageParts";
 import AttachmentDetailDialog from "@/components/attachments/AttachmentDetailDialog";
 
 type Brand = {
@@ -126,22 +127,11 @@ export default function AttachmentsCatalog() {
   });
 
   return (
-    <div className="space-y-5 max-w-6xl mx-auto">
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight flex items-center gap-2">
-          <Tractor className="h-6 w-6 text-primary" /> 작업기 관리
-        </h1>
-        {canEdit && (
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => setBrandDialogOpen(true)}>
-              <Tags className="h-4 w-4 mr-1" /> 브랜드 설정
-            </Button>
-            <Button onClick={() => { setEditing(null); setDialogOpen(true); }}>
-              <Plus className="h-4 w-4 mr-1" /> 작업기 등록
-            </Button>
-          </div>
-        )}
-      </div>
+    <div className="space-y-4">
+      <PageHeader title="작업기 관리" actions={canEdit ? <>
+        <Button variant="outline" className="h-11 rounded-xl bg-card" onClick={() => setBrandDialogOpen(true)}><Tags className="h-4 w-4" /> 브랜드 설정</Button>
+        <Button className="h-11 rounded-xl px-5" onClick={() => { setEditing(null); setDialogOpen(true); }}><Plus className="h-4 w-4" /> 작업기 등록</Button>
+      </> : undefined} />
 
       <Card>
         <CardHeader className="pb-3">

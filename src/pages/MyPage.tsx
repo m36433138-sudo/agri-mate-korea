@@ -2,12 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { StatusBadge, TypeBadge } from "@/components/StatusBadge";
+import { TypeBadge } from "@/components/StatusBadge";
 import { formatPrice, formatDate } from "@/lib/formatters";
 import { useUserRole } from "@/hooks/useUserRole";
 import { Tractor, Wrench, User } from "lucide-react";
 import { MyAssignments } from "@/components/MyAssignments";
 import { BladeSharpeningPanel } from "@/components/blades/BladeSharpeningPanel";
+import { PageHeader } from "@/components/page/PageParts";
 import type { Customer, Machine, Repair } from "@/types/database";
 
 export default function MyPage() {
@@ -79,7 +80,7 @@ export default function MyPage() {
 
   return (
     <div>
-      <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight mb-6">마이페이지</h1>
+      <PageHeader title="마이페이지" className="mb-6" />
 
       {/* Profile Card */}
       <Card className="mb-6">

@@ -10,7 +10,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { PageHeader, SearchField, Segmented, ShowMore } from "@/components/page/PageParts";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { FilterPick, PageHeader, SearchField, ShowMore } from "@/components/page/PageParts";
 import { StaffPicker } from "@/components/StaffPicker";
 import { useToast } from "@/hooks/use-toast";
 import { fetchAllRows } from "@/lib/pagination";
@@ -20,7 +21,7 @@ import {
   FS_CLASSES, FS_STATUS_LABEL, daysSince, fsStatus, isFirstServiceTarget, isLate, machineKind, sortRows, visitFor,
   type FsMachine, type FsRecord, type FsStatus,
 } from "@/lib/firstService";
-import { CheckCircle2, Gauge, MoreHorizontal, Phone, Truck } from "lucide-react";
+import { CheckCircle2, MoreHorizontal, Phone, Truck } from "lucide-react";
 
 const db = supabase as any;
 const kst = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
@@ -138,8 +139,8 @@ export default function FirstServicePage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title={<span className="flex items-center gap-2"><Gauge className="h-7 w-7 text-primary" /> 50시간 A/S</span>}
-        sub="새로 판 얀마 트랙터·콤바인이 첫 50시간 점검을 받았는지, YCMS에 등록했는지 봐요. 안 받은 고객은 한가한 철에 먼저 출장 가요."
+        title="50시간 A/S"
+        sub={<>새 얀마 트랙터·콤바인의 첫 50시간 점검과 YCMS 등록<span className="hidden sm:inline"> · 안 받은 고객은 한가한 철에 먼저 출장 가요</span></>}
       />
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -157,15 +158,18 @@ export default function FirstServicePage() {
         ))}
       </div>
 
-      <div className="flex flex-wrap gap-2 items-center">
-        <SearchField value={q} onChange={setQ} placeholder="고객·전화·모델·제조번호" className="min-w-[14rem]" />
-        <Segmented label="보기" value={view} onChange={(v) => { setView(v); setLimit(100); }} options={[{ value: "todo", label: "할 일" }, { value: "done", label: "끝난 것" }, { value: "all", label: "전체" }]} />
-        <Segmented<typeof kind> label="기종" value={kind} onChange={setKind} options={[{ value: "all", label: "전체" }, { value: "농업용트랙터", label: "트랙터" }, { value: "콤바인", label: "콤바인" }]} />
-        <select className="h-11 rounded-xl border bg-card px-3 text-sm" value={year} onChange={(e) => setYear(e.target.value)} aria-label="판매 연도">
-          <option value="recent">최근 2년 판매</option>
-          {years.map((y) => <option key={y} value={y}>{y}년 판매</option>)}
-          <option value="all">전체 연도</option>
-        </select>
+      <div className="grid grid-cols-3 gap-2 md:flex md:flex-wrap md:items-center">
+        <SearchField value={q} onChange={setQ} placeholder="고객·전화·모델·제조번호" className="col-span-full md:min-w-[14rem]" />
+        <FilterPick label="보기" value={view} onChange={(v) => { setView(v); setLimit(100); }} options={[{ value: "todo", label: "할 일" }, { value: "done", label: "끝난 것" }, { value: "all", label: "전체" }]} />
+        <FilterPick<typeof kind> label="기종" value={kind} onChange={setKind} options={[{ value: "all", label: "전체 기종" }, { value: "농업용트랙터", label: "트랙터" }, { value: "콤바인", label: "콤바인" }]} />
+        <Select value={year} onValueChange={setYear}>
+          <SelectTrigger aria-label="판매 연도" className="h-11 min-w-0 gap-1 rounded-xl bg-card px-3 text-[13px] md:w-auto md:text-sm [&>span]:truncate"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="recent">최근 2년 판매</SelectItem>
+            {years.map((y) => <SelectItem key={y} value={String(y)}>{y}년 판매</SelectItem>)}
+            <SelectItem value="all">전체 연도</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       {error ? <p className="text-sm text-destructive">불러오지 못했어요: {(error as Error).message}</p>

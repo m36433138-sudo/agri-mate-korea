@@ -76,9 +76,9 @@ export function TripShareBody({ onDone }: { onDone?: () => void }) {
           </p>
         </div>
         {on ? (
-          <Button variant="outline" className="h-10 rounded-full px-4 shrink-0" onClick={turnOff}>끄기</Button>
+          <Button variant="outline" className="h-10 rounded-xl px-4 shrink-0" onClick={turnOff}>끄기</Button>
         ) : !choosing && (
-          <Button className="h-10 rounded-full px-4 shrink-0" onClick={() => setChoosing(true)}>켜기</Button>
+          <Button className="h-10 rounded-xl px-4 shrink-0" onClick={() => setChoosing(true)}>켜기</Button>
         )}
       </div>
       {!on && choosing && <TripChoices onPick={pick} onCancel={() => setChoosing(false)} />}
@@ -105,7 +105,7 @@ function LinkMyself() {
   return (
     <div className="flex items-center gap-3">
       <p className="flex-1 text-xs text-muted-foreground">위치 공유를 쓰려면 이 계정을 직원 정보에 연결해야 해요. 같은 이름의 직원이 있으면 그 직원에, 없으면 새로 등록해 연결해요.</p>
-      <Button variant="outline" className="h-10 rounded-full gap-1.5 shrink-0" disabled={link.isPending}
+      <Button variant="outline" className="h-10 rounded-xl gap-1.5 shrink-0" disabled={link.isPending}
         onClick={() => link.mutate(profile?.display_name ?? "", {
           onSuccess: (r) => toast({ title: `「${r.name}」 직원으로 ${r.created ? "새로 등록해 " : ""}연결했어요` }),
           onError: (e: Error) => toast({ title: "연결 실패", description: e.message, variant: "destructive" }),

@@ -42,7 +42,7 @@ export function PromisesBoard() {
           <Button size="icon" variant="outline" className="h-11 w-11 rounded-xl" onClick={() => setYm(shiftMonth(ym, 1))} aria-label="다음 달"><ChevronRight className="h-4 w-4" /></Button>
         </div>
         {ym !== today.slice(0, 7) && <Button variant="ghost" className="h-11" onClick={() => setYm(today.slice(0, 7))}>이번 달</Button>}
-        <Button className="h-11 rounded-full px-5 ml-auto gap-1" onClick={() => setAdding(true)}><Plus className="h-4 w-4" />약속 적기</Button>
+        <Button className="h-11 rounded-xl px-5 ml-auto gap-1" onClick={() => setAdding(true)}><Plus className="h-4 w-4" />약속 적기</Button>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">

@@ -92,7 +92,7 @@ export default function PartTransfers() {
             <p className="text-[11px] text-muted-foreground">보내는 창고</p>
             <p className="text-lg font-bold">{from}</p>
           </div>
-          <Button type="button" variant="outline" size="icon" className="h-11 w-11 rounded-full shrink-0" aria-label="방향 바꾸기" onClick={() => setFrom(to)}>
+          <Button type="button" variant="outline" size="icon" className="h-11 w-11 rounded-xl shrink-0" aria-label="방향 바꾸기" onClick={() => setFrom(to)}>
             <ArrowLeftRight className="h-4 w-4" />
           </Button>
           <div className="flex-1 rounded-2xl bg-primary/10 px-4 py-3 text-center">

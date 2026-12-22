@@ -62,7 +62,7 @@ export function CompanyPicker({ open, value, onChange, rememberKey, branch, pref
         <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-16 rounded-2xl" />)}</div>
       ) : companies.length === 0 ? (
         <p className="text-sm text-muted-foreground rounded-2xl border p-3">
-          등록된 사업장이 없어요. <Link to="/quotes/companies" className="text-primary underline">견적서 → 사업자</Link>에서 먼저 등록해 주세요.
+          등록된 사업장이 없어요. <Link to="/quotes/companies" className="text-primary underline">회사 관리 → 사업자 관리</Link>에서 먼저 등록해 주세요.
         </p>
       ) : (
         <div className="grid grid-cols-1 gap-2 min-w-0" role="radiogroup" aria-label="사업장">

@@ -327,9 +327,9 @@ const subNo = (s: string | null | undefined) => String(s ?? "").replace(/\D/g, "
 function findCompany(p: Party, companies: TaxCompany[]): { id: string | null; problem: string | null } {
   if (p.id.type !== "biz_no") return { id: null, problem: "우리 쪽 칸에 사업자번호가 없어요. 매출·매입을 바르게 골랐는지 확인하거나 홈택스에서 다시 받은 파일로 올려 주세요." };
   const same = companies.filter((c) => bizDigits(c.business_number) === p.id.no);
-  if (!same.length) return { id: null, problem: "우리 사업장 번호가 아니에요. 매출·매입이 반대로 골라졌을 수 있어요. 우리 사업장이 맞다면 견적서 관리 → 사업자 관리(우리 사업장)에 이 번호를 적어 주세요. 거래처는 사업자 관리가 아니라 업체관리에 있어요." };
+  if (!same.length) return { id: null, problem: "우리 사업장 번호가 아니에요. 매출·매입이 반대로 골라졌을 수 있어요. 우리 사업장이 맞다면 회사 관리 → 사업자 관리(우리 사업장)에 이 번호를 적어 주세요. 거래처는 사업자 관리가 아니라 업체관리에 있어요." };
   const hit = same.filter((c) => subNo(c.sub_business_no) === subNo(p.sub) || (same.length === 1 && !subNo(c.sub_business_no)));
-  return hit.length === 1 ? { id: hit[0].id, problem: null } : { id: null, problem: "종사업장번호가 맞는 사업장이 없어요. 견적서 관리 → 사업자 관리의 종사업장번호를 확인하고 다시 올려 주세요." };
+  return hit.length === 1 ? { id: hit[0].id, problem: null } : { id: null, problem: "종사업장번호가 맞는 사업장이 없어요. 회사 관리 → 사업자 관리의 종사업장번호를 확인하고 다시 올려 주세요." };
 }
 
 export function ownGroups(rows: HometaxRow[], d: Direction, companies: TaxCompany[]): OwnGroup[] {

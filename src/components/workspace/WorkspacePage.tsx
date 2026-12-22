@@ -1,12 +1,12 @@
+import { useSearchParams } from "react-router-dom";
 import { useState, useMemo } from "react";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { Plus, CheckSquare, BookOpen, FileText, TrendingUp, Calendar, X, UserCheck } from "lucide-react";
+import { Plus, Calendar, X } from "lucide-react";
 import { MyAssignedWork, useMyAssignedWork } from "./MyAssignedWork";
 import { format } from "date-fns";
 import { ko } from "date-fns/locale";
@@ -29,6 +29,8 @@ import { useUserRole } from "@/hooks/useUserRole";
 
 import type { Task, Log, Document, FinanceRecord, CalendarEvent, WorkspaceFilters } from "@/types/workspace";
 import { CATEGORY_DOT_COLORS, CATEGORY_LABELS } from "@/types/workspace";
+import { PageHeader, SectionNav } from "@/components/page/PageParts";
+import { WORK_SECTIONS, validTab } from "@/lib/sectionTabs";
 import { addDaysKst, todayKst } from "@/lib/kstDate";
 
 type ModalState =
@@ -48,6 +50,9 @@ export default function WorkspacePage() {
   const [modal, setModal] = useState<ModalState>(null);
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [showCalendar, setShowCalendar] = useState(true);
+  const [params, setParams] = useSearchParams();
+  const tab = validTab(WORK_SECTIONS, params.get("tab"));
+  const setTab = (t: string) => setParams((p) => { const n = new URLSearchParams(p); if (t === WORK_SECTIONS[0].tabs[0].value) n.delete("tab"); else n.set("tab", t); return n; }, { replace: true });
 
   // 공통 필터
   const [filters, setFilters] = useState<WorkspaceFilters>({
@@ -163,32 +168,15 @@ export default function WorkspacePage() {
   const incompleteTasks = tasks.filter((t) => t.status !== "done").length;
   const { data: assigned = [] } = useMyAssignedWork();
   const assignedCount = assigned.length;
+  const overdueFinance = finance.filter((f) => !f.is_paid && f.due_date && f.due_date < today).length;
 
   return (
     <div className="space-y-4">
-      {/* 상단바 */}
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <div>
-          <h1 className="text-lg font-semibold">내 업무</h1>
-          <p className="text-xs text-muted-foreground">{todayStr}</p>
-        </div>
-        <div className="flex items-center gap-3">
-          {incompleteTasks > 0 && (
-            <span className="text-xs text-muted-foreground">
-              미완료 할 일{" "}
-              <span className="font-semibold text-foreground">{incompleteTasks}건</span>
-            </span>
-          )}
-          {urgentCount > 0 && (
-            <Badge variant="destructive" className="text-xs">
-              🔴 긴급 {urgentCount}건
-            </Badge>
-          )}
-        </div>
-      </div>
+      <PageHeader title="내 업무" sub={<>{todayStr}{incompleteTasks > 0 && <> · 남은 할 일 {incompleteTasks}건</>}{urgentCount > 0 && <> · <span className="font-semibold text-destructive">급한 일 {urgentCount}건</span></>}</>} />
+      <SectionNav label="내 업무 화면" groups={WORK_SECTIONS} value={tab} onChange={setTab} counts={{ assigned: assignedCount, tasks: incompleteTasks, finance: overdueFinance }} />
 
-      {/* 공통 필터 */}
-      <div className="flex flex-wrap items-center gap-2 p-3 bg-muted/40 rounded-lg border">
+      {/* 할 일·기록 거르기 (내 담당은 이미 내 것만이라 필요 없다) */}
+      {tab !== "assigned" && <div className="flex flex-wrap items-center gap-2 p-3 bg-card rounded-2xl border">
         <button
           onClick={() => setFilter("myOnly", !filters.myOnly)}
           className={`text-xs px-3 py-1.5 rounded-full border font-medium transition-colors ${
@@ -255,13 +243,13 @@ export default function WorkspacePage() {
           <Calendar className="h-3.5 w-3.5" />
           {showCalendar ? "캘린더 숨기기" : "캘린더 보기"}
         </button>
-      </div>
+      </div>}
 
       {/* 메인 레이아웃 */}
       <div className="flex flex-col md:flex-row gap-4">
 
         {/* 좌측: 캘린더 */}
-        <div className={`md:w-[300px] md:shrink-0 space-y-3 ${showCalendar ? "" : "hidden md:block"}`}>
+        <div className={`order-last md:order-none md:w-[300px] md:shrink-0 space-y-3 ${showCalendar ? "" : "hidden md:block"}`}>
           <WorkspaceCalendar
             events={calendarEvents}
             onDateClick={setSelectedDate}
@@ -297,46 +285,12 @@ export default function WorkspacePage() {
 
         {/* 우측: 탭 */}
         <div className="flex-1 min-w-0">
-          <Tabs defaultValue="assigned">
-            <TabsList className="mb-4 h-9 max-w-full overflow-x-auto justify-start">
-              <TabsTrigger value="assigned" className="gap-1.5 text-xs">
-                <UserCheck className="h-3.5 w-3.5" />
-                내 담당
-                {assignedCount > 0 && (
-                  <span className="bg-primary/10 text-primary text-[10px] rounded-full px-1.5">{assignedCount}</span>
-                )}
-              </TabsTrigger>
-              <TabsTrigger value="tasks" className="gap-1.5 text-xs">
-                <CheckSquare className="h-3.5 w-3.5" />
-                할 일
-                {incompleteTasks > 0 && (
-                  <span className="bg-primary/10 text-primary text-[10px] rounded-full px-1.5">
-                    {incompleteTasks}
-                  </span>
-                )}
-              </TabsTrigger>
-              <TabsTrigger value="logs" className="gap-1.5 text-xs">
-                <BookOpen className="h-3.5 w-3.5" /> 로그
-              </TabsTrigger>
-              <TabsTrigger value="documents" className="gap-1.5 text-xs">
-                <FileText className="h-3.5 w-3.5" /> 문서
-              </TabsTrigger>
-              <TabsTrigger value="finance" className="gap-1.5 text-xs">
-                <TrendingUp className="h-3.5 w-3.5" />
-                재무
-                {finance.filter((f) => !f.is_paid && f.due_date && f.due_date < today).length > 0 && (
-                  <span className="bg-red-100 dark:bg-red-500/15 text-red-600 dark:text-red-400 text-[10px] rounded-full px-1.5">
-                    {finance.filter((f) => !f.is_paid && f.due_date && f.due_date < today).length}
-                  </span>
-                )}
-              </TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="assigned">
+          <Tabs value={tab}>
+            <TabsContent value="assigned" className="mt-0">
               <MyAssignedWork />
             </TabsContent>
 
-            <TabsContent value="tasks">
+            <TabsContent value="tasks" className="mt-0">
               <TaskBoard
                 filters={filters}
                 onAdd={() => setModal({ type: "task" })}
@@ -344,7 +298,7 @@ export default function WorkspacePage() {
               />
             </TabsContent>
 
-            <TabsContent value="logs">
+            <TabsContent value="logs" className="mt-0">
               <LogFeed
                 filters={filters}
                 onAdd={() => setModal({ type: "log" })}
@@ -353,7 +307,7 @@ export default function WorkspacePage() {
               />
             </TabsContent>
 
-            <TabsContent value="documents">
+            <TabsContent value="documents" className="mt-0">
               <DocumentList
                 filters={filters}
                 onAdd={() => setModal({ type: "document" })}
@@ -362,7 +316,7 @@ export default function WorkspacePage() {
               />
             </TabsContent>
 
-            <TabsContent value="finance">
+            <TabsContent value="finance" className="mt-0">
               <FinanceDashboard
                 filters={filters}
                 onAdd={() => setModal({ type: "finance" })}
@@ -455,7 +409,7 @@ function FabButton({
       )}
       <Button
         size="icon"
-        className="h-12 w-12 rounded-full shadow-lg"
+        className="h-12 w-12 rounded-xl shadow-lg"
         onClick={() => setOpen(!open)}
       >
         <Plus className={`h-5 w-5 transition-transform duration-200 ${open ? "rotate-45" : ""}`} />

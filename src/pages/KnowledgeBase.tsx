@@ -16,18 +16,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import {
-  FileText,
-  Upload,
-  Trash2,
-  Loader2,
-  CheckCircle2,
-  AlertCircle,
-  Image as ImageIcon,
-  Sparkles,
-  RefreshCw,
-} from "lucide-react";
+import { FileText, Upload, Trash2, Loader2, CheckCircle2, AlertCircle, Image as ImageIcon, RefreshCw } from "lucide-react";
 import { format } from "date-fns";
+import { PageHeader } from "@/components/page/PageParts";
 import { ko } from "date-fns/locale";
 
 type KnowledgeDoc = {
@@ -287,16 +278,8 @@ export default function KnowledgeBase() {
   const readyCount = docs.filter((d) => d.status === "ready").length;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight text-foreground flex items-center gap-2">
-          <Sparkles className="h-6 w-6 text-primary" />
-          지식베이스
-        </h1>
-        <p className="text-muted-foreground text-sm mt-1">
-          매뉴얼·카탈로그를 업로드하면 AI 어시스턴트가 답변할 때 자동으로 참고합니다.
-        </p>
-      </div>
+    <div className="space-y-4">
+      <PageHeader title="지식베이스" sub="매뉴얼·카탈로그를 올리면 AI 어시스턴트가 답할 때 참고해요" />
 
       <Card className="p-6 border-dashed border-2">
         <div className="flex flex-col items-center gap-3 text-center">

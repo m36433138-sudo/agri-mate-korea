@@ -14,7 +14,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useDiagrams, useDiagramImageUrl, useDiagramPartSearch, useDiagramThumbUrls, DIAGRAM_BUCKET, type Diagram } from "@/hooks/useDiagrams";
 import DiagramViewer from "@/components/diagrams/DiagramViewer";
 import { FastThumb, SlowThumb } from "@/components/diagrams/DiagramThumb";
-import { Map, Plus, Camera, ImagePlus, Trash2, Loader2, Tag, FileUp, Search, X, Sparkles } from "lucide-react";
+import { Plus, Camera, ImagePlus, Trash2, Loader2, Tag, FileUp, Sparkles } from "lucide-react";
 import { useUserRole } from "@/hooks/useUserRole";
 import { brandOf, categoryOf, modelsOf, DIAGRAM_BRANDS, DIAGRAM_CATEGORIES, type DiagramCategory } from "@/lib/diagramModelGroup";
 import { searchDiagrams } from "@/lib/diagramSearch";
@@ -27,6 +27,8 @@ import { ShoppingCart, ArchiveRestore, HardDrive } from "lucide-react";
 import { toast as sonner } from "sonner";
 import DiagramTrashDialog from "@/components/diagrams/DiagramTrashDialog";
 import DiagramStorageDialog from "@/components/diagrams/DiagramStorageDialog";
+import { FilterChips, PageHeader, SearchField, SectionTabs } from "@/components/page/PageParts";
+import { MoreMenu } from "@/components/page/MoreMenu";
 import { canvasJpeg, isAlreadyExists, thumbBlob, thumbPath } from "@/lib/diagramThumb";
 
 /** 올릴 원본(최대 2400px)과, 도면이면 목록용 작은 미리보기를 같은 그림에서 만든다 */
@@ -369,62 +371,31 @@ export default function DiagramsPage() {
     {viewer}
     <div className={viewer ? "hidden" : undefined}>
       <PartOrderCartDialog open={cartOpen} onOpenChange={setCartOpen} />
-      <div className="flex items-center gap-2 mb-4 flex-wrap">
-        <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight flex items-center gap-2">
-          <Map className="h-6 w-6 text-primary" /> 부품 도면
-        </h1>
-        <Button variant="outline" className="ml-auto gap-1.5" onClick={() => setCartOpen(true)}>
-          <ShoppingCart className="h-4 w-4" /> 주문 목록{cartItems.length > 0 && <span className="ml-0.5 rounded-full bg-primary text-primary-foreground text-xs px-1.5">{cartItems.length}</span>}
+      <PageHeader title="부품 도면" className="mb-4" actions={<>
+        <Button variant="outline" className="h-11 rounded-xl bg-card" onClick={() => setFinderOpen(true)}>
+          <Sparkles className="h-4 w-4" /> 사진으로 찾기
         </Button>
-        <Button variant="outline" className="gap-1.5" onClick={() => setFinderOpen(true)}>
-          <Sparkles className="h-4 w-4" /> 사진으로 부품 찾기
+        <Button variant="outline" className="h-11 rounded-xl bg-card" onClick={() => setCartOpen(true)}>
+          <ShoppingCart className="h-4 w-4" /> 주문 목록{cartItems.length > 0 && <span className="rounded-full bg-primary text-primary-foreground text-xs px-1.5">{cartItems.length}</span>}
         </Button>
-        <Button variant="outline" className="gap-1.5" onClick={() => setLabelOpen(true)}>
-          <Tag className="h-4 w-4" /> 라벨 사진 등록
-        </Button>
-        {isAdmin && (
-          <Button variant="outline" className="gap-1.5" onClick={() => setPdfOpen(true)}>
-            <FileUp className="h-4 w-4" /> PDF 자동 등록
-          </Button>
-        )}
-        {isAdmin && (
-          <Button variant="outline" className="gap-1.5" onClick={() => setStorageOpen(true)}>
-            <HardDrive className="h-4 w-4" /> 저장 공간
-          </Button>
-        )}
-        {canDelete && (
-          <Button variant="outline" className="gap-1.5" onClick={() => setTrashOpen(true)}>
-            <ArchiveRestore className="h-4 w-4" /> 휴지통
-          </Button>
-        )}
         {canManage && (
-          <Button className="gap-1.5" onClick={() => setUploadOpen(true)}>
+          <Button className="h-11 rounded-xl px-5 hidden sm:inline-flex" onClick={() => setUploadOpen(true)}>
             <Plus className="h-4 w-4" /> 도면 등록
           </Button>
         )}
-      </div>
+        <MoreMenu label="도면 관리" actions={[
+          canManage && { label: "도면 등록", icon: Plus, onSelect: () => setUploadOpen(true), phoneOnly: true },
+          { label: "라벨 사진 등록", icon: Tag, onSelect: () => setLabelOpen(true) },
+          isAdmin && { label: "PDF 자동 등록", icon: FileUp, onSelect: () => setPdfOpen(true) },
+          isAdmin && { label: "저장 공간", icon: HardDrive, onSelect: () => setStorageOpen(true) },
+          canDelete && { label: "도면 휴지통", icon: ArchiveRestore, onSelect: () => setTrashOpen(true) },
+        ]} />
+      </>} />
 
-      <div className="relative mb-3">
-        <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-        <Input
-          value={term}
-          onChange={(e) => setTerm(e.target.value)}
-          placeholder="부품번호 · 도면 번호 · 기종 · 도면명 (예: 129978-01331, 341, YH7140 341, 예취부)"
-          aria-label="도면 검색"
-          className="pl-9 pr-9"
-        />
-        {term && (
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="검색어 지우기"
-            className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7"
-            onClick={() => setTerm("")}
-          >
-            <X className="h-3.5 w-3.5" />
-          </Button>
-        )}
-      </div>
+      <SectionTabs<"photo" | "diagram"> className="mb-4" label="도면 종류" value={kindTab} onChange={(v) => { setKindTab(v); setBrand("전체"); pickCategory("전체"); }}
+        options={[{ value: "diagram", label: "부품 도면" }, { value: "photo", label: "기계 사진" }]} />
+
+      <SearchField className="mb-3" value={term} onChange={setTerm} placeholder="부품번호 · 도면 번호 · 기종 · 도면명 (예: 129978-01331, 341, 예취부)" />
 
       {term.trim() && (
         <p className="text-xs text-muted-foreground mb-2 flex items-center gap-1.5">
@@ -434,65 +405,16 @@ export default function DiagramsPage() {
         </p>
       )}
 
-      <div className="flex items-center gap-2 mb-3 flex-wrap">
-        <Tabs value={kindTab} onValueChange={(v) => { setKindTab(v as "photo" | "diagram"); setBrand("전체"); pickCategory("전체"); }}>
-          <TabsList>
-            <TabsTrigger value="photo">기계 사진</TabsTrigger>
-            <TabsTrigger value="diagram">부품 도면</TabsTrigger>
-          </TabsList>
-        </Tabs>
-      </div>
-
-      {brands.length > 1 && (
-        <div className="flex gap-1 mb-2 overflow-x-auto pb-0.5" role="tablist" aria-label="제조사">
-          {[["전체", brands.reduce((a, [, n]) => a + n, 0)] as [string, number], ...brands].map(([b, n]) => (
-            <button
-              key={b}
-              type="button"
-              role="tab"
-              aria-selected={brand === b}
-              onClick={() => { setBrand(b); setModelFilter("전체"); resetCatalog(); }}
-              className={`shrink-0 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${brand === b ? "border-primary bg-primary/15 text-primary" : "text-muted-foreground hover:bg-muted"}`}
-            >
-              {b} <span className="text-[11px] opacity-70">{n.toLocaleString()}</span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div className="grid grid-cols-5 gap-1 mb-2 rounded-xl border bg-card p-1" role="tablist" aria-label="분류">
-        {(["전체", ...DIAGRAM_CATEGORIES] as const).map((c) => {
-          const n = c === "전체" ? [...categoryCounts.values()].reduce((a, b) => a + b, 0) : (categoryCounts.get(c) ?? 0);
-          const on = category === c;
-          return (
-            <button
-              key={c}
-              type="button"
-              role="tab"
-              aria-selected={on}
-              onClick={() => pickCategory(c)}
-              className={`rounded-lg px-0.5 py-2 text-[13px] sm:text-sm font-medium whitespace-nowrap transition-colors ${on ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
-            >
-              {c}
-              <span className={`block text-[11px] font-normal ${on ? "opacity-90" : "opacity-70"}`}>{n.toLocaleString()}장</span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="mb-3">
-        <div className="flex gap-1 flex-wrap">
-          {models.length > 1 && models.map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => { setModelFilter(m); resetCatalog(); }}
-              className={`text-xs px-2.5 py-1 rounded-full border ${modelFilter === m ? "border-primary text-primary" : "text-muted-foreground"}`}
-            >
-              {m}
-            </button>
-          ))}
-        </div>
+      <div className="mb-3 space-y-2">
+        {brands.length > 1 && (
+          <FilterChips label="제조사" value={brand} onChange={(b) => { setBrand(b); setModelFilter("전체"); resetCatalog(); }}
+            options={[{ value: "전체", label: "모든 제조사", count: brands.reduce((a, [, n]) => a + n, 0) }, ...brands.map(([b, n]) => ({ value: b, label: b, count: n }))]} />
+        )}
+        <FilterChips<DiagramCategory | "전체"> label="분류" value={category} onChange={pickCategory}
+          options={(["전체", ...DIAGRAM_CATEGORIES] as const).map((c) => ({ value: c, label: c === "전체" ? "모든 분류" : c, count: c === "전체" ? [...categoryCounts.values()].reduce((a, b) => a + b, 0) : (categoryCounts.get(c) ?? 0) }))} />
+        {models.length > 1 && (
+          <FilterChips wrap label="모델" value={modelFilter} onChange={(m) => { setModelFilter(m); resetCatalog(); }} options={models.map((m) => ({ value: m, label: m === "전체" ? "모든 모델" : m }))} />
+        )}
       </div>
 
       {kindTab === "diagram" && <CatalogTools editions={editions} edition={edition} onEdition={setEdition}

@@ -168,7 +168,7 @@ export default function QuoteProducts() {
         actions={
           <>
             <ProductBulkUpload onDone={reload} />
-            <Button className="h-11 rounded-full px-5" onClick={() => setDraft({ is_active: true, brand: "얀마" })}><Plus className="w-4 h-4 mr-1" /> 제품 추가</Button>
+            <Button className="h-11 rounded-xl px-5" onClick={() => setDraft({ is_active: true, brand: "얀마" })}><Plus className="w-4 h-4 mr-1" /> 제품 추가</Button>
           </>
         }
       />

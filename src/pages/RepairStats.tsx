@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
-import { PageHeader, Segmented, ShowMore } from "@/components/page/PageParts";
+import { FilterPick, PageHeader, SectionTabs, ShowMore } from "@/components/page/PageParts";
 import { fetchAllRows } from "@/lib/pagination";
 import { returnStats } from "@/lib/machineSale";
 import {
@@ -277,22 +277,22 @@ export default function RepairStats() {
     <div className="space-y-5">
       <PageHeader
         title="실적 현황"
-        sub={<>{rangeText(cur)} · {branch === "전체" ? "두 지점" : branch} · 수리이력·방문수리·부품 판매·기계 판매를 한곳에서 봐요</>}
+        sub={<>{rangeText(cur)} · {branch === "전체" ? "두 지점" : branch} <span className="hidden sm:inline"> · 수리이력·방문수리·부품 판매·기계 판매를 한곳에서 봐요</span></>}
         actions={
           <>
-            <Button onClick={exportExcel} variant="outline" className="h-11 rounded-full bg-card" disabled={loadingMain}>
+            <Button onClick={exportExcel} variant="outline" className="h-11 rounded-xl bg-card" disabled={loadingMain}>
               <Download className="h-4 w-4 mr-1.5" /> 엑셀
             </Button>
-            <Button onClick={refreshAll} variant="outline" className="h-11 w-11 p-0 rounded-full bg-card" aria-label="새로고침" title="새로고침">
+            <Button onClick={refreshAll} variant="outline" className="h-11 w-11 p-0 rounded-xl bg-card" aria-label="새로고침" title="새로고침">
               <RefreshCw className="h-4 w-4" />
             </Button>
           </>
         }
       />
 
-      <div className="flex flex-wrap gap-2">
-        <Segmented label="기간" value={period} onChange={(v) => setPeriod(v)} options={STATS_PERIODS.map((v) => ({ value: v, label: v }))} />
-        <Segmented label="지점" value={branch} onChange={(v) => setBranch(v)} options={STATS_BRANCHES.map((v) => ({ value: v, label: v }))} />
+      <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap">
+        <FilterPick label="기간" value={period} onChange={(v) => setPeriod(v)} options={STATS_PERIODS.map((v) => ({ value: v, label: v }))} />
+        <FilterPick label="지점" value={branch} onChange={(v) => setBranch(v)} options={STATS_BRANCHES.map((v) => ({ value: v, label: v === "전체" ? "두 지점" : v }))} />
       </div>
 
       {failed.length > 0 && (
@@ -327,9 +327,7 @@ export default function RepairStats() {
         />
       </div>
 
-      <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
-        <Segmented label="보기" value={tab} onChange={(v) => setTab(v)} options={tabs} />
-      </div>
+      <SectionTabs label="실적 보기" value={tab} onChange={(v) => setTab(v)} options={tabs} />
 
       {tab === "tech" && (
         <div className="space-y-5">

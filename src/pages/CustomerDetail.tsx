@@ -330,17 +330,17 @@ export default function CustomerDetail() {
             <div className="flex gap-2 shrink-0">
               <FavoriteStar customerId={customer.id} />
               {customer.phone && (
-                <Button asChild className="h-11 rounded-full px-4 hidden sm:inline-flex">
+                <Button asChild className="h-11 rounded-xl px-4 hidden sm:inline-flex">
                   <a href={`tel:${customer.phone}`}><Phone className="h-4 w-4 mr-1.5" />전화</a>
                 </Button>
               )}
-              <Button variant="outline" className="h-11 w-11 p-0 rounded-full" onClick={() => setEditOpen(true)} aria-label="고객 정보 수정" title="수정">
+              <Button variant="outline" className="h-11 w-11 p-0 rounded-xl" onClick={() => setEditOpen(true)} aria-label="고객 정보 수정" title="수정">
                 <Pencil className="h-4 w-4" />
               </Button>
               {isAdmin && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="outline" className="h-11 w-11 p-0 rounded-full" aria-label="고객 메뉴" title="더 보기">
+                    <Button variant="outline" className="h-11 w-11 p-0 rounded-xl" aria-label="고객 메뉴" title="더 보기">
                       <MoreHorizontal className="h-4 w-4" />
                     </Button>
                   </DropdownMenuTrigger>

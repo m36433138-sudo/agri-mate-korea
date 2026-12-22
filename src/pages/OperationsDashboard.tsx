@@ -20,10 +20,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import {
-  RefreshCw, AlertCircle, Plus, Wrench, Package, Phone, MapPin, Pencil, FileText,
-  ArrowRight, ChevronDown, ChevronUp, Scissors, Download, MoreHorizontal, Truck, History, Warehouse, Check, ShieldCheck, AlertTriangle,
-} from "lucide-react";
+import { RefreshCw, AlertCircle, Plus, Wrench, Package, Phone, MapPin, Pencil, FileText, ArrowRight, ChevronDown, ChevronUp, Scissors, Download, Truck, History, Warehouse, Check, ShieldCheck, AlertTriangle } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { OnsiteRowFormModal } from "@/components/onsite/OnsiteRowFormModal";
 import { notifyVisitTechnician } from "@/hooks/useOnsiteVisits";
@@ -31,9 +28,7 @@ import { mirrorVisit, type OnsiteVisit, type VisitInput } from "@/lib/onsiteVisi
 import { mirrorToSheet, sheetNameOf } from "@/lib/operationRows";
 import { db } from "@/components/partReceipts/receiptData";
 import { canMoveToOnsite, onsiteDefaultsFromRow, phoneDigits, pickCustomerByPhone, type OnsiteDefaults } from "@/lib/onsiteMove";
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { FilterPick, PageHeader } from "@/components/page/PageParts";
 import { cn } from "@/lib/utils";
 import { stockMachineLabel, type PrevOwner } from "@/lib/stockBoard";
 import { setBoardBuyer, useStockBoardMachines, useStockPrevOwners, type BoardStockInfo } from "@/components/operations/stockBoardData";
@@ -47,6 +42,7 @@ import { BoardInsuranceDialog } from "@/components/operations/BoardInsuranceDial
 import { useInsuranceRepairs, type InsuranceRepair } from "@/hooks/useInsurance";
 import { insuranceTag, mentionsInsurance, workKinds } from "@/lib/boardInsurance";
 import { boardOtherMachine, type OtherMachine } from "@/lib/otherMachine";
+import { MoreMenu } from "@/components/page/MoreMenu";
 import { useOtherMachines } from "@/components/machines/otherMachineData";
 
 type Branch = "전체" | "장흥" | "강진";
@@ -525,90 +521,53 @@ export default function OperationsDashboard() {
 
   return (
     <div className="space-y-4">
-      {/* ── 머리말 ── */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight">작업현황판</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            {isLoading ? "불러오는 중…" : `전체 지점 진행 중 ${allData.length}건`}
-            {lastUpdated && <> · {lastUpdated.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })} 갱신</>}
-            <span className="hidden sm:inline"> · 앱이 원본, 구글시트는 백업</span>
-          </p>
-        </div>
-        <div className="flex items-center gap-2 flex-wrap">
+      <PageHeader
+        title="작업현황판"
+        sub={<>
+          {isLoading ? "불러오는 중…" : `전체 지점 진행 중 ${allData.length}건`}
+          {lastUpdated && <> · {lastUpdated.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })} 갱신</>}
+          <span className="hidden sm:inline"> · 앱이 원본, 구글시트는 백업</span>
+        </>}
+        actions={<>
           <Button onClick={() => { setEditRow(null); setFormOpen(true); }} className="h-11 rounded-xl px-3 sm:px-5">
-            <Plus className="h-4 w-4 mr-1" /> 작업 추가
+            <Plus className="h-4 w-4" /> 작업 추가
           </Button>
-          <Button onClick={() => setLogOpen(true)} variant="outline" className="h-11 px-2 sm:px-4 rounded-xl bg-card" aria-label="변경 기록" title="누가 올리고·고치고·지웠는지">
-            <History className="h-4 w-4 sm:mr-1.5" /><span className="text-[13px] sm:text-sm">변경 기록</span>
+          <Button onClick={() => setLogOpen(true)} variant="outline" className="h-11 rounded-xl bg-card px-2 sm:px-4" aria-label="변경 기록" title="누가 올리고·고치고·지웠는지">
+            <History className="h-4 w-4" /> 변경 기록
           </Button>
-          <Button asChild variant="outline" className="h-11 rounded-xl bg-card hidden sm:inline-flex">
-            <a href="/blades"><Scissors className="h-4 w-4 mr-1.5" />예취 칼날</a>
-          </Button>
-          {isAdmin && (
-            <Button onClick={handleImportSheet} variant="outline" disabled={importing} className="h-11 rounded-xl bg-card hidden sm:inline-flex" title="구글시트 내용을 앱으로 가져오기">
-              <Download className="h-4 w-4 mr-1.5" />{importing ? "가져오는 중…" : "시트 가져오기"}
-            </Button>
-          )}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" className="h-11 w-11 p-0 rounded-xl bg-card sm:hidden" aria-label="더 보기">
-                <MoreHorizontal className="h-5 w-5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem asChild><a href="/blades"><Scissors className="h-4 w-4 mr-2" />예취 칼날</a></DropdownMenuItem>
-              {isAdmin && (
-                <DropdownMenuItem onSelect={handleImportSheet} disabled={importing}><Download className="h-4 w-4 mr-2" />시트 가져오기</DropdownMenuItem>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
           <Button onClick={refresh} variant="outline" disabled={isLoading} className="h-11 w-11 p-0 rounded-xl bg-card" aria-label="새로고침" title="새로고침">
             <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
           </Button>
-        </div>
-      </div>
+          <MoreMenu actions={[
+            { label: "예취 칼날", icon: Scissors, to: "/blades" },
+            isAdmin && { label: importing ? "가져오는 중…" : "시트 가져오기", icon: Download, onSelect: handleImportSheet, disabled: importing },
+          ]} />
+        </>}
+      />
 
       <section aria-label="작업 필터" className="space-y-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center h-11 rounded-xl bg-muted p-1" role="group" aria-label="지점">
-            {(["전체", "장흥", "강진"] as Branch[]).map(b => (
-              <button
-                key={b}
-                onClick={() => setBranch(b)}
-                aria-pressed={branch === b}
-                className={cn("h-9 px-3 sm:px-4 rounded-lg text-sm font-medium transition-colors",
-                  branch === b ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}
-              >
-                {b}
-              </button>
-            ))}
+        <div className="flex items-center gap-2">
+          <div className="max-md:min-w-0 max-md:flex-1">
+            <FilterPick<Branch> label="지점" value={branch} onChange={setBranch} options={(["전체", "장흥", "강진"] as Branch[]).map((b) => ({ value: b, label: b === "전체" ? "두 지점" : b }))} />
           </div>
           <Select value={techFilter} onValueChange={setTechFilter}>
-            <SelectTrigger aria-label="수리기사" className={cn("w-auto min-w-0 flex-1 sm:flex-none sm:w-[140px] h-11 rounded-xl bg-card", techFilter !== "전체" && "border-primary text-primary")}>
+            <SelectTrigger aria-label="수리기사" className={cn("h-11 min-w-0 flex-1 gap-1 rounded-xl bg-card px-3 text-[13px] font-medium md:w-[140px] md:flex-none md:text-sm [&>span]:truncate", techFilter !== "전체" && "border-primary text-primary")}>
               <SelectValue placeholder="수리기사" />
             </SelectTrigger>
             <SelectContent>
               {technicians.map(t => <SelectItem key={t} value={t}>{t === "전체" ? "전체 기사" : t}</SelectItem>)}
             </SelectContent>
           </Select>
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-            <button type="button" onClick={() => setStatusFilter("전체")} aria-pressed={statusFilter === "전체"}
-              className={cn("h-10 rounded-xl border px-3 text-sm font-semibold", statusFilter === "전체" ? "border-primary/40 bg-primary/10 text-primary" : "bg-card text-muted-foreground")}>
-              전체 단계 {isLoading ? "–" : rowsFor("전체").length}
-            </button>
-            <button
-              type="button"
-              onClick={() => setInsOnly(v => !v)}
-              aria-pressed={insOnly}
-              className={cn("h-10 px-3 rounded-xl text-sm font-medium flex items-center gap-1.5 border transition-colors",
-                insOnly ? "bg-sky-500/15 border-sky-500/50 text-sky-800 dark:text-sky-200" : "bg-card border-border/70 text-muted-foreground hover:text-foreground")}
-              title="보험수리가 들어 있는 작업만 보기"
-            >
-              <ShieldCheck className="h-4 w-4" />보험수리 {isLoading ? "–" : insuranceCount}
-            </button>
-            {hasFilters && <button type="button" className="ml-auto min-h-10 px-1 text-[13px] font-medium text-primary hover:underline" onClick={resetFilters}>전체 초기화</button>}
-          </div>
+          <button
+            type="button"
+            onClick={() => setInsOnly(v => !v)}
+            aria-pressed={insOnly}
+            className={cn("h-11 shrink-0 px-3 rounded-xl text-[13px] md:text-sm font-medium flex items-center gap-1.5 border transition-colors",
+              insOnly ? "bg-sky-500/15 border-sky-500/50 text-sky-800 dark:text-sky-200" : "bg-card border-border/70 text-muted-foreground hover:text-foreground")}
+            title="보험수리가 들어 있는 작업만 보기"
+          >
+            <ShieldCheck className="h-4 w-4" />보험수리 {isLoading ? "–" : insuranceCount}
+          </button>
         </div>
         <div className="grid grid-cols-3 gap-2 md:grid-cols-6" role="group" aria-label="작업 단계">
           {STATUS_ORDER.map(status => {
@@ -627,7 +586,13 @@ export default function OperationsDashboard() {
             );
           })}
         </div>
-        {!isLoading && hasFilters && <p role="status" className="px-1 text-sm font-semibold">{statusFilter === "전체" ? "선택한 작업" : statusFilter} {filtered.length}건</p>}
+        {!isLoading && hasFilters && (
+          <div className="flex flex-wrap items-center gap-x-4 px-1 text-sm">
+            <p role="status" className="font-semibold">{statusFilter === "전체" ? "선택한 작업" : statusFilter} {filtered.length}건</p>
+            {statusFilter !== "전체" && <button type="button" onClick={() => setStatusFilter("전체")} className="min-h-10 font-medium text-primary hover:underline">전체 단계 {rowsFor("전체").length}건 보기</button>}
+            <button type="button" className="ml-auto min-h-10 font-medium text-primary hover:underline" onClick={resetFilters}>전체 초기화</button>
+          </div>
+        )}
       </section>
 
       {isLoading && (
@@ -683,7 +648,7 @@ export default function OperationsDashboard() {
                   <div><BranchBadge branch={row._branch} /></div>
                   <div className="font-bold text-[15px] truncate pr-2 flex items-center gap-1.5 min-w-0"><RowName row={row} owner={owner} stock={stockOf(row)} /></div>
                   <div className="min-w-0 pr-3">
-                    <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
                       {row.기계 && (
                         <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full shrink-0 ${machineColor.bg} ${machineColor.text}`}>{row.기계}</span>
                       )}

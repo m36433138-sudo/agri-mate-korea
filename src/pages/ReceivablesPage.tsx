@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useFinance } from "@/hooks/useFinance";
 import { useUserRole } from "@/hooks/useUserRole";
 import { FinanceModal } from "@/components/workspace/modals/FinanceModal";
-import { PageHeader, SearchField, Segmented, ShowMore } from "@/components/page/PageParts";
+import { PageHeader, SearchField, SectionNav, Segmented, ShowMore } from "@/components/page/PageParts";
+import { RECEIVABLE_SECTIONS, validTab } from "@/lib/sectionTabs";
 import { DepositInbox } from "@/components/deposits/DepositInbox";
 import { MjReceivables } from "@/components/receivables/MjReceivables";
 import { PromisesBoard } from "@/components/receivables/PromisesBoard";
@@ -47,9 +48,12 @@ export default function ReceivablesPage() {
 
   const [filter, setFilter] = useState<Filter>("all");
   type Source = "app" | "payments" | "promise" | "overlap" | "mj";
-  const [source, setSource] = useState<Source>(() => { try { const v = localStorage.getItem("receivables.source"); return v === "mj" || v === "promise" || v === "payments" || v === "overlap" ? v : "app"; } catch { return "app"; } });
+  // 주소에 ?tab= 이 있으면 그 탭, 없으면 이 기기에서 마지막에 본 탭
+  const [params, setParams] = useSearchParams();
+  const [saved] = useState(() => { try { return localStorage.getItem("receivables.source"); } catch { return null; } });
+  const source = validTab(RECEIVABLE_SECTIONS, params.get("tab") ?? saved) as Source;
   const [slipOpen, setSlipOpen] = useState(false);
-  const pickSource = (v: Source) => { setSource(v); try { localStorage.setItem("receivables.source", v); } catch { /* 무시 */ } };
+  const pickSource = (v: Source) => { setParams((p) => { const n = new URLSearchParams(p); n.set("tab", v); return n; }, { replace: true }); try { localStorage.setItem("receivables.source", v); } catch { /* 무시 */ } };
   const [modalOpen, setModalOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<FinanceRecord | undefined>();
   const [q, setQ] = useState("");
@@ -152,10 +156,10 @@ export default function ReceivablesPage() {
         sub={isLoading ? "불러오는 중…" : <>미결제 {unpaid.length}건{overdue.length > 0 && <> · <span className="text-destructive font-semibold">연체 {overdue.length}건</span></>}</>}
         actions={canManage || isAdmin ? (
           <>
-            <Button onClick={() => setSlipOpen(true)} className="h-11 rounded-full px-5">
+            <Button onClick={() => setSlipOpen(true)} className="h-11 rounded-xl px-5">
               <Wallet className="h-4 w-4 mr-1" /> 입금 등록
             </Button>
-            <Button variant="outline" onClick={() => setPickOpen(true)} className="h-11 rounded-full px-5" title="외상 거래를 고객 거래 원장에 넣어요">
+            <Button variant="outline" onClick={() => setPickOpen(true)} className="h-11 rounded-xl px-5" title="외상 거래를 고객 거래 원장에 넣어요">
               <Plus className="h-4 w-4 mr-1" /> 거래 입력
             </Button>
           </>
@@ -164,11 +168,7 @@ export default function ReceivablesPage() {
 
       <LedgerSwitchChip isAdmin={isAdmin} />
 
-      <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
-        <Segmented<Source> label="미수금 보기" value={source} onChange={pickSource}
-          options={[{ value: "app", label: "미수금" }, { value: "payments", label: "입금 내역" }, { value: "promise", label: `입금 약속${monthPromises.count ? ` ${monthPromises.count}` : ""}` },
-            { value: "overlap", label: `겹침 검토${overlapCount ? ` ${overlapCount}` : ""}` }, { value: "mj", label: "천년경영 비교" }]} />
-      </div>
+      <SectionNav label="미수금 관리 화면" groups={RECEIVABLE_SECTIONS} value={source} onChange={(v) => pickSource(v as Source)} counts={{ promise: monthPromises.count, overlap: overlapCount }} />
 
       {source === "mj" ? <MjReceivables appOutstanding={csgmBalance} /> : source === "promise" ? <PromisesBoard /> : source === "payments" ? <PaymentsBoard canManage={canManage || isAdmin} />
         : source === "overlap" ? <LedgerOverlapBoard canManage={canManage || isAdmin} canFixDate={canFixSaleDate} /> : <>
