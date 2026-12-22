@@ -7,8 +7,10 @@ import { useDiagramImageUrl, useHotspots, type Diagram, type DiagramHotspot } fr
 import { DiagramBookNav, useDiagramBook } from "@/components/diagrams/DiagramBookNav";
 import PartCodeAutocomplete from "@/components/PartCodeAutocomplete";
 import PartDetailSheet from "@/components/diagrams/PartDetailSheet";
-import { ArrowLeft, Pencil, Check, Trash2, MousePointerClick, Link2, ZoomIn, ZoomOut, CheckSquare, Printer, Copy, MapPin, FilePlus2 } from "lucide-react";
+import { ArrowLeft, Pencil, Check, Trash2, MousePointerClick, Link2, ZoomIn, ZoomOut, CheckSquare, Printer, Copy, MapPin, FilePlus2, Plus } from "lucide-react";
 import PartsStockList from "@/components/diagrams/PartsStockList";
+import { CartButton } from "@/components/diagrams/PartOrderCartDialog";
+import { cart, useCart } from "@/lib/partOrderCart";
 import CalloutAutoFind from "@/components/diagrams/CalloutAutoFind";
 import { changes, relatedRows, usageNote, type CatalogRow } from "@/lib/yanmarCatalog";
 import { CatalogInfo } from "./CatalogTools";
@@ -44,6 +46,7 @@ export type PickedPart = { code: string; name: string | null; qtyNote: string | 
 
 export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpenDiagram, initialPartCode, checkedCodes, onPickParts, pickTarget = "견적", onTrash, onNavigate }: Props) {
   const [stockOpen, setStockOpen] = useState(false);
+  const cartItems = useCart();
   // 체크한 부품: 수리에 들어간 부품을 표시하고 그 도면만 체크된 채로 인쇄한다
   const [checked, setChecked] = useState<Set<string>>(() => new Set(checkedCodes ?? []));
   const [checkMode, setCheckMode] = useState(() => (checkedCodes?.length ?? 0) > 0);
@@ -303,6 +306,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
   // 기존 도면은 그림 번호를 대조하고 새 표는 변경 행의 번호를 함께 본다.
   const calloutNos = new Set([...calloutOf.values(), ...catalogRows.map(r => r.data.no)]);
   const pageParts = uniqueCodes.filter((h) => h.part_code.trim());
+  const cartShown = !onPickParts && !editing && cartItems.length > 0;
   const trashShown = !!onTrash && !onPickParts && !editing;
 
   return (
@@ -334,11 +338,12 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
             <FilePlus2 className="h-4 w-4" /> 페이지 통째로 담기 {pageParts.length}
           </Button>
         )}
+        {cartShown && <CartButton size="sm" className="ml-auto shrink-0" />}
         {!isPhoto && (
           <Button
             variant={checkMode ? "default" : "outline"}
             size="sm"
-            className={`${onPickParts && pageParts.length > 0 ? "" : "ml-auto "}gap-1.5 shrink-0`}
+            className={`${(onPickParts && pageParts.length > 0) || cartShown ? "" : "ml-auto "}gap-1.5 shrink-0`}
             onClick={() => { setCheckMode((v) => !v); setEditing(false); }}
             aria-pressed={checkMode}
           >
@@ -493,8 +498,18 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
                 </Button>
               )}
               <Button variant="outline" size="sm" className="h-7 gap-1" onClick={() => setStockOpen(true)}>
-                <MapPin className="h-3.5 w-3.5" /> 재고·위치·가격 보기
+                <MapPin className="h-3.5 w-3.5" /> 위치·재고 한꺼번에 보기
               </Button>
+              {!onPickParts && (
+                <Button variant="outline" size="sm" className="h-7 gap-1" onClick={() => {
+                  const list = uniqueCodes.filter((h) => checked.has(h.part_code));
+                  list.forEach((h) => cart.add({ partCode: h.part_code, partName: h.part_name ?? "", qty: 1, model: diagram.title.split(" ")[0] }));
+                  setChecked(new Set());
+                  toast({ title: `${list.length}개 담았어요`, description: "위쪽 「담은 부품」에서 다른 도면 부품과 함께 위치를 볼 수 있어요." });
+                }}>
+                  <Plus className="h-3.5 w-3.5" /> 담기
+                </Button>
+              )}
               <Button variant="ghost" size="sm" className="h-7 gap-1 text-success" onClick={async () => {
                 const lines = uniqueCodes.filter((h) => checked.has(h.part_code)).map((h) => `${h.part_code}${h.part_name ? ` ${h.part_name}` : ""}`);
                 try { await navigator.clipboard.writeText(`${diagram.title}\n${lines.join("\n")}`); toast({ title: "체크한 부품을 복사했습니다." }); }
@@ -630,8 +645,9 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
       <Dialog open={stockOpen} onOpenChange={setStockOpen}>
         <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><MapPin className="h-4 w-4 text-primary" /> 체크한 부품 {checked.size}개 재고·위치·가격</DialogTitle>
+            <DialogTitle className="flex items-center gap-2"><MapPin className="h-4 w-4 text-primary" /> 체크한 부품 {checked.size}개 위치·재고</DialogTitle>
           </DialogHeader>
+          <p className="-mt-2 text-xs text-muted-foreground">설계 변경으로 번호가 한두 자리 바뀐 부품도 같이 보여 줘요. 맞는 부품인지는 도면에서 확인하세요.</p>
           {stockOpen && <PartsStockList parts={uniqueCodes.filter((h) => checked.has(h.part_code)).map((h) => ({ code: h.part_code, name: h.part_name }))} />}
         </DialogContent>
       </Dialog>

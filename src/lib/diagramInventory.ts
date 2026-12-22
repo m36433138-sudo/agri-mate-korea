@@ -5,7 +5,7 @@ import { resolvePartPrice, type PartPrice } from "@/lib/partPricing";
 export type DiagramInventoryRow = {
   id: string; part_code: string; alt_part_code: string | null; part_name: string | null;
   branch: string; quantity: number | null; location_main: string | null; location_sub: string | null;
-  purchase_price: number | null; sales_price: number | null;
+  purchase_price: number | null; sales_price: number | null; part_name_en?: string | null;
 };
 
 export function matchesInventory(code: string, row: Pick<DiagramInventoryRow, "part_code" | "alt_part_code">) {
@@ -16,14 +16,13 @@ export function matchesInventory(code: string, row: Pick<DiagramInventoryRow, "p
   });
 }
 
-export async function fetchDiagramInventory(codes: string[], signal?: AbortSignal): Promise<DiagramInventoryRow[]> {
-  const safeCodes = [...new Set(codes.flatMap(jdVariants))].filter((c) => /^[A-Z0-9-]+$/.test(c));
+/** 재고를 PostgREST .or() 조건 묶음으로 찾는다 (조건 80개씩, 1,000줄씩 이어 받기) */
+export async function fetchInventoryWhere(filters: string[], signal?: AbortSignal): Promise<DiagramInventoryRow[]> {
   const rows = new Map<string, DiagramInventoryRow>();
-  for (let offset = 0; offset < safeCodes.length; offset += 20) {
-    const batch = safeCodes.slice(offset, offset + 20);
-    const filter = batch.flatMap((c) => [`part_code.ilike.${c}`, `alt_part_code.ilike.${c}`, `part_code.ilike.${c}-*`, `alt_part_code.ilike.${c}-*`]).join(",");
+  for (let offset = 0; offset < filters.length; offset += 80) {
+    const filter = filters.slice(offset, offset + 80).join(",");
     for (let from = 0; ; from += 1000) {
-      let query = supabase.from("inventory").select("id, part_code, alt_part_code, part_name, branch, quantity, location_main, location_sub, purchase_price, sales_price")
+      let query = supabase.from("inventory").select("id, part_code, alt_part_code, part_name, part_name_en, branch, quantity, location_main, location_sub, purchase_price, sales_price")
         .or(filter).order("id").range(from, from + 999);
       if (signal) query = query.abortSignal(signal);
       const { data, error } = await query;
@@ -33,6 +32,11 @@ export async function fetchDiagramInventory(codes: string[], signal?: AbortSigna
     }
   }
   return [...rows.values()];
+}
+
+export async function fetchDiagramInventory(codes: string[], signal?: AbortSignal): Promise<DiagramInventoryRow[]> {
+  const safeCodes = [...new Set(codes.flatMap(jdVariants))].filter((c) => /^[A-Z0-9-]+$/.test(c));
+  return fetchInventoryWhere(safeCodes.flatMap((c) => [`part_code.ilike.${c}`, `alt_part_code.ilike.${c}`, `part_code.ilike.${c}-*`, `alt_part_code.ilike.${c}-*`]), signal);
 }
 
 export function inventoryBranchName(branch: string) {
