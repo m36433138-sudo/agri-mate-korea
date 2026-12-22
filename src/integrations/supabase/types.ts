@@ -8433,6 +8433,8 @@ export type Database = {
         Args: { p_host: string; p_unit: string }
         Returns: Json
       }
+      _party_core: { Args: { p: string }; Returns: string }
+      _party_keys: { Args: { p: string }; Returns: string[] }
       _prep_items_of: { Args: { p_labels: string[] }; Returns: Json }
       _prep_template_for: { Args: { p_machine: string }; Returns: Json }
       _refresh_all_customer_accounts: {
@@ -8482,6 +8484,7 @@ export type Database = {
         Args: { p_date: string; p_what: string }
         Returns: undefined
       }
+      _tax_own_numbers: { Args: Record<PropertyKey, never>; Returns: string[] }
       _tax_purchase_full: {
         Args: { p_purchase: string; p_return: boolean; p_total: number }
         Returns: boolean
@@ -9354,6 +9357,7 @@ export type Database = {
         Args: { p_customer: string; p_invoice: string }
         Returns: undefined
       }
+      set_tax_invoice_customers: { Args: { p_rows: Json }; Returns: number }
       set_yanmar_bill_settled: {
         Args: { p_id: string; p_note?: string; p_on: string }
         Returns: undefined
@@ -9385,6 +9389,11 @@ export type Database = {
       }
       sync_mj_receivables: { Args: { p: Json }; Returns: Json }
       sync_tax_vendors: { Args: { p_rows: Json }; Returns: Json }
+      tax_cash_match: { Args: { p_from: string; p_to: string }; Returns: Json }
+      tax_customer_hints: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
       tax_sales_compare: {
         Args: { p_from: string; p_to: string }
         Returns: Json
