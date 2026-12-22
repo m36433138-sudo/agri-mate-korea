@@ -8135,6 +8135,7 @@ export type Database = {
           file_path: string | null
           id: string
           note: string | null
+          rev: number
           settle_month: string
           source: string
           updated_at: string
@@ -8152,6 +8153,7 @@ export type Database = {
           file_path?: string | null
           id?: string
           note?: string | null
+          rev?: number
           settle_month: string
           source?: string
           updated_at?: string
@@ -8168,6 +8170,7 @@ export type Database = {
           file_path?: string | null
           id?: string
           note?: string | null
+          rev?: number
           settle_month?: string
           source?: string
           updated_at?: string
@@ -8606,6 +8609,10 @@ export type Database = {
       approve_bank_outflow_expense: { Args: { p: Json }; Returns: undefined }
       approve_bank_outflow_transfer: { Args: { p: Json }; Returns: undefined }
       approve_bank_outflow_vendor: { Args: { p: Json }; Returns: undefined }
+      attach_yanmar_settlement_file: {
+        Args: { p_id: string; p_path: string }
+        Returns: undefined
+      }
       attachment_catalog_match: { Args: { p_model: string }; Returns: string }
       bank_account_balances: {
         Args: { p_on?: string }
