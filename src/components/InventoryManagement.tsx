@@ -1,6 +1,6 @@
 import InventoryDiagrams from "@/components/parts/InventoryDiagrams";
 import { useUserRole } from "@/hooks/useUserRole";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
@@ -25,21 +25,9 @@ import { heldQtyByCode, usePartHolds } from "@/lib/partHolds";
 import { CodeFlags, PartFamilyDialog, usePartCodeFlags } from "@/components/parts/PartFamily";
 import { ChangeHistory } from "@/components/audit/ChangeHistory";
 import { toastDeleted } from "@/components/trash/undoDelete";
-
-type InventoryItem = {
-  id: string;
-  branch: string;
-  part_code: string;
-  part_name: string;
-  part_name_en: string | null;
-  alt_part_code: string | null;
-  quantity: number | null;
-  purchase_price: number | null;
-  sales_price: number | null;
-  location_main: string | null;
-  location_sub: string | null;
-  min_stock: number | null;
-};
+import { LocationBoard, LocationColumns } from "@/components/parts/LocationBoard";
+import { useBranchStock, type Branch, type InventoryItem } from "@/components/parts/locationData";
+import { bayRange, columnQuery, findLoc, parseLocQuery } from "@/lib/partLocation";
 
 // 검색어 디바운스 훅 (300ms)
 function useDebounce<T>(value: T, delay = 300): T {
@@ -53,7 +41,7 @@ function useDebounce<T>(value: T, delay = 300): T {
 
 export default function InventoryManagement() {
   const [searchParams] = useSearchParams();
-  const [branch, setBranch] = useState<"장흥" | "강진">("장흥");
+  const [branch, setBranch] = useState<Branch>("장흥");
   const [search, setSearch] = useState(searchParams.get('search') ?? "");
   useEffect(() => { setSearch(searchParams.get('search') ?? ''); }, [searchParams]);
   const [addOpen, setAddOpen] = useState(false);
@@ -64,39 +52,37 @@ export default function InventoryManagement() {
   const { toast } = useToast();
   const qc = useQueryClient();
 
-  const debouncedSearch = useDebounce(search, 300);
+  // 열·번호를 눌러 옮길 때는 기다리지 않고 바로 (직접 칠 때만 0.3초 기다린다)
+  const [jump, setJump] = useState<string | null>(null);
+  const typed = useDebounce(search, 300);
+  const debouncedSearch = jump === search ? search : typed;
+  const searchBox = useRef<HTMLDivElement>(null);
+  const goTo = (text: string) => {
+    setJump(text);
+    setSearch(text);
+    // 목록을 내려 보던 중이면 검색칸부터 다시 보이게
+    requestAnimationFrame(() => { const el = searchBox.current; if (el && el.getBoundingClientRect().top < 72) el.scrollIntoView({ block: "start" }); });
+  };
   const hasSearch = debouncedSearch.trim().length >= 2;
 
-  useRealtimeSync("inventory", [["inventory-stats", branch], ["inventory-search", branch, debouncedSearch]]);
+  // 지점을 바꿔도 이어지도록 앞 글자 키만 넘긴다
+  useRealtimeSync("inventory", [["inventory-stats"], ["inventory-search"]]);
 
-  // ① 요약 통계만 먼저 로드 (빠름 - 숫자만)
-  const { data: stats, isLoading: statsLoading, isError: statsError, refetch: retryStats } = useQuery({
-    queryKey: ["inventory-stats", branch],
-    queryFn: async () => {
-      const all: { quantity: number | null; min_stock: number | null }[] = [];
-      const PAGE = 1000;
-      let from = 0;
-      while (true) {
-        const { data, error } = await supabase
-          .from("inventory")
-          .select("quantity, min_stock")
-          .eq("branch", branch)
-          .order("id")
-          .range(from, from + PAGE - 1);
-        if (error) throw error;
-        all.push(...data);
-        if (data.length < PAGE) break;
-        from += PAGE;
-      }
-      const totalItems = all.length;
-      const totalQty = all.reduce((s, i) => s + (i.quantity ?? 0), 0);
-      const lowStockCount = all.filter(
-        (i) => (i.quantity ?? 0) < (i.min_stock ?? 1)
-      ).length;
-      return { totalItems, totalQty, lowStockCount };
-    },
-    staleTime: 1000 * 60 * 3,
-  });
+  // ① 요약 숫자와 위치 정리표 (수량·위치만 받아 가볍다)
+  const { stats, index, isLoading: statsLoading, isError: statsError, refetch: retryStats } = useBranchStock(branch);
+
+  // 위치로 찾기: 「Q」 「Q열」 「Q1」 「Q1-4」. 이 창고에 없으면 다른 창고에 있는지 본다.
+  const locQuery = useMemo(() => parseLocQuery(debouncedSearch), [debouncedSearch]);
+  const locHit = useMemo(() => (index && locQuery ? findLoc(index, locQuery) : null), [index, locQuery]);
+  const column = locQuery && !locHit ? index?.columns.find((c) => c.col === locQuery.col) : undefined;
+  // BELT·POST처럼 긴 낱말은 부품명일 때가 많아 품번·부품명부터 보여 준다
+  const wordy = !!locQuery && !locQuery.explicit && !locQuery.tokens.length && locQuery.col.length > 3;
+  const otherBranch: Branch = branch === "장흥" ? "강진" : "장흥";
+  const { index: otherIndex } = useBranchStock(otherBranch, !!locQuery && !!index && !locHit && !wordy);
+  const otherHit = useMemo(() => (otherIndex && locQuery && !locHit ? findLoc(otherIndex, locQuery) : null), [otherIndex, locQuery, locHit]);
+  const [picked, setPicked] = useState<{ text: string; mode: "loc" | "text" } | null>(null);
+  const mode = locHit ? (picked?.text === debouncedSearch ? picked.mode : wordy ? "text" : "loc") : "text";
+  const locPending = !!locQuery && !wordy && statsLoading;
 
   // 관련 품번(설계 변경·YNK·사제) 창과 목록 표시
   const { hasPermission } = useUserRole();
@@ -122,7 +108,7 @@ export default function InventoryManagement() {
       if (error) throw error;
       return data as InventoryItem[];
     },
-    enabled: hasSearch, // 검색어 2자 이상일 때만 실행
+    enabled: hasSearch && mode === "text" && !locPending, // 검색어 2자 이상, 위치로 찾는 중이 아닐 때만
     staleTime: 1000 * 30, // 30초 캐시
   });
 
@@ -204,11 +190,35 @@ export default function InventoryManagement() {
         </div>
       </div>
 
-      <SearchField value={search} onChange={setSearch} placeholder="품번·부품명·설계변경코드 (2글자 이상)" />
+      <div ref={searchBox} className="scroll-mt-[calc(var(--sat,0px)+4.5rem)]">
+        <SearchField value={search} onChange={(v) => { setJump(null); setSearch(v); }} placeholder="품번·부품명·위치 (예: Q1-4)" />
+      </div>
+
+      {search === debouncedSearch && locHit && hasSearch && !locQuery?.explicit && (
+        <Segmented label="찾는 방법" value={mode} onChange={(m) => setPicked({ text: debouncedSearch, mode: m })}
+          options={[{ value: "loc", label: "위치" }, { value: "text", label: "품번·부품명" }]} />
+      )}
+      {search === debouncedSearch && locQuery && !locHit && (otherHit ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/40 bg-primary/5 px-3 py-2.5 text-sm">
+          <span className="flex items-center gap-1.5"><MapPin className="h-4 w-4 shrink-0 text-primary" />{debouncedSearch.trim().toUpperCase()} 위치는 {otherBranch} 창고에 있어요.</span>
+          <Button size="sm" className="h-9" onClick={() => setBranch(otherBranch)}>{otherBranch}에서 보기</Button>
+        </div>
+      ) : column && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-3 py-2.5 text-sm">
+          <span>{branch} {column.col}열에 그 번호는 없어요.{bayRange(column) && ` 적힌 번호는 ${bayRange(column)}이에요.`}</span>
+          <Button size="sm" variant="outline" className="h-9" onClick={() => goTo(columnQuery(column.col))}>{column.col}열 보기</Button>
+        </div>
+      ))}
 
       {search !== debouncedSearch ? (
         <p role="status" className="text-sm text-muted-foreground">검색 중…</p>
+      ) : locPending ? (
+        <div className="space-y-2">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-12 w-full rounded-xl" />)}</div>
+      ) : mode === "loc" && locHit ? (
+        <LocationBoard branch={branch} hit={locHit} onSearch={goTo} held={heldQty}
+          onEdit={setEditItem} onFamily={setFamilyCode} onDiagram={canViewDiagrams ? setDiagramCode : undefined} onTips={setTipsItem} />
       ) : !hasSearch ? (
+        <div className="space-y-6">
         <section className="space-y-3">
           <h2 className="text-sm font-semibold">{branch} 재고 현황</h2>
           {statsError ? (
@@ -229,8 +239,10 @@ export default function InventoryManagement() {
               ))}
             </dl>
           )}
-          <p className="text-sm text-muted-foreground">{search.trim() ? "두 글자 이상 입력해 주세요." : "품번 뒷자리나 영문 부품명으로도 찾을 수 있어요."}</p>
+          <p className="text-sm text-muted-foreground">{search.trim() ? "두 글자 이상 입력해 주세요." : "품번 뒷자리, 영문 부품명, 설계변경코드로도 찾을 수 있어요."}</p>
         </section>
+        {index && !search.trim() && <LocationColumns index={index} onSearch={goTo} />}
+        </div>
       ) : searchError ? (
         <p role="alert" className="text-sm">부품을 불러오지 못했어요. <Button variant="outline" onClick={() => void retrySearch()}>다시 시도</Button></p>
       ) : searchLoading ? (
