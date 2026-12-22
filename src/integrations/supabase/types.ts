@@ -1152,6 +1152,98 @@ export type Database = {
         }
         Relationships: []
       }
+      cash_book_entries: {
+        Row: {
+          amount: number
+          branch: string
+          category: string | null
+          counterparty: string | null
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          description: string
+          direction: string
+          entry_date: string
+          id: string
+          memo: string | null
+          seq_no: number
+          sheet_balance: number | null
+          source: string
+          source_key: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          branch: string
+          category?: string | null
+          counterparty?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          description: string
+          direction: string
+          entry_date: string
+          id?: string
+          memo?: string | null
+          seq_no?: number
+          sheet_balance?: number | null
+          source?: string
+          source_key?: string | null
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          branch?: string
+          category?: string | null
+          counterparty?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          description?: string
+          direction?: string
+          entry_date?: string
+          id?: string
+          memo?: string | null
+          seq_no?: number
+          sheet_balance?: number | null
+          source?: string
+          source_key?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      cash_book_settings: {
+        Row: {
+          branch: string
+          imported_at: string | null
+          imported_count: number
+          imported_tab: string | null
+          opening_balance: number
+          opening_date: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          branch: string
+          imported_at?: string | null
+          imported_count?: number
+          imported_tab?: string | null
+          opening_balance?: number
+          opening_date?: string | null
+          updated_at?: string
+        }
+        Update: {
+          branch?: string
+          imported_at?: string | null
+          imported_count?: number
+          imported_tab?: string | null
+          opening_balance?: number
+          opening_date?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       chat_messages: {
         Row: {
           content: string | null
@@ -5742,6 +5834,7 @@ export type Database = {
           total_amount: number
           updated_at: string
           vat_amount: number | null
+          vat_mode: string | null
           vendor_id: string | null
           vendor_name: string
         }
@@ -5773,6 +5866,7 @@ export type Database = {
           total_amount: number
           updated_at?: string
           vat_amount?: number | null
+          vat_mode?: string | null
           vendor_id?: string | null
           vendor_name: string
         }
@@ -5803,6 +5897,7 @@ export type Database = {
           total_amount?: number
           updated_at?: string
           vat_amount?: number | null
+          vat_mode?: string | null
           vendor_id?: string | null
           vendor_name?: string
         }
@@ -8208,6 +8303,7 @@ export type Database = {
         Returns: undefined
       }
       _ledger_rebuild: { Args: Record<PropertyKey, never>; Returns: Json }
+      _link_tax_invoice_vendors: { Args: { p_no?: string }; Returns: number }
       _loan_alert_recipients: { Args: { p_notify: string }; Returns: string[] }
       _loan_business_day: { Args: { p: string }; Returns: string }
       _loan_refresh: { Args: { p_loan: string }; Returns: undefined }
@@ -8367,6 +8463,7 @@ export type Database = {
         }
         Returns: Json
       }
+      _vendor_biz_fmt: { Args: { p: string }; Returns: string }
       _yanmar_purchase_retotal: {
         Args: { p_bill_on: string; p_cash_on: string; p_purchase: string }
         Returns: undefined
@@ -8501,6 +8598,21 @@ export type Database = {
       }
       cancel_leave: { Args: { _id: string }; Returns: undefined }
       cancel_machine_sale: { Args: { p: Json }; Returns: Json }
+      cash_book_summary: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          balance: number
+          before_balance: number
+          branch: string
+          imported_at: string
+          imported_count: number
+          imported_tab: string
+          opening_balance: number
+          opening_date: string
+          period_in: number
+          period_out: number
+        }[]
+      }
       check_cron_secret: {
         Args: { p_name: string; p_secret: string }
         Returns: boolean
@@ -8620,6 +8732,16 @@ export type Database = {
       ignore_tax_invoice: {
         Args: { p_invoice: string; p_reason: string }
         Returns: undefined
+      }
+      import_cash_book_entries: {
+        Args: {
+          p_branch: string
+          p_opening_balance: number
+          p_opening_date: string
+          p_rows: Json
+          p_tab: string
+        }
+        Returns: Json
       }
       import_diagram_page: {
         Args: { p_page: Json; p_spots: Json }
@@ -9074,6 +9196,10 @@ export type Database = {
         Args: { p_done: boolean; p_key: string; p_row: string }
         Returns: Json
       }
+      set_purchase_vat_mode: {
+        Args: { p_id: string; p_mode: string }
+        Returns: Json
+      }
       set_tax_invoice_customer: {
         Args: { p_customer: string; p_invoice: string }
         Returns: undefined
@@ -9108,6 +9234,7 @@ export type Database = {
         }[]
       }
       sync_mj_receivables: { Args: { p: Json }; Returns: Json }
+      sync_tax_vendors: { Args: { p_rows: Json }; Returns: Json }
       tax_sales_compare: {
         Args: { p_from: string; p_to: string }
         Returns: Json
