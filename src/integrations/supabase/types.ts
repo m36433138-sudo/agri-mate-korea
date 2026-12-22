@@ -1998,6 +1998,62 @@ export type Database = {
         }
         Relationships: []
       }
+      diagram_books: {
+        Row: {
+          book_no: string
+          created_at: string
+          created_by: string | null
+          models: string[]
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          book_no: string
+          created_at?: string
+          created_by?: string | null
+          models?: string[]
+          updated_at?: string
+        }
+        Update: {
+          book_no?: string
+          created_at?: string
+          created_by?: string | null
+          models?: string[]
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      diagram_fill_log: {
+        Row: {
+          added: string[]
+          created_at: string
+          created_by: string | null
+          diagram_id: string
+          id: number
+          old_sheet: NonNullable<Json>
+          old_spots: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          added?: string[]
+          created_at?: string
+          created_by?: string | null
+          diagram_id: string
+          id?: never
+          old_sheet: NonNullable<Json>
+          old_spots: NonNullable<Json>
+        }
+        Update: {
+          added?: string[]
+          created_at?: string
+          created_by?: string | null
+          diagram_id?: string
+          id?: never
+          old_sheet?: NonNullable<Json>
+          old_spots?: NonNullable<Json>
+        }
+        Relationships: []
+      }
       diagram_hotspots: {
         Row: {
           callout_no: string | null
@@ -8785,6 +8841,7 @@ export type Database = {
         Returns: undefined
       }
       delete_yanmar_settlement: { Args: { p_id: string }; Returns: string }
+      diagram_book_shelf: { Args: Record<PropertyKey, never>; Returns: Json }
       diagram_models: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -8803,6 +8860,19 @@ export type Database = {
         Returns: {
           employee_id: string
           masked: string
+        }[]
+      }
+      fill_diagram_book: {
+        Args: { p_edition: string; p_items: Json; p_model?: string }
+        Returns: number
+      }
+      find_diagram_book: {
+        Args: { p_pages: Json }
+        Returns: {
+          file_name: string
+          matched: number
+          model_name: string
+          seen: number
         }[]
       }
       get_customer_resident: { Args: { p_customer: string }; Returns: string }
