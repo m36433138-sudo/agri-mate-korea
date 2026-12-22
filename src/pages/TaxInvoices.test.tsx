@@ -29,6 +29,8 @@ const inv = (o: Record<string, unknown>) => ({
 });
 const open = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={["/accounting?tab=invoice"]}><AccountingPage /></MemoryRouter></QueryClientProvider>);
 const called = (name: string) => rpc.mock.calls.filter((c) => c[0] === name).map((c) => c[1]);
+/** 읽기만 하는 조회(통장 비교)를 뺀 모든 호출. 누르기 전에는 하나도 없어야 한다 */
+const saves = () => rpc.mock.calls.filter((c) => c[0] !== "tax_cash_match");
 
 beforeEach(() => {
   state.manage = true; state.fail = null; state.down = null;
@@ -54,7 +56,7 @@ describe("세무·마감 → 세금계산서", () => {
     expect(screen.getByRole("button", { name: /업체B/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "사업장B" }));
     expect(screen.queryByRole("button", { name: /업체A/ })).not.toBeInTheDocument();
-    expect(rpc).not.toHaveBeenCalled();
+    expect(saves()).toEqual([]);
   });
 
   it("추천은 고르기만 하고, 번호가 다르다고 하면 확인해야 다시 보낸다", async () => {
@@ -130,7 +132,7 @@ describe("세무·마감 → 세금계산서", () => {
     fireEvent.click(await screen.findByRole("button", { name: /업체A.*110,000원/ }));
     const dlg = within(await screen.findByRole("dialog"));
     fireEvent.click(dlg.getByRole("button", { name: "연결 해제" }));
-    expect(rpc).not.toHaveBeenCalled();
+    expect(saves()).toEqual([]);
     fireEvent.click(dlg.getByRole("button", { name: "지출 삭제 후 연결 해제" }));
     await waitFor(() => expect(called("unlink_tax_invoice_link")).toEqual([{ p_link: "l1" }]));
   });
@@ -176,7 +178,7 @@ describe("세무·마감 → 세금계산서", () => {
     fireEvent.click(await screen.findByRole("button", { name: "매출 (우리가 발급)" }));
     expect(await screen.findByText(/「매출」로 골랐는데/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "넣기" }));
-    expect(rpc).not.toHaveBeenCalled();
+    expect(saves()).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "매입으로 바꾸기" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "넣기" })).not.toHaveAttribute("aria-disabled", "true"));
     rpc.mockImplementation(async (name: string) => ({ data: name === "sync_tax_vendors" ? { filled: 1, created: 1, skipped: 0, linked: 0 } : { inserted: 4, duplicate: 0, internal: 1, conflict: 0, changed: 0 }, error: null }));
@@ -196,6 +198,46 @@ describe("세무·마감 → 세금계산서", () => {
     fireEvent.click(dlg.getByRole("button", { name: "모두 고르기" }));
     expect(dlg.getByText(/CSGM은 주민등록번호를 엑셀에 넣지 않아요/)).toBeInTheDocument();
     expect(dlg.getByText(/올린 홈택스 매출 계산서가 하나도 없어요/)).toBeInTheDocument();
+  });
+
+  const cand = (id: string, name: string) => ({ id, name, address: null, via: ["name"], active: 1, same: 0, deposits: 0, deposit_on: null, sale_on: null, pay_on: null });
+  const hint = (name: string, level: string, pick: string | null, cands: unknown[], ids: string[]) => ({ name, no: null, ceo: null, n: ids.length, total: 110000, pick, level, cands, invoices: ids.map((id) => ({ id, on: "2026-12-10", total: 110000, modified: false })) });
+
+  it("고객 맞추기: 확실한 곳만 한꺼번에, 나머지는 고른 것만 저장한다", async () => {
+    const base = rpc.getMockImplementation()!;
+    rpc.mockImplementation(async (name: string) => name === "tax_customer_hints" ? { data: [hint("상호가", "sure", "c1", [cand("c1", "고객가")], ["s1", "s2"]), hint("상호나", "check", null, [cand("c2", "고객나(가)"), cand("c3", "고객나(나)")], ["s3"])], error: null } : name === "set_tax_invoice_customers" ? { data: 1, error: null } : base(name));
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "매출 (발급한 것)" }));
+    fireEvent.click(await screen.findByRole("button", { name: "고객 맞추기" }));
+    const all = await screen.findByRole("button", { name: /확실한 1곳 한꺼번에 확인/ });
+    expect(called("set_tax_invoice_customers")).toHaveLength(0);
+    fireEvent.click(all);
+    await waitFor(() => expect(called("set_tax_invoice_customers")).toEqual([{ p_rows: [{ invoice: "s1", customer: "c1" }, { invoice: "s2", customer: "c1" }] }]));
+    fireEvent.click(screen.getByRole("button", { name: "골라 주세요 1" }));
+    const second = () => screen.getByRole("button", { name: "상호나 계산서를 고객나(나) 고객으로 정하기" });
+    await waitFor(() => expect(second()).toBeEnabled());
+    fireEvent.click(second());
+    await waitFor(() => expect(called("set_tax_invoice_customers")[1]).toEqual({ p_rows: [{ invoice: "s3", customer: "c3" }] }));
+  });
+
+  it("출금과 비교: 계산서 있는 돈과 없는 돈을 나누고, 세금은 세지 않는다", async () => {
+    const tx = (id: string, amount: number, name: string, key: string, how: string) => ({ id, side: "out", on: "2026-12-11", amount, name, desc: "인터넷당행", key, how, many: false, staff: false, own: false });
+    rpc.mockImplementation(async (name: string) => ({ data: name === "tax_cash_match" ? { parties: [{ key: "v:1", side: "out", name: "업체A", customer_id: null, vendor_id: "v1", invoices: [{ id: "i1", on: "2026-12-10", total: 110000, type: "과세", name: "업체A" }] }], txs: [tx("t1", 110000, "업체A", "v:1", "name"), tx("t2", 770000, "업체다", "n:업체다", "none"), tx("t3", 330000, "국세", "n:국세", "none")] } : null, error: null }));
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "출금과 비교" }));
+    expect(await screen.findByText("업체다")).toBeInTheDocument();
+    expect(screen.getAllByText("770,000원").length).toBeGreaterThan(0); // 계산서 없는 출금 칸
+    expect(screen.queryByText("업체A")).not.toBeInTheDocument(); // 맞는 곳은 「확인할 것」에 안 나온다
+    expect(screen.queryByText("국세")).not.toBeInTheDocument();
+    expect(saves()).toEqual([]);
+  });
+
+  it("통장을 볼 수 없는 직원에게는 통장 비교가 없고 부르지도 않는다", async () => {
+    state.manage = false;
+    open();
+    await screen.findByRole("button", { name: /업체A.*110,000원/ });
+    expect(screen.queryByRole("button", { name: "출금과 비교" })).not.toBeInTheDocument();
+    expect(called("tax_cash_match")).toHaveLength(0);
   });
 
   it("조회만 하는 직원에게는 올리기·연결이 없다", async () => {

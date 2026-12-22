@@ -12,7 +12,7 @@ export type TaxInvoice = {
   id: string; company_id: string; doc_kind: string; direction: Direction; tax_type: TaxType; nts_confirm_num: string | null;
   write_date: string; issue_date: string | null; nts_send_date: string | null; purpose_type: string | null;
   counterparty_id_type: string; counterparty_biz_no: string | null; counterparty_name: string; counterparty_ceo: string | null; counterparty_email: string | null;
-  customer_id: string | null; vendor_id: string | null; supply_amount: number; vat_amount: number; total_amount: number;
+  customer_id: string | null; vendor_id: string | null; customers?: { name: string } | null; supply_amount: number; vat_amount: number; total_amount: number;
   is_modified: boolean; reconcile_status: ReconcileStatus; ignore_reason: string | null; raw_summary: Record<string, string> | null;
   tax_invoice_links: TaxLink[]; tax_invoice_items: { line_no: number; name: string | null; supply_amount: number | null }[];
 };
@@ -21,19 +21,22 @@ export const STATUS_LABEL: Record<Direction, Record<ReconcileStatus, string>> = 
   purchase: { unmatched: "대사 전", partial: "일부 연결", matched: "대사 완료", ignored: "제외" },
   sales: { unmatched: "고객 미확인", partial: "일부", matched: "고객 확인", ignored: "제외" },
 };
+/** 본점 ↔ 지점 계산서: 고객·매입과 맞출 것이 없다 */
+export const OWN_LABEL = "우리 사업장끼리";
 export const isOpen = (r: Pick<TaxInvoice, "reconcile_status">) => r.reconcile_status === "unmatched" || r.reconcile_status === "partial";
 /** 아직 잇지 않은 금액 (음수 계산서는 음수) */
 export const leftOf = (r: Pick<TaxInvoice, "total_amount" | "tax_invoice_links">) => r.total_amount - r.tax_invoice_links.reduce((s, l) => s + l.allocated_amount, 0);
 
 export type InvoiceSum = { n: number; supply: number; vat: number; total: number };
-export function summarizeInvoices(rows: TaxInvoice[]) {
+/** own = 우리 사업장끼리 주고받은 계산서인지 (정리할 것에 세지 않는다) */
+export function summarizeInvoices(rows: TaxInvoice[], own: (r: TaxInvoice) => boolean = () => false) {
   const zero = (): InvoiceSum => ({ n: 0, supply: 0, vat: 0, total: 0 });
   const byType = Object.fromEntries(TAX_TYPES.map((t) => [t, zero()])) as Record<TaxType, InvoiceSum>;
   const all = zero(), open = { n: 0, total: 0 };
   for (const r of rows) {
     if (r.reconcile_status === "ignored") continue;
     for (const a of [byType[asTaxType(r.tax_type)], all]) { a.n++; a.supply += r.supply_amount; a.vat += r.vat_amount; a.total += r.total_amount; }
-    if (isOpen(r)) { open.n++; open.total += r.direction === "purchase" ? leftOf(r) : r.total_amount; }
+    if (isOpen(r) && !own(r)) { open.n++; open.total += r.direction === "purchase" ? leftOf(r) : r.total_amount; }
   }
   return { byType, all, open, ignored: rows.filter((r) => r.reconcile_status === "ignored").length };
 }

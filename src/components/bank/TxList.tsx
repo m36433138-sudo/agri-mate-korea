@@ -13,6 +13,9 @@ import { MATCH_LABEL, matchLabel, normalizeParty, type BankAccountRow, type Bank
 import { cn } from "@/lib/utils";
 import { bankRpc, fmtTxTime, invalidateBank, useMonthTransactions, useTxAllocations } from "./bankData";
 import { Chip, CrossBadge, InterBadge } from "./BankParts";
+import { CashTaxBadge, CashTaxDetail } from "@/components/accounting/CashTaxBadge";
+import { useTaxCash } from "@/components/accounting/taxCashData";
+import { CASH_LABEL, sumStates, type CashState, type CashTx } from "@/lib/taxCash";
 
 type View = "all" | "in" | "out" | "pending" | "inter" | "cross";
 const VIEWS: { value: View; label: string; test: (t: BankTxRow) => boolean }[] = [
@@ -30,14 +33,20 @@ export function TxList({ accounts, all, canManage }: { accounts: BankAccountRow[
   const [q, setQ] = useState("");
   const [limit, setLimit] = useState(100);
   const [open, setOpen] = useState<BankTxRow | null>(null);
+  const [tax, setTax] = useState<CashState | null>(null);
+  const cash = useTaxCash(Number(ym.slice(0, 4)));
+  const taxOf = cash.data?.byTx;
   const chosen = accounts.some((a) => a.id === accountId) ? accountId : null;
   const { data = [], isLoading, error } = useMonthTransactions(ym, chosen ? [chosen] : accounts.map((a) => a.id));
   const name = useMemo(() => new Map(all.map((a) => [a.id, a.nickname])), [all]);
-  const rows = useMemo(() => {
+  const found = useMemo(() => {
     const key = normalizeParty(q), money = q.replace(/[,원\s]/g, "");
     return data.filter(VIEWS.find((v) => v.value === view)!.test)
       .filter((t) => !q.trim() || (key && normalizeParty([t.counterparty, t.description, t.memo, t.note].join(" ")).includes(key)) || (/^\d+$/.test(money) && String(t.amount).includes(money)));
   }, [data, view, q]);
+  // 계산서 여부: 지금 보이는 거래에서만 세고, 누르면 그것만 보여 준다
+  const taxSum = useMemo(() => (taxOf ? sumStates(found.map((t) => taxOf.get(t.id)).filter((x): x is CashTx => !!x)) : null), [found, taxOf]);
+  const rows = useMemo(() => (tax && taxOf ? found.filter((t) => taxOf.get(t.id)?.state === tax) : found), [found, tax, taxOf]);
   const sum = (d: "in" | "out") => rows.reduce((s, t) => (t.direction === d ? s + t.amount : s), 0);
 
   return (
@@ -57,6 +66,12 @@ export function TxList({ accounts, all, canManage }: { accounts: BankAccountRow[
           {accounts.map((a) => <Chip key={a.id} on={chosen === a.id} onClick={() => setAccountId(a.id)}>{a.nickname}</Chip>)}
         </div>
       )}
+      {taxSum && (
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="세금계산서 여부">
+          {(["none", "diff", "ok"] as const).map((s) => <Chip key={s} on={tax === s} onClick={() => { setTax(tax === s ? null : s); setLimit(100); }}>{CASH_LABEL[s]} {taxSum[s].n.toLocaleString("ko-KR")}</Chip>)}
+        </div>
+      )}
+      {cash.error && <p className="text-xs text-muted-foreground">계산서 여부를 불러오지 못했어요. <button type="button" className="underline underline-offset-2" onClick={() => void cash.refetch()}>다시 시도</button></p>}
       <p className="text-xs text-muted-foreground tabular-nums">{rows.length.toLocaleString("ko-KR")}건 · 입금 {won(sum("in"))} · 출금 {won(sum("out"))}</p>
       {error ? <p className="text-sm text-destructive">거래를 불러오지 못했어요: {(error as Error).message}</p> : isLoading ? <Skeleton className="h-64 rounded-3xl" /> : rows.length === 0 ? (
         <p className="rounded-3xl border bg-card p-8 text-center text-sm text-muted-foreground">이 달에 맞는 거래가 없어요.</p>
@@ -77,6 +92,7 @@ export function TxList({ accounts, all, canManage }: { accounts: BankAccountRow[
                   {t.match_type === "internal_transfer" ? <InterBadge inter={t.inter_company} />
                     : <Badge variant={t.match_status === "matched" ? "secondary" : "outline"} className={cn("text-xs", t.match_status === "pending" && "border-amber-500/40 text-amber-700 dark:text-amber-300")}>{matchLabel(t)}</Badge>}
                   {t.cross_company && <CrossBadge />}
+                  <CashTaxBadge tx={taxOf?.get(t.id)} />
                 </span>
               </button>
             </li>
@@ -84,14 +100,14 @@ export function TxList({ accounts, all, canManage }: { accounts: BankAccountRow[
         </ul>
       )}
       <ShowMore shown={Math.min(limit, rows.length)} total={rows.length} onMore={() => setLimit((n) => n + 100)} />
-      {open && <TxDetail tx={open} accounts={all} canManage={canManage} onClose={() => setOpen(null)} />}
+      {open && <TxDetail tx={open} tax={taxOf?.get(open.id)} accounts={all} canManage={canManage} onClose={() => setOpen(null)} />}
     </div>
   );
 }
 
 const SOURCE = { sms: "은행 문자", excel: "NH 엑셀", api: "은행 연결", manual: "직접 입력" } as const;
 
-function TxDetail({ tx, accounts, canManage, onClose }: { tx: BankTxRow; accounts: BankAccountRow[]; canManage: boolean; onClose: () => void }) {
+function TxDetail({ tx, tax, accounts, canManage, onClose }: { tx: BankTxRow; tax: CashTx | undefined; accounts: BankAccountRow[]; canManage: boolean; onClose: () => void }) {
   const qc = useQueryClient();
   const [sure, setSure] = useState(false);
   const { data: allocs = [] } = useTxAllocations(tx.match_status === "matched" ? tx.id : null);
@@ -118,6 +134,7 @@ function TxDetail({ tx, accounts, canManage, onClose }: { tx: BankTxRow; account
           {rows.filter(([, v]) => v).map(([k, v]) => <div key={k} className="flex justify-between gap-4"><dt className="shrink-0 text-muted-foreground">{k}</dt><dd className="text-right break-words min-w-0">{v}</dd></div>)}
         </dl>
         {(tx.cross_company || tx.match_type === "internal_transfer") && <div className="flex flex-wrap gap-1.5">{tx.cross_company && <CrossBadge />}{tx.match_type === "internal_transfer" && <InterBadge inter={tx.inter_company} />}</div>}
+        <CashTaxDetail tx={tax} />
         {allocs.length > 0 && (
           <ul className="rounded-xl border divide-y text-sm">
             {allocs.map((a) => (
