@@ -1,619 +1,232 @@
-import { useState, useRef } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { PDFDocument } from "pdf-lib";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { BookOpen, FileText, Loader2, MoreVertical, Plus, Sparkles } from "lucide-react";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { toast } from "@/hooks/use-toast";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { FileText, Upload, Trash2, Loader2, CheckCircle2, AlertCircle, Image as ImageIcon, RefreshCw } from "lucide-react";
-import { format } from "date-fns";
-import { PageHeader } from "@/components/page/PageParts";
-import { ko } from "date-fns/locale";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { PageHeader, SearchField } from "@/components/page/PageParts";
+import { useUserRole } from "@/hooks/useUserRole";
+import { bookLink, groupOldFiles, madeFrom, type BookDoc, type OldGroup } from "@/lib/knowledge";
+import { BookReader } from "@/components/knowledge/BookReader";
+import { BookUploadDialog } from "@/components/knowledge/BookUploadDialog";
+import { Marked } from "@/components/knowledge/ReaderPanel";
+import { LIBRARY_KEY, useBookWork, useLibrary, usePageSearch, useSignedPaths, type WorkState } from "@/components/knowledge/knowledgeData";
 
-type KnowledgeDoc = {
-  id: string;
-  title: string;
-  file_path: string;
-  mime_type: string | null;
-  file_size: number | null;
-  status: string;
-  error_message: string | null;
-  chunk_count: number | null;
-  total_segments: number | null;
-  processed_segments: number | null;
-  created_at: string;
-};
+const squash = (s: string) => s.toLowerCase().replace(/\s+/g, "");
 
-const ACCEPT = "application/pdf,image/png,image/jpeg,image/webp,image/heic";
-const MAX_SIZE = 200 * 1024 * 1024; // 200MB (클라이언트에서 분할 후 업로드)
-const SERVER_SAFE_SIZE = 30 * 1024 * 1024; // 서버가 한번에 처리 가능한 크기
-const PAGES_PER_UPLOAD = 25; // 큰 PDF를 이 페이지 수로 분할
-
-type UploadProgress = {
-  id: string;
-  name: string;
-  size: number;
-  progress: number; // 0-100
-  error?: string;
-  groupId?: string;
-  partIndex?: number;
-  totalParts?: number;
-  docId?: string; // set after DB insert
-};
-
-type UploadGroup = {
-  id: string;
-  name: string;
-  totalParts: number;
-  docIds: string[];
-};
-
+/** 책 밑에 붙는 한 줄: 쪽수나 지금 하는 일 */
+function statusText(d: BookDoc, w?: WorkState): { text: string; tone: string } {
+  const plain = "text-muted-foreground", warn = "text-amber-700 dark:text-amber-400", busy = "text-primary";
+  if (d.format === "file") return { text: d.refused ? "예전 파일 · AI가 못 읽음" : "예전 파일", tone: d.refused ? warn : plain };
+  if (d.status !== "ready") return { text: `${d.pages_up} / ${d.page_count}쪽 올라옴`, tone: warn };
+  if (w?.error) return { text: `${d.page_count}쪽 · AI 읽기 멈춤`, tone: warn };
+  if (w?.running) return { text: d.pages_todo ? `AI가 읽는 중 · ${d.pages_todo}쪽 남음` : "찾기 준비 중", tone: busy };
+  if (d.pages_todo) return { text: `${d.page_count}쪽 · AI가 읽을 ${d.pages_todo}쪽 남음`, tone: warn };
+  return { text: `${d.page_count}쪽${d.pages_failed ? ` · ${d.pages_failed}쪽 못 읽음` : ""}`, tone: plain };
+}
 
 export default function KnowledgeBase() {
   const qc = useQueryClient();
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [uploads, setUploads] = useState<UploadProgress[]>([]);
-  const [groups, setGroups] = useState<UploadGroup[]>([]);
-  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [params, setParams] = useSearchParams();
+  const { userId, hasPermission } = useUserRole();
+  const canManage = hasPermission("manage_knowledge");
+  const { data: docs = [], isLoading, error } = useLibrary();
+  const { work, start } = useBookWork();
+  const [q, setQ] = useState("");
+  const [upload, setUpload] = useState<{ groups?: OldGroup[]; files?: File[] } | null>(null);
+  const [rename, setRename] = useState<{ doc: BookDoc; title: string } | null>(null);
+  const [remove, setRemove] = useState<BookDoc | null>(null);
+  const [busy, setBusy] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
 
+  const made = useMemo(() => madeFrom(docs), [docs]);
+  const old = useMemo(() => groupOldFiles(docs), [docs]);
+  const shelf = docs.filter((d) => !made.has(d.id));
+  const covers = useSignedPaths(docs.map((d) => d.cover_path).filter((p): p is string => !!p));
+  const search = usePageSearch(q);
+  const words = q.trim().split(/\s+/).filter(Boolean).map(squash);
+  const books = shelf.filter((d) => words.every((w) => squash(d.title).includes(w)));
 
-  const { data: docs = [], isLoading } = useQuery({
-    queryKey: ["knowledge-documents"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("knowledge_documents" as any)
-        .select("*")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as unknown as KnowledgeDoc[];
-    },
-    refetchInterval: (q) => {
-      const list = (q.state.data as KnowledgeDoc[] | undefined) ?? [];
-      return list.some((d) => d.status === "processing") ? 3000 : false;
-    },
-  });
+  // 책은 주소로 연다: 뒤로 가기로 닫히고, AI 답변·알림에서 바로 그 쪽을 연다
+  const openId = params.get("d");
+  const opened = openId ? docs.find((d) => d.id === openId) ?? null : null;
+  const page = Math.max(1, Number(params.get("p")) || 1);
+  const open = (id: string, p?: number) => navigate(bookLink(id, p), { state: { shelf: true, find: p ? q.trim() : "" } });
+  const closeBook = () => { if (location.state?.shelf) navigate(-1); else setParams({}, { replace: true }); };
+  useEffect(() => {
+    if (openId && !isLoading && !error && !opened) { toast.error("지워졌거나 볼 수 없는 책이에요."); setParams({}, { replace: true }); }
+  }, [openId, isLoading, error, opened, setParams]);
 
-  const deleteMutation = useMutation({
-    mutationFn: async (doc: KnowledgeDoc) => {
-      await supabase.storage.from("knowledge-docs").remove([doc.file_path]);
-      const { error } = await supabase
-        .from("knowledge_documents" as any)
-        .delete()
-        .eq("id", doc.id);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["knowledge-documents"] });
-      toast({ title: "삭제 완료" });
-    },
-    onError: (e: any) =>
-      toast({ title: "삭제 실패", description: e.message, variant: "destructive" }),
-  });
-
-  const uploadWithProgress = (signedUrl: string, file: File, uploadId: string) =>
-    new Promise<void>((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open("PUT", signedUrl);
-      xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
-      xhr.upload.onprogress = (e) => {
-        if (!e.lengthComputable) return;
-        const pct = Math.round((e.loaded / e.total) * 100);
-        setUploads((prev) =>
-          prev.map((u) => (u.id === uploadId ? { ...u, progress: pct } : u)),
-        );
-      };
-      xhr.onload = () => {
-        if (xhr.status >= 200 && xhr.status < 300) resolve();
-        else reject(new Error(`업로드 실패 (${xhr.status})`));
-      };
-      xhr.onerror = () => reject(new Error("네트워크 오류"));
-      xhr.send(file);
-    });
-
-  const handleUpload = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
-
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      toast({ title: "로그인이 필요합니다", variant: "destructive" });
-      return;
+  const refresh = () => qc.invalidateQueries({ queryKey: LIBRARY_KEY });
+  const saveTitle = async () => {
+    if (!rename?.title.trim()) return;
+    setBusy(true);
+    const { data, error } = await (supabase as any).from("knowledge_documents").update({ title: rename.title.trim() }).eq("id", rename.doc.id).select("id");
+    setBusy(false);
+    if (error || !data?.length) { toast.error("이름을 바꾸지 못했어요."); return; }
+    setRename(null);
+    void refresh();
+  };
+  const doRemove = async () => {
+    if (!remove) return;
+    setBusy(true);
+    try {
+      await (await import("@/lib/knowledgeUpload")).deleteBook(remove);
+      toast.success("책을 지웠어요.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "지우지 못했어요.");
+    } finally {
+      setBusy(false);
+      setRemove(null);
+      void refresh();
     }
-
-    for (const file of Array.from(files)) {
-      if (file.size > MAX_SIZE) {
-        toast({
-          title: `${file.name} 용량 초과`,
-          description: `최대 200MB까지 지원합니다 (선택: ${(file.size / 1024 / 1024).toFixed(0)}MB).`,
-          variant: "destructive",
-        });
-        continue;
-      }
-
-      // 큰 PDF는 클라이언트에서 분할 후 각각 업로드 (서버 메모리 보호)
-      let parts: { name: string; blob: Blob; type: string }[] = [];
-      // 휴대폰 파일 선택기는 PDF 종류를 비워 보내기도 해서 확장자로도 본다
-      const fileType = file.type || (/\.pdf$/i.test(file.name) ? "application/pdf" : "");
-      if (fileType === "application/pdf" && file.size > SERVER_SAFE_SIZE) {
-        try {
-          const srcBytes = new Uint8Array(await file.arrayBuffer());
-          const src = await PDFDocument.load(srcBytes, { ignoreEncryption: true });
-          const total = src.getPageCount();
-          const baseName = file.name.replace(/\.pdf$/i, "");
-          for (let start = 0; start < total; start += PAGES_PER_UPLOAD) {
-            const end = Math.min(start + PAGES_PER_UPLOAD, total);
-            const out = await PDFDocument.create();
-            const indices = Array.from({ length: end - start }, (_, i) => start + i);
-            const copied = await out.copyPages(src, indices);
-            copied.forEach((p) => out.addPage(p));
-            const bytes = await out.save();
-            parts.push({
-              name: `${baseName} (p.${start + 1}-${end}).pdf`,
-              blob: new Blob([bytes as BlobPart], { type: "application/pdf" }),
-              type: "application/pdf",
-            });
-          }
-          toast({
-            title: `${file.name} 분할 중`,
-            description: `${total}페이지 → ${parts.length}개 파일로 나눠 업로드합니다`,
-          });
-        } catch (e: any) {
-          toast({
-            title: "PDF 분할 실패",
-            description: e.message,
-            variant: "destructive",
-          });
-          continue;
-        }
-      } else {
-        parts = [{ name: file.name, blob: file, type: fileType }];
-      }
-
-      // 여러 조각으로 나뉜 경우에만 그룹으로 묶어서 표시
-      const groupId = parts.length > 1 ? crypto.randomUUID() : undefined;
-      if (groupId) {
-        setGroups((prev) => [
-          ...prev,
-          { id: groupId, name: file.name, totalParts: parts.length, docIds: [] },
-        ]);
-      }
-
-      for (let pi = 0; pi < parts.length; pi++) {
-        const part = parts[pi];
-        const uploadId = crypto.randomUUID();
-        setUploads((prev) => [
-          ...prev,
-          {
-            id: uploadId,
-            name: part.name,
-            size: part.blob.size,
-            progress: 0,
-            groupId,
-            partIndex: pi,
-            totalParts: parts.length,
-          },
-        ]);
-
-        try {
-          const ext = part.name.split(".").pop() ?? "bin";
-          const path = `${user.id}/${crypto.randomUUID()}.${ext}`;
-
-          const { data: signed, error: sErr } = await supabase.storage
-            .from("knowledge-docs")
-            .createSignedUploadUrl(path);
-          if (sErr || !signed) throw sErr ?? new Error("서명 URL 생성 실패");
-
-          await uploadWithProgress(
-            signed.signedUrl,
-            new File([part.blob], part.name, { type: part.type }),
-            uploadId,
-          );
-
-          const { data: docRow, error: insErr } = await supabase
-            .from("knowledge_documents" as any)
-            .insert({
-              title: part.name,
-              file_path: path,
-              mime_type: part.type,
-              file_size: part.blob.size,
-              status: "processing",
-              uploaded_by: user.id,
-            } as any)
-            .select()
-            .single();
-          if (insErr) throw insErr;
-
-          const docId = (docRow as any).id as string;
-          if (groupId) {
-            setGroups((prev) =>
-              prev.map((g) =>
-                g.id === groupId ? { ...g, docIds: [...g.docIds, docId] } : g,
-              ),
-            );
-          }
-
-          setUploads((prev) => prev.filter((u) => u.id !== uploadId));
-          qc.invalidateQueries({ queryKey: ["knowledge-documents"] });
-
-          supabase.functions
-            .invoke("ingest-document", { body: { document_id: docId } })
-            .then(() => qc.invalidateQueries({ queryKey: ["knowledge-documents"] }))
-            .catch((e) => console.error(e));
-        } catch (e: any) {
-          setUploads((prev) =>
-            prev.map((u) => (u.id === uploadId ? { ...u, error: e.message } : u)),
-          );
-          toast({ title: "업로드 실패", description: e.message, variant: "destructive" });
-        }
-      }
+  };
+  const readAgain = async (d: BookDoc) => {
+    if (d.pages_failed) {
+      const { error } = await (supabase as any).from("knowledge_pages").update({ read_state: "todo", read_error: null }).eq("document_id", d.id).eq("read_state", "failed");
+      if (error) { toast.error("다시 읽지 못했어요."); return; }
     }
-
-
-    if (fileRef.current) fileRef.current.value = "";
+    start(d.id);
   };
 
-  const reprocess = async (doc: KnowledgeDoc) => {
-    await supabase
-      .from("knowledge_documents" as any)
-      .update({ status: "processing", error_message: null } as any)
-      .eq("id", doc.id);
-    supabase.functions
-      .invoke("ingest-document", { body: { document_id: doc.id } })
-      .then(() => qc.invalidateQueries({ queryKey: ["knowledge-documents"] }));
-    qc.invalidateQueries({ queryKey: ["knowledge-documents"] });
-  };
-
-  const readyCount = docs.filter((d) => d.status === "ready").length;
+  // 업로드가 끊겨 AI가 다 못 읽은 책: 누르면 남은 쪽을 읽는다
+  const waiting = docs.filter((d) => d.format === "book" && d.status === "ready" && (d.pages_todo > 0 || d.pages_unindexed > 0) && !work[d.id]?.running);
+  const waitPages = waiting.reduce((s, d) => s + d.pages_todo, 0);
+  const workError = Object.values(work).find((w) => w.error)?.error;
 
   return (
     <div className="space-y-4">
-      <PageHeader title="지식베이스" sub="매뉴얼·카탈로그를 올리면 AI 어시스턴트가 답할 때 참고해요" />
+      <PageHeader
+        title="지식베이스" sub="정비서·카탈로그를 책처럼 넘겨 보고, 내용으로 찾고, AI에게 물어봐요"
+        actions={canManage && <Button className="h-11 rounded-xl" onClick={() => picker.current?.click()}><Plus className="mr-1.5 h-4 w-4" />책 올리기</Button>}
+      />
+      <input ref={picker} type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" className="hidden"
+        onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ""; if (files.length) setUpload({ files }); }} />
+      <SearchField value={q} onChange={setQ} placeholder="책 이름·내용·에러코드·부품번호 찾기" />
 
-      <Card className="p-6 border-dashed border-2">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
-            <Upload className="h-5 w-5 text-primary" />
-          </div>
-          <div>
-            <p className="font-semibold text-foreground">PDF 또는 이미지 업로드</p>
-            <p className="text-xs text-muted-foreground mt-1">
-              PDF · JPG · PNG · WEBP · HEIC (파일당 최대 200MB, 큰 PDF는 자동 분할)
-            </p>
-            <p className="text-[11px] text-muted-foreground/70 mt-0.5">
-              더 큰 매뉴얼은 챕터별로 분할해 올려주세요
-            </p>
-          </div>
-          <input
-            ref={fileRef}
-            type="file"
-            accept={ACCEPT}
-            multiple
-            className="hidden"
-            onChange={(e) => handleUpload(e.target.files)}
-          />
-          <Button onClick={() => fileRef.current?.click()} disabled={uploads.length > 0}>
-            <Upload className="h-4 w-4 mr-2" />
-            파일 선택
-          </Button>
-        </div>
-      </Card>
-
-      {groups.length > 0 && (
-        <div className="grid gap-2">
-          {groups.map((g) => {
-            const groupUploads = uploads.filter((u) => u.groupId === g.id);
-            const uploadedCount = g.totalParts - groupUploads.length;
-            const uploadPct = Math.round((uploadedCount / g.totalParts) * 100);
-            const readyDocs = g.docIds.filter(
-              (id) => docs.find((d) => d.id === id)?.status === "ready",
-            ).length;
-            const errorSegments = g.docIds
-              .map((id) => docs.find((d) => d.id === id))
-              .filter((d): d is KnowledgeDoc => !!d && d.status === "error");
-            const errorDocs = errorSegments.length;
-            const processingDocs = g.docIds.filter(
-              (id) => docs.find((d) => d.id === id)?.status === "processing",
-            ).length;
-            const learnPct = Math.round((readyDocs / g.totalParts) * 100);
-            const allDone = readyDocs + errorDocs === g.totalParts && groupUploads.length === 0;
-            return (
-              <Card key={g.id} className="p-3 space-y-3 border-primary/30">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="font-semibold text-foreground truncate flex-1">
-                    {g.name}
-                  </span>
-                  {allDone && errorDocs === 0 ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-6 px-2 text-xs"
-                      onClick={() =>
-                        setGroups((prev) => prev.filter((x) => x.id !== g.id))
-                      }
-                    >
-                      닫기
-                    </Button>
-                  ) : (
-                    <Badge variant="outline" className="text-xs">
-                      {g.totalParts}조각
-                    </Badge>
-                  )}
-                </div>
-
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                    <span>
-                      업로드 {uploadedCount} / {g.totalParts} 조각
-                    </span>
-                    <span>{uploadPct}%</span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-                    <div
-                      className="h-full bg-primary transition-all"
-                      style={{ width: `${uploadPct}%` }}
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                    <span>
-                      학습 {readyDocs} / {g.totalParts} 조각 완료
-                      {processingDocs > 0 && (
-                        <span className="text-amber-600 dark:text-amber-400 ml-1">· 진행 {processingDocs}</span>
-                      )}
-                      {errorDocs > 0 && (
-                        <span className="text-red-400 ml-1">· 실패 {errorDocs}</span>
-                      )}
-                    </span>
-                    <span>{learnPct}%</span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-                    <div
-                      className="h-full bg-emerald-400 transition-all"
-                      style={{ width: `${learnPct}%` }}
-                    />
-                  </div>
-                </div>
-
-                {errorSegments.length > 0 && (
-                  <div className="space-y-2 rounded-md border border-red-400/30 bg-red-500/5 p-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-medium text-red-300">
-                        학습 실패한 조각 {errorSegments.length}개
-                      </span>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-7 px-2 text-xs border-red-400/40 text-red-300 hover:text-red-200"
-                        onClick={() => errorSegments.forEach((d) => reprocess(d))}
-                      >
-                        <RefreshCw className="h-3 w-3 mr-1" />
-                        전체 재시도
-                      </Button>
-                    </div>
-                    <ul className="space-y-1">
-                      {errorSegments.map((d) => (
-                        <li
-                          key={d.id}
-                          className="flex items-center gap-2 text-[11px] text-muted-foreground"
-                        >
-                          <AlertCircle className="h-3 w-3 text-red-400 shrink-0" />
-                          <span className="flex-1 truncate">
-                            {d.title}
-                            {d.error_message && (
-                              <span className="text-red-400 ml-1">· {d.error_message}</span>
-                            )}
-                          </span>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="h-6 px-2 text-xs"
-                            onClick={() => reprocess(d)}
-                          >
-                            재시도
-                          </Button>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </Card>
-            );
-
-          })}
+      {canManage && !q && old.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border bg-card p-4">
+          <BookOpen className="h-5 w-5 shrink-0 text-primary" />
+          <p className="min-w-0 flex-1 basis-56 text-sm">예전에 올린 파일 {old.reduce((s, g) => s + g.ids.length, 0)}개를 책 {old.length}권으로 바꿀 수 있어요. 바꾸면 내용 찾기와 AI 답변에 쓰여요.</p>
+          <Button variant="outline" className="h-10 rounded-xl max-sm:w-full" onClick={() => setUpload({ groups: old })}>책으로 바꾸기</Button>
         </div>
       )}
-
-      {uploads.length > 0 && (
-        <div className="grid gap-2">
-          {uploads.map((u) => (
-            <Card key={u.id} className="p-3 space-y-2">
-              <div className="flex items-center justify-between text-sm">
-                <span className="font-medium text-foreground truncate flex-1">
-                  {u.name}
-                  {u.totalParts && u.totalParts > 1 && (
-                    <span className="ml-2 text-[11px] text-muted-foreground">
-                      조각 {(u.partIndex ?? 0) + 1}/{u.totalParts}
-                    </span>
-                  )}
-                </span>
-                <span className={u.error ? "text-red-400 text-xs" : "text-muted-foreground text-xs"}>
-                  {u.error ? u.error : `${u.progress}%`}
-                </span>
-              </div>
-              <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-                <div
-                  className={`h-full transition-all ${u.error ? "bg-red-400" : "bg-primary"}`}
-                  style={{ width: `${u.progress}%` }}
-                />
-              </div>
-              <p className="text-[11px] text-muted-foreground">
-                {(u.size / 1024 / 1024).toFixed(1)}MB · {u.progress === 100 ? "서버 등록 중..." : "업로드 중"}
-              </p>
-            </Card>
-          ))}
+      {canManage && !q && (waiting.length > 0 || workError) && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border bg-card p-4">
+          <Sparkles className="h-5 w-5 shrink-0 text-primary" />
+          <p className="min-w-0 flex-1 basis-56 text-sm">{workError ?? (waitPages ? `AI가 아직 안 읽은 쪽이 ${waitPages}쪽 있어요.` : "찾기 준비가 덜 된 책이 있어요.")}</p>
+          <Button variant="outline" className="h-10 rounded-xl max-sm:w-full" disabled={!waiting.length} onClick={() => waiting.forEach((d) => start(d.id))}>이어서 읽기</Button>
         </div>
       )}
-
-
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-muted-foreground">
-          업로드된 자료 <span className="text-foreground">{docs.length}개</span>
-          {readyCount > 0 && (
-            <span className="ml-2 text-xs text-emerald-600 dark:text-emerald-400">· AI 학습 완료 {readyCount}개</span>
-          )}
-        </h2>
-      </div>
 
       {isLoading ? (
-        <div className="flex justify-center py-8">
-          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-        </div>
-      ) : docs.length === 0 ? (
-        <div className="text-center py-12 text-muted-foreground text-sm">
-          아직 업로드된 자료가 없습니다
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="aspect-[3/4] rounded-xl" />)}</div>
+      ) : error ? (
+        <div className="rounded-2xl border bg-card p-10 text-center text-sm text-muted-foreground">책장을 불러오지 못했어요. <button type="button" className="font-semibold text-primary" onClick={() => refresh()}>다시 불러오기</button></div>
+      ) : shelf.length === 0 ? (
+        <div className="rounded-2xl border bg-card p-10 text-center">
+          <BookOpen className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
+          <p className="font-semibold">아직 올린 책이 없어요</p>
+          <p className="mt-1 text-sm text-muted-foreground">{canManage ? "정비서나 카탈로그 PDF를 올려 보세요." : "자료를 올리는 직원에게 부탁해 주세요."}</p>
         </div>
       ) : (
-        <div className="grid gap-2">
-          {docs.map((d) => (
-            <Card key={d.id} className="p-3 flex items-center gap-3">
-              <div className="shrink-0 w-9 h-9 rounded-lg bg-muted flex items-center justify-center">
-                {d.mime_type?.startsWith("image/") ? (
-                  <ImageIcon className="h-4 w-4 text-muted-foreground" />
-                ) : (
-                  <FileText className="h-4 w-4 text-muted-foreground" />
-                )}
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-foreground truncate">{d.title}</p>
-                <div className="flex items-center gap-2 mt-0.5 text-xs text-muted-foreground">
-                  <span>
-                    {format(new Date(d.created_at), "yyyy.MM.dd HH:mm", { locale: ko })}
-                  </span>
-                  {d.file_size && (
-                    <>
-                      <span>·</span>
-                      <span>{(d.file_size / 1024 / 1024).toFixed(1)}MB</span>
-                    </>
-                  )}
-                  {d.status === "ready" && d.chunk_count != null && (
-                    <>
-                      <span>·</span>
-                      <span>{d.chunk_count} 조각</span>
-                    </>
-                  )}
-                </div>
-                {d.status === "processing" && d.total_segments && d.total_segments > 0 && (
-                  <div className="mt-2 space-y-1">
-                    <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                      <span>
-                        학습 진행 {d.processed_segments ?? 0} / {d.total_segments} 세그먼트
+        <>
+          {books.length > 0 && (
+            <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6">
+              {books.map((d) => {
+                const s = statusText(d, work[d.id]);
+                const cover = d.cover_path ? covers.data?.get(d.cover_path) : null;
+                return (
+                  <li key={d.id} className="relative min-w-0">
+                    <button type="button" onClick={() => open(d.id)} className="group block w-full text-left">
+                      <span className="flex aspect-[3/4] items-center justify-center overflow-hidden rounded-r-xl rounded-l-[4px] border bg-white shadow-md transition-transform group-hover:-translate-y-1 dark:border-white/10">
+                        {cover ? <img src={cover} alt="" loading="lazy" className="h-full w-full object-contain" /> : <FileText className="h-10 w-10 text-neutral-300" />}
                       </span>
-                      <span>
-                        {Math.round(((d.processed_segments ?? 0) / d.total_segments) * 100)}%
-                      </span>
-                    </div>
-                    <div className="h-1 w-full rounded-full bg-muted overflow-hidden">
-                      <div
-                        className="h-full bg-emerald-400 transition-all"
-                        style={{
-                          width: `${Math.round(((d.processed_segments ?? 0) / d.total_segments) * 100)}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                )}
-                {d.status === "error" && d.error_message && (
-                  <p className="text-xs text-red-400 mt-1 truncate">{d.error_message}</p>
-                )}
-              </div>
-              <StatusPill status={d.status} doc={d} />
-              {d.status === "error" && (
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  onClick={() => reprocess(d)}
-                  title="재시도"
-                >
-                  <RefreshCw className="h-4 w-4" />
-                </Button>
-              )}
-              <Button
-                size="icon"
-                variant="ghost"
-                onClick={() => setDeleteId(d.id)}
-                className="text-red-400 hover:text-red-300"
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </Card>
-          ))}
-        </div>
+                      <span className="mt-2 line-clamp-2 break-words pr-7 text-[15px] font-semibold leading-snug">{d.title}</span>
+                      <span className={`mt-0.5 flex items-center gap-1 text-xs ${s.tone}`}>{work[d.id]?.running && <Loader2 className="h-3 w-3 shrink-0 animate-spin" />}{s.text}</span>
+                    </button>
+                    {canManage && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon" aria-label={`${d.title} 더 보기`} className="absolute right-1 top-1 h-10 w-10 rounded-full bg-white/85 text-neutral-700 shadow hover:bg-white hover:text-neutral-900"><MoreVertical className="h-4 w-4" /></Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="min-w-[10rem]">
+                          <DropdownMenuItem className="min-h-10" onSelect={() => setRename({ doc: d, title: d.title })}>이름 바꾸기</DropdownMenuItem>
+                          {d.format === "book" && d.status === "ready" && (d.pages_todo > 0 || d.pages_failed > 0 || d.pages_unindexed > 0) && !work[d.id]?.running && <DropdownMenuItem className="min-h-10" onSelect={() => readAgain(d)}>남은 쪽 AI가 읽기</DropdownMenuItem>}
+                          <DropdownMenuItem className="min-h-10 text-destructive" onSelect={() => setRemove(d)}>지우기</DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {search.on && (
+            <section className="overflow-hidden rounded-2xl border bg-card">
+              <h2 className="flex items-center gap-2 border-b px-4 py-3 text-sm font-bold">
+                책 내용{search.hits.length > 0 && <span className="font-normal text-muted-foreground">{search.hits[0].total}쪽{search.hits[0].total > search.hits.length && ` 가운데 ${search.hits.length}쪽`}</span>}
+                {search.loading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+              </h2>
+              {search.error ? <p className="p-6 text-center text-sm text-destructive">찾지 못했어요. 잠시 뒤 다시 해 주세요.</p>
+                : !search.hits.length && !search.loading ? <p className="p-6 text-center text-sm text-muted-foreground">책 안에는 「{search.term}」가 없어요.</p>
+                : search.hits.map((h) => (
+                  <button key={`${h.document_id}:${h.page_no}`} type="button" onClick={() => open(h.document_id, h.page_no)} className="block w-full border-b px-4 py-3 text-left last:border-0 hover:bg-foreground/[0.03]">
+                    <span className="flex items-baseline gap-2 text-sm"><b className="min-w-0 truncate">{h.title}</b><span className="shrink-0 font-bold text-primary">{h.page_no}쪽</span></span>
+                    <span className="mt-0.5 line-clamp-2 break-words text-sm text-muted-foreground"><Marked text={h.snippet} query={search.term} /></span>
+                  </button>
+                ))}
+            </section>
+          )}
+          {q.trim() && !books.length && !search.on && <p className="p-8 text-center text-sm text-muted-foreground">그런 이름의 책이 없어요.</p>}
+        </>
       )}
 
-      <AlertDialog open={!!deleteId} onOpenChange={(o) => !o && setDeleteId(null)}>
+      {canManage && !q && made.size > 0 && (
+        <details className="rounded-2xl border bg-card">
+          <summary className="cursor-pointer px-4 py-3 text-sm text-muted-foreground">책으로 바꾼 예전 파일 {docs.filter((d) => made.has(d.id)).length}개</summary>
+          <ul className="border-t">
+            {docs.filter((d) => made.has(d.id)).map((d) => (
+              <li key={d.id} className="flex items-center gap-2 border-b px-4 py-1.5 last:border-0">
+                <span className="min-w-0 flex-1 truncate text-sm">{d.title}</span>
+                <Button variant="ghost" size="sm" className="h-9 text-destructive" onClick={() => setRemove(d)}>지우기</Button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {opened && <BookReader key={opened.id} doc={opened} page={page} startQuery={location.state?.find ?? ""} onClose={closeBook}
+        onPage={(p) => navigate(bookLink(opened.id, p), { replace: true, state: location.state })} />}
+      {upload && <BookUploadDialog docs={docs} groups={upload.groups} files={upload.files} userId={userId} onClose={() => { setUpload(null); void refresh(); }} onBook={start} />}
+
+      <Dialog open={!!rename} onOpenChange={(o) => !o && setRename(null)}>
+        <DialogContent aria-describedby={undefined}>
+          <DialogHeader><DialogTitle>책 이름 바꾸기</DialogTitle></DialogHeader>
+          <Input value={rename?.title ?? ""} maxLength={200} onChange={(e) => setRename((r) => r && { ...r, title: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") void saveTitle(); }} aria-label="책 이름" className="h-11" />
+          <DialogFooter className="gap-2"><Button variant="outline" onClick={() => setRename(null)}>취소</Button><Button disabled={busy || !rename?.title.trim()} onClick={saveTitle}>저장</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <AlertDialog open={!!remove} onOpenChange={(o) => !o && !busy && setRemove(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>자료를 삭제할까요?</AlertDialogTitle>
-            <AlertDialogDescription>
-              삭제하면 AI가 이 자료를 더 이상 참고하지 않습니다.
-            </AlertDialogDescription>
+            <AlertDialogTitle>「{remove?.title}」을(를) 지울까요?</AlertDialogTitle>
+            <AlertDialogDescription>쪽 그림과 AI가 읽은 내용이 모두 지워지고, 되살릴 수 없어요.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>취소</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                const doc = docs.find((d) => d.id === deleteId);
-                if (doc) deleteMutation.mutate(doc);
-                setDeleteId(null);
-              }}
-            >
-              삭제
-            </AlertDialogAction>
+            <AlertDialogCancel disabled={busy}>취소</AlertDialogCancel>
+            <AlertDialogAction disabled={busy} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={(e) => { e.preventDefault(); void doRemove(); }}>{busy ? "지우는 중" : "지우기"}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
     </div>
-  );
-}
-
-function StatusPill({ status, doc }: { status: string; doc?: KnowledgeDoc }) {
-  if (status === "processing") {
-    const label =
-      doc?.total_segments && doc.total_segments > 0
-        ? `학습 중 ${doc.processed_segments ?? 0}/${doc.total_segments}`
-        : "학습 중";
-    return (
-      <Badge variant="outline" className="gap-1 text-amber-600 dark:text-amber-400 border-amber-400/40">
-        <Loader2 className="h-3 w-3 animate-spin" />
-        {label}
-      </Badge>
-    );
-  }
-  if (status === "ready")
-    return (
-      <Badge variant="outline" className="gap-1 text-emerald-600 dark:text-emerald-400 border-emerald-400/40">
-        <CheckCircle2 className="h-3 w-3" />
-        완료
-      </Badge>
-    );
-  return (
-    <Badge variant="outline" className="gap-1 text-red-400 border-red-400/40">
-      <AlertCircle className="h-3 w-3" />
-      오류
-    </Badge>
   );
 }

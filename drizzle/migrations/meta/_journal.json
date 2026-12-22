@@ -834,6 +834,13 @@
       "when": 1797897688832,
       "tag": "0118_purchase_vat_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1797912538925,
+      "tag": "0119_knowledge_books",
+      "breakpoints": true
     }
   ]
 }

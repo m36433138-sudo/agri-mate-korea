@@ -1,14 +1,29 @@
 import { useState, useRef, useEffect } from "react";
-import { useSearchParams } from "react-router-dom";
-import { Send, Bot, User, Loader2 } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { BookOpen, Send, Bot, User, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "@/hooks/use-toast";
 import { PageHeader } from "@/components/page/PageParts";
 import { supabase } from "@/integrations/supabase/client";
+import { bookLink, splitCites, type AnswerSource } from "@/lib/knowledge";
 
-type Message = { role: "user" | "assistant"; content: string };
+type Message = { role: "user" | "assistant"; content: string; sources?: AnswerSource[] };
+
+/** 답변 글. [자료 N]은 지식베이스 책의 그 쪽을 여는 버튼으로 보인다 */
+function AnswerText({ msg }: { msg: Message }) {
+  return (
+    <>
+      {splitCites(msg.content, msg.sources).map((part, i) => typeof part === "string" ? <span key={i}>{part}</span> : (
+        <Link key={i} to={bookLink(part.id, part.page)} title={part.title}
+          className="mx-0.5 inline-flex max-w-full items-center gap-1 whitespace-normal rounded-full border bg-background px-2 py-0.5 align-middle text-xs font-medium text-primary hover:bg-primary/10">
+          <BookOpen className="h-3 w-3 shrink-0" /><span className="max-w-[12rem] truncate">{part.title}</span>{part.page && <span className="shrink-0">{part.page}쪽</span>}
+        </Link>
+      ))}
+    </>
+  );
+}
 
 const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/chat`;
 
@@ -44,6 +59,7 @@ export default function ChatBot() {
     setIsLoading(true);
 
     let assistantSoFar = "";
+    let sources: AnswerSource[] | undefined;
 
     try {
       const resp = await fetch(CHAT_URL, {
@@ -53,7 +69,7 @@ export default function ChatBot() {
           Authorization: `Bearer ${(await supabase.auth.getSession()).data.session?.access_token ?? ""}`,
           apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
         },
-        body: JSON.stringify({ messages: [...messages, userMsg] }),
+        body: JSON.stringify({ messages: [...messages, userMsg].map(({ role, content }) => ({ role, content })) }),
       });
 
       if (!resp.ok) {
@@ -73,9 +89,9 @@ export default function ChatBot() {
         setMessages((prev) => {
           const last = prev[prev.length - 1];
           if (last?.role === "assistant") {
-            return prev.map((m, i) => (i === prev.length - 1 ? { ...m, content: assistantSoFar } : m));
+            return prev.map((m, i) => (i === prev.length - 1 ? { ...m, content: assistantSoFar, sources } : m));
           }
-          return [...prev, { role: "assistant", content: assistantSoFar }];
+          return [...prev, { role: "assistant", content: assistantSoFar, sources }];
         });
       };
 
@@ -95,6 +111,7 @@ export default function ChatBot() {
           if (jsonStr === "[DONE]") { streamDone = true; break; }
           try {
             const parsed = JSON.parse(jsonStr);
+            if (Array.isArray(parsed.sources)) sources = parsed.sources;
             const content = parsed.choices?.[0]?.delta?.content as string | undefined;
             if (content) upsert(content);
           } catch {
@@ -115,6 +132,7 @@ export default function ChatBot() {
           if (jsonStr === "[DONE]") continue;
           try {
             const parsed = JSON.parse(jsonStr);
+            if (Array.isArray(parsed.sources)) sources = parsed.sources;
             const content = parsed.choices?.[0]?.delta?.content as string | undefined;
             if (content) upsert(content);
           } catch { /* ignore */ }
@@ -174,7 +192,7 @@ export default function ChatBot() {
                       : "bg-muted text-foreground"
                   }`}
                 >
-                  {msg.content}
+                  {msg.role === "assistant" ? <AnswerText msg={msg} /> : msg.content}
                 </div>
                 {msg.role === "user" && (
                   <div className="shrink-0 w-8 h-8 rounded-full bg-primary flex items-center justify-center">
