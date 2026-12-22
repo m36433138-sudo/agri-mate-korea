@@ -147,7 +147,7 @@ export function useTxAllocations(txId: string | null) {
 }
 
 export function invalidateBank(qc: QueryClient) {
-  for (const k of ["bank-accounts", "bank-tx", "bank-options", "bank-candidates", "bank-runs", "bank-allocations", "bank-deposits", "bank-account-labels", "bank-party-companies", "bank-aliases", "accounting-close-preview"]) {
+  for (const k of ["bank-accounts", "bank-tx", "bank-options", "bank-candidates", "bank-runs", "bank-allocations", "bank-deposits", "bank-account-labels", "bank-party-companies", "bank-aliases", "tax-cash", "accounting-close-preview"]) {
     qc.invalidateQueries({ queryKey: [k] });
   }
   invalidatePurchases(qc);

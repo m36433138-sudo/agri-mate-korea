@@ -7,10 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Warn } from "@/components/accounting/AccParts";
 import { ShowMore } from "@/components/page/PageParts";
-import { won } from "@/components/purchases/purchaseData";
+import { kstToday, won } from "@/components/purchases/purchaseData";
 import { suggestOutflow, type BankAccountRow, type BankTxRow } from "@/lib/bankReconcile";
 import { bankRpc, EMPTY_OPTIONS, fmtTxTime, invalidateBank, useOutflowCandidates, useOutflowOptions, usePendingOutflows } from "./bankData";
 import { OutflowDialog } from "./OutflowDialog";
+import { CashTaxBadge } from "@/components/accounting/CashTaxBadge";
+import { useTaxCash } from "@/components/accounting/taxCashData";
 
 /** 정리할 출금: 눌러서 거래처 출금 · 지출 · 카드대금 · 통장 간 이체로 정리한다. 추천은 고르기만 돕고 저절로 저장되지 않는다 */
 export function OutflowInbox({ accounts, all, canManage }: { accounts: BankAccountRow[]; all: BankAccountRow[]; canManage: boolean }) {
@@ -25,6 +27,7 @@ export function OutflowInbox({ accounts, all, canManage }: { accounts: BankAccou
   const cands = candidates.data ?? {};
   // 추천을 못 불러온 것과 맞는 추천이 없는 것을 구분해 알린다
   const failed = options.isError || candidates.isError;
+  const { data: tax } = useTaxCash(Number(kstToday().slice(0, 4)), pending.length > 0);
   const [limit, setLimit] = useState(50);
   const [open, setOpen] = useState<BankTxRow | null>(null);
   const acc = useMemo(() => new Map(all.map((a) => [a.id, a])), [all]);
@@ -62,6 +65,7 @@ export function OutflowInbox({ accounts, all, canManage }: { accounts: BankAccou
                       <Sparkles className="h-3.5 w-3.5 shrink-0 mt-0.5" /><span className="min-w-0 break-words"><b>{top.title}</b> · {top.reason}</span>
                     </span>
                   )}
+                  <CashTaxBadge tx={tax?.byTx.get(t.id)} />
                   {t.note && <span className="block text-xs text-amber-700 dark:text-amber-300 break-words">{t.note}</span>}
                 </button>
               </li>

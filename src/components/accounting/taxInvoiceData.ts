@@ -2,6 +2,7 @@ import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { db, invalidatePurchases } from "@/components/purchases/purchaseData";
 import { fetchAllRows } from "@/lib/pagination";
 import type { ExistingInvoice, TaxCompany } from "@/lib/hometaxExcel";
+import type { CustomerHint } from "@/lib/taxCustomers";
 import { expenseLeft, type CompareRow, type ExpenseCand, type TaxInvoice } from "@/lib/taxReconcile";
 
 /** DB가 돌려준 말과 힌트(tax_party_mismatch · tax_duplicate · accounting_closed)를 그대로 화면으로 */
@@ -28,7 +29,7 @@ export function useTaxCompanies() {
 
 const SELECT = "id, company_id, doc_kind, direction, tax_type, nts_confirm_num, write_date, issue_date, nts_send_date, purpose_type, counterparty_id_type, counterparty_biz_no, counterparty_name, counterparty_ceo, counterparty_email, "
   + "customer_id, vendor_id, supply_amount, vat_amount, total_amount, is_modified, reconcile_status, ignore_reason, raw_summary, "
-  + "tax_invoice_links(id, target_type, target_id, allocated_amount, created_expense), tax_invoice_items(line_no, name, supply_amount)";
+  + "customers(name), tax_invoice_links(id, target_type, target_id, allocated_amount, created_expense), tax_invoice_items(line_no, name, supply_amount)";
 export function useTaxInvoices(from: string, to: string) {
   return useQuery({
     queryKey: ["tax-invoices", from, to], staleTime: 15_000,
@@ -81,6 +82,14 @@ export function useSalesCompare(from: string, to: string, enabled: boolean) {
   });
 }
 
+/** 고객을 아직 안 정한 매출 계산서와 추천 (0121) */
+export function useCustomerHints(from: string, to: string, enabled = true) {
+  return useQuery({
+    queryKey: ["tax-invoices", "customer-hints", from, to], enabled, staleTime: 15_000,
+    queryFn: async () => ((await taxRpc<CustomerHint[]>("tax_customer_hints", { p_from: from, p_to: to })) ?? []).map((h) => ({ ...h, total: Number(h.total), invoices: h.invoices.map((i) => ({ ...i, total: Number(i.total) })) })),
+  });
+}
+
 /** 엑셀 미리보기: 그 기간에 이미 있는 승인번호. 우리 사업장끼리 주고받은 계산서는 번호 하나에 매출·매입 두 줄이 있다 */
 export async function fetchExistingNums(from: string, to: string) {
   const rows = await fetchAllRows<ExistingInvoice>((a, b) => db.from("tax_invoices").select("nts_confirm_num, direction, company_id")
@@ -91,6 +100,6 @@ export async function fetchExistingNums(from: string, to: string) {
 }
 
 export function invalidateTax(qc: QueryClient) {
-  for (const k of ["tax-invoices", "vat-summary", "accounting-export", "accounting-close-preview"]) qc.invalidateQueries({ queryKey: [k] });
+  for (const k of ["tax-invoices", "tax-cash", "vat-summary", "accounting-export", "accounting-close-preview"]) qc.invalidateQueries({ queryKey: [k] });
   invalidatePurchases(qc);
 }

@@ -9,13 +9,17 @@ import { kstToday, won } from "@/components/purchases/purchaseData";
 import { useUserRole } from "@/hooks/useUserRole";
 import { fmtBizNo, type Direction, type TaxCompany } from "@/lib/hometaxExcel";
 import {
-  COMPARE_LABEL, compareSales, compareTotals, isOpen, issueDrafts, leftOf, needsCheck, STATUS_LABEL, summarizeInvoices,
+  COMPARE_LABEL, compareSales, compareTotals, isOpen, issueDrafts, leftOf, needsCheck, OWN_LABEL, STATUS_LABEL, summarizeInvoices,
   type CompareCustomer, type CompareState, type ReconcileStatus, type TaxInvoice,
 } from "@/lib/taxReconcile";
+import { isOwnInvoice, ownNumbers, type CashTx } from "@/lib/taxCash";
 import { TAX_TYPE_LABEL, TAX_TYPES } from "@/lib/taxType";
 import { currentVatPeriod, vatPeriodRange } from "@/lib/vatSummary";
 import { cn } from "@/lib/utils";
 import { CompanyName, Note, Retry, Section, Tile, Warn } from "./AccParts";
+import { TaxCashCompare } from "./TaxCashCompare";
+import { useTaxCash } from "./taxCashData";
+import { TaxCustomerMatch } from "./TaxCustomerMatch";
 import { TaxInvoiceDialog } from "./TaxInvoiceDialog";
 import { TaxInvoiceUploadDialog } from "./TaxInvoiceUploadDialog";
 import { IssueReviewNote, TaxIssueDialog } from "./TaxIssueDialog";
@@ -29,7 +33,8 @@ const rangeOf = (y: number, p: Period): [string, string] => {
   const m = String(p).padStart(2, "0");
   return [`${y}-${m}-01`, `${y}-${m}-${new Date(Date.UTC(y, p, 0)).getUTCDate()}`];
 };
-type Filter = "all" | "open" | "matched" | "ignored";
+type Filter = "all" | "open" | "matched" | "own" | "ignored";
+type View = "compare" | "customers" | "cash" | "list";
 const STATUS_TONE: Record<ReconcileStatus, string> = {
   unmatched: "bg-amber-500/15 text-amber-700 dark:text-amber-300", partial: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
   matched: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300", ignored: "bg-muted text-muted-foreground",
@@ -48,7 +53,9 @@ export function TaxInvoiceBoard() {
   const [from, to] = rangeOf(year, period);
   const [companyId, setCompanyId] = useState<string | null>(null);
   const [direction, setDirection] = useState<Direction>("purchase");
-  const [view, setView] = useState<"compare" | "list">("compare");
+  const [salesView, setSalesView] = useState<View>("compare");
+  const [buyView, setBuyView] = useState<View>("list");
+  const view = direction === "sales" ? salesView : buyView, setView = direction === "sales" ? setSalesView : setBuyView;
   const [uploading, setUploading] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
 
@@ -57,7 +64,11 @@ export function TaxInvoiceBoard() {
   const { data: invoices = [], isLoading, error } = useTaxInvoices(from, to);
   const nameOf = useMemo(() => new Map(companies.map((c) => [c.id, c.company_name])), [companies]);
   const mine = useMemo(() => invoices.filter((r) => r.direction === direction && (!companyId || r.company_id === companyId)), [invoices, direction, companyId]);
-  const s = useMemo(() => summarizeInvoices(mine), [mine]);
+  const ownNos = useMemo(() => ownNumbers(companies), [companies]);
+  const s = useMemo(() => summarizeInvoices(mine, (r) => isOwnInvoice(r, ownNos)), [mine, ownNos]);
+  const cash = useTaxCash(year);
+  const paid = cash.data?.paid ?? null;
+  const unknown = invoices.filter((r) => r.direction === "sales" && isOpen(r) && !isOwnInvoice(r, ownNos)).length;
   const open = invoices.find((r) => r.id === openId);
 
   return (
@@ -85,31 +96,40 @@ export function TaxInvoiceBoard() {
             <Tile label={direction === "purchase" ? "대사 전" : STATUS_LABEL.sales.unmatched} value={`${s.open.n.toLocaleString("ko-KR")}건`} valueTone={s.open.n ? "text-amber-700 dark:text-amber-300" : undefined}
               sub={s.open.n ? won(s.open.total) : s.all.n ? "모두 정리했어요" : "올린 계산서가 없어요"} />
           </div>
-          {direction === "sales" && <Segmented<"compare" | "list"> label="매출 보기" value={view} onChange={setView} options={[{ value: "compare", label: "원장과 비교" }, { value: "list", label: "계산서 목록" }]} />}
-          {direction === "sales" && view === "compare"
-            ? <SalesCompare from={from} to={to} today={today} companies={companies} companyId={companyId} canManage={canManage} hasSales={invoices.some((r) => r.direction === "sales")} unknown={invoices.filter((r) => r.direction === "sales" && isOpen(r)).length} />
-            : <InvoiceList key={`${direction}${companyId}${from}${to}`} rows={mine} direction={direction} nameOf={companyId ? null : nameOf} onOpen={setOpenId} canManage={canManage} />}
+          <Segmented<View> label={direction === "sales" ? "매출 보기" : "매입 보기"} value={view} onChange={setView} options={[
+            ...(direction === "sales" ? [{ value: "compare" as const, label: "원장 비교" }, { value: "customers" as const, label: "고객 맞추기" }] : [{ value: "list" as const, label: "계산서 목록" }]),
+            ...(cash.allowed ? [{ value: "cash" as const, label: direction === "sales" ? "입금 비교" : "출금과 비교" }] : []),
+            ...(direction === "sales" ? [{ value: "list" as const, label: "목록" }] : []),
+          ]} />
+          {view === "cash" && cash.allowed ? <TaxCashCompare key={`${direction}${from}${to}`} side={direction === "sales" ? "in" : "out"} from={from} to={to} cash={cash} oneCompany={!!companyId} />
+            : direction === "sales" && view === "customers" ? <TaxCustomerMatch key={`${from}${to}`} from={from} to={to} canManage={canManage} />
+            : direction === "sales" && view === "compare"
+            ? <SalesCompare from={from} to={to} today={today} companies={companies} companyId={companyId} canManage={canManage} hasSales={invoices.some((r) => r.direction === "sales")} unknown={unknown} onMatch={() => setSalesView("customers")} />
+            : <InvoiceList key={`${direction}${companyId}${from}${to}`} rows={mine} direction={direction} nameOf={companyId ? null : nameOf} own={ownNos} paid={paid} onOpen={setOpenId} canManage={canManage} />}
         </>
       )}
       {uploading && <TaxInvoiceUploadDialog companies={companies} onClose={() => setUploading(false)} onDone={(d, last) => {
         // 보고 있던 기간 밖의 파일이면 그 달로 옮겨 방금 넣은 것이 보이게
-        setDirection(d); setView(d === "sales" ? view : "compare");
+        setDirection(d); if (d === "purchase") setBuyView("list");
         if (last < from || last > to) { setYear(Number(last.slice(0, 4))); setPeriod(Number(last.slice(5, 7))); }
       }} />}
-      {open && <TaxInvoiceDialog key={open.id} invoice={open} companyName={nameOf.get(open.company_id) ?? ""} canManage={canManage} onClose={() => setOpenId(null)} />}
+      {open && <TaxInvoiceDialog key={open.id} invoice={open} companyName={nameOf.get(open.company_id) ?? ""} canManage={canManage} own={isOwnInvoice(open, ownNos)} paid={paid ? paid.get(open.id) ?? [] : undefined} onClose={() => setOpenId(null)} />}
     </div>
   );
 }
 
-function InvoiceList({ rows, direction, nameOf, onOpen, canManage }: { rows: TaxInvoice[]; direction: Direction; nameOf: Map<string, string> | null; onOpen: (id: string) => void; canManage: boolean }) {
+const paidText = (txs: CashTx[] | undefined, d: Direction) => txs?.length ? `${d === "sales" ? "입금" : "출금"} ${txs[txs.length - 1].on.slice(5).replace("-", ".")}` : null;
+
+function InvoiceList({ rows, direction, nameOf, own, paid, onOpen, canManage }: { rows: TaxInvoice[]; direction: Direction; nameOf: Map<string, string> | null; own: Set<string>; paid: Map<string, CashTx[]> | null; onOpen: (id: string) => void; canManage: boolean }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
   const [limit, setLimit] = useState(100);
   const word = q.trim().toLowerCase(), num = word.replace(/[,\-\s]/g, "");
-  const by = (f: Filter) => rows.filter((r) => (f === "all" ? r.reconcile_status !== "ignored" : f === "open" ? isOpen(r) : r.reconcile_status === f));
-  const list = by(filter).filter((r) => !word || r.counterparty_name.toLowerCase().includes(word) || (num && [r.counterparty_biz_no, String(r.total_amount), r.write_date.replace(/-/g, "")].some((x) => x?.includes(num)))
+  const isOwn = (r: TaxInvoice) => isOwnInvoice(r, own);
+  const by = (f: Filter) => rows.filter((r) => (f === "all" ? r.reconcile_status !== "ignored" : f === "own" ? isOwn(r) : f === "open" ? isOpen(r) && !isOwn(r) : r.reconcile_status === f));
+  const list = by(filter).filter((r) => !word || r.counterparty_name.toLowerCase().includes(word) || r.customers?.name.toLowerCase().includes(word) || (num && [r.counterparty_biz_no, String(r.total_amount), r.write_date.replace(/-/g, "")].some((x) => x?.includes(num)))
     || r.tax_invoice_items.some((i) => i.name?.toLowerCase().includes(word)));
-  const labels: [Filter, string][] = [["all", "전체"], ["open", STATUS_LABEL[direction].unmatched], ["matched", STATUS_LABEL[direction].matched], ["ignored", "제외"]];
+  const labels: [Filter, string][] = [["all", "전체"], ["open", STATUS_LABEL[direction].unmatched], ["matched", STATUS_LABEL[direction].matched], ...(rows.some(isOwn) ? [["own", OWN_LABEL] as [Filter, string]] : []), ["ignored", "제외"]];
   return (
     <div className="space-y-3">
       <SearchField value={q} onChange={(v) => { setQ(v); setLimit(100); }} placeholder="상호·사업자번호·금액·품목" />
@@ -124,9 +144,10 @@ function InvoiceList({ rows, direction, nameOf, onOpen, canManage }: { rows: Tax
                 <span className={cn("ml-auto shrink-0 font-bold tabular-nums", r.total_amount < 0 && "text-sky-700 dark:text-sky-300")}>{won(r.total_amount)}</span>
               </span>
               <span className="mt-1 flex items-center justify-between gap-2">
-                <span className="min-w-0 break-words text-xs text-muted-foreground tabular-nums">{[r.write_date.slice(5).replace("-", "."), TAX_TYPE_LABEL[r.tax_type], r.is_modified && "수정", nameOf?.get(r.company_id), r.tax_invoice_items[0]?.name].filter(Boolean).join(" · ")}</span>
-                <Badge tone={STATUS_TONE[r.reconcile_status]}>{STATUS_LABEL[direction][r.reconcile_status]}</Badge>
+                <span className="min-w-0 break-words text-xs text-muted-foreground tabular-nums">{[r.write_date.slice(5).replace("-", "."), TAX_TYPE_LABEL[r.tax_type], r.is_modified && "수정", nameOf?.get(r.company_id), r.tax_invoice_items[0]?.name, paidText(paid?.get(r.id), direction)].filter(Boolean).join(" · ")}</span>
+                {isOwn(r) && isOpen(r) ? <Badge tone={STATUS_TONE.ignored}>{OWN_LABEL}</Badge> : <Badge tone={STATUS_TONE[r.reconcile_status]}>{STATUS_LABEL[direction][r.reconcile_status]}</Badge>}
               </span>
+              {r.customers && r.customers.name !== r.counterparty_name && <span className="block text-xs text-muted-foreground break-words">고객 {r.customers.name}</span>}
               {r.reconcile_status === "partial" && <span className="block text-xs text-sky-700 dark:text-sky-300 tabular-nums">{won(leftOf(r))} 남음</span>}
             </button>
           </li>
@@ -139,7 +160,7 @@ function InvoiceList({ rows, direction, nameOf, onOpen, canManage }: { rows: Tax
   );
 }
 
-function SalesCompare({ from, to, today, companies, companyId, canManage, hasSales, unknown }: { from: string; to: string; today: string; companies: TaxCompany[]; companyId: string | null; canManage: boolean; hasSales: boolean; unknown: number }) {
+function SalesCompare({ from, to, today, companies, companyId, canManage, hasSales, unknown, onMatch }: { onMatch: () => void; from: string; to: string; today: string; companies: TaxCompany[]; companyId: string | null; canManage: boolean; hasSales: boolean; unknown: number }) {
   const { data, isLoading, error } = useSalesCompare(from, to, true);
   const [only, setOnly] = useState<"diff" | CompareState>("diff");
   const [q, setQ] = useState("");
@@ -163,6 +184,7 @@ function SalesCompare({ from, to, today, companies, companyId, canManage, hasSal
           </div>
         ))}
         {companyId && <Warn>거래 원장에는 사업장 구분이 없어서 비교는 늘 전체 통합이에요. 사업장별 계산서는 「계산서 목록」에서 봐요.</Warn>}
+        {unknown > 0 && <button type="button" onClick={onMatch} className="w-full min-h-11 rounded-xl bg-amber-500/10 px-3 py-2 text-left text-sm text-amber-700 dark:text-amber-300">고객을 못 찾은 계산서가 {unknown.toLocaleString("ko-KR")}건 있어요. 「고객 맞추기」에서 정하면 비교가 더 정확해져요 ›</button>}
         {!hasSales && <Warn>이 기간에 올린 홈택스 매출 계산서가 없어서 모두 「발급 부족」으로 보여요.</Warn>}
         <Note>미수를 함께 보는 가족의 계산서는 대표 장부 고객에 모아요. 카드·현금영수증으로 받은 매출도 「발급 부족」에 나와요. 「세액 불일치」는 합계는 같은데 공급가액과 세액이 다른 고객이에요.</Note>
       </Section>

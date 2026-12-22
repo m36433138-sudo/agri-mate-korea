@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, Link2, Unlink } from "lucide-react";
 import { toast } from "sonner";
@@ -13,7 +14,8 @@ import { CustomerPickerDialog } from "@/components/quotes/PickerDialogs";
 import { useAllPurchases, won } from "@/components/purchases/purchaseData";
 import { EXPENSE_CATEGORIES } from "@/lib/expenses";
 import { fmtBizNo } from "@/lib/hometaxExcel";
-import { expenseLeft, expenseMismatch, leftOf, purchaseLeft, STATUS_LABEL, suggestCategory, suggestPurchases, type TaxInvoice } from "@/lib/taxReconcile";
+import { expenseLeft, expenseMismatch, leftOf, OWN_LABEL, purchaseLeft, STATUS_LABEL, suggestCategory, suggestPurchases, type TaxInvoice } from "@/lib/taxReconcile";
+import type { CashTx } from "@/lib/taxCash";
 import { TAX_TYPE_LABEL } from "@/lib/taxType";
 import { cn } from "@/lib/utils";
 import { Note, Retry, Warn } from "./AccParts";
@@ -25,7 +27,7 @@ const REASONS = ["개인 용도", "잘못 발급된 계산서", "다른 곳에�
 type Mode = "purchase" | "expense" | "ignore";
 
 /** 세금계산서 한 장: 매입과 연결 · 지출로 등록 · 제외 (매출은 고객 정하기). 추천은 고르기만 하고 버튼을 눌러야 저장된다 */
-export function TaxInvoiceDialog({ invoice, companyName, canManage, onClose }: { invoice: TaxInvoice; companyName: string; canManage: boolean; onClose: () => void }) {
+export function TaxInvoiceDialog({ invoice, companyName, canManage, own = false, paid, onClose }: { invoice: TaxInvoice; companyName: string; canManage: boolean; /** 우리 사업장끼리 주고받은 계산서 */ own?: boolean; /** 이 계산서와 금액이 맞는 통장 거래 (통장을 볼 수 있을 때만) */ paid?: CashTx[]; onClose: () => void }) {
   const qc = useQueryClient();
   const purchase = invoice.direction === "purchase";
   const left = leftOf(invoice);
@@ -59,7 +61,9 @@ export function TaxInvoiceDialog({ invoice, companyName, canManage, onClose }: {
             <Line k="등록번호">{invoice.counterparty_id_type === "biz_no" ? fmtBizNo(invoice.counterparty_biz_no) : invoice.counterparty_biz_no ?? "없음"}</Line>
             {invoice.tax_invoice_items.length > 0 && <Line k="품목">{invoice.tax_invoice_items.map((i) => i.name).filter(Boolean).join(", ") || "-"}</Line>}
             {invoice.raw_summary?.비고 && <Line k="비고">{invoice.raw_summary.비고}</Line>}
-            <Line k="상태">{STATUS_LABEL[invoice.direction][invoice.reconcile_status]}{invoice.ignore_reason ? ` (${invoice.ignore_reason})` : ""}</Line>
+            {invoice.customers && <Line k="고객"><Link className="text-primary underline-offset-2 hover:underline" to={`/customers/${invoice.customer_id}`}>{invoice.customers.name}</Link></Line>}
+            {paid && !own && <Line k="통장">{paid.length ? paid.map((t) => `${t.on.slice(5).replace("-", ".")} ${t.name ?? ""} ${won(t.amount)}`).join(", ") : `금액이 맞는 ${purchase ? "출금" : "입금"}을 찾지 못했어요`}</Line>}
+            <Line k="상태">{own && invoice.reconcile_status !== "ignored" ? OWN_LABEL : STATUS_LABEL[invoice.direction][invoice.reconcile_status]}{invoice.ignore_reason ? ` (${invoice.ignore_reason})` : ""}</Line>
           </dl>
           {closed && <Warn>{close!.closed_through}까지 마감해서 이 계산서의 연결은 바꿀 수 없어요. 관리자가 「월마감」에서 다시 열면 돼요.</Warn>}
 
@@ -77,7 +81,8 @@ export function TaxInvoiceDialog({ invoice, companyName, canManage, onClose }: {
                 <Button variant="outline" className="h-11 rounded-xl" disabled={run.isPending} onClick={() => setMode(mode === "ignore" ? "purchase" : "ignore")}>제외</Button>
               </div>
               {mode === "ignore" && <IgnoreForm busy={run.isPending} onSave={(p_reason) => run.mutate({ rpc: "ignore_tax_invoice", args: { p_invoice: invoice.id, p_reason }, done: "제외했어요" })} />}
-              <Note>고객은 거래 원장 매출과 비교할 때만 써요. 원장이나 미수금은 바뀌지 않아요.</Note>
+              {invoice.customer_id && <Button variant="ghost" className="w-full h-11 rounded-xl text-muted-foreground" disabled={run.isPending} onClick={() => run.mutate({ rpc: "set_tax_invoice_customer", args: { p_invoice: invoice.id, p_customer: null }, done: "고객을 지웠어요. 다시 「고객 미확인」이에요" })}>고객 지우기</Button>}
+              <Note>고객은 거래 원장·통장과 비교할 때만 써요. 원장이나 미수금은 바뀌지 않아요.</Note>
               <CustomerPickerDialog open={custOpen} onOpenChange={setCustOpen} onPick={(c) => { setCustOpen(false); run.mutate({ rpc: "set_tax_invoice_customer", args: { p_invoice: invoice.id, p_customer: c.id }, done: `${c.name} 고객 계산서로 정했어요` }); }} />
             </div>
           )}

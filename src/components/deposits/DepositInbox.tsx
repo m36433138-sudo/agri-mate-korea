@@ -20,6 +20,10 @@ import { membersByHead, useFamilyMembers } from "@/components/customers/familyDa
 import { useBankAccountLabels, usePartyCompanies, type BankAccountLabel } from "@/components/bank/bankData";
 import { db } from "@/components/purchases/purchaseData";
 import { CrossBadge } from "@/components/bank/BankParts";
+import { CashTaxBadge } from "@/components/accounting/CashTaxBadge";
+import { useTaxCash } from "@/components/accounting/taxCashData";
+import type { CashTx } from "@/lib/taxCash";
+import { todayKst } from "@/lib/kstDate";
 import { useCloseState } from "@/components/accounting/closeData";
 import { isCrossCompany } from "@/lib/bankReconcile";
 import { Banknote, Check, ClipboardPaste, EyeOff, Settings2, Undo2 } from "lucide-react";
@@ -42,6 +46,8 @@ export function DepositInbox({ finance, canManage, isAdmin }: { finance: Finance
   const learned = useLearnedNames();
   const { data: accounts } = useBankAccountLabels();
   const { data: close } = useCloseState();
+  const { data: tax } = useTaxCash(Number(todayKst().slice(0, 4)), deposits.some((d) => d.bank_transaction_id));
+  const taxOf = (d: BankDeposit) => (d.bank_transaction_id ? tax?.byTx.get(d.bank_transaction_id) : undefined);
 
   const open: OpenReceivable[] = useMemo(
     () =>
@@ -104,11 +110,11 @@ export function DepositInbox({ finance, canManage, isAdmin }: { finance: Finance
           </p>
         ) : tab === "pending" ? (
           deposits.map((d) => (
-            <PendingRow key={d.id} deposit={d} switchDate={close?.switch_date ?? null} open={open} labelOf={labelOf} canManage={canManage} candidates={suggested.get(d.id) ?? []} finance={finance}
+            <PendingRow key={d.id} deposit={d} tax={taxOf(d)} switchDate={close?.switch_date ?? null} open={open} labelOf={labelOf} canManage={canManage} candidates={suggested.get(d.id) ?? []} finance={finance}
               account={d.bank_account_id ? accounts?.get(d.bank_account_id) : undefined} parties={parties} />
           ))
         ) : (
-          deposits.map((d) => <DoneRow key={d.id} deposit={d} financeById={financeById} canManage={canManage}
+          deposits.map((d) => <DoneRow key={d.id} deposit={d} tax={taxOf(d)} financeById={financeById} canManage={canManage}
             account={d.bank_account_id ? accounts?.get(d.bank_account_id) : undefined} parties={parties} />)
         )}
       </CardContent>}
@@ -122,7 +128,7 @@ function useDepositActions() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const refresh = () => {
-    ["bank-deposits", "finance", "customer-receivables", "bank-accounts", "bank-tx", "bank-learned"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+    ["bank-deposits", "finance", "customer-receivables", "bank-accounts", "bank-tx", "bank-learned", "tax-cash"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
   };
   const approve = useMutation({
     mutationFn: async ({ id, allocations }: { id: string; allocations: Allocation[]; name: string }) => {
@@ -186,8 +192,8 @@ function alreadyRecorded(finance: FinanceRecord[], customerId: string | null | u
   return null;
 }
 
-function PendingRow({ deposit, switchDate, open, labelOf, canManage, candidates, finance, account, parties }: {
-  deposit: BankDeposit; switchDate: string | null; open: OpenReceivable[]; labelOf: Map<string, OpenReceivable>; canManage: boolean;
+function PendingRow({ deposit, tax, switchDate, open, labelOf, canManage, candidates, finance, account, parties }: {
+  deposit: BankDeposit; tax?: CashTx; switchDate: string | null; open: OpenReceivable[]; labelOf: Map<string, OpenReceivable>; canManage: boolean;
   candidates: MatchCandidate[]; finance: FinanceRecord[]; account?: BankAccountLabel; parties?: Map<string, string[]>;
 }) {
   const { approve, ignore } = useDepositActions();
@@ -224,6 +230,7 @@ function PendingRow({ deposit, switchDate, open, labelOf, canManage, candidates,
         <AccountBadge deposit={deposit} account={account} />
         <span className="text-xs text-muted-foreground tabular-nums">{fmtDepositTime(deposit.deposited_at)}</span>
         <span className="font-semibold min-w-0 break-words">{deposit.depositor_name ?? "입금자 모름"}</span>
+        <CashTaxBadge tx={tax} />
         <span className="ml-auto text-base font-extrabold tabular-nums text-green-500">+{formatPrice(deposit.amount)}</span>
       </div>
       <p className="text-xs text-muted-foreground whitespace-pre-line break-words line-clamp-2">{deposit.raw_text}</p>
@@ -292,8 +299,8 @@ function PendingRow({ deposit, switchDate, open, labelOf, canManage, candidates,
   );
 }
 
-function DoneRow({ deposit, canManage, account, parties }: {
-  deposit: BankDeposit; financeById: Map<string, FinanceRecord>; canManage: boolean; account?: BankAccountLabel; parties?: Map<string, string[]>;
+function DoneRow({ deposit, tax, canManage, account, parties }: {
+  deposit: BankDeposit; tax?: CashTx; financeById: Map<string, FinanceRecord>; canManage: boolean; account?: BankAccountLabel; parties?: Map<string, string[]>;
 }) {
   const { revert } = useDepositActions();
   const transfer = deposit.note === "사업자간 이체" || deposit.note === "우리 통장 간 이체";
@@ -315,6 +322,7 @@ function DoneRow({ deposit, canManage, account, parties }: {
       {Number(deposit.unallocated_amount) > 0 && (
         <span className="text-xs text-amber-600 dark:text-amber-400">남은 {formatPrice(deposit.unallocated_amount)}</span>
       )}
+      <CashTaxBadge tx={tax} />
       <span className="ml-auto font-semibold tabular-nums">{formatPrice(deposit.amount)}</span>
       {canManage && !transfer && !pre && (
         <Button size="sm" variant="ghost" className="h-7 text-muted-foreground" disabled={revert.isPending}
