@@ -96,9 +96,9 @@ export function findNumberBoxes(img: Gray, region: Region, digitH: number): Box[
     const members = G.members.slice(1, -1);
     return { x0: Math.min(...members.map((k) => k.x0)), y0: Math.min(...members.map((k) => k.y0)), x1: Math.max(...members.map((k) => k.x1)), y1: Math.max(...members.map((k) => k.y1)), n: members.length, members };
   });
-  // 글자마다 모양: 「1」 = 1처럼 생긴 것, 「-」 = 줄표, 「|」 = 가는 막대(1인지 선인지 모름), 「0」 = 그 밖의 숫자
+  // 글자마다 모양: 「1」·「7」 = 그 숫자처럼 생긴 것, 「-」 = 줄표, 「|」 = 가는 막대(1인지 선인지 모름), 「0」 = 그 밖의 숫자
   const shape = (G: { members: Comp[] }) => G.members.map((k) =>
-    tall(k) <= digitH * 0.55 ? "-" : !narrow(k) ? "0" : looksLikeOne(mask, W, k) ? "1" : "|").join("");
+    tall(k) <= digitH * 0.55 ? "-" : looksLikeSeven(mask, W, k) ? "7" : !narrow(k) ? "0" : looksLikeOne(mask, W, k) ? "1" : "|").join("");
   // 왼쪽 가까이에 글자 크기 덩어리가 있으면 「Fig 5」 같은 글자일 수 있다 → 읽을 때 왼쪽까지 넓혀 확인한다
   const leftText = (G: Comp & { members: Comp[] }) => {
     const cy = (G.y0 + G.y1) / 2;
@@ -152,12 +152,38 @@ function looksLikeOne(mask: Uint8Array, W: number, k: Comp): boolean {
   return l0 - hook >= Math.max(1, h * 0.06);
 }
 
+/** 숫자 「7」은 맨 위에만 가로줄이 있고 그 밑은 오른쪽 위에서 왼쪽 아래로 내려오는 한 줄이다 */
+function looksLikeSeven(mask: Uint8Array, W: number, k: Comp): boolean {
+  const h = k.y1 - k.y0 + 1, w = k.x1 - k.x0 + 1;
+  if (w < h * 0.36 || w > h * 0.75) return false;
+  const ink = (y: number) => {
+    let first = -1, last = -1, n = 0;
+    for (let x = k.x0; x <= k.x1; x++) if (mask[y * W + x]) { if (first < 0) first = x; last = x; n++; }
+    return { first, last, n };
+  };
+  let top = 0;
+  for (let y = k.y0; y < k.y0 + Math.max(2, Math.ceil(h * 0.18)); y++) top = Math.max(top, ink(y).n);
+  if (top < w * 0.8) return false;
+  let high = 0, low = 0;
+  for (let y = k.y0 + Math.ceil(h * 0.35); y <= k.y1; y++) {
+    const r = ink(y);
+    if (r.n === 0 || r.last - r.first + 1 !== r.n || r.n > w * 0.58) return false; // 끊긴 곳·넓은 곳이 있으면 9·4·2·5
+    if (!high) high = r.first + r.last;
+    low = r.first + r.last;
+  }
+  return high - low >= w * 0.2;
+}
+
 /**
  * 읽은 글자와 덩어리 모양을 맞춰 빠진 「1」을 채운다: 「11」 → 「1」(또는 빈칸), 「41」 → 「4」, 「11-1」 → 「1-1」로 읽히는 것.
- * 모양으로 설명되지 않으면 읽은 그대로 둔다.
+ * 7처럼 생긴 글자를 1로 읽었으면 7로 고친다. 덩어리보다 적게 읽었는데 빠진 1로 설명되지 않으면(「44」 → 「4」) 믿지 않는다(빈칸).
  */
 export function withOnes(shape: string | undefined, text: string): string {
-  if (!shape || shape.length <= text.length || shape.includes("|")) return text;
+  // 7 하나뿐인데 옆의 짧은 선까지 「17」로 읽은 것
+  if (shape && shape.length < text.length && shape.includes("7") && /^[17-]+$/.test(shape) && text.replace(/1/g, "") === shape.replace(/1/g, "")) return shape;
+  if (!shape || shape.length < text.length || !text && !shape.includes("1")) return text;
+  const seven = (k: number, t: string) => (shape[k] === "7" && t === "1" ? "7" : t);
+  if (shape.length === text.length) return [...text].map((t, k) => seven(k, t)).join("");
   // 1처럼 생긴 덩어리는 읽힌 1을 쓰거나(있으면) 빠진 것으로 보고, 나머지는 읽힌 글자를 하나씩 가져간다
   const fits = (k: number, i: number): string | null => {
     if (k === shape.length) return i === text.length ? "" : null;
@@ -166,11 +192,11 @@ export function withOnes(shape: string | undefined, text: string): string {
       const rest = (t === "1" ? fits(k + 1, i + 1) : null) ?? fits(k + 1, i);
       return rest === null ? null : `1${rest}`;
     }
-    if (t === undefined || (s === "-") !== (t === "-") || t === "1") return null;
+    if (t === undefined || (s === "-") !== (t === "-") || (t === "1" && s !== "7")) return null;
     const rest = fits(k + 1, i + 1);
-    return rest === null ? null : t + rest;
+    return rest === null ? null : seven(k, t) + rest;
   };
-  return fits(0, 0) ?? text;
+  return (shape.includes("|") ? null : fits(0, 0)) ?? "";
 }
 
 /** 믿고 쓸 만큼 또렷한가: 둘레에 선이 많으면(볼트 구멍·와셔를 8·9로 읽는 자리) 더 자신 있게 읽혔을 때만 받는다 */
