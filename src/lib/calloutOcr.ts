@@ -4,15 +4,20 @@
  * 숫자 크기의 검은 덩어리를 찾아 한 칸씩 잘라 OCR(tesseract, 숫자만)로 읽고
  * 그 쪽 부품표에 있는 번호와 맞는 것만 남긴다. 표에 없는 숫자는 버리므로 엉뚱한 부품으로 가지 않는다.
  * 만든 영역은 notes='ocr-auto' 로 표시해 한 번에 검토·되돌리기 할 수 있다.
+ *
+ * tesseract는 이 글씨체의 「11」을 늘 「1」로, 「41」을 자주 「4」로 읽는다(1을 빠뜨린다). 그대로 두면 11번 볼트가
+ * 1번 부품으로 이어지므로, 글자 덩어리의 모양(shape)을 같이 보고 빠진 1을 채운다(withOnes).
+ * 얀마 이앙기 책 한 권(266쪽)에서 잰 값: 「11」 130여 곳 모두 「1」이나 빈칸으로 읽힘, 글자 폭/높이는 1이 0.19–0.35, 나머지는 0.44부터.
  */
 
 export const OCR_AUTO_NOTE = "ocr-auto";
 const CALLOUT_RE = /^\d{1,3}(-\d{1,2})?$/;
 
 export type Gray = { data: Uint8ClampedArray; width: number; height: number };
-export type Box = { x: number; y: number; w: number; h: number; leftText?: boolean; single?: boolean; ring?: number; chain?: boolean }; // 픽셀
+export type Box = { x: number; y: number; w: number; h: number; leftText?: boolean; single?: boolean; ring?: number; chain?: boolean; shape?: string }; // 픽셀
 export type Region = { x0: number; y0: number; x1: number; y1: number }; // 픽셀, 끝 미포함
 export type FoundCallout = Box & { no: string };
+type Rect = { x: number; y: number; w: number; h: number };
 
 /** RGBA → 어두운 점(1)/밝은 점(0) */
 function darkMask(img: Gray, threshold = 140): Uint8Array {
@@ -74,13 +79,26 @@ export function findNumberBoxes(img: Gray, region: Region, digitH: number): Box[
     return digit || dash;
   }).sort((a, b) => a.x0 - b.x0);
 
-  const groups: (Comp & { n: number; members: Comp[] })[] = [];
+  const tall = (k: Comp) => k.y1 - k.y0 + 1;
+  const narrow = (k: Comp) => k.x1 - k.x0 + 1 < tall(k) * 0.45;
+  let groups: (Comp & { n: number; members: Comp[] })[] = [];
   for (const k of glyphs) {
     const cy = (k.y0 + k.y1) / 2;
     const g = groups.find((G) => k.x0 - G.x1 < digitH * 0.6 && k.x0 > G.x1 - 2 && Math.abs(cy - (G.y0 + G.y1) / 2) < digitH * 0.6);
     if (g) { g.x1 = Math.max(g.x1, k.x1); g.y0 = Math.min(g.y0, k.y0); g.y1 = Math.max(g.y1, k.y1); g.n++; g.members.push(k); }
     else groups.push({ ...k, n: 1, members: [k] });
   }
+  // 「(3-1)」처럼 괄호 안에 든 번호: 양 끝의 괄호(가늘고 숫자보다 키가 큼)를 떼고 안쪽만 읽는다
+  groups = groups.map((G) => {
+    const digits = G.members.slice(1, -1).filter((k) => tall(k) > digitH * 0.55);
+    const ends = [G.members[0], G.members[G.members.length - 1]];
+    if (!digits.length || !ends.every((k) => narrow(k) && tall(k) > Math.max(...digits.map(tall)) * 1.12)) return G;
+    const members = G.members.slice(1, -1);
+    return { x0: Math.min(...members.map((k) => k.x0)), y0: Math.min(...members.map((k) => k.y0)), x1: Math.max(...members.map((k) => k.x1)), y1: Math.max(...members.map((k) => k.y1)), n: members.length, members };
+  });
+  // 글자마다 모양: 「1」 = 1처럼 생긴 것, 「-」 = 줄표, 「|」 = 가는 막대(1인지 선인지 모름), 「0」 = 그 밖의 숫자
+  const shape = (G: { members: Comp[] }) => G.members.map((k) =>
+    tall(k) <= digitH * 0.55 ? "-" : !narrow(k) ? "0" : looksLikeOne(mask, W, k) ? "1" : "|").join("");
   // 왼쪽 가까이에 글자 크기 덩어리가 있으면 「Fig 5」 같은 글자일 수 있다 → 읽을 때 왼쪽까지 넓혀 확인한다
   const leftText = (G: Comp & { members: Comp[] }) => {
     const cy = (G.y0 + G.y1) / 2;
@@ -111,7 +129,55 @@ export function findNumberBoxes(img: Gray, region: Region, digitH: number): Box[
   });
   return groups
     .filter((G) => G.n <= 4 && G.y1 - G.y0 > digitH * 0.55)
-    .map((G) => ({ x: G.x0, y: G.y0, w: G.x1 - G.x0 + 1, h: G.y1 - G.y0 + 1, leftText: leftText(G), single: G.n === 1, ring: ring(G), chain: G.n === 1 && chain(G) }));
+    .map((G) => ({ x: G.x0, y: G.y0, w: G.x1 - G.x0 + 1, h: G.y1 - G.y0 + 1, leftText: leftText(G), single: G.n === 1, ring: ring(G), chain: G.n === 1 && chain(G), shape: shape(G) }));
+}
+
+/** 숫자 「1」은 곧은 막대의 왼쪽 위에만 갈고리가 있다 (점선 조각·나란한 선에는 없다) */
+function looksLikeOne(mask: Uint8Array, W: number, k: Comp): boolean {
+  const h = k.y1 - k.y0 + 1;
+  const left = (y: number) => { for (let x = k.x0; x <= k.x1; x++) if (mask[y * W + x]) return x; return -1; };
+  const right = (y: number) => { for (let x = k.x1; x >= k.x0; x--) if (mask[y * W + x]) return x; return -1; };
+  // 막대: 가운데부터 아래까지 왼쪽·오른쪽 끝이 거의 그대로
+  const from = k.y0 + Math.ceil(h * 0.5), to = k.y1 - 1;
+  let l0 = Infinity, l1 = -1, r0 = Infinity, r1 = -1;
+  for (let y = from; y <= to; y++) {
+    const l = left(y), r = right(y);
+    if (l < 0) return false;
+    l0 = Math.min(l0, l); l1 = Math.max(l1, l); r0 = Math.min(r0, r); r1 = Math.max(r1, r);
+  }
+  if (to < from || l1 - l0 > 1 || r1 - r0 > 1 || k.x1 - r1 > 1) return false;
+  // 갈고리: 위쪽 절반 어딘가가 막대보다 왼쪽으로 튀어나온다
+  let hook = Infinity;
+  for (let y = k.y0; y < from; y++) { const l = left(y); if (l >= 0) hook = Math.min(hook, l); }
+  return l0 - hook >= Math.max(1, h * 0.06);
+}
+
+/**
+ * 읽은 글자와 덩어리 모양을 맞춰 빠진 「1」을 채운다: 「11」 → 「1」(또는 빈칸), 「41」 → 「4」, 「11-1」 → 「1-1」로 읽히는 것.
+ * 모양으로 설명되지 않으면 읽은 그대로 둔다.
+ */
+export function withOnes(shape: string | undefined, text: string): string {
+  if (!shape || shape.length <= text.length || shape.includes("|")) return text;
+  // 1처럼 생긴 덩어리는 읽힌 1을 쓰거나(있으면) 빠진 것으로 보고, 나머지는 읽힌 글자를 하나씩 가져간다
+  const fits = (k: number, i: number): string | null => {
+    if (k === shape.length) return i === text.length ? "" : null;
+    const s = shape[k], t = text[i];
+    if (s === "1") {
+      const rest = (t === "1" ? fits(k + 1, i + 1) : null) ?? fits(k + 1, i);
+      return rest === null ? null : `1${rest}`;
+    }
+    if (t === undefined || (s === "-") !== (t === "-") || t === "1") return null;
+    const rest = fits(k + 1, i + 1);
+    return rest === null ? null : t + rest;
+  };
+  return fits(0, 0) ?? text;
+}
+
+/** 믿고 쓸 만큼 또렷한가: 둘레에 선이 많으면(볼트 구멍·와셔를 8·9로 읽는 자리) 더 자신 있게 읽혔을 때만 받는다 */
+export function isClearRead(b: Pick<Box, "ring" | "shape">, text: string, confidence: number): boolean {
+  const ring = b.ring ?? 0;
+  if (/^11+$/.test(text) && b.shape === text) return ring <= 0.15; // 1 모양을 눈으로 확인했으니 읽은 점수는 보지 않는다
+  return confidence > (ring > 0.17 ? 92 : ring > 0.1 ? 80 : 50);
 }
 
 /** 「1」 한 글자는 점선 조각·짧은 선과 똑같이 생겼다: 둘레에 선이 지나가거나(그림 속) 위아래로 조각이 이어지면(점선) 번호로 보지 않는다 */
@@ -181,18 +247,21 @@ async function readBox(reader: OcrWorker, canvas: HTMLCanvasElement, b: Box, dig
 export async function findCallouts(
   reader: OcrWorker,
   canvas: HTMLCanvasElement,
-  opts: { region: Region; digitH: number; valid: Set<string>; signal?: AbortSignal; onProgress?: (done: number, total: number) => void },
+  opts: { region: Region; digitH: number; valid: Set<string>; words?: Rect[]; signal?: AbortSignal; onProgress?: (done: number, total: number) => void },
 ): Promise<FoundCallout[]> {
   const g = canvas.getContext("2d", { willReadFrequently: true })!;
   const img = g.getImageData(0, 0, canvas.width, canvas.height);
-  const boxes = findNumberBoxes(img, opts.region, opts.digitH);
+  // PDF에 글자로 들어 있는 자리(도면 제목, 아래 「비고」)는 그림 번호가 아니다
+  const boxes = findNumberBoxes(img, opts.region, opts.digitH)
+    .filter((b) => !opts.words?.some((t) => b.x < t.x + t.w && t.x < b.x + b.w && b.y < t.y + t.h && t.y < b.y + b.h));
   const out: FoundCallout[] = [];
   for (let i = 0; i < boxes.length; i++) {
     if (opts.signal?.aborted) break;
     const r = await readBox(reader, canvas, boxes[i], opts.digitH);
-    if (r.confidence > 50 && opts.valid.has(r.text) && !isLikelyLine(boxes[i], r.text) && !(boxes[i].leftText && await hasLetterBefore(reader, canvas, boxes[i], opts.digitH))) {
+    const no = withOnes(boxes[i].shape, r.text);
+    if (opts.valid.has(no) && isClearRead(boxes[i], no, r.confidence) && !isLikelyLine(boxes[i], no) && !(boxes[i].leftText && await hasLetterBefore(reader, canvas, boxes[i], opts.digitH))) {
       const { x, y, w, h } = boxes[i];
-      out.push({ x, y, w, h, no: r.text });
+      out.push({ x, y, w, h, no });
     }
     opts.onProgress?.(i + 1, boxes.length);
   }
@@ -220,7 +289,8 @@ export async function readRefColumn(
       .sort((a, b) => a.x - b.x)[0];
     if (!box) continue;
     const r = await readBox(reader, canvas, box, digitH);
-    if (r.confidence > 50 && CALLOUT_RE.test(r.text)) read.push({ row, no: r.text });
+    const no = withOnes(box.shape, r.text);
+    if (isClearRead(box, no, r.confidence) && CALLOUT_RE.test(no)) read.push({ row, no });
   }
   const refs = new Map<string, string>();
   for (const { row, no } of keepAscending(read)) if (!refs.has(no)) refs.set(no, row.code);
@@ -289,7 +359,20 @@ export function calloutHotspots(
   return out;
 }
 
-type SavedHotspot = { part_code: string; callout_no?: string | null; target_diagram_id?: string | null; notes?: string | null; x: number; y: number; w: number; h: number };
+type SavedHotspot = { id?: string; fitment?: { no?: string | null } | null; part_code: string; callout_no?: string | null; target_diagram_id?: string | null; notes?: string | null; x: number; y: number; w: number; h: number };
+
+export type CalloutFix = { id: string; callout_no: string; part_code: string };
+
+/** 같은 자리에 자동으로 달아 둔 번호가 이번에 읽은 것과 다르면(11을 1로 읽었던 것) 새로 달지 않고 그 번호를 고친다 */
+export function splitFixes(spots: CalloutHotspot[], existing: SavedHotspot[]): { spots: CalloutHotspot[]; fixes: CalloutFix[] } {
+  const fixes: CalloutFix[] = [], rest: CalloutHotspot[] = [];
+  for (const s of spots) {
+    const cx = s.x + s.w / 2, cy = s.y + s.h / 2;
+    const old = existing.find((h) => h.id && h.notes === OCR_AUTO_NOTE && h.callout_no && h.callout_no !== s.callout_no && cx > h.x && cx < h.x + h.w && cy > h.y && cy < h.y + h.h);
+    if (old?.id) fixes.push({ id: old.id, callout_no: s.callout_no, part_code: s.part_code }); else rest.push(s);
+  }
+  return { spots: rest, fixes };
+}
 
 /**
  * 이미 등록된 도면에서 번호 찾기: 부품표 줄(번호 없는 부품 영역)의 왼쪽 「번호」 칸을 읽어 번호표를 만들고,
@@ -299,30 +382,35 @@ export async function findCalloutsForDiagram(
   canvas: HTMLCanvasElement,
   hotspots: SavedHotspot[],
   opts: { signal?: AbortSignal; onStep?: (msg: string) => void } = {},
-): Promise<{ spots: CalloutHotspot[]; refs: number; reason?: string }> {
+): Promise<{ spots: CalloutHotspot[]; fixes: CalloutFix[]; refs: number; reason?: string }> {
   const W = canvas.width, H = canvas.height;
   const px = (h: SavedHotspot) => ({ x: (h.x / 100) * W, y: (h.y / 100) * H, w: (h.w / 100) * W, h: (h.h / 100) * H });
   const rows = hotspots
     .filter((h) => !h.callout_no && !h.target_diagram_id && h.part_code)
-    .map((h) => ({ ...px(h), code: h.part_code }));
-  if (rows.length < 2) return { spots: [], refs: 0, reason: "부품표 줄(부품번호 영역)이 2개 이상 있어야 번호를 맞출 수 있어요" };
+    .map((h) => ({ ...px(h), code: h.part_code, no: h.fitment?.no ?? null }));
+  if (rows.length < 2) return { spots: [], fixes: [], refs: 0, reason: "부품표 줄(부품번호 영역)이 2개 이상 있어야 번호를 맞출 수 있어요" };
   const rowH = [...rows.map((r) => r.h)].sort((a, b) => a - b)[rows.length >> 1];
   // 부품표 칸: 줄 영역이 모인 가로 위치. 그림은 그 왼쪽(번호 칸 앞)까지.
   const xs = rows.map((r) => r.x).sort((a, b) => a - b);
   const medX = xs[xs.length >> 1];
   const tableRows = rows.filter((r) => Math.abs(r.x - medX) < W * 0.08);
   const tableX = Math.min(...tableRows.map((r) => r.x));
-  const drawRight = tableX - rowH * 7;
-  if (drawRight < W * 0.15) return { spots: [], refs: 0, reason: "부품표 왼쪽에 그림이 없어요" };
+  // 얀마 책처럼 줄마다 번호를 적어 둔 도면은 번호 칸을 다시 읽지 않는다 (그런 줄의 영역은 번호 칸부터 시작한다)
+  const known = tableRows.every((r) => r.no);
+  const drawRight = known ? tableX : tableX - rowH * 7;
+  if (drawRight < W * 0.15) return { spots: [], fixes: [], refs: 0, reason: "부품표 왼쪽에 그림이 없어요" };
 
   const reader = await createDigitReader();
   try {
     const refs = new Map<string, string>();
-    for (const h of hotspots) if (h.callout_no && !h.target_diagram_id && h.part_code && !refs.has(h.callout_no)) refs.set(h.callout_no, h.part_code);
-    opts.onStep?.("부품표 번호 읽는 중…");
-    const read = await readRefColumn(reader, canvas, tableRows, opts.signal);
-    for (const [no, code] of read) if (!refs.has(no)) refs.set(no, code);
-    if (!refs.size) return { spots: [], refs: 0, reason: "부품표의 번호 칸을 읽지 못했어요" };
+    if (known) for (const r of [...tableRows].sort((a, b) => a.y - b.y)) if (r.no && !refs.has(r.no)) refs.set(r.no, r.code);
+    if (!known) {
+      for (const h of hotspots) if (h.callout_no && !h.target_diagram_id && h.part_code && !refs.has(h.callout_no)) refs.set(h.callout_no, h.part_code);
+      opts.onStep?.("부품표 번호 읽는 중…");
+      const read = await readRefColumn(reader, canvas, tableRows, opts.signal);
+      for (const [no, code] of read) if (!refs.has(no)) refs.set(no, code);
+    }
+    if (!refs.size) return { spots: [], fixes: [], refs: 0, reason: "부품표의 번호 칸을 읽지 못했어요" };
     const found = await findCallouts(reader, canvas, {
       region: { x0: 0, y0: 0, x1: drawRight, y1: H },
       digitH: Math.max(8, rowH * 0.75),
@@ -330,7 +418,7 @@ export async function findCalloutsForDiagram(
       signal: opts.signal,
       onProgress: (d, t) => opts.onStep?.(`그림 번호 읽는 중… ${d}/${t}`),
     });
-    return { spots: calloutHotspots(found, refs, W, H, hotspots), refs: refs.size };
+    return { ...splitFixes(calloutHotspots(found, refs, W, H, hotspots), hotspots), refs: refs.size };
   } finally {
     await reader.terminate();
   }

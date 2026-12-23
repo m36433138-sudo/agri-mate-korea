@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { useDiagramImageUrl, useHotspots, type Diagram, type DiagramHotspot } from "@/hooks/useDiagrams";
 import { DiagramBookNav, useDiagramBook } from "@/components/diagrams/DiagramBookNav";
-import { MarkDots, MarkList } from "@/components/diagrams/PhotoMarks";
+import { LinkedSheets, MarkDots, MarkList } from "@/components/diagrams/PhotoMarks";
 import { usePartPhotos, usePhotoMarks } from "@/components/diagrams/photoMarkData";
 import { PartPhotoDialog, PartPhotoStrip, PhotoBadge } from "@/components/diagrams/PartPhotos";
 import { partPhotos, photoKey, spotsOfPart, type PhotoMark } from "@/lib/photoMatch";
@@ -426,6 +426,8 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
           빈 곳을 드래그하면 새 상자, 상자를 끌면 이동, 오른쪽 아래 점을 끌면 크기 조절, 상자를 탭하면 부품번호나 연결할 사진·도면을 바꿉니다. 왼쪽 위 버튼으로 삭제합니다.
         </p>
       )}
+      {isPhoto && !editing && onOpenDiagram && <LinkedSheets marks={marks} sheetOf={(id) => byId.get(id)} onOpen={onOpenDiagram} />}
+
       {editing && !isPhoto && <CalloutAutoFind diagramId={diagram.id} imageUrl={imageUrl} hotspots={rawHotspots} />}
 
       {/* 도면 이미지 */}

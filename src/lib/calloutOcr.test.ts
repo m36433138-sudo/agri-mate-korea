@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { calloutHotspots, findNumberBoxes, isLikelyLine, keepAscending, OCR_AUTO_NOTE } from "./calloutOcr";
+import { describe, expect, it, vi } from "vitest";
+import { calloutHotspots, findCallouts, findNumberBoxes, isClearRead, isLikelyLine, keepAscending, OCR_AUTO_NOTE, splitFixes, withOnes } from "./calloutOcr";
 
 /** 흰 바탕에 검은 직사각형들을 그린 그림 */
 function image(W: number, H: number, rects: [number, number, number, number][]) {
@@ -36,6 +36,58 @@ describe("findNumberBoxes", () => {
     const img = image(200, 60, [[20, 20, 8, 18], [32, 20, 4, 18], [40, 26, 8, 12], [70, 20, 9, 18]]);
     const boxes = findNumberBoxes(img, { x0: 0, y0: 0, x1: 200, y1: 60 }, 18);
     expect(boxes.find((b) => b.x === 70)?.leftText).toBe(true);
+  });
+});
+
+/** 숫자 「1」: 막대 + 왼쪽 위 갈고리 (높이 18) */
+const one = (x: number, y: number): [number, number, number, number][] => [[x + 3, y, 3, 18], [x, y + 3, 3, 2]];
+
+describe("빠진 1 채우기", () => {
+  const shapeAt = (rects: [number, number, number, number][]) => findNumberBoxes(image(200, 100, rects), { x0: 0, y0: 0, x1: 200, y1: 100 }, 18)[0];
+  it("글자 덩어리의 모양: 1은 갈고리가 있는 막대, 나란한 선이나 점선은 아니다", () => {
+    expect(shapeAt([...one(20, 20), ...one(30, 20)]).shape).toBe("11");
+    expect(shapeAt([[20, 20, 9, 18], ...one(33, 20)]).shape).toBe("01");
+    expect(shapeAt([[20, 20, 4, 18], [30, 20, 4, 18]]).shape).toBe("||");
+    expect(shapeAt([...one(20, 20), [30, 28, 8, 3], ...one(42, 20)]).shape).toBe("1-1");
+  });
+  it("괄호 안에 든 번호는 괄호를 떼고 안쪽만 본다", () => {
+    const b = shapeAt([[20, 17, 5, 24], [29, 20, 9, 18], [42, 17, 5, 24]]);
+    expect([b.x, b.y, b.w, b.h, b.shape]).toEqual([29, 20, 9, 18, "0"]);
+  });
+  it("11을 1로, 41을 4로 읽은 것을 되살린다", () => {
+    expect(withOnes("11", "1")).toBe("11");
+    expect(withOnes("11", "")).toBe("11");
+    expect(withOnes("01", "4")).toBe("41");
+    expect(withOnes("10", "2")).toBe("12");
+    expect(withOnes("11-1", "1-1")).toBe("11-1");
+    expect(withOnes("1-11", "1-1")).toBe("1-11");
+  });
+  it("맞게 읽었거나 모양으로 설명되지 않으면 그대로 둔다", () => {
+    expect(withOnes("1", "1")).toBe("1");
+    expect(withOnes("11", "11")).toBe("11");
+    expect(withOnes("00", "4")).toBe("4");
+    expect(withOnes("||", "1")).toBe("1");
+    expect(withOnes("10", "1")).toBe("1"); // 0을 놓친 것이지 1이 빠진 것이 아니다
+    expect(withOnes(undefined, "1")).toBe("1");
+  });
+  it("둘레에 선이 많은 자리(볼트 구멍)는 아주 또렷할 때만 받는다", () => {
+    expect(isClearRead({ ring: 0, shape: "0" }, "9", 55)).toBe(true);
+    expect(isClearRead({ ring: 0.13, shape: "0" }, "8", 70)).toBe(false);
+    expect(isClearRead({ ring: 0.24, shape: "0" }, "8", 80)).toBe(false);
+    expect(isClearRead({ ring: 0.2, shape: "0" }, "5", 96)).toBe(true);
+    expect(isClearRead({ ring: 0.05, shape: "11" }, "11", 0)).toBe(true);
+    expect(isClearRead({ ring: 0.3, shape: "11" }, "11", 0)).toBe(false);
+  });
+  it("도면 제목·비고처럼 글자로 들어 있는 자리는 읽지 않는다", async () => {
+    const img = image(200, 100, [...one(20, 20), ...one(30, 20), ...one(120, 70), ...one(130, 70)]);
+    const g = { fillRect() {}, drawImage() {}, getImageData: () => img };
+    const canvas = { width: 200, height: 100, getContext: () => g } as unknown as HTMLCanvasElement;
+    const make = vi.spyOn(document, "createElement").mockImplementation(() => ({ width: 0, height: 0, getContext: () => g }) as unknown as HTMLElement);
+    const reader = { recognize: async () => ({ data: { text: "1\n", confidence: 20 } }), setParameters: async () => {}, terminate: async () => {} };
+    const run = (words?: { x: number; y: number; w: number; h: number }[]) => findCallouts(reader, canvas, { region: { x0: 0, y0: 0, x1: 200, y1: 100 }, digitH: 18, valid: new Set(["1", "11"]), words });
+    expect((await run()).map((f) => [f.no, f.x])).toEqual([["11", 20], ["11", 120]]);
+    expect((await run([{ x: 100, y: 65, w: 80, h: 25 }])).map((f) => f.x)).toEqual([20]);
+    make.mockRestore();
   });
 });
 
@@ -90,5 +142,12 @@ describe("calloutHotspots", () => {
   it("같은 자리에 같은 번호가 이미 있으면 다시 만들지 않는다", () => {
     const existing = [{ callout_no: "9", x: 9.5, y: 19, w: 3, h: 6 }];
     expect(calloutHotspots([{ no: "9", x: 100, y: 100, w: 10, h: 18 }], refs, 1000, 500, existing)).toHaveLength(0);
+  });
+  it("같은 자리의 자동 번호가 틀렸으면 새로 달지 않고 고친다 (손으로 단 것은 그대로)", () => {
+    const spot = { part_code: "B", part_name: null, callout_no: "11", notes: OCR_AUTO_NOTE, x: 10, y: 10, w: 2, h: 2 };
+    const old = { id: "a", part_code: "A", callout_no: "1", notes: OCR_AUTO_NOTE, x: 10.1, y: 10.1, w: 2, h: 2 };
+    expect(splitFixes([spot], [old])).toEqual({ spots: [], fixes: [{ id: "a", callout_no: "11", part_code: "B" }] });
+    expect(splitFixes([spot], [{ ...old, notes: null }])).toEqual({ spots: [spot], fixes: [] });
+    expect(splitFixes([spot], [{ ...old, x: 40 }])).toEqual({ spots: [spot], fixes: [] });
   });
 });

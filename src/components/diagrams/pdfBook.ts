@@ -51,7 +51,9 @@ function connectPages(previous: Continuation, table: PageTable, items: PageText[
   if (fig && last && items.some(i => i.str.includes("++ CONTINUE ++"))) return { fig, row: last };
 }
 
-export type PageInfo = { vw: number; vh: number; table: PageTable; codes: number; title: string | null; heading: string | null; bottom: number };
+export type PageInfo = { vw: number; vh: number; table: PageTable; codes: number; title: string | null; heading: string | null; bottom: number;
+  /** 부품표 왼쪽(그림 쪽)에 글자로 들어 있는 자리: 제목·비고. 그림 번호로 읽지 않는다 */
+  words: { x: number; y: number; w: number; h: number }[] };
 
 /** 잠깐 끊긴 연결(코드 없는 오류·5xx)이면 true — 권한·형식 오류는 다시 해도 같다 */
 function transient(e: { code?: string; message?: string; statusCode?: string | number; status?: number } | null | undefined): boolean {
@@ -103,7 +105,9 @@ export async function readBook(pdf: Pdf, opts: { loose: boolean; jd: boolean }, 
     const title = figTitle(items) ?? leadTitle(items, vw, vh);
     // 존디어 그림 이름(「Inlet Valve / Priority 1, …」): 그림 쪽과 다음 부품표 쪽을 묶는 데도 쓴다
     const heading = !title && jd ? figureHeading(items, vw, vh) : null;
-    out.info.set(n, { vw, vh, table, codes, title, heading, bottom: contentBottom(items, vh) });
+    out.info.set(n, { vw, vh, table, codes, title, heading, bottom: contentBottom(items, vh),
+      // 부품표가 없는 그림 쪽(존디어)은 번호가 글자로 들어 있기도 해서 숫자만 있는 낱말은 남긴다
+      words: items.filter((i) => codes === 0 ? !/^\d{1,3}(-\d{1,2})?$/.test(i.str.trim()) : i.x < table.tableLeft).map(({ x, y, w, h }) => ({ x, y, w, h })) });
     out.reports.push({ page: n, textCount: items.length, yanmarCodes: items.filter((i) => YANMAR_CODE_RE.test(i.str.trim().toUpperCase())).length, looseCodes: codes });
     out.plan.push({ n, cover: n === 1 && !!out.edition, yanmarTable: !!table.columns, index: isIndexPage(items, vh), codes, spots: table.hotspots.length, title: title ?? heading, docId: pageDocId(items, vh), textCount: items.length });
     page.cleanup();
@@ -142,7 +146,7 @@ export async function uploadFigures(pdf: Pdf, info: Map<number, PageInfo>, figur
     let canvas: HTMLCanvasElement;
     let offset = 0, textCallouts = 0, digitH = 0;
     let area: Rect | null = null;
-    const segs: { n: number; p: PageInfo; s: number; y0: number; y1: number; px: number; slice: HTMLCanvasElement | null }[] = [];
+    const segs: { n: number; p: PageInfo; s: number; y0: number; y1: number; px: number; slice: HTMLCanvasElement | null; offset: number }[] = [];
     if (fig.pages.length === 1 && !fig.crop) {
       // 한 쪽 그대로 (얀마 등): 지금까지처럼 바로 그린다
       const n = fig.pages[0], p = info.get(n)!, s = W / p.vw;
@@ -153,7 +157,7 @@ export async function uploadFigures(pdf: Pdf, info: Map<number, PageInfo>, figur
       canvas.height = Math.round(vp.height);
       await page.render({ canvasContext: canvas.getContext("2d")!, viewport: vp }).promise;
       page.cleanup();
-      segs.push({ n, p, s, y0: 0, y1: p.vh, px: canvas.height, slice: null });
+      segs.push({ n, p, s, y0: 0, y1: p.vh, px: canvas.height, slice: null, offset: 0 });
     } else {
       // 그림 쪽 + 부품표 쪽: 쪽마다 그린 뒤 아래쪽 쪽 번호와 빈 곳을 잘라 위아래로 잇는다
       for (const n of fig.pages) {
@@ -175,7 +179,7 @@ export async function uploadFigures(pdf: Pdf, info: Map<number, PageInfo>, figur
         slice.height = px;
         slice.getContext("2d")!.drawImage(tmp, 0, Math.round(y0 * s), tmp.width, px, 0, 0, W, px);
         tmp.width = tmp.height = 0;
-        segs.push({ n, p, s, y0, y1, px, slice });
+        segs.push({ n, p, s, y0, y1, px, slice, offset: 0 });
       }
       canvas = document.createElement("canvas");
       canvas.width = W;
@@ -192,6 +196,7 @@ export async function uploadFigures(pdf: Pdf, info: Map<number, PageInfo>, figur
     }
     const stacked = segs.length > 1 || fig.crop;
     for (const g of segs) {
+      g.offset = offset;
       const seg = { vh: g.p.vh * g.s, y0: g.y0 * g.s, offset };
       for (const h of g.p.table.hotspots) {
         // 잘라낸 아래쪽에 걸친 번호는 뺀다 (쪽 번호 띠 등)
@@ -220,6 +225,7 @@ export async function uploadFigures(pdf: Pdf, info: Map<number, PageInfo>, figur
           region: { x0: area.sx, y0: area.sy, x1: area.sx + area.sw, y1: area.sy + area.sh },
           digitH,
           valid: new Set(refs.keys()),
+          words: segs.flatMap((g) => g.p.words.map((t) => ({ x: t.x * g.s, y: (t.y - g.y0) * g.s + g.offset, w: t.w * g.s, h: t.h * g.s }))),
         });
         const spots = calloutHotspots(found, refs, canvas.width, canvas.height);
         hotspots.push(...spots);

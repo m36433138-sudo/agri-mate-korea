@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { badgeOf, bigBookFirst, boxAround, boxOfMark, centerOf, centerOn, clampView, cropBox, cropTo, fitSize, hitBox, hitMark, hitPart, linkedSheet, markWho, MAX_ZOOM, middleOf, partOfSpot, partPhotos, photoBooks, photoKey, photoTitles, progressText, pullCorner, sheetBoxOfMark, sheetParts, spotsOfPart, unionBox, zoomAround, zoomFor, zoomInto, type PartPhotoRow, type PhotoMark } from "./photoMatch";
+import { badgeOf, bigBookFirst, boxAround, boxOfMark, centerOf, centerOn, clampView, cropBox, cropTo, fitSize, hitBox, hitMark, hitPart, linkedSheet, linkedSheets, markWho, MAX_ZOOM, middleOf, partOfSpot, partPhotos, photoBooks, photoKey, photoTitles, progressText, pullCorner, sheetBoxOfMark, sheetParts, spotsOfPart, unionBox, zoomAround, zoomFor, zoomInto, type PartPhotoRow, type PhotoMark } from "./photoMatch";
 
 const box = { w: 390, h: 300 };
 describe("사진·도면 확대와 이동", () => {
@@ -215,5 +215,17 @@ describe("도면·부품 상세의 실물 사진", () => {
     const mid = cropBox([{ x: 50, y: 50 }], 4 / 3);
     expect(mid.left + mid.width / 2).toBeCloseTo(50, 6);
     expect(mid.width).toBeCloseTo(220, 6);
+  });
+});
+
+describe("사진과 이어진 도면", () => {
+  const m = (diagram_id: string | null, part_code: string, callout_no: string | null, status: "추정" | "확인함" = "확인함") => ({ diagram_id, part_code, part_name: `부품 ${part_code}`, callout_no, status });
+  it("맞춘 부품이 많은 도면부터, 도면 없이 번호로 적은 것은 빼고 같은 부품은 한 번만", () => {
+    const list = linkedSheets([m("가", "A", "1", "추정"), m("나", "B", "2"), m(null, "C", null), m("나", "D", "3-1"), m("나", "B", "2")]);
+    expect(list).toEqual([
+      { id: "나", sure: true, parts: [{ no: "2", name: "부품 B" }, { no: "3-1", name: "부품 D" }] },
+      { id: "가", sure: false, parts: [{ no: "1", name: "부품 A" }] },
+    ]);
+    expect(linkedSheets([])).toEqual([]);
   });
 });
