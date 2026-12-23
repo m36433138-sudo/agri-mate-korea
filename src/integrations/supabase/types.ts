@@ -3706,6 +3706,7 @@ export type Database = {
       }
       ledger_deletes: {
         Row: {
+          action: string
           amount: number
           customer_id: string | null
           data: NonNullable<Json>
@@ -3726,6 +3727,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          action?: string
           amount?: number
           customer_id?: string | null
           data?: NonNullable<Json>
@@ -3745,6 +3747,7 @@ export type Database = {
           undone_by_name?: string | null
         }
         Update: {
+          action?: string
           amount?: number
           customer_id?: string | null
           data?: NonNullable<Json>
@@ -3804,8 +3807,9 @@ export type Database = {
           unit: string | null
           unit_price: number
           vat_amount: number
+          _ledger_line_snap: Json | null
         }
-        ComputedFields: never
+        ComputedFields: "_ledger_line_snap"
         Insert: {
           book?: string
           created_at?: string
@@ -3874,6 +3878,73 @@ export type Database = {
             columns: ["customer_id"]
             isOneToOne: false
             referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ledger_line_fixes: {
+        Row: {
+          after: Json | null
+          after_amount: number | null
+          amount: number
+          before: Json | null
+          before_amount: number | null
+          code: string | null
+          customer_id: string | null
+          entry_date: string | null
+          fix_id: string
+          id: number
+          kind: string
+          new_amount: number | null
+          new_date: string | null
+          source_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          after?: Json | null
+          after_amount?: number | null
+          amount?: number
+          before?: Json | null
+          before_amount?: number | null
+          code?: string | null
+          customer_id?: string | null
+          entry_date?: string | null
+          fix_id: string
+          id?: never
+          kind: string
+          new_amount?: number | null
+          new_date?: string | null
+          source_key: string
+        }
+        Update: {
+          after?: Json | null
+          after_amount?: number | null
+          amount?: number
+          before?: Json | null
+          before_amount?: number | null
+          code?: string | null
+          customer_id?: string | null
+          entry_date?: string | null
+          fix_id?: string
+          id?: never
+          kind?: string
+          new_amount?: number | null
+          new_date?: string | null
+          source_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ledger_line_fixes_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ledger_line_fixes_fix_id_fkey"
+            columns: ["fix_id"]
+            isOneToOne: false
+            referencedRelation: "ledger_deletes"
             referencedColumns: ["id"]
           },
         ]
@@ -8636,7 +8707,21 @@ export type Database = {
         }[]
       }
       _is_closed_date: { Args: { p_date: string }; Returns: boolean }
+      _ledger_app_set: {
+        Args: { p_key: string; p_new: Json; p_old: Json }
+        Returns: undefined
+      }
+      _ledger_app_snap: { Args: { p_key: string }; Returns: Json }
       _ledger_balance: { Args: { p_customer: string }; Returns: number }
+      _ledger_carry_adjust: {
+        Args: {
+          p_changes: Json
+          p_code: string
+          p_customer: string
+          p_state: string
+        }
+        Returns: Json
+      }
       _ledger_carry_fix: {
         Args: {
           p_code: string
@@ -8646,6 +8731,27 @@ export type Database = {
           p_state: string
         }
         Returns: Json
+      }
+      _ledger_carry_follow: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      _ledger_carry_log: {
+        Args: { p_carry: Json; p_customer: string; p_fix: string }
+        Returns: undefined
+      }
+      _ledger_carry_rows: {
+        Args: { p_key: string }
+        Returns: {
+          a: number
+          at: string
+          ref: string
+          src: string
+        }[]
+      }
+      _ledger_carry_undo: {
+        Args: { p_after: number; p_amount: number; p_at: string; p_key: string }
+        Returns: boolean
       }
       _ledger_delete: { Args: { p: Json }; Returns: Json }
       _ledger_delta: {
@@ -8657,6 +8763,7 @@ export type Database = {
         }
         Returns: number
       }
+      _ledger_edit: { Args: { p: Json }; Returns: Json }
       _ledger_line: {
         Args: {
           p_code: string
@@ -8676,6 +8783,32 @@ export type Database = {
           p_unit_price: number
         }
         Returns: undefined
+      }
+      _ledger_line_changes: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          a: number
+          at: string
+          code: string
+          customer_id: string
+          d: string
+          ref: string
+          src: string
+        }[]
+      }
+      _ledger_line_content: { Args: { p: Json }; Returns: Json }
+      _ledger_line_snap: {
+        Args: {
+          e: Omit<
+            Database["public"]["Tables"]["ledger_entries"]["Row"],
+            Database["public"]["Tables"]["ledger_entries"]["ComputedFields"]
+          >
+        }
+        Returns: Json
+      }
+      _ledger_line_touched: {
+        Args: { p_after: string; p_key: string }
+        Returns: boolean
       }
       _ledger_move: { Args: { p: Json }; Returns: Json }
       _ledger_move_payment: {
@@ -9060,6 +9193,15 @@ export type Database = {
           vehicle_id: string
         }[]
       }
+      clear_ledger_period: {
+        Args: {
+          p_book: string
+          p_codes: string[]
+          p_from: string
+          p_to: string
+        }
+        Returns: number
+      }
       create_expense_from_tax_invoice: { Args: { p: Json }; Returns: string }
       create_ledger_repair: { Args: { p: Json }; Returns: string }
       create_part_sale: { Args: { _items: Json; _sale: Json }; Returns: string }
@@ -9110,6 +9252,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      edit_ledger_line: { Args: { p: Json }; Returns: Json }
       employee_resident_masked: {
         Args: Record<PropertyKey, never>
         Returns: {
