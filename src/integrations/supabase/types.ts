@@ -8842,6 +8842,7 @@ export type Database = {
       }
       delete_yanmar_settlement: { Args: { p_id: string }; Returns: string }
       diagram_book_shelf: { Args: Record<PropertyKey, never>; Returns: Json }
+      diagram_list: { Args: { p_since?: string }; Returns: Json }
       diagram_models: {
         Args: Record<PropertyKey, never>
         Returns: {
