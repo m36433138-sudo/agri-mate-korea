@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { useDiagrams, useDiagramImageUrl, useDiagramPartSearch, useDiagramThumbUrls, DIAGRAM_BUCKET, type Diagram } from "@/hooks/useDiagrams";
+import { useDiagrams, useDiagramImageUrl, useDiagramPartSearch, useDiagramsById, useDiagramThumbUrls, DIAGRAM_BUCKET, type Diagram } from "@/hooks/useDiagrams";
 import DiagramViewer from "@/components/diagrams/DiagramViewer";
 import { FastThumb, SlowThumb } from "@/components/diagrams/DiagramThumb";
 import { Plus, Camera, ImagePlus, Trash2, Loader2, Tag, FileUp, Sparkles, Library } from "lucide-react";
@@ -132,8 +132,11 @@ export default function DiagramsPage() {
   const location = useLocation();
   const diagramById = useMemo(() => new globalThis.Map(diagrams.map((d) => [d.id, d])), [diagrams]);
   const openIds = (params.get("d") ?? "").split(",").filter(Boolean);
-  const stack = openIds.map((id) => diagramById.get(id)).filter(Boolean) as Diagram[];
-  const selected = stack[stack.length - 1] ?? null;
+  // 다른 화면에서 도면 한 장으로 바로 들어오면 목록을 기다리지 않고 그 도면부터 연다
+  const { diagrams: oneOff, isLoading: directLoading } = useDiagramsById(openIds.filter((id) => !diagramById.has(id)));
+  const findDiagram = (id: string) => diagramById.get(id) ?? oneOff.find((d) => d.id === id);
+  const opening = openIds.length > 0 && !findDiagram(openIds[openIds.length - 1]) && (isLoading || directLoading);
+  const selected = opening ? null : openIds.map(findDiagram).filter(Boolean).pop() ?? null;
   const initialPart = params.get("p");
   const checkedParam = params.get("check");
   const listScroll = useRef<number[] | null>(null);
@@ -171,11 +174,6 @@ export default function DiagramsPage() {
   const pickCategory = (c: DiagramCategory | "전체") => { setCategory(c); setModelFilter("전체"); resetCatalog(); };
   const [term, setTerm] = useSessionState("diagrams.term", "");
   const { hits: partHits, pending: partPending } = useDiagramPartSearch(term);
-  const thumbPaths = useMemo(
-    () => (diagrams ?? []).filter((d: Diagram) => d.kind !== "photo" && d.image_path).map((d: Diagram) => d.image_path as string),
-    [diagrams],
-  );
-  const { data: thumbs, isError: thumbsFailed } = useDiagramThumbUrls(thumbPaths);
   const matches = useMemo(
     () => searchDiagrams(diagrams, term, partHits, { kind: kindTab, model: modelFilter, category, brand }),
     [diagrams, term, partHits, kindTab, modelFilter, category, brand],
@@ -197,6 +195,9 @@ export default function DiagramsPage() {
   useEffect(() => {
     if (prevFilter.current !== filterKey) { prevFilter.current = filterKey; setShown(PAGE_SIZE); }
   }, [filterKey, setShown]);
+  // 보이는 카드와 바로 다음 60장의 미리보기만 받는다
+  const thumbPaths = useMemo(() => results.slice(0, shown + PAGE_SIZE).filter((r) => r.diagram.kind !== "photo").map((r) => r.diagram.image_path), [results, shown]);
+  const thumbOf = useDiagramThumbUrls(thumbPaths);
   const moreRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const el = moreRef.current;
@@ -362,7 +363,7 @@ export default function DiagramsPage() {
       onNavigate={replaceDiagram}
       onTrash={canDelete ? () => trashDiagram(selected, closeDiagram) : undefined}
     />
-  ) : openIds.length > 0 && isLoading ? (
+  ) : opening ? (
     <div className="space-y-3"><Skeleton className="h-8 w-48" /><Skeleton className="w-full aspect-[4/3] rounded-xl" /></div>
   ) : null;
 
@@ -443,7 +444,7 @@ export default function DiagramsPage() {
             <DiagramCard
               key={r.diagram.id}
               diagram={r.diagram}
-              thumb={thumbs ? (thumbs.get(r.diagram.image_path ?? "") ?? null) : thumbsFailed ? null : undefined}
+              thumb={thumbOf(r.diagram.image_path)}
               match={r.partCount > 0 ? { codes: r.partCodes, count: r.partCount } : undefined}
               onClick={() => openDiagram(r.diagram, r.partCodes[0])}
               onDelete={canDelete ? () => trashDiagram(r.diagram) : undefined}

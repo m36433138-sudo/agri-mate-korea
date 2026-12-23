@@ -97,8 +97,8 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
       .filter(({diagram: d}) => (!edition || "=" + catalogLabel(d) === edition) && (!serial.trim() || serialInRange(serial, d)));
   }, [sheets, term, hits, model, category, edition, serial]);
   useEffect(() => { setShown(PAGE); }, [term]);
-  const thumbPaths = useMemo(() => diagrams.filter((d) => d.kind !== "photo" && d.image_path).map((d) => d.image_path as string), [diagrams]);
-  const { data: thumbs, isError: thumbsFailed } = useDiagramThumbUrls(open ? thumbPaths : []);
+  const thumbPaths = useMemo(() => open ? list.slice(0, shown).map((h) => h.diagram.image_path) : [], [open, list, shown]);
+  const thumbOf = useDiagramThumbUrls(thumbPaths);
 
   // 도면을 열었다 「목록」으로 돌아오면 보던 자리로
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -272,7 +272,7 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
                     {list.slice(0, shown).map((h) => (
                       <button key={h.diagram.id} type="button" onClick={() => openSheet(h.diagram)} aria-label={`${h.diagram.title} 열기`}
                         className="rounded-xl overflow-hidden border bg-card text-left hover:border-primary transition-colors">
-                        <DiagramThumb diagram={h.diagram} thumb={thumbs ? (thumbs.get(h.diagram.image_path ?? "") ?? null) : thumbsFailed ? null : undefined} />
+                        <DiagramThumb diagram={h.diagram} thumb={thumbOf(h.diagram.image_path)} />
                         <div className="p-2">
                           <p className="text-xs font-medium line-clamp-2 min-h-8" title={h.diagram.title}>{h.diagram.title}</p>
                           <CatalogInfo book={h.diagram} />
