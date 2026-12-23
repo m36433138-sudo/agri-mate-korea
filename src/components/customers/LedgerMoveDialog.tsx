@@ -1,33 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Info, Loader2, Undo2, UserRoundSearch } from "lucide-react";
+import { Info, Loader2, UserRoundSearch } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CustomerPickerDialog } from "@/components/quotes/PickerDialogs";
 import { db } from "@/components/partReceipts/receiptData";
-import { invalidateLedgerMoves, useCustomerLedger, type LedgerMoveRow } from "@/components/customers/ledgerData";
+import { invalidateLedgerMoves, useCustomerLedger } from "@/components/customers/ledgerData";
+import { BalanceLine, LedgerPickList } from "@/components/customers/LedgerPickList";
+import { undoMove } from "@/components/customers/LedgerHistoryDialog";
 import { useCustomerFamily } from "@/components/customers/familyData";
 import { newBookView } from "@/lib/customerLedger";
-import { carryNote, dayRange, moveItems, moveItemTitle, moveKeys, type MoveItem, type MoveResult } from "@/lib/ledgerMove";
+import { carryNote, moveItems, moveKeys, type MoveResult } from "@/lib/ledgerMove";
 import { signedWon } from "@/lib/ledgerSlip";
 import { cn } from "@/lib/utils";
 
 type Who = { id: string; name: string };
-const RECENT_DAYS = 40;
-
-/** 되돌리기 (알림의 「되돌리기」와 옮긴 기록 창이 같이 쓴다) */
-async function undoMove(id: string, after: () => void) {
-  const { data, error } = await db.rpc("undo_ledger_move", { p_move: id });
-  if (error) { toast.error("되돌리지 못했어요", { description: error.message }); return; }
-  after();
-  const skipped = Number(data?.skipped ?? 0);
-  toast.success("원래 고객 장부로 되돌렸어요", { description: skipped ? `${skipped}건은 그 뒤에 바뀌어서 그대로 뒀어요.` : undefined });
-}
 
 /**
  * 거래 원장의 거래를 다른 고객 장부로 옮긴다 (잘못 올렸을 때, 대신 계산해 줄 때).
@@ -45,7 +35,6 @@ export function LedgerMoveDialog({ open, onOpenChange, customer, dates }: {
   const [state, setState] = useState<"auto" | "done" | "not_done">("auto");
   const [note, setNote] = useState("");
   const [pickOpen, setPickOpen] = useState(false);
-  const [days, setDays] = useState(RECENT_DAYS);
   const [busy, setBusy] = useState(false);
   const dateKey = dates?.join(",") ?? "";
 
@@ -57,7 +46,7 @@ export function LedgerMoveDialog({ open, onOpenChange, customer, dates }: {
   const loaded = !!data;
   useEffect(() => {
     if (!open) return;
-    setTo(null); setTag(null); setState("auto"); setNote(""); setDays(RECENT_DAYS);
+    setTo(null); setTag(null); setState("auto"); setNote("");
   }, [open, customer.id]);
   // 열 때 한 번만 고른다 (원장을 다시 읽어 와도 고르던 것은 그대로)
   const ready = useRef(false);
@@ -71,11 +60,6 @@ export function LedgerMoveDialog({ open, onOpenChange, customer, dates }: {
   const chosen = items.filter((i) => picked.has(i.id));
   const keys = moveKeys(chosen);
   const total = chosen.reduce((s, i) => s + i.amount, 0);
-  const byDay = useMemo(() => {
-    const m = new Map<string, MoveItem[]>();
-    for (const i of items) m.set(i.date, [...(m.get(i.date) ?? []), i]);
-    return [...m.entries()];
-  }, [items]);
   const relatives = (fam?.relations ?? []).map((r) => ({ id: r.other_id, name: r.other_name }));
 
   const params = { from_customer: customer.id, to_customer: to?.id, keys, keep_tag: tag ?? true, mj_state: state };
@@ -120,36 +104,7 @@ export function LedgerMoveDialog({ open, onOpenChange, customer, dates }: {
         <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden space-y-4 -mx-1 px-1">
           <section className="space-y-2">
             <p className="text-sm font-semibold">1. 옮길 거래</p>
-            {isLoading ? <Skeleton className="h-32 rounded-2xl" /> : !byDay.length ? <p className="rounded-2xl border p-4 text-center text-sm text-muted-foreground">옮길 거래가 없어요.</p> : (
-              <ul className="rounded-2xl border divide-y overflow-hidden">
-                {byDay.slice(0, days).map(([d, list]) => {
-                  const free = list.filter((i) => !i.blocked).map((i) => i.id);
-                  const on = free.length > 0 && free.every((i) => picked.has(i));
-                  return (
-                    <li key={d} className="p-3">
-                      <label className="flex items-center gap-2 cursor-pointer">
-                        <Checkbox checked={on} disabled={!free.length} onCheckedChange={(v) => flip(free, !!v)} aria-label={`${d} 모두 고르기`} />
-                        <span className="font-semibold tabular-nums text-sm">{d}</span>
-                      </label>
-                      <ul className="mt-1.5 space-y-0.5 pl-6">
-                        {list.map((i) => (
-                          <li key={i.id}>
-                            <label className={cn("flex items-start gap-2 rounded-lg px-1.5 py-1 text-sm", i.blocked ? "text-muted-foreground" : "cursor-pointer hover:bg-muted/50")}>
-                              <Checkbox className="mt-0.5" checked={picked.has(i.id)} disabled={!!i.blocked} onCheckedChange={(v) => flip([i.id], !!v)} />
-                              <span className="min-w-0 flex-1 break-words">{moveItemTitle(i)}
-                                {i.blocked && <span className="block text-[11px]">{i.blocked}</span>}
-                              </span>
-                              {i.amount !== 0 && <span className={cn("shrink-0 tabular-nums font-medium", i.amount < 0 && "text-sky-700 dark:text-sky-300")}>{signedWon(i.amount)}</span>}
-                            </label>
-                          </li>
-                        ))}
-                      </ul>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            {byDay.length > days && <Button variant="outline" size="sm" className="w-full" onClick={() => setDays((n) => n + RECENT_DAYS)}>지난 거래 더 보기</Button>}
+            <LedgerPickList key={`${customer.id}${open}`} items={items} picked={picked} onFlip={flip} loading={isLoading} empty="옮길 거래가 없어요." />
           </section>
 
           <section className="space-y-2">
@@ -185,6 +140,8 @@ export function LedgerMoveDialog({ open, onOpenChange, customer, dates }: {
                   <>
                     <BalanceLine name={customer.name} {...p.from} />
                     <BalanceLine name={to.name} {...p.to} />
+                    {!!p.together?.length && <p className="flex gap-1.5 text-xs text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />같은 기계 거래라 함께 옮겨요: {p.together.join(", ")}</p>}
+                    {chosen.some((i) => i.lines[0].source === "machine") && <p className="flex gap-1.5 text-xs text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />기계 주인도 {to.name}님으로 바뀌어요.</p>}
                     {carryNote(p) && <p className="flex gap-1.5 text-xs text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />{carryNote(p)}</p>}
                     {(p.ask || state !== "auto") && (
                       <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 space-y-2">
@@ -214,55 +171,3 @@ export function LedgerMoveDialog({ open, onOpenChange, customer, dates }: {
     </Dialog>
   );
 }
-
-function BalanceLine({ name, before, after }: { name: string; before: number; after: number }) {
-  return (
-    <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-      <span className="min-w-0 break-words font-semibold">{name}</span>
-      <span className="ml-auto flex items-center gap-1.5 tabular-nums">
-        <span className="text-muted-foreground">{signedWon(before)}</span><ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
-        <b className={cn(after < 0 && "text-sky-700 dark:text-sky-300")}>{signedWon(after)}</b>
-      </span>
-    </p>
-  );
-}
-
-/** 이 고객 장부에서 나가거나 들어온 옮긴 기록 + 되돌리기 */
-export function LedgerMovesDialog({ open, onOpenChange, customer, moves, canManage }: {
-  open: boolean; onOpenChange: (v: boolean) => void; customer: Who; moves: LedgerMoveRow[]; canManage: boolean;
-}) {
-  const qc = useQueryClient();
-  const [busy, setBusy] = useState<string | null>(null);
-  const undo = async (m: LedgerMoveRow) => {
-    if (!confirm(`${m.to_name}님 장부로 옮긴 거래 ${m.line_count}건을 ${m.from_name}님 장부로 되돌릴까요?`)) return;
-    setBusy(m.id);
-    await undoMove(m.id, () => invalidateLedgerMoves(qc));
-    setBusy(null);
-  };
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[calc(100vw-1rem)] sm:max-w-lg max-h-[88vh] overflow-y-auto">
-        <DialogHeader className="text-left">
-          <DialogTitle>옮긴 기록 · {customer.name}</DialogTitle>
-          <DialogDescription>이 장부에서 다른 고객에게 보냈거나 받아 온 거래예요.</DialogDescription>
-        </DialogHeader>
-        <ul className="divide-y rounded-2xl border">
-          {moves.map((m) => (
-            <li key={m.id} className={cn("p-3 space-y-1 text-sm", m.undone_at && "opacity-60")}>
-              <p className="flex flex-wrap items-center gap-x-1.5 font-semibold">
-                <span>{m.from_name}</span><ArrowRight className="h-3.5 w-3.5 text-muted-foreground" /><span>{m.to_name}</span>
-                <span className="ml-auto tabular-nums">{signedWon(m.amount)}</span>
-              </p>
-              <p className="text-xs text-muted-foreground">{dayRange(m.first_date, m.last_date)} 거래 {m.line_count}건{m.keep_tag ? " · 이름표 남김" : ""} · {m.moved_by_name ?? "시스템"} {kst(m.moved_at)}</p>
-              {m.note && <p className="text-xs">{m.note}</p>}
-              <p className="line-clamp-2 break-words text-xs text-muted-foreground">{m.lines.filter((l) => l.kind !== "carry").map((l) => l.label).filter(Boolean).join(", ")}</p>
-              {m.undone_at ? <p className="text-xs font-medium">되돌렸어요 · {m.undone_by_name ?? ""} {kst(m.undone_at)}</p>
-                : canManage && <Button size="sm" variant="outline" className="gap-1" disabled={busy === m.id} onClick={() => void undo(m)}><Undo2 className="h-4 w-4" />되돌리기</Button>}
-            </li>
-          ))}
-        </ul>
-      </DialogContent>
-    </Dialog>
-  );
-}
-const kst = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(0, 16).replace("T", " ");

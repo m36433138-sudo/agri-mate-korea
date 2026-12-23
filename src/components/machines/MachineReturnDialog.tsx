@@ -12,9 +12,10 @@ import { FormDialogTopBar, formDialogBodyClass, formDialogContentClass } from "@
 import { db, invalidateUsed, kstToday, manwon, won } from "@/components/used/usedData";
 import { isUnknownSerial } from "@/lib/machineValidation";
 import {
-  RETURN_SUGGEST_DAYS, daysSince, emptyReturnForm, returnPayload, returnProblems, returnRefund, type FuelMoved, type ReturnForm, type ReturnTradeIn,
+  RETURN_SUGGEST_DAYS, daysSince, emptyReturnForm, returnPayload, returnProblems, returnRefund, suggestedRefund, type FuelMoved, type ReturnForm, type ReturnTradeIn,
 } from "@/lib/machineSale";
 import { useHelpForm } from "@/lib/helpContext";
+import { useCustomerFamily } from "@/components/customers/familyData";
 import { returnUnitsPayload, returnUnitsTotal, type ReturnUnit, type ReturnUnitAction } from "@/lib/machineKind";
 import { cn } from "@/lib/utils";
 
@@ -81,9 +82,13 @@ export default function MachineReturnDialog({ open, onOpenChange, machine, onUse
   const days = daysSince(machine.sale_date, today);
   const late = days != null && days > RETURN_SUGGEST_DAYS;
   // 같이 반납하는 작업기 값도 돌려준다 (손님이 가지는 작업기 값은 그대로 청구)
-  const autoRefund = returnRefund(machine.sale_price, f.deduction, tradeIns, f.tradeIns) + returnUnitsTotal(units, unitPicks);
+  const fullRefund = returnRefund(machine.sale_price, f.deduction, tradeIns, f.tradeIns) + returnUnitsTotal(units, unitPicks);
+  // 아직 안 받은 돈은 돌려줄 돈이 아니다: 원장 잔액(미수 함께면 대표 장부)이 남은 만큼 빼고 채워 준다
+  const { data: fam, isLoading: famLoading } = useCustomerFamily(open ? machine.customer_id : null);
+  const owed = !machine.customer_id || !fam ? null : fam.outstanding[fam.head?.id ?? machine.customer_id] ?? 0;
+  const autoRefund = suggestedRefund(fullRefund, owed);
   const refund = f.refundTouched ? Number(digits(f.refund)) || 0 : autoRefund;
-  const problems = returnProblems(f, tradeIns, machine.sale_date);
+  const problems = [...returnProblems(f, tradeIns, machine.sale_date), ...(famLoading && !f.refundTouched ? ["손님 잔액을 확인하는 중이에요. 잠깐만 기다려 주세요"] : [])];
   const set = <K extends keyof ReturnForm>(k: K, v: ReturnForm[K]) => setF((x) => ({ ...x, [k]: v }));
 
   const steps = useMemo(() => {
@@ -149,7 +154,10 @@ export default function MachineReturnDialog({ open, onOpenChange, machine, onUse
               {onUseTradeIn && <Button type="button" size="sm" variant="outline" className="gap-1" onClick={() => { onOpenChange(false); onUseTradeIn(); }}><Undo2 className="h-4 w-4" />중고 인수로 하기</Button>}
             </div>
           ) : (
-            <p className="text-xs text-muted-foreground">판매를 없던 일로 해요. 손님이 오래 쓰다가 다시 파는 거면 「중고 인수」를 쓰세요.</p>
+            <p className="text-xs text-muted-foreground">
+              판매를 없던 일로 해요. 손님이 오래 쓰다가 다시 파는 거면 「중고 인수」를 쓰세요.
+              금액이나 손님을 잘못 넣은 판매면 이 창을 닫고 「소유 · 판매 이력」 줄의 ⋯에서 지우거나 옮기는 게 맞아요. 반납 기록이 안 남아요.
+            </p>
           )}
 
           <section className="space-y-3">
@@ -210,10 +218,15 @@ export default function MachineReturnDialog({ open, onOpenChange, machine, onUse
                 <p className="text-[11px] text-muted-foreground">
                   {f.refundTouched
                     ? <button type="button" className="text-primary underline" onClick={() => setF((x) => ({ ...x, refund: "", refundTouched: false }))}>자동 계산으로 ({manwon(autoRefund)})</button>
-                    : units.length ? "판매가 + 같이 반납하는 작업기 값 − 공제액 − 돌려주는 보상 중고값" : "판매가 − 공제액 − 돌려주는 보상 중고값"}
+                    : `${units.length ? "판매가 + 같이 반납하는 작업기 값" : "판매가"} − 공제액 − 돌려주는 보상 중고값${owed ? " − 아직 안 받은 돈" : ""}`}
                 </p>
               </div>
             </div>
+            {owed != null && owed > 0 && autoRefund < fullRefund && (
+              <p className="rounded-xl bg-amber-500/10 p-2.5 text-xs text-amber-800 dark:text-amber-300">
+                {buyer}님에게 아직 못 받은 돈이 {won(owed)} 있어요. {autoRefund === 0 ? "받은 돈이 없으니 돌려줄 돈도 0원으로 뒀어요." : `그래서 돌려줄 돈을 ${won(autoRefund)}으로 뒀어요.`} 판매가는 장부에서 따로 빠져요. 실제로 돌려준 돈이 다르면 고쳐 주세요.
+              </p>
+            )}
             <p className="text-xs text-muted-foreground">저장하면 고객 거래 원장에 매출 취소(−판매가)·공제·환불 지급이 적혀 잔액이 맞춰져요. 천년경영도 같이 쓰는 동안은 그쪽에도 매출 취소 전표를 넣어 주세요.</p>
           </section>
 

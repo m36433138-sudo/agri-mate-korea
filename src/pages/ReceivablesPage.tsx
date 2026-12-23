@@ -20,6 +20,7 @@ import { LedgerSlipDialog } from "@/components/customers/LedgerEntryDialogs";
 import { CustomerPickerDialog } from "@/components/quotes/PickerDialogs";
 import { ReceivableFixDialog } from "@/components/receivables/ReceivableFixDialog";
 import { LedgerMoveDialog } from "@/components/customers/LedgerMoveDialog";
+import { LedgerDeleteDialog } from "@/components/customers/LedgerDeleteDialog";
 import { LedgerSwitchChip } from "@/components/receivables/LedgerSwitchChip";
 import { membersByHead, useFamilyMembers } from "@/components/customers/familyData";
 import { accountRecordLine } from "@/lib/mjReconcile";
@@ -175,6 +176,7 @@ export default function ReceivablesPage() {
   const [promiseFor, setPromiseFor] = useState<PromiseTarget | null>(null);
   const [fixFor, setFixFor] = useState<PromiseTarget | null>(null);
   const [moveFor, setMoveFor] = useState<{ id: string; name: string } | null>(null);
+  const [deleteFor, setDeleteFor] = useState<{ id: string; name: string } | null>(null);
   const { data: switchDate } = useLedgerSwitchDate();
   const { data: promiseData } = usePromises();
   // 천년경영(장부 전환 전)과 두 번 잡힌 것 같은 거래 수 — 탭에 숫자로
@@ -363,8 +365,9 @@ export default function ReceivablesPage() {
       {(canManage || isAdmin) && <PaymentSlipDialog open={slipOpen} onOpenChange={setSlipOpen} />}
       {(canManage || isAdmin) && <CustomerPickerDialog open={pickOpen} onOpenChange={setPickOpen} onPick={(c) => { setPickOpen(false); setSlipFor({ id: c.id, name: c.name }); }} />}
       {slipFor && <LedgerSlipDialog open={!!slipFor} onOpenChange={(v) => !v && setSlipFor(null)} customer={slipFor} />}
-      {fixFor && <ReceivableFixDialog open onOpenChange={(v) => !v && setFixFor(null)} customer={fixFor} balance={fixFor.outstanding} onMove={() => setMoveFor(fixFor)} />}
+      {fixFor && <ReceivableFixDialog open onOpenChange={(v) => !v && setFixFor(null)} customer={fixFor} balance={fixFor.outstanding} onMove={() => setMoveFor(fixFor)} onDelete={() => setDeleteFor(fixFor)} />}
       {moveFor && <LedgerMoveDialog open onOpenChange={(v) => !v && setMoveFor(null)} customer={moveFor} />}
+      {deleteFor && <LedgerDeleteDialog open onOpenChange={(v) => !v && setDeleteFor(null)} customer={deleteFor} />}
       <PromiseDialog open={!!promiseFor} onOpenChange={(v) => !v && setPromiseFor(null)} customer={promiseFor} outstanding={promiseFor?.outstanding} />
 
       <FinanceModal

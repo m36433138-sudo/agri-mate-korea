@@ -20,10 +20,12 @@ const chip = (on: boolean) => cn("h-9 rounded-full border px-3.5 text-sm", on ? 
  * 미수 정정: 맞는 잔액을 적으면 차이를 계산하고, 까닭을 고르면 그에 맞는 전표(입금·할인·빼기·더하기)로 적는다.
  * 숫자만 고치지 않고 거래로 남겨서 원장과 잔액이 늘 같다. 「다른 분 거래예요」는 옮기기 창으로 넘긴다.
  */
-export function ReceivableFixDialog({ open, onOpenChange, customer, balance, onMove }: {
+export function ReceivableFixDialog({ open, onOpenChange, customer, balance, onMove, onDelete }: {
   open: boolean; onOpenChange: (v: boolean) => void; customer: { id: string; name: string }; balance: number;
   /** 「다른 분 거래예요」 → 옮기기 */
   onMove: () => void;
+  /** 「잘못·두 번 올렸어요」 → 그 거래를 찾아 지우기 */
+  onDelete: () => void;
 }) {
   const qc = useQueryClient();
   const { data: switchDate } = useLedgerSwitchDate();
@@ -95,6 +97,12 @@ export function ReceivableFixDialog({ open, onOpenChange, customer, balance, onM
           )}
           {picked && (
             <div className="space-y-3">
+              {picked.id === "wrong" && (
+                <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-muted/50 p-3 text-sm">
+                  <span className="min-w-0 flex-1">CSGM에서 넣은 거래면 그 거래를 지우는 게 깔끔해요.</span>
+                  <Button type="button" size="sm" variant="outline" className="bg-background" onClick={() => { onOpenChange(false); onDelete(); }}>거래 골라 지우기</Button>
+                </div>
+              )}
               {(picked.id === "missing" || picked.id === "wrong") && (
                 <div className="space-y-1.5"><Label htmlFor="fix-item">{picked.id === "missing" ? "무슨 거래예요?" : "무슨 거래를 잘못 올렸어요? (안 적어도 돼요)"}</Label>
                   <Input id="fix-item" value={item} maxLength={100} onChange={(e) => setItem(e.target.value)} placeholder={picked.id === "missing" ? "예: 엔진오일 교환" : "예: 12/8 로우더 두 번 적음"} /></div>
