@@ -897,6 +897,13 @@
       "when": 1798013134312,
       "tag": "0127_machine_trade_fix",
       "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1798018551554,
+      "tag": "0128_ledger_line_edit",
+      "breakpoints": true
     }
   ]
 }

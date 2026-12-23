@@ -8,10 +8,10 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { db } from "@/components/partReceipts/receiptData";
 import { invalidateLedgerMoves, useCustomerLedger } from "@/components/customers/ledgerData";
-import { BalanceLine, LedgerPickList } from "@/components/customers/LedgerPickList";
+import { BalanceLine, CarryAsk, LedgerPickList, type MjState } from "@/components/customers/LedgerPickList";
 import { undoDelete } from "@/components/customers/LedgerHistoryDialog";
 import { newBookView } from "@/lib/customerLedger";
-import { deleteItems, deleteNotes, machineActText, moveKeys, type DeleteResult } from "@/lib/ledgerMove";
+import { carryNote, deleteItems, deleteNotes, machineActText, mjKeepNote, moveKeys, type DeleteResult } from "@/lib/ledgerMove";
 import { signedWon } from "@/lib/ledgerSlip";
 import { cn } from "@/lib/utils";
 
@@ -46,6 +46,7 @@ export function LedgerDeleteDialog({ open, onOpenChange, customer, dates, only }
   const { data, isLoading } = useCustomerLedger(customer.id, open);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [note, setNote] = useState("");
+  const [state, setState] = useState<MjState>("auto");
   const [busy, setBusy] = useState(false);
   const dateKey = dates?.join(",") ?? "";
 
@@ -60,7 +61,7 @@ export function LedgerDeleteDialog({ open, onOpenChange, customer, dates, only }
     if (!open) { ready.current = false; return; }
     if (!loaded || ready.current) return;
     ready.current = true;
-    setNote("");
+    setNote(""); setState("auto");
     const free = items.filter((i) => !i.blocked);
     setPicked(new Set(only ? [only] : dateKey && free.length === 1 ? [free[0].id] : []));
   }, [open, loaded, items, only, dateKey]);
@@ -69,34 +70,35 @@ export function LedgerDeleteDialog({ open, onOpenChange, customer, dates, only }
   const keys = moveKeys(chosen);
   const total = chosen.reduce((s, i) => s + i.amount, 0);
   const preview = useQuery({
-    queryKey: ["ledger-delete-preview", customer.id, [...keys].sort().join("|")],
+    queryKey: ["ledger-delete-preview", customer.id, [...keys].sort().join("|"), state],
     enabled: open && keys.length > 0 && !busy,
     retry: false, staleTime: 0, gcTime: 0,
     queryFn: async () => {
-      const { data: r, error } = await db.rpc("delete_ledger_lines", { p: { customer_id: customer.id, keys, dry: true } });
+      const { data: r, error } = await db.rpc("delete_ledger_lines", { p: { customer_id: customer.id, keys, mj_state: state, dry: true } });
       if (error) throw new Error(error.message);
       return r as DeleteResult;
     },
   });
   const p = preview.data;
-  const missing = !keys.length ? "지울 거래를 골라 주세요" : preview.error ? (preview.error as Error).message : null;
+  const missing = !keys.length ? "지울 거래를 골라 주세요" : preview.error ? (preview.error as Error).message : p?.ask ? "천년경영에서도 지웠는지 골라 주세요" : null;
 
   const save = async () => {
     if (missing) return toast.error(missing);
     if (!p) return;
     setBusy(true);
-    const { data: r, error } = await db.rpc("delete_ledger_lines", { p: { customer_id: customer.id, keys, note } });
+    const { data: r, error } = await db.rpc("delete_ledger_lines", { p: { customer_id: customer.id, keys, mj_state: state, note } });
     setBusy(false);
     if (error) return toast.error("지우지 못했어요", { description: error.message });
     const res = r as DeleteResult;
     invalidateLedgerMoves(qc);
     toast.success(`거래 ${res.line_count}건을 지웠어요`, {
-      description: `${customer.name} 잔액 ${signedWon(res.after ?? 0)} · 「옮기고 지운 기록」에서도 되살릴 수 있어요`,
+      description: `${customer.name} 잔액 ${signedWon(res.after ?? 0)} · 「고치고 옮기고 지운 기록」에서도 되살릴 수 있어요`,
       duration: 10_000, action: { label: "되살리기", onClick: () => void undoDelete(res.delete_id!, () => invalidateLedgerMoves(qc)) },
     });
     onOpenChange(false);
   };
-  const flip = (ids: string[], on: boolean) => setPicked((s) => { const n = new Set(s); ids.forEach((i) => (on ? n.add(i) : n.delete(i))); return n; });
+  const mj = chosen.some((i) => i.lines[0].source === "mjsoft");
+  const flip = (ids: string[], on: boolean) => { setState("auto"); setPicked((s) => { const n = new Set(s); ids.forEach((i) => (on ? n.add(i) : n.delete(i))); return n; }); };
 
   return (
     <Dialog open={open} onOpenChange={(v) => !busy && onOpenChange(v)}>
@@ -115,7 +117,10 @@ export function LedgerDeleteDialog({ open, onOpenChange, customer, dates, only }
               {preview.isFetching && !p ? <p className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />지우면 어떻게 되는지 계산하는 중…</p>
                 : preview.error ? <p className="text-destructive">{(preview.error as Error).message}</p>
                 : p && (
-                  <DeletePreview name={`${customer.name} 잔액`} p={p} notes={deleteNotes(chosen)} />
+                  <>
+                    <DeletePreview name={`${customer.name} 잔액`} p={p} notes={[...deleteNotes(chosen), ...[carryNote(p, "delete"), mj ? mjKeepNote("delete") : null].filter((v): v is string => !!v)]} />
+                    <CarryAsk act="delete" ask={p.ask} state={state} onState={setState} />
+                  </>
                 )}
             </section>
           )}

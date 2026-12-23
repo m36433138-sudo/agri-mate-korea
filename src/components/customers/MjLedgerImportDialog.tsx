@@ -139,11 +139,11 @@ export function MjLedgerImportDialog({ open, onOpenChange }: { open: boolean; on
         const { error } = await db.from("customer_legacy_codes").upsert(links.slice(i, i + 500), { onConflict: "book,code", ignoreDuplicates: true });
         if (error) throw new Error(error.message);
       }
-      // 3) 파일 기간의 기존 줄을 거래처별로 지운다 — 천년경영에서 고치거나 지운 전표가 남지 않게
+      // 3) 파일 기간의 기존 줄을 거래처별로 지운다 — 천년경영에서 고치거나 지운 전표가 남지 않게 (CSGM에서 이 기간으로 날짜를 고친 줄은 남긴다)
       setProgress({ done: 0, total: prep.ranges.length, note: "기존 기간 정리 중" });
       for (const [k, r] of prep.ranges.entries()) {
         for (let i = 0; i < r.codes.length; i += 200) {
-          const { error } = await db.from("ledger_entries").delete().eq("book", r.book).gte("entry_date", r.start).lte("entry_date", r.end).in("legacy_customer_code", r.codes.slice(i, i + 200));
+          const { error } = await db.rpc("clear_ledger_period", { p_book: r.book, p_from: r.start, p_to: r.end, p_codes: r.codes.slice(i, i + 200) });
           if (error) throw new Error(error.message);
         }
         setProgress((p) => ({ ...p, done: k + 1 }));
@@ -161,7 +161,7 @@ export function MjLedgerImportDialog({ open, onOpenChange }: { open: boolean; on
         setProgress((p) => ({ ...p, done: Math.min(rows.length, i + 500) }));
       }
       const skipped = prep.entries.length - rows.length;
-      setResult(`원장 ${added.toLocaleString("ko-KR")}줄을 넣었어요${rows.length - added ? ` (이미 있던 ${(rows.length - added).toLocaleString("ko-KR")}줄은 건너뜀)` : ""}.`
+      setResult(`원장 ${added.toLocaleString("ko-KR")}줄을 넣었어요${rows.length - added ? ` (이미 있거나 CSGM에서 지운 ${(rows.length - added).toLocaleString("ko-KR")}줄은 건너뜀)` : ""}.`
         + (createNew && prep.newGroups.length ? ` 새 고객 ${prep.newGroups.length}명 등록.` : "")
         + (skipped ? ` 앱 고객과 잇지 못한 거래처의 ${skipped.toLocaleString("ko-KR")}줄은 넣지 않았어요.` : ""));
       qc.invalidateQueries({ queryKey: ["customers"] });

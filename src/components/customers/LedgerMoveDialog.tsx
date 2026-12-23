@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { CustomerPickerDialog } from "@/components/quotes/PickerDialogs";
 import { db } from "@/components/partReceipts/receiptData";
 import { invalidateLedgerMoves, useCustomerLedger } from "@/components/customers/ledgerData";
-import { BalanceLine, LedgerPickList } from "@/components/customers/LedgerPickList";
+import { BalanceLine, CarryAsk, LedgerPickList, type MjState } from "@/components/customers/LedgerPickList";
 import { undoMove } from "@/components/customers/LedgerHistoryDialog";
 import { useCustomerFamily } from "@/components/customers/familyData";
 import { newBookView } from "@/lib/customerLedger";
@@ -21,10 +21,10 @@ type Who = { id: string; name: string };
 
 /**
  * 거래 원장의 거래를 다른 고객 장부로 옮긴다 (잘못 올렸을 때, 대신 계산해 줄 때).
- * dates가 있으면 그 날들의 거래를 모두 고른 채로 열고, 없으면 최근 거래에서 고른다.
+ * dates가 있으면 그 날들의 거래를 모두 고른 채로 열고, only면 그 거래만 고른 채로, 없으면 최근 거래에서 고른다.
  */
-export function LedgerMoveDialog({ open, onOpenChange, customer, dates }: {
-  open: boolean; onOpenChange: (v: boolean) => void; customer: Who; dates?: string[];
+export function LedgerMoveDialog({ open, onOpenChange, customer, dates, only }: {
+  open: boolean; onOpenChange: (v: boolean) => void; customer: Who; dates?: string[]; only?: string;
 }) {
   const qc = useQueryClient();
   const { data, isLoading } = useCustomerLedger(customer.id, open);
@@ -32,7 +32,7 @@ export function LedgerMoveDialog({ open, onOpenChange, customer, dates }: {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [to, setTo] = useState<Who | null>(null);
   const [tag, setTag] = useState<boolean | null>(null);
-  const [state, setState] = useState<"auto" | "done" | "not_done">("auto");
+  const [state, setState] = useState<MjState>("auto");
   const [note, setNote] = useState("");
   const [pickOpen, setPickOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -40,8 +40,8 @@ export function LedgerMoveDialog({ open, onOpenChange, customer, dates }: {
 
   const items = useMemo(() => {
     const all = moveItems(newBookView(data?.lines ?? []));
-    const only = dateKey ? new Set(dateKey.split(",")) : null;
-    return all.filter((i) => !only || only.has(i.date)).sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+    const days = dateKey ? new Set(dateKey.split(",")) : null;
+    return all.filter((i) => !days || days.has(i.date)).sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
   }, [data, dateKey]);
   const loaded = !!data;
   useEffect(() => {
@@ -54,8 +54,8 @@ export function LedgerMoveDialog({ open, onOpenChange, customer, dates }: {
     if (!open) { ready.current = false; return; }
     if (!loaded || ready.current) return;
     ready.current = true;
-    setPicked(new Set(dateKey ? items.filter((i) => !i.blocked).map((i) => i.id) : []));
-  }, [open, loaded, dateKey, items]);
+    setPicked(new Set(only ? [only] : dateKey ? items.filter((i) => !i.blocked).map((i) => i.id) : []));
+  }, [open, loaded, dateKey, items, only]);
 
   const chosen = items.filter((i) => picked.has(i.id));
   const keys = moveKeys(chosen);
@@ -143,15 +143,7 @@ export function LedgerMoveDialog({ open, onOpenChange, customer, dates }: {
                     {!!p.together?.length && <p className="flex gap-1.5 text-xs text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />같은 기계 거래라 함께 옮겨요: {p.together.join(", ")}</p>}
                     {chosen.some((i) => i.lines[0].source === "machine") && <p className="flex gap-1.5 text-xs text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />기계 주인도 {to.name}님으로 바뀌어요.</p>}
                     {carryNote(p) && <p className="flex gap-1.5 text-xs text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />{carryNote(p)}</p>}
-                    {(p.ask || state !== "auto") && (
-                      <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 space-y-2">
-                        <p className="text-amber-800 dark:text-amber-200">천년경영에서도 이 거래를 이미 옮겼나요? 그 뒤에 가져온 이월 금액만으로는 알 수 없어요.</p>
-                        <div className="flex flex-wrap gap-2">
-                          <Button size="sm" variant={state === "done" ? "default" : "outline"} onClick={() => setState("done")}>네, 이미 옮겼어요</Button>
-                          <Button size="sm" variant={state === "not_done" ? "default" : "outline"} onClick={() => setState("not_done")}>아니요, 아직이에요</Button>
-                        </div>
-                      </div>
-                    )}
+                    <CarryAsk act="move" ask={p.ask} state={state} onState={setState} />
                   </>
                 )}
             </section>

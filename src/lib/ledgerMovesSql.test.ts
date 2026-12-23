@@ -1,6 +1,6 @@
 /** 0125 거래 옮기기·전환일 미리보기 SQL을 임시 Postgres(PGlite)에서 돌려 보는 시험 (.pgtmp 에 받아 두었을 때만) */
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { A, B, BOSS, C, hasPglite, id, NOBODY, openLedgerDb, type Q } from "@/test/ledgerSql";
+import { A, B, BOSS, C, hasPglite, id, NOBODY, openTradeDb, type Q } from "@/test/ledgerSql";
 
 describe.skipIf(!hasPglite)("거래 옮기기 SQL (임시 Postgres)", () => {
   let q: Q;
@@ -20,7 +20,7 @@ describe.skipIf(!hasPglite)("거래 옮기기 SQL (임시 Postgres)", () => {
     "SELECT source_key, legacy_customer_code AS code, for_customer_id AS f, total_amount AS total FROM public.ledger_entries WHERE customer_id = $1 ORDER BY entry_date, source_key", [c]);
 
   beforeAll(async () => {
-    ({ q } = await openLedgerDb());
+    ({ q } = await openTradeDb());
   });
   beforeEach(async () => {
     await q("SELECT set_config('app.uid', $1, false)", [BOSS]);
@@ -98,8 +98,7 @@ describe.skipIf(!hasPglite)("거래 옮기기 SQL (임시 Postgres)", () => {
     await q("INSERT INTO public.part_sale_items (sale_id, part_code, part_name, quantity, unit_price) VALUES ($1, 'P-1', '벨트', 2, 100)", [id(12)]);
     await q("INSERT INTO public.part_sales (id, sale_date, customer_id) VALUES ($1, '2026-12-06', $2)", [id(12), A]);
     await q("SELECT public._ledger_line($1, 'slip', $2, 1, '2026-12-07', 'sale', NULL, '공임', NULL, 1, 70, 70, 0, 0, false)", [A, id(13)]);
-    await q("INSERT INTO public.finance_records (id, record_type, source_type, customer_id, amount) VALUES ($1, 'receivable', 'manual', $2, 30)", [id(14), A]);
-    await q("SELECT public._ledger_line($1, 'manual', $2, 1, '2026-12-08', 'sale', NULL, '직접', NULL, NULL, 0, 30, 0, 0, false)", [A, id(14)]);
+    await q("INSERT INTO public.finance_records (id, record_type, source_type, customer_id, amount, created_at) VALUES ($1, 'receivable', 'manual', $2, 30, '2026-12-08T03:00:00Z')", [id(14), A]);
     const acc = (await q<{ r: string }>("SELECT public._refresh_customer_account($1, true) AS r", [A]))[0].r;
     await q("INSERT INTO public.finance_payments (id, finance_id, amount, paid_date, method, origin_type, origin_id) VALUES ($1, $2, 200, '2026-12-05', '현금', 'repair', $3)", [id(15), acc, id(11)]);
     await q("INSERT INTO public.finance_payments (id, finance_id, amount, paid_date, batch_id) VALUES ($1, $2, 60, '2026-12-09', $4), ($3, $2, 5, '2026-12-09', $4)", [id(16), acc, id(17), id(18)]);
@@ -122,10 +121,9 @@ describe.skipIf(!hasPglite)("거래 옮기기 SQL (임시 Postgres)", () => {
     expect(await rows(B)).toEqual([]);
   });
 
-  it("막는 것: 권한 없음, 같은 고객, 미수 함께인 고객, 이월·구천년·비교용·기계 판매 줄, 입금 문자에서 온 입금, 바뀐 줄", async () => {
+  it("막는 것: 권한 없음, 같은 고객, 미수 함께인 고객, 이월·구천년·비교용 줄, 입금 문자에서 온 입금, 바뀐 줄", async () => {
     const sale = await mj(A, "a1", "2026-07-27", "sale", 300), carry = await mj(A, "a1", "2026-01-01", "carry", 0), late = await mj(A, "a1", "2026-12-10", "sale", 10);
     await q("INSERT INTO public.ledger_entries (customer_id, source_key, entry_date, kind, book, total_amount) VALUES ($1, 'old', '2025-05-01', 'sale', 'old-jh', 5)", [A]);
-    await q("SELECT public._ledger_line($1, 'machine', $2, 1, '2026-12-07', 'sale', NULL, '트랙터', NULL, 1, 70, 70, 0, 0, false)", [A, id(20)]);
     const acc = (await q<{ r: string }>("SELECT public._refresh_customer_account($1, true) AS r", [A]))[0].r;
     await q("INSERT INTO public.finance_payments (id, finance_id, amount, paid_date) VALUES ($1, $2, 9, '2026-12-05')", [id(21), acc]);
     await q("INSERT INTO public.bank_deposits (status, deposited_at, allocations) VALUES ('approved', now(), $1)", [JSON.stringify([{ payment_id: id(21), amount: 9 }])]);
@@ -135,7 +133,6 @@ describe.skipIf(!hasPglite)("거래 옮기기 SQL (임시 Postgres)", () => {
     await expect(go([carry])).rejects.toThrow("전기이월");
     await expect(go([late])).rejects.toThrow("비교용");
     await expect(go(["old"])).rejects.toThrow("구천년");
-    await expect(go([`machine:${id(20)}:1`])).rejects.toThrow("기계 판매");
     await expect(go([`payment:${id(21)}:1`])).rejects.toThrow("입금 문자");
     await expect(go([sale, "없는 줄"])).rejects.toThrow("바뀌었어요");
     await q("UPDATE public.customers SET bill_to = $1 WHERE id = $2", [B, C]);
@@ -150,7 +147,7 @@ describe.skipIf(!hasPglite)("거래 옮기기 SQL (임시 Postgres)", () => {
     const k = await mj(A, "a1", "2026-07-27", "sale", 300);
     const m1 = await move({ from_customer: A, to_customer: B, keys: [k] });
     const m2 = await move({ from_customer: B, to_customer: C, keys: [k] });
-    await expect(undo(m1.move_id)).rejects.toThrow("나중에 옮긴");
+    await expect(undo(m1.move_id)).rejects.toThrow("나중에 한 것부터");
     // 다시 가져오면 두 번 다 이어서 적용
     await q("DELETE FROM public.ledger_entries"); await mj(A, "a1", "2026-07-27", "sale", 300, k);
     expect((await rows(C)).map((r) => [r.source_key, r.f])).toEqual([[k, A]]);

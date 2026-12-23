@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fromLedgerEntries, type LedgerEntryRow } from "./customerLedger";
-import { carryNote, dayRange, deleteItems, deleteNotes, fixCall, fixReasons, machineActText, mjAhead, moveItems, moveItemTitle, moveKeys, nextDay, wrongPreset } from "./ledgerMove";
+import { carryAsk, carryNote, dayRange, deleteItems, deleteNotes, fixCall, fixReasons, machineActText, mjAhead, mjKeepNote, moveItems, moveItemTitle, moveKeys, nextDay, wrongPreset } from "./ledgerMove";
 
 const row = (p: Partial<LedgerEntryRow>): LedgerEntryRow => ({
   id: "x", book: "new", legacy_customer_code: "a1", source_key: "k", entry_date: "2026-07-27", kind: "sale", item_code: null, item_name: "품목", spec: null,
@@ -31,6 +31,11 @@ describe("거래 옮기기", () => {
     expect(carryNote(c("adjusted"))).toContain("이월도 같이");
     expect(carryNote(c("ask"))).toBeNull();
     expect(carryNote({ carry: [], ask: false })).toBeNull();
+    expect(carryNote({})).toBeNull();
+    expect(carryNote(c("adjusted"), "edit")).toContain("천년경영에서도 고쳐 주세요");
+    expect(carryNote(c("already"), "delete")).toContain("이미 지운 거래라");
+    expect(carryAsk("delete")).toEqual({ question: expect.stringContaining("이미 지웠나요?"), yes: "네, 이미 지웠어요" });
+    expect(mjKeepNote("edit")).toContain("다시 올려도 고친 대로");
   });
   it("잘못 올린 줄 빼기: 매출 줄만, 수량×단가가 안 맞으면 합계로, 재고 연결은 하지 않는다", () => {
     expect(wrongPreset(lines)).toEqual({ memo: "잘못 올린 거래 빼기 (7/27·8/10)", lines: [
@@ -44,10 +49,10 @@ describe("거래 옮기기", () => {
 });
 
 describe("거래 지우기", () => {
-  it("CSGM에서 넣은 거래만 지우고, 천년경영 줄은 빼기로 안내한다", () => {
+  it("천년경영 줄은 한 줄씩, CSGM 거래는 거래째 지우고, 구천년만 막는다", () => {
     const items = deleteItems(lines);
-    expect(items.filter((i) => !i.blocked).map((i) => i.id)).toEqual(["repair:r1", "machine:h1"]);
-    expect(items.find((i) => i.id === "m1")!.blocked).toContain("잘못된 거래 빼기");
+    expect(items.filter((i) => !i.blocked).map((i) => i.id)).toEqual(["m1", "m2", "m3", "m4", "repair:r1", "machine:h1"]);
+    expect(items.find((i) => i.id === "o1")!.blocked).toContain("참고용");
   });
   it("원장 말고 또 바뀌는 것을 알려 준다", () => {
     const items = deleteItems(lines);

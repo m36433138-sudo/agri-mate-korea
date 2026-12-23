@@ -3,7 +3,7 @@ import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
-import { moveItemTitle, type MoveItem } from "@/lib/ledgerMove";
+import { carryAsk, moveItemTitle, type CarryAct, type MoveItem } from "@/lib/ledgerMove";
 import { signedWon } from "@/lib/ledgerSlip";
 import { cn } from "@/lib/utils";
 
@@ -51,6 +51,22 @@ export function LedgerPickList({ items, picked, onFlip, loading, empty }: {
       </ul>
       {byDay.length > days && <Button variant="outline" size="sm" className="w-full" onClick={() => setDays((n) => n + RECENT_DAYS)}>지난 거래 더 보기</Button>}
     </>
+  );
+}
+
+export type MjState = "auto" | "done" | "not_done";
+/** 천년경영에서도 이미 했는지 이월만으로 알 수 없을 때 묻는다 (옮기기·고치기·지우기 공통) */
+export function CarryAsk({ act, ask, state, onState }: { act: CarryAct; ask?: boolean; state: MjState; onState: (s: MjState) => void }) {
+  if (!ask && state === "auto") return null;
+  const t = carryAsk(act);
+  return (
+    <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 space-y-2">
+      <p className="text-amber-800 dark:text-amber-200">{t.question}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant={state === "done" ? "default" : "outline"} onClick={() => onState("done")}>{t.yes}</Button>
+        <Button size="sm" variant={state === "not_done" ? "default" : "outline"} onClick={() => onState("not_done")}>아니요, 아직이에요</Button>
+      </div>
+    </div>
   );
 }
 
