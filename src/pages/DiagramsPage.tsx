@@ -15,7 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useDiagrams, useDiagramImageUrl, useDiagramPartSearch, useDiagramsById, useDiagramThumbUrls, isBundledDiagramImage, DIAGRAM_BUCKET, type Diagram } from "@/hooks/useDiagrams";
 import DiagramViewer from "@/components/diagrams/DiagramViewer";
 import { FastThumb, SlowThumb } from "@/components/diagrams/DiagramThumb";
-import { Plus, Camera, ImagePlus, Trash2, Loader2, Tag, FileUp, Sparkles, Library } from "lucide-react";
+import { Box, Camera, ChevronRight, FileUp, ImagePlus, Library, Loader2, Plus, Sparkles, Tag, Trash2 } from "lucide-react";
 import { useUserRole } from "@/hooks/useUserRole";
 import { brandOf, modelsOf, DIAGRAM_BRANDS, DIAGRAM_CATEGORIES, type DiagramCategory } from "@/lib/diagramModelGroup";
 import { searchDiagrams } from "@/lib/diagramSearch";
@@ -34,6 +34,7 @@ import { canvasJpeg, isAlreadyExists, thumbBlob, thumbPath } from "@/lib/diagram
 import { usePhotoMarkCounts } from "@/components/diagrams/photoMarkData";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { useOpenParam } from "@/hooks/useOpenParam";
+import { AXLE_MODEL, AXLE_PATH } from "@/lib/axle3d";
 
 const PhotoMatchDialog = lazyWithRetry(() => import("@/components/diagrams/PhotoMatchDialog"));
 const PhotoUploadDialog = lazyWithRetry(() => import("@/components/diagrams/PhotoUploadDialog"));
@@ -403,6 +404,7 @@ export default function DiagramsPage() {
       onNavigate={replaceDiagram}
       onTrash={canDelete ? () => trashDiagram(selected, closeDiagram) : undefined}
       onMatch={canManage ? openMatch : undefined}
+      onModel={(path) => navigate(path)}
     />
   ) : opening ? (
     <div className="space-y-3"><Skeleton className="h-8 w-48" /><Skeleton className="w-full aspect-[4/3] rounded-xl" /></div>
@@ -437,6 +439,7 @@ export default function DiagramsPage() {
           canManage && kindTab === "diagram" && { label: "실물 사진 올리기", icon: ImagePlus, onSelect: () => setPhotosOpen(true) },
           { label: "라벨 사진 등록", icon: Tag, onSelect: () => setLabelOpen(true) },
           isAdmin && { label: "PDF 자동 등록", icon: FileUp, onSelect: () => setPdfOpen(true) },
+          { label: "이앙기 앞차축 3D (시험)", icon: Box, onSelect: () => navigate(AXLE_PATH) },
           { label: "얀마 책 목록", icon: Library, onSelect: () => setShelfOpen(true) },
           isAdmin && { label: "저장 공간", icon: HardDrive, onSelect: () => setStorageOpen(true) },
           canDelete && { label: "도면 휴지통", icon: ArchiveRestore, onSelect: () => setTrashOpen(true) },
@@ -471,6 +474,14 @@ export default function DiagramsPage() {
         )}
         {series && <SeriesModels series={series} value={choice?.key ?? ""} onChange={(k) => { setChoiceKey(k); setSerial(""); }} />}
       </div>
+
+      {kindTab === "diagram" && series?.models.includes(AXLE_MODEL) && !term.trim() && (
+        <button type="button" onClick={() => navigate(AXLE_PATH)} className="mb-3 flex w-full items-center gap-3 rounded-xl border bg-card px-4 py-3 text-left hover:bg-muted/60 active:bg-muted">
+          <Box className="h-6 w-6 shrink-0 text-primary" />
+          <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">앞차축 3D로 보기 <span className="font-normal text-muted-foreground">(시험)</span></span><span className="block text-xs text-muted-foreground">전체 모습에서 눌러 들어가 부품을 찾아요 · {AXLE_MODEL} 기준</span></span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+        </button>
+      )}
 
       {kindTab === "photo" && counts && counts.parts > 0 && (
         <p className="mb-3 text-xs text-muted-foreground">사진으로 찾을 수 있는 부품 <b className="text-foreground">{counts.parts.toLocaleString("ko-KR")}가지</b> · 그중 확인한 것 {counts.sure.toLocaleString("ko-KR")}가지</p>

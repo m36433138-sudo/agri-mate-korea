@@ -12,7 +12,7 @@ import { partPhotos, photoKey, spotsOfPart, type PhotoMark } from "@/lib/photoMa
 import PartCodeAutocomplete from "@/components/PartCodeAutocomplete";
 import PartDetailSheet from "@/components/diagrams/PartDetailSheet";
 import { SheetTapView } from "@/components/diagrams/SheetTapView";
-import { ArrowLeft, Pencil, Check, Trash2, MousePointerClick, Link2, ZoomIn, ZoomOut, CheckSquare, Printer, Copy, MapPin, FilePlus2, Plus, Crosshair } from "lucide-react";
+import { ArrowLeft, Pencil, Check, Trash2, MousePointerClick, Link2, ZoomIn, ZoomOut, CheckSquare, Printer, Copy, MapPin, FilePlus2, Plus, Crosshair, Box } from "lucide-react";
 import PartsStockList from "@/components/diagrams/PartsStockList";
 import { CartButton } from "@/components/diagrams/PartOrderCartDialog";
 import { cart, useCart } from "@/lib/partOrderCart";
@@ -24,6 +24,8 @@ import { printCheckedDiagram } from "@/lib/printDiagram";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isRevisionCallout } from "@/lib/partCodes";
+import { axlePath } from "@/lib/axle3d";
+import { figLabel } from "@/lib/diagramBook";
 import { useUserRole } from "@/hooks/useUserRole";
 
 type Rect = { x: number; y: number; w: number; h: number };
@@ -47,11 +49,13 @@ type Props = {
   onNavigate?: (d: Diagram) => void;
   /** 기계 사진: 「도면과 맞추기」 화면 열기 (올릴 권한이 있을 때만) */
   onMatch?: () => void;
+  /** 이 도면을 3D 모형으로 볼 수 있을 때 그 화면으로 */
+  onModel?: (path: string) => void;
 };
 
 export type PickedPart = { code: string; name: string | null; qtyNote: string | null; catalogRows?: CatalogRow[] };
 
-export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpenDiagram, initialPartCode, checkedCodes, onPickParts, pickTarget = "견적", onTrash, onNavigate, onMatch }: Props) {
+export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpenDiagram, initialPartCode, checkedCodes, onPickParts, pickTarget = "견적", onTrash, onNavigate, onMatch, onModel }: Props) {
   const [stockOpen, setStockOpen] = useState(false);
   const cartItems = useCart();
   // 체크한 부품: 수리에 들어간 부품을 표시하고 그 도면만 체크된 채로 인쇄한다
@@ -342,6 +346,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
   const pageParts = uniqueCodes.filter((h) => h.part_code.trim());
   const cartShown = !onPickParts && !editing && cartItems.length > 0;
   const trashShown = !!onTrash && !onPickParts && !editing;
+  const model3d = onModel && !isPhoto && !editing ? axlePath(diagram.model_name, figLabel(diagram.title, diagram.model_name).no, selected?.code ?? initialPartCode) : null;
 
   return (
     <div ref={rootRef} className="space-y-3">
@@ -399,6 +404,9 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
           >
             <Printer className="h-4 w-4" /> 인쇄
           </Button>
+        )}
+        {model3d && (
+          <Button variant="outline" size="sm" className="gap-1.5 shrink-0" onClick={() => onModel!(model3d)}><Box className="h-4 w-4" /> 3D로 보기</Button>
         )}
         {isPhoto && onMatch && !editing && (
           <Button size="sm" className="ml-auto gap-1.5 shrink-0" onClick={onMatch}><Crosshair className="h-4 w-4" /> 도면과 맞추기</Button>
