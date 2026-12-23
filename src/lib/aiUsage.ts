@@ -26,6 +26,8 @@ export type AiSettings = {
   per_user_daily: number;
   daily_budget_krw: number;
   usd_krw: number | string;
+  /** 기능마다 따로 건 한 사람 하루 횟수 { "find-part-by-photo": 3 } */
+  feature_daily?: Record<string, number> | null;
   updated_at?: string;
 };
 
@@ -102,13 +104,30 @@ export function kstDay(now: Date, daysAgo = 0): string {
   return t.toISOString().slice(0, 10);
 }
 
+/** 한 사람 하루 횟수를 따로 거는 기능 */
+export const personDailyFeatures = () => Object.entries(AI_FEATURES).filter(([, f]) => f.personDaily).map(([key, f]) => ({ key, label: f.label }));
+
+/** 화면에 적은 횟수 → 저장할 값. 비운 칸은 따로 막지 않는다 (화면에 없는 기능 값은 그대로 둔다) */
+export function featureDailyForSave(prev: Record<string, number> | null | undefined, typed: Record<string, string>): Record<string, number> {
+  const out = { ...(prev ?? {}) };
+  for (const [k, v] of Object.entries(typed)) {
+    if (v.trim() === "") delete out[k];
+    else out[k] = Number(v.replace(/,/g, ""));
+  }
+  return out;
+}
+
 /** 설정 입력 확인: 문제 문구 목록 (없으면 저장 가능) */
-export function aiSettingsProblems(s: { per_user_daily: string; daily_budget_krw: string; usd_krw: string }): string[] {
+export function aiSettingsProblems(s: { per_user_daily: string; daily_budget_krw: string; usd_krw: string; feature_daily?: Record<string, string> }): string[] {
   const out: string[] = [];
   const n = (v: string) => (v.trim() === "" ? NaN : Number(v.replace(/,/g, "")));
   const per = n(s.per_user_daily), budget = n(s.daily_budget_krw), rate = n(s.usd_krw);
   if (!Number.isInteger(per) || per < 0) out.push("한 사람 하루 횟수는 0 이상 정수로 적어 주세요");
   if (!Number.isInteger(budget) || budget < 0) out.push("회사 하루 금액은 0 이상 원 단위로 적어 주세요");
+  for (const [k, v] of Object.entries(s.feature_daily ?? {})) {
+    const c = n(v);
+    if (v.trim() !== "" && (!Number.isInteger(c) || c < 0 || c > 999)) out.push(`「${featureLabel(k)}」 하루 횟수는 0~999로 적어 주세요 (비우면 따로 막지 않아요)`);
+  }
   if (!Number.isFinite(rate) || rate <= 0) out.push("환율은 0보다 큰 숫자로 적어 주세요");
   return out;
 }

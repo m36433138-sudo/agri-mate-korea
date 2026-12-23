@@ -6,6 +6,9 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import { AlertTriangle, Camera, CheckCircle2, ImagePlus, Loader2, RotateCcw, Sparkles, Tag, X } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import AiLeftNote from "@/components/AiLeftNote";
+import { useAiLeft } from "@/hooks/useAiLeft";
 import { supabase } from "@/integrations/supabase/client";
 import { useDiagrams } from "@/hooks/useDiagrams";
 import { diagramIdsForModel, photoModelOptions, toJpegDataUrl } from "@/lib/photoPartFinder";
@@ -38,6 +41,9 @@ type Props = {
 /** 수리 사진 여러 장 → 사진마다 도면과 대조해 부품 후보 → 직원이 체크한 것만 담는다 */
 export default function RepairPhotoPartsDialog({ open, onOpenChange, machineModel, onAdd, target = "수리 부품" }: Props) {
   const { diagrams, isLoading } = useDiagrams();
+  const qc = useQueryClient();
+  const { data: left } = useAiLeft("find-part-by-photo", open);
+  const usedUp = left?.left === 0;
   const cam = useRef<HTMLInputElement>(null);
   const gal = useRef<HTMLInputElement>(null);
   const options = useMemo(() => photoModelOptions(diagrams), [diagrams]);
@@ -67,6 +73,9 @@ export default function RepairPhotoPartsDialog({ open, onOpenChange, machineMode
 
   const chooseModel = (m: string) => {
     if (m === model) { setPickModel(false); return; }
+    // 기종을 바꾸면 올린 사진을 처음부터 다시 읽는다 (하루 횟수가 그만큼 든다)
+    const again = photos.filter((p) => p.status === "done" || p.status === "run").length;
+    if (again && !window.confirm(`기종을 바꾸면 사진 ${again}장을 다시 읽어서 하루 횟수를 ${again}번 더 써요. 바꿀까요?`)) return;
     gen.current++;
     started.current.clear();
     setModel(m); setPickModel(false); setChecked({}); setQty({});
@@ -89,17 +98,21 @@ export default function RepairPhotoPartsDialog({ open, onOpenChange, machineMode
       }
       if (data?.error) throw new Error(data.error);
       if (myGen !== gen.current) return;
+      if (data?.degraded) toast.warning("기본 AI로 찾았어요", { description: "좋은 AI가 지금 안 돼요. 후보를 더 꼼꼼히 봐 주세요." });
       setPhotos((prev) => prev.map((p) => (p.id === photo.id
         ? { ...p, status: "done", description: data?.description ?? "", matches: Array.isArray(data?.matches) ? data.matches : [] }
         : p)));
     } catch (e: any) {
       if (myGen !== gen.current) return;
       const msg = e?.message || "인식 실패";
-      if (stopsQueue(status)) setBlocked(msg);
-      setPhotos((prev) => prev.map((p) => (p.id === photo.id ? { ...p, status: stopsQueue(status) ? "wait" : "fail", error: msg } : p)));
+      const stop = stopsQueue(status, msg);
+      if (stop) setBlocked(msg);
+      setPhotos((prev) => prev.map((p) => (p.id === photo.id ? { ...p, status: stop ? "wait" : "fail", error: msg } : p)));
       started.current.delete(photo.id);
+    } finally {
+      void qc.invalidateQueries({ queryKey: ["ai-left"] });
     }
-  }, [diagrams]);
+  }, [diagrams, qc]);
 
   // 대기 사진을 2장씩 차례로 분석
   useEffect(() => {
@@ -230,14 +243,15 @@ export default function RepairPhotoPartsDialog({ open, onOpenChange, machineMode
                 <span className="text-xs text-muted-foreground">{photos.length}/{MAX_REPAIR_PHOTOS}장{doneCount > 0 && ` · 분석 ${doneCount}장 끝`}</span>
               </div>
               <div className="flex gap-2">
-                <Button variant="outline" size="sm" className="flex-1 gap-1.5" disabled={photos.length >= MAX_REPAIR_PHOTOS} onClick={() => cam.current?.click()}><Camera className="h-4 w-4" /> 촬영</Button>
-                <Button variant="outline" size="sm" className="flex-1 gap-1.5" disabled={photos.length >= MAX_REPAIR_PHOTOS} onClick={() => gal.current?.click()}><ImagePlus className="h-4 w-4" /> 갤러리 (여러 장)</Button>
+                <Button variant="outline" size="sm" className="flex-1 gap-1.5" disabled={photos.length >= MAX_REPAIR_PHOTOS || usedUp} onClick={() => cam.current?.click()}><Camera className="h-4 w-4" /> 촬영</Button>
+                <Button variant="outline" size="sm" className="flex-1 gap-1.5" disabled={photos.length >= MAX_REPAIR_PHOTOS || usedUp} onClick={() => gal.current?.click()}><ImagePlus className="h-4 w-4" /> 갤러리 (여러 장)</Button>
               </div>
               <input ref={cam} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} />
               <input ref={gal} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} />
               <p className="text-[11px] text-muted-foreground">
-                부품 상자·라벨의 부품번호가 보이게 찍으면 가장 정확해요. 사진 1장당 AI를 1~2번 써요.
+                부품 상자·라벨의 부품번호가 보이게 찍으면 가장 정확해요.
               </p>
+              <AiLeftNote left={left} />
 
               {blocked && (
                 <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-2.5 text-xs flex items-start gap-2">

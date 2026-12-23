@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
-import { askClaude, imageBlock, jsonFormat, jsonOf, runAi, type AiRun } from "../_shared/claude.ts";
+import { AiUserError, askClaude, imageBlock, jsonFormat, jsonOf, runAi, type AiRun } from "../_shared/claude.ts";
 
 // 부품 사진 + 모델 → ① 그 모델 도면 제목 중 어느 부분인지 후보 3장 ② 후보 도면 그림·부품표와 대조해 부품번호 후보
 // AI는 후보만 고른다. 돌려주는 부품번호는 반드시 그 도면에 실제 있는 번호만 남긴다 (데이터는 바꾸지 않음).
@@ -65,13 +65,16 @@ const STEP2 = obj(["matches"], {
   }) },
 });
 
-async function ask(req: Request, run: AiRun, system: string, content: any[], schema: Record<string, unknown>) {
+/** 두 번 부르는 시간을 합쳐 이만큼만 (Edge Function 응답 제한 150초보다 짧게) */
+const TOTAL_MS = 135_000;
+
+async function ask(signal: AbortSignal, run: AiRun, system: string, content: any[], schema: Record<string, unknown>) {
   const msg = await askClaude(run, {
-    max_tokens: 8000,
+    max_tokens: 16000, // 생각한 것도 여기에 들어간다
     output_config: { effort: "medium", ...jsonFormat(schema) },
     system,
     messages: [{ role: "user", content }],
-  }, req.signal);
+  }, signal);
   return jsonOf<any>(msg);
 }
 
@@ -94,6 +97,8 @@ Deno.serve(async (req) => {
     if (!model || ids.length === 0) return json({ error: "모델을 골라 주세요." }, 400);
 
     return await runAi(u.user.id, "find-part-by-photo", corsHeaders, async (run) => {
+    const signal = AbortSignal.any([req.signal, AbortSignal.timeout(TOTAL_MS)]);
+    const tooSlow = () => signal.aborted && !req.signal.aborted;
     // 도면 제목 목록 (RLS로 직원만)
     const diagrams: { id: string; title: string; image_path: string }[] = [];
     for (let i = 0; i < ids.length; i += 300) {
@@ -108,11 +113,11 @@ Deno.serve(async (req) => {
     // ① 어느 부분(도면)인지
     const list = diagrams.map((d, i) => `${i + 1}. ${d.title}`).join("\n");
     const step1 = await ask(
-      req, run,
+      signal, run,
       "You are a parts expert for agricultural machinery (combines, tractors, rice transplanters, implements). Given a photo of a part (possibly mounted on the machine) and the list of parts-book figure titles for one model, pick the figures most likely to contain the photographed part. Also, if a part number is printed on a part, box, bag or tag in the photo, copy it exactly into label_codes (otherwise leave it empty; never guess). description: short Korean description of what the photo shows. picks: 1-3 figures (n = number from the list), best first, each with a short Korean reason.",
       [photo, { type: "text", text: `모델: ${model}\n도면 목록:\n${list}` }],
       STEP1,
-    );
+    ).catch((e) => { throw tooSlow() ? new AiUserError("AI가 너무 오래 걸려 멈췄어요. 잠시 뒤 다시 해 주세요.", 504) : e; });
     const picks = (Array.isArray(step1.picks) ? step1.picks : [])
       .map((p: any) => ({ d: diagrams[Number(p?.n) - 1], reason: String(p?.reason ?? "").slice(0, 200) }))
       .filter((p: any) => p.d)
@@ -126,9 +131,9 @@ Deno.serve(async (req) => {
       .map(norm).filter((c: string) => /^[0-9A-Z][0-9A-Z-]{4,29}$/.test(c)).slice(0, 5);
     if (labelCodes.length) {
       const labelMatches = await matchLabelCodes(db, labelCodes, diagrams);
-      if (labelMatches.length) return { description, areas, matches: labelMatches };
+      if (labelMatches.length) return { description, areas, matches: labelMatches, degraded: run.degraded };
     }
-    if (picks.length === 0) return { description, areas: [], matches: [] };
+    if (picks.length === 0) return { description, areas: [], matches: [], degraded: run.degraded };
 
     // ② 후보 도면 그림 + 부품표와 대조
     const figs = await Promise.all(picks.map(async (p: any) => {
@@ -157,12 +162,13 @@ Deno.serve(async (req) => {
       content.push({ type: "text", text: `[도면 ${i + 1}] ${f.d.title}\n번호 | 부품번호 | 부품명\n${rows}` });
       if (f.img) content.push(f.img);
     });
+    // 시간이 다 되면 여기까지 고른 도면이라도 보여 준다
     const step2 = await ask(
-      req, run,
+      signal, run,
       "Compare the part photo with the candidate exploded diagrams and their parts lists. Identify which listed parts the photo most likely shows (the main part in focus). Use ONLY part numbers that appear in the given lists, copied exactly. Give up to 5 matches, best first (fig = diagram number), each with a short Korean reason. If unsure, give lower confidence instead of inventing.",
       content,
       STEP2,
-    );
+    ).catch((e) => { if (tooSlow()) { run.note("시간이 다 돼 도면까지만 고름"); return { matches: [] }; } throw e; });
     const matches = (Array.isArray(step2.matches) ? step2.matches : []).map((m: any) => {
       const f = figs[Number(m?.fig) - 1];
       const p = f?.parts.get(String(m?.part_code ?? "").trim());
@@ -176,7 +182,7 @@ Deno.serve(async (req) => {
       };
     }).filter(Boolean).filter((m: any, i: number, a: any[]) => a.findIndex((x) => x.diagram_id === m.diagram_id && x.part_code === m.part_code) === i).slice(0, 5);
 
-    return { description, areas, matches };
+    return { description, areas, matches, degraded: run.degraded };
     }, "사진으로 부품을 찾지 못했습니다.");
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : "인식 실패" }, 500);

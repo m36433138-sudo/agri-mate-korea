@@ -35,5 +35,7 @@ describe("수리 사진 부품 후보 합치기", () => {
     expect(stopsQueue(403)).toBe(true);
     expect(stopsQueue(500)).toBe(false);
     expect(stopsQueue(429)).toBe(false);
+    expect(stopsQueue(429, "AI 요청이 몰려 있어요. 잠시 뒤 다시 해 주세요.")).toBe(false);
+    expect(stopsQueue(429, "이 기능은 한 사람 하루 3번까지예요. 오늘은 다 썼고, 내일 다시 쓸 수 있어요.")).toBe(true);
   });
 });

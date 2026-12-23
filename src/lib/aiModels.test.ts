@@ -9,9 +9,12 @@ const u = (input: number, output: number, read = 0, write = 0) => ({ input_token
 describe("기능마다 쓰는 AI", () => {
   it("돈·장부 서류는 꼼꼼 AI, 대화·찾기는 기본 AI", () => {
     for (const f of ["read-receipt", "read-yanmar-settlement", "parse-billing-pdf", "read-machine-plate"]) expect(levelOf(f)).toBe("careful");
-    for (const f of ["chat", "help-chat", "find-part-by-photo", "read-part-label", "ingest-document"]) expect(levelOf(f)).toBe("basic");
+    for (const f of ["chat", "help-chat", "read-part-label", "ingest-document"]) expect(levelOf(f)).toBe("basic");
     expect(levelOf("없는-기능")).toBe("basic");
     expect(AI_FEATURES["read-receipt"].recheck).toBe("best");
+    // 비싼 AI를 늘 쓰는 기능은 한 사람 하루 횟수를 따로 건다
+    expect(levelOf("find-part-by-photo")).toBe("best");
+    expect(Object.values(AI_FEATURES).filter((f) => f.level === "best" && !f.personDaily)).toEqual([]);
   });
 
   it("서버 함수가 부르는 기능 이름은 모두 표에 있다", () => {
@@ -60,11 +63,11 @@ describe("featurePlans", () => {
       row({}), row({ cost_usd: "0.06", model: `${AI_LEVELS.careful.model}+${AI_LEVELS.best.model}` }),
       row({ cost_usd: 0.0008, model: AI_LEVELS.basic.model }), row({ status: "error", cost_usd: 9 }),
     ], 1000);
-    expect(g.map((x) => x.level)).toEqual(["careful", "basic"]);
-    const r = g[0].items.find((f) => f.key === "read-receipt")!;
+    expect(g.map((x) => x.level)).toEqual(["best", "careful", "basic"]);
+    const r = g[1].items.find((f) => f.key === "read-receipt")!;
     expect(r.calls).toBe(2);
     expect(r.avgKrw).toBeCloseTo(40);
-    expect(g[0].items.find((f) => f.key === "parse-billing-pdf")!.avgKrw).toBeNull();
+    expect(g[1].items.find((f) => f.key === "parse-billing-pdf")!.avgKrw).toBeNull();
     expect(g.flatMap((x) => x.items).some((f) => f.unused)).toBe(false);
   });
 });

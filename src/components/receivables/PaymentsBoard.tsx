@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import * as XLSX from "xlsx";
 import { Download, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -57,7 +56,8 @@ export function PaymentsBoard({ canManage }: { canManage: boolean }) {
     toastDeleted("입금전표를 지웠어요", "finance_payments", firstId, refresh);
   };
 
-  const exportXlsx = () => {
+  const exportXlsx = async () => {
+    const XLSX = await import("xlsx"); // 엑셀 도구(약 430KB)는 누를 때만 받는다
     const ws = XLSX.utils.json_to_sheet(slips.map((s) => ({
       일자: s.date, 거래처: s.customer_name ?? "", 금액: s.amount, 할인: s.discount, 결제방법: s.method ?? "", 결제정보: s.bank ?? "", 비고: s.note ?? "", 처리: nameOf(s.created_by),
     })));

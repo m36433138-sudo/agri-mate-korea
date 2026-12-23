@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useCallback, useDeferredValue, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -41,6 +41,113 @@ const dayDiff = (due: string | null, today: string) => {
   return Math.floor((a - b) / (1000 * 60 * 60 * 24));
 };
 
+type Group = { name: string; customerId: string | null; rows: FinanceRecord[]; total: number };
+type PromiseTarget = { id: string; name: string; outstanding: number };
+
+const recordTitle = (r: FinanceRecord) =>
+  r.source_type === "ledger" ? "거래 원장 잔액" : r.documents?.title || r.notes || `${SOURCE_TYPE_LABELS[r.source_type] ?? "미수금"} 미수금`;
+
+/** 고객 한 명 카드. 검색어를 치거나 창을 여는 동안 바뀌지 않은 카드는 다시 그리지 않는다 */
+const GroupCard = memo(function GroupCard({ g, np, family, paidView, today, switchDate, canManage, onEdit, onPromise }: {
+  g: Group; np: ReturnType<typeof nextPromise>; family?: { name: string }[]; paidView: boolean; today: string; switchDate: string | null; canManage: boolean;
+  onEdit: (r: FinanceRecord) => void; onPromise: (t: PromiseTarget) => void;
+}) {
+  return (
+    <Card className="overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 border-b border-border/40">
+        <div className="flex items-center gap-2 min-w-0">
+          <Users className="h-4 w-4 shrink-0 text-muted-foreground" />
+          {g.customerId ? (
+            <Link
+              to={`/customers/${g.customerId}`}
+              className="font-semibold text-sm truncate hover:text-primary transition-colors flex items-center gap-1"
+            >
+              {g.name}
+              <ExternalLink className="h-3 w-3 shrink-0 opacity-50" />
+            </Link>
+          ) : (
+            <span className="font-semibold text-sm truncate">{g.name}</span>
+          )}
+          <Badge variant="secondary" className="shrink-0 text-xs">{g.rows.length}건</Badge>
+          {!!family?.length && (
+            <span className="min-w-0 truncate rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2 py-0.5 text-[11px] font-semibold"
+              title="미수 함께: 이 장부에 함께 적는 가족">
+              함께 {family.map((m) => m.name).join(", ")}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2 ml-auto">
+          {np && (
+            <span className={cn("text-[11px] rounded-full px-2 py-0.5 font-semibold tabular-nums", STATE_TONE[np.state])}>
+              약속 {np.promised_on.slice(5)} {fmt(np.amount - np.received)}{np.state !== "upcoming" ? ` · ${STATE_LABEL[np.state]}` : ""}
+            </span>
+          )}
+          {g.customerId && !paidView && (
+            <Button size="sm" variant="outline" className="h-8 rounded-full gap-1" onClick={() => onPromise({ id: g.customerId!, name: g.name, outstanding: g.total })}>
+              <Handshake className="h-3.5 w-3.5" />약속
+            </Button>
+          )}
+          <p className="text-sm font-bold tabular-nums">
+            {paidView ? `완납 ${fmt(g.total)}` : `잔액 ${fmt(g.total)}`}
+          </p>
+        </div>
+      </div>
+      <CardContent className="p-0 divide-y divide-border/40">
+        {g.rows.map((r) => {
+          const balance = outstandingOf(r);
+          const d = dayDiff(r.due_date, today);
+          return (
+            <button
+              key={r.id}
+              type="button"
+              onClick={() => canManage && onEdit(r)}
+              className={`w-full text-left px-4 sm:px-5 py-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 transition-colors ${
+                canManage ? "hover:bg-muted/40 cursor-pointer" : "cursor-default"
+              }`}
+            >
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Badge variant="outline" className="text-[11px] shrink-0">
+                    {SOURCE_TYPE_LABELS[r.source_type] ?? "미수금"}
+                  </Badge>
+                  <span className="text-sm font-medium truncate">{recordTitle(r)}</span>
+                  {r.assignee && <span className="shrink-0 text-[11px] rounded-full bg-primary/10 text-primary px-2 py-0.5">담당 {r.assignee}</span>}
+                  {r.is_paid ? (
+                    <Badge className="text-[11px] bg-green-500/15 text-green-700 dark:text-green-400 shrink-0 hover:bg-green-500/15">완납</Badge>
+                  ) : d !== null && d < 0 ? (
+                    <Badge className="text-[11px] bg-destructive/15 text-destructive shrink-0 hover:bg-destructive/15">
+                      연체 {Math.abs(d)}일
+                    </Badge>
+                  ) : d !== null && d <= 3 ? (
+                    <Badge className="text-[11px] bg-amber-500/15 text-amber-700 dark:text-amber-400 shrink-0 hover:bg-amber-500/15">
+                      {d === 0 ? "오늘 만기" : `만기 ${d}일 전`}
+                    </Badge>
+                  ) : null}
+                </div>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {r.source_type === "ledger" ? accountRecordLine(r, switchDate) : `등록 ${r.created_at?.slice(0, 10)}`}
+                  {r.due_date ? ` · 만기 ${r.due_date}` : ""}
+                  {(r.finance_payments?.length ?? 0) > 0
+                    ? ` · 입금 ${r.finance_payments!.length}회`
+                    : ""}
+                </p>
+              </div>
+              <div className="text-right shrink-0">
+                <p className="text-sm font-bold tabular-nums">{fmt(balance)}</p>
+                {r.source_type !== "ledger" && (
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    {fmt(Number(r.amount))} 중 입금 {fmt(Number(r.paid_amount ?? 0))}
+                  </p>
+                )}
+              </div>
+            </button>
+          );
+        })}
+      </CardContent>
+    </Card>
+  );
+});
+
 export default function ReceivablesPage() {
   const { finance, isLoading } = useFinance();
   const { hasPermission, isAdmin } = useUserRole();
@@ -58,7 +165,7 @@ export default function ReceivablesPage() {
   const [editTarget, setEditTarget] = useState<FinanceRecord | undefined>();
   const [q, setQ] = useState("");
   const [shown, setShown] = useState(100);
-  const [promiseFor, setPromiseFor] = useState<{ id: string; name: string; outstanding: number } | null>(null);
+  const [promiseFor, setPromiseFor] = useState<PromiseTarget | null>(null);
   const { data: switchDate } = useLedgerSwitchDate();
   const { data: promiseData } = usePromises();
   // 천년경영(장부 전환 전)과 두 번 잡힌 것 같은 거래 수 — 탭에 숫자로
@@ -82,16 +189,16 @@ export default function ReceivablesPage() {
     [finance]
   );
 
-  const unpaid = receivables.filter((f) => !f.is_paid && outstandingOf(f) > 0);
-  const overdue = unpaid.filter((f) => {
-    const d = dayDiff(f.due_date, today);
-    return d !== null && d < 0;
-  });
-  const soon = unpaid.filter((f) => {
-    const d = dayDiff(f.due_date, today);
-    return d !== null && d >= 0 && d <= 3;
-  });
-  const paid = receivables.filter((f) => f.is_paid && !f.merged_into); // 천년경영 미수로 합친 건은 완납이 아니다
+  const { unpaid, overdue, soon, paid } = useMemo(() => {
+    const open = receivables.filter((f) => !f.is_paid && outstandingOf(f) > 0);
+    const days = (f: FinanceRecord) => dayDiff(f.due_date, today);
+    return {
+      unpaid: open,
+      overdue: open.filter((f) => { const d = days(f); return d !== null && d < 0; }),
+      soon: open.filter((f) => { const d = days(f); return d !== null && d >= 0 && d <= 3; }),
+      paid: receivables.filter((f) => f.is_paid && !f.merged_into), // 천년경영 미수로 합친 건은 완납이 아니다
+    };
+  }, [receivables, today]);
 
   const totalOutstanding = unpaid.reduce((s, f) => s + outstandingOf(f), 0);
   const overdueAmount = overdue.reduce((s, f) => s + outstandingOf(f), 0);
@@ -123,7 +230,7 @@ export default function ReceivablesPage() {
 
   // 고객별 그룹 (잔액 큰 순)
   const allGroups = useMemo(() => {
-    const map = new Map<string, { name: string; customerId: string | null; rows: FinanceRecord[]; total: number }>();
+    const map = new Map<string, Group>();
     filtered.forEach((f) => {
       const key = f.customer_id ?? "none";
       const g = map.get(key) ?? {
@@ -138,16 +245,15 @@ export default function ReceivablesPage() {
     });
     return Array.from(map.values()).sort((a, b) => b.total - a.total);
   }, [filtered]);
+  // 글자를 치는 동안은 입력 칸이 먼저, 목록은 뒤따라 바뀐다
+  const search = useDeferredValue(q);
   const groups = useMemo(() => {
-    const t = q.trim();
+    const t = search.trim();
     return t ? allGroups.filter((g) => g.name.includes(t) || (g.customerId ? familyOf.get(g.customerId) ?? [] : []).some((m) => m.name.includes(t))
       || g.rows.some((r) => (r.notes ?? "").includes(t) || (r.assignee ?? "").includes(t))) : allGroups;
-  }, [allGroups, q, familyOf]);
+  }, [allGroups, search, familyOf]);
 
-  const openEdit = (r: FinanceRecord) => { setEditTarget(r); setModalOpen(true); };
-
-  const recordTitle = (r: FinanceRecord) =>
-    r.source_type === "ledger" ? "거래 원장 잔액" : r.documents?.title || r.notes || `${SOURCE_TYPE_LABELS[r.source_type] ?? "미수금"} 미수금`;
+  const openEdit = useCallback((r: FinanceRecord) => { setEditTarget(r); setModalOpen(true); }, []);
 
   return (
     <div className="space-y-5">
@@ -236,103 +342,10 @@ export default function ReceivablesPage() {
           </CardContent>
         </Card>
       ) : (
-        groups.slice(0, shown).map((g) => {
-          const np = g.customerId ? nextPromise(promiseViews, g.customerId) : null;
-          return (
-          <Card key={g.customerId ?? "none"} className="overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 border-b border-border/40">
-              <div className="flex items-center gap-2 min-w-0">
-                <Users className="h-4 w-4 shrink-0 text-muted-foreground" />
-                {g.customerId ? (
-                  <Link
-                    to={`/customers/${g.customerId}`}
-                    className="font-semibold text-sm truncate hover:text-primary transition-colors flex items-center gap-1"
-                  >
-                    {g.name}
-                    <ExternalLink className="h-3 w-3 shrink-0 opacity-50" />
-                  </Link>
-                ) : (
-                  <span className="font-semibold text-sm truncate">{g.name}</span>
-                )}
-                <Badge variant="secondary" className="shrink-0 text-xs">{g.rows.length}건</Badge>
-                {g.customerId && (familyOf.get(g.customerId)?.length ?? 0) > 0 && (
-                  <span className="min-w-0 truncate rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2 py-0.5 text-[11px] font-semibold"
-                    title="미수 함께: 이 장부에 함께 적는 가족">
-                    함께 {familyOf.get(g.customerId)!.map((m) => m.name).join(", ")}
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-2 ml-auto">
-                {np && (
-                  <span className={cn("text-[11px] rounded-full px-2 py-0.5 font-semibold tabular-nums", STATE_TONE[np.state])}>
-                    약속 {np.promised_on.slice(5)} {fmt(np.amount - np.received)}{np.state !== "upcoming" ? ` · ${STATE_LABEL[np.state]}` : ""}
-                  </span>
-                )}
-                {g.customerId && filter !== "paid" && (
-                  <Button size="sm" variant="outline" className="h-8 rounded-full gap-1" onClick={() => setPromiseFor({ id: g.customerId!, name: g.name, outstanding: g.total })}>
-                    <Handshake className="h-3.5 w-3.5" />약속
-                  </Button>
-                )}
-                <p className="text-sm font-bold tabular-nums">
-                  {filter === "paid" ? `완납 ${fmt(g.total)}` : `잔액 ${fmt(g.total)}`}
-                </p>
-              </div>
-            </div>
-            <CardContent className="p-0 divide-y divide-border/40">
-              {g.rows.map((r) => {
-                const balance = outstandingOf(r);
-                const d = dayDiff(r.due_date, today);
-                return (
-                  <button
-                    key={r.id}
-                    type="button"
-                    onClick={() => canManage && openEdit(r)}
-                    className={`w-full text-left px-4 sm:px-5 py-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 transition-colors ${
-                      canManage ? "hover:bg-muted/40 cursor-pointer" : "cursor-default"
-                    }`}
-                  >
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <Badge variant="outline" className="text-[11px] shrink-0">
-                          {SOURCE_TYPE_LABELS[r.source_type] ?? "미수금"}
-                        </Badge>
-                        <span className="text-sm font-medium truncate">{recordTitle(r)}</span>
-                        {r.assignee && <span className="shrink-0 text-[11px] rounded-full bg-primary/10 text-primary px-2 py-0.5">담당 {r.assignee}</span>}
-                        {r.is_paid ? (
-                          <Badge className="text-[11px] bg-green-500/15 text-green-700 dark:text-green-400 shrink-0 hover:bg-green-500/15">완납</Badge>
-                        ) : d !== null && d < 0 ? (
-                          <Badge className="text-[11px] bg-destructive/15 text-destructive shrink-0 hover:bg-destructive/15">
-                            연체 {Math.abs(d)}일
-                          </Badge>
-                        ) : d !== null && d <= 3 ? (
-                          <Badge className="text-[11px] bg-amber-500/15 text-amber-700 dark:text-amber-400 shrink-0 hover:bg-amber-500/15">
-                            {d === 0 ? "오늘 만기" : `만기 ${d}일 전`}
-                          </Badge>
-                        ) : null}
-                      </div>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        {r.source_type === "ledger" ? accountRecordLine(r, switchDate ?? null) : `등록 ${r.created_at?.slice(0, 10)}`}
-                        {r.due_date ? ` · 만기 ${r.due_date}` : ""}
-                        {(r.finance_payments?.length ?? 0) > 0
-                          ? ` · 입금 ${r.finance_payments!.length}회`
-                          : ""}
-                      </p>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <p className="text-sm font-bold tabular-nums">{fmt(balance)}</p>
-                      {r.source_type !== "ledger" && (
-                        <p className="text-xs text-muted-foreground tabular-nums">
-                          {fmt(Number(r.amount))} 중 입금 {fmt(Number(r.paid_amount ?? 0))}
-                        </p>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </CardContent>
-          </Card>
-          );
-        })
+        groups.slice(0, shown).map((g) => (
+          <GroupCard key={g.customerId ?? "none"} g={g} np={g.customerId ? nextPromise(promiseViews, g.customerId) : null} family={g.customerId ? familyOf.get(g.customerId) : undefined}
+            paidView={filter === "paid"} today={today} switchDate={switchDate ?? null} canManage={canManage} onEdit={openEdit} onPromise={setPromiseFor} />
+        ))
       )}
       <ShowMore shown={shown} total={groups.length} onMore={() => setShown((n) => n + 100)} />
 
