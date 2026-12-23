@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { CheckCircle2, FileSpreadsheet, Loader2, UserPlus } from "lucide-react";
 import { fetchAllRows } from "@/lib/pagination";
+import { MjAheadNotice } from "@/components/receivables/LedgerSwitchDialog";
 import {
   MJ_BOOKS, groupNewCustomers, mergeMjExports, guessMjBook, matchCustomers, mjBook, parseMjLedger, usablePhone,
   type AppCustomer, type BookCustomer, type CustomerMatch, type LegacyLink, type MjBookId, type MjEntry, type MjExport, type MjReplaceRange,
@@ -251,6 +252,7 @@ export function MjLedgerImportDialog({ open, onOpenChange }: { open: boolean; on
               </div>
             )}
             {result && <p className="rounded-2xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 p-3 flex gap-2"><CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />{result}</p>}
+            {result && !busy && <MjAheadNotice isAdmin />}
           </div>
         )}
 

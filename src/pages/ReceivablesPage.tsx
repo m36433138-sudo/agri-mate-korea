@@ -18,6 +18,8 @@ import { LedgerOverlapBoard } from "@/components/receivables/LedgerOverlapBoard"
 import { kstToday, useLedgerOverlaps, usePromises, useLedgerSwitchDate } from "@/components/receivables/receivableData";
 import { LedgerSlipDialog } from "@/components/customers/LedgerEntryDialogs";
 import { CustomerPickerDialog } from "@/components/quotes/PickerDialogs";
+import { ReceivableFixDialog } from "@/components/receivables/ReceivableFixDialog";
+import { LedgerMoveDialog } from "@/components/customers/LedgerMoveDialog";
 import { LedgerSwitchChip } from "@/components/receivables/LedgerSwitchChip";
 import { membersByHead, useFamilyMembers } from "@/components/customers/familyData";
 import { accountRecordLine } from "@/lib/mjReconcile";
@@ -26,7 +28,7 @@ import type { FinanceRecord } from "@/types/workspace";
 import { outstandingOf, SOURCE_TYPE_LABELS } from "@/types/workspace";
 import { cn } from "@/lib/utils";
 import {
-  Plus, Wallet, AlertTriangle, CheckCircle2, ExternalLink, Users, Handshake,
+  Plus, Wallet, AlertTriangle, CheckCircle2, ExternalLink, Users, Handshake, PencilLine,
 } from "lucide-react";
 
 const fmt = (n: number) => `₩${Math.round(Number(n)).toLocaleString("ko-KR")}`;
@@ -48,9 +50,9 @@ const recordTitle = (r: FinanceRecord) =>
   r.source_type === "ledger" ? "거래 원장 잔액" : r.documents?.title || r.notes || `${SOURCE_TYPE_LABELS[r.source_type] ?? "미수금"} 미수금`;
 
 /** 고객 한 명 카드. 검색어를 치거나 창을 여는 동안 바뀌지 않은 카드는 다시 그리지 않는다 */
-const GroupCard = memo(function GroupCard({ g, np, family, paidView, today, switchDate, canManage, onEdit, onPromise }: {
-  g: Group; np: ReturnType<typeof nextPromise>; family?: { name: string }[]; paidView: boolean; today: string; switchDate: string | null; canManage: boolean;
-  onEdit: (r: FinanceRecord) => void; onPromise: (t: PromiseTarget) => void;
+const GroupCard = memo(function GroupCard({ g, np, family, paidView, today, switchDate, canManage, canFix, onEdit, onPromise, onFix }: {
+  g: Group; np: ReturnType<typeof nextPromise>; family?: { name: string }[]; paidView: boolean; today: string; switchDate: string | null; canManage: boolean; canFix: boolean;
+  onEdit: (r: FinanceRecord) => void; onPromise: (t: PromiseTarget) => void; onFix: (t: PromiseTarget) => void;
 }) {
   return (
     <Card className="overflow-hidden">
@@ -85,6 +87,11 @@ const GroupCard = memo(function GroupCard({ g, np, family, paidView, today, swit
           {g.customerId && !paidView && (
             <Button size="sm" variant="outline" className="h-8 rounded-full gap-1" onClick={() => onPromise({ id: g.customerId!, name: g.name, outstanding: g.total })}>
               <Handshake className="h-3.5 w-3.5" />약속
+            </Button>
+          )}
+          {g.customerId && !paidView && canFix && (
+            <Button size="sm" variant="outline" className="h-8 rounded-full gap-1" onClick={() => onFix({ id: g.customerId!, name: g.name, outstanding: g.total })} title="맞는 잔액을 적고 까닭을 고르면 원장에 거래로 남겨요">
+              <PencilLine className="h-3.5 w-3.5" />정정
             </Button>
           )}
           <p className="text-sm font-bold tabular-nums">
@@ -166,6 +173,8 @@ export default function ReceivablesPage() {
   const [q, setQ] = useState("");
   const [shown, setShown] = useState(100);
   const [promiseFor, setPromiseFor] = useState<PromiseTarget | null>(null);
+  const [fixFor, setFixFor] = useState<PromiseTarget | null>(null);
+  const [moveFor, setMoveFor] = useState<{ id: string; name: string } | null>(null);
   const { data: switchDate } = useLedgerSwitchDate();
   const { data: promiseData } = usePromises();
   // 천년경영(장부 전환 전)과 두 번 잡힌 것 같은 거래 수 — 탭에 숫자로
@@ -344,7 +353,7 @@ export default function ReceivablesPage() {
       ) : (
         groups.slice(0, shown).map((g) => (
           <GroupCard key={g.customerId ?? "none"} g={g} np={g.customerId ? nextPromise(promiseViews, g.customerId) : null} family={g.customerId ? familyOf.get(g.customerId) : undefined}
-            paidView={filter === "paid"} today={today} switchDate={switchDate ?? null} canManage={canManage} onEdit={openEdit} onPromise={setPromiseFor} />
+            paidView={filter === "paid"} today={today} switchDate={switchDate ?? null} canManage={canManage} canFix={canManage || isAdmin} onEdit={openEdit} onPromise={setPromiseFor} onFix={setFixFor} />
         ))
       )}
       <ShowMore shown={shown} total={groups.length} onMore={() => setShown((n) => n + 100)} />
@@ -354,6 +363,8 @@ export default function ReceivablesPage() {
       {(canManage || isAdmin) && <PaymentSlipDialog open={slipOpen} onOpenChange={setSlipOpen} />}
       {(canManage || isAdmin) && <CustomerPickerDialog open={pickOpen} onOpenChange={setPickOpen} onPick={(c) => { setPickOpen(false); setSlipFor({ id: c.id, name: c.name }); }} />}
       {slipFor && <LedgerSlipDialog open={!!slipFor} onOpenChange={(v) => !v && setSlipFor(null)} customer={slipFor} />}
+      {fixFor && <ReceivableFixDialog open onOpenChange={(v) => !v && setFixFor(null)} customer={fixFor} balance={fixFor.outstanding} onMove={() => setMoveFor(fixFor)} />}
+      {moveFor && <LedgerMoveDialog open onOpenChange={(v) => !v && setMoveFor(null)} customer={moveFor} />}
       <PromiseDialog open={!!promiseFor} onOpenChange={(v) => !v && setPromiseFor(null)} customer={promiseFor} outstanding={promiseFor?.outstanding} />
 
       <FinanceModal
