@@ -2133,6 +2133,7 @@ export type Database = {
           image_path: string | null
           inbound: NonNullable<Json>
           kind: string | null
+          marks: NonNullable<Json>
           model_name: string | null
           row_data: NonNullable<Json>
           title: string | null
@@ -2149,6 +2150,7 @@ export type Database = {
           image_path?: string | null
           inbound?: NonNullable<Json>
           kind?: string | null
+          marks?: NonNullable<Json>
           model_name?: string | null
           row_data: NonNullable<Json>
           title?: string | null
@@ -2164,6 +2166,7 @@ export type Database = {
           image_path?: string | null
           inbound?: NonNullable<Json>
           kind?: string | null
+          marks?: NonNullable<Json>
           model_name?: string | null
           row_data?: NonNullable<Json>
           title?: string | null
@@ -6095,6 +6098,82 @@ export type Database = {
         }
         Relationships: []
       }
+      photo_part_marks: {
+        Row: {
+          callout_no: string | null
+          confirmed_at: string | null
+          confirmed_by: string | null
+          confirmed_by_name: string | null
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          diagram_id: string | null
+          id: string
+          note: string | null
+          part_code: string
+          part_name: string | null
+          photo_id: string
+          status: string
+          updated_at: string
+          x: number
+          y: number
+        }
+        ComputedFields: never
+        Insert: {
+          callout_no?: string | null
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          confirmed_by_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          diagram_id?: string | null
+          id?: string
+          note?: string | null
+          part_code: string
+          part_name?: string | null
+          photo_id: string
+          status?: string
+          updated_at?: string
+          x: number
+          y: number
+        }
+        Update: {
+          callout_no?: string | null
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          confirmed_by_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          diagram_id?: string | null
+          id?: string
+          note?: string | null
+          part_code?: string
+          part_name?: string | null
+          photo_id?: string
+          status?: string
+          updated_at?: string
+          x?: number
+          y?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "photo_part_marks_diagram_id_fkey"
+            columns: ["diagram_id"]
+            isOneToOne: false
+            referencedRelation: "diagrams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "photo_part_marks_photo_id_fkey"
+            columns: ["photo_id"]
+            isOneToOne: false
+            referencedRelation: "diagrams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       price_book_viewers: {
         Row: {
           added_at: string
@@ -9663,6 +9742,8 @@ export type Database = {
           user_id: string
         }[]
       }
+      photo_mark_counts: { Args: Record<PropertyKey, never>; Returns: Json }
+      photo_match_progress: { Args: { p_diagram: string }; Returns: Json }
       post_ledger_slip: { Args: { p: Json }; Returns: string }
       purge_diagram: { Args: { p_trash: string }; Returns: string }
       push_vapid_private: { Args: Record<PropertyKey, never>; Returns: string }
@@ -9769,6 +9850,10 @@ export type Database = {
       save_yanmar_bill: { Args: { p: Json }; Returns: string }
       save_yanmar_early_statement: { Args: { p: Json }; Returns: string }
       save_yanmar_settlement: { Args: { p: Json }; Returns: string }
+      search_book_parts: {
+        Args: { p_models: string[]; p_term: string }
+        Returns: Json
+      }
       search_diagram_parts: {
         Args: { query: string; result_limit?: number }
         Returns: {
