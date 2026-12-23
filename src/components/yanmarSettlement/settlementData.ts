@@ -1,9 +1,10 @@
+import { isYanmarHq } from "@/lib/partReceipts";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { db } from "@/components/purchases/purchaseData";
 import { functionErrorMessage } from "@/lib/functionError";
 import {
-  candidateWindow, fitForAi, halves, isYanmarVendor, normalizeSettlement,
+  candidateWindow, fitForAi, halves, normalizeSettlement,
   type AiSettlementRead, type CandidateMachine, type Settlement, type SettlementUnit,
 } from "@/lib/yanmarSettlement";
 import { isOtherMachine } from "@/lib/otherMachine";
@@ -80,7 +81,7 @@ export function useCandidateMachines(month: string | null, linkedIds: string[]) 
       const itemOf = new Map<string, ItemRow & { purchases: NonNullable<ItemRow["purchases"]> }>();
       for (const it of items) {
         const pu = it.purchases;
-        if (!pu || pu.is_return || !isYanmarVendor(pu.vendor_name)) continue;
+        if (!pu || pu.is_return || !isYanmarHq(pu.vendor_name)) continue;
         const prev = itemOf.get(it.machine_id);
         if (!prev || prev.purchases.purchase_date < pu.purchase_date) itemOf.set(it.machine_id, { ...it, purchases: pu });
       }

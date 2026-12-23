@@ -12,6 +12,7 @@
  *  - 50시간비용 ↔ 50시간 A/S 명부(YCMS 등록)
  * 실제 금액은 데이터로만 들어간다. 이 파일과 테스트에는 지어낸 숫자만 쓴다.
  */
+import { isYanmarHq } from "@/lib/partReceipts";
 import type { PurchaseRow } from "@/lib/purchases";
 
 export type SettlementKind = "machine" | "parts" | "repair" | "other";
@@ -194,7 +195,6 @@ export function modelScore(settlementLabel: string, model: string): number {
   return 0;
 }
 
-export const isYanmarVendor = (vendor: string | null | undefined) => /얀마|yanmar/i.test(vendor ?? "");
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 export const monthEnd = (m: string) => { const [y, mm] = m.split("-").map(Number); return new Date(Date.UTC(y, mm, 0)).toISOString().slice(0, 10); };
 
@@ -241,7 +241,7 @@ export const unitIncentiveOf = (l: SettlementLine) => (l.qty ? Math.round(l.dedu
 /** 그 달 얀마 부품 명세서 매입 합계(공급가, 반품은 뺌)와 정산서 「부품매출」 비교 */
 export function partsCompare(line: SettlementLine | undefined, month: string, branch: Branch, purchases: PurchaseRow[]) {
   const end = monthEnd(month);
-  const rows = purchases.filter((p) => isYanmarVendor(p.vendor_name) && p.kind === "parts" && p.purchase_date >= month && p.purchase_date <= end
+  const rows = purchases.filter((p) => isYanmarHq(p.vendor_name) && p.kind === "parts" && p.purchase_date >= month && p.purchase_date <= end
     && (p.branch ?? "장흥") === branch);
   const supplyOf = (p: PurchaseRow) => Number(p.supply_amount ?? Math.round(Number(p.total_amount) / 1.1)) || 0;
   const statements = rows.reduce((s, p) => s + (p.is_return ? -1 : 1) * supplyOf(p), 0);
