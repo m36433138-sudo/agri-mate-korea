@@ -15,10 +15,12 @@ import PartCodeAutocomplete from "@/components/PartCodeAutocomplete";
 import { MachineModelField } from "@/components/machines/MachineModelField";
 import { useCards, cardLabel } from "@/components/expenses/Cards";
 import { useUnsavedGuard } from "@/hooks/useUnsavedGuard";
+import ReceiptCheckNote from "@/components/expenses/ReceiptCheckNote";
 import { EXPENSE_CATEGORIES } from "@/lib/expenses";
+import { totalGap, type ReceiptCheck } from "@/lib/receiptCheck";
 import { classificationChoices, classificationLabel } from "@/lib/machineModels";
 import {
-  KIND_LABEL, PAY_METHODS, PURCHASE_KINDS, draftItemsPayload, draftProblem, draftTotals, dueChoices, isCredit, lastPartPrice, lineAmount, newDraftItem,
+  KIND_LABEL, PAY_METHODS, PURCHASE_KINDS, draftItemsPayload, draftProblem, draftTotals, dueChoices, isCredit, lastPartPrice, lineAmount, newDraftItem, samePurchases,
   type DraftItem, type PayMethod, type PriceRow, type PurchaseKind, type VatMode,
 } from "@/lib/purchases";
 import { cn } from "@/lib/utils";
@@ -34,6 +36,7 @@ export type PurchaseFormInitial = Partial<{
   kind: PurchaseKind; vendorName: string; businessNumber: string; date: string; docNumber: string; branch: "장흥" | "강진";
   payment: PayMethod; cardId: string | null; items: DraftItem[]; statementBalance: number | null; filePath: string | null;
   source: "manual" | "statement"; memo: string; photos: File[]; vatMode: VatMode;
+  /** 명세서에 찍힌 합계와 AI가 읽은 뒤 검산한 결과 */ printedTotal: number | null; check: ReceiptCheck | null;
 }>;
 
 type CatalogOption = { id: string; brand: string; name: string; model: string | null };
@@ -100,6 +103,8 @@ export default function PurchaseFormDialog({ open, onOpenChange, initial, onSave
   });
 
   const totals = draftTotals(items, vatMode);
+  const gap = totalGap(totals.total, initial?.printedTotal);
+  const twins = samePurchases(pastPurchases, { vendorId, vendorName, date, total: totals.total });
   const snapshot = JSON.stringify([kind, vendorName, date, docNumber, items, vatMode, payment, memo, photos.length]);
   const guard = useUnsavedGuard({ open, snapshot, onClose: () => onOpenChange(false) });
 
@@ -132,6 +137,11 @@ export default function PurchaseFormDialog({ open, onOpenChange, initial, onSave
   const save = async () => {
     const problem = draftProblem({ kind, vendorName, date, items, payment, cardId });
     if (problem) { toast.error(problem); return; }
+    const doubts = [
+      gap ? `합계가 명세서에 찍힌 ${won(initial!.printedTotal!)}과 ${won(Math.abs(gap))} 달라요.` : "",
+      twins.length ? `같은 거래처·같은 날·같은 금액 매입이 이미 ${twins.length}건 있어요 (${twins.map((t) => t.branch).join("·")}).` : "",
+    ].filter(Boolean);
+    if (doubts.length && !window.confirm(`${doubts.join("\n")}\n\n이대로 저장할까요?`)) return;
     setSaving(true);
     let uploaded: string[] = [];
     try {
@@ -185,6 +195,12 @@ export default function PurchaseFormDialog({ open, onOpenChange, initial, onSave
 
           {initial?.filePath && (
             <p className="rounded-xl bg-primary/10 text-primary text-sm px-3 py-2 flex items-center gap-2"><FileText className="h-4 w-4 shrink-0" />명세서 원본이 같이 저장돼요. AI가 읽은 내용이 맞는지 확인해 주세요.</p>
+          )}
+          <ReceiptCheckNote check={initial?.check} />
+          {twins.length > 0 && (
+            <p role="alert" className="rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+              같은 거래처·같은 날·같은 금액 매입이 이미 {twins.length}건 있어요 ({twins.map((t) => `${t.branch} ${won(t.total_amount)}`).join(", ")}). 같은 명세서를 두 번 올린 건 아닌지 봐 주세요.
+            </p>
           )}
 
           <section className="space-y-2">
@@ -247,7 +263,13 @@ export default function PurchaseFormDialog({ open, onOpenChange, initial, onSave
             <div className="rounded-2xl bg-muted/60 px-4 py-3 grid grid-cols-3 gap-2 text-sm">
               <div><p className="text-xs text-muted-foreground">공급가액</p><p className="font-semibold tabular-nums">{won(totals.supply)}</p></div>
               <div><p className="text-xs text-muted-foreground">부가세</p><p className="font-semibold tabular-nums">{won(totals.vat)}</p></div>
-              <div><p className="text-xs text-muted-foreground">합계</p><p className="text-lg font-extrabold tabular-nums text-primary">{won(totals.total)}</p></div>
+              <div><p className="text-xs text-muted-foreground">합계</p><p className="text-base sm:text-lg font-extrabold tabular-nums whitespace-nowrap text-primary">{won(totals.total)}</p></div>
+              {gap != null && (
+                <p className={cn("col-span-3 text-sm", gap ? "text-amber-800 dark:text-amber-300" : "text-emerald-800 dark:text-emerald-300")}>
+                  명세서에 찍힌 합계 <b className="tabular-nums">{won(initial!.printedTotal!)}</b>
+                  {gap ? ` · ${won(Math.abs(gap))} ${gap > 0 ? "많아요" : "모자라요"}. 줄 금액과 위의 부가세 구분을 확인해 주세요` : " · 같아요"}
+                </p>
+              )}
             </div>
           </section>
 

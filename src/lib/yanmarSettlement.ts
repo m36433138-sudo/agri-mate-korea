@@ -382,17 +382,7 @@ export function recalcLine(prev: SettlementLine, next: SettlementLine): Settleme
 
 // ---------------- AI에 보낼 그림 크기 ----------------
 
-/**
- * 정산서 그림을 AI가 줄이지 않고 읽는 크기로: 긴 변 2576px, (가로/28 올림)×(세로/28 올림) ≤ 4784 칸.
- * 작은 그림은 키우지 않는다.
- */
-export function fitForAi(w: number, h: number, maxEdge = 2576, maxCells = 4784): { w: number; h: number } {
-  if (w <= 0 || h <= 0) return { w: 0, h: 0 };
-  let s = Math.min(1, maxEdge / Math.max(w, h));
-  const cells = (k: number) => Math.ceil((w * k) / 28) * Math.ceil((h * k) / 28);
-  while (s > 0.05 && cells(s) > maxCells) s *= 0.98;
-  return { w: Math.max(1, Math.floor(w * s)), h: Math.max(1, Math.floor(h * s)) };
-}
+export { fitForAi } from "@/lib/receiptFile";
 
 /** 정산서 그림을 [쪽 전체, 왼쪽, 오른쪽]으로 자를 범위 (가운데를 조금 겹친다) */
 export function halves(w: number, overlap = 0.04): { x: number; width: number }[] {

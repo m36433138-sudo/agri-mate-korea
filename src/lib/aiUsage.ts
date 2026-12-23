@@ -1,20 +1,7 @@
 /** AI 사용량 화면 계산 (관리자 「AI 사용량」) */
+import { AI_FEATURES, AI_LEVELS, type AiFeature, type AiLevel } from "@/lib/aiModels";
 
-export const AI_FEATURE_LABELS: Record<string, string> = {
-  "help-chat": "도우미",
-  chat: "AI 어시스턴트",
-  "accounting-chat": "회계 AI",
-  "read-receipt": "영수증·명세서 읽기",
-  "read-part-label": "부품 라벨 읽기",
-  "read-machine-plate": "기계 명판 읽기",
-  "read-yanmar-settlement": "얀마 정산서 읽기",
-  "find-part-by-photo": "사진으로 부품 찾기",
-  "recognize-parts": "사진 부품 인식(정비)",
-  "parse-billing-pdf": "청구서 PDF 읽기",
-  "ingest-document": "지식베이스 문서 읽기",
-};
-
-export const featureLabel = (f: string) => AI_FEATURE_LABELS[f] ?? f;
+export const featureLabel = (f: string) => AI_FEATURES[f]?.label ?? f;
 
 export type AiUsageRow = {
   id: string;
@@ -24,6 +11,8 @@ export type AiUsageRow = {
   user_name: string | null;
   feature: string;
   status: "running" | "ok" | "error" | "refused";
+  /** 쓴 AI. 한 번에 둘을 쓰면 「+」로 이어진다 */
+  model?: string | null;
   input_tokens: number;
   output_tokens: number;
   cache_read_tokens: number;
@@ -83,6 +72,28 @@ export function summarizeAiUsage(rows: AiUsageRow[], usdKrw: number) {
     features: [...features.values()].sort(byUse),
     days: [...days.values()].sort((a, b) => b.key.localeCompare(a.key)),
   };
+}
+
+export type FeaturePlan = AiFeature & { key: string; /** 한 번에 든 평균 원 (지금 정한 AI로 쓴 기록만, 없으면 null) */ avgKrw: number | null; calls: number };
+
+/** 「기능마다 쓰는 AI」: 좋은 AI부터 묶고, 지금 정해 둔 AI로 성공한 기록의 한 번 평균 금액을 붙인다 */
+export function featurePlans(rows: AiUsageRow[], usdKrw: number): { level: AiLevel; items: FeaturePlan[] }[] {
+  const rate = Number(usdKrw) || 0;
+  const sum = new Map<string, { n: number; usd: number }>();
+  for (const r of rows) {
+    const f = AI_FEATURES[r.feature];
+    if (!f || r.status !== "ok" || !(r.model ?? "").split("+").includes(AI_LEVELS[f.level].model)) continue;
+    const s = sum.get(r.feature) ?? { n: 0, usd: 0 };
+    s.n += 1; s.usd += Number(r.cost_usd || 0);
+    sum.set(r.feature, s);
+  }
+  return (["best", "careful", "basic"] as const).map((level) => ({
+    level,
+    items: Object.entries(AI_FEATURES).filter(([, f]) => f.level === level && !f.unused).map(([key, f]) => {
+      const s = sum.get(key);
+      return { ...f, key, calls: s?.n ?? 0, avgKrw: s ? (s.usd / s.n) * rate : null };
+    }),
+  })).filter((g) => g.items.length);
 }
 
 /** 한국 날짜(YYYY-MM-DD) — 오늘에서 n일 전 */

@@ -13,9 +13,10 @@ import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
-  aiSettingsProblems, featureLabel, formatKrw, kstDay, summarizeAiUsage,
+  aiSettingsProblems, featureLabel, featurePlans, formatKrw, kstDay, summarizeAiUsage,
   type AiSettings, type AiUsageRow, type UsageGroup,
 } from "@/lib/aiUsage";
+import { AI_LEVELS, modelName, type AiLevel } from "@/lib/aiModels";
 
 const db = supabase as any;
 type Range = "today" | "7" | "30";
@@ -64,6 +65,45 @@ function GroupTable({ title, rows, first }: { title: string; rows: UsageGroup[];
             </Table>
           </div>
         )}
+      </CardContent>
+    </Card>
+  );
+}
+
+const LEVEL_TONE: Record<AiLevel, string> = {
+  best: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
+  careful: "bg-primary/15 text-primary",
+  basic: "bg-muted text-muted-foreground",
+};
+
+/** 기능마다 어떤 AI를 쓰는지, 왜 그런지, 한 번에 얼마쯤 드는지 */
+function PlanCard({ rows, rate }: { rows: AiUsageRow[]; rate: number }) {
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-base">기능마다 쓰는 AI</CardTitle>
+        <p className="text-sm text-muted-foreground">읽은 숫자가 매입·매출이 되는 서류는 좋은 AI로, 나머지는 싼 AI로 읽어요. 금액은 위에서 고른 기간의 한 번 평균이에요.</p>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {featurePlans(rows, rate).map((g) => (
+          <section key={g.level} className="space-y-1">
+            <h3 className="flex items-center gap-2 text-sm font-semibold">
+              <span className={`rounded-full px-2 py-0.5 text-xs ${LEVEL_TONE[g.level]}`}>{AI_LEVELS[g.level].label}</span>
+              <span className="font-normal text-muted-foreground">{modelName(AI_LEVELS[g.level].model)}</span>
+            </h3>
+            <ul className="divide-y">
+              {g.items.map((f) => (
+                <li key={f.key} className="py-2 text-sm">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="font-medium">{f.label}</span>
+                    <span className="tabular-nums shrink-0">{f.avgKrw == null ? <span className="text-muted-foreground">기록 없음</span> : `한 번 ${formatKrw(f.avgKrw)}`}</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{f.why}{f.recheck ? ` (${modelName(AI_LEVELS[f.recheck].model)})` : ""}</p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
       </CardContent>
     </Card>
   );
@@ -182,6 +222,7 @@ export default function AiUsage() {
             <GroupTable title="사람별" rows={sum.people} first="사람" />
             <GroupTable title="기능별" rows={sum.features} first="기능" />
           </div>
+          <PlanCard rows={usageQ.data ?? []} rate={rate} />
           {range !== "today" && <GroupTable title="날짜별" rows={sum.days} first="날짜" />}
 
           <Card>
@@ -192,9 +233,10 @@ export default function AiUsage() {
                   <span className="tabular-nums text-muted-foreground">{new Date(r.created_at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
                   <span className="font-medium">{r.user_name || "이름 없음"}</span>
                   <span>{featureLabel(r.feature)}</span>
+                  {r.model && <span className="text-xs text-muted-foreground">{modelName(r.model)}</span>}
                   <Badge variant="outline" className={`border-0 ${STATUS[r.status].cls}`}>{STATUS[r.status].label}</Badge>
                   <span className="ml-auto tabular-nums">{formatKrw(Number(r.cost_usd || 0) * rate)}</span>
-                  {r.error && r.status !== "ok" && <span className="basis-full text-xs text-muted-foreground break-words">{r.error}</span>}
+                  {r.error && <span className="basis-full text-xs text-muted-foreground break-words">{r.error}</span>}
                 </div>
               ))}
               {(usageQ.data ?? []).length === 0 && <p className="text-sm text-muted-foreground">기록이 없어요.</p>}

@@ -79,6 +79,7 @@ export function QuickPhotoDialog({ open, onOpenChange }: { open: boolean; onOpen
       if (error) throw new Error(await functionErrorMessage(error, "명판을 읽지 못했어요"));
       if (data?.error) throw new Error(data.error);
       const p = data.plate as PlateRead;
+      if (data.degraded) toast.warning("기본 AI로 읽었어요", { description: "제조번호를 명판과 한 글자씩 맞춰 봐 주세요." });
       setPlate({ plate: p, prefill: p.is_plate ? plateToPrefill(p) : {}, existing: (data.existing ?? []) as PlateExisting[] });
     } catch (e) {
       setPlate({ plate: null, prefill: {}, existing: [], error: (e as Error).message });

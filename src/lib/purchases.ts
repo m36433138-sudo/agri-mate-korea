@@ -94,6 +94,43 @@ export function vendorBalance(v: VendorInfo, purchases: PurchaseRow[], payments:
   return { purchased, returned, paid, balance: Number(v.opening_balance ?? 0) + purchased - returned - paid, lastPaid: pays.map((x) => x.paid_date).sort().pop() ?? null };
 }
 
+/**
+ * 외상·어음 매입을 「계좌이체·현금·카드」로 바꿔도 되는지. 이미 출금 기록으로 갚은 매입이면 안 된다:
+ * 매입은 미지급에서 빠지는데 출금은 그대로 남아 같은 돈이 두 번 빠진다.
+ */
+export function payChangeProblem(p: Pick<PurchaseRow, "id" | "payment_method" | "is_return">, next: string, alloc: Map<string, Allocation>): string | null {
+  if (p.is_return || !isCredit(p.payment_method) || isCredit(next)) return null;
+  const paid = alloc.get(p.id)?.paid ?? 0;
+  if (paid <= 0) return null;
+  return `이미 출금 ${Math.round(paid).toLocaleString("ko-KR")}원으로 갚은 매입이에요. 「${next}」로 바꾸면 같은 돈이 두 번 빠져 미지급이 틀려져요. 「${p.payment_method}」 그대로 두면 목록에 「완납」으로 나와요.`;
+}
+
+/**
+ * 업체 명세서에 찍힌 잔액과 「그날까지」 우리 계산을 견준다 (명세서 뒤에 보낸 돈 때문에 틀려 보이지 않게).
+ * 같은 날 명세서가 여러 장이면 마지막 장 = 잔액이 가장 큰 것.
+ */
+export function printedBalance(v: VendorInfo, purchases: PurchaseRow[], payments: VendorPaymentRow[]): { date: string; printed: number; ours: number; diff: number } | null {
+  const mine = purchases.filter((p) => p.vendor_id === v.id && !p.is_return && p.statement_balance != null && (!v.opening_date || p.purchase_date > v.opening_date));
+  if (!mine.length) return null;
+  const date = mine.map((p) => p.purchase_date).sort().pop()!;
+  const printed = Math.max(...mine.filter((p) => p.purchase_date === date).map((p) => Number(p.statement_balance)));
+  // 그날 「계좌이체」로 바로 낸 매입도 명세서를 뗄 때는 남은 돈에 들어 있다
+  const paidNow = purchases.filter((p) => p.vendor_id === v.id && !p.is_return && p.purchase_date === date && !isCredit(p.payment_method)).reduce((s, p) => s + Number(p.total_amount || 0), 0);
+  // 같은 날 보낸 돈은 명세서보다 먼저일 수도 나중일 수도 있어 더 잘 맞는 쪽으로 본다
+  const until = (pays: VendorPaymentRow[]) => vendorBalance(v, purchases.filter((p) => p.purchase_date <= date), pays).balance;
+  const [ours] = [until(payments.filter((x) => x.paid_date < date)) + paidNow, until(payments.filter((x) => x.paid_date <= date))]
+    .sort((a, b) => Math.abs(printed - a) - Math.abs(printed - b));
+  return { date, printed, ours, diff: printed - ours };
+}
+
+/** 같은 거래처·같은 날·같은 금액으로 이미 있는 매입 (같은 명세서를 두 번 올렸는지) */
+export function samePurchases(all: PurchaseRow[], x: { vendorId: string | null; vendorName: string; date: string; total: number }): PurchaseRow[] {
+  const name = x.vendorName.trim().toLowerCase();
+  if (!x.total || !name) return [];
+  return all.filter((p) => !p.is_return && p.purchase_date === x.date && Math.abs(Number(p.total_amount) - x.total) <= 10
+    && (x.vendorId ? p.vendor_id === x.vendorId : p.vendor_name.trim().toLowerCase() === name));
+}
+
 export type PayBadge = { label: string; tone: "credit" | "partial" | "done" | "paid" | "late" | "return"; overdue: boolean; remaining: number };
 
 /** 목록 배지: 즉시 결제 / 미지급 / 일부 남음 / 완납 / 결제일 지남 */

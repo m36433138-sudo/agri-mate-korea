@@ -231,7 +231,7 @@ export async function attachOriginal(s: Settlement, file: File): Promise<void> {
 }
 
 /** 정산서 PDF·사진 → 원본은 보관함에, 그림 세 장(전체·왼쪽·오른쪽)은 AI로 → 줄별 숫자 */
-export async function readSettlementFile(file: File): Promise<{ read: AiSettlementRead; path: string }> {
+export async function readSettlementFile(file: File): Promise<{ read: AiSettlementRead; path: string; degraded: boolean }> {
   if (file.size > 20 * 1024 * 1024) throw new Error("20MB 이하 파일만 올릴 수 있어요");
   const pdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
   const canvas = pdf ? await pdfFirstPage(file) : await imageCanvas(file);
@@ -245,5 +245,5 @@ export async function readSettlementFile(file: File): Promise<{ read: AiSettleme
     await supabase.storage.from(SETTLEMENT_BUCKET).remove([path]);
     throw new Error(data?.error ?? (await functionErrorMessage(error, "정산서를 읽지 못했어요")));
   }
-  return { read: data.read as AiSettlementRead, path };
+  return { read: data.read as AiSettlementRead, path, degraded: !!data.degraded };
 }

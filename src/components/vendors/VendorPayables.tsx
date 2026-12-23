@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { db } from "@/components/partReceipts/receiptData";
 import { Banknote, FileText, Plus, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { KIND_LABEL, allocatePayments, payBadge, purchaseTitle, type PurchaseRow } from "@/lib/purchases";
+import { KIND_LABEL, allocatePayments, payBadge, printedBalance, purchaseTitle, type PurchaseRow } from "@/lib/purchases";
 import { BADGE_TONE } from "@/components/purchases/PurchaseDetailDialog";
 
 export type VendorBalance = {
@@ -56,13 +56,17 @@ export function VendorPayables({ vendor }: { vendor: { id: string; name: string;
     queryKey: ["vendor-purchases", vendor.id],
     queryFn: async () => {
       const { data, error } = await db.from("purchases")
-        .select("id, vendor_id, vendor_name, purchase_date, doc_number, total_amount, payment_method, kind, branch, due_date, photo_paths, created_at, tax_invoice, is_return, return_of, purchase_items(name, part_code, item_kind, line_no)")
+        .select("id, vendor_id, vendor_name, purchase_date, doc_number, total_amount, payment_method, statement_balance, kind, branch, due_date, photo_paths, created_at, tax_invoice, is_return, return_of, purchase_items(name, part_code, item_kind, line_no)")
         .eq("vendor_id", vendor.id).order("purchase_date", { ascending: false }).limit(500);
       if (error) throw new Error(error.message);
       return ((data ?? []) as PurchaseRow[]).map((p) => ({ ...p, total_amount: Number(p.total_amount), photo_paths: p.photo_paths ?? [] }));
     },
   });
-  const alloc = allocatePayments([{ ...vendor, opening_balance: Number(vendor.opening_balance ?? 0) }], purchases, payments.map((p) => ({ ...p, vendor_id: vendor.id })));
+  const me = { ...vendor, opening_balance: Number(vendor.opening_balance ?? 0) };
+  const pays = payments.map((p) => ({ ...p, vendor_id: vendor.id }));
+  const alloc = allocatePayments([me], purchases, pays);
+  // 명세서 뒤에 보낸 돈 때문에 틀려 보이지 않게, 명세서 날짜까지의 우리 계산과 견준다
+  const printed = printedBalance(me, purchases, pays);
 
   const [pay, setPay] = useState({ paid_date: kst(), amount: "", method: "계좌이체", notes: "" });
   const addPay = useMutation({
@@ -85,7 +89,6 @@ export function VendorPayables({ vendor }: { vendor: { id: string; name: string;
     setOpening(null); refresh();
   };
 
-  const diff = b?.statement_balance != null ? b.statement_balance - b.balance : null;
   return (
     <div className="space-y-4">
       <section className="rounded-3xl border border-border/70 bg-card card-shadow p-4 sm:p-5 space-y-3">
@@ -106,10 +109,10 @@ export function VendorPayables({ vendor }: { vendor: { id: string; name: string;
             ))}
           </div>
         )}
-        {b?.statement_balance != null && (
-          <p className={cn("text-sm rounded-2xl px-3 py-2", diff ? "bg-amber-500/10 text-amber-800 dark:text-amber-300" : "bg-emerald-500/10 text-emerald-800 dark:text-emerald-300")}>
-            업체 명세서에 찍힌 잔액 <b>{won(b.statement_balance)}</b> ({b.statement_date})
-            {diff ? ` · 우리 계산과 ${won(Math.abs(diff))} ${diff > 0 ? "더 많아요 (빠진 명세서나 출금 확인)" : "적어요 (출금 기록 확인)"}` : " · 우리 계산과 같아요"}
+        {printed && (
+          <p className={cn("text-sm rounded-2xl px-3 py-2", printed.diff ? "bg-amber-500/10 text-amber-800 dark:text-amber-300" : "bg-emerald-500/10 text-emerald-800 dark:text-emerald-300")}>
+            {printed.date} 명세서에 찍힌 잔액 <b>{won(printed.printed)}</b>
+            {printed.diff ? ` · 그날까지 우리 계산(${won(printed.ours)})보다 ${won(Math.abs(printed.diff))} ${printed.diff > 0 ? "많아요 (빠진 명세서나 기초 잔액 확인)" : "적어요 (안 적은 출금이나 두 번 넣은 매입 확인)"}` : " · 그날까지 우리 계산과 같아요"}
           </p>
         )}
         {opening ? (

@@ -13,7 +13,7 @@ import { formDialogContentClass } from "@/components/forms/FormDialogTopBar";
 import { useCards, cardLabel } from "@/components/expenses/Cards";
 import { supabase } from "@/integrations/supabase/client";
 import { isUnknownSerial } from "@/lib/machineValidation";
-import { KIND_LABEL, PAY_METHODS, SOURCE_LABEL, dueChoices, isCredit, payBadge, purchaseTitle, returnableLines, vatModeLabel, type Allocation, type PurchaseRow } from "@/lib/purchases";
+import { KIND_LABEL, PAY_METHODS, SOURCE_LABEL, dueChoices, isCredit, payBadge, payChangeProblem, purchaseTitle, returnableLines, vatModeLabel, type Allocation, type PurchaseRow } from "@/lib/purchases";
 import { cn } from "@/lib/utils";
 import PurchaseReturnDialog from "./PurchaseReturnDialog";
 import PurchaseVatDialog from "./PurchaseVatDialog";
@@ -128,10 +128,12 @@ export default function PurchaseDetailDialog({ purchase, purchases = [], alloc, 
   const badge = payBadge(purchase, alloc, today);
   const changed = edit.payment_method !== purchase.payment_method || (edit.card_id ?? null) !== (purchase.card_id ?? null) || edit.due_date !== (purchase.due_date ?? "")
     || edit.tax_invoice !== purchase.tax_invoice || edit.memo !== (purchase.memo ?? "") || edit.doc_number !== (purchase.doc_number ?? "");
+  const payProblem = payChangeProblem(purchase, edit.payment_method, alloc);
   const go = (to: string) => { onOpenChange(false); navigate(to); };
 
   const saveEdit = async () => {
     if (edit.payment_method === "카드" && !edit.card_id) { toast.error("어느 카드로 냈는지 골라 주세요"); return; }
+    if (payProblem) { toast.error("결제 방법을 바꿀 수 없어요", { description: payProblem }); return; }
     setBusy(true);
     const { error } = await db.from("purchases").update({
       payment_method: edit.payment_method, card_id: edit.payment_method === "카드" ? edit.card_id : null,
@@ -318,7 +320,9 @@ export default function PurchaseDetailDialog({ purchase, purchases = [], alloc, 
                 <Button disabled={!changed || busy} onClick={saveEdit}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}고친 것 저장</Button>
                 <Button variant="ghost" className="ml-auto gap-1 text-destructive hover:text-destructive" disabled={busy} onClick={remove}><Trash2 className="h-4 w-4" />{isReturn ? "반품 지우기" : "매입 지우기"}</Button>
               </div>
-              {!isReturn && isCredit(purchase.payment_method) !== isCredit(edit.payment_method) && (
+              {payProblem ? (
+                <p role="alert" className="text-xs rounded-xl bg-amber-500/10 px-3 py-2 text-amber-800 dark:text-amber-300">{payProblem} 정말 바꿔야 하면 그 출금 기록부터 지워 주세요.</p>
+              ) : !isReturn && isCredit(purchase.payment_method) !== isCredit(edit.payment_method) && (
                 <p className="text-xs text-amber-700 dark:text-amber-300">결제 방법을 바꾸면 거래처 미지급이 {isCredit(edit.payment_method) ? "늘어요" : "줄어요"}.</p>
               )}
             </section>
