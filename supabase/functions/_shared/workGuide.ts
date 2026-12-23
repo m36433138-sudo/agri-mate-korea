@@ -177,6 +177,17 @@ export const WORK_GUIDES: WorkGuide[] = [
     next: ["part-sell"], screens: [],
   },
   {
+    id: "photo-match", group: "part", title: "실물 사진을 도면과 맞춰요", hint: "사진의 부품이 도면의 몇 번인지 쌓아 둬요",
+    say: "사진 도면 맞추기 매칭 실물 사진 올리기 부품 사진 어느 부분 데이터 쌓기 분해 사진",
+    need: ["manage_diagrams"],
+    starts: [{ label: "사진 올리기", to: "/diagrams?addphoto=1", need: ["manage_diagrams"] }, { label: "올린 사진 이어서 맞추기", to: "/diagrams?photos=1", need: ["view_diagrams"] }],
+    steps: ["기종을 고르고 사진을 여러 장 골라 올려요", "사진에서 부품을 하나 눌러요", "도면을 열어 같은 부품을 눌러요. 이름으로 찾아도 돼요", "눈으로 확인했으면 「확실해요」, 짐작이면 「아마 맞아요」를 눌러요"],
+    auto: ["누가 언제 맞췄는지 남아요", "같은 부품번호를 쓰는 다른 기종 도면에도 「사진 있음」이 떠요", "재고와 도면 그림은 안 바뀌어요"],
+    careful: "모양만 비슷한 부품은 「아마 맞아요」로 두세요. 나중에 확인한 사람이 바꿀 수 있어요.",
+    undo: "사진의 번호를 누르면 다른 부품으로 바꾸거나, 자리를 옮기거나, 지울 수 있어요.",
+    next: ["part-find"], screens: ["사진 올리기"],
+  },
+  {
     id: "part-sell", group: "part", title: "부품만 팔았어요", hint: "카운터에서 부품만 사 간 경우예요",
     say: "부품 판매 카운터 매출 부품매출 소매 부품 사갔어요 거래명세서",
     need: ["manage_part_sales"], starts: [{ label: "부품 판매 등록", to: "/part-sales?new=1", need: ["manage_part_sales"] }],

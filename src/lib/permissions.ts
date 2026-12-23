@@ -83,7 +83,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     group: "부품 도면",
     items: [
       { key: "view_diagrams", label: "부품 도면 보기", hint: "도면·기계 사진을 보고 부품을 찾아요" },
-      { key: "manage_diagrams", label: "도면 올리기·영역 편집", requires: "view_diagrams", hint: "도면·사진 등록, 부품 상자 그리기·고치기, 번호 자동 찾기" },
+      { key: "manage_diagrams", label: "도면 올리기·영역 편집", requires: "view_diagrams", hint: "도면·사진 등록, 사진과 도면 맞추기, 부품 상자 그리기·고치기, 번호 자동 찾기" },
       { key: "delete_diagrams", label: "도면 지우기 (휴지통)", requires: "view_diagrams", hint: "도면을 휴지통으로 옮기고 되살려요. 완전 삭제는 관리자만", risk: "delete" },
     ],
   },

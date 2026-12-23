@@ -1,0 +1,192 @@
+import { modelsOf } from "./diagramModelGroup";
+import { seriesBooks } from "./repairDiagrams";
+
+/** 실물 사진의 한 점 = 도면의 어느 부품. 부품번호로 이어 두어 같은 부품을 쓰는 다른 기종에서도 쓴다 */
+export type MarkStatus = "추정" | "확인함";
+export type PhotoMark = {
+  id: string;
+  photo_id: string;
+  x: number;
+  y: number;
+  part_code: string;
+  part_name: string | null;
+  diagram_id: string | null;
+  callout_no: string | null;
+  status: MarkStatus;
+  note: string | null;
+  created_by_name: string | null;
+  confirmed_by_name: string | null;
+  confirmed_at: string | null;
+  created_at: string;
+};
+export type Point = { x: number; y: number };
+
+// ───────── 확대·이동 (값은 px, s = 화면에 꼭 맞춘 크기의 몇 배) ─────────
+export type View = { s: number; x: number; y: number };
+export type Size = { w: number; h: number };
+export const MAX_ZOOM = 8;
+
+/** 그림 전체가 들어가는 크기 (ratio = 가로 ÷ 세로) */
+export const fitSize = (box: Size, ratio: number): Size =>
+  box.w / Math.max(1, box.h) > ratio ? { w: box.h * ratio, h: box.h } : { w: box.w, h: box.w / ratio };
+
+/** 그림이 칸보다 작으면 가운데, 크면 빈 곳이 안 보이게 */
+export function clampView(v: View, box: Size, fit: Size): View {
+  const s = Math.min(MAX_ZOOM, Math.max(1, v.s));
+  const side = (pos: number, room: number, len: number) => (len <= room ? (room - len) / 2 : Math.min(0, Math.max(room - len, pos)));
+  return { s, x: side(v.x, box.w, fit.w * s), y: side(v.y, box.h, fit.h * s) };
+}
+
+/** 칸 안의 한 점(px, py)을 그대로 두고 크기만 바꾼다 */
+export function zoomAround(v: View, s: number, px: number, py: number, box: Size, fit: Size): View {
+  const k = Math.min(MAX_ZOOM, Math.max(1, s)) / v.s;
+  return clampView({ s: v.s * k, x: px - (px - v.x) * k, y: py - (py - v.y) * k }, box, fit);
+}
+
+/** 그림의 한 자리(%)를 칸 한가운데로 */
+export const centerOn = (p: Point, s: number, box: Size, fit: Size): View =>
+  clampView({ s, x: box.w / 2 - (p.x / 100) * fit.w * s, y: box.h / 2 - (p.y / 100) * fit.h * s }, box, fit);
+
+/** 지금 칸 한가운데에 보이는 그림 자리(%) */
+export const centerOf = (v: View, box: Size, fit: Size): Point =>
+  ({ x: ((box.w / 2 - v.x) / (fit.w * v.s)) * 100, y: ((box.h / 2 - v.y) / (fit.h * v.s)) * 100 });
+
+/** 여러 점이 한눈에 들어오는 배율 (너무 크게 당기지 않는다) */
+export function zoomFor(points: Point[], most = 3): { at: Point; s: number } | null {
+  if (!points.length) return null;
+  const xs = points.map((p) => p.x), ys = points.map((p) => p.y);
+  const [x1, x2, y1, y2] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const span = Math.max(x2 - x1, y2 - y1, 1);
+  return { at: { x: (x1 + x2) / 2, y: (y1 + y2) / 2 }, s: Math.max(1, Math.min(most, 60 / span)) };
+}
+
+// ───────── 누른 자리에서 찾기 ─────────
+export type Box = { x: number; y: number; w: number; h: number };
+
+/** 누른 자리의 상자: 안에 든 것 중 가장 작은 것, 없으면 손가락 너비(tol px) 안에서 가장 가까운 것 */
+export function hitBox<T extends Box>(boxes: readonly T[], p: Point, shown: Size, tol = 18): T | null {
+  let inside: T | null = null, near: T | null = null, best = tol;
+  for (const b of boxes) {
+    const [x, y, w, h] = [Number(b.x), Number(b.y), Number(b.w), Number(b.h)];
+    const dx = (Math.max(x - p.x, 0, p.x - x - w) / 100) * shown.w, dy = (Math.max(y - p.y, 0, p.y - y - h) / 100) * shown.h;
+    const d = Math.hypot(dx, dy);
+    if (d === 0) { if (!inside || w * h < Number(inside.w) * Number(inside.h)) inside = b; }
+    else if (d < best) { best = d; near = b; }
+  }
+  return inside ?? near;
+}
+
+/** 누른 자리에서 가장 가까운 점 */
+export function hitMark<T extends Point>(marks: readonly T[], p: Point, shown: Size, tol = 20): T | null {
+  let best = tol, hit: T | null = null;
+  for (const m of marks) {
+    const d = Math.hypot(((Number(m.x) - p.x) / 100) * shown.w, ((Number(m.y) - p.y) / 100) * shown.h);
+    if (d <= best) { best = d; hit = m; }
+  }
+  return hit;
+}
+
+// ───────── 도면 한 장의 부품 목록 ─────────
+type Spot = Box & { id: string; part_code: string; part_name: string | null; callout_no?: string | null; target_diagram_id?: string | null; fitment?: { no: string } | null };
+export type SheetPart = { key: string; no: string | null; code: string; name: string | null };
+
+/** 부품표 순서대로 한 줄씩. 부품표가 없는 도면은 그림에 있는 부품번호로 만든다 */
+export function sheetParts(spots: readonly Spot[]): SheetPart[] {
+  const own = spots.filter((h) => !h.target_diagram_id && h.part_code.trim());
+  const table = own.filter((h) => h.fitment).sort((a, b) => Number(a.y) - Number(b.y));
+  const names = new Map<string, string>();
+  for (const h of own) if (h.part_name && !names.has(h.part_code)) names.set(h.part_code, h.part_name);
+  const out: SheetPart[] = [];
+  const seen = new Set<string>();
+  const add = (code: string, no: string | null) => {
+    const key = `${no ?? ""}|${code}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ key, no, code, name: names.get(code) ?? null });
+  };
+  for (const h of table) add(h.part_code, h.fitment!.no || null);
+  if (!table.length) {
+    const numOf = (h: Spot) => { const n = parseInt(h.callout_no ?? "", 10); return Number.isNaN(n) ? 9999 : n; };
+    // 같은 번호의 그림 번호와 이름표가 따로 있으면 번호 있는 쪽 하나로
+    for (const h of [...own].sort((a, b) => numOf(a) - numOf(b))) {
+      if (!h.callout_no && out.some((r) => r.code === h.part_code)) continue;
+      add(h.part_code, h.callout_no ?? null);
+    }
+  }
+  return out;
+}
+
+/** 그림이나 부품표에서 누른 상자가 가리키는 줄 */
+export const partOfSpot = (parts: readonly SheetPart[], h: Spot): SheetPart | null => {
+  const no = h.fitment?.no ?? h.callout_no ?? null;
+  return parts.find((r) => r.code === h.part_code && r.no === no) ?? parts.find((r) => r.code === h.part_code) ?? null;
+};
+
+/** 그 줄을 도면에서 보여 줄 상자들 (그림 번호 + 부품표 줄). 같은 번호가 있으면 그것만 */
+export function spotsOfPart<T extends Spot>(spots: readonly T[], r: Pick<SheetPart, "code" | "no">): T[] {
+  const all = spots.filter((h) => !h.target_diagram_id && h.part_code === r.code);
+  const same = all.filter((h) => (h.fitment?.no ?? h.callout_no ?? null) === r.no);
+  return same.length ? same : all;
+}
+
+// ───────── 사진에 맞는 책 ─────────
+type Sheet = { kind: "photo" | "diagram"; model_name: string | null };
+export type PhotoBooks = { chips: string[]; first: string | null; exact: boolean };
+
+/** 사진 기종과 같은 책을 먼저, 그다음 같은 계열. 여러 기종을 함께 찍은 사진(「YR06 / YR08」)은 책이 여러 권일 수 있다 */
+export function photoBooks(all: readonly Sheet[], photoModel: string | null): PhotoBooks {
+  const have = new Set<string>();
+  for (const d of all) if (d.kind === "diagram") for (const m of modelsOf(d.model_name)) if (m) have.add(m);
+  const own = modelsOf(photoModel).filter((m) => have.has(m));
+  const near = [...new Set((photoModel ?? "").split("/").map((m) => m.trim()).filter(Boolean).flatMap((m) => {
+    const s = seriesBooks([...have], m);
+    return [...(s.chip ? [s.chip] : []), ...s.near];
+  }))].filter((m) => !own.includes(m));
+  const chips = [...own, ...near];
+  return { chips, first: chips[0] ?? null, exact: own.length > 0 };
+}
+
+/** 한 기종에 책이 여러 권이면(본체·엔진) 장수가 많은 책부터. 책 안의 순서는 그대로 */
+export function bigBookFirst<T extends { catalog_edition?: string | null }>(sheets: readonly T[]): T[] {
+  const books = new Map<string, T[]>();
+  for (const d of sheets) {
+    const k = d.catalog_edition ?? "";
+    if (!books.has(k)) books.set(k, []);
+    books.get(k)!.push(d);
+  }
+  return [...books.values()].sort((a, b) => b.length - a.length).flat();
+}
+
+/** 누른 자리를 감싸는 「도면으로 이동」 상자가 있으면 그 도면을 먼저 권한다 */
+export function linkedSheet(spots: readonly Spot[], p: Point): string | null {
+  const boxes = spots.filter((h) => h.target_diagram_id);
+  return hitBox(boxes, p, { w: 1, h: 1 }, 0)?.target_diagram_id ?? null;
+}
+
+// ───────── 이름·글 ─────────
+/** 새로 올리는 사진 이름: 「YR8D 엔진룸 3」. 이미 있는 번호 다음부터 붙인다 */
+export function photoTitles(model: string, part: string, taken: readonly (string | null)[], n: number): string[] {
+  const base = `${model.trim()} ${part.trim() || "실물 사진"}`.trim();
+  let last = 0;
+  for (const t of taken) {
+    if (t === base) last = Math.max(last, 1);
+    const m = t?.startsWith(`${base} `) ? /^\d+$/.exec(t.slice(base.length + 1)) : null;
+    if (m) last = Math.max(last, Number(m[0]));
+  }
+  return Array.from({ length: n }, (_, i) => `${base} ${last + i + 1}`);
+}
+
+const day = (iso: string) => {
+  const d = new Date(new Date(iso).getTime() + 9 * 3600_000);
+  return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`;
+};
+/** 「직원A 확인 · 12월 23일」 / 「직원A 추정 · 12월 23일」 */
+export function markWho(m: Pick<PhotoMark, "status" | "created_by_name" | "confirmed_by_name" | "confirmed_at" | "created_at">): string {
+  return m.status === "확인함"
+    ? `${m.confirmed_by_name ?? "직원"} 확인${m.confirmed_at ? ` · ${day(m.confirmed_at)}` : ""}`
+    : `${m.created_by_name ?? "직원"} 추정 · ${day(m.created_at)}`;
+}
+
+/** 「부품 2,235가지 중 37가지 맞춤」 */
+export const progressText = (p: { total: number; matched: number }): string =>
+  p.total ? `부품 ${p.total.toLocaleString("ko-KR")}가지 중 ${p.matched.toLocaleString("ko-KR")}가지 맞춤` : "";
