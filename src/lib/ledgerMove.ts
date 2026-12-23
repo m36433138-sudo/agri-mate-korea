@@ -1,5 +1,6 @@
 /**
- * 거래 원장 고치기: 고른 거래를 다른 고객 장부로 옮기기(move_ledger_lines), 잘못 넣은 거래 지우기(delete_ledger_lines), 천년경영 줄 빼기.
+ * 거래 원장 고치기: 고른 거래를 다른 고객 장부로 옮기기(move_ledger_lines), 잘못 넣은 거래 지우기(delete_ledger_lines), 빼기(−) 거래 남기기.
+ * 줄 하나의 날짜·수량·금액 고치기는 ledgerEdit.ts.
  * 천년경영 줄은 한 줄씩, CSGM 거래(기계 판매·수리·부품 판매·거래 입력)는 거래째 옮기고 지운다 — 원장 줄은 그 거래를 따라온다.
  */
 import type { LedgerLine } from "./customerLedger";
@@ -36,9 +37,8 @@ export function moveItems(lines: LedgerLine[]): MoveItem[] {
   return [...map.values()];
 }
 
-/** 지울 수 없는 줄이면 까닭: 천년경영에서 온 줄은 다시 가져오면 돌아오므로 빼기(−) 거래로 지운다 */
-export const deleteBlock = (l: LedgerLine): string | null =>
-  isOldBook(l) ? "구천년 기록은 참고용이에요" : l.source === "mjsoft" ? "천년경영에서 온 줄이에요. 「잘못된 거래 빼기」로 빼 주세요" : null;
+/** 지울 수 없는 줄이면 까닭. 천년경영에서 온 줄도 지운다 (다시 가져와도 지운 채로 이어진다, 0128) */
+export const deleteBlock = (l: LedgerLine): string | null => (isOldBook(l) ? "구천년 기록은 참고용이라 지우지 않아요" : null);
 export const deleteItems = (lines: LedgerLine[]): MoveItem[] => moveItems(lines).map((i) => ({ ...i, blocked: deleteBlock(i.lines[0]) }));
 
 /** 고른 거래의 원장 줄 번호 (move_ledger_lines · delete_ledger_lines keys) */
@@ -63,6 +63,8 @@ export type DeleteResult = {
   /** 구매자를 모르는 판매면 null */
   before: number | null; after: number | null;
   together: { label: string; amount: number }[];
+  /** 천년경영 줄을 지울 때 그 뒤 전기이월 */
+  carry?: Pick<MoveCarry, "date" | "before" | "after" | "how">[]; ask?: boolean;
   machines: { machine_id: string; model: string | null; serial: string | null; status: string | null; act: "stock" | "sold" | "back" | "kept" }[];
 };
 const ACT_TEXT = { stock: "재고로 돌아가요", sold: "다시 판 상태가 돼요 (반납만 없던 일로)", back: "받기 전처럼 손님 기계로 돌아가요" } as const;
@@ -79,13 +81,24 @@ export function deleteNotes(items: MoveItem[]): string[] {
   return out;
 }
 
+export type CarryAct = "move" | "edit" | "delete";
+const ACT = {
+  move: { before: "옮기기 전", done: "옮긴", too: "옮겨", ask: "옮겼나요", yes: "옮겼어요", rest: "거래 줄만 맞는 분 장부로 가요" },
+  edit: { before: "고치기 전", done: "고친", too: "고쳐", ask: "고쳤나요", yes: "고쳤어요", rest: "거래 줄만 맞게 바뀌어요" },
+  delete: { before: "지우기 전", done: "지운", too: "지워", ask: "지웠나요", yes: "지웠어요", rest: "거래 줄만 없어져요" },
+} as const;
 /** 전기이월 때문에 잔액이 왜 이렇게 되는지 한 줄로 */
-export function carryNote(r: Pick<MoveResult, "carry" | "ask">): string | null {
+export function carryNote(r: { carry?: Pick<MoveCarry, "how">[]; ask?: boolean }, act: CarryAct = "move"): string | null {
+  const t = ACT[act];
   if (r.ask) return null;
-  if (r.carry.some((c) => c.how === "adjusted")) return "천년경영 이월에는 아직 옮기기 전 금액이 들어 있어서, 그 뒤 이월도 같이 고쳐요. 천년경영에서도 옮겨 주세요.";
-  if (r.carry.some((c) => c.how === "already")) return "천년경영에서는 이미 옮긴 거래라 잔액은 그대로예요. 거래 줄만 맞는 분 장부로 가요.";
+  if (r.carry?.some((c) => c.how === "adjusted")) return `천년경영 이월에는 아직 ${t.before} 금액이 들어 있어서, 그 뒤 이월도 같이 고쳐요. 천년경영에서도 ${t.too} 주세요.`;
+  if (r.carry?.some((c) => c.how === "already")) return `천년경영에서는 이미 ${t.done} 거래라 잔액은 그대로예요. ${t.rest}.`;
   return null;
 }
+/** 이월만으로 알 수 없을 때 묻는 말 */
+export const carryAsk = (act: CarryAct) => ({ question: `천년경영에서도 이 거래를 이미 ${ACT[act].ask}? 그 뒤에 가져온 이월 금액만으로는 알 수 없어요.`, yes: `네, 이미 ${ACT[act].yes}` });
+/** 천년경영 줄을 고치거나 지울 때 늘 알려 줄 것 */
+export const mjKeepNote = (act: "edit" | "delete") => `천년경영에서 온 줄이에요. 천년경영 원장을 다시 올려도 ${ACT[act].done} 대로 이어져요. 천년경영에서도 ${ACT[act].too} 두면 가장 깔끔해요.`;
 
 const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
 /** 7/27 또는 7/27~9/21 */

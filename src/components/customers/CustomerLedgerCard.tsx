@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowRightLeft, BookOpenText, ChevronLeft, ChevronRight, Gift, History, MinusCircle, PencilLine, Printer, Plus, Undo2, Wallet, Trash2 } from "lucide-react";
+import { ArrowRightLeft, BookOpenText, ChevronLeft, ChevronRight, Gift, History, MinusCircle, MoreVertical, Pointer, PencilLine, Printer, Plus, Undo2, Wallet, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { LedgerSlipDialog } from "@/components/customers/LedgerEntryDialogs";
 import { PaymentSlipDialog } from "@/components/receivables/PaymentSlipDialog";
@@ -17,12 +17,16 @@ import { ReceivableFixDialog } from "@/components/receivables/ReceivableFixDialo
 import { LedgerMoveDialog } from "@/components/customers/LedgerMoveDialog";
 import { LedgerDeleteDialog } from "@/components/customers/LedgerDeleteDialog";
 import { LedgerHistoryDialog } from "@/components/customers/LedgerHistoryDialog";
+import { LedgerLineDialog, SOURCE_LABEL } from "@/components/customers/LedgerLineDialog";
+import { LedgerEditDialog } from "@/components/customers/LedgerEditDialog";
+import RepairEditDialog from "@/components/RepairEditDialog";
 import { useCustomerLedger } from "@/components/customers/ledgerData";
 import { useUserRole } from "@/hooks/useUserRole";
 import { cn } from "@/lib/utils";
 import {
   buildLedger, ledgerToStatement, ledgerYears, monthCounts, newBookView, oldBookCount, periodOf, type LedgerLine,
 } from "@/lib/customerLedger";
+import { editChanges } from "@/lib/ledgerEdit";
 import { deleteItems, moveItems, wrongPreset } from "@/lib/ledgerMove";
 import type { SlipPreset } from "@/lib/ledgerSlip";
 import { StatementPrintDialog } from "@/components/print/StatementPrintDialog";
@@ -31,14 +35,13 @@ import { useCustomerFamily } from "@/components/customers/familyData";
 
 const db = supabase as any;
 const won = (v: number) => v.toLocaleString("ko-KR");
-const SOURCE_LABEL: Record<LedgerLine["source"], string> = {
-  mjsoft: "천년경영", repair: "수리", part_sale: "부품판매", machine: "기계", manual: "직접 입력", app: "거래 입력", app_pay: "입금",
-};
+/** 거래 하나를 가리키는 값 (ledgerMove.moveItems의 id와 같다): 천년경영은 한 줄씩, CSGM은 거래째 */
+const itemId = (l: LedgerLine) => (l.source === "mjsoft" ? l.key : l.group);
 const DAYS_STEP = 60;
 
 /**
  * 천년경영 「거래처 원장」처럼 고객의 거래를 해·달로 넘겨 본다.
- * 날짜를 골라 거래명세서를 바로 뽑을 수 있다.
+ * 줄을 누르면 고치기·옮기기·지우기, 날짜를 고르면 거래명세서와 여러 거래를 한 번에 옮기기·지우기.
  */
 export function CustomerLedgerCard({ customer, canManage = false }: {
   customer: { id: string; name: string; phone: string | null; address: string | null };
@@ -54,9 +57,12 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
   const [returnOpen, setReturnOpen] = useState(false);
   const [fixOpen, setFixOpen] = useState(false);
   const { isAdmin } = useUserRole();
-  // 옮기기: 고른 날들(배열) 또는 최근 거래에서 고르기(빈 배열)
-  const [moveDates, setMoveDates] = useState<string[] | null>(null);
-  // 지우기: 고른 날들에서 고르기, 휴지통을 누른 거래 하나, 또는 최근 거래에서 고르기({})
+  // 줄을 누르면 뜨는 창 → 고치기 창
+  const [tapped, setTapped] = useState<LedgerLine | null>(null);
+  const [editing, setEditing] = useState<LedgerLine | null>(null);
+  const [repair, setRepair] = useState<Record<string, unknown> | null>(null);
+  // 옮기기·지우기: 고른 날들에서 고르기, 누른 거래 하나, 또는 최근 거래에서 고르기({})
+  const [move, setMove] = useState<{ dates?: string[]; only?: string } | null>(null);
   const [del, setDel] = useState<{ dates?: string[]; only?: string } | null>(null);
   const [logOpen, setLogOpen] = useState(false);
   const [wrong, setWrong] = useState<SlipPreset | null>(null);
@@ -87,6 +93,18 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
   const canDelete = canManage && deleteItems(pickedLines).some((i) => !i.blocked);
   const wrongLines = canManage ? wrongPreset(pickedLines) : null;
   const moves = data?.moves ?? [], deletes = data?.deletes ?? [];
+  // 고친 줄 → 무엇이 어떻게 바뀌었는지 (되돌리지 않은 것 가운데 처음 값 → 마지막 값)
+  const edited = useMemo(() => {
+    const m = new Map<string, string[]>();
+    const first = new Map<string, Record<string, string | number | null>>();
+    for (const d of [...(data?.deletes ?? [])].reverse()) {
+      const i = d.items[0];
+      if (d.action !== "edit" || d.undone_at || !i?.key) continue;
+      if (!first.has(i.key)) first.set(i.key, i.before ?? {});
+      m.set(i.key, editChanges(first.get(i.key), i.after));
+    }
+    return m;
+  }, [data]);
   const toggle = (date: string) => setPicked((p) => { const n = new Set(p); n.has(date) ? n.delete(date) : n.add(date); return n; });
 
   const nowBalance = useMemo(() => buildLedger(newLines, "0000-01-01", "9999-12-31").closing, [newLines]);
@@ -162,6 +180,10 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
           </p>
         )}
 
+        {view.days.length > 0 && (
+          <p className="flex items-start gap-1.5 text-sm"><Pointer className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+            <span><b>줄을 누르면</b> {canManage ? "고치기 · 다른 고객으로 옮기기 · 지우기를 할 수 있어요." : "자세한 내용이 나와요."} <span className="text-muted-foreground">날짜를 체크하면 거래명세서를 뽑아요.</span></span></p>
+        )}
         {view.days.length === 0 ? (
           <p className="text-sm text-muted-foreground text-center py-6">이 기간에는 거래가 없어요.</p>
         ) : (
@@ -176,11 +198,15 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
                     <span className="font-semibold tabular-nums">{d.date}</span>
                     <span className="ml-auto text-xs text-muted-foreground tabular-nums">잔액 <b className="text-foreground">{won(end)}</b></span>
                   </label>
-                  <ul className="mt-2 space-y-1 pl-6">
-                    {d.lines.map((l, i) => {
-                      const first = l.source !== "mjsoft" && l.kind !== "adjust" && d.lines.findIndex((x) => x.group === l.group) === i;
-                      return <LedgerRow key={l.key} l={l} onRemove={canManage && first ? () => setDel({ dates: [d.date], only: l.group }) : undefined} />;
-                    })}
+                  <ul className="mt-1 pl-4 sm:pl-6">
+                    {d.lines.map((l) => (
+                      <li key={l.key}>
+                        <button type="button" onClick={() => setTapped(l)} className="flex min-h-10 w-full items-center gap-1 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                          <span className="min-w-0 flex-1"><LedgerRow l={l} edited={edited.has(l.key)} /></span>
+                          <MoreVertical className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                        </button>
+                      </li>
+                    ))}
                   </ul>
                 </li>
               );
@@ -214,19 +240,19 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
             </Button>
           )}
           {moves.length + deletes.length > 0 && (
-            <Button size="sm" variant="ghost" className="gap-1" onClick={() => setLogOpen(true)}><History className="h-4 w-4" />옮기고 지운 기록 {moves.length + deletes.length}</Button>
+            <Button size="sm" variant="ghost" className="gap-1" onClick={() => setLogOpen(true)}><History className="h-4 w-4" />고치고 옮기고 지운 기록 {moves.length + deletes.length}</Button>
           )}
           {!picked.size && <Button size="sm" className="gap-1.5" disabled><Printer className="h-4 w-4" /> 거래명세서</Button>}
         </div>
         {/* 날을 고르면 화면 아래에 떠서 목록 어디서든 바로 누를 수 있게 (휴대폰은 아래 탭 위) */}
         {picked.size > 0 && createPortal(
           <div role="region" aria-label="고른 거래" className="fixed inset-x-3 bottom-[calc(var(--sab)+4rem)] md:left-auto md:right-6 md:bottom-6 z-30 rounded-2xl border bg-background/95 p-2 shadow-lg backdrop-blur print:hidden">
-            <p className="px-1 pb-1.5 text-xs text-muted-foreground">고른 {picked.size}일{canManage ? " · 거래명세서를 뽑거나, 잘못 넣은 거래면 옮기거나 지울 수 있어요" : ""}</p>
+            <p className="px-1 pb-1.5 text-xs text-muted-foreground">고른 {picked.size}일{canManage ? " · 거래명세서를 뽑거나, 여러 거래를 한 번에 옮기고 지울 수 있어요" : ""}</p>
             <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
               <Button size="sm" className="gap-1.5" disabled={!doc} onClick={() => setPrintOpen(true)}><Printer className="h-4 w-4" />거래명세서</Button>
-              {canMove && <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setMoveDates([...picked])}><ArrowRightLeft className="h-4 w-4" />다른 고객으로</Button>}
+              {canMove && <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setMove({ dates: [...picked] })}><ArrowRightLeft className="h-4 w-4" />다른 고객으로</Button>}
               {canDelete && <Button size="sm" variant="outline" className="gap-1.5 text-destructive hover:text-destructive" onClick={() => setDel({ dates: [...picked] })}><Trash2 className="h-4 w-4" />지우기</Button>}
-              {wrongLines && <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setWrong(wrongLines)} title="천년경영에서 온 줄을 빼기(−) 거래로 지워요"><MinusCircle className="h-4 w-4" />잘못된 거래 빼기</Button>}
+              {wrongLines && <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setWrong(wrongLines)} title="줄은 남겨 두고, 오늘 날짜에 빼기(−) 거래를 적어요"><MinusCircle className="h-4 w-4" />잘못된 거래 빼기</Button>}
               <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>선택 해제</Button>
             </div>
           </div>, document.body)}
@@ -237,9 +263,15 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
       {canManage && <LedgerSlipDialog open={slipOpen} onOpenChange={setSlipOpen} customer={customer} />}
       {canManage && <PartReturnDialog open={returnOpen} onOpenChange={setReturnOpen} customer={customer} />}
       {canManage && <LedgerSlipDialog open={!!wrong} onOpenChange={(v) => !v && setWrong(null)} customer={customer} preset={wrong} />}
-      {canManage && <ReceivableFixDialog open={fixOpen} onOpenChange={setFixOpen} customer={customer} balance={nowBalance} onMove={() => setMoveDates([])} onDelete={() => setDel({})} />}
-      {canManage && <LedgerMoveDialog open={!!moveDates} onOpenChange={(v) => { if (!v) { setMoveDates(null); setPicked(new Set()); } }} customer={customer} dates={moveDates?.length ? moveDates : undefined} />}
+      {canManage && <ReceivableFixDialog open={fixOpen} onOpenChange={setFixOpen} customer={customer} balance={nowBalance} onMove={() => setMove({})} onDelete={() => setDel({})} />}
+      {canManage && <LedgerMoveDialog open={!!move} onOpenChange={(v) => { if (!v) { setMove(null); setPicked(new Set()); } }} customer={customer} dates={move?.dates} only={move?.only} />}
       {canManage && <LedgerDeleteDialog open={!!del} onOpenChange={(v) => { if (!v) { setDel(null); setPicked(new Set()); } }} customer={customer} dates={del?.dates} only={del?.only} />}
+      <LedgerLineDialog line={tapped} onClose={() => setTapped(null)} canManage={canManage} edited={tapped ? edited.get(tapped.key) : undefined}
+        onEdit={setEditing} onRepair={setRepair} onFix={() => setFixOpen(true)}
+        onMove={(l) => setMove({ dates: [l.date], only: itemId(l) })} onDelete={(l) => setDel({ dates: [l.date], only: itemId(l) })}
+        onPrint={(l) => { setPicked(new Set([l.date])); setPrintOpen(true); }} />
+      {canManage && <LedgerEditDialog line={editing} onClose={() => setEditing(null)} customer={customer} />}
+      {repair && <RepairEditDialog open onOpenChange={(v) => { if (!v) setRepair(null); }} repair={repair} />}
       <LedgerHistoryDialog open={logOpen} onOpenChange={setLogOpen} customer={customer} moves={moves} deletes={deletes} canManage={canManage} />
     </Card>
   );
@@ -266,45 +298,38 @@ function Stat({ label, value, sub, tone }: { label: string; value: number; sub?:
   );
 }
 
-function RemoveBtn({ onRemove }: { onRemove?: () => void }) {
-  if (!onRemove) return null;
-  return (
-    <button type="button" onClick={onRemove} aria-label="지우기" title="지우기" className="shrink-0 -my-1 h-7 w-7 rounded-full flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10">
-      <Trash2 className="h-3.5 w-3.5" />
-    </button>
-  );
-}
-
 /** 미수 함께: 가족 대표 장부에 적힌 그 가족의 줄 */
 function ForTag({ l }: { l: LedgerLine }) {
   if (!l.forName) return null;
   return <span className="mr-1 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 px-1.5 text-[10px] font-semibold align-middle">{l.forName}</span>;
 }
 
-function LedgerRow({ l, onRemove }: { l: LedgerLine; onRemove?: () => void }) {
+const EditedTag = () => <span className="ml-1 whitespace-nowrap rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 px-1.5 text-[10px] font-semibold align-middle">고침</span>;
+
+function LedgerRow({ l, edited }: { l: LedgerLine; edited?: boolean }) {
   if (l.kind === "adjust") {
     return (
-      <li className="flex items-baseline gap-2 text-xs text-amber-700 dark:text-amber-400">
+      <span className="flex items-baseline gap-2 text-xs text-amber-700 dark:text-amber-400">
         <span className="min-w-0 flex-1 break-words">⚖ {l.name}</span>
         <span className="tabular-nums font-semibold shrink-0">{l.total > 0 ? "+" : ""}{won(l.total)}</span>
-      </li>
+      </span>
     );
   }
   if (l.kind === "memo") {
-    return <li className={cn("flex items-center gap-2 text-xs italic", l.isFree ? "text-emerald-700 dark:text-emerald-300" : "text-muted-foreground")}><span className="min-w-0 flex-1"><ForTag l={l} />※ {l.name}</span><RemoveBtn onRemove={onRemove} /></li>;
+    return <span className={cn("block text-xs italic", l.isFree ? "text-emerald-700 dark:text-emerald-300" : "text-muted-foreground")}><ForTag l={l} />※ {l.name}{edited && <EditedTag />}</span>;
   }
   if (l.kind === "payment" || l.kind === "discount") {
     return (
-      <li className="flex items-baseline gap-2 text-sm">
+      <span className="flex items-baseline gap-2 text-sm">
         <span className={cn("min-w-0 truncate", l.kind === "payment" ? "text-sky-700 dark:text-sky-300" : "text-muted-foreground")}><ForTag l={l} />{l.name}</span>
         {l.source !== "mjsoft" && <span className="shrink-0 rounded-full bg-primary/10 text-primary px-1.5 text-[10px]">{SOURCE_LABEL[l.source]}</span>}
+        {edited && <span className="shrink-0"><EditedTag /></span>}
         <span className="ml-auto tabular-nums font-medium">−{won(l.paid + l.discount)}</span>
-        <RemoveBtn onRemove={onRemove} />
-      </li>
+      </span>
     );
   }
   return (
-    <li className="flex items-baseline gap-2 text-sm">
+    <span className="flex items-baseline gap-2 text-sm">
       <span className="min-w-0 flex-1">
         <ForTag l={l} />
         <span className="break-words">{l.name}</span>
@@ -312,6 +337,7 @@ function LedgerRow({ l, onRemove }: { l: LedgerLine; onRemove?: () => void }) {
         {l.isFree && <span className="ml-1 inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-1.5 text-[10px] font-semibold align-middle"><Gift className="h-2.5 w-2.5" />무상</span>}
         {l.source !== "mjsoft" && <span className="ml-1 whitespace-nowrap rounded-full bg-primary/10 text-primary px-1.5 text-[10px] align-middle">{SOURCE_LABEL[l.source]}</span>}
         {l.source === "mjsoft" && l.book && l.book !== "new" && <span className="ml-1 rounded-full bg-muted text-muted-foreground px-1.5 text-[10px] align-middle">{mjBookLabel(l.book)}</span>}
+        {edited && <EditedTag />}
         {l.qty != null && <span className="block text-[11px] text-muted-foreground tabular-nums">{l.code ? `${l.code} · ` : ""}{l.qty < 0 ? `−${-l.qty}` : l.qty}{l.unit ?? ""} × {won(l.unitPrice)}</span>}
       </span>
       {/* 빼기 줄(반납·반품·에누리·겹친 거래 취소)은 잔액에서 빠진다 */}
@@ -319,7 +345,6 @@ function LedgerRow({ l, onRemove }: { l: LedgerLine; onRemove?: () => void }) {
         {l.isFree && l.waived ? <span className="text-xs text-muted-foreground line-through mr-1">{won(l.waived)}</span> : null}
         {l.total < 0 ? `−${won(-l.total)}` : won(l.total)}
       </span>
-      <RemoveBtn onRemove={onRemove} />
-    </li>
+    </span>
   );
 }

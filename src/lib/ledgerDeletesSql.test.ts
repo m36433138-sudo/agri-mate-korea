@@ -1,50 +1,7 @@
 /** 0126 기계 판매 옮기기·잘못 넣은 거래 지우기 SQL을 임시 Postgres(PGlite)에서 돌려 보는 시험 (.pgtmp 에 받아 두었을 때만) */
-import { readFileSync } from "node:fs";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { A, B, BOSS, C, fn, hasPglite, id, NOBODY, openLedgerDb, type Q } from "@/test/ledgerSql";
+import { A, B, BOSS, C, hasPglite, id, NOBODY, openTradeDb, type Q } from "@/test/ledgerSql";
 
-/** 기계 판매에 필요한 표 (운영과 같은 칸 가운데 함수들이 쓰는 것만) */
-const TABLES = `
-CREATE TYPE public.app_role AS ENUM ('admin', 'employee');
-CREATE FUNCTION public.has_role(u uuid, r public.app_role) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT u = '${BOSS}' $$;
-CREATE FUNCTION public.has_permission(u uuid, p text) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT u = '${BOSS}' $$;
-CREATE FUNCTION public.can_manage_used() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT coalesce(current_setting('app.no_used', true), '') <> 'on' $$;
-CREATE FUNCTION public._trash_block_reason(p bigint) RETURNS text LANGUAGE sql STABLE AS $$ SELECT NULL::text $$;
-CREATE SCHEMA storage; CREATE TABLE storage.objects (bucket_id text, name text);
-ALTER TABLE public.customers ADD phone text, ADD address text;
-ALTER TABLE public.machines ADD serial_number text UNIQUE, ADD manufacturer text, ADD classification text, ADD machine_type text, ADD status text, ADD entry_date date, ADD purchase_price int,
-  ADD sale_price int, ADD sale_date date, ADD notes text, ADD storage_location text, ADD kind text, ADD mounted_on uuid REFERENCES public.machines(id) ON DELETE SET NULL,
-  ADD created_at timestamptz DEFAULT now(), ALTER id SET DEFAULT gen_random_uuid();
-CREATE TABLE public.used_listings (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), machine_id uuid NOT NULL UNIQUE REFERENCES public.machines(id) ON DELETE CASCADE, public_id text DEFAULT 'p',
-  status text NOT NULL DEFAULT 'preparing', publish_market boolean NOT NULL DEFAULT false, asking_price bigint, listed_at timestamptz, sold_at timestamptz, fuel_card_status text NOT NULL DEFAULT 'pending',
-  prev_owner_customer_id uuid, prev_owner_name text, prev_owner_phone text, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid);
-CREATE TABLE public.machine_sales_history (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), machine_id uuid NOT NULL REFERENCES public.machines(id) ON DELETE CASCADE, event_type text NOT NULL, event_date date NOT NULL,
-  from_customer_id uuid REFERENCES public.customers(id) ON DELETE SET NULL, to_customer_id uuid REFERENCES public.customers(id) ON DELETE SET NULL, price int, notes text,
-  created_at timestamptz NOT NULL DEFAULT now(), deduction int, related_machine_id uuid, prev_state jsonb);
-CREATE TABLE public.machine_sale_costs (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), history_id uuid UNIQUE REFERENCES public.machine_sales_history(id) ON DELETE CASCADE, machine_id uuid NOT NULL,
-  purchase_cost bigint, parts_cost bigint NOT NULL DEFAULT 0, labor_cost bigint NOT NULL DEFAULT 0, transport_cost bigint NOT NULL DEFAULT 0, other_cost bigint NOT NULL DEFAULT 0, memo text,
-  created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now(), updated_by uuid);
-CREATE UNIQUE INDEX ON public.machine_sale_costs (machine_id) WHERE history_id IS NULL;
-CREATE TABLE public.deleted_rows (id bigserial PRIMARY KEY, tx bigint NOT NULL DEFAULT txid_current(), table_name text NOT NULL, row_id text, data jsonb NOT NULL, deleted_by uuid DEFAULT auth.uid(),
-  deleted_at timestamptz NOT NULL DEFAULT now(), legacy boolean NOT NULL DEFAULT false, restored_at timestamptz, restored_by uuid);
-CREATE TABLE public.inventory (branch text, part_code text, part_name text, quantity int, PRIMARY KEY (branch, part_code));
-CREATE TABLE public.inventory_adjustments (branch text, part_code text, part_name text, previous_qty int, new_qty int, adjustment_qty int, reason text, adjusted_by text);
-ALTER TABLE public.finance_records ADD source_id uuid;
-ALTER TABLE public.finance_payments ADD created_by uuid;
-`;
-const TRIGGERS = `
-CREATE TRIGGER m1 BEFORE INSERT OR UPDATE ON public.machines FOR EACH ROW EXECUTE FUNCTION public.machines_kind_mount();
-CREATE TRIGGER m2 AFTER UPDATE OF kind, customer_id, status ON public.machines FOR EACH ROW EXECUTE FUNCTION public.machines_units_follow();
-CREATE TRIGGER m3 AFTER INSERT OR UPDATE OF status, machine_type, customer_id ON public.machines FOR EACH ROW EXECUTE FUNCTION public.machines_used_listing();
-CREATE TRIGGER m4 BEFORE INSERT OR UPDATE OF status, storage_location ON public.machines FOR EACH ROW EXECUTE FUNCTION public.machines_storage_location_clear();
-CREATE TRIGGER u1 BEFORE INSERT OR UPDATE ON public.used_listings FOR EACH ROW EXECUTE FUNCTION public.used_listings_stamp();
-CREATE TRIGGER f1 AFTER INSERT ON public.finance_records FOR EACH ROW EXECUTE FUNCTION public.finance_records_into_account_trg();
-CREATE TRIGGER f2 AFTER DELETE ON public.finance_records FOR EACH ROW WHEN (OLD.source_type IS DISTINCT FROM 'ledger') EXECUTE FUNCTION public.finance_records_manual_sync_trg();
-CREATE TRIGGER h1 AFTER INSERT OR UPDATE OR DELETE ON public.machine_sales_history FOR EACH ROW EXECUTE FUNCTION public.machine_history_ledger_trg();
-CREATE TRIGGER h2 AFTER INSERT ON public.machine_sales_history FOR EACH ROW WHEN (NEW.event_type = 'return') EXECUTE FUNCTION public.machine_sale_costs_on_return();
-${["repairs", "part_sales", "finance_payments", "finance_records", "machines", "used_listings", "machine_sales_history", "machine_sale_costs"]
-    .map((t) => `CREATE TRIGGER trg_trash_capture AFTER DELETE ON public.${t} FOR EACH ROW EXECUTE FUNCTION public.trash_capture();`).join("\n")}
-`;
 const [TRACTOR, UNIT, OLD, USED] = [id(50), id(51), id(52), id(53)];
 
 describe.skipIf(!hasPglite)("거래 지우기 · 기계 판매 옮기기 SQL (임시 Postgres)", () => {
@@ -71,19 +28,7 @@ describe.skipIf(!hasPglite)("거래 지우기 · 기계 판매 옮기기 SQL (�
   const machine = (m: string) => one<Record<string, unknown>>("SELECT jsonb_build_object('status', status, 'type', machine_type, 'customer', customer_id, 'price', sale_price, 'entry', entry_date, 'cost', purchase_price, 'on', mounted_on) AS r FROM public.machines WHERE id = $1", [m]);
 
   beforeAll(async () => {
-    const db = await openLedgerDb();
-    q = db.q;
-    await db.exec(TABLES);
-    for (const [f, names] of Object.entries({
-      "0099_machine_kind_mount_merge": ["machine_kind_for", "machines_kind_mount", "machines_units_follow", "used_listings_stamp", "sell_machine", "cancel_machine_sale"],
-      "0064_used_prev_owner": ["machines_used_listing"], "0083_stock_machine_board_location": ["machines_storage_location_clear"], "0077_machine_cost_sheet": ["machine_sale_costs_on_return"],
-      "0097_audit_urgent_fixes": ["trade_in_machine"], "0067_ledger_book": ["ledger_post_history", "machine_history_ledger_trg", "delete_ledger_slip", "delete_customer_payment"],
-      "0071_customer_family": ["post_ledger_slip", "finance_records_into_account_trg"], "0075_manual_receivable_delete": ["delete_manual_receivable"], "0086_mount_stock_attachment": ["trash_capture"],
-      "0116_loans": ["_trash_priority"], "0080_trash_restore": ["restore_deleted"],
-    })) for (const n of names) await db.exec(`SET check_function_bodies = off; ${fn(f, n)}`);
-    await db.exec(TRIGGERS);
-    await db.exec(readFileSync("drizzle/migrations/0126_ledger_deletes.sql", "utf8"));
-    await db.exec(readFileSync("drizzle/migrations/0127_machine_trade_fix.sql", "utf8"));
+    ({ q } = await openTradeDb());
   });
   beforeEach(async () => {
     await q("SELECT set_config('app.uid', $1, false), set_config('app.no_used', '', false)", [BOSS]);
@@ -240,14 +185,17 @@ describe.skipIf(!hasPglite)("거래 지우기 · 기계 판매 옮기기 SQL (�
     expect(await bal(A)).toBe(715);
   });
 
-  it("막는 것: 권한, 천년경영 줄, 입금 문자에서 온 입금, 다른 고객 줄", async () => {
+  it("막는 것: 권한, 천년경영 이월·구천년·비교용 줄, 입금 문자에서 온 입금, 다른 고객 줄", async () => {
     await sell({ sale_price: 5000 });
-    await q("INSERT INTO public.ledger_entries (customer_id, source_key, entry_date, kind, total_amount) VALUES ($1, 'new:1', '2026-07-01', 'sale', 5)", [A]);
+    await q(`INSERT INTO public.ledger_entries (customer_id, source_key, entry_date, kind, total_amount, book) VALUES ($1, 'new:c', '2026-07-01', 'carry', 5, 'new'),
+      ($1, 'new:late', '2026-12-10', 'sale', 5, 'new'), ($1, 'old:1', '2025-07-01', 'sale', 5, 'old-jh')`, [A]);
     const acc = await one("SELECT public._refresh_customer_account($1, true) AS r", [A]);
     await q("INSERT INTO public.finance_payments (id, finance_id, amount, paid_date) VALUES ($1, $2, 9, '2026-12-05')", [id(21), acc]);
     await q("INSERT INTO public.bank_deposits (status, deposited_at, allocations) VALUES ('approved', now(), $1)", [JSON.stringify([{ payment_id: id(21), amount: 9 }])]);
     const k = await keys("기계 판매%");
-    await expect(del(["new:1"])).rejects.toThrow("잘못된 거래 빼기");
+    await expect(del(["new:c"])).rejects.toThrow("전기이월");
+    await expect(del(["new:late"])).rejects.toThrow("비교용");
+    await expect(del(["old:1"])).rejects.toThrow("구천년");
     await expect(del([`payment:${id(21)}:1`])).rejects.toThrow("입금 문자");
     await expect(del(k, { customer_id: B })).rejects.toThrow("바뀌었어요");
     await expect(del([])).rejects.toThrow("골라 주세요");

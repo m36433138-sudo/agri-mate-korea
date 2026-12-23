@@ -25,12 +25,13 @@ async function fetchMoves(customerId: string): Promise<LedgerMoveRow[]> {
 }
 
 export type LedgerDeleteRow = {
-  id: string; amount: number; line_count: number; first_date: string | null; last_date: string | null; note: string | null;
-  items: { type: string; origin_id: string; date: string; label: string | null; amount: number }[];
+  id: string; action: "delete" | "edit"; amount: number; line_count: number; first_date: string | null; last_date: string | null; note: string | null;
+  /** 고친 기록은 한 줄: 줄 번호(key)와 고치기 전·뒤 값 */
+  items: { type: string; origin_id: string | null; date: string; label: string | null; amount: number; key?: string; before?: Record<string, string | number | null>; after?: Record<string, string | number | null> }[];
   deleted_by_name: string | null; deleted_at: string; undone_at: string | null; undone_by_name: string | null;
 };
-const DELETE_COLS = "id, amount, line_count, first_date, last_date, items, note, deleted_by_name, deleted_at, undone_at, undone_by_name";
-/** 이 고객 장부(또는 이 기계)에서 지운 거래 (원래 값이 든 data 칸은 읽을 수 없다) */
+const DELETE_COLS = "id, action, amount, line_count, first_date, last_date, items, note, deleted_by_name, deleted_at, undone_at, undone_by_name";
+/** 이 고객 장부(또는 이 기계)에서 지우거나 고친 거래 (원래 값이 든 data 칸은 읽을 수 없다) */
 async function fetchDeletes(by: { customerId: string } | { machineId: string }): Promise<LedgerDeleteRow[]> {
   const base = db.from("ledger_deletes").select(DELETE_COLS);
   const { data, error } = await ("customerId" in by ? base.eq("customer_id", by.customerId) : base.contains("machine_ids", [by.machineId]))

@@ -55,7 +55,7 @@ export function ReceivableFixDialog({ open, onOpenChange, customer, balance, onM
     setBusy(false);
     if (error) return toast.error("정정하지 못했어요", { description: error.message });
     invalidateReceivables(qc);
-    toast.success(`${customer.name}님 잔액을 ${signedWon(Number(right))}으로 맞췄어요`, { description: "거래 원장에 줄로 남았어요. 그 줄의 휴지통으로 지울 수 있어요." });
+    toast.success(`${customer.name}님 잔액을 ${signedWon(Number(right))}으로 맞췄어요`, { description: "거래 원장에 줄로 남았어요. 그 줄을 누르면 고치거나 지울 수 있어요." });
     onOpenChange(false);
   };
 
@@ -99,7 +99,7 @@ export function ReceivableFixDialog({ open, onOpenChange, customer, balance, onM
             <div className="space-y-3">
               {picked.id === "wrong" && (
                 <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-muted/50 p-3 text-sm">
-                  <span className="min-w-0 flex-1">CSGM에서 넣은 거래면 그 거래를 지우는 게 깔끔해요.</span>
+                  <span className="min-w-0 flex-1">잘못 올린 거래가 원장에 보이면 그 거래를 지우는 게 깔끔해요.</span>
                   <Button type="button" size="sm" variant="outline" className="bg-background" onClick={() => { onOpenChange(false); onDelete(); }}>거래 골라 지우기</Button>
                 </div>
               )}
