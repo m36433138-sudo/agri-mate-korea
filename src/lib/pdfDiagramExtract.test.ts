@@ -31,6 +31,10 @@ describe("PDF 부품표 읽기", () => {
     expect(extractPageHotspots(ls, 842, 595)).toHaveLength(0);
     expect(extractPageHotspots(ls, 842, 595, { loose: true }).map((x) => x.part_code)).toEqual(["40250012"]);
   });
+  it("끝에 나라 글자가 붙은 규격품 번호(41851-000110CN)도 읽고, 책 번호(0CNP6-M04331KO)는 부품으로 읽지 않는다", () => {
+    const h = extractPageTable([...page, t("3", 446, 100, 4), t("41851-000110CN", 495, 100), t("O 링", 560, 100), t("0CNP6-M04331KO", 495, 110)], 842, 595).hotspots.filter((x) => !x.callout_no);
+    expect(h.map((x) => x.part_code)).toEqual(["1C7100-51013", "1C7100-51050", "41851-000110CN"]);
+  });
   it("글자 없는 스캔본이면 스캔본이라고 알려 준다", () => {
     expect(diagnosePdf([{ page: 1, textCount: 0, yanmarCodes: 0, looseCodes: 0 }, { page: 2, textCount: 1, yanmarCodes: 0, looseCodes: 0 }]).kind).toBe("scan");
   });
