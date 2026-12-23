@@ -1,16 +1,19 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, Tractor, Users, Wrench, Package, LayoutGrid } from "lucide-react";
+import { Search, Tractor, Users, Wrench, Package, LayoutGrid, Signpost } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useGlobalSearch, type SearchResult } from "@/hooks/useGlobalSearch";
 import { useStaffNav } from "@/components/nav/useNavFavorites";
 import { useUserRole } from "@/hooks/useUserRole";
 import { menuTargets, searchMenus } from "@/lib/sectionTabs";
+import { openGuide } from "@/lib/guideBus";
 
-type Result = Omit<SearchResult, "category"> & { category: SearchResult["category"] | "menu" };
+type Result = Omit<SearchResult, "category"> & { category: SearchResult["category"] | "menu" | "guide" };
+type GuideSearch = typeof import("@/lib/workGuide").searchGuides;
 
 const CATEGORY_META = {
+  guide: { label: "할 일", icon: Signpost },
   menu: { label: "메뉴", icon: LayoutGrid },
   machine: { label: "기계", icon: Tractor },
   customer: { label: "고객", icon: Users },
@@ -18,7 +21,7 @@ const CATEGORY_META = {
   part: { label: "부품", icon: Package },
 } as const;
 
-const CATEGORIES = ["menu", "machine", "customer", "repair", "part"] as const;
+const CATEGORIES = ["guide", "menu", "machine", "customer", "repair", "part"] as const;
 
 export default function GlobalSearch() {
   const [query, setQuery] = useState("");
@@ -29,7 +32,12 @@ export default function GlobalSearch() {
   const canSettle = hasPermission("view_accounting");
   const targets = useMemo(() => menuTargets(groups, canSettle), [groups, canSettle]);
   const menus = useMemo<Result[]>(() => searchMenus(targets, query).map((t) => ({ id: t.id, category: "menu", label: t.label, sub: t.sub, link: t.link })), [targets, query]);
-  const results = useMemo<Result[]>(() => [...menus, ...found], [menus, found]);
+  // 「기계 팔았어요」「입금」처럼 하려는 일로도 찾는다 (일감 목록은 검색칸을 처음 누를 때 불러온다)
+  const [guideSearch, setGuideSearch] = useState<GuideSearch | null>(null);
+  const loadGuides = () => { if (!guideSearch) void import("@/lib/workGuide").then((m) => setGuideSearch(() => m.searchGuides)).catch(() => { /* 다음에 다시 */ }); };
+  const guides = useMemo<Result[]>(() => (guideSearch && query.trim().length >= 2
+    ? guideSearch(query, 3, 3).map((g) => ({ id: `guide-${g.id}`, category: "guide", label: g.title, sub: g.hint, link: g.id })) : []), [guideSearch, query]);
+  const results = useMemo<Result[]>(() => [...guides, ...menus, ...found], [guides, menus, found]);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const navigate = useNavigate();
@@ -49,6 +57,7 @@ export default function GlobalSearch() {
   useEffect(() => { setActiveIndex(-1); }, [query]);
 
   const pick = useCallback((r: Result) => {
+    if (r.category === "guide") { openGuide(r.link); setQuery(""); setOpen(false); return; }
     const link = r.category === 'part'
       ? `/parts?search=${encodeURIComponent(r.link.split('?search=')[1] ?? '')}` : r.link;
     navigate(link);
@@ -93,7 +102,7 @@ export default function GlobalSearch() {
       <Input
         value={query}
         onChange={(e) => { setQuery(e.target.value); setOpen(!!e.target.value.trim()); }}
-        onFocus={() => query.trim() && setOpen(true)}
+        onFocus={() => { loadGuides(); if (query.trim()) setOpen(true); }}
         aria-label="통합 검색"
         role="combobox"
         aria-expanded={open}
@@ -104,7 +113,7 @@ export default function GlobalSearch() {
 
       {open && (
         <div ref={listRef} className="absolute top-full left-0 right-0 mt-1.5 bg-popover border rounded-2xl shadow-lg z-50 max-h-[min(28rem,70vh)] overflow-y-auto overscroll-contain">
-          {pending && !menus.length && <div className="p-3 text-sm text-muted-foreground" role="status">검색 중…</div>}
+          {pending && !menus.length && !guides.length && <div className="p-3 text-sm text-muted-foreground" role="status">검색 중…</div>}
           {isError && <div className="p-3 text-sm text-destructive" role="alert">검색을 불러오지 못했습니다.<Button variant="ghost" size="sm" onClick={() => refetch()}>다시 시도</Button></div>}
           {!pending && !isError && !results.length && <div className="p-3 text-sm text-muted-foreground">검색 결과가 없습니다.</div>}
           {CATEGORIES.map((cat) => {

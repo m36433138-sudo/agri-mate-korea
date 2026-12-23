@@ -31,6 +31,7 @@ import { toastDeleted } from "@/components/trash/undoDelete";
 import AddMachineDialog from "@/components/machines/AddMachineDialog";
 import { cn } from "@/lib/utils";
 import { kindOf, matchesKind, needsSerialCheck, type KindFilter } from "@/lib/machineKind";
+import { useOpenParam } from "@/hooks/useOpenParam";
 
 const CLASSIFICATIONS = ["농업용트랙터", "콤바인", "이앙기", "기타"];
 
@@ -77,6 +78,9 @@ export default function MachinesList() {
   const canSell = isAdmin || hasPermission("add_machines") || hasPermission("edit_machines");
   const [params, setParams] = useSearchParams();
   const sellOpen = params.get("sell") === "1" && canSell;
+  // 업무 길잡이에서: ?new=1 기계 등록 창, ?status=판매완료 상태 거르기
+  useOpenParam("new", true, () => setOpen(true));
+  useOpenParam("status", true, (v) => setStatusTab(v));
   const setSellOpen = (v: boolean) => setParams((p) => { const n = new URLSearchParams(p); if (v) n.set("sell", "1"); else n.delete("sell"); return n; }, { replace: true });
   const { toast } = useToast();
   const qc = useQueryClient();

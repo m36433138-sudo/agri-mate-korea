@@ -1,3 +1,4 @@
+import { showAfterSave } from "@/lib/guideBus";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -153,7 +154,8 @@ export function PartSaleDialog({ open, onOpenChange, initialCustomer, onSaved }:
     onSuccess: (id) => {
       ["part-sales", "customer-part-sales", "finance", "customer-receivables", "inventory", "part-sale-inventory"].forEach((k) =>
         qc.invalidateQueries({ queryKey: [k] }));
-      toast({
+      const told = shortages.length === 0 && showAfterSave({ kind: "part_sale", id });
+      if (!told) toast({
         title: "부품 판매가 저장됐어요",
         description: [
           `${branch} 재고에서 ${lines.reduce((s, l) => s + l.quantity, 0)}개 차감`,

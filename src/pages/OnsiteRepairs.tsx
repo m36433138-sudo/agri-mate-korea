@@ -18,6 +18,7 @@ import { BRANCH_ORIGIN, isRoughFarFix, nearestOrder, type LatLng } from "@/lib/o
 import type { OnsiteVisit } from "@/lib/onsiteVisits";
 import { MoreMenu } from "@/components/page/MoreMenu";
 import { cn } from "@/lib/utils";
+import { useOpenParam } from "@/hooks/useOpenParam";
 
 const OnsiteMap = lazy(() => import("@/components/onsite/OnsiteMap"));
 
@@ -56,6 +57,7 @@ export default function OnsiteRepairs() {
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(100);
   const [modal, setModal] = useState<{ open: boolean; visit: OnsiteVisit | null }>({ open: false, visit: null });
+  useOpenParam("new", canManage, () => setModal({ open: true, visit: null }));
   // 수리 기록 남기기 (완료를 누를 때, 「수리 기록 없음」 카드에서)
   const [repairFor, setRepairFor] = useState<OnsiteVisit | null>(null);
   const repairVisit = repairFor ? visits.find((v) => v.id === repairFor.id) ?? repairFor : null;

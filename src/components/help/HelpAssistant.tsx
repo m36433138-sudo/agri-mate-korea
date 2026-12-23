@@ -11,7 +11,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { useUserRole } from "@/hooks/useUserRole";
 import { HELP_EVENT, helpForms, maskPersonal, screenSnapshot, type HelpFormState, type HelpOpenDetail } from "@/lib/helpContext";
 import { readSse } from "@/lib/sseStream";
+import { StepList } from "@/components/guide/GuideSteps";
 import { cn } from "@/lib/utils";
+import { openGuide } from "@/lib/guideBus";
+import type { WorkGuide } from "@/lib/workGuide";
 
 const HELP_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/help-chat`;
 const db = supabase as any;
@@ -45,6 +48,13 @@ export function HelpAssistant() {
   const abort = useRef<AbortController | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const pending = useRef<string | null>(null);
+  // 지금 창에서 하는 일의 순서 (AI 없이 바로 보여 준다), 물어볼 말이 적히면 맞는 일감도
+  const [lib, setLib] = useState<typeof import("@/lib/workGuide") | null>(null);
+  const [guide, setGuide] = useState<WorkGuide | undefined>();
+  useEffect(() => { if (open && !lib) void import("@/lib/workGuide").then(setLib).catch(() => { /* 순서 없이도 도우미는 된다 */ }); }, [open, lib]);
+  useEffect(() => { setGuide(open ? lib?.guideForScreen(ctx?.from) ?? lib?.guideForScreen(ctx?.page) : undefined); }, [open, lib, ctx]);
+  // 입력 창을 띄운 채로는 다른 화면으로 보내지 않는다 (적던 것이 사라지지 않게)
+  const tasks = lib && ctx && !ctx.from && !ctx.forms.length && input.trim().length >= 2 ? lib.searchGuides(input, 3, 3) : [];
 
   const ask = useCallback(async (question: string, context: Ctx, history: Msg[]) => {
     const q = question.trim();
@@ -174,6 +184,13 @@ export function HelpAssistant() {
                     {ctx.problems.map((p) => <p key={p}>• {p}</p>)}
                   </div>
                 ) : null}
+                {guide && (
+                  <div className="rounded-2xl border px-4 py-3">
+                    <p className="mb-2 text-sm font-semibold">「{guide.title}」 순서</p>
+                    <StepList steps={guide.steps} />
+                    {guide.careful && <p className="mt-3 text-sm text-amber-700 dark:text-amber-300">{guide.careful}</p>}
+                  </div>
+                )}
               </div>
             )}
 
@@ -195,6 +212,14 @@ export function HelpAssistant() {
           </div>
 
           <div className="border-t px-3 py-2.5 space-y-2">
+            {tasks.length > 0 && (
+              <div className="flex gap-1.5 overflow-x-auto pb-0.5" aria-label="이 일을 찾으세요?">
+                {tasks.map((g) => (
+                  <button key={g.id} type="button" onClick={() => { setOpen(false); setInput(""); openGuide(g.id); }}
+                    className="shrink-0 rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">{g.title} · 순서 보기</button>
+                ))}
+              </div>
+            )}
             <div className="flex gap-1.5 overflow-x-auto pb-0.5">
               {chips.map((c) => (
                 <button key={c} type="button" disabled={busy || !ctx} onClick={() => ctx && void ask(c, ctx, msgs)}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -20,13 +20,17 @@ import { StatementPrintDialog } from "@/components/print/StatementPrintDialog";
 import { partSaleToStatement } from "@/lib/printPartSale";
 import { toastDeleted } from "@/components/trash/undoDelete";
 
-export function PartSaleDetailDialog({ sale, onClose, canManage }: {
+export function PartSaleDetailDialog({ sale, onClose, canManage, printNow = false }: {
   sale: PartSaleRow | null; onClose: () => void; canManage: boolean;
+  /** 열자마자 거래명세서 인쇄 창까지 (저장 뒤 결과 창에서 올 때) */
+  printNow?: boolean;
 }) {
   const { toast } = useToast();
   const qc = useQueryClient();
   const [confirm, setConfirm] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
+  const saleId = sale?.id;
+  useEffect(() => { setPrintOpen(!!saleId && printNow); }, [saleId, printNow]);
   // 부품 반납: 고객 판매는 그 고객 원장에 빼기 줄로(거래 입력 권한 = 미수금 관리), 이름 없는 손님 판매는 안내
   const { isAdmin, hasPermission } = useUserRole();
   const canReturn = isAdmin || hasPermission("manage_receivables");

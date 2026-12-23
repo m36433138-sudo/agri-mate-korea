@@ -1,3 +1,4 @@
+import { showAfterSave } from "@/lib/guideBus";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -124,7 +125,7 @@ export default function MachineReturnDialog({ open, onOpenChange, machine, onUse
     if (error) { toast.error("판매 취소를 못 했어요", { description: error.message }); return; }
     for (const k of ["machine", "machines", "machine-units", "machine-sales-history", "customers", "customer-machines", "customer-machine-history", "sale-trade-ins", "sale-units", "sale-buyer-machines"]) qc.invalidateQueries({ queryKey: [k] });
     invalidateUsed(qc);
-    toast.success("판매를 취소했어요", { description: `환불 ${won(refund)} · 고객 거래 원장에 매출 취소·공제·환불이 적혔어요`, duration: 8000 });
+    if (!showAfterSave({ kind: "machine_return", machineId: machine.id })) toast.success("판매를 취소했어요", { description: `환불 ${won(refund)} · 고객 거래 원장에 매출 취소·공제·환불이 적혔어요`, duration: 8000 });
     onOpenChange(false);
   };
 

@@ -29,6 +29,7 @@ import { printHtmlDocument } from "@/lib/printInsuranceEstimate";
 import type { ReceiptRead } from "@/lib/expenses";
 import { KIND_LABEL, PURCHASE_KINDS, allocatePayments, draftFromReceipt, dueSoon, isCredit, payBadge, purchaseTitle, signedTotal, summarize, vendorBalance, vendorLedger, type PurchaseKind, type PurchaseRow, type VendorInfo, type VendorPaymentRow } from "@/lib/purchases";
 import { cn } from "@/lib/utils";
+import { useOpenParam } from "@/hooks/useOpenParam";
 
 type Tab = "list" | "payable" | "payments" | "ledger" | "prices" | "report" | "settle";
 const monthEnd = (m: string) => { const [y, mm] = m.split("-").map(Number); return new Date(Date.UTC(y, mm, 0)).toISOString().slice(0, 10); };
@@ -104,7 +105,8 @@ export default function PurchasesPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [initial, setInitial] = useState<PurchaseFormInitial | null>(null);
   // 업체관리에서 누른 매입은 ?purchase= 로 바로 연다
-  const [detailId, setDetailId] = useState<string | null>(() => params.get("purchase"));
+  const [detailId, setDetailId] = useState<string | null>(null);
+  useOpenParam("purchase", true, setDetailId);
   const [payOpen, setPayOpen] = useState<{ vendorId: string | null } | null>(null);
   const [yanmar, setYanmar] = useState<{ file: File; statement: YanmarStatement } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -115,6 +117,7 @@ export default function PurchasesPage() {
   const totalPayable = payable.reduce((s, x) => s + Math.max(0, x.b.balance), 0);
 
   const openNew = (init: PurchaseFormInitial | null = null) => { setInitial(init); setFormOpen(true); };
+  useOpenParam("new", canManage, () => openNew());
 
   // 명세서 올리기: 얀마 PDF는 글자층으로 바로, 그 밖에는 AI가 읽어 등록 칸을 채운다 (사람이 확인 후 저장)
   const readFile = async (file: File, more: File[] = []) => {
@@ -196,7 +199,7 @@ export default function PurchasesPage() {
         : <LedgerBoard vendors={vendors} purchases={purchases} payments={payments} vendorId={params.get("vendor")}
             onVendor={(id) => { const n = new URLSearchParams(params); n.set("vendor", id); setParams(n, { replace: true }); }} onOpen={setDetailId} />}
 
-      <PurchaseFormDialog open={formOpen} onOpenChange={setFormOpen} initial={initial} onSaved={(id) => setDetailId(id)} />
+      <PurchaseFormDialog open={formOpen} onOpenChange={setFormOpen} initial={initial} onSaved={(id, told) => { if (!told) setDetailId(id); }} />
       {detail && <PurchaseDetailDialog purchase={detail} purchases={purchases} alloc={alloc} canEdit={canManage} onOpenChange={(v) => !v && setDetailId(null)} onOpenPurchase={setDetailId} />}
       <VendorPaymentDialog open={!!payOpen} onOpenChange={(v) => !v && setPayOpen(null)} vendors={vendors} purchases={purchases} payments={payments} vendorId={payOpen?.vendorId ?? null} />
       {yanmar && <YanmarStatementDialog file={yanmar.file} statement={yanmar.statement} onDone={(saved) => { setYanmar(null); if (saved) invalidatePurchases(qc); }} />}

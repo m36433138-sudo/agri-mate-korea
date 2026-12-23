@@ -44,6 +44,7 @@ import { insuranceTag, mentionsInsurance, workKinds } from "@/lib/boardInsurance
 import { boardOtherMachine, type OtherMachine } from "@/lib/otherMachine";
 import { MoreMenu } from "@/components/page/MoreMenu";
 import { useOtherMachines } from "@/components/machines/otherMachineData";
+import { useOpenParam } from "@/hooks/useOpenParam";
 
 type Branch = "전체" | "장흥" | "강진";
 
@@ -315,6 +316,7 @@ export default function OperationsDashboard() {
   const [repairMachine, setRepairMachine] = useState<{ id: string; name: string } | null>(null);
   const [expandedReq, setExpandedReq] = useState<Set<string>>(new Set());
   const [logOpen, setLogOpen] = useState(false);
+  useOpenParam("new", true, () => { setEditRow(null); setFormOpen(true); });
   // 보험수리 · 일반 수리 창 / 보험수리만 보기
   const [insRow, setInsRow] = useState<SheetRow | null>(null);
   const [insOnly, setInsOnly] = useState(false);

@@ -28,6 +28,8 @@ import { monthSummary, nextPromise, STATE_LABEL, STATE_TONE } from "@/lib/promis
 import type { FinanceRecord } from "@/types/workspace";
 import { outstandingOf, SOURCE_TYPE_LABELS } from "@/types/workspace";
 import { cn } from "@/lib/utils";
+import { useOpenParam } from "@/hooks/useOpenParam";
+import { supabase } from "@/integrations/supabase/client";
 import {
   Plus, Wallet, AlertTriangle, CheckCircle2, ExternalLink, Users, Handshake, PencilLine,
 } from "lucide-react";
@@ -189,6 +191,14 @@ export default function ReceivablesPage() {
   // 「거래 입력」(예전 「미수금 등록」): 고객을 고르고 천년경영 매출 전표처럼 넣는다
   const [pickOpen, setPickOpen] = useState(false);
   const [slipFor, setSlipFor] = useState<{ id: string; name: string } | null>(null);
+  // 업무 길잡이·결과 창에서: ?pay=1 입금 등록, ?pay=<고객 id> 그 고객으로 입금 등록, ?slip=1 거래 입력
+  const [payFor, setPayFor] = useState<{ id: string; name: string } | null>(null);
+  useOpenParam("pay", canManage || isAdmin, async (v) => {
+    const { data } = v === "1" ? { data: null } : await supabase.from("customers").select("id, name").eq("id", v).maybeSingle();
+    setPayFor(data ?? null);
+    setSlipOpen(true);
+  });
+  useOpenParam("slip", canManage || isAdmin, () => setPickOpen(true));
   const promiseViews = useMemo(() => promiseData?.views ?? [], [promiseData]);
 
   const today = kstToday();
@@ -362,7 +372,7 @@ export default function ReceivablesPage() {
 
       </>}
 
-      {(canManage || isAdmin) && <PaymentSlipDialog open={slipOpen} onOpenChange={setSlipOpen} />}
+      {(canManage || isAdmin) && <PaymentSlipDialog open={slipOpen} onOpenChange={(v) => { setSlipOpen(v); if (!v) setPayFor(null); }} customer={payFor} />}
       {(canManage || isAdmin) && <CustomerPickerDialog open={pickOpen} onOpenChange={setPickOpen} onPick={(c) => { setPickOpen(false); setSlipFor({ id: c.id, name: c.name }); }} />}
       {slipFor && <LedgerSlipDialog open={!!slipFor} onOpenChange={(v) => !v && setSlipFor(null)} customer={slipFor} />}
       {fixFor && <ReceivableFixDialog open onOpenChange={(v) => !v && setFixFor(null)} customer={fixFor} balance={fixFor.outstanding} onMove={() => setMoveFor(fixFor)} onDelete={() => setDeleteFor(fixFor)} />}

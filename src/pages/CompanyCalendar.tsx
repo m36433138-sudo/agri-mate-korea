@@ -18,6 +18,7 @@ import {
 import { useCalendarVisits, useCompanyEvents, useUndatedVisitCount } from "@/components/calendar/calendarData";
 import { EventDetailDialog, EventFormDialog } from "@/components/calendar/EventDialogs";
 import { CalendarDays, ChevronLeft, ChevronRight, Filter, Loader2, Plus, Truck, UserRound } from "lucide-react";
+import { useOpenParam } from "@/hooks/useOpenParam";
 
 const isIso = (s: string | null): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
 const FILTER_KEY = "calendar.filter.v1";
@@ -49,7 +50,7 @@ function useCellMax() {
 /** 회사 달력: 공휴일·휴가·교육·출장·출근·개인 일정·방문수리를 한 달력에 */
 export default function CompanyCalendar() {
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const today = kstDate();
   const [sel, setSel] = useState(() => (isIso(params.get("d")) ? params.get("d")! : today));
   const [ym, setYm] = useState(() => sel.slice(0, 7));
@@ -67,12 +68,7 @@ export default function CompanyCalendar() {
   useEffect(() => {
     if (isIso(dParam)) { setSel(dParam); setYm(dParam.slice(0, 7)); }
   }, [dParam]);
-  useEffect(() => {
-    if (params.get("new") === "1") {
-      setFormOpen(true);
-      const next = new URLSearchParams(params); next.delete("new"); setParams(next, { replace: true });
-    }
-  }, [params, setParams]);
+  useOpenParam("new", true, () => setFormOpen(true));
 
   const { userId, isAdmin, hasPermission } = useUserRole();
   const { data: me } = useMe();

@@ -49,6 +49,9 @@ import { accountRecordLine } from "@/lib/mjReconcile";
 import { classificationChoices, classificationLabel } from "@/lib/machineModels";
 import { toastDeleted } from "@/components/trash/undoDelete";
 import { useRelatedMachines } from "@/components/customers/sharedMachineData";
+import { useServiceJump } from "@/hooks/useServiceJump";
+import { useCustomerFamily } from "@/components/customers/familyData";
+import { useCustomerLedger } from "@/components/customers/ledgerData";
 import { BillTag } from "@/components/customers/BillCustomerPicker";
 import { billNameOf, mergeCustomerRepairs } from "@/lib/billCustomer";
 import { todayKst } from "@/lib/kstDate";
@@ -257,6 +260,10 @@ export default function CustomerDetail() {
   const machineIds = machines?.map(m => m.id) ?? [];
   // 법인·가족으로 이어진 고객의 기계 (기계는 그 고객에게 두고 여기서 같이 본다)
   const related = useRelatedMachines(id);
+  // 업무 길잡이·결과 창에서 「거래 원장」「보유 기계」 자리로 바로 온다 (위쪽 카드가 다 그려진 다음)
+  const { isFetched: ledgerReady } = useCustomerLedger(id);
+  const { isFetched: familyReady } = useCustomerFamily(id);
+  useServiceJump(!!customer && ledgerReady && familyReady && !machinesLoading && !salesLoading);
 
   // 내 기계 수리 + 다른 고객 기계지만 이 고객에게 청구한 수리 (법인으로 계산한 개인 기계 등)
   const { data: repairs, isLoading: repairsLoading, isError: repairsError } = useQuery({
@@ -404,7 +411,9 @@ export default function CustomerDetail() {
       <CustomerFamilyCard customer={customer} canEdit={isAdmin || hasPermission("edit_customers")} canBill={isAdmin || hasPermission("manage_receivables")} />
 
       {/* 천년경영식 거래 원장 (해·달별) */}
-      <CustomerLedgerCard customer={customer} canManage={hasPermission("manage_receivables") || isAdmin} />
+      <div id="customer-ledger" data-service-target tabIndex={-1} className="scroll-mt-[calc(var(--sat,0px)+76px)] outline-none">
+        <CustomerLedgerCard customer={customer} canManage={hasPermission("manage_receivables") || isAdmin} />
+      </div>
       {isAdmin && <CustomerMergeDialog open={mergeOpen} onOpenChange={setMergeOpen} current={{ id: customer.id, name: customer.name }} />}
 
       {/* 구글 드라이브 링크 */}
@@ -585,7 +594,7 @@ export default function CustomerDetail() {
       <PromiseDialog open={promiseOpen} onOpenChange={setPromiseOpen} customer={customer ? { id: customer.id, name: customer.name } : null}
         outstanding={outstanding} />
 
-      <Card ref={machineSection} id="customer-machines" tabIndex={-1} aria-label="보유·구매·이전 기계" role="region"
+      <Card ref={machineSection} id="customer-machines" data-service-target tabIndex={-1} aria-label="보유·구매·이전 기계" role="region"
         className="mb-6 scroll-mt-[calc(var(--sat,0px)+76px)] focus-visible:ring-2 focus-visible:ring-primary">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 pb-3">
           <CardTitle className="min-w-0 text-base font-semibold flex items-center gap-2">

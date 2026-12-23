@@ -1,0 +1,385 @@
+/**
+ * 업무 길잡이: 「무엇을 하시겠어요?」에서 고르는 일감 목록, 기계 한 대가 지나가는 길, 어려운 말 풀이.
+ * 화면(src/lib/workGuide.ts가 다시 내보냄)과 도우미(help-chat)가 같은 내용을 쓴다. 순수 파일: import 없음.
+ * 버튼·화면 이름은 앱에 보이는 글자 그대로 쓰고, 말은 처음 쓰는 사람이 알아듣게 짧게 쓴다.
+ */
+
+export type GuideGroup = "machine" | "repair" | "part" | "money" | "fix" | "me";
+export const GUIDE_GROUPS: { id: GuideGroup; label: string }[] = [
+  { id: "machine", label: "기계" },
+  { id: "repair", label: "수리" },
+  { id: "part", label: "부품" },
+  { id: "money", label: "돈 · 장부" },
+  { id: "fix", label: "잘못 넣었을 때" },
+  { id: "me", label: "내 일" },
+];
+
+/** need: 이 중 하나라도 있으면 할 수 있다 (관리자는 늘 된다, 비면 모든 직원) */
+export type GuideStart = { label: string; to: string; need?: string[] };
+export type WorkGuide = {
+  id: string;
+  group: GuideGroup;
+  /** 하려는 일을 직원이 하는 말 그대로 */
+  title: string;
+  hint: string;
+  /** 검색에서 같이 찾을 말 */
+  say: string;
+  need: string[];
+  /** 바로 여는 화면 (앞에서부터 권한이 있는 첫 번째가 큰 버튼) */
+  starts?: GuideStart[];
+  /** 손님을 먼저 고르고 그 손님 화면의 이 자리로 간다 */
+  pick?: "ledger" | "machines";
+  steps: string[];
+  /** 저장하면 전산이 저절로 하는 일 */
+  auto: string[];
+  careful?: string;
+  /** 잘못 넣었을 때 */
+  undo?: string;
+  /** 이어서 할 일 */
+  next?: string[];
+  /** 이 일을 하는 창·화면 이름 (도우미를 열면 이 순서를 먼저 보여 준다) */
+  screens?: string[];
+};
+
+const SELL = ["add_machines", "edit_machines"];
+
+export const WORK_GUIDES: WorkGuide[] = [
+  // ───────── 기계 ─────────
+  {
+    id: "sell", group: "machine", title: "기계를 팔았어요", hint: "손님과 금액만 고르면 나머지는 전산이 해요",
+    say: "기계 판매 매출 기계매출 출고 나가면 나갔어요 판매처리 팔림 신규판매 트랙터 콤바인 이앙기 계약",
+    need: SELL, starts: [{ label: "판 기계 고르기", to: "/machines?sell=1", need: SELL }],
+    steps: ["판 기계를 목록에서 눌러요 (모델명이나 제조번호로 찾아요)", "누구에게 팔았는지 손님을 골라요. 처음 온 분이면 「새 고객 등록」을 눌러 이름만 적어도 돼요", "판매가와 판매일을 적어요", "맨 위 「판매 완료」를 눌러요"],
+    auto: ["기계가 재고에서 빠져요", "그 손님의 보유 기계로 등록돼요", "손님 거래 원장에 판매가가 적히고 받을 돈(미수금)이 늘어요", "새 얀마 트랙터·콤바인은 「50시간 A/S」 대상에 올라가요", "중고 매물이었으면 판매완료로 바뀌어요"],
+    careful: "손님에게 돈을 받았으면 「손님이 돈을 냈어요」로 따로 한 번 넣어요. 판매만 넣으면 받을 돈으로 남아 있어요.",
+    undo: "잘못 넣었으면 그 기계 상세 「소유 · 판매 이력」 줄의 ⋯ → 「잘못 넣은 기록 지우기」. 손님만 틀렸으면 「다른 손님으로 옮기기」.",
+    next: ["money-in", "ledger"], screens: ["판매 처리", "기계 판매"],
+  },
+  {
+    id: "sell-trade", group: "machine", title: "팔면서 손님 헌 기계를 받았어요", hint: "판매와 보상 중고를 한 창에서 같이 넣어요",
+    say: "보상 중고 대물 맞교환 헌기계 보상판매 인수 받아왔어요",
+    need: SELL, starts: [{ label: "판 기계 고르기", to: "/machines?sell=1", need: SELL }],
+    steps: ["우리가 판 기계(새로 나간 기계)를 골라요. 받아 온 헌 기계가 아니에요", "손님과 판매가를 적어요", "3번 「손님이 쓰던 기계도 받아요?」를 켜요", "받은 기계를 고르거나 새로 적고, 쳐 준 값(보상가)을 적어요", "맨 위 「판매 완료」를 눌러요"],
+    auto: ["판 기계는 손님 기계가 되고, 받은 기계는 중고 재고로 들어와요", "손님이 낼 돈은 판매가에서 보상가를 뺀 만큼만 남아요", "받은 기계의 중고 매물이 「판매 준비」로 생기고 전 주인이 적혀요"],
+    careful: "판 기계 화면의 「중고 인수」를 누르면 안 돼요. 그건 우리가 판 바로 그 기계를 다시 받을 때만 써요.",
+    undo: "판 기계 상세 「소유 · 판매 이력」 줄의 ⋯ → 「잘못 넣은 기록 지우기」를 누르면 받은 기계까지 같이 되돌아가요.",
+    next: ["money-in"], screens: [],
+  },
+  {
+    id: "machine-in", group: "machine", title: "새 기계가 들어왔어요", hint: "명세서가 있으면 매입으로, 없으면 기계만 등록해요",
+    say: "입고 신차 새기계 기계 등록 제조번호 명판 매입 들어옴 얀마 입고",
+    need: ["manage_purchases", "add_machines"],
+    starts: [{ label: "매입으로 넣기 (산 값까지)", to: "/purchases?new=1", need: ["manage_purchases"] }, { label: "기계만 등록하기", to: "/machines?new=1", need: ["add_machines"] }],
+    steps: ["산 값을 같이 적을 수 있으면 「매입으로 넣기」, 기계만 먼저 올리려면 「기계만 등록하기」를 눌러요", "매입이면 종류에서 「기계」를 골라요", "모델명과 제조번호(명판에 있는 번호)를 적어요", "저장을 눌러요"],
+    auto: ["기계관리에 재고 한 대로 올라가요", "매입으로 넣으면 지출이 적히고, 외상이면 거래처에 줄 돈도 늘어요"],
+    careful: "둘 중 하나만 해요. 둘 다 하면 같은 기계가 두 대로 올라가요.",
+    undo: "매입으로 넣었으면 매입 관리에서 그 매입을 지워요(기계도 같이 빠져요). 기계만 등록했으면 기계관리에서 지워요. 지운 것은 「휴지통」에서 되살려요.",
+    next: ["sell"], screens: ["기계 등록"],
+  },
+  {
+    id: "used-in", group: "machine", title: "중고 기계를 사 왔어요", hint: "재고로 올리고 팔 준비를 해요",
+    say: "중고 입고 매입 사왔어요 인수 중고기계 전주인 매물 마켓",
+    need: SELL, starts: [{ label: "중고 입고 시작", to: "/used-machines?new=1", need: SELL }],
+    steps: ["모델명, 제조번호, 산 값, 전 주인을 적어요 (모르는 건 비워도 돼요)", "저장하면 매물 창이 열려요", "사진과 팔 가격을 넣고 저장해요"],
+    auto: ["중고 재고 한 대로 올라가요", "중고 매물이 「판매 준비」로 저절로 생겨요"],
+    careful: "우리가 판 기계를 그 손님에게서 다시 받은 거면 기계 상세의 「중고 인수」를 눌러요. 그래야 예전 수리 기록이 그대로 이어져요.",
+    next: ["stock-repair", "sell"], screens: ["중고 입고", "중고 매물"],
+  },
+  {
+    id: "sale-cancel", group: "machine", title: "판 기계를 손님이 돌려줬어요", hint: "판매를 없던 일로 하고 재고로 되돌려요",
+    say: "반납 판매취소 환불 반품 돌려받음 계약취소",
+    need: ["edit_machines"], starts: [{ label: "판 기계 찾기", to: "/machines?status=판매완료", need: ["edit_machines"] }],
+    steps: ["돌려받은 기계를 찾아 눌러요", "⋯ 안의 「판매 취소(반납)」를 눌러요", "돌려받은 날과 이유를 적고, 환불할 돈을 확인해요", "저장을 눌러요"],
+    auto: ["기계가 다시 재고로 돌아와요", "손님 거래 원장에서 판매가가 빠져요", "보상으로 받았던 기계를 돌려줄지도 같이 물어봐요"],
+    careful: "정말 돌려받은 게 아니라 잘못 넣은 판매라면 「잘못 넣었어요」로 가서 지워요.",
+    next: ["undo"], screens: ["판매 취소(반납)"],
+  },
+  {
+    id: "customer-machine", group: "machine", title: "손님이 쓰는 기계를 등록해요", hint: "다른 데서 산 기계도 수리하려면 등록해 둬요",
+    say: "타사기계 구보다 대동 손님기계 기계 추가 보유기계 기계 없음",
+    need: ["add_machines"], pick: "machines",
+    steps: ["손님을 골라요", "「기계 추가」를 눌러요", "모델명과 제조사를 적어요. 제조번호를 모르면 얀마 말고는 비워도 돼요", "저장을 눌러요"],
+    auto: ["그 손님의 보유 기계로 보여요", "수리 등록할 때 이 기계를 고를 수 있어요", "판매 실적에는 안 들어가요"],
+    next: ["repair-in", "repair-done"], screens: ["기계 추가"],
+  },
+
+  // ───────── 수리 ─────────
+  {
+    id: "repair-in", group: "repair", title: "수리할 기계가 들어왔어요", hint: "작업현황판에 올려 두면 모두가 봐요",
+    say: "수리 접수 입고 작업 추가 작업현황판 맡기고 갔어요 현황판",
+    need: ["manage_operations"], starts: [{ label: "작업 추가", to: "/dashboard/operations?new=1", need: ["manage_operations"] }],
+    steps: ["손님 이름과 전화번호를 적어요", "기계 종류와 모델, 어디가 아픈지 적어요", "담당 기사를 고르고 저장해요"],
+    auto: ["장흥·강진 작업현황판에 보여요", "담당 기사에게 알림이 가고 「내 업무」에도 떠요"],
+    careful: "여기까지는 돈이나 재고가 안 바뀌어요. 다 고치고 「수리를 끝냈어요」를 해야 장부에 적혀요.",
+    next: ["parts-wait", "repair-done"], screens: ["새 작업 추가", "작업 수정"],
+  },
+  {
+    id: "parts-wait", group: "repair", title: "고치는데 부품이 없어요", hint: "조달 메모를 남기면 사무실에 알림이 가요",
+    say: "조달 필요사항 부품 주문 발주 부품요청 부품 시켜주세요",
+    need: ["view_operations"], starts: [{ label: "작업현황판 열기", to: "/dashboard/operations", need: ["view_operations"] }],
+    steps: ["작업현황판에서 그 작업의 「조달」을 눌러요", "부품번호나 이름, 필요한 개수를 적어요", "「추가」를 눌러요"],
+    auto: ["고른 사람(보통 사무팀)에게 알림이 가요", "장흥·강진 창고에 몇 개 있고 어디 있는지 보여 줘요"],
+    next: ["part-find"], screens: ["조달"],
+  },
+  {
+    id: "repair-done", group: "repair", title: "수리를 끝냈어요", hint: "수리 이력으로 남겨야 돈과 재고가 맞아요",
+    say: "수리 등록 수리이력 수리비 공임 완료 고쳤어요 수리 올리기 전환 정비",
+    need: ["manage_repairs"],
+    starts: [{ label: "작업현황판에 올린 작업", to: "/dashboard/operations", need: ["view_operations"] }, { label: "바로 수리 적기", to: "/repairs?new=1", need: ["manage_repairs"] }],
+    steps: ["작업현황판에 있는 작업이면 그 줄의 「수리내역」 → 「수리이력으로 전환」을 눌러요. 없으면 「바로 수리 적기」를 눌러요", "손님과 기계를 골라요 (목록에서 꼭 눌러야 골라져요)", "한 일, 쓴 부품, 공임을 적어요", "돈을 받았는지 골라요. 안 받았으면 「외상」 그대로 두면 돼요", "저장을 눌러요"],
+    auto: ["쓴 부품이 고른 창고 재고에서 빠져요", "손님 거래 원장에 수리비가 적혀요", "그 기계의 수리 기록으로 남아요", "받은 돈을 적었으면 받을 돈에서 바로 빠져요"],
+    careful: "같은 수리를 「거래 입력」으로 또 적지 않아요. 두 번 잡혀요.",
+    undo: "수리이력에서 그 줄의 ⋯ → 수정이나 삭제. 지우면 부품 재고와 장부가 같이 되돌아가요.",
+    next: ["money-in"], screens: ["수리 이력 추가", "수리 이력 수정"],
+  },
+  {
+    id: "visit-in", group: "repair", title: "방문 수리 전화를 받았어요", hint: "주소를 넣으면 지도에 표시돼요",
+    say: "출장 접수 방문수리 추가 현장 전화 와주세요",
+    need: ["manage_onsite"], starts: [{ label: "방문수리 추가", to: "/onsite-repairs?new=1", need: ["manage_onsite"] }],
+    steps: ["손님을 고르고 전화번호와 주소를 확인해요", "어떤 기계가 어떻게 아픈지 적어요", "갈 사람과 날짜를 고르고 저장해요"],
+    auto: ["방문수리 목록과 지도에 보여요", "담당 기사에게 알림이 가고 「내 업무」에 떠요"],
+    next: ["visit-done"], screens: ["방문수리 추가", "방문수리 수정"],
+  },
+  {
+    id: "visit-done", group: "repair", title: "방문 수리를 다녀왔어요", hint: "「완료」를 누르고 수리 이력까지 남겨요",
+    say: "출장 완료 다녀옴 방문완료 수리기록 없음 현장수리 끝",
+    need: ["view_onsite"], starts: [{ label: "방문수리 열기", to: "/onsite-repairs", need: ["view_onsite"] }],
+    steps: ["다녀온 방문 카드의 「완료」를 눌러요", "이어서 뜨는 창에서 「수리 이력 새로 넣기」를 눌러요", "쓴 부품과 공임을 적고 저장해요", "돈 받을 일이 아니면 이유만 골라 「기록 없이 정리」해요"],
+    auto: ["쓴 부품이 재고에서 빠져요", "손님 거래 원장에 수리비가 적혀요", "방문 카드에 「수리 이력에 올림」이 붙어요"],
+    careful: "「완료」만 누르고 닫으면 수리비가 장부에 안 적혀요. 카드에 「수리 기록 없음」이 보이면 아직 덜 끝난 거예요.",
+    next: ["money-in"], screens: ["수리 기록 남기기"],
+  },
+  {
+    id: "stock-repair", group: "repair", title: "팔려고 중고 기계를 고쳤어요", hint: "손님 청구 없이 기계 원가에 들어가요",
+    say: "재고 수리 상품화 중고 수리 어디 원가 정비 부품대금 공임 자동",
+    need: SELL, starts: [{ label: "중고기계 열기", to: "/used-machines", need: SELL }],
+    steps: ["고친 중고 기계를 눌러요", "「정비 · 원가」에서 「부품·공임 넣기」를 눌러요", "쓴 부품과 공임을 적고 저장해요"],
+    auto: ["부품이 재고에서 빠져요", "그 기계의 원가에 더해져서 얼마에 팔아야 남는지 보여 줘요", "손님 장부에는 아무것도 안 적혀요"],
+    next: ["sell"], screens: [],
+  },
+  {
+    id: "first-service", group: "repair", title: "50시간 점검을 해 줬어요", hint: "첫 점검을 적고 얀마 YCMS에도 올려요",
+    say: "50시간 첫점검 엔진오일 필터 ycms 무상점검",
+    need: ["manage_first_service"], starts: [{ label: "50시간 A/S 열기", to: "/first-service", need: ["view_first_service"] }],
+    steps: ["점검한 기계를 찾아 「받음 기록」을 눌러요", "날짜와 사용시간, 한 사람을 적어요", "얀마 YCMS에 등록했으면 표시해요"],
+    auto: ["안 받은 명단에서 빠져요", "YCMS에 안 올린 기계는 따로 모아 보여 줘요 (올려야 얀마가 필터·오일 값을 줘요)"],
+    screens: [],
+  },
+
+  // ───────── 부품 ─────────
+  {
+    id: "part-find", group: "part", title: "부품을 찾아요", hint: "도면에서 번호를 찾고 창고 위치를 봐요",
+    say: "부품번호 도면 위치 로케이션 재고 어디 있어요 단가 가격 품번 조회",
+    need: ["view_diagrams", "view_parts"],
+    starts: [{ label: "부품 도면에서 찾기", to: "/diagrams", need: ["view_diagrams"] }, { label: "번호·위치로 찾기", to: "/parts", need: ["view_parts"] }],
+    steps: ["번호를 모르면 「부품 도면」에서 기종을 고르고 그림에서 부품을 눌러요", "번호를 알면 「부품관리」 검색칸에 적어요. 「Q1-4」처럼 위치를 적으면 그 칸 부품이 나와요", "장흥·강진에 몇 개 있고 어느 칸인지 확인해요"],
+    auto: ["보기만 하는 거라 재고는 안 바뀌어요"],
+    next: ["part-sell"], screens: [],
+  },
+  {
+    id: "part-sell", group: "part", title: "부품만 팔았어요", hint: "카운터에서 부품만 사 간 경우예요",
+    say: "부품 판매 카운터 매출 부품매출 소매 부품 사갔어요 거래명세서",
+    need: ["manage_part_sales"], starts: [{ label: "부품 판매 등록", to: "/part-sales?new=1", need: ["manage_part_sales"] }],
+    steps: ["어느 창고에서 나갔는지 지점을 골라요", "손님을 골라요 (지나가는 손님이면 이름만 적어도 돼요)", "부품을 찾아 개수를 적어요", "돈을 받았는지 고르고 저장해요"],
+    auto: ["그 창고 재고에서 빠져요", "손님을 골랐으면 거래 원장에 적혀요", "안 받은 돈은 미수금으로 남아요"],
+    undo: "부품 판매에서 그 줄을 눌러 「판매 취소」. 재고와 받은 돈 기록이 같이 되돌아가요. 일부만 돌려받았으면 「반납」.",
+    next: ["money-in", "part-return"], screens: ["부품 판매 등록"],
+  },
+  {
+    id: "part-in", group: "part", title: "부품이 들어왔어요", hint: "명세서를 넣고, 온 개수를 확인하면 재고가 늘어요",
+    say: "부품 입고 매입 명세서 거래명세서 얀마 부품 입고대기 물건 왔어요",
+    need: ["manage_purchases", "view_parts"],
+    starts: [{ label: "명세서 넣기 (매입)", to: "/purchases?new=1", need: ["manage_purchases"] }, { label: "온 개수 확인 (부품 입고)", to: "/parts?tab=receiving", need: ["view_parts"] }],
+    steps: ["매입 관리에서 「명세서」를 눌러 사진이나 PDF를 올려요. 없으면 「매입 등록」에 직접 적어요", "읽은 내용이 맞는지 보고 저장해요", "부품관리 → 「부품 입고」에서 실제로 온 개수와 놓을 자리를 확인해요", "「입고 완료」를 눌러요"],
+    auto: ["매입을 저장하면 지출이 적히고, 외상이면 거래처에 줄 돈이 늘어요", "「입고 완료」까지 눌러야 재고 개수가 늘어요"],
+    careful: "매입만 저장하면 아직 「입고 대기」예요. 부품 입고까지 해야 재고가 늘어요.",
+    undo: "아직 입고 전이면 매입 관리에서 지워요. 이미 입고했으면 「반품」으로 돌려요.",
+    next: ["vendor-pay"], screens: ["매입 등록", "명세서로 매입 등록"],
+  },
+  {
+    id: "part-return", group: "part", title: "손님이 부품을 돌려줬어요", hint: "장부에서 빼고 재고로 되돌려요",
+    say: "부품 반납 반품 환불 돌려줌 반납 어디",
+    need: ["manage_receivables"], pick: "ledger",
+    steps: ["손님을 골라요", "거래 원장의 「반납」을 눌러요", "돌려준 부품과 개수를 골라요", "돈을 돌려줬으면 그 금액도 적고 저장해요"],
+    auto: ["그 부품이 나갔던 창고 재고로 돌아가요", "손님이 낼 돈에서 빠져요"],
+    screens: ["부품 반납"],
+  },
+  {
+    id: "part-move", group: "part", title: "다른 창고로 부품을 옮겨요", hint: "장흥 ↔ 강진",
+    say: "창고 이동 지점이동 장흥 강진 보냄 부품 보내기",
+    need: ["view_parts"], starts: [{ label: "창고 이동 열기", to: "/parts?tab=transfer", need: ["view_parts"] }],
+    steps: ["어디에서 어디로 보내는지 골라요", "부품과 개수를 넣어요", "저장해요"],
+    auto: ["보낸 창고는 줄고 받은 창고는 늘어요", "누가 언제 옮겼는지 남아요"],
+    screens: [],
+  },
+
+  // ───────── 돈 · 장부 ─────────
+  {
+    id: "money-in", group: "money", title: "손님이 돈을 냈어요", hint: "받은 돈을 넣으면 받을 돈이 줄어요",
+    say: "입금 수금 받았어요 외상값 결제 송금 입금전표 미수 갚음 할인 통장",
+    need: ["manage_receivables"], starts: [{ label: "입금 등록", to: "/receivables?pay=1", need: ["manage_receivables"] }],
+    steps: ["손님을 골라요. 지금 줄 돈이 바로 보여요", "받은 금액을 적어요. 깎아 줬으면 할인도 적어요", "현금인지 계좌이체인지 고르고 저장해요"],
+    auto: ["손님이 줄 돈(미수금)이 줄어요", "거래 원장에 입금 줄이 적혀요", "입금 약속을 적어 뒀으면 받은 만큼 저절로 채워져요"],
+    careful: "통장 문자로 들어온 입금은 미수금 관리 「입금 확인」에서 승인만 하면 돼요. 여기서 또 넣으면 두 번 잡혀요.",
+    undo: "손님 거래 원장에서 그 입금 줄 옆 휴지통을 눌러요.",
+    next: ["ledger"], screens: ["입금전표"],
+  },
+  {
+    id: "ledger", group: "money", title: "손님이 줄 돈이 얼마인지 봐요", hint: "거래 원장에 산 것과 낸 돈이 다 있어요",
+    say: "거래원장 미수금 잔액 외상 장부 얼마 거래내역 거래명세서 원장 어디",
+    need: [], pick: "ledger",
+    steps: ["손님을 골라요", "거래 원장에서 「지금 잔액」을 봐요. 그게 손님이 줄 돈이에요", "날짜를 체크하면 아래에 「거래명세서」 버튼이 떠요. 눌러서 인쇄해요"],
+    auto: ["판매·수리·부품·입금이 날짜 순서로 저절로 모여요"],
+    next: ["money-in", "balance-fix"], screens: [],
+  },
+  {
+    id: "credit-trade", group: "money", title: "그 밖의 외상을 장부에 적어요", hint: "기계·수리·부품 판매가 아닌 거래만",
+    say: "거래 입력 외상 매출 전표 직접 입력 운임 기타 미수 등록",
+    need: ["manage_receivables"], starts: [{ label: "거래 입력", to: "/receivables?slip=1", need: ["manage_receivables"] }],
+    steps: ["손님을 골라요", "품목과 금액을 적어요", "저장해요"],
+    auto: ["손님 거래 원장에 적히고 받을 돈이 늘어요", "창고 부품을 골라 넣으면 재고도 빠져요"],
+    careful: "기계 판매, 수리, 부품 판매로 넣은 것은 이미 장부에 적혀 있어요. 여기서 또 넣으면 두 번 잡혀요.",
+    undo: "손님 거래 원장에서 그 줄 옆 휴지통을 눌러요.",
+    screens: ["거래 입력"],
+  },
+  {
+    id: "vendor-pay", group: "money", title: "거래처에 돈을 보냈어요", hint: "외상으로 산 값을 갚은 경우예요",
+    say: "출금 업체 입금 송금 미지급 외상값 줬어요 대금 지급",
+    need: ["manage_purchases"], starts: [{ label: "미지급 열기", to: "/purchases?tab=payable", need: ["view_purchases", "manage_purchases"] }],
+    steps: ["돈을 보낸 거래처를 찾아요", "「출금」을 눌러 금액과 날짜를 적어요", "저장해요"],
+    auto: ["그 거래처에 줄 돈(미지급)이 줄어요", "거래처 원장에 적혀요"],
+    careful: "살 때 이미 계좌이체나 카드로 적은 매입은 줄 돈이 아니에요. 출금을 또 넣지 않아요.",
+    screens: ["출금 처리"],
+  },
+  {
+    id: "expense", group: "money", title: "영수증·카드로 쓴 돈을 넣어요", hint: "사진을 올리면 내용을 읽어 줘요",
+    say: "지출 경비 식대 기름값 법인카드 영수증 비용",
+    need: ["manage_expenses"], starts: [{ label: "지출 관리 열기", to: "/expenses", need: ["view_expenses", "manage_expenses"] }],
+    steps: ["「영수증 올리기」를 눌러 사진을 골라요", "읽은 날짜와 금액이 맞는지 봐요", "저장해요"],
+    auto: ["지출 내역과 카드별 사용 금액에 들어가요", "부가세 계산에도 들어가요"],
+    careful: "부품이나 기계를 산 것은 매입으로 넣어요. 그래야 재고와 줄 돈이 같이 맞아요.",
+    screens: [],
+  },
+  {
+    id: "quote", group: "money", title: "견적서를 만들어요", hint: "기계 견적과 부품 견적이 따로 있어요",
+    say: "견적 견적서 얼마예요 가격 제안",
+    need: ["manage_quotes"], starts: [{ label: "기계 견적서", to: "/quotes/new", need: ["manage_quotes"] }, { label: "부품 견적서", to: "/quotes/parts/new", need: ["manage_quotes"] }],
+    steps: ["손님을 골라요", "제품이나 부품을 담고 금액을 확인해요", "저장하고 인쇄하거나 이미지로 보내요"],
+    auto: ["견적은 약속일 뿐이라 재고와 장부는 안 바뀌어요"],
+    careful: "팔리면 「기계를 팔았어요」나 「부품만 팔았어요」로 따로 넣어야 해요.",
+    next: ["sell"], screens: [],
+  },
+
+  // ───────── 잘못 넣었을 때 ─────────
+  {
+    id: "undo", group: "fix", title: "잘못 넣었어요. 지우고 싶어요", hint: "지워도 다시 되살릴 수 있어요",
+    say: "취소 삭제 잘못올렸어요 잘못 올린 지우기 되돌리기 취소하려면 중복 두번",
+    need: ["manage_receivables"], pick: "ledger",
+    steps: ["손님을 골라 거래 원장을 열어요", "잘못 넣은 날짜를 체크하고 아래 「지우기」를 눌러요", "잔액이 어떻게 바뀌는지 보고 「지우기」를 눌러요", "원장에 안 보이는 기계 판매는 그 기계 상세 「소유 · 판매 이력」 줄의 ⋯에서 지워요"],
+    auto: ["재고와 받을 돈이 넣기 전으로 되돌아가요", "지운 것은 「옮기고 지운 기록」이나 「휴지통」에서 되살려요"],
+    careful: "천년경영에서 온 줄은 지워도 다시 올릴 때 돌아와요. 그 줄은 「잘못된 거래 빼기」를 눌러요.",
+    next: ["restore", "wrong-customer"], screens: ["잘못 넣은 거래 지우기"],
+  },
+  {
+    id: "wrong-customer", group: "fix", title: "다른 손님한테 올렸어요", hint: "지우지 않고 맞는 손님으로 옮겨요",
+    say: "손님 잘못 고름 옮기기 이동 다른 고객 이름 잘못 법인",
+    need: ["manage_receivables"], pick: "ledger",
+    steps: ["지금 잘못 올라가 있는 손님을 골라요", "거래 원장에서 그 날짜를 체크하고 아래 「다른 고객으로」를 눌러요", "맞는 손님을 고르고 두 분 잔액을 확인한 뒤 「옮기기」를 눌러요"],
+    auto: ["두 손님 잔액이 같이 맞춰져요", "기계 판매를 옮기면 기계 주인도 바뀌어요", "「옮기고 지운 기록」에서 되돌릴 수 있어요"],
+    next: ["undo"], screens: ["다른 고객으로 옮기기"],
+  },
+  {
+    id: "balance-fix", group: "fix", title: "미수금이 안 맞아요", hint: "맞는 금액만 적으면 차이를 맞춰 줘요",
+    say: "미수금 정정 잘못기재 잔액 틀림 수정 금액 고치기 안맞아",
+    need: ["manage_receivables"], pick: "ledger",
+    steps: ["손님을 골라요", "거래 원장에서 빠졌거나 두 번 적힌 줄이 있는지 먼저 봐요", "두 번 적혔으면 그 줄을 지워요", "이유를 알지만 줄이 없으면 「정정」을 눌러 맞는 잔액과 이유를 적어요"],
+    auto: ["차이만큼 거래가 한 줄 적혀 나중에도 왜 바뀌었는지 보여요"],
+    next: ["undo", "ledger"], screens: ["미수 정정"],
+  },
+  {
+    id: "restore", group: "fix", title: "실수로 지웠어요", hint: "180일 동안 휴지통에 있어요",
+    say: "되살리기 복원 휴지통 삭제복원 지운거 살리기",
+    need: [], starts: [{ label: "휴지통 열기", to: "/trash" }],
+    steps: ["지운 것을 찾아요 (내가 지운 것만 보여요. 관리자는 모두 봐요)", "「되살리기」를 눌러요"],
+    auto: ["같이 지워진 부품·사진도 함께 돌아와요", "재고와 거래 원장도 다시 맞춰져요"],
+    screens: [],
+  },
+
+  // ───────── 내 일 ─────────
+  {
+    id: "leave", group: "me", title: "휴가를 내요", hint: "신청하면 관리자가 승인해요",
+    say: "연차 반차 휴가신청 쉬는날",
+    need: [], starts: [{ label: "내 휴가 열기", to: "/leave" }],
+    steps: ["「휴가 신청」을 눌러요", "날짜와 종류를 고르고 신청해요"],
+    auto: ["관리자에게 신청이 가요", "승인되면 회사 달력에 보여요"],
+    screens: [],
+  },
+  {
+    id: "schedule", group: "me", title: "회사 일정을 올려요", hint: "교육, 출장, 행사처럼 같이 봐야 하는 일",
+    say: "달력 일정 교육 행사 출장 회의",
+    need: [], starts: [{ label: "일정 올리기", to: "/calendar?new=1" }],
+    steps: ["무슨 일정인지와 날짜를 적어요", "같이 갈 사람을 골라요", "저장해요"],
+    auto: ["회사 달력과 홈에 보여요", "고른 사람에게 알림이 가요"],
+    screens: ["일정 올리기"],
+  },
+];
+
+/** 기계 한 대가 지나가는 길: 사람이 하는 일은 하나씩, 나머지는 전산이 */
+export type FlowStep = { id: string; title: string; you: string; auto: string[]; guides: string[] };
+export const MACHINE_FLOW: FlowStep[] = [
+  { id: "in", title: "들어와요", you: "기계를 한 번 등록해요", auto: ["재고 한 대로 올라가요", "매입으로 넣으면 산 값과 거래처에 줄 돈도 적혀요"], guides: ["machine-in", "used-in"] },
+  { id: "sell", title: "팔려요", you: "손님과 금액만 골라요", auto: ["재고에서 빠져요", "그 손님 기계로 등록돼요", "손님 장부에 받을 돈이 적혀요", "새 트랙터·콤바인은 50시간 점검 명단에 올라가요"], guides: ["sell", "sell-trade"] },
+  { id: "money", title: "돈을 받아요", you: "받은 금액을 넣어요", auto: ["받을 돈이 줄어요", "장부에 입금이 적혀요"], guides: ["money-in", "ledger"] },
+  { id: "repair", title: "고쳐요", you: "한 일과 쓴 부품을 적어요", auto: ["창고에서 부품이 빠져요", "손님 장부에 수리비가 적혀요", "그 기계의 수리 기록으로 남아요"], guides: ["repair-in", "repair-done", "visit-done"] },
+  { id: "back", title: "다시 들어와요", you: "기계 상세에서 「중고 인수」를 눌러요", auto: ["중고 재고가 되고 매물이 저절로 생겨요", "예전 수리 기록이 그대로 따라와요"], guides: ["sell-trade", "stock-repair"] },
+];
+
+/** 어려운 말 풀이 (say: 같이 찾을 말) */
+export const GLOSSARY: { word: string; mean: string; say?: string }[] = [
+  { word: "미수금", mean: "손님이 아직 안 낸 돈. 우리가 받을 돈이에요.", say: "외상 잔액" },
+  { word: "미지급", mean: "우리가 거래처에 아직 안 준 돈이에요." },
+  { word: "거래 원장", mean: "손님 한 분과 주고받은 것을 날짜 순서로 모은 장부. 판매·수리·부품·입금이 저절로 적혀요.", say: "장부 원장" },
+  { word: "외상", mean: "물건이나 수리는 해 줬는데 돈은 나중에 받기로 한 것. 미수금으로 남아요." },
+  { word: "선수금", mean: "손님이 줄 돈보다 더 낸 돈. 다음 거래에서 빠져요.", say: "선수" },
+  { word: "이월", mean: "앞 기간에서 넘어온 잔액. 장부 첫 줄의 「전기이월」이 그거예요.", say: "전기이월" },
+  { word: "기표", mean: "천년경영이나 YDS에도 옮겨 적었다는 표시. 「미기표」는 아직 안 옮긴 거예요.", say: "미기표 posting" },
+  { word: "장부 기준일", mean: "이 날부터는 이 전산이 장부이고, 그 전날까지는 천년경영이 장부예요. 천년경영과 같이 쓰는 동안 관리자가 옮겨요.", say: "전환일 천년경영 맞추기" },
+  { word: "YDS", mean: "얀마 본사 전산. 얀마 기계 수리는 여기에도 올려요." },
+  { word: "YCMS", mean: "얀마 본사의 고객 관리 전산. 50시간 점검을 여기 올려야 얀마가 필터·오일 값을 줘요." },
+  { word: "매입", mean: "우리가 부품이나 기계를 사 온 것." },
+  { word: "입고 대기", mean: "산 것은 적었지만 아직 개수를 확인하지 않은 부품. 「부품 입고」에서 확인해야 재고가 늘어요.", say: "입고" },
+  { word: "조달", mean: "수리에 필요한데 없는 부품을 구해 달라고 부탁하는 것.", say: "발주 주문" },
+  { word: "본기계 · 작업기", mean: "본기계는 트랙터·콤바인·이앙기처럼 혼자 가는 기계, 작업기는 로터리·시비기처럼 달아 쓰는 기계예요.", say: "작업기 본기계" },
+  { word: "타사기계", mean: "우리가 팔지 않은 손님 기계. 수리는 하지만 판매 실적에는 안 들어가요." },
+  { word: "중고 인수", mean: "우리가 판 바로 그 기계를 손님에게서 다시 받는 것. 팔면서 다른 헌 기계를 받은 건 「보상 중고」예요.", say: "인수" },
+  { word: "보상 중고", mean: "새 기계를 팔면서 손님이 쓰던 기계를 값을 쳐서 받은 것.", say: "대물" },
+  { word: "제조번호 「미확인-…」", mean: "번호를 몰라서 전산이 임시로 붙인 번호. 명판을 보고 나중에 고쳐요.", say: "미확인 시리얼" },
+  { word: "무상(서비스)", mean: "돈을 안 받고 해 준 수리. 부품은 재고에서 빠지지만 손님 장부에는 0원이에요.", say: "무상 서비스 무료" },
+  { word: "공임", mean: "사람이 일한 값. 부품값과 따로 적어요." },
+  { word: "영세율", mean: "농업인에게 파는 농기계처럼 부가세가 0원인 거래예요.", say: "영세 부가세 면세" },
+  { word: "월마감", mean: "그 달 장부를 잠그는 것. 잠근 달의 금액은 못 고쳐요.", say: "마감" },
+  { word: "설계 변경", mean: "같은 부품인데 번호가 새로 바뀐 것. 옛 번호와 새 번호를 같이 보여 줘요." },
+];
+
+// ───────── 도우미(help-chat)에 붙이는 글 ─────────
+
+/** 도우미 설명서 뒤에 붙인다: 「어디서 해요?」 「저절로 들어가요?」에 같은 말로 답하게 */
+export function guideText(): string {
+  const group = (g: GuideGroup) => GUIDE_GROUPS.find((x) => x.id === g)!.label;
+  const lines = WORK_GUIDES.map((g) => [
+    `- [${group(g.group)}] 「${g.title}」: ${g.steps.map((s, i) => `${i + 1}) ${s}`).join(" ")}`,
+    `저절로: ${g.auto.join(" / ")}`,
+    g.careful ? `주의: ${g.careful}` : "",
+    g.undo ? `잘못 넣었으면: ${g.undo}` : "",
+  ].filter(Boolean).join(" · "));
+  return [
+    "",
+    "## 업무 길잡이 (홈 「무엇을 하시겠어요?」, 메뉴 「업무 길잡이」, 모든 직원)",
+    "- 하려는 일을 말 그대로 고르면 순서와 저장 뒤 저절로 되는 일을 보여 주고 「시작」을 누르면 그 화면이 바로 열린다. 맨 위 검색칸에 「기계 팔았어요」「입금」처럼 적어도 나온다. 어디서 하는지 묻는 질문에는 아래 일감 이름을 알려 주고 순서대로 답한다.",
+    "- 저장하면 「전산이 이렇게 처리했어요」 창이 떠서 실제로 바뀐 것(재고·손님 기계·거래 원장·받을 돈)과 다음에 할 일을 보여 준다. 창 아래 「다음부터 안 보기」로 끄고, 업무 길잡이 맨 아래에서 다시 켠다.",
+    ...lines,
+    "### 어려운 말",
+    ...GLOSSARY.map((w) => `- ${w.word}: ${w.mean}`),
+    "",
+  ].join("\n");
+}

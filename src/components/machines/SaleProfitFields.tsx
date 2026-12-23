@@ -128,13 +128,14 @@ export function SaleProfitFields({ value, onChange, price, priceLabel = "판매�
   );
 }
 
-export function SaleProfitHeading() {
+/** brief: 접어 둔 채라 계산식 설명은 뺀다 */
+export function SaleProfitHeading({ brief }: { brief?: boolean }) {
   return (
     <div className="flex items-start gap-3">
       <Calculator className="h-5 w-5 text-primary shrink-0 mt-0.5" />
       <div className="min-w-0">
         <p className="font-semibold text-sm">판매 손익 <span className="font-normal text-xs text-muted-foreground">안 적어도 판매는 돼요</span></p>
-        <p className="text-[11px] text-muted-foreground">판매가 − (매입가 + 부품대금 + 공임 + 운송비 + 기타) = 손익. 재고일 때 적은 수리이력은 저절로 들어가요. 중고기계 「손익·매출」에서 기간별로 모아 보고 엑셀로 받아요.</p>
+        {!brief && <p className="text-[11px] text-muted-foreground">판매가 − (매입가 + 부품대금 + 공임 + 운송비 + 기타) = 손익. 재고일 때 적은 수리이력은 저절로 들어가요. 중고기계 「손익·매출」에서 기간별로 모아 보고 엑셀로 받아요.</p>}
       </div>
     </div>
   );
