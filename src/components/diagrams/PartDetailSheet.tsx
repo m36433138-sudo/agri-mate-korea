@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import PartTipsDialog from "@/components/parts/PartTipsDialog";
-import { Lightbulb, MapPin, Wrench, Package, Image as ImageIcon, FileImage, GitBranch } from "lucide-react";
+import { Camera, Lightbulb, MapPin, Wrench, Package, Image as ImageIcon, FileImage, GitBranch } from "lucide-react";
 import { brandOf, modelsOf } from "@/lib/diagramModelGroup";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useMemo, useState } from "react";
@@ -20,6 +20,9 @@ import { usePartStock } from "./partStockData";
 import { toast } from "sonner";
 import { Plus } from "lucide-react";
 import { LocationPhotos } from "@/components/partReceipts/LocationPhotos";
+import { PartPhotoDialog, PartPhotoStrip } from "./PartPhotos";
+import { usePartPhotos } from "./photoMarkData";
+import { partPhotos, photoKey } from "@/lib/photoMatch";
 
 const db = supabase as any;
 
@@ -36,6 +39,8 @@ type Props = {
   diagramTitle?: string | null;
   highlight?: { x: number; y: number; w: number; h: number } | null;
   currentDiagramId?: string;
+  /** 보고 있는 도면·사진의 기종: 같은 기종에서 찍은 실물 사진을 먼저 보여 준다 */
+  modelName?: string | null;
   onOpenDiagram?: (diagramId: string) => void;
 };
 
@@ -51,7 +56,7 @@ type UsageRow = {
 
 const won = (n: number | null | undefined) => (n == null ? "—" : `${n.toLocaleString("ko-KR")}원`);
 
-export default function PartDetailSheet({ partCode, partName, quantityNote, catalogRows, onSelectRow, deere, open, onOpenChange, diagramUrl, diagramTitle, highlight, currentDiagramId, onOpenDiagram }: Props) {
+export default function PartDetailSheet({ partCode, partName, quantityNote, catalogRows, onSelectRow, deere, open, onOpenChange, diagramUrl, diagramTitle, highlight, currentDiagramId, modelName, onOpenDiagram }: Props) {
   const [tipsOpen, setTipsOpen] = useState(false);
   const [zoomUrl, setZoomUrl] = useState<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
@@ -78,6 +83,11 @@ export default function PartDetailSheet({ partCode, partName, quantityNote, cata
       );
     },
   });
+
+  // 기계 사진에서 도면과 맞춰 둔 실물 사진 (지금 보고 있는 사진은 뺀다)
+  const photoRows = usePartPhotos(partCode ? [partCode] : [], open);
+  const real = useMemo(() => (partCode ? partPhotos(photoRows, modelName ?? null, currentDiagramId).get(photoKey(partCode)) ?? [] : []), [photoRows, partCode, modelName, currentDiagramId]);
+  const [realOf, setRealOf] = useState<string | null>(null);
 
   const asked = useMemo(() => (partCode ? [{ code: partCode, name: partName }] : []), [partCode, partName]);
   const stock = usePartStock(asked, open);
@@ -185,6 +195,15 @@ export default function PartDetailSheet({ partCode, partName, quantityNote, cata
             </div>
           </SheetHeader>
 
+          {real.length > 0 && (
+            <section className="mt-4 space-y-2">
+              <h3 className="flex items-center gap-1.5 text-sm font-semibold">
+                <Camera className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" /> 실물 사진
+                <span className="text-xs font-normal text-muted-foreground">{real.length}장 · 누르면 크게 보여요</span>
+              </h3>
+              <PartPhotoStrip onPick={setRealOf} tiles={real.map((p) => ({ key: p.photo.id, of: p, label: p.photo.title }))} />
+            </section>
+          )}
           {deere && partCode && <div className="mt-3 flex flex-wrap gap-2 text-xs text-primary">
             <a className="rounded-lg border p-2" href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent("John Deere " + partCode.replace(/^JD-/i, ""))}`} target="_blank" rel="noopener noreferrer">부품 이미지 검색 ↗</a>
             <a className="rounded-lg border p-2" href="https://partscatalog.deere.com/jdrc/" target="_blank" rel="noopener noreferrer">존디어 공식 카탈로그 ↗</a>
@@ -367,6 +386,11 @@ export default function PartDetailSheet({ partCode, partName, quantityNote, cata
 
         </SheetContent>
       </Sheet>
+
+      {realOf && partCode && open && (
+        <PartPhotoDialog part={{ code: partCode, name: partName }} photos={real} start={realOf} onClose={() => setRealOf(null)}
+          onOpenPhoto={onOpenDiagram && ((id) => { setRealOf(null); onOpenDiagram(id); onOpenChange(false); })} />
+      )}
 
       <Dialog open={!!zoomUrl} onOpenChange={(v) => !v && setZoomUrl(null)}>
         <DialogContent className="max-w-4xl p-2">

@@ -2,12 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { needsPartSearch, type PartHit } from "@/lib/diagramSearch";
-import type { PhotoMark } from "@/lib/photoMatch";
+import { jdVariants } from "@/lib/partSearch";
+import { photoKey, type PartPhotoRow, type PhotoMark } from "@/lib/photoMatch";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- 자동으로 만든 타입에 이 표가 없다
 const db = supabase as any;
 const KEY = "photo-marks";
 const NONE: PhotoMark[] = [];
+const NO_ROWS: PartPhotoRow[] = [];
 
 /** 사진 한 장에 찍힌 부품 (찍은 순서) */
 export function usePhotoMarks(photoId: string | null) {
@@ -61,6 +63,32 @@ export function useMatchedCodes(codes: string[]) {
       return out;
     },
   }).data;
+}
+
+/** 이 부품번호들에 맞춰 둔 실물 사진. 도면에서 부품을 열면 도면이 이미 받아 둔 것을 바로 보여 준다 */
+export function usePartPhotos(codes: string[], enabled = true) {
+  const qc = useQueryClient();
+  const asked = codes.join("|");
+  const list = useMemo(() => [...new Set(codes.filter((c) => c.trim()).flatMap(jdVariants))].sort(), [asked]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { data = NO_ROWS } = useQuery<PartPhotoRow[]>({
+    queryKey: [KEY, "part-photos", list], enabled: enabled && list.length > 0, staleTime: 60_000,
+    placeholderData: () => {
+      const want = new Set(list.map(photoKey));
+      for (const [key, rows] of qc.getQueriesData<PartPhotoRow[]>({ queryKey: [KEY, "part-photos"] })) {
+        const had = key[2] as string[];
+        if (rows && list.every((c) => had.includes(c))) return rows.filter((m) => want.has(photoKey(m.part_code)));
+      }
+      return undefined;
+    },
+    queryFn: async () => {
+      const { data, error } = await db.from("photo_part_marks")
+        .select("*, photo:diagrams!photo_part_marks_photo_id_fkey(id, title, model_name, image_path)")
+        .in("part_code", list).order("status", { ascending: false }).order("created_at", { ascending: false }).limit(600);
+      if (error) throw error;
+      return (data as PartPhotoRow[]).map((m) => ({ ...m, x: Number(m.x), y: Number(m.y) }));
+    },
+  });
+  return data;
 }
 
 export type MarkInput = Pick<PhotoMark, "photo_id" | "x" | "y" | "part_code" | "part_name" | "diagram_id" | "callout_no" | "status" | "note">;

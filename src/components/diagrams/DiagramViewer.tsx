@@ -6,7 +6,9 @@ import { useToast } from "@/hooks/use-toast";
 import { useDiagramImageUrl, useHotspots, type Diagram, type DiagramHotspot } from "@/hooks/useDiagrams";
 import { DiagramBookNav, useDiagramBook } from "@/components/diagrams/DiagramBookNav";
 import { MarkDots, MarkList } from "@/components/diagrams/PhotoMarks";
-import { usePhotoMarks } from "@/components/diagrams/photoMarkData";
+import { usePartPhotos, usePhotoMarks } from "@/components/diagrams/photoMarkData";
+import { PartPhotoDialog, PartPhotoStrip, PhotoBadge } from "@/components/diagrams/PartPhotos";
+import { partPhotos, photoKey, spotsOfPart, type PhotoMark } from "@/lib/photoMatch";
 import PartCodeAutocomplete from "@/components/PartCodeAutocomplete";
 import PartDetailSheet from "@/components/diagrams/PartDetailSheet";
 import { ArrowLeft, Pencil, Check, Trash2, MousePointerClick, Link2, ZoomIn, ZoomOut, CheckSquare, Printer, Copy, MapPin, FilePlus2, Plus, Crosshair } from "lucide-react";
@@ -168,7 +170,17 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
   const [editing, setEditing] = useState(false);
   const [drawRect, setDrawRect] = useState<Rect | null>(null);
   const [pendingRect, setPendingRect] = useState<Rect | null>(null);
-  const [selected, setSelected] = useState<{ code: string; name: string | null; qty?: string | null; no?: string | null; rect?: Rect } | null>(null);
+  const [selected, setSelected] = useState<{ code: string; name: string | null; qty?: string | null; no?: string | null; rect?: Rect; sheetId?: string | null } | null>(null);
+  // 사진에서 누른 부품은 맞춰 둔 도면의 그 자리를 상세에 보여 준다
+  const openMark = (m: PhotoMark) => setSelected({ code: m.part_code, name: m.part_name, no: m.callout_no, sheetId: m.diagram_id });
+  const markSheet = selected?.sheetId ? byId.get(selected.sheetId) ?? null : null;
+  const { data: markSheetUrl } = useDiagramImageUrl(markSheet?.image_path ?? null);
+  const { hotspots: markSpots } = useHotspots(markSheet?.id ?? null);
+  const markRect = useMemo(() => {
+    const spots = selected && markSheet ? spotsOfPart(markSpots, { code: selected.code, no: selected.no ?? null }) : [];
+    const h = spots.find((x) => !x.fitment) ?? spots[0];
+    return h ? { x: Number(h.x), y: Number(h.y), w: Number(h.w), h: Number(h.h) } : null;
+  }, [selected, markSheet, markSpots]);
 
   // 검색에서 부품번호를 눌러 열면, 영역이 준비되는 대로 그 부품을 바로 펼친다.
   const openedInitial = useRef(false);
@@ -303,6 +315,15 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
     if (no && !calloutOf.has(h.part_code)) calloutOf.set(h.part_code, no);
   }
   const uniqueCodes = Array.from(byCode.values());
+  // 이 도면의 부품 중 실물 사진이 있는 것 (번호 순)
+  const photoRows = usePartPhotos(isPhoto ? [] : uniqueCodes.map((h) => h.part_code));
+  const photosOf = useMemo(() => partPhotos(photoRows, diagram.model_name), [photoRows, diagram.model_name]);
+  const [photoOf, setPhotoOf] = useState<string | null>(null);
+  const numOf = (h: DiagramHotspot) => { const n = parseInt(calloutOf.get(h.part_code) ?? "", 10); return Number.isNaN(n) ? 9999 : n; };
+  const pictured = photosOf.size ? uniqueCodes.filter((h) => photosOf.has(photoKey(h.part_code))).sort((a, b) => numOf(a) - numOf(b)) : [];
+  // 실물 사진이 있는 번호는 둘레에 테두리 (번호를 가리지 않게)
+  const photoRing = (code: string) => { const p = photosOf.get(photoKey(code)); return p ? ` ring-2 ${p[0].sure ? "ring-emerald-500" : "ring-amber-500"}` : ""; };
+  const shownPhoto = photoOf ? byCode.get(photoOf) ?? null : null;
   const picked = (h: DiagramHotspot, no?: string | null): PickedPart => {
     const code = h.part_code;
     const entry = byCode.get(code) ?? h;
@@ -436,7 +457,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
                 : editing
                 ? "border-amber-400/80 bg-amber-400/15"
                 : h.callout_no
-                  ? "border-primary/70 bg-primary/10 hover:bg-primary/30 active:bg-primary/40 rounded-full"
+                  ? `border-primary/70 bg-primary/10 hover:bg-primary/30 active:bg-primary/40 rounded-full${photoRing(h.part_code)}`
                 : h.target_diagram_id
                   ? "border-primary/80 bg-primary/10 hover:bg-primary/25 active:bg-primary/35"
                   : "border-transparent hover:border-primary hover:bg-primary/20 active:bg-primary/30"
@@ -486,7 +507,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
           </button>
         ))}
 
-        {!editing && marks.length > 0 && <MarkDots marks={marks} onPick={(m) => setSelected({ code: m.part_code, name: m.part_name })} />}
+        {!editing && marks.length > 0 && <MarkDots marks={marks} onPick={openMark} />}
 
         {/* 그리는 중인 상자 */}
         {drawRect && (
@@ -551,7 +572,18 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
       {isPhoto && marks.length > 0 && !editing && (
         <section className="rounded-xl border bg-card px-3 py-1" aria-label="사진에서 맞춘 부품">
           <h3 className="pt-2 text-sm font-semibold">이 사진의 부품 {marks.length}개</h3>
-          <MarkList marks={marks} selected={null} onPick={(m) => setSelected({ code: m.part_code, name: m.part_name })} />
+          <MarkList marks={marks} selected={null} onPick={openMark} />
+        </section>
+      )}
+
+      {pictured.length > 0 && !editing && (
+        <section className="rounded-xl border bg-card px-3 pb-1.5 pt-2.5" aria-label="이 도면의 실물 사진">
+          <h3 className="mb-2 flex flex-wrap items-baseline gap-x-2 text-sm font-semibold">실물 사진 {pictured.length}개
+            <span className="text-xs font-normal text-muted-foreground">누르면 크게 보여요{pictured.some((h) => calloutOf.has(h.part_code) && hotspots.some((x) => x.callout_no && x.part_code === h.part_code)) ? " · 그림에 테두리가 있는 번호예요" : ""}</span></h3>
+          <PartPhotoStrip onPick={setPhotoOf} tiles={pictured.map((h) => {
+            const list = photosOf.get(photoKey(h.part_code))!;
+            return { key: h.part_code, of: list[0], no: calloutOf.get(h.part_code), label: h.part_name || h.part_code, extra: list.length > 1 ? `사진 ${list.length}장` : null };
+          })} />
         </section>
       )}
 
@@ -603,6 +635,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
               {(entries.some(r => r.data.no.includes("-")) || isRevisionCallout(calloutOf.get(h.part_code), calloutNos)) && <span className="shrink-0 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-1.5 text-[10px] font-semibold" title={`그림 ${calloutOf.get(h.part_code)!.replace(/-\d+$/, "")}번의 설계 변경품`}>변경품</span>}
               <span className="font-mono font-semibold shrink-0">{h.part_code}</span>
               {h.part_name && <span className="truncate text-muted-foreground">{h.part_name}</span>}
+              {photosOf.has(photoKey(h.part_code)) && <PhotoBadge sure={photosOf.get(photoKey(h.part_code))![0].sure} />}
               {qtyOf(h.notes) && <span className="text-primary">{qtyOf(h.notes)}</span>}
               {entries.map(({data}, i) => (
                 <span key={i} className="basis-full flex flex-wrap items-center gap-1 text-[11px]">
@@ -674,6 +707,15 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
         </DialogContent>
       </Dialog>
 
+      {shownPhoto && (
+        <PartPhotoDialog part={{ code: shownPhoto.part_code, name: shownPhoto.part_name, no: calloutOf.get(shownPhoto.part_code) }}
+          photos={photosOf.get(photoKey(shownPhoto.part_code)) ?? []} onClose={() => setPhotoOf(null)}
+          onOpenPhoto={!onPickParts && onOpenDiagram ? (id) => { const t = byId.get(id); if (t) { setPhotoOf(null); onOpenDiagram(t); } } : undefined}
+          action={onPickParts
+            ? { label: `${pickTarget}에 담기`, run: () => { setPhotoOf(null); onPickParts([picked(shownPhoto, calloutOf.get(shownPhoto.part_code))]); } }
+            : { label: "재고·위치 보기", run: () => { setPhotoOf(null); setSelected({ code: shownPhoto.part_code, name: shownPhoto.part_name, no: calloutOf.get(shownPhoto.part_code), qty: qtyOf(shownPhoto.notes) }); } }} />
+      )}
+
       {/* 부품 상세 */}
       <PartDetailSheet
         partCode={selected?.code ?? null}
@@ -687,9 +729,10 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
         }}
         open={!!selected}
         onOpenChange={(v) => !v && setSelected(null)}
-        diagramUrl={imageUrl ?? null}
-        diagramTitle={diagram.title}
-        highlight={selected?.rect ?? null}
+        modelName={diagram.model_name}
+        diagramUrl={(isPhoto && !selected?.rect ? markSheetUrl : imageUrl) ?? null}
+        diagramTitle={isPhoto && !selected?.rect ? markSheet?.title : diagram.title}
+        highlight={selected?.rect ?? markRect}
         currentDiagramId={diagram.id}
         onOpenDiagram={(id) => { const t = byId.get(id); if (t && onOpenDiagram) { setSelected(null); onOpenDiagram(t); } }}
       />
