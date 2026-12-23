@@ -33,6 +33,9 @@ export function SheetTapView({ src, failed, title, photo, hotspots, at, tone, li
 }) {
   const [asked, setAsked] = useState<Asked | null>(null);
   const [moved, setMoved] = useState(false);
+  // 다른 부품을 찾아 왔으면 다시 그 번호를 가운데로
+  const atId = at?.id;
+  useEffect(() => { setMoved(false); }, [atId]);
   useEffect(() => {
     if (!asked) return;
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setAsked(null); } };
