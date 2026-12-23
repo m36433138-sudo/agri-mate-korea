@@ -87,6 +87,9 @@ function DepositInboxImpl({ finance, canManage, isAdmin }: { finance: FinanceRec
     return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, "ko"));
   }, [open]);
 
+  // 전환일 전이라 승인할 수 없는 입금 (천년경영 기간) — 한 번에 넘긴다
+  const { clearPre } = useDepositActions();
+  const pre = tab === "pending" && close?.switch_date ? deposits.filter((d) => kstDate(d.deposited_at) < close.switch_date!) : [];
   // 확인할 입금이 없으면 한 줄로 접는다 (문자 붙여넣기·처리됨은 그대로)
   const emptyPending = tab === "pending" && !isLoading && deposits.length === 0;
   return (
@@ -116,6 +119,14 @@ function DepositInboxImpl({ finance, canManage, isAdmin }: { finance: FinanceRec
           )}
         </div>
       </div>
+      {canManage && pre.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-border/40 bg-amber-500/10 px-4 sm:px-5 py-3 text-sm">
+          <p className="min-w-0 flex-1 basis-60 text-amber-800 dark:text-amber-200">장부 전환일({close!.switch_date}) 전 입금이 <b>{pre.length}건</b> 있어요. 천년경영에 적는 돈이라 여기서는 승인하지 않아요.</p>
+          <Button size="sm" variant="outline" disabled={clearPre.isPending} onClick={() => {
+            if (confirm(`전환일 전 입금 ${pre.length}건(${formatPrice(pre.reduce((s, d) => s + Number(d.amount), 0))})을 「처리됨」으로 넘길까요?\n천년경영에 입금이 다 들어가 있는지 먼저 확인해 주세요. 넘긴 뒤에도 하나씩 되돌릴 수 있어요.`)) clearPre.mutate(pre);
+          }}>한 번에 정리</Button>
+        </div>
+      )}
       {!emptyPending && <CardContent className="p-0 divide-y divide-border/40">
         {isLoading ? (
           <p className="p-6 text-center text-sm text-muted-foreground">불러오는 중...</p>
@@ -175,7 +186,22 @@ function useDepositActions() {
     onSuccess: () => { refresh(); toast({ title: "다시 확인 대기로 돌렸어요", description: "넣었던 입금 기록도 지웠어요." }); },
     onError: (e: any) => toast({ title: "되돌리지 못했어요", description: e.message, variant: "destructive" }),
   });
-  return { approve, ignore, revert };
+  /** 장부 전환일 전 입금 여러 건을 「처리됨」으로 (적힌 메모가 있으면 그대로 둔다) */
+  const clearPre = useMutation({
+    mutationFn: async (rows: BankDeposit[]) => {
+      const { data: auth } = await supabase.auth.getUser();
+      const done = { status: "ignored", decided_by: auth.user?.id, decided_at: new Date().toISOString() };
+      for (const [list, patch] of [[rows.filter((r) => !r.note), { ...done, note: PRE_NOTE }], [rows.filter((r) => r.note), done]] as const) {
+        for (let i = 0; i < list.length; i += 100) {
+          const { error } = await db.from("bank_deposits").update(patch).in("id", list.slice(i, i + 100).map((r) => r.id)).eq("status", "pending");
+          if (error) throw error;
+        }
+      }
+    },
+    onSuccess: (_d, v) => { refresh(); toast({ title: `전환일 전 입금 ${v.length}건을 정리했어요`, description: "「처리됨」에서 볼 수 있어요." }); },
+    onError: (e: Error) => { refresh(); toast({ title: "정리하지 못했어요", description: e.message, variant: "destructive" }); },
+  });
+  return { approve, ignore, revert, clearPre };
 }
 
 /** 전에 그 이름으로 들어온 돈을 승인해 준 고객 (0107을 적용하기 전이면 조용히 비운다) */

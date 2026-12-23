@@ -1,23 +1,29 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { createPortal } from "react-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
-import { BookOpenText, ChevronLeft, ChevronRight, Gift, History, Printer, Plus, Undo2, Wallet, Trash2 } from "lucide-react";
+import { ArrowRightLeft, BookOpenText, ChevronLeft, ChevronRight, Gift, History, MinusCircle, PencilLine, Printer, Plus, Undo2, Wallet, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { LedgerSlipDialog } from "@/components/customers/LedgerEntryDialogs";
 import { PaymentSlipDialog } from "@/components/receivables/PaymentSlipDialog";
 import { PartReturnDialog } from "@/components/customers/PartReturnDialog";
-import { invalidateReceivables as refreshLedger, useLedgerSwitchDate } from "@/components/receivables/receivableData";
+import { invalidateReceivables as refreshLedger } from "@/components/receivables/receivableData";
+import { MjAheadNotice } from "@/components/receivables/LedgerSwitchDialog";
+import { ReceivableFixDialog } from "@/components/receivables/ReceivableFixDialog";
+import { LedgerMoveDialog, LedgerMovesDialog } from "@/components/customers/LedgerMoveDialog";
+import { useCustomerLedger } from "@/components/customers/ledgerData";
+import { useUserRole } from "@/hooks/useUserRole";
 import { cn } from "@/lib/utils";
-import { fetchAllRows } from "@/lib/pagination";
 import {
-  appSlipOf, bookLines, buildLedger, fromLedgerEntries, ledgerToStatement, ledgerYears, monthCounts, newBookView, oldBookCount, periodOf,
-  type LedgerEntryRow, type LedgerLine,
+  appSlipOf, buildLedger, ledgerToStatement, ledgerYears, monthCounts, newBookView, oldBookCount, periodOf, type LedgerLine,
 } from "@/lib/customerLedger";
+import { moveItems, wrongPreset } from "@/lib/ledgerMove";
+import type { SlipPreset } from "@/lib/ledgerSlip";
 import { StatementPrintDialog } from "@/components/print/StatementPrintDialog";
 import { mjBookLabel } from "@/components/customers/MjLedgerImportDialog";
 import { useCustomerFamily } from "@/components/customers/familyData";
@@ -29,29 +35,6 @@ const SOURCE_LABEL: Record<LedgerLine["source"], string> = {
   mjsoft: "천년경영", repair: "수리", part_sale: "부품판매", machine: "기계", manual: "직접 입력", app: "거래 입력", app_pay: "입금",
 };
 const DAYS_STEP = 60;
-
-/** 고객 한 명의 장부: 전환일 전은 천년경영에서 가져온 줄, 전환일부터는 CSGM이 적은 줄 (DB가 저장 순간에 적는다) */
-function useCustomerLedger(customerId: string) {
-  const { data: switchDate, isFetched } = useLedgerSwitchDate();
-  return useQuery({
-    queryKey: ["customer-ledger", customerId, switchDate ?? null],
-    enabled: isFetched,
-    queryFn: async () => {
-      const entries = await fetchAllRows<LedgerEntryRow>((from, to) => db.from("ledger_entries")
-        .select("id, book, legacy_customer_code, source_key, entry_date, kind, item_code, item_name, spec, quantity, unit, unit_price, supply_amount, vat_amount, total_amount, paid_amount, discount_amount, is_free, recorded_at, origin_type, origin_id, for_customer_id, tax_type")
-        .eq("customer_id", customerId).order("entry_date").order("source_key").range(from, to));
-      const b = bookLines(entries, switchDate ?? null);
-      // 미수 함께: 가족 거래는 대표 장부에 이름표(for_customer_id)를 달고 적힌다
-      const forIds = [...new Set(b.rows.map((r) => r.for_customer_id).filter((v): v is string => !!v))];
-      const names = new Map<string, string>();
-      if (forIds.length) {
-        const { data: people } = await db.from("customers").select("id, name").in("id", forIds);
-        for (const p of (people ?? []) as { id: string; name: string }[]) names.set(p.id, p.name);
-      }
-      return { lines: fromLedgerEntries(b.rows, names), switchDate: switchDate ?? null, hiddenMj: b.hiddenMj, tagged: forIds.length };
-    },
-  });
-}
 
 /**
  * 천년경영 「거래처 원장」처럼 고객의 거래를 해·달로 넘겨 본다.
@@ -69,6 +52,12 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
   const [payOpen, setPayOpen] = useState(false);
   const [slipOpen, setSlipOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
+  const [fixOpen, setFixOpen] = useState(false);
+  const { isAdmin } = useUserRole();
+  // 옮기기: 고른 날들(배열) 또는 최근 거래에서 고르기(빈 배열)
+  const [moveDates, setMoveDates] = useState<string[] | null>(null);
+  const [movesOpen, setMovesOpen] = useState(false);
+  const [wrong, setWrong] = useState<SlipPreset | null>(null);
   const allLines = useMemo(() => data?.lines ?? [], [data]);
   // 장부는 신천년 이월부터: 구천년(~2025-10-31) 기록은 참고로 펼쳐 볼 때만 붙인다
   const [showOld, setShowOld] = useState(false);
@@ -92,6 +81,9 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
   const pickedLines = view.days.filter((d) => picked.has(d.date)).flatMap((d) => d.lines);
   const pickedBalance = pickedLines.length ? pickedLines[pickedLines.length - 1].balance : undefined;
   const doc = pickedLines.length ? ledgerToStatement(pickedLines, customer, pickedBalance) : null;
+  const canMove = canManage && moveItems(pickedLines).some((i) => !i.blocked);
+  const wrongLines = canManage ? wrongPreset(pickedLines) : null;
+  const moves = data?.moves ?? [];
   const toggle = (date: string) => setPicked((p) => { const n = new Set(p); n.has(date) ? n.delete(date) : n.add(date); return n; });
 
   const nowBalance = useMemo(() => buildLedger(newLines, "0000-01-01", "9999-12-31").closing, [newLines]);
@@ -133,10 +125,11 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
             title={nowBalance < 0 ? "잔액이 0보다 작으면 손님에게 줄 돈(선수금)이에요. 다음 거래에서 빠져요." : undefined}>지금 잔액 {won(nowBalance)}{nowBalance < 0 ? " (선수)" : ""}</span>
         </CardTitle>
         {canManage && (
-          <div className="flex gap-2 w-full sm:w-auto sm:ml-auto">
-            <Button size="sm" className="gap-1 flex-1 sm:flex-none" onClick={() => setPayOpen(true)}><Wallet className="h-4 w-4" />입금</Button>
-            <Button size="sm" variant="outline" className="gap-1 flex-1 sm:flex-none" onClick={() => setSlipOpen(true)}><Plus className="h-4 w-4" />거래 입력</Button>
-            <Button size="sm" variant="outline" className="gap-1 flex-1 sm:flex-none" onClick={() => setReturnOpen(true)} title="손님이 돌려준 부품: 원장에서 빼고 재고로 되돌려요"><Undo2 className="h-4 w-4" />반납</Button>
+          <div className="grid grid-cols-2 gap-2 w-full sm:flex sm:w-auto sm:ml-auto">
+            <Button size="sm" className="gap-1" onClick={() => setPayOpen(true)}><Wallet className="h-4 w-4" />입금</Button>
+            <Button size="sm" variant="outline" className="gap-1" onClick={() => setSlipOpen(true)}><Plus className="h-4 w-4" />거래 입력</Button>
+            <Button size="sm" variant="outline" className="gap-1" onClick={() => (head ? toast.info(`${head.name}님 장부에 함께 적는 고객이에요`, { description: `${head.name}님 거래 원장에서 정정해 주세요.` }) : setFixOpen(true))} title="잔액이 틀렸을 때: 맞는 잔액을 적고 까닭을 고르면 원장에 거래로 남겨요"><PencilLine className="h-4 w-4" />정정</Button>
+            <Button size="sm" variant="outline" className="gap-1" onClick={() => setReturnOpen(true)} title="손님이 돌려준 부품: 원장에서 빼고 재고로 되돌려요"><Undo2 className="h-4 w-4" />반납</Button>
           </div>
         )}
         <div className="flex items-center gap-1">
@@ -150,6 +143,7 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
+        {!!data?.hiddenMj && <MjAheadNotice isAdmin={isAdmin} />}
         {head && (
           <div className="flex flex-col gap-2 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm sm:flex-row sm:items-center">
             <span className="min-w-0 flex-1">
@@ -221,7 +215,7 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
           <p className="text-xs text-muted-foreground mr-auto">
             {data?.switchDate
               ? <>{data.switchDate} 전은 천년경영(신천년) 기록이에요. 그날부터는 수리·부품 판매·기계 판매·거래 입력·입금을 저장하는 순간 여기 적혀요.
-                  {data.hiddenMj > 0 && <> 그 뒤로 가져온 천년경영 줄 {data.hiddenMj}개는 비교용이라 미수금 관리 「천년경영 비교」에서 봐요.</>}</>
+                  {data.hiddenMj > 0 && <> 그 뒤로 가져온 천년경영 줄 {data.hiddenMj}개는 아직 여기 안 들어가 있어요.</>}</>
               : "천년경영에서 가져온 기록과 CSGM에서 넣은 거래예요."}
             {oldCount > 0 && (showOld
               ? <> 구천년(2025-10-31까지) 기록은 참고용이에요. 2025-11-01 「여기부터 신천년 장부」 줄에서 잔액을 신천년 이월로 맞춰요.</>
@@ -237,15 +231,32 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
               {picked.size === view.days.length ? "선택 해제" : "기간 전체 선택"}
             </Button>
           )}
-          <Button size="sm" className="gap-1.5" disabled={!doc} onClick={() => setPrintOpen(true)}>
-            <Printer className="h-4 w-4" /> 거래명세서{picked.size ? ` (${picked.size}일)` : ""}
-          </Button>
+          {moves.length > 0 && (
+            <Button size="sm" variant="ghost" className="gap-1" onClick={() => setMovesOpen(true)}><ArrowRightLeft className="h-4 w-4" />옮긴 기록 {moves.length}</Button>
+          )}
+          {!picked.size && <Button size="sm" className="gap-1.5" disabled><Printer className="h-4 w-4" /> 거래명세서</Button>}
         </div>
+        {/* 날을 고르면 화면 아래에 떠서 목록 어디서든 바로 누를 수 있게 (휴대폰은 아래 탭 위) */}
+        {picked.size > 0 && createPortal(
+          <div role="region" aria-label="고른 거래" className="fixed inset-x-3 bottom-[calc(var(--sab)+4rem)] md:left-auto md:right-6 md:bottom-6 z-30 rounded-2xl border bg-background/95 p-2 shadow-lg backdrop-blur print:hidden">
+            <p className="px-1 pb-1.5 text-xs text-muted-foreground">고른 {picked.size}일{canManage ? " · 거래명세서를 뽑거나, 잘못 올린 거래면 옮기거나 뺄 수 있어요" : ""}</p>
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+              <Button size="sm" className="gap-1.5" disabled={!doc} onClick={() => setPrintOpen(true)}><Printer className="h-4 w-4" />거래명세서</Button>
+              {canMove && <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setMoveDates([...picked])}><ArrowRightLeft className="h-4 w-4" />다른 고객으로</Button>}
+              {wrongLines && <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setWrong(wrongLines)} title="천년경영에서 온 줄을 빼기(−) 거래로 지워요"><MinusCircle className="h-4 w-4" />잘못된 거래 빼기</Button>}
+              <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>선택 해제</Button>
+            </div>
+          </div>, document.body)}
+        {picked.size > 0 && <div className="h-28 md:h-20" aria-hidden />}
       </CardContent>
       {doc && <StatementPrintDialog doc={doc} open={printOpen} onOpenChange={setPrintOpen} />}
       {canManage && <PaymentSlipDialog open={payOpen} onOpenChange={setPayOpen} customer={customer} balance={payBalance} familyHead={head} />}
       {canManage && <LedgerSlipDialog open={slipOpen} onOpenChange={setSlipOpen} customer={customer} />}
       {canManage && <PartReturnDialog open={returnOpen} onOpenChange={setReturnOpen} customer={customer} />}
+      {canManage && <LedgerSlipDialog open={!!wrong} onOpenChange={(v) => !v && setWrong(null)} customer={customer} preset={wrong} />}
+      {canManage && <ReceivableFixDialog open={fixOpen} onOpenChange={setFixOpen} customer={customer} balance={nowBalance} onMove={() => setMoveDates([])} />}
+      {canManage && <LedgerMoveDialog open={!!moveDates} onOpenChange={(v) => { if (!v) { setMoveDates(null); setPicked(new Set()); } }} customer={customer} dates={moveDates?.length ? moveDates : undefined} />}
+      <LedgerMovesDialog open={movesOpen} onOpenChange={setMovesOpen} customer={customer} moves={moves} canManage={canManage} />
     </Card>
   );
 }
