@@ -3704,6 +3704,75 @@ export type Database = {
         }
         Relationships: []
       }
+      ledger_deletes: {
+        Row: {
+          amount: number
+          customer_id: string | null
+          data: NonNullable<Json>
+          deleted_at: string
+          deleted_by: string | null
+          deleted_by_name: string | null
+          first_date: string | null
+          id: string
+          items: NonNullable<Json>
+          last_date: string | null
+          line_count: number
+          machine_ids: string[]
+          note: string | null
+          tx: number | null
+          undone_at: string | null
+          undone_by: string | null
+          undone_by_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number
+          customer_id?: string | null
+          data?: NonNullable<Json>
+          deleted_at?: string
+          deleted_by?: string | null
+          deleted_by_name?: string | null
+          first_date?: string | null
+          id?: string
+          items?: NonNullable<Json>
+          last_date?: string | null
+          line_count?: number
+          machine_ids?: string[]
+          note?: string | null
+          tx?: number | null
+          undone_at?: string | null
+          undone_by?: string | null
+          undone_by_name?: string | null
+        }
+        Update: {
+          amount?: number
+          customer_id?: string | null
+          data?: NonNullable<Json>
+          deleted_at?: string
+          deleted_by?: string | null
+          deleted_by_name?: string | null
+          first_date?: string | null
+          id?: string
+          items?: NonNullable<Json>
+          last_date?: string | null
+          line_count?: number
+          machine_ids?: string[]
+          note?: string | null
+          tx?: number | null
+          undone_at?: string | null
+          undone_by?: string | null
+          undone_by_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ledger_deletes_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ledger_entries: {
         Row: {
           book: string
@@ -8578,6 +8647,7 @@ export type Database = {
         }
         Returns: Json
       }
+      _ledger_delete: { Args: { p: Json }; Returns: Json }
       _ledger_delta: {
         Args: {
           p_discount: number
@@ -8644,6 +8714,19 @@ export type Database = {
         }
         Returns: string[]
       }
+      _machine_mounts: { Args: { p_ids: string[] }; Returns: Json }
+      _machine_remount: { Args: { p: Json }; Returns: undefined }
+      _machine_trade_chain: {
+        Args: { p_ids: string[]; p_up: boolean }
+        Returns: string[]
+      }
+      _machine_trade_label: { Args: { p_id: string }; Returns: string }
+      _machine_trades_delete: { Args: { p_ids: string[] }; Returns: Json }
+      _machine_trades_move: {
+        Args: { p_from: string; p_ids: string[]; p_move: string; p_to: string }
+        Returns: Json
+      }
+      _machine_trades_restore: { Args: { p: Json }; Returns: undefined }
       _merge_customers_before_tax: {
         Args: { p_dst: string; p_reason?: string; p_src: string }
         Returns: Json
@@ -8998,9 +9081,11 @@ export type Database = {
         Args: { p_id: string; p_separate?: boolean }
         Returns: Json
       }
+      delete_ledger_lines: { Args: { p: Json }; Returns: Json }
       delete_ledger_slip: { Args: { p_slip: string }; Returns: undefined }
       delete_loan: { Args: { p_id: string }; Returns: undefined }
       delete_loan_event: { Args: { p_id: string }; Returns: undefined }
+      delete_machine_trade: { Args: { p: Json }; Returns: Json }
       delete_manual_receivable: { Args: { p_id: string }; Returns: string }
       delete_part_sale: { Args: { _sale_id: string }; Returns: undefined }
       delete_purchase: { Args: { p_id: string }; Returns: string[] }
@@ -9375,6 +9460,7 @@ export type Database = {
         Returns: Json
       }
       move_ledger_lines: { Args: { p: Json }; Returns: Json }
+      move_machine_trade: { Args: { p: Json }; Returns: Json }
       move_operation_to_onsite: {
         Args: { p_branch: string; p_row_index: number; p_visit: Json }
         Returns: {
@@ -9669,6 +9755,7 @@ export type Database = {
           tx: number
         }[]
       }
+      undo_ledger_delete: { Args: { p_id: string }; Returns: Json }
       undo_ledger_move: { Args: { p_move: string }; Returns: Json }
       unignore_tax_invoice: { Args: { p_invoice: string }; Returns: undefined }
       unlink_tax_invoice_link: { Args: { p_link: string }; Returns: Json }
