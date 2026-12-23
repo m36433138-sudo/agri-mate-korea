@@ -1,5 +1,6 @@
-import { catalogLabel, serialInRange } from "@/lib/diagramCatalog";
-import { CatalogInfo, CatalogTools } from "@/components/diagrams/CatalogTools";
+import { serialInRange } from "@/lib/diagramCatalog";
+import { buildSeries, inBookOrder, inSeries, severalBooks } from "@/lib/diagramSeries";
+import { CatalogInfo, CatalogTools, SeriesModels } from "@/components/diagrams/CatalogTools";
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -16,7 +17,7 @@ import DiagramViewer from "@/components/diagrams/DiagramViewer";
 import { FastThumb, SlowThumb } from "@/components/diagrams/DiagramThumb";
 import { Plus, Camera, ImagePlus, Trash2, Loader2, Tag, FileUp, Sparkles, Library } from "lucide-react";
 import { useUserRole } from "@/hooks/useUserRole";
-import { brandOf, categoryOf, modelsOf, DIAGRAM_BRANDS, DIAGRAM_CATEGORIES, type DiagramCategory } from "@/lib/diagramModelGroup";
+import { brandOf, modelsOf, DIAGRAM_BRANDS, DIAGRAM_CATEGORIES, type DiagramCategory } from "@/lib/diagramModelGroup";
 import { searchDiagrams } from "@/lib/diagramSearch";
 import LabelPhotoDialog from "@/components/diagrams/LabelPhotoDialog";
 import PhotoPartFinderDialog from "@/components/diagrams/PhotoPartFinderDialog";
@@ -53,8 +54,10 @@ async function compressImage(file: File, withThumb: boolean): Promise<{ blob: Bl
   return { blob, thumb };
 }
 
-function DiagramCard({ diagram, match, thumb, marks, onClick, onDelete }: {
+function DiagramCard({ diagram, bookNo, match, thumb, marks, onClick, onDelete }: {
   diagram: Diagram;
+  /** 같은 모델의 책이 여러 권일 때만 책 번호를 보인다 */
+  bookNo: boolean;
   /** 사진에 표시한 부품 수 [전체, 확인함] */
   marks?: [number, number];
   thumb?: string | null;
@@ -80,7 +83,7 @@ function DiagramCard({ diagram, match, thumb, marks, onClick, onDelete }: {
           <Skeleton className={`w-full ${diagram.kind === "photo" ? "aspect-[4/3]" : "aspect-square"}`} />
         )}
         <div className="px-1.5 py-1 sm:p-3">
-          {diagram.kind === "diagram" && <CatalogInfo book={diagram} />}
+          {diagram.kind === "diagram" && <CatalogInfo book={diagram} plain={!bookNo} />}
           <p className="font-medium sm:font-semibold line-clamp-2 sm:min-h-10 text-[11px] leading-tight sm:text-sm" title={diagram.title}>{diagram.title}</p>
           {diagram.model_name && (
             <p className="text-[10px] sm:text-xs text-muted-foreground truncate">{diagram.model_name}</p>
@@ -156,56 +159,42 @@ export default function DiagramsPage() {
   const checkedParam = params.get("check");
   const listScroll = useRef<number[] | null>(null);
   const [kindTab, setKindTab] = useSessionState<"photo" | "diagram">("diagrams.kind", "photo");
-  const [modelFilter, setModelFilter] = useSessionState("diagrams.model", "전체");
+  const [seriesKey, setSeriesKey] = useSessionState("diagrams.series", "전체");
+  const [choiceKey, setChoiceKey] = useSessionState("diagrams.choice", "");
   const [category, setCategory] = useSessionState<DiagramCategory | "전체">("diagrams.category", "전체");
   const [brand, setBrand] = useSessionState("diagrams.brand", "전체");
-  // 등록된 제조사만 버튼으로 (얀마 먼저)
-  const brands = useMemo(() => {
-    const c = new globalThis.Map<string, number>();
-    for (const d of diagrams) if (d.kind === kindTab) c.set(brandOf(d.manufacturer), (c.get(brandOf(d.manufacturer)) ?? 0) + 1);
-    const order = (b: string) => { const i = (DIAGRAM_BRANDS as readonly string[]).indexOf(b); return i < 0 ? 99 : i; };
-    return [...c.entries()].sort((a, b) => order(a[0]) - order(b[0]) || a[0].localeCompare(b[0], "ko"));
-  }, [diagrams, kindTab]);
-  const inBrand = (d: Diagram) => brand === "전체" || brandOf(d.manufacturer) === brand;
   const [kind, setKind] = useState<"photo" | "diagram">("photo");
-  // 분류(이앙기·콤바인·트랙터·부속장치)별 개수 — 지금 보고 있는 사진/도면 탭 기준
-  const categoryCounts = useMemo(() => {
-    const c = new globalThis.Map<string, number>();
-    for (const d of diagrams) if (d.kind === kindTab && inBrand(d)) c.set(categoryOf(d.model_name, d.machine_type), (c.get(categoryOf(d.model_name, d.machine_type)) ?? 0) + 1);
-    return c;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [diagrams, kindTab, brand]);
-  // 기종 버튼: 고른 분류 안의 기종만. YT490·5101·5113은 하나로 묶고, 공용 책(엔진·커터)은 해당 기종 버튼마다 보인다.
-  const models = useMemo(() => [
-    "전체",
-    ...Array.from(new Set(
-      diagrams
-        .filter((d) => d.kind === kindTab && inBrand(d))
-        .filter((d) => category === "전체" || categoryOf(d.model_name, d.machine_type) === category)
-        .flatMap((d) => modelsOf(d.model_name))
-        .filter(Boolean),
-    )),
-  ], [diagrams, category, kindTab, brand]);
-  const pickCategory = (c: DiagramCategory | "전체") => { setCategory(c); setModelFilter("전체"); resetCatalog(); };
+  // 지금 탭(사진/도면)의 자료를 이름이 거의 같은 기종끼리 묶고(YR8D·YR8DA·YR8DAG), 도면은 책이 나온 순서로 세운다
+  const { allSeries, sheets, bookNo } = useMemo(() => {
+    const own = diagrams.filter((d) => d.kind === kindTab);
+    const allSeries = buildSeries(own);
+    return { allSeries, sheets: kindTab === "diagram" ? inBookOrder(own, allSeries) : own, bookNo: severalBooks(allSeries) };
+  }, [diagrams, kindTab]);
+  // 등록된 제조사·분류만 버튼으로 (얀마 먼저)
+  const brands = useMemo(() => [...new Set(allSeries.map((s) => s.brand))], [allSeries]);
+  const categoriesOf = (b: string) => DIAGRAM_CATEGORIES.filter((c) => allSeries.some((s) => (b === "전체" || s.brand === b) && s.categories.includes(c)));
+  const categories = categoriesOf(brand);
+  const seriesList = useMemo(() => allSeries.filter((s) => (brand === "전체" || s.brand === brand) && (category === "전체" || s.categories.includes(category))), [allSeries, brand, category]);
+  const series = seriesList.find((s) => s.key === seriesKey) ?? null;
+  const choice = (series && series.choices.length > 1 && series.choices.find((c) => c.key === choiceKey)) || null;
+  /** 사진 올리기·사진으로 찾기 창에 미리 골라 줄 기종 */
+  const oneModel = choice?.model ?? (series?.models.length === 1 ? series.models[0] : "전체");
+  const [serial, setSerial] = useState("");
+  const pickSeries = (key: string) => { setSeriesKey(key); setChoiceKey(""); setSerial(""); };
+  const pickCategory = (c: DiagramCategory | "전체") => { setCategory(c); pickSeries("전체"); };
+  const pickBrand = (b: string) => { setBrand(b); pickCategory(category !== "전체" && categoriesOf(b).includes(category) ? category : "전체"); };
   const [term, setTerm] = useSessionState("diagrams.term", "");
   const { hits: partHits, pending: partPending } = useDiagramPartSearch(term);
+  const books = useMemo(() => !series ? sheets : sheets.filter((d) => inSeries(d, series, choice)), [sheets, series, choice]);
   const matches = useMemo(
-    () => searchDiagrams(diagrams, term, partHits, { kind: kindTab, model: modelFilter, category, brand }),
-    [diagrams, term, partHits, kindTab, modelFilter, category, brand],
+    () => searchDiagrams(books, term, partHits, { kind: kindTab, model: "전체", category, brand }),
+    [books, term, partHits, kindTab, category, brand],
   );
-  const [edition, setEdition] = useSessionState("diagrams.edition", "");
-  const [serial, setSerial] = useState("");
-  const resetCatalog = () => { setEdition(""); setSerial(""); };
-  const books = useMemo(() => diagrams.filter(d => d.kind === "diagram" &&
-    (brand === "전체" || brandOf(d.manufacturer) === brand) &&
-    (category === "전체" || categoryOf(d.model_name, d.machine_type) === category) &&
-    (modelFilter === "전체" || modelsOf(d.model_name).includes(modelFilter))), [diagrams, brand, category, modelFilter]);
-  const editions = useMemo(() => [...new Set(books.map(catalogLabel))].sort(), [books]);
-  const results = useMemo(() => matches.filter(({diagram: d}) =>
-    (!edition || "=" + catalogLabel(d) === edition) && (!serial.trim() || serialInRange(serial, d))), [matches, edition, serial]);
+  const results = useMemo(() => !serial.trim() ? matches : matches.filter(({ diagram: d }) => serialInRange(serial, d)), [matches, serial]);
+  const hasRanges = useMemo(() => kindTab === "diagram" && books.some((d) => !!d.serial_start && (brand === "전체" || brandOf(d.manufacturer) === brand)), [books, brand, kindTab]);
   // 도면이 수천 장이라 한 번에 다 그리면 핸드폰이 멈춘다 → 60장씩 보여주고 내려가면 더 그린다
   const [shown, setShown] = useSessionState("diagrams.shown", PAGE_SIZE);
-  const filterKey = `${term}|${kindTab}|${modelFilter}|${category}|${brand}|${edition}|${serial}`;
+  const filterKey = `${term}|${kindTab}|${seriesKey}|${choiceKey}|${category}|${brand}|${serial}`;
   const prevFilter = useRef(filterKey);
   useEffect(() => {
     if (prevFilter.current !== filterKey) { prevFilter.current = filterKey; setShown(PAGE_SIZE); }
@@ -469,23 +458,26 @@ export default function DiagramsPage() {
 
       <div className="mb-3 space-y-2">
         {brands.length > 1 && (
-          <FilterChips label="제조사" value={brand} onChange={(b) => { setBrand(b); setModelFilter("전체"); resetCatalog(); }}
-            options={[{ value: "전체", label: "모든 제조사", count: brands.reduce((a, [, n]) => a + n, 0) }, ...brands.map(([b, n]) => ({ value: b, label: b, count: n }))]} />
+          <FilterChips label="제조사" value={brand} onChange={pickBrand}
+            options={[{ value: "전체", label: "모든 제조사" }, ...brands.map((b) => ({ value: b, label: b }))]} />
         )}
-        <FilterChips<DiagramCategory | "전체"> label="분류" value={category} onChange={pickCategory}
-          options={(["전체", ...DIAGRAM_CATEGORIES] as const).map((c) => ({ value: c, label: c === "전체" ? "모든 분류" : c, count: c === "전체" ? [...categoryCounts.values()].reduce((a, b) => a + b, 0) : (categoryCounts.get(c) ?? 0) }))} />
-        {models.length > 1 && (
-          <FilterChips wrap label="모델" value={modelFilter} onChange={(m) => { setModelFilter(m); resetCatalog(); }} options={models.map((m) => ({ value: m, label: m === "전체" ? "모든 모델" : m }))} />
+        {(categories.length > 1 || category !== "전체") && (
+          <FilterChips<DiagramCategory | "전체"> label="분류" value={category} onChange={pickCategory}
+            options={[{ value: "전체", label: "모든 분류" }, ...categories.map((c) => ({ value: c, label: c }))]} />
         )}
+        {seriesList.length > 1 && (
+          <FilterChips wrap label="기종" value={series?.key ?? "전체"} onChange={pickSeries}
+            options={[{ value: "전체", label: "모든 기종" }, ...seriesList.map((s) => ({ value: s.key, label: s.label }))]} />
+        )}
+        {series && <SeriesModels series={series} value={choice?.key ?? ""} onChange={(k) => { setChoiceKey(k); setSerial(""); }} />}
       </div>
 
       {kindTab === "photo" && counts && counts.parts > 0 && (
         <p className="mb-3 text-xs text-muted-foreground">사진으로 찾을 수 있는 부품 <b className="text-foreground">{counts.parts.toLocaleString("ko-KR")}가지</b> · 그중 확인한 것 {counts.sure.toLocaleString("ko-KR")}가지</p>
       )}
 
-      {kindTab === "diagram" && <CatalogTools editions={editions} edition={edition} onEdition={setEdition}
-        serial={serial} onSerial={setSerial} hasRanges={books.some(d => !!d.serial_start)}
-        deere={brand === "존디어" || (books.length > 0 && books.every(d => brandOf(d.manufacturer) === "존디어"))} />}
+      {kindTab === "diagram" && <CatalogTools serial={serial} onSerial={setSerial} hasRanges={hasRanges}
+        deere={brand === "존디어" || series?.brand === "존디어"} />}
 
       {isLoading ? (
         <div className="grid grid-cols-3 lg:grid-cols-4 gap-1.5 sm:gap-3">
@@ -511,6 +503,7 @@ export default function DiagramsPage() {
             <DiagramCard
               key={r.diagram.id}
               diagram={r.diagram}
+              bookNo={bookNo(r.diagram)}
               thumb={thumbOf(r.diagram.image_path)}
               marks={r.diagram.kind === "photo" ? counts?.photos[r.diagram.id] : undefined}
               match={r.partCount > 0 ? { codes: r.partCodes, count: r.partCount } : undefined}
@@ -598,11 +591,11 @@ export default function DiagramsPage() {
       </Dialog>
       {photosOpen && (
         <Suspense fallback={null}>
-          <PhotoUploadDialog open onOpenChange={setPhotosOpen} diagrams={diagrams} defaultModel={modelFilter} onUploaded={photosUp} />
+          <PhotoUploadDialog open onOpenChange={setPhotosOpen} diagrams={diagrams} defaultModel={oneModel} onUploaded={photosUp} />
         </Suspense>
       )}
       <LabelPhotoDialog open={labelOpen} onOpenChange={setLabelOpen} />
-      <PhotoPartFinderDialog open={finderOpen} onOpenChange={setFinderOpen} diagrams={diagrams} defaultModel={modelFilter} onOpen={openDiagram} />
+      <PhotoPartFinderDialog open={finderOpen} onOpenChange={setFinderOpen} diagrams={diagrams} defaultModel={oneModel} onOpen={openDiagram} />
       {canDelete && <DiagramTrashDialog open={trashOpen} onOpenChange={setTrashOpen} isAdmin={isAdmin} />}
       {isAdmin && <DiagramStorageDialog open={storageOpen} onOpenChange={setStorageOpen} />}
       <YanmarShelfDialog open={shelfOpen} onOpenChange={setShelfOpen} chips={yanmarChips} canManage={canManage}

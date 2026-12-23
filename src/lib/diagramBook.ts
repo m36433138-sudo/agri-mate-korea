@@ -1,6 +1,7 @@
 import { sameEdition, type Catalog } from "./diagramCatalog";
 import { brandOf, canonicalModelName } from "./diagramModelGroup";
 import { figNumberOf } from "./diagramSearch";
+import { splitFiles } from "./diagramSeries";
 
 /** 한 권(같은 기종 책)으로 묶는 데 필요한 칸 */
 export type BookDiagram = Catalog & {
@@ -15,16 +16,17 @@ export type BookDiagram = Catalog & {
 
 /**
  * 이 도면과 같은 책의 도면들(책 순서): 같은 사진/도면 구분, 같은 기종명(쓰는 방식만 다른 이름은 같게), 같은 제조사.
- * 순서는 목록과 같다 — sort_order(PDF 쪽 순서) → 나중에 올린 것 → id.
+ * 순서는 목록과 같다 — 본체 책 다음에 엔진·커터 책(splitFiles), 책 안에서는 sort_order(PDF 쪽 순서) → 나중에 올린 것 → id.
  * 기종이 없는 도면은 따로 올린 낱장이라 책으로 묶지 않는다(빈 배열).
  */
 export function bookOf<T extends BookDiagram>(all: readonly T[], d: Pick<T, "model_name" | "kind" | "manufacturer"> & Catalog): T[] {
   const key = canonicalModelName(d.model_name);
   if (!key) return [];
   const brand = brandOf(d.manufacturer);
-  return all
+  const rows = all
     .filter((x) => x.kind === d.kind && sameEdition(x, d) && brandOf(x.manufacturer) === brand && canonicalModelName(x.model_name) === key)
     .sort((a, b) => a.sort_order - b.sort_order || b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id));
+  return d.kind === "photo" ? rows : splitFiles(rows).flat();
 }
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
