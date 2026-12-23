@@ -27,7 +27,7 @@ import { ArrowLeft, Plus, Pencil, Printer, ChevronDown, ChevronUp, Tractor, Zap,
 import MachineSaleDialog, { LinkBuyerDialog } from "@/components/machines/MachineSaleDialog";
 import MachineReturnDialog from "@/components/machines/MachineReturnDialog";
 import { SaleProfitCard } from "@/components/machines/SaleProfitCard";
-import { saleEventLabel } from "@/lib/machineSale";
+import { daysSince, RETURN_SUGGEST_DAYS, saleEventLabel } from "@/lib/machineSale";
 import { useUsedListingFor, manwon } from "@/components/used/usedData";
 import { USED_STATUS_LABEL, USED_STATUS_TONE } from "@/lib/usedMachines";
 import { Textarea } from "@/components/ui/textarea";
@@ -874,6 +874,7 @@ function TradeInDialog({ open, onOpenChange, machine }: { open: boolean; onOpenC
   });
 
   const prevOwnerName = machine.customers?.name || "";
+  const soldDays = daysSince(machine.sale_date, today);
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -914,6 +915,12 @@ function TradeInDialog({ open, onOpenChange, machine }: { open: boolean; onOpenC
               인수 후: 재고중 · 중고기계로 변경되며, 고객 연결은 해제됩니다. 수리 이력은 기계에 계속 남습니다.
             </p>
           </div>
+          {soldDays != null && soldDays <= RETURN_SUGGEST_DAYS && (
+            <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
+              {soldDays === 0 ? "오늘" : `${soldDays}일 전에`} 판 기계예요. 「중고 인수」는 <b>이 기계</b>를 손님에게서 되사 올 때 써요.
+              손님이 타던 <b>다른 기계</b>를 받은 거면 판매 처리할 때 「보상 중고」에 넣고, 판매를 물리는 거면 「판매 취소(반납)」를 써 주세요.
+            </p>
+          )}
           <div>
             <Label>인수일 *</Label>
             <Input type="date" value={form.trade_in_date} onChange={(e) => setForm(f => ({ ...f, trade_in_date: e.target.value }))} />

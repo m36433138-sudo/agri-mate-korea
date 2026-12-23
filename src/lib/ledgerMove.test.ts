@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fromLedgerEntries, type LedgerEntryRow } from "./customerLedger";
-import { carryNote, dayRange, fixCall, fixReasons, mjAhead, moveItems, moveItemTitle, moveKeys, nextDay, wrongPreset } from "./ledgerMove";
+import { carryNote, dayRange, deleteItems, deleteNotes, fixCall, fixReasons, machineActText, mjAhead, moveItems, moveItemTitle, moveKeys, nextDay, wrongPreset } from "./ledgerMove";
 
 const row = (p: Partial<LedgerEntryRow>): LedgerEntryRow => ({
   id: "x", book: "new", legacy_customer_code: "a1", source_key: "k", entry_date: "2026-07-27", kind: "sale", item_code: null, item_name: "품목", spec: null,
@@ -21,7 +21,7 @@ const lines = fromLedgerEntries([
 describe("거래 옮기기", () => {
   it("천년경영은 한 줄씩, CSGM 거래는 거래째 묶고 이월은 뺀다", () => {
     const items = moveItems(lines);
-    expect(items.map((i) => [i.id, i.amount, !!i.blocked])).toEqual([["m1", 10000, false], ["m2", 30000, false], ["m3", 0, false], ["m4", -7000, false], ["repair:r1", 500, false], ["machine:h1", 900, true], ["o1", 5, true]]);
+    expect(items.map((i) => [i.id, i.amount, !!i.blocked])).toEqual([["m1", 10000, false], ["m2", 30000, false], ["m3", 0, false], ["m4", -7000, false], ["repair:r1", 500, false], ["machine:h1", 900, false], ["o1", 5, true]]);
     const r = items.find((i) => i.id === "repair:r1")!;
     expect([moveItemTitle(r), moveKeys([r])]).toEqual(["벨트 외 1줄", ["repair:r1:1", "repair:r1:2"]]);
   });
@@ -40,6 +40,24 @@ describe("거래 옮기기", () => {
   it("날짜", () => {
     expect([dayRange("2026-07-27", "2026-09-21"), dayRange("2026-07-27", "2026-07-27"), nextDay("2026-12-31")]).toEqual(["7/27~9/21", "7/27", "2027-01-01"]);
     expect([mjAhead("2026-12-01", "2026-12-23"), mjAhead("2026-12-24", "2026-12-23"), mjAhead(null, "2026-12-23")]).toEqual([true, false, false]);
+  });
+});
+
+describe("거래 지우기", () => {
+  it("CSGM에서 넣은 거래만 지우고, 천년경영 줄은 빼기로 안내한다", () => {
+    const items = deleteItems(lines);
+    expect(items.filter((i) => !i.blocked).map((i) => i.id)).toEqual(["repair:r1", "machine:h1"]);
+    expect(items.find((i) => i.id === "m1")!.blocked).toContain("잘못된 거래 빼기");
+  });
+  it("원장 말고 또 바뀌는 것을 알려 준다", () => {
+    const items = deleteItems(lines);
+    expect(deleteNotes(items.filter((i) => i.id === "repair:r1"))).toEqual(["수리 이력에서도 지워지고, 쓴 부품은 재고로 돌아가요"]);
+    expect(deleteNotes(items.filter((i) => i.id === "machine:h1"))).toEqual([]);
+    const slip = (code: string | null) => deleteItems(fromLedgerEntries([row({ source_key: "app:s1:1", book: "app", origin_type: "slip", origin_id: "s1", item_code: code, total_amount: 5 })]));
+    expect([deleteNotes(slip("P-1")).length, deleteNotes(slip(null)).length]).toEqual([1, 0]);
+    const m = { machine_id: "m", model: "YT1", serial: null, status: "재고중" };
+    expect([machineActText({ ...m, act: "stock" }), machineActText({ ...m, act: "kept" }), machineActText({ ...m, status: "판매완료", act: "kept" })])
+      .toEqual(["YT1 — 재고로 돌아가요", "YT1 — 지금처럼 재고에 그대로 있어요", "YT1 — 기계 정보는 지금 그대로 둬요"]);
   });
 });
 

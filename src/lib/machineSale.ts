@@ -115,6 +115,13 @@ export function returnRefund(salePrice: number | null | undefined, deduction: st
   return Math.max(0, (salePrice || 0) - (Number(digits(deduction)) || 0) - back);
 }
 
+/**
+ * 처음 채워 주는 환불액: 손님이 아직 안 낸 돈(원장 잔액)만큼은 돌려줄 돈이 아니라 장부에서만 빠진다.
+ * 잔액을 모르면(이름 모름 손님 등) 전액 그대로 둔다.
+ */
+export const suggestedRefund = (full: number, outstanding: number | null | undefined) =>
+  outstanding == null ? full : Math.max(0, full - Math.max(0, outstanding));
+
 export function returnProblems(f: ReturnForm, tradeIns: ReturnTradeIn[], saleDate: string | null | undefined): string[] {
   const out: string[] = [];
   if (!f.reason.trim()) out.push("반납 사유를 적어 주세요");

@@ -12,22 +12,22 @@ import { toast } from "sonner";
 import { LedgerSlipDialog } from "@/components/customers/LedgerEntryDialogs";
 import { PaymentSlipDialog } from "@/components/receivables/PaymentSlipDialog";
 import { PartReturnDialog } from "@/components/customers/PartReturnDialog";
-import { invalidateReceivables as refreshLedger } from "@/components/receivables/receivableData";
 import { MjAheadNotice } from "@/components/receivables/LedgerSwitchDialog";
 import { ReceivableFixDialog } from "@/components/receivables/ReceivableFixDialog";
-import { LedgerMoveDialog, LedgerMovesDialog } from "@/components/customers/LedgerMoveDialog";
+import { LedgerMoveDialog } from "@/components/customers/LedgerMoveDialog";
+import { LedgerDeleteDialog } from "@/components/customers/LedgerDeleteDialog";
+import { LedgerHistoryDialog } from "@/components/customers/LedgerHistoryDialog";
 import { useCustomerLedger } from "@/components/customers/ledgerData";
 import { useUserRole } from "@/hooks/useUserRole";
 import { cn } from "@/lib/utils";
 import {
-  appSlipOf, buildLedger, ledgerToStatement, ledgerYears, monthCounts, newBookView, oldBookCount, periodOf, type LedgerLine,
+  buildLedger, ledgerToStatement, ledgerYears, monthCounts, newBookView, oldBookCount, periodOf, type LedgerLine,
 } from "@/lib/customerLedger";
-import { moveItems, wrongPreset } from "@/lib/ledgerMove";
+import { deleteItems, moveItems, wrongPreset } from "@/lib/ledgerMove";
 import type { SlipPreset } from "@/lib/ledgerSlip";
 import { StatementPrintDialog } from "@/components/print/StatementPrintDialog";
 import { mjBookLabel } from "@/components/customers/MjLedgerImportDialog";
 import { useCustomerFamily } from "@/components/customers/familyData";
-import { toastDeleted } from "@/components/trash/undoDelete";
 
 const db = supabase as any;
 const won = (v: number) => v.toLocaleString("ko-KR");
@@ -56,7 +56,9 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
   const { isAdmin } = useUserRole();
   // 옮기기: 고른 날들(배열) 또는 최근 거래에서 고르기(빈 배열)
   const [moveDates, setMoveDates] = useState<string[] | null>(null);
-  const [movesOpen, setMovesOpen] = useState(false);
+  // 지우기: 고른 날들에서 고르기, 휴지통을 누른 거래 하나, 또는 최근 거래에서 고르기({})
+  const [del, setDel] = useState<{ dates?: string[]; only?: string } | null>(null);
+  const [logOpen, setLogOpen] = useState(false);
   const [wrong, setWrong] = useState<SlipPreset | null>(null);
   const allLines = useMemo(() => data?.lines ?? [], [data]);
   // 장부는 신천년 이월부터: 구천년(~2025-10-31) 기록은 참고로 펼쳐 볼 때만 붙인다
@@ -82,33 +84,13 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
   const pickedBalance = pickedLines.length ? pickedLines[pickedLines.length - 1].balance : undefined;
   const doc = pickedLines.length ? ledgerToStatement(pickedLines, customer, pickedBalance) : null;
   const canMove = canManage && moveItems(pickedLines).some((i) => !i.blocked);
+  const canDelete = canManage && deleteItems(pickedLines).some((i) => !i.blocked);
   const wrongLines = canManage ? wrongPreset(pickedLines) : null;
-  const moves = data?.moves ?? [];
+  const moves = data?.moves ?? [], deletes = data?.deletes ?? [];
   const toggle = (date: string) => setPicked((p) => { const n = new Set(p); n.has(date) ? n.delete(date) : n.add(date); return n; });
 
   const nowBalance = useMemo(() => buildLedger(newLines, "0000-01-01", "9999-12-31").closing, [newLines]);
   const toggleOld = () => { setShowOld((v) => !v); setYear(null); setMonth(null); };
-
-  /** 거래 입력(전표째)·입금·직접 입력 미수 지우기. 수리·판매 줄은 그 화면에서 고치거나 지우면 원장도 따라간다 */
-  const removeLine = async (l: LedgerLine) => {
-    const slip = l.source === "app" ? appSlipOf(l.key) : null;
-    const payment = l.source === "app_pay" ? l.originId : null;
-    const manual = l.source === "manual" ? l.originId : null;
-    if (!slip && !payment && !manual) return;
-    const ask = slip ? "이 거래(전표 전체)를 지울까요? 거래 입력으로 뺀 재고는 다시 들어가요."
-      : manual ? "손으로 넣은 이 미수를 지울까요? 그만큼 잔액이 줄어요."
-      : "이 입금(같이 받은 할인 포함)을 지울까요? 잔액이 다시 늘어나요.";
-    if (!confirm(ask)) return;
-    const { error } = slip ? await db.rpc("delete_ledger_slip", { p_slip: slip })
-      : manual ? await db.rpc("delete_manual_receivable", { p_id: manual })
-      : await db.rpc("delete_customer_payment", { p_payment: payment });
-    if (error) return toast.error(error.message);
-    refreshLedger(qc);
-    // 거래 입력(전표)은 원장에서 다시 입력해야 해요. 입금·직접 입력 미수는 바로 되살릴 수 있어요.
-    if (payment) toastDeleted("입금을 지웠어요", "finance_payments", payment, () => refreshLedger(qc));
-    else if (manual) toastDeleted("미수를 지웠어요", "finance_records", manual, () => refreshLedger(qc));
-    else toast.success("지웠어요");
-  };
 
   if (isLoading) return <Skeleton className="h-40 w-full mb-6" />;
   if (!allLines.length && !canManage && !head) return null;
@@ -196,8 +178,8 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
                   </label>
                   <ul className="mt-2 space-y-1 pl-6">
                     {d.lines.map((l, i) => {
-                      const firstOfSlip = l.source === "app" && d.lines.findIndex((x) => x.group === l.group) === i;
-                      return <LedgerRow key={l.key} l={l} onRemove={canManage && (firstOfSlip || l.source === "app_pay" || l.source === "manual") ? () => void removeLine(l) : undefined} />;
+                      const first = l.source !== "mjsoft" && l.kind !== "adjust" && d.lines.findIndex((x) => x.group === l.group) === i;
+                      return <LedgerRow key={l.key} l={l} onRemove={canManage && first ? () => setDel({ dates: [d.date], only: l.group }) : undefined} />;
                     })}
                   </ul>
                 </li>
@@ -231,18 +213,19 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
               {picked.size === view.days.length ? "선택 해제" : "기간 전체 선택"}
             </Button>
           )}
-          {moves.length > 0 && (
-            <Button size="sm" variant="ghost" className="gap-1" onClick={() => setMovesOpen(true)}><ArrowRightLeft className="h-4 w-4" />옮긴 기록 {moves.length}</Button>
+          {moves.length + deletes.length > 0 && (
+            <Button size="sm" variant="ghost" className="gap-1" onClick={() => setLogOpen(true)}><History className="h-4 w-4" />옮기고 지운 기록 {moves.length + deletes.length}</Button>
           )}
           {!picked.size && <Button size="sm" className="gap-1.5" disabled><Printer className="h-4 w-4" /> 거래명세서</Button>}
         </div>
         {/* 날을 고르면 화면 아래에 떠서 목록 어디서든 바로 누를 수 있게 (휴대폰은 아래 탭 위) */}
         {picked.size > 0 && createPortal(
           <div role="region" aria-label="고른 거래" className="fixed inset-x-3 bottom-[calc(var(--sab)+4rem)] md:left-auto md:right-6 md:bottom-6 z-30 rounded-2xl border bg-background/95 p-2 shadow-lg backdrop-blur print:hidden">
-            <p className="px-1 pb-1.5 text-xs text-muted-foreground">고른 {picked.size}일{canManage ? " · 거래명세서를 뽑거나, 잘못 올린 거래면 옮기거나 뺄 수 있어요" : ""}</p>
+            <p className="px-1 pb-1.5 text-xs text-muted-foreground">고른 {picked.size}일{canManage ? " · 거래명세서를 뽑거나, 잘못 넣은 거래면 옮기거나 지울 수 있어요" : ""}</p>
             <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
               <Button size="sm" className="gap-1.5" disabled={!doc} onClick={() => setPrintOpen(true)}><Printer className="h-4 w-4" />거래명세서</Button>
               {canMove && <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setMoveDates([...picked])}><ArrowRightLeft className="h-4 w-4" />다른 고객으로</Button>}
+              {canDelete && <Button size="sm" variant="outline" className="gap-1.5 text-destructive hover:text-destructive" onClick={() => setDel({ dates: [...picked] })}><Trash2 className="h-4 w-4" />지우기</Button>}
               {wrongLines && <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setWrong(wrongLines)} title="천년경영에서 온 줄을 빼기(−) 거래로 지워요"><MinusCircle className="h-4 w-4" />잘못된 거래 빼기</Button>}
               <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>선택 해제</Button>
             </div>
@@ -254,9 +237,10 @@ export function CustomerLedgerCard({ customer, canManage = false }: {
       {canManage && <LedgerSlipDialog open={slipOpen} onOpenChange={setSlipOpen} customer={customer} />}
       {canManage && <PartReturnDialog open={returnOpen} onOpenChange={setReturnOpen} customer={customer} />}
       {canManage && <LedgerSlipDialog open={!!wrong} onOpenChange={(v) => !v && setWrong(null)} customer={customer} preset={wrong} />}
-      {canManage && <ReceivableFixDialog open={fixOpen} onOpenChange={setFixOpen} customer={customer} balance={nowBalance} onMove={() => setMoveDates([])} />}
+      {canManage && <ReceivableFixDialog open={fixOpen} onOpenChange={setFixOpen} customer={customer} balance={nowBalance} onMove={() => setMoveDates([])} onDelete={() => setDel({})} />}
       {canManage && <LedgerMoveDialog open={!!moveDates} onOpenChange={(v) => { if (!v) { setMoveDates(null); setPicked(new Set()); } }} customer={customer} dates={moveDates?.length ? moveDates : undefined} />}
-      <LedgerMovesDialog open={movesOpen} onOpenChange={setMovesOpen} customer={customer} moves={moves} canManage={canManage} />
+      {canManage && <LedgerDeleteDialog open={!!del} onOpenChange={(v) => { if (!v) { setDel(null); setPicked(new Set()); } }} customer={customer} dates={del?.dates} only={del?.only} />}
+      <LedgerHistoryDialog open={logOpen} onOpenChange={setLogOpen} customer={customer} moves={moves} deletes={deletes} canManage={canManage} />
     </Card>
   );
 }
@@ -326,7 +310,7 @@ function LedgerRow({ l, onRemove }: { l: LedgerLine; onRemove?: () => void }) {
         <span className="break-words">{l.name}</span>
         {l.spec && <span className="text-xs text-muted-foreground"> {l.spec}</span>}
         {l.isFree && <span className="ml-1 inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-1.5 text-[10px] font-semibold align-middle"><Gift className="h-2.5 w-2.5" />무상</span>}
-        {l.source !== "mjsoft" && <span className="ml-1 rounded-full bg-primary/10 text-primary px-1.5 text-[10px] align-middle">{SOURCE_LABEL[l.source]}</span>}
+        {l.source !== "mjsoft" && <span className="ml-1 whitespace-nowrap rounded-full bg-primary/10 text-primary px-1.5 text-[10px] align-middle">{SOURCE_LABEL[l.source]}</span>}
         {l.source === "mjsoft" && l.book && l.book !== "new" && <span className="ml-1 rounded-full bg-muted text-muted-foreground px-1.5 text-[10px] align-middle">{mjBookLabel(l.book)}</span>}
         {l.qty != null && <span className="block text-[11px] text-muted-foreground tabular-nums">{l.code ? `${l.code} · ` : ""}{l.qty < 0 ? `−${-l.qty}` : l.qty}{l.unit ?? ""} × {won(l.unitPrice)}</span>}
       </span>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  daysSince, emptyReturnForm, returnStats, emptySaleForm, returnPayload, returnProblems, returnRefund, saleEventLabel, salePayload, saleProblems, saleSummary,
+  daysSince, emptyReturnForm, returnStats, emptySaleForm, returnPayload, returnProblems, returnRefund, suggestedRefund, saleEventLabel, salePayload, saleProblems, saleSummary,
   type ReturnForm, type SaleForm,
 } from "./machineSale";
 
@@ -53,6 +53,9 @@ describe("판매 취소(반납)", () => {
     expect(returnRefund(23_000_000, "500,000", T, { t1: "back" })).toBe(16_500_000);
     expect(returnRefund(23_000_000, "500000", T, { t1: "keep" })).toBe(22_500_000);
     expect(returnRefund(1_000, "5,000", [], {})).toBe(0);
+    // 아직 안 받은 돈은 돌려줄 돈이 아니다. 잔액을 모르면 전액, 선수(마이너스 잔액)면 전액
+    expect([suggestedRefund(30_000_000, 0), suggestedRefund(30_000_000, 30_000_000), suggestedRefund(30_000_000, 100_000_000), suggestedRefund(30_000_000, 10_000_000), suggestedRefund(30_000_000, -5), suggestedRefund(30_000_000, null)])
+      .toEqual([30_000_000, 0, 0, 20_000_000, 30_000_000, 30_000_000]);
   });
 
   it("빠진 것: 사유, 반납일이 판매일보다 빠름, 보상 중고 고르기, 이미 팔린 보상 중고", () => {

@@ -1,6 +1,6 @@
 /**
- * 거래 원장 고치기: 고른 거래를 다른 고객 장부로 옮기기(move_ledger_lines), 잘못 올린 줄 빼기.
- * 천년경영 줄은 한 줄씩, CSGM 거래(수리·부품 판매·거래 입력)는 거래째 옮긴다 — 원장 줄은 그 거래를 따라온다.
+ * 거래 원장 고치기: 고른 거래를 다른 고객 장부로 옮기기(move_ledger_lines), 잘못 넣은 거래 지우기(delete_ledger_lines), 천년경영 줄 빼기.
+ * 천년경영 줄은 한 줄씩, CSGM 거래(기계 판매·수리·부품 판매·거래 입력)는 거래째 옮기고 지운다 — 원장 줄은 그 거래를 따라온다.
  */
 import type { LedgerLine } from "./customerLedger";
 import { isOldBook, lineDelta } from "./customerLedger";
@@ -12,13 +12,12 @@ export type MoveItem = {
   lines: LedgerLine[];
   /** 잔액에 더해져 있는 만큼 (입금은 음수) */
   amount: number;
-  /** 옮길 수 없는 까닭 */
+  /** 옮기거나 지울 수 없는 까닭 */
   blocked: string | null;
 };
 
 /** 옮길 수 없는 줄이면 까닭 */
 export function moveBlock(l: LedgerLine): string | null {
-  if (l.source === "machine") return "기계 판매는 그 기계 화면에서 고쳐요";
   if (isOldBook(l)) return "구천년 기록은 참고용이라 옮기지 않아요";
   return null;
 }
@@ -37,7 +36,12 @@ export function moveItems(lines: LedgerLine[]): MoveItem[] {
   return [...map.values()];
 }
 
-/** 고른 거래의 원장 줄 번호 (move_ledger_lines keys) */
+/** 지울 수 없는 줄이면 까닭: 천년경영에서 온 줄은 다시 가져오면 돌아오므로 빼기(−) 거래로 지운다 */
+export const deleteBlock = (l: LedgerLine): string | null =>
+  isOldBook(l) ? "구천년 기록은 참고용이에요" : l.source === "mjsoft" ? "천년경영에서 온 줄이에요. 「잘못된 거래 빼기」로 빼 주세요" : null;
+export const deleteItems = (lines: LedgerLine[]): MoveItem[] => moveItems(lines).map((i) => ({ ...i, blocked: deleteBlock(i.lines[0]) }));
+
+/** 고른 거래의 원장 줄 번호 (move_ledger_lines · delete_ledger_lines keys) */
 export const moveKeys = (items: MoveItem[]) => items.flatMap((i) => i.lines.map((l) => l.key));
 
 export const moveItemTitle = (i: MoveItem) => {
@@ -49,7 +53,29 @@ export type MoveCarry = { side: "from" | "to"; date: string; before: number; aft
 export type MoveResult = {
   move_id?: string; amount: number; line_count: number; dry?: boolean; ask: boolean; carry: MoveCarry[];
   from: { before: number; after: number }; to: { before: number; after: number };
+  /** 기계 판매에 딸려 같이 옮겨지는 것 (작업기·보상 중고·반납) */
+  together?: string[];
 };
+
+/** delete_ledger_lines 결과. act: stock 재고로 · sold 다시 판 상태로 · back 받기 전 손님 기계로 · kept 그대로 */
+export type DeleteResult = {
+  delete_id?: string; line_count: number; before: number; after: number; dry?: boolean;
+  together: { label: string; amount: number }[];
+  machines: { machine_id: string; model: string | null; serial: string | null; status: string | null; act: "stock" | "sold" | "back" | "kept" }[];
+};
+const ACT_TEXT = { stock: "재고로 돌아가요", sold: "다시 판 상태가 돼요 (반납만 없던 일로)", back: "받기 전처럼 손님 기계로 돌아가요" } as const;
+export const machineActText = (m: DeleteResult["machines"][number]) =>
+  `${m.model ?? "기계"} — ${m.act === "kept" ? (m.status === "재고중" ? "지금처럼 재고에 그대로 있어요" : "기계 정보는 지금 그대로 둬요") : ACT_TEXT[m.act]}`;
+
+/** 거래를 지우면 원장 말고 또 무엇이 바뀌는지 */
+export function deleteNotes(items: MoveItem[]): string[] {
+  const has = (s: LedgerLine["source"]) => items.some((i) => i.lines[0].source === s);
+  const out: string[] = [];
+  if (has("repair")) out.push("수리 이력에서도 지워지고, 쓴 부품은 재고로 돌아가요");
+  if (has("part_sale")) out.push("부품 판매에서도 지워지고, 판 부품은 재고로 돌아가요");
+  if (items.some((i) => i.lines[0].source === "app" && i.lines.some((l) => l.code))) out.push("거래 입력으로 뺀 부품은 재고로 돌아가요");
+  return out;
+}
 
 /** 전기이월 때문에 잔액이 왜 이렇게 되는지 한 줄로 */
 export function carryNote(r: Pick<MoveResult, "carry" | "ask">): string | null {
