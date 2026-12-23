@@ -13,8 +13,8 @@ export type ExtractedHotspot = {
   x: number; y: number; w: number; h: number; // %
 };
 
-/** 얀마 부품번호: 1A8060-00600, 129107-44590, 26106-060162 (+ -YNK 등 접미사) */
-export const YANMAR_CODE_RE = /^[0-9A-Z]{5,6}-[0-9A-Z]{5,6}(-[0-9A-Z]{1,3})?$/;
+/** 얀마 부품번호: 1A8060-00600, 129107-44590, 26106-060162, 41851-000110CN (+ -YNK 등 접미사). 책 번호(0CNP7-M04590KO)는 아니다 */
+export const YANMAR_CODE_RE = /^[0-9A-Z]{5,6}-(?:[0-9A-Z]{5,6}|\d{6}[A-Z]{2})(-[0-9A-Z]{1,3})?$/;
 /** 타사 부품번호(구보다 1G311-81110, LS 40250012, 대동 T4655-41111, 존디어 RE70401·A120R 등): 숫자가 섞인 5자 이상 */
 export const LOOSE_CODE_RE = /^(?=.*\d)[0-9A-Z][0-9A-Z.-]{4,19}$/;
 const HEADER_RE = /^(부품번호|품번|부품\s*번호|PART\s*NO\.?|PART\s*NUMBER|P\/NO\.?)$/i;
