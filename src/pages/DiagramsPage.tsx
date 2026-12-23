@@ -1,6 +1,6 @@
 import { catalogLabel, serialInRange } from "@/lib/diagramCatalog";
 import { CatalogInfo, CatalogTools } from "@/components/diagrams/CatalogTools";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { useDiagrams, useDiagramImageUrl, useDiagramPartSearch, useDiagramsById, useDiagramThumbUrls, DIAGRAM_BUCKET, type Diagram } from "@/hooks/useDiagrams";
+import { useDiagrams, useDiagramImageUrl, useDiagramPartSearch, useDiagramsById, useDiagramThumbUrls, isBundledDiagramImage, DIAGRAM_BUCKET, type Diagram } from "@/hooks/useDiagrams";
 import DiagramViewer from "@/components/diagrams/DiagramViewer";
 import { FastThumb, SlowThumb } from "@/components/diagrams/DiagramThumb";
 import { Plus, Camera, ImagePlus, Trash2, Loader2, Tag, FileUp, Sparkles, Library } from "lucide-react";
@@ -30,6 +30,12 @@ import DiagramStorageDialog from "@/components/diagrams/DiagramStorageDialog";
 import { FilterChips, PageHeader, SearchField, SectionTabs } from "@/components/page/PageParts";
 import { MoreMenu } from "@/components/page/MoreMenu";
 import { canvasJpeg, isAlreadyExists, thumbBlob, thumbPath } from "@/lib/diagramThumb";
+import { usePhotoMarkCounts } from "@/components/diagrams/photoMarkData";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
+import { useOpenParam } from "@/hooks/useOpenParam";
+
+const PhotoMatchDialog = lazyWithRetry(() => import("@/components/diagrams/PhotoMatchDialog"));
+const PhotoUploadDialog = lazyWithRetry(() => import("@/components/diagrams/PhotoUploadDialog"));
 
 /** 올릴 원본(최대 2400px)과, 도면이면 목록용 작은 미리보기를 같은 그림에서 만든다 */
 async function compressImage(file: File, withThumb: boolean): Promise<{ blob: Blob; thumb: Blob | null }> {
@@ -47,15 +53,21 @@ async function compressImage(file: File, withThumb: boolean): Promise<{ blob: Bl
   return { blob, thumb };
 }
 
-function DiagramCard({ diagram, match, thumb, onClick, onDelete }: {
+function DiagramCard({ diagram, match, thumb, marks, onClick, onDelete }: {
   diagram: Diagram;
+  /** 사진에 표시한 부품 수 [전체, 확인함] */
+  marks?: [number, number];
   thumb?: string | null;
   match?: { codes: string[]; count: number };
   onClick: () => void;
   /** 지울 권한이 있을 때만 (휴지통으로 옮긴다) */
   onDelete?: () => void;
 }) {
-  const { data: url } = useDiagramImageUrl(diagram.kind === "photo" ? diagram.image_path : null);
+  // 사진은 작은 미리보기가 있으면 그것만, 없는 예전 사진은 원본을 받는다
+  const [thumbBad, setThumbBad] = useState(false);
+  const small = diagram.kind === "photo" && !thumbBad && !isBundledDiagramImage(diagram.image_path) ? thumb : null;
+  const { data: full } = useDiagramImageUrl(diagram.kind === "photo" && small === null ? diagram.image_path : null);
+  const url = small || full;
   return (
     <div className="diagram-card rounded-lg sm:rounded-xl overflow-hidden bg-card/60 sm:bg-card sm:border hover:border-primary/60 transition-colors cursor-pointer group relative">
       <Button variant="ghost" onClick={onClick} aria-label={`${diagram.title} 열기`}
@@ -63,7 +75,7 @@ function DiagramCard({ diagram, match, thumb, onClick, onDelete }: {
         {diagram.kind !== "photo" ? (
           thumb ? <FastThumb thumb={thumb} diagram={diagram} /> : thumb === null ? <SlowThumb diagram={diagram} /> : <Skeleton className="w-full aspect-square" />
         ) : url ? (
-          <img src={url} alt={diagram.title} loading="lazy" className="w-full object-cover aspect-[4/3]" />
+          <img src={url} alt={diagram.title} loading="lazy" onError={() => { if (small) setThumbBad(true); }} className="w-full object-cover aspect-[4/3]" />
         ) : (
           <Skeleton className={`w-full ${diagram.kind === "photo" ? "aspect-[4/3]" : "aspect-square"}`} />
         )}
@@ -72,6 +84,9 @@ function DiagramCard({ diagram, match, thumb, onClick, onDelete }: {
           <p className="font-medium sm:font-semibold line-clamp-2 sm:min-h-10 text-[11px] leading-tight sm:text-sm" title={diagram.title}>{diagram.title}</p>
           {diagram.model_name && (
             <p className="text-[10px] sm:text-xs text-muted-foreground truncate">{diagram.model_name}</p>
+          )}
+          {marks && (
+            <p className="text-[10px] sm:text-xs text-primary truncate">부품 {marks[0]}개{marks[1] > 0 ? ` · 확인 ${marks[1]}` : ""}</p>
           )}
           {match && match.codes.length > 0 && (
             <p className="text-[10px] sm:text-xs text-primary truncate" title={match.codes.join(", ")}>
@@ -196,7 +211,7 @@ export default function DiagramsPage() {
     if (prevFilter.current !== filterKey) { prevFilter.current = filterKey; setShown(PAGE_SIZE); }
   }, [filterKey, setShown]);
   // 보이는 카드와 바로 다음 60장의 미리보기만 받는다
-  const thumbPaths = useMemo(() => results.slice(0, shown + PAGE_SIZE).filter((r) => r.diagram.kind !== "photo").map((r) => r.diagram.image_path), [results, shown]);
+  const thumbPaths = useMemo(() => results.slice(0, shown + PAGE_SIZE).map((r) => r.diagram.image_path).filter((p) => !isBundledDiagramImage(p)), [results, shown]);
   const thumbOf = useDiagramThumbUrls(thumbPaths);
   const moreRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -216,6 +231,7 @@ export default function DiagramsPage() {
     next.set("d", d.id);
     if (code) next.set("p", code); else next.delete("p");
     next.delete("check");
+    next.delete("match");
     setParams(next);
   };
   const pushDiagram = (d: Diagram) => {
@@ -223,6 +239,7 @@ export default function DiagramsPage() {
     next.set("d", [...openIds, d.id].join(","));
     next.delete("p");
     next.delete("check");
+    next.delete("match");
     setParams(next);
   };
   // 주소로 바로 들어온 도면인지 (이전·다음으로 바꿔 끼워도 그 사실은 이어 간다)
@@ -233,6 +250,7 @@ export default function DiagramsPage() {
     next.set("d", [...openIds.slice(0, -1), d.id].join(","));
     next.delete("p");
     next.delete("check");
+    next.delete("match");
     setParams(next, { replace: true, state: { direct } });
   };
   const closeDiagram = () => {
@@ -243,7 +261,26 @@ export default function DiagramsPage() {
     if (rest.length) next.set("d", rest.join(",")); else next.delete("d");
     next.delete("p");
     next.delete("check");
+    next.delete("match");
     setParams(next, { replace: true });
+  };
+  // 사진 ↔ 도면 맞추기도 주소(?match=1)에 남겨 휴대폰 뒤로가기로 닫힌다
+  const openMatch = () => {
+    const next = new URLSearchParams(params);
+    next.set("match", "1");
+    setParams(next, { state: { direct: false } });
+  };
+  const closeMatch = () => {
+    if (!direct) { navigate(-1); return; }
+    const next = new URLSearchParams(params);
+    next.delete("match");
+    setParams(next, { replace: true, state: { direct } });
+  };
+  const matchPhoto = (d: Diagram) => {
+    const next = new URLSearchParams(params);
+    next.set("d", [...openIds.slice(0, -1), d.id].join(","));
+    next.delete("p");
+    setParams(next, { replace: true, state: { direct } });
   };
   const selectedId = selected?.id ?? null;
   useLayoutEffect(() => {
@@ -293,6 +330,20 @@ export default function DiagramsPage() {
     });
   };
   const [labelOpen, setLabelOpen] = useState(false);
+  const [photosOpen, setPhotosOpen] = useState(false);
+  const counts = usePhotoMarkCounts(kindTab === "photo" || photosOpen);
+  // 업무 길잡이 「시작」: /diagrams?addphoto=1
+  useOpenParam("addphoto", canManage, () => { setKindTab("photo"); setPhotosOpen(true); });
+  useOpenParam("photos", true, () => setKindTab("photo"));
+  const photosUp = (ids: string[]) => {
+    qc.invalidateQueries({ queryKey: ["diagrams"] });
+    if (!ids.length) return;
+    setPhotosOpen(false);
+    const next = new URLSearchParams(params);
+    next.set("d", ids[0]);
+    next.set("match", "1");
+    setParams(next, { state: { direct: false } });
+  };
   const [finderOpen, setFinderOpen] = useState(false);
   const [pdfOpen, setPdfOpen] = useState(false);
   const [shelfOpen, setShelfOpen] = useState(false);
@@ -362,6 +413,7 @@ export default function DiagramsPage() {
       onOpenDiagram={pushDiagram}
       onNavigate={replaceDiagram}
       onTrash={canDelete ? () => trashDiagram(selected, closeDiagram) : undefined}
+      onMatch={canManage ? openMatch : undefined}
     />
   ) : opening ? (
     <div className="space-y-3"><Skeleton className="h-8 w-48" /><Skeleton className="w-full aspect-[4/3] rounded-xl" /></div>
@@ -370,19 +422,30 @@ export default function DiagramsPage() {
   return (
     <>
     {viewer}
+    {canManage && selected?.kind === "photo" && params.get("match") === "1" && (
+      <Suspense fallback={null}>
+        <PhotoMatchDialog photo={selected} all={diagrams} onClose={closeMatch} onPhoto={matchPhoto}
+          onOpenDiagram={(id) => { const d = findDiagram(id); if (d) pushDiagram(d); }} />
+      </Suspense>
+    )}
     <div className={viewer ? "hidden" : undefined}>
       <PageHeader title="부품 도면" className="mb-4" actions={<>
         <Button variant="outline" className="h-11 rounded-xl bg-card" onClick={() => setFinderOpen(true)}>
           <Sparkles className="h-4 w-4" /> 사진으로 찾기
         </Button>
         <CartButton className="h-11 rounded-xl bg-card" />
-        {canManage && (
+        {canManage && (kindTab === "photo" ? (
+          <Button className="h-11 rounded-xl sm:px-5" onClick={() => setPhotosOpen(true)}>
+            <ImagePlus className="h-4 w-4" /> 사진 올리기
+          </Button>
+        ) : (
           <Button className="h-11 rounded-xl px-5 hidden sm:inline-flex" onClick={() => setUploadOpen(true)}>
             <Plus className="h-4 w-4" /> 도면 등록
           </Button>
-        )}
+        ))}
         <MoreMenu label="도면 관리" actions={[
-          canManage && { label: "도면 등록", icon: Plus, onSelect: () => setUploadOpen(true), phoneOnly: true },
+          canManage && { label: "도면 등록", icon: Plus, onSelect: () => setUploadOpen(true), phoneOnly: kindTab === "diagram" },
+          canManage && kindTab === "diagram" && { label: "실물 사진 올리기", icon: ImagePlus, onSelect: () => setPhotosOpen(true) },
           { label: "라벨 사진 등록", icon: Tag, onSelect: () => setLabelOpen(true) },
           isAdmin && { label: "PDF 자동 등록", icon: FileUp, onSelect: () => setPdfOpen(true) },
           { label: "얀마 책 목록", icon: Library, onSelect: () => setShelfOpen(true) },
@@ -416,6 +479,10 @@ export default function DiagramsPage() {
         )}
       </div>
 
+      {kindTab === "photo" && counts && counts.parts > 0 && (
+        <p className="mb-3 text-xs text-muted-foreground">사진으로 찾을 수 있는 부품 <b className="text-foreground">{counts.parts.toLocaleString("ko-KR")}가지</b> · 그중 확인한 것 {counts.sure.toLocaleString("ko-KR")}가지</p>
+      )}
+
       {kindTab === "diagram" && <CatalogTools editions={editions} edition={edition} onEdition={setEdition}
         serial={serial} onSerial={setSerial} hasRanges={books.some(d => !!d.serial_start)}
         deere={brand === "존디어" || (books.length > 0 && books.every(d => brandOf(d.manufacturer) === "존디어"))} />}
@@ -435,7 +502,7 @@ export default function DiagramsPage() {
             : category !== "전체"
               ? `${category} ${kindTab === "photo" ? "사진" : "도면"}은 아직 등록되지 않았습니다.`
             : kindTab === "photo"
-              ? "등록된 기계 사진이 없습니다. 「도면 등록」에서 '기계 사진'을 골라 올려 주세요."
+              ? "등록된 기계 사진이 없습니다. 「사진 올리기」로 여러 장을 한꺼번에 올릴 수 있어요."
               : "등록된 도면이 없습니다. 「도면 등록」을 눌러 부품 배치도를 올려 주세요."}
         </p>
       ) : (
@@ -445,6 +512,7 @@ export default function DiagramsPage() {
               key={r.diagram.id}
               diagram={r.diagram}
               thumb={thumbOf(r.diagram.image_path)}
+              marks={r.diagram.kind === "photo" ? counts?.photos[r.diagram.id] : undefined}
               match={r.partCount > 0 ? { codes: r.partCodes, count: r.partCount } : undefined}
               onClick={() => openDiagram(r.diagram, r.partCodes[0])}
               onDelete={canDelete ? () => trashDiagram(r.diagram) : undefined}
@@ -528,6 +596,11 @@ export default function DiagramsPage() {
           </div>
         </DialogContent>
       </Dialog>
+      {photosOpen && (
+        <Suspense fallback={null}>
+          <PhotoUploadDialog open onOpenChange={setPhotosOpen} diagrams={diagrams} defaultModel={modelFilter} onUploaded={photosUp} />
+        </Suspense>
+      )}
       <LabelPhotoDialog open={labelOpen} onOpenChange={setLabelOpen} />
       <PhotoPartFinderDialog open={finderOpen} onOpenChange={setFinderOpen} diagrams={diagrams} defaultModel={modelFilter} onOpen={openDiagram} />
       {canDelete && <DiagramTrashDialog open={trashOpen} onOpenChange={setTrashOpen} isAdmin={isAdmin} />}

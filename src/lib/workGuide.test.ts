@@ -7,7 +7,7 @@ import { canDo, GLOSSARY, GUIDE_GROUPS, guideForScreen, guideOf, guideText, home
 const app = readFileSync("src/App.tsx", "utf8");
 const pageOf: Record<string, string> = {
   "/machines": "MachinesList", "/used-machines": "UsedMachinesPage", "/part-sales": "PartSalesPage", "/onsite-repairs": "OnsiteRepairs", "/purchases": "PurchasesPage",
-  "/dashboard/operations": "OperationsDashboard", "/repairs": "RepairsList", "/calendar": "CompanyCalendar", "/receivables": "ReceivablesPage",
+  "/dashboard/operations": "OperationsDashboard", "/repairs": "RepairsList", "/calendar": "CompanyCalendar", "/receivables": "ReceivablesPage", "/diagrams": "DiagramsPage",
 };
 const starts = WORK_GUIDES.flatMap((g) => (g.starts ?? []).map((s) => ({ id: g.id, ...s })));
 const staff = (...keys: string[]) => (k: string) => keys.includes(k);

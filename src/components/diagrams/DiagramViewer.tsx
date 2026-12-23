@@ -5,9 +5,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { useDiagramImageUrl, useHotspots, type Diagram, type DiagramHotspot } from "@/hooks/useDiagrams";
 import { DiagramBookNav, useDiagramBook } from "@/components/diagrams/DiagramBookNav";
+import { MarkDots, MarkList } from "@/components/diagrams/PhotoMarks";
+import { usePhotoMarks } from "@/components/diagrams/photoMarkData";
 import PartCodeAutocomplete from "@/components/PartCodeAutocomplete";
 import PartDetailSheet from "@/components/diagrams/PartDetailSheet";
-import { ArrowLeft, Pencil, Check, Trash2, MousePointerClick, Link2, ZoomIn, ZoomOut, CheckSquare, Printer, Copy, MapPin, FilePlus2, Plus } from "lucide-react";
+import { ArrowLeft, Pencil, Check, Trash2, MousePointerClick, Link2, ZoomIn, ZoomOut, CheckSquare, Printer, Copy, MapPin, FilePlus2, Plus, Crosshair } from "lucide-react";
 import PartsStockList from "@/components/diagrams/PartsStockList";
 import { CartButton } from "@/components/diagrams/PartOrderCartDialog";
 import { cart, useCart } from "@/lib/partOrderCart";
@@ -40,11 +42,13 @@ type Props = {
   onTrash?: () => void;
   /** 같은 책의 이전·다음·목록으로 옮겨 갈 때 (없으면 onOpenDiagram) — 지금 도면을 바꿔 끼운다 */
   onNavigate?: (d: Diagram) => void;
+  /** 기계 사진: 「도면과 맞추기」 화면 열기 (올릴 권한이 있을 때만) */
+  onMatch?: () => void;
 };
 
 export type PickedPart = { code: string; name: string | null; qtyNote: string | null; catalogRows?: CatalogRow[] };
 
-export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpenDiagram, initialPartCode, checkedCodes, onPickParts, pickTarget = "견적", onTrash, onNavigate }: Props) {
+export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpenDiagram, initialPartCode, checkedCodes, onPickParts, pickTarget = "견적", onTrash, onNavigate, onMatch }: Props) {
   const [stockOpen, setStockOpen] = useState(false);
   const cartItems = useCart();
   // 체크한 부품: 수리에 들어간 부품을 표시하고 그 도면만 체크된 채로 인쇄한다
@@ -52,6 +56,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
   const [checkMode, setCheckMode] = useState(() => (checkedCodes?.length ?? 0) > 0);
   const toggleCheck = (code: string) => setChecked((s) => { const n = new Set(s); if (n.has(code)) n.delete(code); else n.add(code); return n; });
   const isPhoto = diagram.kind === "photo";
+  const { marks } = usePhotoMarks(isPhoto ? diagram.id : null);
   const [assignMode, setAssignMode] = useState<"part" | "link">(isPhoto ? "link" : "part");
   const [linkSearch, setLinkSearch] = useState("");
   const byId = useMemo(() => new Map(allDiagrams.map((d) => [d.id, d])), [allDiagrams]);
@@ -253,10 +258,11 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
 
   // 확대는 다음 도면으로 넘어가도 그대로 (이 창에서만 기억)
   const [zoom, setZoomState] = useState(() => {
+    if (diagram.kind === "photo") return 1; // 사진은 표시한 부품이 한눈에 보이게 전체부터
     try { const z = Number(sessionStorage.getItem(ZOOM_KEY)); if (ZOOM_STEPS.includes(z)) return z; } catch { /* 저장소 못 씀 */ }
     return typeof window !== "undefined" && window.innerWidth < 640 ? 2 : 1;
   });
-  const setZoom = (z: number) => { setZoomState(z); try { sessionStorage.setItem(ZOOM_KEY, String(z)); } catch { /* 저장소 못 씀 */ } };
+  const setZoom = (z: number) => { setZoomState(z); if (!isPhoto) try { sessionStorage.setItem(ZOOM_KEY, String(z)); } catch { /* 저장소 못 씀 */ } };
 
   // 같은 책(기종) 안에서 이전·다음·목록으로 옮겨 가기
   const go = onNavigate ?? onOpenDiagram;
@@ -371,8 +377,11 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
             <Printer className="h-4 w-4" /> 인쇄
           </Button>
         )}
+        {isPhoto && onMatch && !editing && (
+          <Button size="sm" className="ml-auto gap-1.5 shrink-0" onClick={onMatch}><Crosshair className="h-4 w-4" /> 도면과 맞추기</Button>
+        )}
         {trashShown && (
-          <Button variant="ghost" size="sm" className={`${isPhoto ? "ml-auto " : ""}gap-1.5 shrink-0 text-muted-foreground hover:text-destructive`} onClick={onTrash}>
+          <Button variant="ghost" size="sm" className={`${isPhoto && !onMatch ? "ml-auto " : ""}gap-1.5 shrink-0 text-muted-foreground hover:text-destructive`} onClick={onTrash}>
             <Trash2 className="h-4 w-4" /> 휴지통으로
           </Button>
         )}
@@ -380,7 +389,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
           <Button
             variant={editing ? "default" : "outline"}
             size="sm"
-            className={`${isPhoto && !trashShown ? "ml-auto " : ""}gap-1.5 shrink-0`}
+            className={`${isPhoto && !trashShown && (editing || !onMatch) ? "ml-auto " : ""}gap-1.5 shrink-0`}
             onClick={() => { setEditing((v) => !v); setCheckMode(false); }}
           >
             {editing ? <Check className="h-4 w-4" /> : <Pencil className="h-4 w-4" />}
@@ -477,6 +486,8 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
           </button>
         ))}
 
+        {!editing && marks.length > 0 && <MarkDots marks={marks} onPick={(m) => setSelected({ code: m.part_code, name: m.part_name })} />}
+
         {/* 그리는 중인 상자 */}
         {drawRect && (
           <div
@@ -530,11 +541,18 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
         <p className="text-xs text-muted-foreground flex items-center gap-1.5">
           <MousePointerClick className="h-3.5 w-3.5" />
           {isPhoto
-            ? "사진의 파란 상자를 누르면 해당 부위의 부품 도면으로 이동합니다."
+            ? marks.length > 0 ? "번호를 누르면 그 부품의 재고·위치와 도면을 볼 수 있어요." : "사진의 파란 상자를 누르면 해당 부위의 부품 도면으로 이동합니다."
             : onPickParts
             ? `도면 위 부품이나 아래 목록을 누르면 ${pickTarget}에 담습니다. 여러 개는 「체크」로 고른 뒤 한 번에 담으세요.`
             : "도면 위 부품 영역을 누르면 재고 위치·가격과 수리 이력을 볼 수 있습니다. 아래 부품 목록을 눌러도 됩니다."}
         </p>
+      )}
+
+      {isPhoto && marks.length > 0 && !editing && (
+        <section className="rounded-xl border bg-card px-3 py-1" aria-label="사진에서 맞춘 부품">
+          <h3 className="pt-2 text-sm font-semibold">이 사진의 부품 {marks.length}개</h3>
+          <MarkList marks={marks} selected={null} onPick={(m) => setSelected({ code: m.part_code, name: m.part_name })} />
+        </section>
       )}
 
       {/* 연결된 도면 목록 */}
@@ -598,9 +616,9 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
         </div>
       )}
       {go && !editing && uniqueCodes.length > 8 && <DiagramBookNav rows={book.rows} index={book.index} onGo={go} className="pt-1" />}
-      {!isLoading && hotspots.length === 0 && !editing && (
+      {!isLoading && hotspots.length === 0 && marks.length === 0 && !editing && (
         <p className="text-sm text-muted-foreground">
-          {canEdit ? "아직 누를 수 있는 영역이 없습니다. 위의 「영역 편집」을 눌러 추가하세요." : "아직 누를 수 있는 영역이 없습니다. 도면 편집 권한이 있는 사람이 추가할 수 있어요."}
+          {isPhoto && onMatch ? "아직 부품을 표시하지 않은 사진이에요. 「도면과 맞추기」를 눌러 시작하세요." : canEdit ? "아직 누를 수 있는 영역이 없습니다. 위의 「영역 편집」을 눌러 추가하세요." : "아직 누를 수 있는 영역이 없습니다. 도면 편집 권한이 있는 사람이 추가할 수 있어요."}
         </p>
       )}
 
