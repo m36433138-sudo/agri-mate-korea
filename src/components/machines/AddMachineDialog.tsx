@@ -1,3 +1,5 @@
+import { showAfterSave } from "@/lib/guideBus";
+import { isOtherMachine } from "@/lib/otherMachine";
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -59,7 +61,8 @@ export default function AddMachineDialog({ open, onOpenChange, prefill, photos, 
     onSuccess: ({ id, photoError }) => {
       qc.invalidateQueries({ queryKey: ["machines"] });
       qc.invalidateQueries({ queryKey: ["other-machines"] });
-      toast({ title: "기계가 성공적으로 등록되었습니다.", description: photos?.length && !photoError ? `사진 ${photos.length}장도 기계 사진에 넣었어요.` : undefined });
+      // 손님의 타사기계는 재고로 들어온 게 아니라 결과 창 없이 짧게
+      if (isOtherMachine(form.machine_type) || !showAfterSave({ kind: "machine_in", id, from: "new" })) toast({ title: "기계가 성공적으로 등록되었습니다.", description: photos?.length && !photoError ? `사진 ${photos.length}장도 기계 사진에 넣었어요.` : undefined });
       if (photoError) toast({ title: "사진은 못 올렸어요", description: `기계 상세 「기계 사진」에서 다시 올려 주세요. (${photoError})`, variant: "destructive" });
       onOpenChange(false);
       setForm(blankForm());

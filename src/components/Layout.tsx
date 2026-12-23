@@ -13,6 +13,7 @@ import { useLocation, Link } from "react-router-dom";
 import { useEffect, useMemo, useRef } from "react";
 import { ChevronRight, CircleHelp } from "lucide-react";
 import { HelpAssistant } from "@/components/help/HelpAssistant";
+import { GuideHost } from "@/components/guide/GuideHost";
 import { openHelp } from "@/lib/helpContext";
 import { useMessengerNotifications } from "@/hooks/useMessengerNotifications";
 import { useReceivablesAlert } from "@/hooks/useReceivablesAlert";
@@ -110,6 +111,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           </main>
           {tabs.length > 0 && <BottomTabBar items={tabs} activeUrl={place?.item.url} />}
           <HelpAssistant />
+          {!isCustomer && <GuideHost />}
         </div>
       </div>
     </SidebarProvider>

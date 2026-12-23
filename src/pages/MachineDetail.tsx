@@ -1,3 +1,4 @@
+import { showAfterSave } from "@/lib/guideBus";
 import { repairIdFromHash, serviceTarget } from "@/lib/serviceLinks";
 import { useServiceJump } from "@/hooks/useServiceJump";
 import { fetchAllRows } from "@/lib/pagination";
@@ -898,7 +899,7 @@ function TradeInDialog({ open, onOpenChange, machine }: { open: boolean; onOpenC
       qc.invalidateQueries({ queryKey: ["other-machines"] });
       qc.invalidateQueries({ queryKey: ["customers"] });
       qc.invalidateQueries({ queryKey: ["machine-sales-history", machine.id] });
-      toast({ title: "중고 인수 완료", description: "재고(중고기계)로 편입되었습니다. 수리 이력은 그대로 유지됩니다." });
+      if (!showAfterSave({ kind: "machine_in", id: machine.id, from: "trade_in" })) toast({ title: "중고 인수 완료", description: "재고(중고기계)로 편입되었습니다. 수리 이력은 그대로 유지됩니다." });
       onOpenChange(false);
     },
     onError: (e: any) => toast({ title: "오류", description: e.message, variant: "destructive" }),

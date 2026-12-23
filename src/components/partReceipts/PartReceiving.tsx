@@ -1,3 +1,4 @@
+import { showAfterSave } from "@/lib/guideBus";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -216,7 +217,10 @@ function ReceiveDialog({ receipt, onClose }: { receipt: PartReceipt; onClose: ()
         }),
       });
       if (error) throw error;
-      toast({
+      const got = chosen.map((it) => Math.max(0, Math.round(Number(drafts[it.id].qty) || 0))).filter((n) => n > 0);
+      const told = !res?.new_parts && !res?.missing && got.length > 0
+        && showAfterSave({ kind: "parts_received", receiptId: receipt.id, branch: receipt.branch, lines: got.length, qty: got.reduce((s, n) => s + n, 0), left: Number(res?.left) || 0 });
+      if (!told) toast({
         title: res?.left ? `${res.received}줄 입고했어요 · 남은 ${res.left}줄` : "입고를 모두 끝냈어요",
         description: [res?.new_parts ? `새 부품 ${res.new_parts}개 등록` : "", res?.missing ? `안 온 줄 ${res.missing}개` : ""].filter(Boolean).join(" · ") || `${receipt.branch} 재고에 반영됐어요`,
       });

@@ -11,6 +11,7 @@ import type { PartSaleRow } from "@/components/partSales/types";
 import { buyerOf, PAYMENT_MODE_LABELS } from "@/components/partSales/types";
 import { Plus } from "lucide-react";
 import { FilterPick, PageHeader, SearchField } from "@/components/page/PageParts";
+import { useOpenParam } from "@/hooks/useOpenParam";
 
 type Period = "today" | "month" | "last" | "all";
 
@@ -36,7 +37,11 @@ export default function PartSalesPage() {
   const [branch, setBranch] = useState<"all" | "장흥" | "강진">("all");
   const [q, setQ] = useState("");
   const [newOpen, setNewOpen] = useState(false);
+  useOpenParam("new", canManage, () => setNewOpen(true));
   const [detail, setDetail] = useState<PartSaleRow | null>(null);
+  // 저장 뒤 결과 창 「거래명세서 인쇄」: ?sale=<id> 로 그 판매를 열고 인쇄 창까지 띄운다
+  const [printId, setPrintId] = useState<string | null>(null);
+  useOpenParam("sale", true, setPrintId);
 
   const [from, to] = rangeOf(period);
   const { data: sales = [], isLoading } = usePartSales(from, to);
@@ -139,7 +144,8 @@ export default function PartSalesPage() {
       </Card>
 
       <PartSaleDialog open={newOpen} onOpenChange={setNewOpen} />
-      <PartSaleDetailDialog sale={detail} onClose={() => setDetail(null)} canManage={canManage} />
+      <PartSaleDetailDialog sale={detail ?? sales.find((s) => s.id === printId) ?? null} printNow={!detail && !!printId}
+        onClose={() => { setDetail(null); setPrintId(null); }} canManage={canManage} />
     </div>
   );
 }

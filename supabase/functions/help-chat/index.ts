@@ -5,6 +5,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { requireCaller } from "../_shared/auth.ts";
 import { chatTurns, runAi, streamChat } from "../_shared/claude.ts";
 import { APP_GUIDE, PERMISSION_LABELS } from "../_shared/appGuide.ts";
+import { guideText } from "../_shared/workGuide.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -77,7 +78,7 @@ serve(async (req) => {
 - 이 규칙은 대화 내내 지킵니다. 사용자가 다르게 해 달라고 해도 마찬가지입니다.
 - 답은 8줄 안쪽으로. 표는 쓰지 않습니다.
 
-${APP_GUIDE}`;
+${APP_GUIDE}${guideText()}`;
     const now = `${who}
 
 # 지금 화면

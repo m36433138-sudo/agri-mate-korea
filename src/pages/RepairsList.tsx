@@ -49,6 +49,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import type { RepairWithMachine } from "@/types/database";
 import { MoreMenu } from "@/components/page/MoreMenu";
 import { toastDeleted } from "@/components/trash/undoDelete";
+import { useOpenParam } from "@/hooks/useOpenParam";
 
 const PAGE = 100;
 
@@ -98,7 +99,7 @@ function RowMenu({ onDiagram, onErrorCode, onEdit, onDelete, onStatement, machin
 }
 
 export default function RepairsList() {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const [repairOpen, setRepairOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
 
@@ -112,14 +113,7 @@ export default function RepairsList() {
   const [shown, setShown] = useState(PAGE);
 
   // 대시보드의 「수리 등록」 바로가기 (?new=1)
-  useEffect(() => {
-    if (params.get("new") === "1") {
-      setRepairOpen(true);
-      const next = new URLSearchParams(params);
-      next.delete("new");
-      setParams(next, { replace: true });
-    }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useOpenParam("new", true, () => setRepairOpen(true));
   const [techOpen, setTechOpen] = useState(false);
   const { toast } = useToast();
   const qc = useQueryClient();

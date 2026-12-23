@@ -1,3 +1,4 @@
+import { showAfterSave } from "@/lib/guideBus";
 import { invalidateRepairViews } from "@/lib/serviceLinks";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { OtherMachineBadge, OtherMachineNote } from "@/components/StatusBadge";
@@ -793,7 +794,9 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
       }
       if (res?.id) onCreated?.(res.id);
 
-      toast({
+      // 바로 인쇄할 때는 인쇄 창이 뜨니 결과 창 대신 짧게 알린다
+      const told = !!res?.id && !(printAfter && onSaved) && showAfterSave({ kind: "repair", id: res.id });
+      if (!told) toast({
         title: "수리 이력이 저장되었습니다.",
         description: res?.receivable > 0 ? `외상 ${formatPrice(res.receivable)}이 거래 원장 잔액에 더해졌어요.`
           : isFree && totalCost > 0 ? `무상(서비스) ${formatPrice(totalCost)} 처리로 기록했어요.`

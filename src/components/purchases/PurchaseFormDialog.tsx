@@ -1,3 +1,4 @@
+import { showAfterSave } from "@/lib/guideBus";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -46,7 +47,7 @@ type CatalogOption = { id: string; brand: string; name: string; model: string | 
  * 저장(create_purchase)하면 부품은 입고 대기, 기계·작업기는 기계관리 재고, 지출 1줄, 외상이면 미지급이 한 번에 생긴다.
  */
 export default function PurchaseFormDialog({ open, onOpenChange, initial, onSaved }: {
-  open: boolean; onOpenChange: (v: boolean) => void; initial?: PurchaseFormInitial | null; onSaved?: (id: string) => void;
+  open: boolean; onOpenChange: (v: boolean) => void; initial?: PurchaseFormInitial | null; /** told: 결과 창이 이미 떴다 (상세를 또 열지 않는다) */ onSaved?: (id: string, told: boolean) => void;
 }) {
   const qc = useQueryClient();
   const { data: vendors = [] } = useVendorsInfo(open);
@@ -162,12 +163,13 @@ export default function PurchaseFormDialog({ open, onOpenChange, initial, onSave
       if (error) throw new Error(error.message);
       const parts = lines.filter((l) => l.item_kind === "부품").length;
       const units = lines.filter((l) => l.item_kind === "기계" || l.item_kind === "작업기").reduce((s, l) => s + Number(l.quantity), 0);
-      toast.success(`${vendorName.trim()} 매입 ${won(totals.total)} 등록`, {
+      const told = showAfterSave({ kind: "purchase", id: data as string });
+      if (!told) toast.success(`${vendorName.trim()} 매입 ${won(totals.total)} 등록`, {
         description: [parts && `${branch} 부품 입고 대기 ${parts}줄`, units && `기계관리 재고 ${units}대`, "지출 1줄", isCredit(payment) && `미지급 +${won(totals.total)}`].filter(Boolean).join(" · "),
       });
       invalidatePurchases(qc);
       guard.markClean();
-      onSaved?.(data as string);
+      onSaved?.(data as string, told);
       onOpenChange(false);
     } catch (e) {
       if (uploaded.length) await supabase.storage.from(PHOTO_BUCKET).remove(uploaded);

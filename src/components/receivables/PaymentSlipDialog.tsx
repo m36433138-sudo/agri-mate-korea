@@ -1,3 +1,4 @@
+import { showAfterSave } from "@/lib/guideBus";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -110,11 +111,12 @@ export function PaymentSlipDialog({ open, onOpenChange, customer, balance, famil
       if (error) throw new Error(error.message);
       if (method === "계좌이체" && bank.trim()) remember(BANK_KEY, bank.trim());
       const rest = Number((data as { remaining: number }).remaining);
-      toast.success(`${cust.name}님 입금 ${won(amt)}${disc ? ` · 할인 ${won(disc)}` : ""} 처리했어요`, { description: `현미수 ${won(rest)} · 천년경영에도 입금전표를 넣어 주세요.` });
+      const more = keepGoing && !customer;
+      if (more || !showAfterSave({ kind: "payment", customerId: cust.id, customerName: cust.name, amount: amt, discount: disc })) toast.success(`${cust.name}님 입금 ${won(amt)}${disc ? ` · 할인 ${won(disc)}` : ""} 처리했어요`, { description: `현미수 ${won(rest)} · 천년경영에도 입금전표를 넣어 주세요.` });
       invalidateReceivables(qc);
       qc.invalidateQueries({ queryKey: ["payment-slips"] });
       qc.invalidateQueries({ queryKey: ["customer-outstanding"] });
-      if (keepGoing && !customer) {
+      if (more) {
         setCust(null); setCustText(""); setAmount(""); setDiscount(""); setNote("");
       } else onOpenChange(false);
     } catch (e) {

@@ -3,7 +3,7 @@ import { isOtherMachine } from "@/lib/otherMachine";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertTriangle, Fuel, HandCoins, Loader2, Recycle, UserRound } from "lucide-react";
+import { AlertTriangle, ChevronDown, Fuel, HandCoins, Loader2, UserRound } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,7 @@ import { isUnknownSerial, isYanmar } from "@/lib/machineValidation";
 import { FUEL_CARD_LABEL, daysInStock, type FuelCardStatus } from "@/lib/usedMachines";
 import { emptySaleForm, salePayload, saleProblems, saleSummary, type BuyerMode, type SaleForm } from "@/lib/machineSale";
 import { useHelpForm } from "@/lib/helpContext";
+import { showAfterSave } from "@/lib/guideBus";
 import { similarLedgerLines } from "@/lib/customerLedger";
 import { useLedgerSwitchDate, useMjWindowLines, useNearbyLedgerLines } from "@/components/receivables/receivableData";
 import { MjOverlapAlert } from "@/components/receivables/MjOverlapAlert";
@@ -44,6 +45,14 @@ export type SaleMachine = {
   id: string; model_name: string | null; serial_number: string | null; manufacturer: string | null; machine_type: string | null;
   entry_date: string | null; purchase_price: number | null;
 };
+
+const COSTS_KEY = "sale.costs.open";
+
+/** 물어보는 순서 번호 */
+const AskNumber = ({ n }: { n: number }) => (
+  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-primary/15 text-[13px] font-bold text-primary tabular-nums">{n}</span>
+);
+const Ask = ({ n, children }: { n: number; children: string }) => <h3 className="flex items-center gap-2 text-base font-bold"><AskNumber n={n} />{children}</h3>;
 
 /**
  * 판매 처리 한 창 (기계 상세·중고 매물에서 같이 쓴다).
@@ -69,6 +78,9 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
   const board = fromBoard ? undefined : reservations.find((r) => r.machineId === machine.id);
   const [boardOk, setBoardOk] = useState(false);
   const [reserving, setReserving] = useState(false);
+  // 원가·손익은 안 적어도 되는 칸이라 접어 둔다 (펼친 사람은 다음에도 펼쳐진 채로)
+  const [costsOpen, setCostsOpen] = useState(() => { try { return localStorage.getItem(COSTS_KEY) === "1"; } catch { return false; } });
+  const toggleCosts = () => { const v = !costsOpen; setCostsOpen(v); try { localStorage.setItem(COSTS_KEY, v ? "1" : "0"); } catch { /* 기억 못 해도 된다 */ } };
   const [f, setF] = useState<SaleForm>(() => emptySaleForm(kstToday(), initialPrice));
   const [saving, setSaving] = useState(false);
   const [dupOk, setDupOk] = useState(false);
@@ -171,7 +183,7 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
     const r = (data ?? {}) as { buyer_customer_id?: string | null; trade_in_machine_id?: string | null };
     for (const k of ["machine", "machines", "machine-units", "machine-sales-history", "customers", "customers-search", "customer-machines", "customer-machine-history", "sale-buyer-machines", "sale-costs", "sale-profits", "stock-costs", "customer-ledger", "finance", "ledger-overlaps"]) qc.invalidateQueries({ queryKey: [k] });
     invalidateUsed(qc);
-    toast.success(linkOnly ? "고객에게 연결했어요" : "판매 처리했어요", {
+    if (linkOnly || !showAfterSave({ kind: "machine_sale", machineId: machine.id, tradeInId: r.trade_in_machine_id })) toast.success(linkOnly ? "고객에게 연결했어요" : "판매 처리했어요", {
       description: saleSummary(f, linkOnly) + (costPayload?.purchase_cost != null ? ` · 손익 ${signedWon(profit)}` : ""),
       ...(r.trade_in_machine_id ? { action: { label: "보상 중고 열기", onClick: () => navigate(`/used-machines?machine=${r.trade_in_machine_id}`) } } : {}),
     });
@@ -263,7 +275,7 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
           )}
 
           <section className="space-y-3">
-            <h3 className="text-sm font-bold">{linkOnly ? "어느 고객 기계예요?" : "누구에게 팔아요?"}</h3>
+            {linkOnly ? <h3 className="text-base font-bold">어느 고객 기계예요?</h3> : <Ask n={1}>누구에게 팔아요?</Ask>}
             <div className="flex flex-wrap gap-1.5">{buyerModes.map(([v, t]) => chip(f.buyerMode === v, t, () => setF((x) => ({ ...x, buyerMode: v, tradeIn: v !== "existing" && x.tradeIn.mode === "existing" ? { ...x.tradeIn, mode: "new", machineId: "" } : x.tradeIn })), v))}</div>
             {f.buyerMode === "existing" && (
               <CustomerSearchInput value={f.customerLabel} placeholder="고객 이름·전화번호로 찾기"
@@ -290,7 +302,7 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
 
           {!linkOnly && (
             <section className="space-y-2">
-              <h3 className="text-sm font-bold">판매가 · 판매일</h3>
+              <Ask n={2}>얼마에, 언제 팔아요?</Ask>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1"><Label className="text-xs">판매가 (원) *</Label>
                   <Input inputMode="numeric" className="text-right tabular-nums font-semibold" value={money(f.price)} onChange={(e) => set("price", digits(e.target.value))} placeholder="예: 23,000,000" />
@@ -354,39 +366,12 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
           )}
 
           {!linkOnly && (
-            <section className="space-y-3 rounded-2xl border p-3">
-              <SaleProfitHeading />
-              <SaleProfitFields value={costs} onChange={setCosts} price={price} repair={repair} repairs={openCost?.repairs} />
-            </section>
-          )}
-
-          {f.prevOwner && (
-            <section className="space-y-3 rounded-2xl border p-3">
-              <h3 className="text-sm font-bold flex items-center gap-1.5"><UserRound className="h-4 w-4" />전 주인 · 면세유 <span className="font-normal text-xs text-muted-foreground">팔기 전에 확인해요</span></h3>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1"><Label className="text-xs">전 주인 이름</Label><Input value={f.prevOwner.name} onChange={(e) => setPo({ name: e.target.value })} placeholder="예: 김영수" maxLength={40} /></div>
-                <div className="space-y-1"><Label className="text-xs">전 주인 연락처</Label><Input inputMode="tel" value={f.prevOwner.phone} onChange={(e) => setPo({ phone: e.target.value })} placeholder="010-" maxLength={30} /></div>
-              </div>
-              {f.prevOwner.linked
-                ? <p className="text-[11px] text-muted-foreground">전 주인은 고객관리에 있는 고객이에요.</p>
-                : <label className="flex items-center gap-2 text-sm cursor-pointer w-fit"><Checkbox checked={f.prevOwner.register} disabled={!f.prevOwner.name.trim()} onCheckedChange={(v) => setPo({ register: !!v })} />전 주인도 고객으로 등록</label>}
-              <div className="space-y-1">
-                <Label className="text-xs">면세유 카드</Label>
-                <div className="flex flex-wrap gap-1.5 items-center"><Fuel className="h-4 w-4 text-muted-foreground" />
-                  {(["pending", "done", "na"] as FuelCardStatus[]).map((s) => chip(f.prevOwner!.fuel === s, FUEL_CARD_LABEL[s].replace("면세유 ", ""), () => setPo({ fuel: s }), s))}
-                </div>
-                {f.prevOwner.fuel === "pending" && <p className="text-xs text-amber-700 dark:text-amber-300">전 주인 면세유 카드에서 이 기계를 빼야 새 주인이 면세유를 받을 수 있어요. 정리했으면 「정리 완료」를 눌러 주세요.</p>}
-              </div>
-            </section>
-          )}
-
-          {!linkOnly && (
             <section className={cn("space-y-3 rounded-2xl border p-3", f.tradeIn.on && "border-primary/40 bg-primary/5")}>
               <div className="flex items-center gap-3">
-                <Recycle className="h-5 w-5 text-primary shrink-0" />
+                <AskNumber n={3} />
                 <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-sm">보상으로 손님 기계를 받아요</p>
-                  <p className="text-[11px] text-muted-foreground">받은 기계는 중고 재고(판매 준비)로 들어가고 전 주인은 구매자로 적혀요.</p>
+                  <p className="text-base font-bold">손님이 쓰던 기계도 받아요?</p>
+                  <p className="text-[11px] text-muted-foreground">받으면 켜요(보상 중고). 받은 기계는 중고 재고로 들어가고, 쳐 준 값만큼 손님이 낼 돈에서 빠져요.</p>
                 </div>
                 <Switch checked={f.tradeIn.on} onCheckedChange={(v) => setTrade({ on: v, mode: v && f.buyerMode === "existing" && buyerMachines.length ? "existing" : f.tradeIn.mode })} aria-label="보상 중고" />
               </div>
@@ -439,6 +424,36 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
                   </div>
                 </>
               )}
+            </section>
+          )}
+
+          {f.prevOwner && (
+            <section className="space-y-3 rounded-2xl border p-3">
+              <h3 className="text-sm font-bold flex items-center gap-1.5"><UserRound className="h-4 w-4" />전 주인 · 면세유 <span className="font-normal text-xs text-muted-foreground">팔기 전에 확인해요</span></h3>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1"><Label className="text-xs">전 주인 이름</Label><Input value={f.prevOwner.name} onChange={(e) => setPo({ name: e.target.value })} placeholder="예: 김영수" maxLength={40} /></div>
+                <div className="space-y-1"><Label className="text-xs">전 주인 연락처</Label><Input inputMode="tel" value={f.prevOwner.phone} onChange={(e) => setPo({ phone: e.target.value })} placeholder="010-" maxLength={30} /></div>
+              </div>
+              {f.prevOwner.linked
+                ? <p className="text-[11px] text-muted-foreground">전 주인은 고객관리에 있는 고객이에요.</p>
+                : <label className="flex items-center gap-2 text-sm cursor-pointer w-fit"><Checkbox checked={f.prevOwner.register} disabled={!f.prevOwner.name.trim()} onCheckedChange={(v) => setPo({ register: !!v })} />전 주인도 고객으로 등록</label>}
+              <div className="space-y-1">
+                <Label className="text-xs">면세유 카드</Label>
+                <div className="flex flex-wrap gap-1.5 items-center"><Fuel className="h-4 w-4 text-muted-foreground" />
+                  {(["pending", "done", "na"] as FuelCardStatus[]).map((s) => chip(f.prevOwner!.fuel === s, FUEL_CARD_LABEL[s].replace("면세유 ", ""), () => setPo({ fuel: s }), s))}
+                </div>
+                {f.prevOwner.fuel === "pending" && <p className="text-xs text-amber-700 dark:text-amber-300">전 주인 면세유 카드에서 이 기계를 빼야 새 주인이 면세유를 받을 수 있어요. 정리했으면 「정리 완료」를 눌러 주세요.</p>}
+              </div>
+            </section>
+          )}
+
+          {!linkOnly && (
+            <section className="rounded-2xl border p-3">
+              <button type="button" onClick={toggleCosts} aria-expanded={costsOpen} className="flex w-full items-center gap-2 text-left">
+                <span className="min-w-0 flex-1"><SaleProfitHeading brief={!costsOpen} /></span>
+                <ChevronDown className={cn("h-5 w-5 shrink-0 text-muted-foreground transition-transform", costsOpen && "rotate-180")} />
+              </button>
+              {costsOpen && <div className="mt-3 space-y-3"><SaleProfitFields value={costs} onChange={setCosts} price={price} repair={repair} repairs={openCost?.repairs} /></div>}
             </section>
           )}
 

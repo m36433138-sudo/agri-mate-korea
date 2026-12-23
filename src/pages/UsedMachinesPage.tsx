@@ -15,6 +15,7 @@ import { MARKET_FEED_URL, kstToday, manwon, useCoverUrls, useUsedListings, won }
 import { FUEL_CARD_LABEL, USED_STATUS_LABEL, USED_STATUS_TONE, daysInStock, defaultTitle, usedMatches, usedSummary, type UsedRow } from "@/lib/usedMachines";
 import { matchesStorageLocation, storageLocationCounts, storageLocationForSave } from "@/lib/storageLocation";
 import { cn } from "@/lib/utils";
+import { useOpenParam } from "@/hooks/useOpenParam";
 
 type Tab = "stock" | "preparing" | "listed" | "reserved" | "sold" | "hidden";
 type View = "listings" | "profit";
@@ -42,6 +43,7 @@ export default function UsedMachinesPage() {
   const [limit, setLimit] = useState(60);
   const [addOpen, setAddOpen] = useState(false);
   const openId = params.get("machine");
+  useOpenParam("new", canEdit, () => setAddOpen(true));
   const setOpen = (machineId: string | null) => {
     const n = new URLSearchParams(params);
     if (machineId) n.set("machine", machineId); else n.delete("machine");
