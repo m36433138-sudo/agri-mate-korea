@@ -15,6 +15,25 @@ import { deleteItems, deleteNotes, machineActText, moveKeys, type DeleteResult }
 import { signedWon } from "@/lib/ledgerSlip";
 import { cn } from "@/lib/utils";
 
+/** 지우면 어떻게 되는지: 잔액, 같이 지워지는 것, 기계 (원장·기계 화면의 지우기 창이 같이 쓴다) */
+export function DeletePreview({ name, p, notes = [] }: { name: string; p: DeleteResult; notes?: string[] }) {
+  return (
+    <>
+      {p.before != null && p.after != null && <BalanceLine name={name} before={p.before} after={p.after} />}
+      {p.together.length > 0 && (
+        <div className="space-y-0.5">
+          <p className="text-xs font-semibold">같이 지워지는 것</p>
+          <ul className="space-y-0.5 text-xs text-muted-foreground">
+            {p.together.map((t, i) => <li key={i} className="flex gap-2"><span className="min-w-0 flex-1 break-words">{t.label}</span>{t.amount !== 0 && <span className="shrink-0 tabular-nums">{signedWon(t.amount)}</span>}</li>)}
+          </ul>
+        </div>
+      )}
+      {p.machines.map((m) => <p key={m.machine_id} className="flex gap-1.5 text-xs"><Tractor className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />{machineActText(m)}</p>)}
+      {notes.map((n) => <p key={n} className="flex gap-1.5 text-xs text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />{n}</p>)}
+    </>
+  );
+}
+
 /**
  * 잘못 넣은 거래 지우기: 고른 거래를 처음부터 안 넣은 것처럼 되돌린다 (delete_ledger_lines).
  * 지우기 전에 잔액·같이 지워지는 것·기계가 어떻게 되는지 미리 보여 주고, 지운 뒤에는 「되살리기」로 돌릴 수 있다.
@@ -61,7 +80,6 @@ export function LedgerDeleteDialog({ open, onOpenChange, customer, dates, only }
   });
   const p = preview.data;
   const missing = !keys.length ? "지울 거래를 골라 주세요" : preview.error ? (preview.error as Error).message : null;
-  const notes = deleteNotes(chosen);
 
   const save = async () => {
     if (missing) return toast.error(missing);
@@ -73,7 +91,7 @@ export function LedgerDeleteDialog({ open, onOpenChange, customer, dates, only }
     const res = r as DeleteResult;
     invalidateLedgerMoves(qc);
     toast.success(`거래 ${res.line_count}건을 지웠어요`, {
-      description: `${customer.name} 잔액 ${signedWon(res.after)} · 「옮기고 지운 기록」에서도 되살릴 수 있어요`,
+      description: `${customer.name} 잔액 ${signedWon(res.after ?? 0)} · 「옮기고 지운 기록」에서도 되살릴 수 있어요`,
       duration: 10_000, action: { label: "되살리기", onClick: () => void undoDelete(res.delete_id!, () => invalidateLedgerMoves(qc)) },
     });
     onOpenChange(false);
@@ -97,19 +115,7 @@ export function LedgerDeleteDialog({ open, onOpenChange, customer, dates, only }
               {preview.isFetching && !p ? <p className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />지우면 어떻게 되는지 계산하는 중…</p>
                 : preview.error ? <p className="text-destructive">{(preview.error as Error).message}</p>
                 : p && (
-                  <>
-                    <BalanceLine name={`${customer.name} 잔액`} before={p.before} after={p.after} />
-                    {p.together.length > 0 && (
-                      <div className="space-y-0.5">
-                        <p className="text-xs font-semibold">같이 지워지는 것</p>
-                        <ul className="space-y-0.5 text-xs text-muted-foreground">
-                          {p.together.map((t, i) => <li key={i} className="flex gap-2"><span className="min-w-0 flex-1 break-words">{t.label}</span>{t.amount !== 0 && <span className="shrink-0 tabular-nums">{signedWon(t.amount)}</span>}</li>)}
-                        </ul>
-                      </div>
-                    )}
-                    {p.machines.map((m) => <p key={m.machine_id} className="flex gap-1.5 text-xs"><Tractor className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />{machineActText(m)}</p>)}
-                    {notes.map((n) => <p key={n} className="flex gap-1.5 text-xs text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />{n}</p>)}
-                  </>
+                  <DeletePreview name={`${customer.name} 잔액`} p={p} notes={deleteNotes(chosen)} />
                 )}
             </section>
           )}

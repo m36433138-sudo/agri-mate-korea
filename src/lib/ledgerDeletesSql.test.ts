@@ -83,6 +83,7 @@ describe.skipIf(!hasPglite)("거래 지우기 · 기계 판매 옮기기 SQL (�
     })) for (const n of names) await db.exec(`SET check_function_bodies = off; ${fn(f, n)}`);
     await db.exec(TRIGGERS);
     await db.exec(readFileSync("drizzle/migrations/0126_ledger_deletes.sql", "utf8"));
+    await db.exec(readFileSync("drizzle/migrations/0127_machine_trade_fix.sql", "utf8"));
   });
   beforeEach(async () => {
     await q("SELECT set_config('app.uid', $1, false), set_config('app.no_used', '', false)", [BOSS]);
@@ -294,5 +295,44 @@ describe.skipIf(!hasPglite)("거래 지우기 · 기계 판매 옮기기 SQL (�
     await q("INSERT INTO public.customer_merge_log (src_id, dst_id) VALUES ($1, $2)", [A, C]);
     await undo(r.delete_id);
     expect([await bal(A), await bal(C), (await machine(TRACTOR)).customer]).toEqual([0, 5000, C]);
+  });
+
+  it("원장에 줄이 없는 판매(장부 전환일 전)도 기계 화면 판매 이력에서 지우고, 옮기고, 되돌린다", async () => {
+    await q("UPDATE public.ledger_settings SET switch_date = '2026-12-24'");
+    try {
+      const s1 = await sell({ sale_price: 16000, costs: { purchase_cost: 9000 } });
+      await one("SELECT public.trade_in_machine($1) AS r", [JSON.stringify({ machine_id: TRACTOR, date: "2026-12-23", price: 4000 })]);
+      expect((await q("SELECT 1 FROM public.ledger_entries")).length).toBe(0);
+      const before = await snap(), trade = (f: string, p: Record<string, unknown>) => one<Del & { move_id: string; together: unknown }>(`SELECT public.${f}($1) AS r`, [JSON.stringify(p)]);
+      expect(await trade("delete_machine_trade", { history_id: s1.sale_history_id, dry: true })).toMatchObject({ dry: true, before: 0, after: 0, line_count: 2, machines: [{ act: "kept", status: "재고중" }] });
+      expect(await snap()).toEqual(before);
+      // 미수금 권한이 없어도 기계 권한만으로 지우고 되살린다
+      await q("SELECT set_config('app.uid', $1, false)", [NOBODY]);
+      const r = await trade("delete_machine_trade", { history_id: s1.sale_history_id, note: "잘못 넣음" });
+      expect(await machine(TRACTOR)).toMatchObject({ status: "재고중", type: "새기계", entry: "2026-11-30" });
+      expect(await q("SELECT machine_ids, customer_id FROM public.ledger_deletes")).toEqual([{ machine_ids: [TRACTOR], customer_id: A }]);
+      await undo(r.delete_id);
+      expect(await snap()).toEqual(before);
+      // 옮기기: 판매 이력의 고객과 지금 기계 주인
+      const s2 = await sell({ sale_price: 7000 });
+      const b2 = await snap();
+      const mv = await trade("move_machine_trade", { history_id: s2.sale_history_id, to_customer: B });
+      expect([(await machine(TRACTOR)).customer, mv.line_count]).toEqual([B, 1]);
+      await one("SELECT public.undo_ledger_move($1) AS r", [mv.move_id]);
+      expect(await snap()).toEqual(b2);
+      await expect(trade("move_machine_trade", { history_id: s2.sale_history_id, to_customer: A })).rejects.toThrow("같은 손님");
+      await q("SELECT set_config('app.no_used', 'on', false)");
+      await expect(trade("delete_machine_trade", { history_id: s2.sale_history_id })).rejects.toThrow("기계 등록·수정 권한");
+      await expect(trade("move_machine_trade", { history_id: s2.sale_history_id, to_customer: B })).rejects.toThrow("기계 등록·수정 권한");
+    } finally { await q("UPDATE public.ledger_settings SET switch_date = '2026-12-01'"); }
+  });
+
+  it("구매자를 모르는 판매도 지우고 되살린다", async () => {
+    const s = await sell({ sale_price: 3000, buyer: { mode: "unknown", name: "지나가던 분" } });
+    const before = await snap();
+    const r = await one<Del>("SELECT public.delete_machine_trade($1) AS r", [JSON.stringify({ history_id: s.sale_history_id })]);
+    expect([r.before, r.after, (await machine(TRACTOR)).status]).toEqual([null, null, "재고중"]);
+    await undo(r.delete_id);
+    expect(await snap()).toEqual(before);
   });
 });

@@ -24,12 +24,12 @@ export async function undoDelete(id: string, after: () => void) {
   const { data, error } = await db.rpc("undo_ledger_delete", { p_id: id });
   if (error) { toast.error("되살리지 못했어요", { description: error.message }); return; }
   after();
-  toast.success("지운 거래를 되살렸어요", { description: `잔액 ${signedWon(Number(data?.after ?? 0))}` });
+  toast.success("지운 거래를 되살렸어요", data?.after != null ? { description: `잔액 ${signedWon(Number(data.after))}` } : undefined);
 }
 
 /** 이 고객 장부의 「옮기고 지운 기록」 + 되돌리기·되살리기 */
-export function LedgerHistoryDialog({ open, onOpenChange, customer, moves, deletes, canManage }: {
-  open: boolean; onOpenChange: (v: boolean) => void; customer: { id: string; name: string }; moves: LedgerMoveRow[]; deletes: LedgerDeleteRow[]; canManage: boolean;
+export function LedgerHistoryDialog({ open, onOpenChange, customer, moves, deletes, canManage, title = "옮기고 지운 기록", hint = "이 장부에서 다른 고객에게 보냈거나 받아 온 거래, 잘못 넣어서 지운 거래예요." }: {
+  open: boolean; onOpenChange: (v: boolean) => void; customer: { id: string; name: string }; title?: string; hint?: string; moves: LedgerMoveRow[]; deletes: LedgerDeleteRow[]; canManage: boolean;
 }) {
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
@@ -47,8 +47,8 @@ export function LedgerHistoryDialog({ open, onOpenChange, customer, moves, delet
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[calc(100vw-1rem)] sm:max-w-lg max-h-[88vh] overflow-y-auto">
         <DialogHeader className="text-left">
-          <DialogTitle>옮기고 지운 기록 · {customer.name}</DialogTitle>
-          <DialogDescription>이 장부에서 다른 고객에게 보냈거나 받아 온 거래, 잘못 넣어서 지운 거래예요.</DialogDescription>
+          <DialogTitle>{title} · {customer.name}</DialogTitle>
+          <DialogDescription>{hint}</DialogDescription>
         </DialogHeader>
         <ul className="divide-y rounded-2xl border">
           {rows.map(({ id, undone, move: m, del: d }) => m ? (

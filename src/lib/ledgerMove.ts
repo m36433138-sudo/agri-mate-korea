@@ -59,7 +59,9 @@ export type MoveResult = {
 
 /** delete_ledger_lines 결과. act: stock 재고로 · sold 다시 판 상태로 · back 받기 전 손님 기계로 · kept 그대로 */
 export type DeleteResult = {
-  delete_id?: string; line_count: number; before: number; after: number; dry?: boolean;
+  delete_id?: string; line_count: number; dry?: boolean;
+  /** 구매자를 모르는 판매면 null */
+  before: number | null; after: number | null;
   together: { label: string; amount: number }[];
   machines: { machine_id: string; model: string | null; serial: string | null; status: string | null; act: "stock" | "sold" | "back" | "kept" }[];
 };

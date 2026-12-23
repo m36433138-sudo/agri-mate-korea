@@ -29,11 +29,12 @@ export type LedgerDeleteRow = {
   items: { type: string; origin_id: string; date: string; label: string | null; amount: number }[];
   deleted_by_name: string | null; deleted_at: string; undone_at: string | null; undone_by_name: string | null;
 };
-/** 이 고객 장부에서 지운 거래 (원래 값이 든 data 칸은 읽을 수 없다) */
-async function fetchDeletes(customerId: string): Promise<LedgerDeleteRow[]> {
-  const { data, error } = await db.from("ledger_deletes")
-    .select("id, amount, line_count, first_date, last_date, items, note, deleted_by_name, deleted_at, undone_at, undone_by_name")
-    .eq("customer_id", customerId).order("deleted_at", { ascending: false }).limit(50);
+const DELETE_COLS = "id, amount, line_count, first_date, last_date, items, note, deleted_by_name, deleted_at, undone_at, undone_by_name";
+/** 이 고객 장부(또는 이 기계)에서 지운 거래 (원래 값이 든 data 칸은 읽을 수 없다) */
+async function fetchDeletes(by: { customerId: string } | { machineId: string }): Promise<LedgerDeleteRow[]> {
+  const base = db.from("ledger_deletes").select(DELETE_COLS);
+  const { data, error } = await ("customerId" in by ? base.eq("customer_id", by.customerId) : base.contains("machine_ids", [by.machineId]))
+    .order("deleted_at", { ascending: false }).limit(50);
   return error ? [] : ((data ?? []) as LedgerDeleteRow[]).map((d) => ({ ...d, amount: Number(d.amount) || 0 }));
 }
 
@@ -49,7 +50,7 @@ export function useCustomerLedger(customerId: string | null | undefined, enabled
           .select("id, book, legacy_customer_code, source_key, entry_date, kind, item_code, item_name, spec, quantity, unit, unit_price, supply_amount, vat_amount, total_amount, paid_amount, discount_amount, is_free, recorded_at, origin_type, origin_id, for_customer_id, tax_type")
           .eq("customer_id", customerId).order("entry_date").order("source_key").range(from, to)),
         fetchMoves(customerId!),
-        fetchDeletes(customerId!),
+        fetchDeletes({ customerId: customerId! }),
       ]);
       const b = bookLines(entries, switchDate ?? null);
       // 미수 함께: 가족 거래는 대표 장부에 이름표(for_customer_id)를 달고 적힌다
@@ -67,6 +68,10 @@ export function useCustomerLedger(customerId: string | null | undefined, enabled
     },
   });
 }
+
+/** 이 기계의 판매 이력에서 지운 기록 */
+export const useMachineTradeDeletes = (machineId: string | undefined) =>
+  useQuery({ queryKey: ["machine-sales-history", machineId, "deletes"], enabled: !!machineId, queryFn: () => fetchDeletes({ machineId: machineId! }) });
 
 /** 거래를 옮기거나 지우거나 되돌린 뒤: 원장·미수금과 그 거래가 보이는 화면들 */
 export function invalidateLedgerMoves(qc: QueryClient) {

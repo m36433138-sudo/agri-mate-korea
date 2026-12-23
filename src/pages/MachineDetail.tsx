@@ -26,6 +26,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ArrowLeft, Plus, Pencil, Printer, ChevronDown, ChevronUp, Tractor, Zap, Undo2, History, ArrowRight, Images, Cog, Recycle, Globe, UserPlus, RotateCcw, Combine } from "lucide-react";
 import MachineSaleDialog, { LinkBuyerDialog } from "@/components/machines/MachineSaleDialog";
 import MachineReturnDialog from "@/components/machines/MachineReturnDialog";
+import { TradeDeletesButton, TradeFixDialog, TradeRowMenu, type TradeRow } from "@/components/machines/MachineTradeFix";
 import { SaleProfitCard } from "@/components/machines/SaleProfitCard";
 import { daysSince, RETURN_SUGGEST_DAYS, saleEventLabel } from "@/lib/machineSale";
 import { useUsedListingFor, manwon } from "@/components/used/usedData";
@@ -60,6 +61,7 @@ export default function MachineDetail() {
   const [attachOpen, setAttachOpen] = useState(false);
   const [attachPre, setAttachPre] = useState<{ model: string; serial: string } | null>(null);
   const [tradeInOpen, setTradeInOpen] = useState(false);
+  const [tradeFix, setTradeFix] = useState<{ kind: "delete" | "move"; row: TradeRow } | null>(null);
   const [linkBuyerOpen, setLinkBuyerOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
@@ -296,6 +298,7 @@ export default function MachineDetail() {
           <CardTitle className="text-base font-semibold flex items-center gap-2">
             <History className="h-4 w-4 text-muted-foreground" /> 소유 · 판매 이력
             <span className="text-sm font-normal text-muted-foreground">({salesHistory?.length ?? 0})</span>
+            <span className="ml-auto"><TradeDeletesButton machineId={machine.id} model={machine.model_name} canManage={canEditSales} /></span>
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -335,6 +338,7 @@ export default function MachineDetail() {
                         ) : (
                           <span className="text-muted-foreground">재고/광문농기</span>
                         )}
+                        {canEditSales && <TradeRowMenu row={h} onFix={setTradeFix} />}
                       </div>
                       {h.notes && <p className="text-xs text-muted-foreground mt-1">{h.notes}</p>}
                     </div>
@@ -469,6 +473,7 @@ export default function MachineDetail() {
 
       <MachineSaleDialog open={saleOpen && machine.status === "재고중"} onOpenChange={setSaleOpen} machine={machine} initialPrice={salePrice} />
       {machine.status === "판매완료" && !machine.customer_id && <LinkBuyerDialog open={linkBuyerOpen} onOpenChange={setLinkBuyerOpen} machine={machine} />}
+      <TradeFixDialog fix={tradeFix} onClose={() => setTradeFix(null)} model={machine.model_name} />
       {machine.status === "판매완료" && <MachineReturnDialog open={returnOpen} onOpenChange={setReturnOpen} machine={machine} onUseTradeIn={() => setTradeInOpen(true)} />}
       <RepairInputModal open={repairOpen} onOpenChange={setRepairOpen} machineId={machine.id} machineName={`${machine.model_name} (${machine.serial_number})`} />
       <EditMachineDialog open={editOpen} onOpenChange={setEditOpen} machine={machine} />
@@ -918,7 +923,7 @@ function TradeInDialog({ open, onOpenChange, machine }: { open: boolean; onOpenC
           {soldDays != null && soldDays <= RETURN_SUGGEST_DAYS && (
             <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
               {soldDays === 0 ? "오늘" : `${soldDays}일 전에`} 판 기계예요. 「중고 인수」는 <b>이 기계</b>를 손님에게서 되사 올 때 써요.
-              손님이 타던 <b>다른 기계</b>를 받은 거면 판매 처리할 때 「보상 중고」에 넣고, 판매를 물리는 거면 「판매 취소(반납)」를 써 주세요.
+              손님이 타던 <b>다른 기계</b>를 받은 거면 판매 처리할 때 「보상 중고」에 넣고, 판매를 물리는 거면 「판매 취소(반납)」를 써 주세요. 잘못 넣은 판매는 판매 이력 줄의 ⋯에서 지워요.
             </p>
           )}
           <div>

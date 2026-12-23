@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { AlertTriangle, Fuel, Recycle, Undo2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -157,7 +156,7 @@ export default function MachineReturnDialog({ open, onOpenChange, machine, onUse
           ) : (
             <p className="text-xs text-muted-foreground">
               판매를 없던 일로 해요. 손님이 오래 쓰다가 다시 파는 거면 「중고 인수」를 쓰세요.
-              {machine.customer_id && <> 금액이나 손님을 잘못 넣은 판매면 <Link to={`/customers/${machine.customer_id}`} className="text-primary underline" onClick={() => onOpenChange(false)}>고객 거래 원장</Link>에서 그 줄을 「지우기」 하는 게 맞아요. 반납 기록이 안 남아요.</>}
+              금액이나 손님을 잘못 넣은 판매면 이 창을 닫고 「소유 · 판매 이력」 줄의 ⋯에서 지우거나 옮기는 게 맞아요. 반납 기록이 안 남아요.
             </p>
           )}
 

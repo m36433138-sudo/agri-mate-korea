@@ -90,6 +90,12 @@ export const SALE_EVENT_LABEL: Record<string, string> = {
 };
 export const saleEventLabel = (t: string | null | undefined) => (t ? SALE_EVENT_LABEL[t] ?? t : "-");
 
+/** 기계 화면에서 지우거나 옮길 수 있는 이력 (고객 연결·주인 변경은 기계 정보에서 고친다) */
+export const FIXABLE_EVENTS = ["sale", "return", "trade_in", "trade_in_back"];
+/** 그 이력의 손님: 판 것·돌려준 것은 받은 사람, 인수·반납은 넘긴 사람 */
+export const tradeCustomer = <T,>(h: { event_type: string; from_customer: T | null; to_customer: T | null }): T | null =>
+  h.event_type === "sale" || h.event_type === "trade_in_back" ? h.to_customer : h.from_customer;
+
 /* ── 판매 취소(반납) ─────────────────────────────────────────────── */
 
 /** 판매 뒤 이만큼 지나면 「중고 인수가 맞지 않나요?」라고 묻는다 */
