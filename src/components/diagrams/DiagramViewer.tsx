@@ -11,6 +11,7 @@ import { PartPhotoDialog, PartPhotoStrip, PhotoBadge } from "@/components/diagra
 import { partPhotos, photoKey, spotsOfPart, type PhotoMark } from "@/lib/photoMatch";
 import PartCodeAutocomplete from "@/components/PartCodeAutocomplete";
 import PartDetailSheet from "@/components/diagrams/PartDetailSheet";
+import { SheetTapView } from "@/components/diagrams/SheetTapView";
 import { ArrowLeft, Pencil, Check, Trash2, MousePointerClick, Link2, ZoomIn, ZoomOut, CheckSquare, Printer, Copy, MapPin, FilePlus2, Plus, Crosshair } from "lucide-react";
 import PartsStockList from "@/components/diagrams/PartsStockList";
 import { CartButton } from "@/components/diagrams/PartOrderCartDialog";
@@ -115,7 +116,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
   const { toast } = useToast();
   // 영역(부품 상자) 편집은 「부품 도면 등록·편집」 권한이 있는 사람만
   const canEdit = useUserRole().hasPermission("manage_diagrams");
-  const { data: imageUrl, isLoading: imgLoading } = useDiagramImageUrl(diagram.image_path);
+  const { data: imageUrl, isLoading: imgLoading, isError: imgFailed } = useDiagramImageUrl(diagram.image_path);
   const { hotspots: rawHotspots, isLoading, addHotspot, deleteHotspot, updateHotspot } = useHotspots(diagram.id);
   // 드래그 중 위치 (저장 전 미리보기)
   const [overrides, setOverrides] = useState<Record<string, Rect>>({});
@@ -268,7 +269,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
     );
   };
 
-  // 확대는 다음 도면으로 넘어가도 그대로 (이 창에서만 기억)
+  // 영역 편집에서 쓰는 배율 (이 창에서만 기억). 볼 때는 SheetTapView가 두 손가락·휠로 키운다
   const [zoom, setZoomState] = useState(() => {
     if (diagram.kind === "photo") return 1; // 사진은 표시한 부품이 한눈에 보이게 전체부터
     try { const z = Number(sessionStorage.getItem(ZOOM_KEY)); if (ZOOM_STEPS.includes(z)) return z; } catch { /* 저장소 못 씀 */ }
@@ -336,13 +337,14 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
   const links = hotspots.filter((h) => h.target_diagram_id);
   // 기존 도면은 그림 번호를 대조하고 새 표는 변경 행의 번호를 함께 본다.
   const calloutNos = new Set([...calloutOf.values(), ...catalogRows.map(r => r.data.no)]);
+  // 부품을 찾아 들어왔으면 그 번호가 가운데에 오게
+  const foundSpot = initialPartCode ? hotspots.find((h) => h.callout_no && !h.target_diagram_id && h.part_code === initialPartCode) ?? null : null;
   const pageParts = uniqueCodes.filter((h) => h.part_code.trim());
   const cartShown = !onPickParts && !editing && cartItems.length > 0;
   const trashShown = !!onTrash && !onPickParts && !editing;
 
   return (
     <div ref={rootRef} className="space-y-3">
-      <ZoomBar zoom={zoom} setZoom={setZoom} />
       {/* 상단 바 */}
       <div className="flex items-center gap-2 flex-wrap">
         <Button variant="ghost" size="sm" onClick={onBack} className="gap-1.5">
@@ -430,12 +432,24 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
 
       {editing && !isPhoto && <CalloutAutoFind diagramId={diagram.id} imageUrl={imageUrl} hotspots={rawHotspots} />}
 
-      {/* 도면 이미지 */}
+      {/* 도면 이미지: 볼 때는 확대·누르기, 편집할 때는 상자 그리기 */}
+      {!editing ? (
+        <SheetTapView src={imageUrl} failed={imgFailed} title={diagram.title} photo={isPhoto} hotspots={hotspots} at={foundSpot}
+          tone={(h) => ({ on: h.target_diagram_id ? undefined : checked.has(h.part_code) ? "checked" : selected?.code === h.part_code ? "selected" : undefined, ring: photoRing(h.part_code) })}
+          linkTitle={(h) => byId.get(h.target_diagram_id ?? "")?.title ?? h.part_name ?? "연결된 도면"}
+          nameOf={(h) => byCode.get(h.part_code)?.part_name ?? h.part_name}
+          noOf={(h) => h.fitment?.no ?? h.callout_no ?? calloutOf.get(h.part_code) ?? null}
+          action={checkMode ? "체크돼요" : onPickParts ? `${pickTarget}에 담겨요` : undefined}
+          onPick={(h) => { if (checkMode && !h.target_diagram_id) toggleCheck(h.part_code); else openHotspot(h); }}>
+          {marks.length > 0 && <MarkDots marks={marks} onPick={openMark} />}
+        </SheetTapView>
+      ) : (<>
+      <ZoomBar zoom={zoom} setZoom={setZoom} />
       <div className="w-full overflow-auto rounded-xl border bg-card max-h-[75vh] sm:max-h-none overscroll-contain">
       <div
         ref={containerRef}
         style={{ width: `${zoom * 100}%` }}
-        className={`relative select-none rounded-xl overflow-hidden border bg-card ${editing ? "touch-none cursor-crosshair" : ""}`}
+        className="relative select-none rounded-xl overflow-hidden border bg-card touch-none cursor-crosshair"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -451,38 +465,16 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
           <button
             key={h.id}
             type="button"
-            className={`absolute rounded-md border-2 transition-colors before:absolute before:-inset-3 before:content-[''] ${
-              !editing && !h.target_diagram_id && checked.has(h.part_code)
-                ? "border-success bg-success/35 ring-4 ring-success/40 z-20 rounded-full"
-                : !editing && selected?.code === h.part_code && !h.target_diagram_id
-                ? "border-amber-400 bg-amber-400/40 ring-4 ring-amber-400/50 z-20 rounded-full"
-                : editing
-                ? "border-amber-400/80 bg-amber-400/15"
-                : h.callout_no
-                  ? `border-primary/70 bg-primary/10 hover:bg-primary/30 active:bg-primary/40 rounded-full${photoRing(h.part_code)}`
-                : h.target_diagram_id
-                  ? "border-primary/80 bg-primary/10 hover:bg-primary/25 active:bg-primary/35"
-                  : "border-transparent hover:border-primary hover:bg-primary/20 active:bg-primary/30"
-            }`}
-            style={{ left: `${h.x}%`, top: `${h.y}%`, width: `${h.w}%`, height: `${h.h}%`, cursor: editing ? "move" : undefined }}
+            className="absolute rounded-md border-2 border-amber-400/80 bg-amber-400/15 before:absolute before:-inset-3 before:content-['']"
+            style={{ left: `${h.x}%`, top: `${h.y}%`, width: `${h.w}%`, height: `${h.h}%`, cursor: "move" }}
             onPointerDown={(e) => startDrag(e, h, "move")}
             onPointerMove={moveDrag}
             onPointerUp={(e) => endDrag(e, h)}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (editing) return;
-              if (checkMode && !h.target_diagram_id) toggleCheck(h.part_code);
-              else openHotspot(h);
-            }}
+            onClick={(e) => e.stopPropagation()}
           >
-            <span
-              className={`absolute -top-4 left-0 text-[9px] leading-none px-1 py-0.5 rounded whitespace-nowrap font-mono ${
-                editing || (selected?.code === h.part_code && !h.target_diagram_id) ? "bg-amber-400 text-black font-bold text-[11px]" : h.target_diagram_id ? "bg-primary text-primary-foreground font-sans text-[11px]" : "bg-primary text-primary-foreground opacity-0 hover:opacity-100"
-              }`}
-            >
+            <span className={`absolute -top-4 left-0 text-[11px] leading-none px-1 py-0.5 rounded whitespace-nowrap bg-amber-400 text-black font-bold ${h.target_diagram_id ? "" : "font-mono"}`}>
               {h.target_diagram_id ? (byId.get(h.target_diagram_id)?.title ?? h.part_name) : h.part_code}
             </span>
-            {editing && (
               <span
                 role="button"
                 tabIndex={0}
@@ -496,8 +488,6 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
               >
                 <Trash2 className="h-3 w-3" />
               </span>
-            )}
-            {editing && (
               <span
                 aria-label="크기 조절"
                 className="absolute -bottom-1.5 -right-1.5 h-3.5 w-3.5 rounded-sm bg-amber-400 border border-background z-10 cursor-nwse-resize"
@@ -505,11 +495,8 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
                 onPointerMove={moveDrag}
                 onPointerUp={(e) => endDrag(e, h)}
               />
-            )}
           </button>
         ))}
-
-        {!editing && marks.length > 0 && <MarkDots marks={marks} onPick={openMark} />}
 
         {/* 그리는 중인 상자 */}
         {drawRect && (
@@ -520,6 +507,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
         )}
       </div>
       </div>
+      </>)}
 
       {checkMode && (
         <div className="flex items-center gap-2 flex-wrap text-xs rounded-lg bg-success/10 text-success px-3 py-2">
@@ -561,13 +549,14 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
         </div>
       )}
       {!editing && !checkMode && (
-        <p className="text-xs text-muted-foreground flex items-center gap-1.5">
-          <MousePointerClick className="h-3.5 w-3.5" />
+        <p className="text-xs text-muted-foreground">
+          <MousePointerClick className="mr-1.5 inline h-3.5 w-3.5 align-[-0.2em]" />
           {isPhoto
             ? marks.length > 0 ? "번호를 누르면 그 부품의 재고·위치와 도면을 볼 수 있어요." : "사진의 파란 상자를 누르면 해당 부위의 부품 도면으로 이동합니다."
             : onPickParts
             ? `도면 위 부품이나 아래 목록을 누르면 ${pickTarget}에 담습니다. 여러 개는 「체크」로 고른 뒤 한 번에 담으세요.`
-            : "도면 위 부품 영역을 누르면 재고 위치·가격과 수리 이력을 볼 수 있습니다. 아래 부품 목록을 눌러도 됩니다."}
+            : "번호를 누르면 재고 위치·가격과 수리 이력을 볼 수 있습니다. 아래 부품 목록을 눌러도 됩니다."}
+          <span className="hidden [@media(pointer:coarse)]:inline"> 두 손가락으로 벌리면 커져요.</span>
         </p>
       )}
 
@@ -581,7 +570,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
       {pictured.length > 0 && !editing && (
         <section className="rounded-xl border bg-card px-3 pb-1.5 pt-2.5" aria-label="이 도면의 실물 사진">
           <h3 className="mb-2 flex flex-wrap items-baseline gap-x-2 text-sm font-semibold">실물 사진 {pictured.length}개
-            <span className="text-xs font-normal text-muted-foreground">누르면 크게 보여요{pictured.some((h) => calloutOf.has(h.part_code) && hotspots.some((x) => x.callout_no && x.part_code === h.part_code)) ? " · 그림에 테두리가 있는 번호예요" : ""}</span></h3>
+            <span className="text-xs font-normal text-muted-foreground">누르면 크게 보여요{pictured.some((h) => calloutOf.has(h.part_code) && hotspots.some((x) => x.callout_no && x.part_code === h.part_code)) ? " · 그림에 초록·노랑 테두리가 있는 번호예요" : ""}</span></h3>
           <PartPhotoStrip onPick={setPhotoOf} tiles={pictured.map((h) => {
             const list = photosOf.get(photoKey(h.part_code))!;
             return { key: h.part_code, of: list[0], no: calloutOf.get(h.part_code), label: h.part_name || h.part_code, extra: list.length > 1 ? `사진 ${list.length}장` : null };
@@ -762,7 +751,6 @@ function ZoomBar({ zoom, setZoom }: { zoom: number; setZoom: (z: number) => void
       <Button variant="outline" size="icon" className="h-8 w-8" disabled={idx >= steps.length - 1} onClick={() => setZoom(steps[Math.min(steps.length - 1, idx + 1)])} aria-label="확대">
         <ZoomIn className="h-4 w-4" />
       </Button>
-      <span className="text-[11px] text-muted-foreground ml-1 sm:hidden">손가락으로 밀어서 이동</span>
     </div>
   );
 }
