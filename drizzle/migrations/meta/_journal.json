@@ -911,6 +911,13 @@
       "when": 1798021609985,
       "tag": "0129_photo_part_marks",
       "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1798032692469,
+      "tag": "0130_photo_mark_areas",
+      "breakpoints": true
     }
   ]
 }

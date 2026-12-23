@@ -5,17 +5,18 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { ZoomPane } from "@/components/diagrams/ZoomPane";
 import { StatusChip } from "@/components/diagrams/PhotoMarks";
 import { isBundledDiagramImage, useDiagramImageUrl, useDiagramThumbUrls } from "@/hooks/useDiagrams";
-import { cropBox, markWho, zoomFor, type PartPhoto, type PhotoMark } from "@/lib/photoMatch";
+import { boxOfMark, cropBox, cropTo, markWho, unionBox, zoomFor, type PartPhoto, type PhotoMark } from "@/lib/photoMatch";
 import { cn } from "@/lib/utils";
 
-/** 부품 자리를 가리지 않는 동그라미 (확인함 = 초록, 추정 = 노랑) */
+/** 부품 자리를 가리지 않는 네모, 점만 찍어 둔 것은 동그라미 (확인함 = 초록, 추정 = 노랑) */
 function Rings({ marks, className }: { marks: PhotoMark[]; className: string }) {
   return (
     <>
-      {marks.map((m) => (
-        <span key={m.id} className={cn("pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] shadow-[0_0_0_1.5px_#fff,inset_0_0_0_1.5px_#fff]", className,
-          m.status === "확인함" ? "border-emerald-500" : "border-amber-400")} style={{ left: `${m.x}%`, top: `${m.y}%` }} />
-      ))}
+      {marks.map((m) => {
+        const b = boxOfMark(m);
+        return <span key={m.id} className={cn("pointer-events-none absolute border-[3px] shadow-[0_0_0_1.5px_#fff,inset_0_0_0_1.5px_#fff]", b ? "rounded-md" : cn("-translate-x-1/2 -translate-y-1/2 rounded-full", className),
+          m.status === "확인함" ? "border-emerald-500" : "border-amber-400")} style={b ? { left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%` } : { left: `${m.x}%`, top: `${m.y}%` }} />;
+      })}
     </>
   );
 }
@@ -27,7 +28,8 @@ function PhotoCrop({ of, thumb }: { of: PartPhoto; thumb: string | null | undefi
   const small = bad || isBundledDiagramImage(of.photo.image_path) ? null : thumb;
   const { data: full } = useDiagramImageUrl(small === null ? of.photo.image_path : null);
   const url = small || full;
-  const at = ratio ? cropBox(of.marks, ratio) : null;
+  const area = boxOfMark(of.marks[0]);
+  const at = ratio ? (area ? cropTo(area, ratio) : cropBox(of.marks, ratio)) : null;
   return (
     <span className="relative block aspect-[4/3] w-full overflow-hidden rounded-lg bg-muted">
       <span className="absolute" style={at ? { left: `${at.left}%`, top: `${at.top}%`, width: `${at.width}%`, height: `${at.height}%` } : { inset: 0, opacity: 0 }}>
@@ -82,7 +84,8 @@ export function PartPhotoDialog({ part, photos, start, onClose, onOpenPhoto, act
   const { data: url, isError } = useDiagramImageUrl(now?.photo.image_path ?? null);
   if (!now) return null;
   const mark = now.marks[0];
-  const near = zoomFor(now.marks, 2);
+  const boxes = now.marks.map(boxOfMark), area = boxes.every((b) => b) ? unionBox(boxes.map((b) => b!)) : null;
+  const near = area ? { area } : zoomFor(now.marks, 2);
   return (
     <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
       <DialogContent hideClose onOpenAutoFocus={(e) => e.preventDefault()}

@@ -3,13 +3,20 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { needsPartSearch, type PartHit } from "@/lib/diagramSearch";
 import { jdVariants } from "@/lib/partSearch";
-import { photoKey, type PartPhotoRow, type PhotoMark } from "@/lib/photoMatch";
+import { photoKey, type Box, type PartPhotoRow, type PhotoMark } from "@/lib/photoMatch";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- 자동으로 만든 타입에 이 표가 없다
 const db = supabase as any;
 const KEY = "photo-marks";
 const NONE: PhotoMark[] = [];
 const NO_ROWS: PartPhotoRow[] = [];
+const SIZES = ["w", "h", "sheet_x", "sheet_y", "sheet_w", "sheet_h"] as const;
+/** 숫자 칸이 글자로 오더라도 숫자로 */
+const read = <T extends PhotoMark>(m: T): T => {
+  const out = { ...m, x: Number(m.x), y: Number(m.y) };
+  for (const k of SIZES) out[k] = m[k] == null ? null : Number(m[k]);
+  return out;
+};
 
 /** 사진 한 장에 찍힌 부품 (찍은 순서) */
 export function usePhotoMarks(photoId: string | null) {
@@ -19,7 +26,7 @@ export function usePhotoMarks(photoId: string | null) {
     queryFn: async () => {
       const { data, error } = await db.from("photo_part_marks").select("*").eq("photo_id", photoId).order("created_at").order("id");
       if (error) throw error;
-      return (data as PhotoMark[]).map((m) => ({ ...m, x: Number(m.x), y: Number(m.y) }));
+      return (data as PhotoMark[]).map(read);
     },
   });
   return { marks: data, isLoading, isError };
@@ -85,21 +92,25 @@ export function usePartPhotos(codes: string[], enabled = true) {
         .select("*, photo:diagrams!photo_part_marks_photo_id_fkey(id, title, model_name, image_path)")
         .in("part_code", list).order("status", { ascending: false }).order("created_at", { ascending: false }).limit(600);
       if (error) throw error;
-      return (data as PartPhotoRow[]).map((m) => ({ ...m, x: Number(m.x), y: Number(m.y) }));
+      return (data as PartPhotoRow[]).map(read);
     },
   });
   return data;
 }
 
-export type MarkInput = Pick<PhotoMark, "photo_id" | "x" | "y" | "part_code" | "part_name" | "diagram_id" | "callout_no" | "status" | "note">;
+export type MarkInput = Pick<PhotoMark, "photo_id" | "x" | "y" | "part_code" | "part_name" | "diagram_id" | "callout_no" | "status" | "note" | (typeof SIZES)[number]>;
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
+/** 사진의 네모 → 저장하는 값 (한가운데 + 크기) */
+export const photoArea = (b: Box) => ({ x: r3(b.x + b.w / 2), y: r3(b.y + b.h / 2), w: r3(b.w), h: r3(b.h) });
+/** 도면의 네모 → 저장하는 값 */
+export const sheetArea = (b: Box | null) => (b ? { sheet_x: r3(b.x), sheet_y: r3(b.y), sheet_w: r3(b.w), sheet_h: r3(b.h) } : { sheet_x: null, sheet_y: null, sheet_w: null, sheet_h: null });
 
 export function usePhotoMarkEdits() {
   const qc = useQueryClient();
   const refresh = () => qc.invalidateQueries({ queryKey: [KEY] });
   const add = useMutation({
     mutationFn: async (m: MarkInput) => {
-      const { data, error } = await db.from("photo_part_marks").insert({ ...m, x: r3(m.x), y: r3(m.y) }).select("id").single();
+      const { data, error } = await db.from("photo_part_marks").insert(m).select("id").single();
       if (error) throw error;
       return data.id as string;
     },
@@ -107,8 +118,6 @@ export function usePhotoMarkEdits() {
   });
   const update = useMutation({
     mutationFn: async ({ id, ...patch }: Partial<MarkInput> & { id: string }) => {
-      if (patch.x != null) patch.x = r3(patch.x);
-      if (patch.y != null) patch.y = r3(patch.y);
       const { data, error } = await db.from("photo_part_marks").update(patch).eq("id", id).select("id");
       if (error) throw error;
       if (!data?.length) throw new Error("이미 지워졌거나 고칠 권한이 없어요.");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bigBookFirst, centerOf, centerOn, clampView, cropBox, fitSize, hitBox, hitMark, linkedSheet, markWho, MAX_ZOOM, partOfSpot, partPhotos, photoBooks, photoKey, photoTitles, progressText, sheetParts, spotsOfPart, zoomAround, zoomFor, type PartPhotoRow } from "./photoMatch";
+import { badgeOf, bigBookFirst, boxAround, boxOfMark, centerOf, centerOn, clampView, cropBox, cropTo, fitSize, hitBox, hitMark, hitPart, linkedSheet, markWho, MAX_ZOOM, middleOf, partOfSpot, partPhotos, photoBooks, photoKey, photoTitles, progressText, pullCorner, sheetBoxOfMark, sheetParts, spotsOfPart, unionBox, zoomAround, zoomFor, zoomInto, type PartPhotoRow, type PhotoMark } from "./photoMatch";
 
 const box = { w: 390, h: 300 };
 describe("사진·도면 확대와 이동", () => {
@@ -29,6 +29,49 @@ describe("사진·도면 확대와 이동", () => {
   });
 });
 
+describe("부품이 차지하는 네모", () => {
+  const b = { x: 20, y: 30, w: 20, h: 10 };
+  it("누른 자리를 가운데로 놓되 그림 밖으로 나가지 않는다", () => {
+    expect(boxAround({ x: 50, y: 50 }, 20, 10)).toEqual({ x: 40, y: 45, w: 20, h: 10 });
+    expect(boxAround({ x: 2, y: 99 }, 20, 10)).toEqual({ x: 0, y: 90, w: 20, h: 10 });
+    expect(boxAround({ x: 2, y: 99 }, 300, 10)).toMatchObject({ x: 0, w: 100 });
+  });
+  it("모서리를 끌면 맞은편은 그대로 있고, 너무 작아지거나 그림 밖으로 나가지 않는다", () => {
+    const min = { w: 4, h: 4 };
+    expect(pullCorner(b, "se", { x: 60, y: 70 }, min)).toEqual({ x: 20, y: 30, w: 40, h: 40 });
+    expect(pullCorner(b, "nw", { x: 10, y: 35 }, min)).toEqual({ x: 10, y: 35, w: 30, h: 5 });
+    expect(pullCorner(b, "ne", { x: 0, y: 90 }, min)).toEqual({ x: 20, y: 36, w: 4, h: 4 });
+    expect(pullCorner(b, "sw", { x: -50, y: 150 }, min)).toEqual({ x: 0, y: 30, w: 40, h: 70 });
+  });
+  it("네모가 칸에 꽉 차게 당긴다 (작은 부품은 많이, 최대 배율까지)", () => {
+    const fit = fitSize(box, 1.5), z = zoomInto(b, box, fit);
+    expect(z.at).toEqual({ x: 30, y: 35 });
+    expect(z.s * fit.w * 0.2).toBeCloseTo(box.w * 0.62, 6);
+    expect(zoomInto({ x: 0, y: 0, w: 0.2, h: 0.2 }, box, fit).s).toBe(MAX_ZOOM);
+    expect(zoomInto({ x: 0, y: 0, w: 100, h: 100 }, box, fit).s).toBe(1);
+  });
+  it("작은 미리보기 칸에는 네모 전체가 가운데에 들어온다", () => {
+    const c = cropTo(b, 0.75);
+    const mid = { x: c.left + (30 / 100) * c.width, y: c.top + (35 / 100) * c.height };
+    expect(mid.x).toBeCloseTo(50, 6);
+    expect(mid.y).toBeCloseTo(50, 6);
+    expect(c.width * 0.2).toBeLessThanOrEqual(74.01);
+    // 길쭉해서 배율 1에도 못 미치면 그림 전체
+    expect(cropTo({ x: 0, y: 0, w: 100, h: 100 }, 0.75)).toMatchObject({ top: 0, height: 100 });
+  });
+  it("점만 찍은 것은 네모가 없고 번호표가 그 자리에, 네모가 있으면 번호표는 왼쪽 위 모서리에", () => {
+    const m = { x: 30, y: 35, w: null, h: null } as PhotoMark;
+    expect([boxOfMark(m), badgeOf(m), sheetBoxOfMark(m)]).toEqual([null, { x: 30, y: 35 }, null]);
+    const full = { ...m, w: 20, h: 10, sheet_x: 0, sheet_y: 5, sheet_w: 6, sheet_h: 7 };
+    expect(boxOfMark(full)).toEqual(b);
+    expect(badgeOf(full)).toMatchObject({ x: 20, y: 30 });
+    expect(sheetBoxOfMark(full)).toEqual({ x: 0, y: 5, w: 6, h: 7 });
+    expect(middleOf(b)).toEqual({ x: 30, y: 35 });
+    expect(unionBox([b, { x: 0, y: 35, w: 5, h: 30 }])).toEqual({ x: 0, y: 30, w: 40, h: 35 });
+    expect(unionBox([])).toBeNull();
+  });
+});
+
 const spot = (id: string, code: string, o: object = {}) => ({ id, part_code: code, part_name: null as string | null, x: 0, y: 0, w: 2, h: 2, ...o });
 describe("누른 자리에서 부품 찾기", () => {
   const shown = { w: 1000, h: 1000 };
@@ -40,6 +83,16 @@ describe("누른 자리에서 부품 찾기", () => {
     expect(hitBox(boxes, { x: 70, y: 70 }, shown)).toBeNull();
     // 확대하면 같은 %라도 멀리 떨어진 것
     expect(hitBox(boxes, { x: 79, y: 81 }, { w: 4000, h: 4000 })).toBeNull();
+  });
+  it("도면은 번호 → 부품 그림(겹치면 작은 것) → 번호 근처 차례로 찾는다", () => {
+    const spots = [spot("큰", "A", { x: 5, y: 5 }), spot("작은", "B", { x: 40, y: 5 })];
+    const areas = new Map([["큰", { area: { x: 10, y: 10, w: 60, h: 60 } }], ["작은", { area: { x: 30, y: 30, w: 5, h: 5 } }]]);
+    const at = (x: number, y: number) => hitPart(spots, areas, { x, y }, shown)?.id;
+    expect(at(60, 60)).toBe("큰");
+    expect(at(32, 32)).toBe("작은");
+    expect(at(41, 6)).toBe("작은");
+    expect(at(41, 8.3)).toBe("작은"); // 번호에서 살짝 빗나감 (그림 밖)
+    expect(at(90, 90)).toBeUndefined();
   });
   it("점은 가장 가까운 것 하나", () => {
     const marks = [{ id: 1, x: 10, y: 10 }, { id: 2, x: 11.5, y: 10 }];
