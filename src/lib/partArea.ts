@@ -6,6 +6,7 @@
  *
  * 줄 굵기·부품 크기의 기준은 가로 2,400칸(PAGE_W)으로 그린 책 한 쪽에서 쟀다.
  * 얀마 YR8D 20장 440곳: 438곳에서 자리를 얻었고 그중 약 30곳은 줄 끝 둘레만(sure = false).
+ * 여러 번호를 묶는 조합 번호는 묶인 부품들을 감싼다(grouped). 같은 책 266장에서 40곳이 달라졌고 눈으로 확인했다.
  */
 import { unionBox, type Box } from "./photoMatch";
 
@@ -235,6 +236,39 @@ function onBracket(ink: Ink, l: Leader): boolean {
 }
 
 /**
+ * 「연료탱크조합」처럼 여러 번호를 묶는 번호 → 묶인 번호들.
+ * 묶음선은 한쪽에 묶는 번호 하나, 반대쪽에 묶인 번호 여럿을 달고 있다: 선이 번호의 어느 옆에 닿는지로 가른다.
+ */
+function grouped(m: Uint8Array, W: number, r: Rect, rects: readonly Rect[]): number[][] {
+  const { of, blobs } = label(m, W, r);
+  const near = new Map<number, { j: number; side: number }[]>();
+  rects.forEach((q, j) => {
+    const x0 = Math.round(q.x0), x1 = Math.round(q.x1), y0 = Math.round(q.y0), y1 = Math.round(q.y1), cx = (x0 + x1) >> 1, cy = (y0 + y1) >> 1;
+    const see = (x: number, y: number) => (x >= r.x0 && y >= r.y0 && x < r.x1 && y < r.y1 ? of[y * W + x] : 0);
+    // 번호 가운데 높이(폭)에서 바깥으로 조금 나간 자리만 본다: 가지는 번호 한가운데를 향한다
+    for (let side = 0; side < 4; side++) {
+      const ids = new Set<number>();
+      for (let out = 1; out <= 12; out++) for (let k = -4; k <= 4; k++) {
+        const id = side === 0 ? see(x0 - out, cy + k) : side === 1 ? see(x1 + out, cy + k) : side === 2 ? see(cx + k, y0 - out) : see(cx + k, y1 + out);
+        if (id) ids.add(id);
+      }
+      for (const id of ids) near.set(id, [...(near.get(id) ?? []), { j, side }]);
+    }
+  });
+  const kids: number[][] = rects.map(() => []);
+  for (const [id, list] of near) {
+    if (list.length < 3) continue;
+    const b = blobs[id];
+    if (b.n > (b.x1 - b.x0 + b.y1 - b.y0) * 20) continue; // 줄이 아니라 그림이 번호들 옆을 지나간다
+    const most = [0, 1, 2, 3].map((v) => list.filter((e) => e.side === v).length), top = most.indexOf(Math.max(...most));
+    // 묶인 번호의 지시선이 돌아와 같은 덩어리에 닿기도 한다(호스가 묶음선을 가로지를 때): 묶인 쪽에 있으면 묶인 번호다
+    const rest = new Set(list.filter((e) => e.side === top).map((e) => e.j)), heads = new Set(list.map((e) => e.j).filter((j) => !rest.has(j)));
+    if (heads.size === 1 && rest.size > 1) kids[[...heads][0]] = [...rest];
+  }
+  return kids;
+}
+
+/**
  * 번호마다 그 부품 그림의 네모. 지시선을 못 찾은 번호는 빠진다.
  * img = 부품표를 뺀 그림만, 자리는 모두 그 그림에 대한 %.
  * 이웃과 이어져 어디까지가 부품인지 모르면 줄 끝 둘레만 준다(sure = false).
@@ -254,6 +288,7 @@ export function partAreas<K>(img: Picture, callouts: readonly { key: K; box: Box
   const leaders = rects.map((b) => ((b.y0 + b.y1) / 2 < r.y1 && (b.x0 + b.x1) / 2 < r.x1 ? leaderOf(ink, b) : []));
   const last = leaders.map((path) => path[path.length - 1]);
   const bracket = last.map((l) => !!l && onBracket(ink, l));
+  const kids = grouped(m, W, r, rects);
   // 번호와 지시선을 지워야 부품끼리 이어 붙지 않는다
   const wipe = (x0: number, y0: number, x1: number, y1: number) => {
     for (let y = Math.max(0, Math.round(y0)); y <= Math.min(H - 1, Math.round(y1)); y++)
@@ -276,10 +311,9 @@ export function partAreas<K>(img: Picture, callouts: readonly { key: K; box: Box
   const lines = label(m, W, r);
   const wide = (b: Rect) => Math.max(b.x1 - b.x0, b.y1 - b.y0) + 1;
   const grow = (b: Rect, n: number): Rect => ({ x0: b.x0 - n, y0: b.y0 - n, x1: b.x1 + n, y1: b.y1 + n });
-  const out = new Map<K, PartArea>();
-  callouts.forEach(({ key }, i) => {
+  const boxes: ({ b: Rect; sure: boolean } | null)[] = callouts.map((_, i) => {
     const l = last[i];
-    if (!l) return;
+    if (!l) return null;
     const k = touching(lines.of, W, H, l, 8);
     const use = shared[i] && open.at[i] ? open : full, id = use.at[i];
     const solid = id && use.blobs[id].n > 12 ? grow(use.blobs[id], CUT) : null, drawn = k ? lines.blobs[k] : null;
@@ -292,6 +326,24 @@ export function partAreas<K>(img: Picture, callouts: readonly { key: K; box: Box
       b = { x0: x - half, y0: y - half, x1: x + half, y1: y + half };
       sure = false;
     }
+    return { b, sure };
+  });
+  // 묶는 번호는 묶인 부품들을 모두 감싼다 (묶음 안에 또 묶음이 있을 수 있다)
+  const around = (i: number, seen: Set<number>): { b: Rect; sure: boolean } | null => {
+    if (seen.has(i)) return null;
+    seen.add(i);
+    // 이미 부품 그림을 찾았으면 그대로 두고, 못 찾았거나 묶음선 자체(가늘고 긴 줄)를 잡았을 때만 묶인 것들을 본다
+    const own = boxes[i], w = own ? own.b.x1 - own.b.x0 : 0, h = own ? own.b.y1 - own.b.y0 : 0;
+    if (own?.sure && !(Math.min(w, h) < 30 && Math.max(w, h) > Math.min(w, h) * 5) && !(bracket[i] && kids[i].length >= 5)) return own;
+    const parts = kids[i].flatMap((j) => around(j, seen) ?? []);
+    if (parts.length < 2) return own;
+    return { b: { x0: Math.min(...parts.map((p) => p.b.x0)), y0: Math.min(...parts.map((p) => p.b.y0)), x1: Math.max(...parts.map((p) => p.b.x1)), y1: Math.max(...parts.map((p) => p.b.y1)) }, sure: parts.every((p) => p.sure) };
+  };
+  const out = new Map<K, PartArea>();
+  callouts.forEach(({ key }, i) => {
+    const a = around(i, new Set());
+    if (!a) return;
+    const { b, sure } = a;
     // 아주 작은 부품도 네모가 눈에 띄게
     const pad = Math.max(3, (29 - wide(b)) / 2);
     const x0 = Math.max(0, b.x0 - pad), y0 = Math.max(0, b.y0 - pad), x1 = Math.min(W, b.x1 + pad), y1 = Math.min(H, b.y1 + pad);
