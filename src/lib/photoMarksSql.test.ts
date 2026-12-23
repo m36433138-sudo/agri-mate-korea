@@ -1,4 +1,4 @@
-/** 0129_photo_part_marks.sql 을 임시 Postgres(PGlite)에서 돌려 보는 시험 (.pgtmp 에 받아 두었을 때만) */
+/** 0129_photo_part_marks.sql, 0130_photo_mark_areas.sql 을 임시 Postgres(PGlite)에서 돌려 보는 시험 (.pgtmp 에 받아 두었을 때만) */
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -31,7 +31,7 @@ INSERT INTO public.diagrams (id, title, model_name, kind, catalog_edition) VALUE
   ('${SHEET}', 'Fig.1', '기종A', 'diagram', '책1'), ('${SHEET2}', 'Fig.2', '기종A', 'diagram', '책1'), ('${OTHER}', 'Fig.1', '기종B', 'diagram', '책2');
 INSERT INTO public.diagram_hotspots (diagram_id, part_code) VALUES ('${SHEET}', 'AAA111-00010'), ('${SHEET}', 'AAA111-00010'), ('${SHEET}', 'AAA111-00020'), ('${SHEET2}', 'AAA111-00030'), ('${OTHER}', 'AAA111-00010');`;
 
-describe.skipIf(!existsSync(LIB))("0129 사진 ↔ 도면 맞추기 SQL (임시 Postgres)", () => {
+describe.skipIf(!existsSync(LIB))("0129·0130 사진 ↔ 도면 맞추기 SQL (임시 Postgres)", () => {
   type Row = Record<string, unknown>;
   let q: <T = Row>(sql: string, p?: unknown[]) => Promise<T[]>;
   const as = async (uid: string | null) => { await q("RESET ROLE"); await q("SELECT set_config('app.uid', $1, false)", [uid ?? ""]); await q("SET ROLE authenticated"); };
@@ -45,7 +45,33 @@ describe.skipIf(!existsSync(LIB))("0129 사진 ↔ 도면 맞추기 SQL (임시 
     const db = new PGlite();
     await db.exec(BASE);
     await db.exec(readFileSync("drizzle/migrations/0129_photo_part_marks.sql", "utf8"));
+    // 0130 전에 점만 찍어 둔 것은 그대로 남아야 한다
+    await db.exec(`INSERT INTO public.photo_part_marks (id, photo_id, x, y, part_code) VALUES ('${id(50)}', '${PHOTO}', 12.345, 67.89, 'OLD111-00001')`);
+    await db.exec(readFileSync("drizzle/migrations/0130_photo_mark_areas.sql", "utf8"));
     q = async (sql, p) => (await db.query(sql, p)).rows;
+  });
+
+  it("예전에 찍은 점은 그대로 두고 네모만 비어 있다", async () => {
+    await as(TECH);
+    const [old] = await q("SELECT * FROM public.photo_part_marks WHERE id = $1", [id(50)]);
+    expect(old).toMatchObject({ part_code: "OLD111-00001", w: null, h: null, sheet_x: null, sheet_h: null });
+    expect([Number(old.x), Number(old.y)]).toEqual([12.345, 67.89]);
+    await q("DELETE FROM public.photo_part_marks");
+  });
+
+  it("사진·도면 네모는 다 있거나 다 비어야 하고, 예전 화면이 부품만 바꾸면 앞 부품의 도면 네모를 비운다", async () => {
+    await as(TECH);
+    const sheet = { sheet_x: 1, sheet_y: 2, sheet_w: 3, sheet_h: 4 };
+    await expect(add({ w: 10 })).rejects.toThrow(/photo_part_marks_area_chk/);
+    await expect(add({ w: 10, h: 0 })).rejects.toThrow(/photo_part_marks_area_chk/);
+    await expect(add({ sheet_x: 1 })).rejects.toThrow(/photo_part_marks_sheet_area_chk/);
+    await expect(add({ ...sheet, sheet_x: 98 })).rejects.toThrow(/photo_part_marks_sheet_area_chk/);
+    const m = await add({ w: 10, h: 20, ...sheet });
+    const set = async (sql: string) => (await q(`UPDATE public.photo_part_marks SET ${sql} WHERE id = $1 RETURNING *`, [m.id]))[0];
+    expect(Number((await set("status = '확인함'")).sheet_w)).toBe(3);
+    expect(Number((await set("part_code = 'AAA111-00020', callout_no = '2', sheet_w = 5")).sheet_w)).toBe(5);
+    expect(await set("part_code = 'AAA111-00030'")).toMatchObject({ sheet_x: null, sheet_h: null, w: "10.000" });
+    await q("DELETE FROM public.photo_part_marks");
   });
 
   it("찍은 사람은 서버가 적고, 확인하면 확인한 사람이 남고, 다시 추정으로 돌리면 지워진다", async () => {
@@ -114,7 +140,7 @@ describe.skipIf(!existsSync(LIB))("0129 사진 ↔ 도면 맞추기 SQL (임시 
 
   it("사진이나 도면을 휴지통에 넣었다가 되살리면 점과 찍은 사람·확인한 사람이 그대로 돌아온다", async () => {
     await as(TECH);
-    const m = await add({ status: "확인함", note: "메모" });
+    const m = await add({ status: "확인함", note: "메모", w: 10, h: 20, sheet_x: 1, sheet_y: 2, sheet_w: 3, sheet_h: 4 });
     const now = async () => (await q("SELECT * FROM public.photo_part_marks WHERE id = $1", [m.id]))[0];
     await as(SENIOR);
     const trash = async (d: string) => (await q<{ t: string }>("SELECT public.trash_diagram($1) t", [d]))[0].t;
@@ -126,9 +152,9 @@ describe.skipIf(!existsSync(LIB))("0129 사진 ↔ 도면 맞추기 SQL (임시 
     expect(await now()).toEqual(m);
     // 도면만: 점과 부품번호는 남고, 되살리면 다시 이어진다
     const t2 = await trash(SHEET);
-    expect(await now()).toMatchObject({ diagram_id: null, part_code: "AAA111-00010", status: "확인함", confirmed_by_name: "직원A" });
+    expect(await now()).toMatchObject({ diagram_id: null, part_code: "AAA111-00010", status: "확인함", confirmed_by_name: "직원A", sheet_x: m.sheet_x });
     await restore(t2);
-    expect(await now()).toMatchObject({ diagram_id: SHEET, created_by_name: "직원A", confirmed_by_name: "직원A" });
+    expect(await now()).toMatchObject({ diagram_id: SHEET, created_by_name: "직원A", confirmed_by_name: "직원A", sheet_w: m.sheet_w, w: m.w });
     // 둘 다: 도면이 아직 없으면 도면 없이 돌아오고, 도면을 되살리면 이어진다
     const [t3, t4] = [await trash(SHEET), await trash(PHOTO)];
     await restore(t4);

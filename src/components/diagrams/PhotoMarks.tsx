@@ -1,18 +1,29 @@
 import { Check, HelpCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { markWho, type PhotoMark } from "@/lib/photoMatch";
+import { badgeOf, boxOfMark, markWho, type PhotoMark } from "@/lib/photoMatch";
 
 const tone = (m: Pick<PhotoMark, "status">) => (m.status === "확인함" ? "bg-emerald-600 text-white" : "bg-amber-400 text-black");
 
-/** 사진 위의 번호 점. onPick이 없으면 누르기는 바깥(확대 칸)에서 처리한다 */
-export function MarkDots({ marks, selected, faded, onPick }: { marks: PhotoMark[]; selected?: string | null; faded?: boolean; onPick?: (m: PhotoMark) => void }) {
+/**
+ * 사진 위의 번호표와 부품 네모. 네모가 있으면 번호표는 부품을 가리지 않게 모서리에 붙는다.
+ * onPick이 없으면 누르기는 바깥(확대 칸)에서 처리한다. numbers = 번호를 매기는 목록(일부만 보일 때)
+ */
+export function MarkDots({ marks, numbers = marks, selected, faded, onPick }: { marks: PhotoMark[]; numbers?: PhotoMark[]; selected?: string | null; faded?: boolean; onPick?: (m: PhotoMark) => void }) {
   return (
     <>
-      {marks.map((m, i) => {
+      {marks.map((m) => {
+        const b = boxOfMark(m), on = selected === m.id;
+        return b && (
+          <span key={`area-${m.id}`} className={cn("pointer-events-none absolute rounded-md border-2 shadow-[0_0_0_1px_#fff,inset_0_0_0_1px_#fff]", m.status === "확인함" ? "border-emerald-600" : "border-amber-400",
+            on ? "z-10 border-[3px] ring-4 ring-primary/70" : faded ? "opacity-30" : "opacity-80")} style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%` }} />
+        );
+      })}
+      {marks.map((m) => {
+        const i = numbers.indexOf(m), at = badgeOf(m);
         const on = selected === m.id;
         const cls = cn("absolute z-10 flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white text-[11px] font-bold tabular-nums shadow-md",
           tone(m), on && "z-20 ring-4 ring-primary/70", faded && !on && "opacity-50");
-        const style = { left: `${m.x}%`, top: `${m.y}%` };
+        const style = { left: `${at.x}%`, top: `${at.y}%` };
         return onPick
           ? <button key={m.id} type="button" className={cn(cls, "before:absolute before:-inset-2.5 before:content-['']")} style={style} onClick={(e) => { e.stopPropagation(); onPick(m); }}
               aria-label={`${i + 1}번 ${m.part_name ?? ""} ${m.part_code} ${m.status}`}>{i + 1}</button>

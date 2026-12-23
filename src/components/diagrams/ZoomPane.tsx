@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { ImageOff, Loader2, Maximize, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { MAX_ZOOM, centerOf, centerOn, clampView, fitSize, zoomAround, type Point, type Size, type View } from "@/lib/photoMatch";
+import { MAX_ZOOM, centerOf, centerOn, clampView, fitSize, zoomAround, zoomInto, type Box, type Point, type Size, type View } from "@/lib/photoMatch";
 
 type Cam = { at: Point; s: number };
 const WHOLE: Cam = { at: { x: 50, y: 50 }, s: 1 };
+/** 한 자리를 가운데로(s가 없으면 지금 크기 그대로) / 네모가 칸에 꽉 차게 */
+export type Focus = { key: string } & ({ at: Point; s?: number } | { area: Box; fill?: number });
 
 /**
  * 사진·도면 한 장을 두 손가락(휴대폰)이나 휠(PC)로 키우고 끌어서 움직이는 칸.
@@ -16,8 +18,11 @@ export function ZoomPane({ src, failed, alt, focus, onTap, children, className, 
   src: string | null | undefined;
   failed?: boolean;
   alt: string;
-  /** key가 바뀌면 그 자리를 가운데로 당겨 보여 준다. s가 없으면 지금 크기 그대로 */
-  focus?: { key: string; at: Point; s?: number } | null;
+  /**
+   * key가 바뀌면 그 자리를 당겨 보여 준다. area로 당긴 동안은 칸 크기가 바뀌어도(위아래로 나뉘기, 자판) 다시 맞추고,
+   * 사람이 손으로 움직이면 그만둔다. focus가 없어지면 당기기 전에 보던 곳으로 돌아간다.
+   */
+  focus?: Focus | null;
   onTap?: (p: Point, shown: Size) => void;
   children?: ReactNode;
   className?: string;
@@ -30,7 +35,7 @@ export function ZoomPane({ src, failed, alt, focus, onTap, children, className, 
   const [box, setBox] = useState<Size>({ w: 0, h: 0 });
   const [ratio, setRatio] = useState(0);
   const [bad, setBad] = useState(false);
-  const [cam, setCam] = useState<Cam>(focus ? { at: focus.at, s: focus.s ?? 1 } : WHOLE);
+  const [cam, setCam] = useState<Cam>(focus && "at" in focus ? { at: focus.at, s: focus.s ?? 1 } : WHOLE);
 
   useLayoutEffect(() => {
     const e = el.current!;
@@ -41,8 +46,6 @@ export function ZoomPane({ src, failed, alt, focus, onTap, children, className, 
     return () => ro.disconnect();
   }, []);
   useEffect(() => { setBad(false); }, [src]);
-  const focusKey = focus?.key;
-  useEffect(() => { if (focus) setCam((c) => ({ at: focus.at, s: focus.s ?? c.s })); }, [focusKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ready = ratio > 0 && box.w > 0 && box.h > 0;
   const fit = ready ? fitSize(box, ratio) : { w: 0, h: 0 };
@@ -52,6 +55,21 @@ export function ZoomPane({ src, failed, alt, focus, onTap, children, className, 
     lastW.current = fit.w;
     if (keepSize && was && fit.w && was !== fit.w) setCam((c) => ({ ...c, s: Math.min(MAX_ZOOM, Math.max(1, (c.s * was) / fit.w)) }));
   }, [fit.w, keepSize]);
+  const focusKey = focus?.key, close = !!focus && "area" in focus;
+  /** 당기기 전에 보던 곳 (px = 그때 그림의 너비) */
+  const before = useRef<{ at: Point; px: number } | null>(null);
+  const holding = useRef(false);
+  useLayoutEffect(() => {
+    if (close && fit.w && !before.current) before.current = { at: cam.at, px: fit.w * cam.s };
+    holding.current = close;
+    if (focus && "at" in focus) setCam((c) => ({ at: focus.at, s: focus.s ?? c.s }));
+    if (!focus && before.current) {
+      const b = before.current;
+      before.current = null;
+      setCam({ at: b.at, s: fit.w ? Math.min(MAX_ZOOM, Math.max(1, b.px / fit.w)) : 1 });
+    }
+  }, [focusKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => { if (ready && holding.current && focus && "area" in focus) setCam(zoomInto(focus.area, box, fit, focus.fill)); }, [focusKey, ready, box.w, box.h, ratio]); // eslint-disable-line react-hooks/exhaustive-deps
   const view: View = ready ? centerOn(cam.at, cam.s, box, fit) : { s: 1, x: 0, y: 0 };
   const now = useRef({ box, fit, view, ready });
   now.current = { box, fit, view, ready };
@@ -59,6 +77,7 @@ export function ZoomPane({ src, failed, alt, focus, onTap, children, className, 
   const show = (v: View) => {
     const { box: b, fit: f } = now.current;
     now.current.view = v;
+    holding.current = false;
     setCam({ at: centerOf(v, b, f), s: v.s });
   };
   const zoomAt = (s: number, px: number, py: number) => {
@@ -142,7 +161,7 @@ export function ZoomPane({ src, failed, alt, focus, onTap, children, className, 
       <div className="absolute bottom-2 right-2 flex flex-col gap-1">
         <Button type="button" size="icon" variant="secondary" className="h-9 w-9 rounded-full shadow" aria-label="확대" onClick={() => step(1.6)}><ZoomIn className="h-4 w-4" /></Button>
         <Button type="button" size="icon" variant="secondary" className="h-9 w-9 rounded-full shadow" aria-label="축소" disabled={view.s <= 1.01} onClick={() => step(1 / 1.6)}><ZoomOut className="h-4 w-4" /></Button>
-        {view.s > 1.01 && <Button type="button" size="icon" variant="secondary" className="h-9 w-9 rounded-full shadow" aria-label="전체 보기" onClick={() => setCam(WHOLE)}><Maximize className="h-4 w-4" /></Button>}
+        {view.s > 1.01 && <Button type="button" size="icon" variant="secondary" className="h-9 w-9 rounded-full shadow" aria-label="전체 보기" onClick={() => { holding.current = false; setCam(WHOLE); }}><Maximize className="h-4 w-4" /></Button>}
       </div>
     </div>
   );

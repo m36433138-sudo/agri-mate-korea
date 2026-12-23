@@ -19,22 +19,30 @@ export type PhotoMark = {
   confirmed_by_name: string | null;
   confirmed_at: string | null;
   created_at: string;
+  /** 사진에서 부품이 차지하는 네모의 크기(%). (x, y)가 한가운데. 예전에 점만 찍은 것은 없다 */
+  w?: number | null;
+  h?: number | null;
+  /** 도면에서 그 부품 그림의 네모 (왼쪽 위 + 크기, %) */
+  sheet_x?: number | null;
+  sheet_y?: number | null;
+  sheet_w?: number | null;
+  sheet_h?: number | null;
 };
 export type Point = { x: number; y: number };
 
 // ───────── 확대·이동 (값은 px, s = 화면에 꼭 맞춘 크기의 몇 배) ─────────
 export type View = { s: number; x: number; y: number };
 export type Size = { w: number; h: number };
-export const MAX_ZOOM = 8;
+export const MAX_ZOOM = 12;
 
 /** 그림 전체가 들어가는 크기 (ratio = 가로 ÷ 세로) */
 export const fitSize = (box: Size, ratio: number): Size =>
   box.w / Math.max(1, box.h) > ratio ? { w: box.h * ratio, h: box.h } : { w: box.w, h: box.w / ratio };
 
 /** 그림이 칸보다 작으면 가운데, 크면 빈 곳이 안 보이게 */
+const side = (pos: number, room: number, len: number) => (len <= room ? (room - len) / 2 : Math.min(0, Math.max(room - len, pos)));
 export function clampView(v: View, box: Size, fit: Size): View {
   const s = Math.min(MAX_ZOOM, Math.max(1, v.s));
-  const side = (pos: number, room: number, len: number) => (len <= room ? (room - len) / 2 : Math.min(0, Math.max(room - len, pos)));
   return { s, x: side(v.x, box.w, fit.w * s), y: side(v.y, box.h, fit.h * s) };
 }
 
@@ -64,6 +72,40 @@ export function zoomFor(points: Point[], most = 3): { at: Point; s: number } | n
 // ───────── 누른 자리에서 찾기 ─────────
 export type Box = { x: number; y: number; w: number; h: number };
 
+/** 한 점을 가운데로 하는 네모. 그림 밖으로 나가면 안으로 밀어 넣는다 */
+export function boxAround(p: Point, w: number, h: number): Box {
+  const [W, H] = [Math.min(100, w), Math.min(100, h)];
+  return { x: Math.min(100 - W, Math.max(0, p.x - W / 2)), y: Math.min(100 - H, Math.max(0, p.y - H / 2)), w: W, h: H };
+}
+export const middleOf = (b: Box): Point => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
+export type Corner = "nw" | "ne" | "sw" | "se";
+/** 한 모서리를 p로 끌었을 때의 네모 (맞은편 모서리는 그대로, min보다 작아지지 않게) */
+export function pullCorner(b: Box, corner: Corner, p: Point, min: Size): Box {
+  const right = b.x + b.w, bottom = b.y + b.h;
+  const x = Math.min(100, Math.max(0, p.x)), y = Math.min(100, Math.max(0, p.y));
+  const [x0, x1] = corner.endsWith("w") ? [Math.max(0, Math.min(x, right - min.w)), right] : [b.x, Math.min(100, Math.max(x, b.x + min.w))];
+  const [y0, y1] = corner.startsWith("n") ? [Math.max(0, Math.min(y, bottom - min.h)), bottom] : [b.y, Math.min(100, Math.max(y, b.y + min.h))];
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+/** 네모들을 모두 감싸는 네모 */
+export function unionBox(boxes: readonly Box[]): Box | null {
+  if (!boxes.length) return null;
+  const x = Math.min(...boxes.map((b) => b.x)), y = Math.min(...boxes.map((b) => b.y));
+  return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) - x, h: Math.max(...boxes.map((b) => b.y + b.h)) - y };
+}
+/** 네모가 칸의 fill만큼 차게 당겨 볼 때의 가운데와 배율 */
+export const zoomInto = (area: Box, box: Size, fit: Size, fill = 0.62): { at: Point; s: number } => ({
+  at: middleOf(area),
+  s: Math.min(MAX_ZOOM, Math.max(1, Math.min((box.w * fill) / Math.max(0.01, (area.w / 100) * fit.w), (box.h * fill) / Math.max(0.01, (area.h / 100) * fit.h)))),
+});
+
+/** 점에 저장된 사진 네모 / 도면 네모 */
+export const boxOfMark = (m: PhotoMark): Box | null => (m.w && m.h ? boxAround(m, m.w, m.h) : null);
+export const sheetBoxOfMark = (m: PhotoMark): Box | null =>
+  m.sheet_w && m.sheet_h && m.sheet_x != null && m.sheet_y != null ? { x: m.sheet_x, y: m.sheet_y, w: m.sheet_w, h: m.sheet_h } : null;
+/** 번호표 자리: 네모가 있으면 부품을 가리지 않게 왼쪽 위 모서리 */
+export const badgeOf = (m: PhotoMark): Point => boxOfMark(m) ?? { x: m.x, y: m.y };
+
 /** 누른 자리의 상자: 안에 든 것 중 가장 작은 것, 없으면 손가락 너비(tol px) 안에서 가장 가까운 것 */
 export function hitBox<T extends Box>(boxes: readonly T[], p: Point, shown: Size, tol = 18): T | null {
   let inside: T | null = null, near: T | null = null, best = tol;
@@ -75,6 +117,17 @@ export function hitBox<T extends Box>(boxes: readonly T[], p: Point, shown: Size
     else if (d < best) { best = d; near = b; }
   }
   return inside ?? near;
+}
+
+/**
+ * 도면에서 누른 자리의 상자: 번호 바로 위 → 번호 코앞 → 부품 그림 위(겹치면 작은 것) → 번호 근처.
+ * 부품 그림은 넓어서, 번호 옆을 살짝 빗나간 손가락은 번호로 본다.
+ */
+export function hitPart<T extends Box & { id: string }>(spots: readonly T[], areas: ReadonlyMap<string, { area: Box }>, p: Point, shown: Size): T | null {
+  const near = hitBox(spots, p, shown, 8);
+  if (near) return near;
+  const drawn = spots.flatMap((h) => { const a = areas.get(h.id); return a ? [{ ...a.area, spot: h }] : []; });
+  return hitBox(drawn, p, shown, 0)?.spot ?? hitBox(spots, p, shown);
 }
 
 /** 누른 자리에서 가장 가까운 점 */
@@ -208,6 +261,14 @@ export function cropBox(points: Point[], ratio: number, tile: Size = { w: 4, h: 
   const z = zoomFor(points, most) ?? { at: { x: 50, y: 50 }, s: 1 };
   const v = centerOn(z.at, fill * z.s, tile, fit);
   return { left: (v.x / tile.w) * 100, top: (v.y / tile.h) * 100, width: ((fit.w * v.s) / tile.w) * 100, height: ((fit.h * v.s) / tile.h) * 100 };
+}
+
+/** 작은 칸에 네모 하나가 다 보이게 당긴다. 칸에 대한 그림의 크기와 자리(%). most = 그림을 칸 너비의 몇 배까지 키우나 */
+export function cropTo(area: Box, ratio: number, tile: Size = { w: 4, h: 3 }, most = 5, fill = 0.74) {
+  const fit = fitSize(tile, ratio);
+  const s = Math.min(most * Math.max(tile.w / fit.w, tile.h / fit.h), Math.max(1, Math.min((tile.w * fill) / ((area.w / 100) * fit.w), (tile.h * fill) / ((area.h / 100) * fit.h))));
+  const [W, H, at] = [fit.w * s, fit.h * s, middleOf(area)];
+  return { left: (side(tile.w / 2 - (at.x / 100) * W, tile.w, W) / tile.w) * 100, top: (side(tile.h / 2 - (at.y / 100) * H, tile.h, H) / tile.h) * 100, width: (W / tile.w) * 100, height: (H / tile.h) * 100 };
 }
 
 // ───────── 이름·글 ─────────
