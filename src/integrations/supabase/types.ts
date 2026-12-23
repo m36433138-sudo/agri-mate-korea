@@ -6108,13 +6108,19 @@ export type Database = {
           created_by: string | null
           created_by_name: string | null
           diagram_id: string | null
+          h: number | null
           id: string
           note: string | null
           part_code: string
           part_name: string | null
           photo_id: string
+          sheet_h: number | null
+          sheet_w: number | null
+          sheet_x: number | null
+          sheet_y: number | null
           status: string
           updated_at: string
+          w: number | null
           x: number
           y: number
         }
@@ -6128,13 +6134,19 @@ export type Database = {
           created_by?: string | null
           created_by_name?: string | null
           diagram_id?: string | null
+          h?: number | null
           id?: string
           note?: string | null
           part_code: string
           part_name?: string | null
           photo_id: string
+          sheet_h?: number | null
+          sheet_w?: number | null
+          sheet_x?: number | null
+          sheet_y?: number | null
           status?: string
           updated_at?: string
+          w?: number | null
           x: number
           y: number
         }
@@ -6147,13 +6159,19 @@ export type Database = {
           created_by?: string | null
           created_by_name?: string | null
           diagram_id?: string | null
+          h?: number | null
           id?: string
           note?: string | null
           part_code?: string
           part_name?: string | null
           photo_id?: string
+          sheet_h?: number | null
+          sheet_w?: number | null
+          sheet_x?: number | null
+          sheet_y?: number | null
           status?: string
           updated_at?: string
+          w?: number | null
           x?: number
           y?: number
         }
