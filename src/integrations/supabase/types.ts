@@ -83,6 +83,7 @@ export type Database = {
         Row: {
           daily_budget_krw: number
           enabled: boolean
+          feature_daily: NonNullable<Json>
           id: boolean
           per_user_daily: number
           updated_at: string
@@ -93,6 +94,7 @@ export type Database = {
         Insert: {
           daily_budget_krw?: number
           enabled?: boolean
+          feature_daily?: NonNullable<Json>
           id?: boolean
           per_user_daily?: number
           updated_at?: string
@@ -102,6 +104,7 @@ export type Database = {
         Update: {
           daily_budget_krw?: number
           enabled?: boolean
+          feature_daily?: NonNullable<Json>
           id?: boolean
           per_user_daily?: number
           updated_at?: string
@@ -8268,6 +8271,11 @@ export type Database = {
         Returns: Json
       }
       _actor_name: { Args: { p_uid: string }; Returns: string }
+      _ai_feature_daily_ok: { Args: { p: Json }; Returns: boolean }
+      _ai_feature_used: {
+        Args: { p_feature: string; p_user: string }
+        Returns: number
+      }
       _attach_purchase_photos: {
         Args: { p_machine?: string; p_paths: string[]; p_purchase: string }
         Returns: number
@@ -8638,6 +8646,7 @@ export type Database = {
       add_loan_event: { Args: { p: Json }; Returns: string }
       add_machine_unit: { Args: { p: Json }; Returns: Json }
       ai_claim: { Args: { p_feature: string; p_user: string }; Returns: Json }
+      ai_feature_today: { Args: { p_feature: string }; Returns: Json }
       ai_finish: {
         Args: {
           p_cache_read: number
