@@ -35,12 +35,19 @@ async function twice<T>(work: () => Promise<T>): Promise<T> {
   try { return await work(); } catch { await new Promise((r) => setTimeout(r, 1200)); return work(); }
 }
 
+/** 화면의 목록은 기기에 저장해 둔 옛 것일 수 있어, 이름 번호와 순서가 겹치지 않게 올리기 직전의 목록을 받는다 */
+async function currentPhotos(): Promise<Pick<Diagram, "title" | "model_name" | "sort_order">[]> {
+  const { data, error } = await supabase.from("diagrams").select("title, model_name, sort_order").eq("kind", "photo").order("created_at", { ascending: false }).limit(1000);
+  if (error) throw error;
+  return data ?? [];
+}
+
 export type PhotoBatch = { files: File[]; model: string; part: string; manufacturer: string; diagrams: Diagram[] };
 export type PhotoBatchResult = { ids: string[]; failed: { file: File; reason: string }[] };
 
 /** 실물 사진 여러 장을 「기계 사진」으로 올린다. 한 장이 실패해도 나머지는 올리고, 실패한 사진은 돌려준다 */
 export async function uploadPhotos({ files, model, part, manufacturer, diagrams }: PhotoBatch, onDone?: (n: number) => void): Promise<PhotoBatchResult> {
-  const photos = diagrams.filter((d) => d.kind === "photo");
+  const photos = await currentPhotos().catch(() => diagrams.filter((d) => d.kind === "photo"));
   const titles = photoTitles(model, part, photos.map((d) => d.title), files.length);
   const order = Math.max(0, ...photos.filter((d) => d.model_name === model).map((d) => d.sort_order));
   const out: PhotoBatchResult = { ids: [], failed: [] };
