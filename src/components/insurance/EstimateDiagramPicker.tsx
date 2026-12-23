@@ -1,7 +1,8 @@
 import { jdStockCode } from "@/lib/partSearch";
 import { ModelUsagePanel } from "@/components/diagrams/ModelUsagePanel";
-import { catalogLabel, serialInRange } from "@/lib/diagramCatalog";
-import { CatalogInfo, CatalogTools } from "@/components/diagrams/CatalogTools";
+import { serialInRange } from "@/lib/diagramCatalog";
+import { buildSeries, findModel, inBookOrder, inSeries, severalBooks } from "@/lib/diagramSeries";
+import { CatalogInfo, CatalogTools, SeriesModels } from "@/components/diagrams/CatalogTools";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -13,7 +14,7 @@ import { toast } from "sonner";
 import { Trash2, FilePlus2, Loader2, Map as MapIcon, Search } from "lucide-react";
 import { useDiagrams, useDiagramPartSearch, useDiagramThumbUrls, type Diagram } from "@/hooks/useDiagrams";
 import DiagramThumb from "@/components/diagrams/DiagramThumb";
-import { brandOf, categoryOf, modelsOf, DIAGRAM_CATEGORIES, type DiagramCategory } from "@/lib/diagramModelGroup";
+import { brandOf, modelsOf, DIAGRAM_CATEGORIES, type DiagramCategory } from "@/lib/diagramModelGroup";
 import DiagramViewer, { type PickedPart } from "@/components/diagrams/DiagramViewer";
 import { searchDiagrams } from "@/lib/diagramSearch";
 import { seriesBooks } from "@/lib/repairDiagrams";
@@ -57,45 +58,51 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
 
   // 먼저 기종을 고르고, 그 기종 도면만 사진 카드로 보여 준다
   const [category, setCategory] = useState<DiagramCategory | "전체">("전체");
-  const [model, setModel] = useState<string | null>(null); // null = 아직 안 고름, "전체" = 모든 기종
+  const [pickKey, setPickKey] = useState<string | null>(null); // 계열. null = 아직 안 고름, "전체" = 모든 기종
+  const [choiceKey, setChoiceKey] = useState("");
   const [shown, setShown] = useState(PAGE);
   const [brand, setBrand] = useState("전체");
-  const [edition, setEdition] = useState("");
   const [serial, setSerial] = useState("");
-  const brands = useMemo(() => Array.from(new Set(diagrams.filter(d => d.kind === "diagram").map(d => brandOf(d.manufacturer)))), [diagrams]);
-  const sheets = useMemo(() => diagrams.filter((d) => d.kind === "diagram" && (brand === "전체" || brandOf(d.manufacturer) === brand)), [diagrams, brand]);
-  const books = useMemo(() => sheets.filter(d => !model || model === "전체" || modelsOf(d.model_name).includes(model)), [sheets, model]);
-  const editions = useMemo(() => [...new Set(books.map(catalogLabel))].sort(), [books]);
-  const allChips = useMemo(() => Array.from(new Set(sheets.flatMap((d) => modelsOf(d.model_name)).filter(Boolean))), [sheets]);
-  const chips = useMemo(() => Array.from(new Set(
-    sheets.filter((d) => category === "전체" || categoryOf(d.model_name, d.machine_type) === category).flatMap((d) => modelsOf(d.model_name)).filter(Boolean),
-  )), [sheets, category]);
+  // 이름이 거의 같은 기종끼리 묶고(YR8D·YR8DA·YR8DAG) 도면은 책이 나온 순서로 세운다. 부품 도면 화면과 같은 규칙
+  const { allSeries, sheets, bookNo } = useMemo(() => {
+    const own = open ? diagrams.filter(d => d.kind === "diagram") : [];
+    const allSeries = buildSeries(own);
+    return { allSeries, sheets: inBookOrder(own, allSeries), bookNo: severalBooks(allSeries) };
+  }, [diagrams, open]);
+  const brands = useMemo(() => [...new Set(allSeries.map(s => s.brand))], [allSeries]);
+  const seriesList = useMemo(() => allSeries.filter(s => (brand === "전체" || s.brand === brand) && (category === "전체" || s.categories.includes(category))), [allSeries, brand, category]);
+  const picked = pickKey && pickKey !== "전체" ? allSeries.find(s => s.key === pickKey) ?? null : null;
+  const choice = (picked && picked.choices.length > 1 && picked.choices.find(c => c.key === choiceKey)) || null;
+  const books = useMemo(() => picked ? sheets.filter(d => inSeries(d, picked, choice)) : sheets, [sheets, picked, choice]);
+  const allChips = useMemo(() => allSeries.filter(s => brand === "전체" || s.brand === brand).flatMap(s => s.models), [allSeries, brand]);
   const chipCount = useMemo(() => {
     const c = new Map<string, number>();
     for (const d of sheets) for (const m of modelsOf(d.model_name)) c.set(m, (c.get(m) ?? 0) + 1);
     return c;
   }, [sheets]);
-  const series = useMemo(() => seriesBooks(allChips, machineModel), [allChips, machineModel]);
-  const machineChip = series.chip;
+  const near = useMemo(() => seriesBooks(allChips, machineModel), [allChips, machineModel]);
+  const machineChip = near.chip;
+  const machineSeries = useMemo(() => findModel(allSeries, machineChip), [allSeries, machineChip]);
   // 엔진 책만 있는 기종(YR6D)은 이름이 맞아도 본체 도면이 없으니 같은 계열 책을 권한다
   const chipSheets = machineChip ? chipCount.get(machineChip) ?? 0 : 0;
-  const partial = series.exact && chipSheets < 60 && series.near.some(c => (chipCount.get(c) ?? 0) >= 150);
+  const partial = near.exact && chipSheets < 60 && near.near.some(c => (chipCount.get(c) ?? 0) >= 150);
+  const choose = (key: string | null, choiceOf = "") => { setPickKey(key); setChoiceKey(choiceOf); setSerial(""); setShown(PAGE); setTerm(""); };
   const autoPicked = useRef(false);
   useEffect(() => {
     if (!open) { autoPicked.current = false; return; }
-    if (autoPicked.current || !machineChip) return;
+    if (autoPicked.current || !machineSeries) return;
     autoPicked.current = true;
-    setModel(machineChip);
-    setCategory(categoryOf(machineChip));
-  }, [open, machineChip]);
-  const chooseModel = (m: string | null) => { setModel(m); setSerial(""); setEdition(""); setShown(PAGE); setTerm(""); };
+    setPickKey(machineSeries.series.key);
+    setChoiceKey(machineSeries.choice?.key ?? "");
+    setCategory(machineSeries.series.categories[0]);
+  }, [open, machineSeries]);
 
   const { hits, pending: searching } = useDiagramPartSearch(term);
   const list = useMemo(() => {
-    if (model === null && !term.trim()) return [];
-    return searchDiagrams(sheets, term, hits, { kind: "diagram", model: model ?? "전체", category: model && model !== "전체" ? "전체" : category })
-      .filter(({diagram: d}) => (!edition || "=" + catalogLabel(d) === edition) && (!serial.trim() || serialInRange(serial, d)));
-  }, [sheets, term, hits, model, category, edition, serial]);
+    if (pickKey === null && !term.trim()) return [];
+    return searchDiagrams(books, term, hits, { kind: "diagram", model: "전체", brand, category: picked ? "전체" : category })
+      .filter(({diagram: d}) => !serial.trim() || serialInRange(serial, d));
+  }, [books, term, hits, pickKey, picked, brand, category, serial]);
   useEffect(() => { setShown(PAGE); }, [term]);
   const thumbPaths = useMemo(() => open ? list.slice(0, shown).map((h) => h.diagram.image_path) : [], [open, list, shown]);
   const thumbOf = useDiagramThumbUrls(thumbPaths);
@@ -166,7 +173,7 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
   };
 
   const close = (v: boolean) => {
-    if (!v) { setDiagram(null); setAdded(0); chooseModel(null); setBrand("전체"); setCategory("전체"); }
+    if (!v) { setDiagram(null); setAdded(0); choose(null); setBrand("전체"); setCategory("전체"); }
     onOpenChange(v);
   };
 
@@ -207,28 +214,24 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input value={term} onChange={(e) => setTerm(e.target.value)}
-                placeholder={model && model !== "전체" ? `${model} 안에서 도면 번호 · 이름 · 부품번호 검색 (예: 341, 탱크커버, 77200)` : "도면 번호 · 이름 · 부품번호 검색 (예: 341, 탱크커버, 77200)"} className="pl-9" />
+                placeholder={picked ? `${choice?.label ?? picked.label} 안에서 도면 번호 · 이름 · 부품번호 검색 (예: 341, 탱크커버, 77200)` : "도면 번호 · 이름 · 부품번호 검색 (예: 341, 탱크커버, 77200)"} className="pl-9" />
               {searching && <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />}
             </div>
 
             {brands.length > 1 && <div className="flex flex-wrap gap-1">
               {["전체", ...brands].map(b => <Button key={b} size="sm" variant={brand === b ? "default" : "outline"}
-                onClick={() => { setBrand(b); setCategory("전체"); chooseModel(null); }}>{b}</Button>)}
+                onClick={() => { setBrand(b); setCategory("전체"); choose(null); }}>{b}</Button>)}
             </div>}
-            {machineModel && machineChip && (!series.exact || series.near.length > 0) && (
-              <div className={`rounded-xl border p-3 space-y-2 text-xs ${series.exact && !partial ? "" : "border-amber-500/40 bg-amber-500/10"}`}>
-                <p>{partial ? `${machineChip} 도면은 엔진 등 ${chipSheets}장뿐이에요. 본체 부품은 같은 계열 책에서 찾아보고 품번을 꼭 확인해 주세요.`
-                  : series.exact ? `${machineModel}와(과) 같은 계열 책이에요. 사양이 다르면 부품도 달라요.`
-                  : `${machineModel}에 딱 맞는 책이 아직 없어 가장 가까운 ${machineChip} 책을 골랐어요. 부품이 다를 수 있으니 품번을 확인해 주세요.`}</p>
-                <div className="flex flex-wrap gap-1.5" role="group" aria-label="같은 계열 책">
-                  {[machineChip, ...series.near].map(c => <Button key={c} size="sm" variant={model === c ? "default" : "outline"} aria-pressed={model === c}
-                    className="h-auto min-h-8 whitespace-normal text-left" onClick={() => chooseModel(c)}>{c} <span className="opacity-70">{chipCount.get(c)}장</span></Button>)}
-                </div>
-              </div>
+            {machineModel && machineChip && picked && picked === machineSeries?.series && (!near.exact || partial || near.near.length > 0) && (
+              <p className={`rounded-xl border p-3 text-xs ${near.exact && !partial ? "" : "border-amber-500/40 bg-amber-500/10"}`}>
+                {partial ? `${machineChip} 도면은 엔진 등 ${chipSheets}장뿐이에요. 본체 부품은 같은 계열 모델에서 찾아보고 품번을 꼭 확인해 주세요.`
+                  : near.exact ? `이 기계(${machineModel})에는 ${machineChip} 책이 맞아요. 다른 모델은 부품이 다를 수 있어요.`
+                  : `${machineModel}에 딱 맞는 책이 아직 없어 가장 가까운 ${machineChip} 책을 골랐어요. 부품이 다를 수 있으니 품번을 확인해 주세요.`}
+              </p>
             )}
-            {model && <CatalogTools editions={editions} edition={edition} onEdition={setEdition}
-              serial={serial} onSerial={setSerial} hasRanges={books.some(d => !!d.serial_start)} deere={brand === "존디어"} />}
-            {model === null || model === "전체" ? (
+            {picked && <SeriesModels series={picked} value={choice?.key ?? ""} onChange={(k) => choose(picked.key, k)} />}
+            {picked && <CatalogTools serial={serial} onSerial={setSerial} hasRanges={books.some(d => !!d.serial_start)} deere={picked.brand === "존디어"} />}
+            {!picked ? (
               <div className="space-y-2">
                 <div className="grid grid-cols-5 gap-1 rounded-xl border bg-card p-1" role="tablist" aria-label="분류">
                   {(["전체", ...DIAGRAM_CATEGORIES] as const).map((c) => (
@@ -236,33 +239,35 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
                       className={`rounded-lg py-2 text-sm font-medium transition-colors ${category === c ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>{c}</button>
                   ))}
                 </div>
-                <p className="text-xs text-muted-foreground">{model === null ? "기종을 먼저 골라 주세요. 고른 기종의 도면만 사진으로 보여 드려요." : "모든 기종 도면을 보고 있어요."}</p>
+                <p className="text-xs text-muted-foreground">{pickKey === null ? "기종을 먼저 골라 주세요. 고른 기종의 도면만 사진으로 보여 드려요." : "모든 기종 도면을 보고 있어요."}</p>
                 {isLoading && diagrams.length === 0 ? (
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-14" />)}</div>
                 ) : (
                   <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2" aria-label="기종">
-                    {chips.map((m) => (
-                      <button key={m} type="button" onClick={() => chooseModel(m)}
-                        className={`rounded-xl border px-3 py-3 text-left transition-colors hover:border-primary hover:bg-primary/10 ${m === machineChip ? "border-primary/60 bg-primary/5" : "bg-card"}`}>
-                        <p className="font-semibold text-sm leading-tight">{m}</p>
-                        <p className="text-[11px] text-muted-foreground">도면 {(chipCount.get(m) ?? 0).toLocaleString()}장{m === machineChip ? " · 이 기계" : ""}</p>
-                      </button>
-                    ))}
-                    {model === null && (
-                      <button type="button" onClick={() => chooseModel("전체")} className="rounded-xl border border-dashed px-3 py-3 text-left text-sm text-muted-foreground hover:bg-muted">모든 기종 보기</button>
+                    {seriesList.map((s) => {
+                      const own = s === machineSeries?.series;
+                      return (
+                        <button key={s.key} type="button" onClick={() => choose(s.key, own ? machineSeries?.choice?.key : "")}
+                          className={`rounded-xl border px-3 py-3 text-left transition-colors hover:border-primary hover:bg-primary/10 ${own ? "border-primary/60 bg-primary/5" : "bg-card"}`}>
+                          <p className="font-semibold text-sm leading-tight">{s.label}</p>
+                          {(own || s.models.length > 1) && <p className="text-[11px] text-muted-foreground">{[own && "이 기계", s.models.length > 1 && s.models.join(" · ")].filter(Boolean).join(" · ")}</p>}
+                        </button>
+                      );
+                    })}
+                    {pickKey === null && (
+                      <button type="button" onClick={() => choose("전체")} className="rounded-xl border border-dashed px-3 py-3 text-left text-sm text-muted-foreground hover:bg-muted">모든 기종 보기</button>
                     )}
                   </div>
                 )}
               </div>
             ) : (
               <div className="flex items-center gap-2 flex-wrap">
-                <Badge className="text-sm px-3 py-1 bg-primary/15 text-primary border-primary/40">{model}</Badge>
-                <span className="text-xs text-muted-foreground">도면 {(chipCount.get(model) ?? 0).toLocaleString()}장</span>
-                <Button size="sm" variant="outline" className="h-7 ml-auto" onClick={() => chooseModel(null)}>다른 기종 고르기</Button>
+                <Badge className="text-sm px-3 py-1 bg-primary/15 text-primary border-primary/40">{choice?.label ?? picked.label}</Badge>
+                <Button size="sm" variant="outline" className="h-7 ml-auto" onClick={() => choose(null)}>다른 기종 고르기</Button>
               </div>
             )}
 
-            {(model !== null || term.trim()) && (
+            {(pickKey !== null || term.trim()) && (
               list.length === 0 ? (
                 <p className="py-8 text-center text-sm text-muted-foreground">{searching ? "찾는 중…" : "찾는 도면이 없어요."}</p>
               ) : (
@@ -275,8 +280,8 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
                         <DiagramThumb diagram={h.diagram} thumb={thumbOf(h.diagram.image_path)} />
                         <div className="p-2">
                           <p className="text-xs font-medium line-clamp-2 min-h-8" title={h.diagram.title}>{h.diagram.title}</p>
-                          <CatalogInfo book={h.diagram} />
-                          {(model === "전체" || term.trim()) && h.diagram.model_name && <p className="text-[10px] text-muted-foreground truncate">{h.diagram.model_name}</p>}
+                          <CatalogInfo book={h.diagram} plain={!bookNo(h.diagram)} />
+                          {(!choice || term.trim()) && h.diagram.model_name && <p className="text-[10px] text-muted-foreground truncate">{h.diagram.model_name}</p>}
                           {h.partCodes.length > 0 && <p className="text-[10px] text-primary truncate">{h.partCodes.slice(0, 2).join(", ")}{h.partCodes.length > 2 ? ` 외 ${h.partCodes.length - 2}` : ""}</p>}
                         </div>
                       </button>

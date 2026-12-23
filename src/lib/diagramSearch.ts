@@ -72,18 +72,19 @@ export function searchDiagrams<T extends SearchableDiagram>(
   diagrams: T[],
   term: string,
   partHits: Map<string, PartHit>,
-  filter: { kind: "photo" | "diagram"; model: string; category?: DiagramCategory | "전체"; brand?: string },
+  filter: { kind: "photo" | "diagram"; /** 기종 이름 하나, 또는 묶은 계열의 기종들. 「전체」면 거르지 않는다 */ model: string | readonly string[]; category?: DiagramCategory | "전체"; brand?: string },
 ): DiagramSearchHit<T>[] {
   const q = term.trim().toLowerCase();
   const words = q.split(/\s+/).filter(Boolean);
   const figQ = parseFigQuery(q);
   const hits: DiagramSearchHit<T>[] = [];
+  const only = filter.model === "전체" ? null : typeof filter.model === "string" ? [filter.model] : filter.model;
 
   for (const d of diagrams) {
     if (d.kind !== filter.kind) continue;
     if (filter.brand && filter.brand !== "전체" && brandOf(d.manufacturer) !== filter.brand) continue;
     if (filter.category && filter.category !== "전체" && categoryOf(d.model_name, d.machine_type) !== filter.category) continue;
-    if (filter.model !== "전체" && !modelsOf(d.model_name).includes(filter.model)) continue;
+    if (only && !modelsOf(d.model_name).some((m) => only.includes(m))) continue;
 
     // 검색어가 없으면 거르기만 한다 (수만 장의 제목을 훑지 않는다)
     if (q === "") { hits.push({ diagram: d, partCodes: [], partCount: 0, matchedTitle: false, matchedModel: false, matchedFig: false }); continue; }
