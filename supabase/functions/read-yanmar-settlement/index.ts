@@ -90,7 +90,7 @@ Deno.serve(async (req) => {
 
     return await runAi(u.user.id, "read-yanmar-settlement", corsHeaders, async (run) => {
       const msg = await askClaude(run, {
-        max_tokens: 8000,
+        max_tokens: 24000,
         output_config: { effort: "medium", ...jsonFormat(SCHEMA) },
         system:
           "You transcribe a Yanmar Korea monthly dealer sales settlement sheet (「YYYY년 MM월 ○○대리점 판매 정산서」) into JSON. Copy every number exactly as printed; never round, never compute a missing value, never guess digits — use null when a cell is '-' or blank or unreadable.\n" +
@@ -108,7 +108,7 @@ Deno.serve(async (req) => {
           ],
         }],
       }, req.signal);
-      return { read: jsonOf(msg) };
+      return { read: jsonOf(msg), degraded: run.degraded || undefined };
     }, "정산서를 읽지 못했어요.");
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : "판독 실패" }, 500);

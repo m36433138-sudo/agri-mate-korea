@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { needsPartSearch, type PartHit } from "@/lib/diagramSearch";
+import { decodeDiagramList, isDiagramList, mergeDiagramList, sameDiagramList, sinceOf, type DiagramListData } from "@/lib/diagramList";
+import { readDevice, writeDevice } from "@/lib/deviceStore";
 
 const db = supabase as any;
 
@@ -16,7 +18,8 @@ export type Diagram = Catalog & {
   title: string;
   model_name: string | null;
   machine_type: string | null;
-  notes: string | null;
+  /** 목록에는 싣지 않는다 */
+  notes?: string | null;
   image_path: string;
   kind: "diagram" | "photo";
   sort_order: number;
@@ -25,20 +28,39 @@ export type Diagram = Catalog & {
   manufacturer?: string | null;
 };
 
-// 목록에 필요한 칸만 받는다 (1만 장이어도 가볍게)
 const LIST_COLUMNS = "id,title,model_name,machine_type,image_path,kind,sort_order,created_at,manufacturer,catalog_edition,serial_start,serial_end";
-const CACHE_KEY = "diagrams.list.v3";
+const LIST_KEY = "diagrams.list.v4";
+const DAY = 24 * 60 * 60_000;
+// 예전 저장본: 3만 장을 넘으면서 저장도 안 되고 자리만 차지해 지운다
+try { localStorage.removeItem("diagrams.list.v3"); sessionStorage.removeItem("diagrams.thumbs.v1"); } catch { /* 저장소를 못 쓰는 창 */ }
 
-function readCachedList(): { at: number; rows: Diagram[] } | undefined {
-  try {
-    const raw = localStorage.getItem(CACHE_KEY);
-    if (!raw) return undefined;
-    const v = JSON.parse(raw);
-    return Array.isArray(v?.rows) ? v : undefined;
-  } catch { return undefined; }
+/** 이 창에서 마지막으로 맞춘 목록 (서버 모양 + 화면에 쓰는 행) */
+let listed: { data: DiagramListData; rows: Diagram[] } | null = null;
+
+async function fetchList(since: string | null): Promise<DiagramListData> {
+  const { data, error } = await db.rpc("diagram_list", { p_since: since });
+  if (error) throw error;
+  if (!isDiagramList(data)) throw new Error("도면 목록을 읽지 못했어요.");
+  return data;
 }
-function writeCachedList(rows: Diagram[]) {
-  try { localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), rows })); } catch { /* 저장 공간 부족 시 다음에 다시 받음 */ }
+
+/** 기기에 저장된 목록을 먼저 보여 주고(show), 그 사이 바뀐 도면만 받아 맞춘다. 저장된 것이 없거나 안 맞으면 전체를 받는다 */
+async function loadDiagrams(show: (rows: Diagram[]) => void): Promise<Diagram[]> {
+  if (!listed) {
+    const saved = await readDevice(LIST_KEY);
+    if (isDiagramList(saved)) {
+      listed = { data: saved, rows: decodeDiagramList(saved) };
+      show(listed.rows);
+    }
+  }
+  const before = listed;
+  const next = (before && mergeDiagramList(before.data, await fetchList(sinceOf(before.data)))) ?? await fetchList(null);
+  if (before && sameDiagramList(before.data, next)) {
+    listed = { data: next, rows: before.rows };
+    if (next.at - before.data.at < DAY) return before.rows;
+  } else listed = { data: next, rows: decodeDiagramList(next) };
+  void writeDevice(LIST_KEY, next);
+  return listed.rows;
 }
 
 export type DiagramHotspot = {
@@ -56,48 +78,17 @@ export type DiagramHotspot = {
   fitment?: Fitment | null;
 };
 
+const NONE: Diagram[] = [];
+
 export function useDiagrams() {
   const qc = useQueryClient();
 
-  // 지난번 목록을 기기에 저장해 두고 바로 보여준 뒤, 뒤에서 새로 받아 바꾼다
-  const [cached] = useState(readCachedList);
-  const { data: diagrams = [], isLoading } = useQuery<Diagram[]>({
+  const { data: diagrams = NONE, isLoading } = useQuery<Diagram[]>({
     queryKey: ["diagrams"],
-    initialData: cached?.rows,
-    initialDataUpdatedAt: cached?.at,
     staleTime: 5 * 60_000,
     gcTime: 60 * 60_000,
-    queryFn: async () => {
-      const PAGE = 1000;
-      const page = (from: number) =>
-        db.from("diagrams")
-          .select(LIST_COLUMNS)
-          .order("sort_order", { ascending: true })
-          .order("created_at", { ascending: false })
-          .order("id", { ascending: true })
-          .range(from, from + PAGE - 1);
-      // 전체 개수를 먼저 알고 1000장씩 동시에 받는다 (순서대로 받으면 10번 기다림)
-      const { count, error: cErr } = await db.from("diagrams").select("id", { count: "exact", head: true });
-      if (cErr) throw cErr;
-      const pages = Math.max(1, Math.ceil((count ?? 0) / PAGE));
-      const results = await Promise.all(Array.from({ length: pages }, (_, i) => page(i * PAGE)));
-      const all: Diagram[] = [];
-      for (const { data, error } of results) {
-        if (error) throw error;
-        all.push(...((data ?? []) as Diagram[]));
-      }
-      // 받는 사이 새 도면이 늘었으면 끝 페이지를 한 번 더 이어 받는다
-      for (let from = pages * PAGE; ; from += PAGE) {
-        const { data, error } = await page(from);
-        if (error) throw error;
-        all.push(...((data ?? []) as Diagram[]));
-        if (!data || data.length < PAGE) break;
-      }
-      const seen = new Set<string>();
-      const rows = all.filter((d) => (seen.has(d.id) ? false : (seen.add(d.id), true)));
-      writeCachedList(rows);
-      return rows;
-    },
+    structuralSharing: false, // 바뀐 게 없으면 같은 배열을 돌려주므로 3만 장을 하나씩 견주지 않는다
+    queryFn: () => loadDiagrams((rows) => qc.setQueryData(["diagrams"], rows, { updatedAt: 1 })),
   });
 
   const addDiagram = useMutation({
@@ -123,6 +114,22 @@ export function useDiagrams() {
   });
 
   return { diagrams, isLoading, addDiagram, deleteDiagram };
+}
+
+/** 목록이 오기 전이거나 목록에 아직 없는 도면을 id로 바로 받는다 (다른 화면에서 도면 한 장을 열 때) */
+export function useDiagramsById(ids: string[]) {
+  const uuids = ids.filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  const { data = NONE, isLoading } = useQuery<Diagram[]>({
+    queryKey: ["diagrams-by-id", uuids],
+    enabled: uuids.length > 0,
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await db.from("diagrams").select(LIST_COLUMNS).in("id", uuids);
+      if (error) throw error;
+      return (data ?? []) as Diagram[];
+    },
+  });
+  return { diagrams: data, isLoading };
 }
 
 /**
@@ -233,47 +240,54 @@ export function useDiagramImageUrl(imagePath: string | null) {
   });
 }
 
-/** Pre-made small previews live at thumbs/<image_path>; signed in bulk so the list shows instantly. */
-const THUMB_CACHE = "diagrams.thumbs.v1";
-const THUMB_TTL = 45 * 60_000; // 서명은 1시간 유효 → 45분 안이면 다시 서명하지 않는다
+/**
+ * 목록용 작은 미리보기(thumbs/<image_path>)의 서명 주소. 화면에 보일 도면만 받아 서명하고, 한 번 받은 주소는 다시 쓴다
+ * (주소가 같아야 브라우저가 저장해 둔 그림도 다시 쓴다). 서명은 1시간 유효해 45분이 지나면 새로 받는다.
+ */
+const THUMB_CACHE = "diagrams.thumbs.v2";
+const THUMB_KEEP = 1500;
+const THUMB_TTL = 45 * 60_000;
+type Signed = { url: string | null; at: number };
+let signedThumbs: Map<string, Signed> | null = null;
 
-function readThumbCache(): Map<string, string> | null {
-  try {
-    const v = JSON.parse(sessionStorage.getItem(THUMB_CACHE) ?? "null");
-    if (!v || Date.now() - v.at > THUMB_TTL) return null;
-    return new Map(Object.entries(v.urls as Record<string, string>));
-  } catch { return null; }
+function thumbStore(): Map<string, Signed> {
+  if (!signedThumbs) {
+    signedThumbs = new Map();
+    try {
+      for (const [path, v] of JSON.parse(sessionStorage.getItem(THUMB_CACHE) ?? "[]") as [string, Signed][]) signedThumbs.set(path, v);
+    } catch { /* 처음부터 다시 받는다 */ }
+  }
+  return signedThumbs;
 }
 
-export function useDiagramThumbUrls(paths: string[]) {
-  const key = useMemo(() => `${paths.length}:${paths[0] ?? ""}:${paths[paths.length - 1] ?? ""}`, [paths]);
-  return useQuery({
-    queryKey: ["diagram-thumb-urls", key],
-    enabled: paths.length > 0,
-    queryFn: async () => {
-      const cached = readThumbCache();
-      const missing = cached ? paths.filter((p) => !cached.has(p)) : paths;
-      const out = cached ?? new Map<string, string>();
-      if (missing.length === 0) return out;
-      const chunks: string[][] = [];
-      for (let i = 0; i < missing.length; i += 500) chunks.push(missing.slice(i, i + 500));
-      // 500장씩 동시에 서명해 도면이 늘어도 첫 화면이 늦어지지 않게 한다
-      const signed = await Promise.all(
-        chunks.map((chunk) =>
-          supabase.storage.from(DIAGRAM_BUCKET).createSignedUrls(chunk.map((p) => `thumbs/${p}`), 3600),
-        ),
-      );
-      signed.forEach(({ data, error }, k) => {
-        if (error) throw error;
-        data?.forEach((d, j) => { if (d.signedUrl) out.set(chunks[k][j], d.signedUrl); });
-      });
-      try {
-        const prevAt = cached ? JSON.parse(sessionStorage.getItem(THUMB_CACHE) ?? "{}").at : Date.now();
-        sessionStorage.setItem(THUMB_CACHE, JSON.stringify({ at: prevAt ?? Date.now(), urls: Object.fromEntries(out) }));
-      } catch { /* 저장 공간 부족 */ }
-      return out;
-    },
-    staleTime: 1000 * 60 * 50,
-    gcTime: 1000 * 60 * 60,
+async function signThumbs(paths: string[]) {
+  const store = thumbStore();
+  const chunks: string[][] = [];
+  for (let i = 0; i < paths.length; i += 500) chunks.push(paths.slice(i, i + 500));
+  const signed = await Promise.all(chunks.map((chunk) =>
+    supabase.storage.from(DIAGRAM_BUCKET).createSignedUrls(chunk.map((p) => `thumbs/${p}`), 3600)));
+  signed.forEach(({ data, error }, k) => {
+    if (error) throw error;
+    data?.forEach((d, j) => store.set(chunks[k][j], { url: d.signedUrl || null, at: Date.now() }));
   });
+  try { sessionStorage.setItem(THUMB_CACHE, JSON.stringify([...store].slice(-THUMB_KEEP))); } catch { /* 저장 공간 부족 */ }
+  return Date.now();
+}
+
+/** 돌려주는 함수: 주소 = 미리보기, null = 미리보기 없음(원본을 잘라 보여 준다), undefined = 받는 중 */
+export function useDiagramThumbUrls(paths: string[]): (path: string | null) => string | null | undefined {
+  const store = thumbStore();
+  const now = Date.now();
+  const wanted = paths.filter((p) => { const s = store.get(p); return !s || now - s.at > THUMB_TTL; });
+  const { isError } = useQuery({
+    queryKey: ["diagram-thumb-urls", wanted],
+    enabled: wanted.length > 0,
+    queryFn: () => signThumbs(wanted),
+    gcTime: 0,
+    notifyOnChangeProps: ["data", "isError"], // 주소는 thumbStore에 담기므로, 다 받으면(data) 화면을 다시 그리게 한다
+  });
+  return (path) => {
+    const s = path ? store.get(path) : undefined;
+    return s ? s.url : isError || !path ? null : undefined;
+  };
 }

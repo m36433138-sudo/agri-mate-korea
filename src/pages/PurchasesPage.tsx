@@ -130,7 +130,7 @@ export default function PurchasesPage() {
           }
         } catch { /* 글자층 없는 PDF는 AI로 */ }
       }
-      setBusy(`「${file.name}」 읽는 중… (AI가 품목·금액을 나눠요)`);
+      setBusy(`「${file.name}」 읽는 중… (AI가 품목·금액을 나누고 검산해요. 20초쯤 걸려요)`);
       const { dataUrl, blob, ext, type } = await toDataUrl(file);
       const { data: u } = await supabase.auth.getUser();
       const path = `${u.user?.id ?? "anon"}/purchase-${today}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
@@ -149,6 +149,7 @@ export default function PurchasesPage() {
       openNew({
         kind: d.kind, vendorName: d.vendorName, businessNumber: d.businessNumber, date: d.date, items: d.items, vatMode: d.vatMode,
         payment: card ? "카드" : d.payment, cardId: card?.id ?? null, statementBalance: d.statementBalance, filePath: path, source: "statement",
+        printedTotal: d.total, check: (data as ReceiptRead).check ?? null,
         photos: [file, ...more].filter((f) => f.type.startsWith("image/")),
       });
     } catch (e) {

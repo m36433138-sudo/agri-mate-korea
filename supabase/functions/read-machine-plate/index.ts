@@ -53,7 +53,7 @@ Deno.serve(async (req) => {
 
     return await runAi(u.user.id, "read-machine-plate", corsHeaders, async (run) => {
       const msg = await askClaude(run, {
-        max_tokens: 1500,
+        max_tokens: 6000,
         output_config: { effort: "low", ...jsonFormat(SCHEMA) },
         system:
           "You read identification plates (명판, 제조번호판) of agricultural machines sold in Korea: tractors, combines, rice transplanters and implements from Yanmar (얀마), Kubota (구보다), LS, TYM, Daedong (대동), Kukje (국제), John Deere (존디어). " +
@@ -82,7 +82,7 @@ Deno.serve(async (req) => {
           : { data: [] };
         existing = (data ?? []).map((m: any) => ({ id: m.id, model_name: m.model_name, serial_number: m.serial_number, status: m.status, machine_type: m.machine_type, customer: m.customers?.name ?? null }));
       }
-      return { plate, existing };
+      return { plate, existing, degraded: run.degraded || undefined };
     }, "명판을 읽지 못했습니다.");
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : "판독 실패" }, 500);

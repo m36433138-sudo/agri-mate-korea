@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   lastPartPrice, monthlyReport, priceHistory, priceKeys, reportYears, returnableLines, vendorMonthly,
-  allocatePayments, applyVatMode, draftFromReceipt, draftItemsPayload, draftProblem, draftTotals, dueChoices, dueSoon, guessVatMode, newDraftItem, revatPurchase, revatUnit, vatModeLabel, vatModeOf, vatTotals,
+  allocatePayments, applyVatMode, draftFromReceipt, draftItemsPayload, draftProblem, draftTotals, dueChoices, dueSoon, guessVatMode, payChangeProblem, printedBalance, samePurchases, newDraftItem, revatPurchase, revatUnit, vatModeLabel, vatModeOf, vatTotals,
   payBadge, purchaseTitle, summarize, vendorBalance, vendorLedger, type PurchaseRow, type VendorPaymentRow,
 } from "./purchases";
 
@@ -247,5 +247,38 @@ describe("반품은 실제로 받은 수량까지", () => {
   it("입고 취소면 부품 반품 없음, 입고 기록이 없으면 산 수량 기준", () => {
     expect(returnableLines(P({ purchase_items: items, part_receipts: { status: "cancelled", part_receipt_items: [] } }), [])).toEqual([]);
     expect(returnableLines(P({ purchase_items: items, part_receipts: null }), []).map((l) => l.kind === "부품" && l.left)).toEqual([5, 2]);
+  });
+});
+
+describe("이미 갚은 매입·명세서 잔액·두 번 올린 명세서", () => {
+  const p = (x: Partial<PurchaseRow>): PurchaseRow => ({
+    id: "p1", purchase_date: "2026-12-18", vendor_id: "v1", vendor_name: "가나상사", kind: "parts", source: "statement", branch: "장흥",
+    total_amount: 1_000_000, payment_method: "외상", due_date: null, tax_invoice: false, is_return: false, ...x,
+  } as PurchaseRow);
+  const v = { id: "v1", name: "가나상사", opening_balance: 0, opening_date: null };
+  const pay = (amount: number, paid_date: string) => ({ id: "x", vendor_id: "v1", paid_date, amount, method: "계좌이체", notes: null });
+  const two = [p({ id: "a", statement_balance: 2_000_000 }), p({ id: "b", branch: "강진", statement_balance: 1_000_000, created_at: "2026-12-21" })];
+
+  it("출금으로 갚은 외상 매입은 「계좌이체」로 못 바꾼다 (같은 돈이 두 번 빠진다)", () => {
+    const alloc = allocatePayments([v], two, [pay(2_000_000, "2026-12-21")]);
+    expect(payChangeProblem(two[0], "계좌이체", alloc)).toContain("1,000,000원");
+    expect(payChangeProblem(two[0], "어음", alloc)).toBeNull();
+    expect(payChangeProblem(two[0], "계좌이체", allocatePayments([v], two, []))).toBeNull();
+    expect(payChangeProblem({ ...two[0], payment_method: "계좌이체" }, "외상", alloc)).toBeNull();
+  });
+  it("명세서 잔액은 명세서 날짜까지의 우리 계산과 견준다 (같은 날 여러 장이면 큰 잔액)", () => {
+    expect(printedBalance(v, two, [pay(2_000_000, "2026-12-21")])).toEqual({ date: "2026-12-18", printed: 2_000_000, ours: 2_000_000, diff: 0 });
+    expect(printedBalance(v, [two[1]], [])).toMatchObject({ diff: 0 });
+    expect(printedBalance(v, [p({ statement_balance: 1_500_000 })], [])).toMatchObject({ diff: 500_000 });
+    // 그날 바로 낸 매입, 같은 날 먼저 보낸 돈
+    expect(printedBalance(v, [p({ payment_method: "계좌이체", statement_balance: 1_000_000 })], [])).toMatchObject({ diff: 0 });
+    expect(printedBalance(v, [p({ statement_balance: 400_000 })], [pay(600_000, "2026-12-18")])).toMatchObject({ diff: 0 });
+    expect(printedBalance(v, [p({})], [])).toBeNull();
+  });
+  it("같은 거래처·날짜·금액 매입을 찾는다", () => {
+    expect(samePurchases(two, { vendorId: "v1", vendorName: "가나상사", date: "2026-12-18", total: 1_000_000 })).toHaveLength(2);
+    expect(samePurchases(two, { vendorId: null, vendorName: " 가나상사 ", date: "2026-12-18", total: 1_000_005 })).toHaveLength(2);
+    expect(samePurchases(two, { vendorId: "v1", vendorName: "가나상사", date: "2026-12-19", total: 1_000_000 })).toEqual([]);
+    expect(samePurchases(two, { vendorId: null, vendorName: "", date: "2026-12-18", total: 1_000_000 })).toEqual([]);
   });
 });

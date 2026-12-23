@@ -52,13 +52,14 @@ export default function SettlementBoard({ purchases, canApply }: { purchases: Pu
   }, [settlements, today]);
 
   const read = async (file: File) => {
-    setBusy(`「${file.name}」 읽는 중… (AI가 줄별로 옮겨요. 30초쯤 걸려요)`);
+    setBusy(`「${file.name}」 읽는 중… (AI가 줄별로 옮겨요. 1분쯤 걸려요)`);
     try {
-      const { read: r, path } = await readSettlementFile(file);
+      const { read: r, path, degraded } = await readSettlementFile(file);
       if (!r.is_settlement || !r.lines?.length) {
         await supabase.storage.from(SETTLEMENT_BUCKET).remove([path]);
         throw new Error("얀마 판매 정산서가 아닌 것 같아요");
       }
+      if (degraded) toast.warning("기본 AI로 읽었어요", { description: "꼼꼼히 읽는 AI가 지금 안 돼요. 숫자를 하나씩 확인해 주세요." });
       const lastBranch: Branch = settlements[0]?.branch ?? "장흥";
       const s = { ...fromAiRead(r, lastBranch), file_path: path };
       const same = settlements.find((x) => x.settle_month === s.settle_month && x.branch === s.branch);

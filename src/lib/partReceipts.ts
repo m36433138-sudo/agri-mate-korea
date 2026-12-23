@@ -34,9 +34,14 @@ export function matchVendor(vendors: VendorRow[], name: string | null, businessN
   );
 }
 
-/** 얀마 거래처: 이름에 얀마/YANMAR가 들어간 거래처 */
-export const findYanmarVendor = (vendors: VendorRow[]) =>
-  vendors.find((v) => /얀마|yanmar/i.test(v.name)) ?? null;
+/**
+ * 얀마 본사(얀마농기코리아)인지. 「얀마농기보성대리점」 「김제얀마농기코리아」처럼 이름에 얀마가 들어간 다른 대리점은 아니다.
+ * 본사 명세서·정산서는 이 거래처 것으로만 본다.
+ */
+export const isYanmarHq = (name: string | null | undefined) =>
+  /^(한국)?(얀마|yanmar)(농기)?(코리아|한국|korea)?(부품|제품|본사)*$/.test(normalizeVendorName(name));
+
+export const findYanmarVendor = (vendors: VendorRow[]) => vendors.find((v) => isYanmarHq(v.name)) ?? null;
 
 /**
  * 명세서의 위치 칸이 어느 지점 재고 위치와 많이 겹치는지로 지점을 추정.

@@ -85,6 +85,9 @@ export function searchDiagrams<T extends SearchableDiagram>(
     if (filter.category && filter.category !== "전체" && categoryOf(d.model_name, d.machine_type) !== filter.category) continue;
     if (filter.model !== "전체" && !modelsOf(d.model_name).includes(filter.model)) continue;
 
+    // 검색어가 없으면 거르기만 한다 (수만 장의 제목을 훑지 않는다)
+    if (q === "") { hits.push({ diagram: d, partCodes: [], partCount: 0, matchedTitle: false, matchedModel: false, matchedFig: false }); continue; }
+
     const part = partHits.get(d.id);
     const group = modelGroup(d.model_name).toLowerCase();
     // 「YH7140 탱크커버」처럼 기종과 도면명을 띄어 써도 찾도록 낱말마다 확인한다
@@ -98,7 +101,7 @@ export function searchDiagrams<T extends SearchableDiagram>(
     const matchedFig = !!figQ && figNumberOf(d.title) === figQ.fig
       && figQ.rest.every((w) => title.includes(w) || model.includes(w));
 
-    if (q !== "" && !part && !allWords && !matchedFig) continue;
+    if (!part && !allWords && !matchedFig) continue;
 
     hits.push({
       diagram: d,

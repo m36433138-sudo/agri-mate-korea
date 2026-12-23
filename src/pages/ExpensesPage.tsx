@@ -17,6 +17,8 @@ import { readPdfText } from "@/lib/pdfText";
 import { isYanmarStatement, parseYanmarStatement, type YanmarStatement } from "@/lib/yanmarStatement";
 import YanmarStatementDialog from "@/components/partReceipts/YanmarStatementDialog";
 import { codeFromDescription, generalPartCode, matchVendor, type Branch } from "@/lib/partReceipts";
+import ReceiptCheckNote from "@/components/expenses/ReceiptCheckNote";
+import { totalGap, type ReceiptCheck } from "@/lib/receiptCheck";
 import { applyVatMode, guessVatMode, vatTotals, type VatMode } from "@/lib/purchases";
 import VatModeChips from "@/components/purchases/VatModeChips";
 import { loadVendors } from "@/components/partReceipts/receiptData";
@@ -49,7 +51,7 @@ export default function ExpensesPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [review, setReview] = useState<{
     rows: Draft[]; fileName: string; total: number | null; vendor: string | null;
-    docType: ReceiptRead["doc_type"]; statementBalance: number | null; cardId: string; usedBy: string; payStatus: "외상" | "결제완료"; vatMode: VatMode;
+    docType: ReceiptRead["doc_type"]; statementBalance: number | null; cardId: string; usedBy: string; payStatus: "외상" | "결제완료"; vatMode: VatMode; check: ReceiptCheck | null;
   } | null>(null);
   const [view, setView] = useState<"list" | "cards">("list");
   const [cardFilter, setCardFilter] = useState("all");
@@ -113,7 +115,7 @@ export default function ExpensesPage() {
   const readNext = async () => {
     const file = queue.current.shift();
     if (!file) { setBusy(null); return; }
-    setBusy(`「${file.name}」 읽는 중… (AI가 항목을 나누고 분류합니다)${queue.current.length ? ` · 남은 ${queue.current.length}장` : ""}`);
+    setBusy(`「${file.name}」 읽는 중… (AI가 항목을 나누고 검산해요. 20초쯤 걸려요)${queue.current.length ? ` · 남은 ${queue.current.length}장` : ""}`);
     let notYanmarPdf = false;
     try {
       if (file.size > 10 * 1024 * 1024) throw new Error("10MB 이하 파일만 올릴 수 있습니다.");
@@ -156,6 +158,7 @@ export default function ExpensesPage() {
         // 카드·현금으로 바로 낸 것은 미지급에 넣지 않는다
         payStatus: card || /카드|현금/.test(read.payment_method ?? "") ? "결제완료" : "외상",
         vatMode: read.doc_type === "카드명세서" ? "포함" : guessVatMode(read),
+        check: read.check ?? null,
       });
     } catch (e: any) {
       const hint = notYanmarPdf ? " (얀마 거래명세서 형식이 아니어서 AI로 읽으려 했습니다. 얀마 사이트에서 받은 원본 PDF는 AI 없이 바로 읽힙니다.)" : "";
@@ -170,8 +173,11 @@ export default function ExpensesPage() {
     if (!busy && !review && !yanmar) readNext();
   };
 
+  const reviewSum = review ? applyVatMode(review.rows, review.vatMode).reduce((s, r) => s + Number(r.amount || 0), 0) : 0;
+  const reviewGap = review ? totalGap(reviewSum, review.total) : null;
   const saveReview = async () => {
     if (!review) return;
+    if (reviewGap && !window.confirm(`합계가 종이에 찍힌 ${won(review.total)}과 ${won(Math.abs(reviewGap))} 달라요.\n\n이대로 저장할까요?`)) return;
     const card = cards.find((c) => c.id === review.cardId);
     // 단가가 부가세 별도면 낸 금액(10% 더한 값)으로 저장한다
     const valid = applyVatMode(review.rows.filter((r) => r.description.trim() && Number(r.amount)), review.vatMode)
@@ -385,6 +391,7 @@ export default function ExpensesPage() {
           <DialogHeader><DialogTitle>읽은 내용 확인 · {review?.fileName}</DialogTitle></DialogHeader>
           {review && (
             <div className="space-y-3">
+              <ReceiptCheckNote check={review.check} />
               <div className="grid grid-cols-2 gap-2">
                 <Input value={review.rows[0]?.vendor ?? ""} placeholder="거래처" aria-label="거래처"
                   onChange={(e) => setReview({ ...review, rows: review.rows.map((r) => ({ ...r, vendor: e.target.value || null })) })} />
@@ -463,8 +470,12 @@ export default function ExpensesPage() {
                 <VatModeChips value={review.vatMode} onChange={(m) => setReview({ ...review, vatMode: m })} label="위에 적힌 금액에 부가세가 어떻게 들어 있어요?" />
               )}
               <p className="text-sm text-right">
-                {review.vatMode === "별도" ? "부가세 더한 합계" : "항목 합계"} <b className="tabular-nums">{won(applyVatMode(review.rows, review.vatMode).reduce((s, r) => s + Number(r.amount || 0), 0))}</b>
-                {review.total != null && <span className="text-muted-foreground"> · 영수증 합계 {won(review.total)}</span>}
+                {review.vatMode === "별도" ? "부가세 더한 합계" : "항목 합계"} <b className="tabular-nums">{won(reviewSum)}</b>
+                {review.total != null && (
+                  <span className={reviewGap ? "text-amber-800 dark:text-amber-300" : reviewGap === 0 ? "text-emerald-800 dark:text-emerald-300" : "text-muted-foreground"}>
+                    {" "}· 찍힌 합계 {won(review.total)}{reviewGap ? ` (${won(Math.abs(reviewGap))} ${reviewGap > 0 ? "많아요" : "모자라요"})` : reviewGap === 0 ? " · 같아요" : ""}
+                  </span>
+                )}
               </p>
             </div>
           )}

@@ -1,29 +1,11 @@
 // 모든 AI 기능이 쓰는 Claude 연결 + 하루 한도.
 // - 키: 함수 비밀값 ANTHROPIC_API_KEY (관리자가 Lovable 비밀값 창에서 등록, 코드·채팅에 적지 않음)
+// - 모델: 기능마다 어떤 AI를 쓰는지는 aiModels.ts 한 곳에서 정한다.
 // - 한도: 부르기 전에 ai_claim(사람·기능)으로 오늘 쓴 횟수·금액을 확인하고, 끝나면 ai_finish로 토큰·비용을 남긴다.
 //   ai_claim / ai_finish 는 service_role 만 부를 수 있어 직원이 사용 기록을 꾸밀 수 없다.
 import Anthropic from "npm:@anthropic-ai/sdk@1.15.0";
 import { createClient } from "npm:@supabase/supabase-js@2";
-
-export const CLAUDE_MODEL = "claude-haiku-5-5";
-
-/** 이 모델 요금 (USD / 100만 토큰). 프롬프트가 10만 토큰을 넘으면 비싼 요금표. 캐시 읽기 0.1배, 5분 캐시 쓰기 1.25배 */
-const RATE = { small: { input: 0.1, output: 0.5 }, large: { input: 0.5, output: 2.5 }, largeOver: 100_000 };
-
-export type Usage = {
-  input_tokens: number;
-  output_tokens: number;
-  cache_read_input_tokens?: number | null;
-  cache_creation_input_tokens?: number | null;
-};
-
-export function usageCostUsd(u: Usage): number {
-  const read = u.cache_read_input_tokens ?? 0;
-  const write = u.cache_creation_input_tokens ?? 0;
-  const prompt = u.input_tokens + read + write;
-  const r = prompt > RATE.largeOver ? RATE.large : RATE.small;
-  return (u.input_tokens * r.input + write * r.input * 1.25 + read * r.input * 0.1 + u.output_tokens * r.output) / 1_000_000;
-}
+import { levelOf, modelOf, usageCostUsd, type AiLevel, type Usage } from "./aiModels.ts";
 
 /** 직원에게 그대로 보여 줄 문구와 HTTP 상태를 가진 오류 */
 export class AiUserError extends Error {
@@ -71,8 +53,14 @@ function admin() {
 }
 
 export type AiRun = {
-  /** 한 번의 사용(여러 번 부르는 기능은 합쳐서) 동안 토큰을 더한다 */
-  add(u: Usage | null | undefined): void;
+  /** 이 기능이 쓰는 AI */
+  level: AiLevel;
+  /** 한 번의 사용(여러 번 부르는 기능은 합쳐서) 동안 토큰과 요금을 더한다 */
+  add(u: Usage | null | undefined, model: string): void;
+  /** 정해 둔 AI를 못 써서 기본 AI로 읽었는지 (화면에 알려 준다) */
+  degraded: boolean;
+  /** 사용 기록에 남길 말 (다시 읽음, 기본 AI로 바꿈 …) */
+  note(text: string): void;
   finish(status: "ok" | "error", error?: string): Promise<void>;
   /** 스트림이 기록 닫기를 넘겨받았는지 (runAi가 먼저 닫지 않게) */
   streaming?: boolean;
@@ -94,10 +82,19 @@ export async function startAi(userId: string, feature: string): Promise<AiRun> {
   if (!r?.ok || !r.id) throw new AiUserError(r?.message ?? "오늘 AI 사용 한도를 다 썼어요.", 429);
   const id = r.id;
   const sum = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+  // 요금표가 모델·프롬프트 길이마다 달라 부를 때마다 따로 계산해 더한다
+  let cost = 0;
+  const models: string[] = [];
+  const notes: string[] = [];
   let done = false;
   return {
-    add(u) {
+    level: levelOf(feature),
+    degraded: false,
+    note(text) { notes.push(text); },
+    add(u, model) {
       if (!u) return;
+      if (!models.includes(model)) models.push(model);
+      cost += usageCostUsd(model, u);
       sum.input_tokens += u.input_tokens ?? 0;
       sum.output_tokens += u.output_tokens ?? 0;
       sum.cache_read_input_tokens += u.cache_read_input_tokens ?? 0;
@@ -110,7 +107,7 @@ export async function startAi(userId: string, feature: string): Promise<AiRun> {
         p_id: id, p_status: status,
         p_input: sum.input_tokens, p_output: sum.output_tokens,
         p_cache_read: sum.cache_read_input_tokens, p_cache_write: sum.cache_creation_input_tokens,
-        p_cost: usageCostUsd(sum), p_model: CLAUDE_MODEL, p_error: err ? err.slice(0, 500) : null,
+        p_cost: cost, p_model: models.join("+") || modelOf(levelOf(feature)), p_error: [...notes, err].filter(Boolean).join(" · ").slice(0, 500) || null,
       });
       if (fe) console.error("[ai] finish failed", fe);
     },
@@ -121,17 +118,49 @@ export async function startAi(userId: string, feature: string): Promise<AiRun> {
 
 type Params = Omit<Anthropic.MessageCreateParamsNonStreaming, "model" | "stream">;
 
-/** 한 번 묻고 끝까지 받는다 (긴 응답도 끊기지 않게 스트리밍으로 받아 합친다) */
-export async function askClaude(run: AiRun, params: Params, signal?: AbortSignal): Promise<Anthropic.Message> {
-  const stream = claude().messages.stream({ ...params, model: CLAUDE_MODEL }, { signal });
+async function askOnce(run: AiRun, params: Params, model: string, signal?: AbortSignal): Promise<Anthropic.Message> {
+  const stream = claude().messages.stream({ ...params, model }, { signal });
   try {
     const msg = await stream.finalMessage();
-    run.add(msg.usage);
+    run.add(msg.usage, model);
     return msg;
   } catch (e) {
-    run.add(stream.currentMessage?.usage);
+    run.add(stream.currentMessage?.usage, model);
     throw e;
   }
+}
+
+/** 정해진 JSON 모양을 끝내 못 맞추고 멈춘 응답 (200으로 오지만 내용은 버려야 한다) */
+const shapeFailed = (m: Anthropic.Message) => (m.stop_reason as string) === "schema_enforcement_failed";
+
+/** 기본 AI로 바꿔 읽어도 될 오류인지. 키·크레딧·요금 한도·파일 크기는 바꿔도 똑같이 막힌다 */
+function canFallBack(e: unknown): boolean {
+  const status = statusOf(e);
+  if (status == null || status === 401 || status === 402 || status === 413) return false;
+  return !(status === 429 && (e as { errorCode?: string }).errorCode === "enforced_spend_limit_reached");
+}
+
+/**
+ * 한 번 묻고 끝까지 받는다 (긴 응답도 끊기지 않게 스트리밍으로 받아 합친다).
+ * AI는 기능에 정해 둔 것(aiModels.ts). 그 AI가 바쁘거나 거절하면 기본 AI로 읽고 run.degraded를 켠다 — 화면이 직원에게 알린다.
+ * level: 이번만 다른 AI로 · fallback: false면 기본 AI로 바꾸지 않고 실패한다
+ */
+export async function askClaude(run: AiRun, params: Params, signal?: AbortSignal, opts: { level?: AiLevel; fallback?: boolean } = {}): Promise<Anthropic.Message> {
+  const level = opts.level ?? run.level;
+  const model = modelOf(level);
+  const canDrop = level !== "basic" && opts.fallback !== false;
+  try {
+    let msg = await askOnce(run, params, model, signal);
+    if (shapeFailed(msg)) msg = await askOnce(run, params, model, signal);
+    if (!canDrop || (msg.stop_reason !== "refusal" && !shapeFailed(msg))) return msg;
+    run.note(`기본 AI로 읽음 (${msg.stop_reason})`);
+  } catch (e) {
+    if (!canDrop || signal?.aborted || !canFallBack(e)) throw e;
+    console.error("[ai] fallback", e);
+    run.note(`기본 AI로 읽음 (${statusOf(e)} ${e instanceof Error ? e.message.slice(0, 200) : ""})`);
+  }
+  run.degraded = true;
+  return await askOnce(run, params, modelOf("basic"), signal);
 }
 
 /** 화면이 보낸 대화: 빈 말은 빼고, 첫 말은 사람 말부터 (Claude는 사람 말로 시작해야 한다) */
@@ -150,6 +179,7 @@ export function textOf(msg: Anthropic.Message): string {
 export function jsonOf<T = any>(msg: Anthropic.Message): T {
   if (msg.stop_reason === "refusal") throw new AiUserError("AI가 이 자료는 처리할 수 없다고 했어요.", 422);
   if (msg.stop_reason === "max_tokens") throw new AiUserError("내용이 너무 많아 끝까지 읽지 못했어요. 나눠서 올려 주세요.", 422);
+  if (shapeFailed(msg)) throw new AiUserError("AI 응답을 해석하지 못했어요. 다시 해 주세요.", 502);
   const text = textOf(msg).trim();
   try { return JSON.parse(text) as T; } catch { /* 아래 */ }
   const m = text.match(/\{[\s\S]*\}/);
@@ -191,16 +221,17 @@ export function streamChat(run: AiRun, params: Params, signal: AbortSignal, head
         try { ctrl.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: t } }] })}\n\n`)); } catch { /* 화면이 닫힘 */ }
       };
       if (head) { try { ctrl.enqueue(enc.encode(`data: ${JSON.stringify(head)}\n\n`)); } catch { /* 화면이 닫힘 */ } }
-      const stream = claude().messages.stream({ ...params, model: CLAUDE_MODEL }, { signal });
+      const model = modelOf(run.level);
+      const stream = claude().messages.stream({ ...params, model }, { signal });
       stream.on("text", (t) => send(t));
       try {
         const msg = await stream.finalMessage();
-        run.add(msg.usage);
+        run.add(msg.usage, model);
         if (msg.stop_reason === "refusal") send("\n\n이 질문에는 답할 수 없어요. 다르게 물어봐 주세요.");
         else if (msg.stop_reason === "max_tokens") send("\n\n(답이 길어 여기까지만 보여 드려요)");
         await run.finish("ok");
       } catch (e) {
-        run.add(stream.currentMessage?.usage);
+        run.add(stream.currentMessage?.usage, model);
         const f = aiFailure(e);
         await run.finish("error", e instanceof Error ? e.message : String(e));
         if (!signal.aborted) send(`\n\n(${f.message})`);

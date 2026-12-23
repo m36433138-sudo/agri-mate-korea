@@ -16,6 +16,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { formatPrice } from "@/lib/formatters";
+import { billingGap } from "@/lib/receiptCheck";
 import { FileUp, Loader2, Search, X } from "lucide-react";
 
 type ParsedPart = {
@@ -58,6 +59,9 @@ export default function BillingPdfImportDialog({
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [parsing, setParsing] = useState(false);
+  /** 청구서 맨 아래 [합계]에 찍힌 금액 (검산용) */
+  const [printed, setPrinted] = useState<number | null>(null);
+  const [degraded, setDegraded] = useState(false);
   const [rows, setRows] = useState<Row[] | null>(null);
   const [parsedName, setParsedName] = useState("");
   const [branch, setBranch] = useState<"장흥" | "강진">("장흥");
@@ -83,6 +87,8 @@ export default function BillingPdfImportDialog({
 
   const reset = () => {
     setRows(null);
+    setPrinted(null);
+    setDegraded(false);
     setParsedName("");
     setCustomerId("");
     setCustomerName("");
@@ -145,6 +151,8 @@ export default function BillingPdfImportDialog({
       if (groups.length === 0) throw new Error("읽어낼 수리 내역이 없습니다.");
 
       setParsedName(data?.customer_name || "");
+      setPrinted(typeof data?.total === "number" ? data.total : null);
+      setDegraded(!!data?.degraded);
       setRows(groups.map((g) => ({ ...g, include: true, machine_id: "" })));
       if (data?.customer_name) await autoMatchCustomer(data.customer_name);
       toast({ title: `${groups.length}건의 수리 내역을 읽었습니다.` });
@@ -294,6 +302,7 @@ export default function BillingPdfImportDialog({
     },
   });
 
+  const gap = billingGap(rows || [], printed);
   const selectedCount = (rows || []).filter((r) => r.include).length;
 
   return (
@@ -412,6 +421,18 @@ export default function BillingPdfImportDialog({
                 <option value="강진">강진</option>
               </select>
             </div>
+
+            {/* 검산: 나눈 수리 건 합계 = 청구서에 찍힌 합계 */}
+            <p
+              role={gap || degraded ? "alert" : undefined}
+              className={`rounded-xl px-3 py-2 text-sm ${gap || degraded ? "bg-amber-500/10 text-amber-800 dark:text-amber-300" : gap === 0 ? "bg-emerald-500/10 text-emerald-800 dark:text-emerald-300" : "bg-muted text-muted-foreground"}`}
+            >
+              읽은 합계 <b className="tabular-nums">{formatPrice(rows.reduce((s, r) => s + groupTotal(r), 0))}</b>
+              {gap == null
+                ? " · 청구서 합계를 못 읽어 맞춰 보지 못했어요"
+                : ` · 청구서 합계 ${formatPrice(printed!)}${gap ? ` (${formatPrice(Math.abs(gap))} ${gap > 0 ? "많아요" : "모자라요"}. 빠지거나 잘못 읽은 줄이 있는지 봐 주세요)` : " · 같아요"}`}
+              {degraded && " · 꼼꼼히 읽는 AI가 지금 안 돼서 기본 AI로 읽었어요. 숫자를 하나씩 확인해 주세요."}
+            </p>
 
             {/* Groups */}
             <div className="space-y-3">

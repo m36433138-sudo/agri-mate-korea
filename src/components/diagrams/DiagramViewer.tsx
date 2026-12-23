@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -54,15 +54,19 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
   const isPhoto = diagram.kind === "photo";
   const [assignMode, setAssignMode] = useState<"part" | "link">(isPhoto ? "link" : "part");
   const [linkSearch, setLinkSearch] = useState("");
-  const byId = new Map(allDiagrams.map((d) => [d.id, d]));
-  const linkCandidates = allDiagrams
-    .filter((d) => d.id !== diagram.id)
-    .filter((d) => {
-      const q = linkSearch.trim().toLowerCase();
-      if (!q) return brandOf(d.manufacturer) === brandOf(diagram.manufacturer) && (!diagram.model_name || canonicalModelName(d.model_name) === canonicalModelName(diagram.model_name));
-      return `${d.title} ${d.model_name ?? ""}`.toLowerCase().includes(q);
-    })
-    .slice(0, 50);
+  const byId = useMemo(() => new Map(allDiagrams.map((d) => [d.id, d])), [allDiagrams]);
+  const linkCandidates = useMemo(() => {
+    const q = linkSearch.trim().toLowerCase();
+    const name = canonicalModelName(diagram.model_name);
+    const out: Diagram[] = [];
+    for (const d of allDiagrams) {
+      if (d.id === diagram.id) continue;
+      const fits = q ? `${d.title} ${d.model_name ?? ""}`.toLowerCase().includes(q)
+        : brandOf(d.manufacturer) === brandOf(diagram.manufacturer) && (!diagram.model_name || canonicalModelName(d.model_name) === name);
+      if (fits && out.push(d) === 50) break;
+    }
+    return out;
+  }, [allDiagrams, linkSearch, diagram.id, diagram.model_name, diagram.manufacturer]);
   const openHotspot = (h: DiagramHotspot) => {
     if (h.target_diagram_id) {
       const t = byId.get(h.target_diagram_id);

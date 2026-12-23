@@ -1,3 +1,5 @@
+import type { ReceiptCheck } from "@/lib/receiptCheck";
+
 /** 지출 분류 (AI 판독 함수와 같은 목록) */
 export const EXPENSE_CATEGORIES = [
   "부품 매입", "유류비", "차량 유지", "공구·장비", "소모품", "식대", "운송·택배",
@@ -36,6 +38,8 @@ export type ReceiptRead = {
   payment_method: string | null;
   total: number | null;
   vat: number | null;
+  /** 서버가 검산한 결과 (예전 함수 응답에는 없다) */
+  check?: ReceiptCheck;
   items: { date?: string | null; merchant?: string | null; description: string; quantity: number | null; unit_price: number | null; amount: number; category: string }[];
 };
 

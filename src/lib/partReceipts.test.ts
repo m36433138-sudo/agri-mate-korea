@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codeFromDescription, defaultLocation, findYanmarVendor, generalPartCode, guessBranch, matchVendor, normalizeVendorName } from "./partReceipts";
+import { codeFromDescription, defaultLocation, findYanmarVendor, generalPartCode, guessBranch, isYanmarHq, matchVendor, normalizeVendorName } from "./partReceipts";
 
 const vendors = [
   { id: "v1", name: "대원정공", business_number: null },
@@ -20,6 +20,13 @@ describe("거래처 찾기", () => {
     expect(matchVendor(vendors, "삼성공구", null)).toBeNull();
     expect(matchVendor(vendors, "", null)).toBeNull();
     expect(findYanmarVendor(vendors)?.id).toBe("v3");
+  });
+  it("본사 명세서는 이름에 얀마가 들어간 다른 대리점에 붙이지 않는다", () => {
+    const list = ["가나얀마농기코리아 주식회사", "얀마농기가나대리점", "얀마농기계 다라명품점", "얀마코리아마바대리점", "얀마농기코리아(주)", "유한회사사아얀마"].map((name, i) => ({ id: `d${i}`, name, business_number: null }));
+    expect(findYanmarVendor(list)?.name).toBe("얀마농기코리아(주)");
+    expect(findYanmarVendor(list.filter((v) => v.id !== "d4"))).toBeNull();
+    for (const n of ["얀마", "(주)얀마", "얀마농기코리아 주식회사", "YANMAR KOREA", "한국얀마"]) expect(isYanmarHq(n)).toBe(true);
+    for (const n of ["", null, "얀마공주대리점", "철원얀마"]) expect(isYanmarHq(n)).toBe(false);
   });
 });
 
