@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bigBookFirst, centerOf, centerOn, clampView, fitSize, hitBox, hitMark, linkedSheet, markWho, MAX_ZOOM, partOfSpot, photoBooks, photoTitles, progressText, sheetParts, spotsOfPart, zoomAround, zoomFor } from "./photoMatch";
+import { bigBookFirst, centerOf, centerOn, clampView, cropBox, fitSize, hitBox, hitMark, linkedSheet, markWho, MAX_ZOOM, partOfSpot, partPhotos, photoBooks, photoKey, photoTitles, progressText, sheetParts, spotsOfPart, zoomAround, zoomFor, type PartPhotoRow } from "./photoMatch";
 
 const box = { w: 390, h: 300 };
 describe("사진·도면 확대와 이동", () => {
@@ -112,5 +112,55 @@ describe("이름과 글", () => {
     expect(progressText({ total: 2235, matched: 37 })).toBe("부품 2,235가지 중 37가지 맞춤");
     expect(progressText({ total: 2235, matched: 0 })).toBe("부품 2,235가지 중 0가지 맞춤");
     expect(progressText({ total: 0, matched: 0 })).toBe("");
+  });
+});
+
+const row = (id: string, code: string, photo: string | null, model: string, o: Partial<PartPhotoRow> = {}): PartPhotoRow => ({
+  id, photo_id: photo ?? "없음", x: 50, y: 50, part_code: code, part_name: null, diagram_id: null, callout_no: null, status: "추정", note: null,
+  created_by_name: null, confirmed_by_name: null, confirmed_at: null, created_at: `2026-12-2${id.length}T00:00:00Z`,
+  photo: photo ? { id: photo, title: `${model} ${photo}`, model_name: model, image_path: `photos/${photo}.jpg` } : null, ...o,
+});
+describe("도면·부품 상세의 실물 사진", () => {
+  it("확인한 사진이 먼저, 그다음 보고 있는 기종, 그다음 새로 맞춘 것", () => {
+    const rows = [
+      row("a", "1C7500-08704", "옛추정", "YR6D"),
+      row("bbb", "1C7500-08704", "새추정", "YR6D"),
+      row("cc", "1C7500-08704", "같은기종", "YR8D"),
+      row("d", "1C7500-08704", "확인", "YR6D", { status: "확인함" }),
+      row("e", "1C7500-08705", "다른부품", "YR8D"),
+    ];
+    const of = (skip?: string) => partPhotos(rows, "YR8D", skip).get("1C7500-08704")!.map((p) => p.photo.id);
+    expect(of()).toEqual(["확인", "같은기종", "새추정", "옛추정"]);
+    expect(of("확인")).toEqual(["같은기종", "새추정", "옛추정"]);
+    expect(partPhotos(rows, null).get("1C7500-08705")).toHaveLength(1);
+  });
+  it("한 사진에 같은 부품이 여러 개면 한 장으로 묶고, 하나라도 확인했으면 확인한 사진", () => {
+    const got = partPhotos([row("a", "26106-080202", "차축", "YR8D"), row("b", "26106-080202", "차축", "YR8D", { status: "확인함", x: 70 })], "YR8D").get("26106-080202")!;
+    expect(got).toHaveLength(1);
+    expect(got[0].sure).toBe(true);
+    expect(got[0].marks.map((m) => m.id)).toEqual(["b", "a"]);
+  });
+  it("지워진 사진은 빼고, 존디어는 JD-가 있든 없든 같은 부품", () => {
+    expect(partPhotos([row("a", "RE12345", null, "")], null).size).toBe(0);
+    expect(photoKey("jd-re12345")).toBe("RE12345");
+    expect(photoKey("RE12345")).toBe("RE12345");
+    expect(photoKey(" 1c7500-08704 ")).toBe("1C7500-08704");
+    expect(partPhotos([row("a", "JD-RE12345", "p", "5075E")], null).has("RE12345")).toBe(true);
+  });
+  it("작은 칸은 부품 둘레를 당겨 보여 주고, 가장자리 부품이어도 빈 곳이 없다", () => {
+    for (const ratio of [0.5625, 0.75, 4 / 3, 1.7778]) for (const at of [{ x: 50, y: 50 }, { x: 1, y: 99 }, { x: 98, y: 3 }]) {
+      const b = cropBox([at], ratio);
+      expect(b.left).toBeLessThanOrEqual(1e-9);
+      expect(b.top).toBeLessThanOrEqual(1e-9);
+      expect(b.left + b.width).toBeGreaterThanOrEqual(100 - 1e-9);
+      expect(b.top + b.height).toBeGreaterThanOrEqual(100 - 1e-9);
+      // 사진 비율은 그대로고, 부품 자리는 늘 칸 안에 있다
+      expect((b.width * 4) / (b.height * 3)).toBeCloseTo(ratio, 6);
+      expect(b.left + (at.x / 100) * b.width).toBeGreaterThanOrEqual(0);
+      expect(b.top + (at.y / 100) * b.height).toBeLessThanOrEqual(100);
+    }
+    const mid = cropBox([{ x: 50, y: 50 }], 4 / 3);
+    expect(mid.left + mid.width / 2).toBeCloseTo(50, 6);
+    expect(mid.width).toBeCloseTo(220, 6);
   });
 });

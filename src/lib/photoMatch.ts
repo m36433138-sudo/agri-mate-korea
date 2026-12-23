@@ -1,4 +1,5 @@
 import { modelsOf } from "./diagramModelGroup";
+import { jdVariants } from "./partSearch";
 import { seriesBooks } from "./repairDiagrams";
 
 /** 실물 사진의 한 점 = 도면의 어느 부품. 부품번호로 이어 두어 같은 부품을 쓰는 다른 기종에서도 쓴다 */
@@ -161,6 +162,52 @@ export function bigBookFirst<T extends { catalog_edition?: string | null }>(shee
 export function linkedSheet(spots: readonly Spot[], p: Point): string | null {
   const boxes = spots.filter((h) => h.target_diagram_id);
   return hitBox(boxes, p, { w: 1, h: 1 }, 0)?.target_diagram_id ?? null;
+}
+
+// ───────── 맞춘 사진을 도면·부품 상세에서 보기 ─────────
+export type PhotoRef = { id: string; title: string; model_name: string | null; image_path: string };
+export type PartPhotoRow = PhotoMark & { photo: PhotoRef | null };
+/** 부품 하나가 찍힌 사진 한 장 (한 사진에 같은 부품이 여러 개면 점도 여러 개) */
+export type PartPhoto = { photo: PhotoRef; marks: PhotoMark[]; sure: boolean };
+
+/** 사진을 찾는 부품번호. 존디어는 「JD-」가 붙은 번호와 안 붙은 번호가 같은 부품이다 */
+export const photoKey = (code: string): string => {
+  const v = jdVariants(code);
+  return v.length > 1 ? v[0].replace(/^JD-/, "") : v[0];
+};
+
+/** 부품번호마다 실물 사진: 확인한 사진 → 보고 있는 기종의 사진 → 새로 맞춘 순 */
+export function partPhotos(rows: readonly PartPhotoRow[], model: string | null, skipPhoto?: string | null): Map<string, PartPhoto[]> {
+  const here = new Set(modelsOf(model).filter(Boolean));
+  const out = new Map<string, PartPhoto[]>();
+  for (const { photo, ...mark } of rows) {
+    if (!photo || photo.id === skipPhoto) continue;
+    const key = photoKey(mark.part_code);
+    const list = out.get(key) ?? out.set(key, []).get(key)!;
+    const same = list.find((g) => g.photo.id === photo.id);
+    if (same) same.marks.push(mark);
+    else list.push({ photo, marks: [mark], sure: false });
+  }
+  const sure = (m: PhotoMark) => (m.status === "확인함" ? 1 : 0);
+  const newest = (a: PhotoMark, b: PhotoMark) => b.created_at.localeCompare(a.created_at);
+  const near = (g: PartPhoto) => (modelsOf(g.photo.model_name).some((m) => here.has(m)) ? 1 : 0);
+  for (const list of out.values()) {
+    for (const g of list) {
+      g.marks.sort((a, b) => sure(b) - sure(a) || newest(a, b));
+      g.sure = !!sure(g.marks[0]);
+    }
+    list.sort((a, b) => Number(b.sure) - Number(a.sure) || near(b) - near(a) || newest(a.marks[0], b.marks[0]));
+  }
+  return out;
+}
+
+/** 작은 칸에 부품 자리가 가운데 오게 당겨 보일 때, 칸에 대한 사진의 크기와 자리(%). 칸에 빈 곳이 생기지 않는다 */
+export function cropBox(points: Point[], ratio: number, tile: Size = { w: 4, h: 3 }, most = 2.2) {
+  const fit = fitSize(tile, ratio);
+  const fill = Math.max(tile.w / fit.w, tile.h / fit.h);
+  const z = zoomFor(points, most) ?? { at: { x: 50, y: 50 }, s: 1 };
+  const v = centerOn(z.at, fill * z.s, tile, fit);
+  return { left: (v.x / tile.w) * 100, top: (v.y / tile.h) * 100, width: ((fit.w * v.s) / tile.w) * 100, height: ((fit.h * v.s) / tile.h) * 100 };
 }
 
 // ───────── 이름·글 ─────────

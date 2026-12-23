@@ -230,7 +230,7 @@ export default function PhotoMatchDialog({ photo, all, onClose, onPhoto, onOpenD
           </footer>
         )}
         <PartDetailSheet open={!!detail} onOpenChange={(v) => !v && setDetail(null)} partCode={detail?.part_code ?? null} partName={detail?.part_name ?? null}
-          deere={brandOf(photo.manufacturer) === "존디어"} onOpenDiagram={(id) => { setDetail(null); onOpenDiagram(id); }} />
+          deere={brandOf(photo.manufacturer) === "존디어"} modelName={photo.model_name} currentDiagramId={photo.id} onOpenDiagram={(id) => { setDetail(null); onOpenDiagram(id); }} />
       </DialogContent>
     </Dialog>
   );
