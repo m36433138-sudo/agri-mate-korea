@@ -62,12 +62,25 @@ describe("빠진 1 채우기", () => {
     expect(withOnes("11-1", "1-1")).toBe("11-1");
     expect(withOnes("1-11", "1-1")).toBe("1-11");
   });
-  it("맞게 읽었거나 모양으로 설명되지 않으면 그대로 둔다", () => {
+  it("7처럼 생긴 글자를 1로 읽은 것도 고친다", () => {
+    const seven = (x: number, y: number): [number, number, number, number][] => [[x, y, 9, 2], ...Array.from({ length: 16 }, (_, k): [number, number, number, number] => [x + 6 - Math.round(k * 0.25), y + 2 + k, 2, 1])];
+    expect(shapeAt(seven(20, 20)).shape).toBe("7");
+    expect(shapeAt([[20, 20, 9, 18], ...seven(33, 20)]).shape).toBe("07");
+    expect(withOnes("7", "1")).toBe("7");
+    expect(withOnes("07", "21")).toBe("27");
+    expect(withOnes("71", "7")).toBe("71");
+    expect(withOnes("7", "7")).toBe("7");
+    expect(withOnes("7", "17")).toBe("7"); // 옆의 선을 1로 읽은 것
+    expect(withOnes("17", "17")).toBe("17");
+    expect(withOnes("7", "27")).toBe("27"); // 앞 글자가 선에 닿아 빠졌을 수 있어 읽은 대로 둔다
+  });
+  it("맞게 읽은 것은 그대로, 덩어리보다 적게 읽은 것은 1이 빠진 게 아니면 믿지 않는다", () => {
     expect(withOnes("1", "1")).toBe("1");
     expect(withOnes("11", "11")).toBe("11");
-    expect(withOnes("00", "4")).toBe("4");
-    expect(withOnes("||", "1")).toBe("1");
-    expect(withOnes("10", "1")).toBe("1"); // 0을 놓친 것이지 1이 빠진 것이 아니다
+    expect(withOnes("0", "44")).toBe("44"); // 붙어 있는 두 글자
+    expect(withOnes("00", "4")).toBe("");
+    expect(withOnes("||", "1")).toBe("");
+    expect(withOnes("10", "1")).toBe(""); // 0을 놓친 것이지 1이 빠진 것이 아니다
     expect(withOnes(undefined, "1")).toBe("1");
   });
   it("둘레에 선이 많은 자리(볼트 구멍)는 아주 또렷할 때만 받는다", () => {
