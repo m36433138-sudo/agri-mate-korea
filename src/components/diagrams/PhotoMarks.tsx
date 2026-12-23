@@ -1,6 +1,8 @@
-import { Check, HelpCircle } from "lucide-react";
+import { Check, ChevronRight, HelpCircle, ImageOff } from "lucide-react";
+import { useDiagramThumbUrls, type Diagram } from "@/hooks/useDiagrams";
+import { figLabel } from "@/lib/diagramBook";
 import { cn } from "@/lib/utils";
-import { badgeOf, boxOfMark, markWho, type PhotoMark } from "@/lib/photoMatch";
+import { badgeOf, boxOfMark, linkedSheets, markWho, type PhotoMark } from "@/lib/photoMatch";
 
 const tone = (m: Pick<PhotoMark, "status">) => (m.status === "확인함" ? "bg-emerald-600 text-white" : "bg-amber-400 text-black");
 
@@ -58,5 +60,37 @@ export function MarkList({ marks, selected, onPick, className }: { marks: PhotoM
         </li>
       ))}
     </ul>
+  );
+}
+
+/** 사진과 이어진 도면으로 바로 가기: 맞춘 부품이 실린 도면마다 한 장 */
+export function LinkedSheets({ marks, sheetOf, onOpen }: { marks: PhotoMark[]; sheetOf: (id: string) => Diagram | undefined; onOpen: (d: Diagram) => void }) {
+  const list = linkedSheets(marks).flatMap((s) => { const d = sheetOf(s.id); return d ? [{ ...s, d }] : []; });
+  const thumbOf = useDiagramThumbUrls(list.map((s) => s.d.image_path));
+  if (!list.length) return null;
+  return (
+    <nav aria-label="연관된 도면">
+      <h3 className="mb-1.5 text-xs font-semibold text-muted-foreground">연관된 도면 {list.length}장</h3>
+      <ul className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        {list.map(({ d, parts }) => {
+          const f = figLabel(d.title, d.model_name), url = thumbOf(d.image_path), name = `${f.no ? `Fig.${f.no} ` : ""}${f.name}`;
+          return (
+            <li key={d.id} className="shrink-0">
+              <button type="button" onClick={() => onOpen(d)} aria-label={`${name} 도면 열기, 맞춘 부품 ${parts.map((p) => p.name).join(", ")}`}
+                className="flex h-14 max-w-64 items-center gap-2.5 rounded-xl border bg-card py-1.5 pl-1.5 pr-2 text-left transition-colors hover:border-primary/60 hover:bg-primary/5">
+                <span className="flex h-11 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-white">
+                  {url ? <img src={url} alt="" className="h-full w-full object-contain" /> : <ImageOff className="h-4 w-4 text-slate-300" />}
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold">{name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">맞춘 부품 {parts.length}개</span>
+                </span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
   );
 }

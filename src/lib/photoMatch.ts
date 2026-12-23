@@ -298,3 +298,20 @@ export function markWho(m: Pick<PhotoMark, "status" | "created_by_name" | "confi
 /** 「부품 2,235가지 중 37가지 맞춤」 */
 export const progressText = (p: { total: number; matched: number }): string =>
   p.total ? `부품 ${p.total.toLocaleString("ko-KR")}가지 중 ${p.matched.toLocaleString("ko-KR")}가지 맞춤` : "";
+
+export type LinkedSheet = { id: string; parts: { no: string | null; name: string }[]; sure: boolean };
+
+/** 사진에서 맞춘 부품들이 실린 도면 (맞춘 부품이 많은 도면부터, 같은 부품을 여러 번 표시했으면 한 번만 센다) */
+export function linkedSheets(marks: readonly Pick<PhotoMark, "diagram_id" | "part_code" | "part_name" | "callout_no" | "status">[]): LinkedSheet[] {
+  const by = new Map<string, LinkedSheet & { codes: Set<string> }>();
+  for (const m of marks) {
+    if (!m.diagram_id) continue;
+    const s = by.get(m.diagram_id) ?? { id: m.diagram_id, parts: [], sure: false, codes: new Set<string>() };
+    by.set(m.diagram_id, s);
+    s.sure ||= m.status === "확인함";
+    if (s.codes.has(m.part_code)) continue;
+    s.codes.add(m.part_code);
+    s.parts.push({ no: m.callout_no, name: m.part_name || m.part_code });
+  }
+  return [...by.values()].sort((a, b) => b.parts.length - a.parts.length).map(({ id, parts, sure }) => ({ id, parts, sure }));
+}
