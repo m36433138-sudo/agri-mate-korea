@@ -3809,6 +3809,136 @@ export type Database = {
           },
         ]
       }
+      ledger_move_lines: {
+        Row: {
+          after_amount: number | null
+          amount: number
+          before_amount: number | null
+          entry_date: string | null
+          id: number
+          kind: string
+          label: string | null
+          move_id: string
+          new_code: string | null
+          origin_id: string | null
+          prev_code: string | null
+          prev_customer_id: string | null
+          prev_ref: string | null
+          source_key: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          after_amount?: number | null
+          amount?: number
+          before_amount?: number | null
+          entry_date?: string | null
+          id?: never
+          kind: string
+          label?: string | null
+          move_id: string
+          new_code?: string | null
+          origin_id?: string | null
+          prev_code?: string | null
+          prev_customer_id?: string | null
+          prev_ref?: string | null
+          source_key?: string | null
+        }
+        Update: {
+          after_amount?: number | null
+          amount?: number
+          before_amount?: number | null
+          entry_date?: string | null
+          id?: never
+          kind?: string
+          label?: string | null
+          move_id?: string
+          new_code?: string | null
+          origin_id?: string | null
+          prev_code?: string | null
+          prev_customer_id?: string | null
+          prev_ref?: string | null
+          source_key?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ledger_move_lines_move_id_fkey"
+            columns: ["move_id"]
+            isOneToOne: false
+            referencedRelation: "ledger_moves"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ledger_moves: {
+        Row: {
+          amount: number
+          first_date: string | null
+          from_customer: string | null
+          id: string
+          keep_tag: boolean
+          last_date: string | null
+          line_count: number
+          moved_at: string
+          moved_by: string | null
+          moved_by_name: string | null
+          note: string | null
+          to_customer: string | null
+          undone_at: string | null
+          undone_by: string | null
+          undone_by_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number
+          first_date?: string | null
+          from_customer?: string | null
+          id?: string
+          keep_tag?: boolean
+          last_date?: string | null
+          line_count?: number
+          moved_at?: string
+          moved_by?: string | null
+          moved_by_name?: string | null
+          note?: string | null
+          to_customer?: string | null
+          undone_at?: string | null
+          undone_by?: string | null
+          undone_by_name?: string | null
+        }
+        Update: {
+          amount?: number
+          first_date?: string | null
+          from_customer?: string | null
+          id?: string
+          keep_tag?: boolean
+          last_date?: string | null
+          line_count?: number
+          moved_at?: string
+          moved_by?: string | null
+          moved_by_name?: string | null
+          note?: string | null
+          to_customer?: string | null
+          undone_at?: string | null
+          undone_by?: string | null
+          undone_by_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ledger_moves_from_customer_fkey"
+            columns: ["from_customer"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ledger_moves_to_customer_fkey"
+            columns: ["to_customer"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ledger_overlap_dismissals: {
         Row: {
           amount: number | null
@@ -8437,6 +8567,26 @@ export type Database = {
         }[]
       }
       _is_closed_date: { Args: { p_date: string }; Returns: boolean }
+      _ledger_balance: { Args: { p_customer: string }; Returns: number }
+      _ledger_carry_fix: {
+        Args: {
+          p_code: string
+          p_customer: string
+          p_move: string
+          p_sign: number
+          p_state: string
+        }
+        Returns: Json
+      }
+      _ledger_delta: {
+        Args: {
+          p_discount: number
+          p_kind: string
+          p_paid: number
+          p_total: number
+        }
+        Returns: number
+      }
       _ledger_line: {
         Args: {
           p_code: string
@@ -8456,6 +8606,16 @@ export type Database = {
           p_unit_price: number
         }
         Returns: undefined
+      }
+      _ledger_move: { Args: { p: Json }; Returns: Json }
+      _ledger_move_payment: {
+        Args: {
+          p_from: string
+          p_move: string
+          p_payment: string
+          p_to: string
+        }
+        Returns: number
       }
       _ledger_rebuild: { Args: Record<PropertyKey, never>; Returns: Json }
       _link_tax_invoice_vendors: { Args: { p_no?: string }; Returns: number }
@@ -9061,6 +9221,7 @@ export type Database = {
         Returns: undefined
       }
       ledger_switch_date: { Args: Record<PropertyKey, never>; Returns: string }
+      ledger_switch_preview: { Args: { p_date: string }; Returns: Json }
       link_tax_invoice_to_expense: {
         Args: { p_expense: string; p_force?: boolean; p_invoice: string }
         Returns: Json
@@ -9213,6 +9374,7 @@ export type Database = {
         Args: { p_host: string; p_unit: string }
         Returns: Json
       }
+      move_ledger_lines: { Args: { p: Json }; Returns: Json }
       move_operation_to_onsite: {
         Args: { p_branch: string; p_row_index: number; p_visit: Json }
         Returns: {
@@ -9507,6 +9669,7 @@ export type Database = {
           tx: number
         }[]
       }
+      undo_ledger_move: { Args: { p_move: string }; Returns: Json }
       unignore_tax_invoice: { Args: { p_invoice: string }; Returns: undefined }
       unlink_tax_invoice_link: { Args: { p_link: string }; Returns: Json }
       unlink_yanmar_settlement_unit: {
