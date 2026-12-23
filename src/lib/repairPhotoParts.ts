@@ -70,5 +70,6 @@ export function mergePhotoCandidates(results: { photo: number; matches: PhotoMat
 /** 미리 체크해 둘 후보: 라벨 번호를 읽었거나, 확신도 높음이거나, 사진 2장 이상에서 같은 부품이 나온 경우 */
 export const preChecked = (c: PhotoCandidate) => c.fromLabel || c.confidence === "높음" || c.photos.length >= 2;
 
-/** 크레딧·권한 문제처럼 다른 사진도 다시 해 봐야 소용없는 오류인지 */
-export const stopsQueue = (status: number | null | undefined) => status === 401 || status === 402 || status === 403;
+/** 크레딧·권한 문제나 오늘 횟수를 다 쓴 것처럼, 다른 사진도 다시 해 봐야 소용없는 오류인지 (잠깐 몰린 429는 다시 해 볼 수 있다) */
+export const stopsQueue = (status: number | null | undefined, message = "") =>
+  status === 401 || status === 402 || status === 403 || (status === 429 && /다 썼|한도에 닿/.test(message));

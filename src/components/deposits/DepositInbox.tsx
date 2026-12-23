@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
@@ -26,17 +26,24 @@ import type { CashTx } from "@/lib/taxCash";
 import { todayKst } from "@/lib/kstDate";
 import { useCloseState } from "@/components/accounting/closeData";
 import { isCrossCompany } from "@/lib/bankReconcile";
+import { ShowMore } from "@/components/page/PageParts";
 import { Banknote, Check, ClipboardPaste, EyeOff, Settings2, Undo2 } from "lucide-react";
 
 /** 장부 전환일 전이라 DB가 저절로 「처리됨」에 둔 입금 (0111 _bank_pre_note 와 같은 말) */
 const PRE_NOTE = "장부 전환일 전 입금";
+/** 처음에 보이는 줄 수 (나머지는 「더 보기」). 한꺼번에 다 그리면 대기 입금이 100건을 넘을 때 화면이 멈춘다 */
+const PAGE = 20;
+/** 미수가 남은 고객 묶음 — 줄마다 다시 만들지 않게 위에서 한 번만 만든다 */
+type OwingCustomer = { id: string; name: string; total: number; rows: OpenReceivable[] };
 const kstDate = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(0, 10);
 
 const confClass = (score: number) =>
   score >= 90 ? "bg-green-500/15 text-green-700 dark:text-green-400" : score >= 60 ? "bg-blue-500/15 text-blue-700 dark:text-blue-400" : "bg-amber-500/15 text-amber-700 dark:text-amber-400";
 
-export function DepositInbox({ finance, canManage, isAdmin }: { finance: FinanceRecord[]; canManage: boolean; isAdmin: boolean }) {
-  const [tab, setTab] = useState<"pending" | "done">("pending");
+function DepositInboxImpl({ finance, canManage, isAdmin }: { finance: FinanceRecord[]; canManage: boolean; isAdmin: boolean }) {
+  const [tab, setTabOnly] = useState<"pending" | "done">("pending");
+  const [shown, setShown] = useState(PAGE);
+  const setTab = (t: "pending" | "done") => { setTabOnly(t); setShown(PAGE); };
   const [pasteOpen, setPasteOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const { data: deposits = [], isLoading } = useDeposits(tab);
@@ -70,7 +77,15 @@ export function DepositInbox({ finance, canManage, isAdmin }: { finance: Finance
   const { data: parties } = usePartyCompanies("customer", deposits.filter((d) => d.bank_account_id)
     .map((d) => (tab === "pending" ? suggested.get(d.id)?.[0]?.customerId : d.customer_id)).filter((x): x is string => !!x));
   const labelOf = useMemo(() => new Map(open.map((r) => [r.id, r])), [open]);
-  const financeById = useMemo(() => new Map(finance.map((f) => [f.id, f])), [finance]);
+  const customers = useMemo(() => {
+    const m = new Map<string, OwingCustomer>();
+    for (const r of open) {
+      if (!r.customer_id) continue;
+      const g = m.get(r.customer_id) ?? { id: r.customer_id, name: r.customer_name ?? "-", total: 0, rows: [] };
+      g.total += r.outstanding; g.rows.push(r); m.set(r.customer_id, g);
+    }
+    return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, "ko"));
+  }, [open]);
 
   // 확인할 입금이 없으면 한 줄로 접는다 (문자 붙여넣기·처리됨은 그대로)
   const emptyPending = tab === "pending" && !isLoading && deposits.length === 0;
@@ -109,20 +124,24 @@ export function DepositInbox({ finance, canManage, isAdmin }: { finance: Finance
             {tab === "pending" ? "확인할 입금이 없어요. 입금 문자가 들어오면 여기에 떠요." : "처리한 입금이 없어요."}
           </p>
         ) : tab === "pending" ? (
-          deposits.map((d) => (
-            <PendingRow key={d.id} deposit={d} tax={taxOf(d)} switchDate={close?.switch_date ?? null} open={open} labelOf={labelOf} canManage={canManage} candidates={suggested.get(d.id) ?? []} finance={finance}
+          deposits.slice(0, shown).map((d) => (
+            <PendingRow key={d.id} deposit={d} tax={taxOf(d)} switchDate={close?.switch_date ?? null} customers={customers} labelOf={labelOf} canManage={canManage} candidates={suggested.get(d.id) ?? NO_MATCHES} finance={finance}
               account={d.bank_account_id ? accounts?.get(d.bank_account_id) : undefined} parties={parties} />
           ))
         ) : (
-          deposits.map((d) => <DoneRow key={d.id} deposit={d} tax={taxOf(d)} financeById={financeById} canManage={canManage}
+          deposits.slice(0, shown).map((d) => <DoneRow key={d.id} deposit={d} tax={taxOf(d)} canManage={canManage}
             account={d.bank_account_id ? accounts?.get(d.bank_account_id) : undefined} parties={parties} />)
         )}
       </CardContent>}
+      <ShowMore shown={shown} total={deposits.length} onMore={() => setShown((n) => n + PAGE)} />
       <DepositPasteDialog open={pasteOpen} onOpenChange={setPasteOpen} />
       {isAdmin && <DepositSetupDialog open={setupOpen} onOpenChange={setSetupOpen} />}
     </Card>
   );
 }
+/** 미수금 화면에서 검색어를 치는 동안 다시 그리지 않게 */
+export const DepositInbox = memo(DepositInboxImpl);
+const NO_MATCHES: MatchCandidate[] = [];
 
 function useDepositActions() {
   const qc = useQueryClient();
@@ -192,20 +211,13 @@ function alreadyRecorded(finance: FinanceRecord[], customerId: string | null | u
   return null;
 }
 
-function PendingRow({ deposit, tax, switchDate, open, labelOf, canManage, candidates, finance, account, parties }: {
-  deposit: BankDeposit; tax?: CashTx; switchDate: string | null; open: OpenReceivable[]; labelOf: Map<string, OpenReceivable>; canManage: boolean;
+const PendingRow = memo(function PendingRow({ deposit, tax, switchDate, customers, labelOf, canManage, candidates, finance, account, parties }: {
+  deposit: BankDeposit; tax?: CashTx; switchDate: string | null; customers: OwingCustomer[]; labelOf: Map<string, OpenReceivable>; canManage: boolean;
   candidates: MatchCandidate[]; finance: FinanceRecord[]; account?: BankAccountLabel; parties?: Map<string, string[]>;
 }) {
   const { approve, ignore } = useDepositActions();
-  const customers = useMemo(() => {
-    const m = new Map<string, { id: string; name: string; total: number; rows: OpenReceivable[] }>();
-    for (const r of open) {
-      if (!r.customer_id) continue;
-      const g = m.get(r.customer_id) ?? { id: r.customer_id, name: r.customer_name ?? "-", total: 0, rows: [] };
-      g.total += r.outstanding; g.rows.push(r); m.set(r.customer_id, g);
-    }
-    return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, "ko"));
-  }, [open]);
+  // 고객 목록(수백 줄)은 펼친 동안에만 그린다. 닫힌 목록도 그려 두면 줄 수만큼 곱해져 화면이 멈춘다
+  const [listOpen, setListOpen] = useState(false);
 
   const [pickedCustomer, setPickedCustomer] = useState<string | null>(null);
   const manual: MatchCandidate | null = useMemo(() => {
@@ -278,14 +290,14 @@ function PendingRow({ deposit, tax, switchDate, open, labelOf, canManage, candid
             onClick={() => chosen && approve.mutate({ id: deposit.id, allocations: chosen.allocations, name: chosen.customerName })}>
             <Check className="h-4 w-4 mr-1" /> {chosen ? `${chosen.customerName} 입금 승인` : "승인"}
           </Button>
-          <Select value={pickedCustomer ?? "__auto"} onValueChange={(v) => setPickedCustomer(v === "__auto" ? null : v)}>
-            <SelectTrigger className="h-9 w-auto min-w-[150px] text-xs"><SelectValue placeholder="다른 고객 고르기" /></SelectTrigger>
+          <Select open={listOpen} onOpenChange={setListOpen} value={pickedCustomer ?? "__auto"} onValueChange={(v) => setPickedCustomer(v === "__auto" ? null : v)}>
+            <SelectTrigger className="h-9 w-auto min-w-[150px] text-xs"><SelectValue placeholder="다른 고객 고르기">{manual ? `${manual.customerName} (${formatPrice(manual.outstandingTotal)})` : candidates.length > 0 ? "추천 고객" : "다른 고객 고르기"}</SelectValue></SelectTrigger>
             <SelectContent>
               <SelectItem value="__auto">{candidates.length > 0 ? "추천 고객" : "다른 고객 고르기"}</SelectItem>
-              {candidates.slice(1).filter((c) => c.customerId).map((c) => (
+              {listOpen && candidates.slice(1).filter((c) => c.customerId).map((c) => (
                 <SelectItem key={`c-${c.customerId}`} value={c.customerId!}>추천 · {c.customerName} ({formatPrice(c.outstandingTotal)})</SelectItem>
               ))}
-              {customers.filter((c) => !candidates.slice(1).some((x) => x.customerId === c.id)).map((c) => (
+              {listOpen && customers.filter((c) => !candidates.slice(1).some((x) => x.customerId === c.id)).map((c) => (
                 <SelectItem key={c.id} value={c.id}>{c.name} ({formatPrice(c.total)})</SelectItem>
               ))}
             </SelectContent>
@@ -297,10 +309,10 @@ function PendingRow({ deposit, tax, switchDate, open, labelOf, canManage, candid
       )}
     </div>
   );
-}
+});
 
 function DoneRow({ deposit, tax, canManage, account, parties }: {
-  deposit: BankDeposit; tax?: CashTx; financeById: Map<string, FinanceRecord>; canManage: boolean; account?: BankAccountLabel; parties?: Map<string, string[]>;
+  deposit: BankDeposit; tax?: CashTx; canManage: boolean; account?: BankAccountLabel; parties?: Map<string, string[]>;
 }) {
   const { revert } = useDepositActions();
   const transfer = deposit.note === "사업자간 이체" || deposit.note === "우리 통장 간 이체";

@@ -3,7 +3,8 @@
  * 서버(_shared/claude.ts)와 화면(AI 사용량)이 같이 쓰므로 다른 것을 가져오지 않는 순수 파일로 둔다.
  *
  * 나누는 기준: 읽은 숫자가 그대로 매입·매출·장부가 되면 「꼼꼼」, 틀려도 바로 티가 나거나
- * 재고·도면과 대조해 걸러지면 「기본」. 「최고」는 검산이 안 맞은 서류를 한 번 더 읽을 때만 쓴다.
+ * 재고·도면과 대조해 걸러지면 「기본」. 「최고」는 검산이 안 맞은 서류를 한 번 더 읽을 때와
+ * 눈썰미가 중요한 「사진으로 부품 찾기」에만 쓰고, 비싸서 한 사람 하루 횟수(personDaily)를 따로 건다.
  */
 export type AiLevel = "basic" | "careful" | "best";
 
@@ -29,6 +30,8 @@ export type AiFeature = {
   recheck?: AiLevel;
   /** 왜 이 AI인지 (AI 사용량 화면에 보인다) */
   why: string;
+  /** 한 사람 하루 횟수를 따로 거는 기능 (횟수는 ai_settings.feature_daily, AI 사용량 화면에서 바꾼다) */
+  personDaily?: boolean;
   /** 지금 화면에서 부르지 않는 기능 */
   unused?: boolean;
 };
@@ -40,7 +43,7 @@ export const AI_FEATURES: Record<string, AiFeature> = {
   "read-machine-plate": { label: "기계 명판 읽기", level: "careful", why: "제조번호가 한 글자만 틀려도 다른 기계가 돼요" },
   "help-chat": { label: "도우미", level: "basic", why: "사용법 안내라 기본 AI로 충분해요" },
   chat: { label: "AI 어시스턴트", level: "basic", why: "자료를 많이 읽고 답해서, 좋은 AI를 쓰면 질문마다 많이 비싸져요" },
-  "find-part-by-photo": { label: "사진으로 부품 찾기", level: "basic", why: "도면에 있는 번호만 남기고 직원이 골라요" },
+  "find-part-by-photo": { label: "사진으로 부품 찾기", level: "best", personDaily: true, why: "사진 속 부품을 도면 그림과 견줘야 해서 눈썰미가 중요해요. 비싸서 하루 횟수를 정해 뒀어요" },
   "read-part-label": { label: "부품 라벨 읽기", level: "basic", why: "읽은 번호를 재고·도면과 대조해 걸러요" },
   "ingest-document": { label: "지식베이스 문서 읽기", level: "basic", why: "쪽 수가 많고, 찾기용 정리라 기본 AI로 충분해요" },
   "accounting-chat": { label: "회계 AI", level: "basic", why: "", unused: true },

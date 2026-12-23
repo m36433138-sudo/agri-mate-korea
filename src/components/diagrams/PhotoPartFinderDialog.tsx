@@ -4,6 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
+import { useQueryClient } from "@tanstack/react-query";
+import AiLeftNote from "@/components/AiLeftNote";
+import { useAiLeft } from "@/hooks/useAiLeft";
 import { supabase } from "@/integrations/supabase/client";
 import { Camera, ImagePlus, Loader2, Sparkles, Map as MapIcon } from "lucide-react";
 import type { Diagram } from "@/hooks/useDiagrams";
@@ -11,7 +14,7 @@ import { diagramIdsForModel, photoModelOptions, toJpegDataUrl } from "@/lib/phot
 
 type Area = { diagram_id: string; title: string; reason: string };
 type Match = { diagram_id: string | null; title: string | null; reason: string; part_code: string; part_name: string | null; callout_no: string | null; confidence: string };
-type Result = { description: string; areas: Area[]; matches: Match[] };
+type Result = { description: string; areas: Area[]; matches: Match[]; degraded?: boolean };
 
 const confClass: Record<string, string> = {
   높음: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30",
@@ -29,6 +32,9 @@ export default function PhotoPartFinderDialog({
   onOpen: (d: Diagram, code?: string) => void;
 }) {
   const { toast } = useToast();
+  const qc = useQueryClient();
+  const { data: left } = useAiLeft("find-part-by-photo", open);
+  const usedUp = left?.left === 0;
   const cam = useRef<HTMLInputElement>(null);
   const gal = useRef<HTMLInputElement>(null);
   const options = useMemo(() => photoModelOptions(diagrams), [diagrams]);
@@ -59,7 +65,10 @@ export default function PhotoPartFinderDialog({
       setResult(data);
     } catch (e: any) {
       toast({ title: "사진 인식 실패", description: e.message, variant: "destructive" });
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+      void qc.invalidateQueries({ queryKey: ["ai-left"] });
+    }
   };
 
   const go = (id: string | null, code?: string) => {
@@ -91,19 +100,21 @@ export default function PhotoPartFinderDialog({
           <div className="space-y-1.5">
             <p className="text-sm font-medium">2. 부품 사진</p>
             <p className="text-xs text-muted-foreground">부품 전체가 보이게 찍고, 기계에 달린 상태면 주변도 조금 나오게 찍어 주세요.</p>
+            <AiLeftNote left={left} />
             <div className="flex gap-2">
-              <Button variant="outline" size="sm" className="flex-1 gap-1.5" disabled={!model || busy} onClick={() => cam.current?.click()}><Camera className="h-4 w-4" /> 촬영</Button>
-              <Button variant="outline" size="sm" className="flex-1 gap-1.5" disabled={!model || busy} onClick={() => gal.current?.click()}><ImagePlus className="h-4 w-4" /> 갤러리</Button>
+              <Button variant="outline" size="sm" className="flex-1 gap-1.5" disabled={!model || busy || usedUp} onClick={() => cam.current?.click()}><Camera className="h-4 w-4" /> 촬영</Button>
+              <Button variant="outline" size="sm" className="flex-1 gap-1.5" disabled={!model || busy || usedUp} onClick={() => gal.current?.click()}><ImagePlus className="h-4 w-4" /> 갤러리</Button>
             </div>
             <input ref={cam} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { run(e.target.files?.[0]); e.target.value = ""; }} />
             <input ref={gal} type="file" accept="image/*" className="hidden" onChange={(e) => { run(e.target.files?.[0]); e.target.value = ""; }} />
           </div>
 
           {preview && <img src={preview} alt="찾을 부품 사진" className="w-full max-h-52 object-contain rounded-lg border bg-muted/30" />}
-          {busy && <p className="text-sm flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> 도면과 비교하는 중… (20~40초)</p>}
+          {busy && <p className="text-sm flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> 도면과 비교하는 중… (1분쯤)</p>}
 
           {result && !busy && (
             <div className="space-y-3">
+              {result.degraded && <p className="text-xs text-amber-700 dark:text-amber-300">좋은 AI가 지금 안 돼서 기본 AI로 찾았어요. 모양을 더 꼼꼼히 봐 주세요.</p>}
               {result.description && <p className="text-xs text-muted-foreground">AI가 본 사진: {result.description}</p>}
               <div className="space-y-2">
                 <p className="text-sm font-medium">부품 후보</p>

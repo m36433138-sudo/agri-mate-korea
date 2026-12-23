@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import * as XLSX from "xlsx";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SearchField, Segmented, ShowMore } from "@/components/page/PageParts";
@@ -71,7 +70,8 @@ export function MjReceivables({ appOutstanding }: { appOutstanding: Map<string, 
   const total = pos.reduce((s, r) => s + r.balance, 0);
   const advance = (data?.list ?? []).filter((r) => r.balance < 0).reduce((s, r) => s + r.balance, 0);
 
-  const exportXlsx = () => {
+  const exportXlsx = async () => {
+    const XLSX = await import("xlsx"); // 엑셀 도구(약 430KB)는 누를 때만 받는다
     const ws = XLSX.utils.json_to_sheet(rows.map((r) => ({
       고객: r.c?.name ?? "(미연결)", 연락처: r.c?.phone ?? "", 천년경영코드: r.legacy_codes, 천년경영잔액: r.balance,
       CSGM잔액: r.customer_id ? appOutstanding.get(r.customer_id) ?? 0 : 0,

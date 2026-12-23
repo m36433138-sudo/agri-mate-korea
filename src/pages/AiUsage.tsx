@@ -13,7 +13,7 @@ import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
-  aiSettingsProblems, featureLabel, featurePlans, formatKrw, kstDay, summarizeAiUsage,
+  aiSettingsProblems, featureDailyForSave, featureLabel, featurePlans, formatKrw, kstDay, personDailyFeatures, summarizeAiUsage,
   type AiSettings, type AiUsageRow, type UsageGroup,
 } from "@/lib/aiUsage";
 import { AI_LEVELS, modelName, type AiLevel } from "@/lib/aiModels";
@@ -82,7 +82,7 @@ function PlanCard({ rows, rate }: { rows: AiUsageRow[]; rate: number }) {
     <Card>
       <CardHeader className="pb-2">
         <CardTitle className="text-base">기능마다 쓰는 AI</CardTitle>
-        <p className="text-sm text-muted-foreground">읽은 숫자가 매입·매출이 되는 서류는 좋은 AI로, 나머지는 싼 AI로 읽어요. 금액은 위에서 고른 기간의 한 번 평균이에요.</p>
+        <p className="text-sm text-muted-foreground">읽은 숫자가 매입·매출이 되는 서류는 좋은 AI로, 사진으로 부품 찾기는 가장 좋은 AI로, 나머지는 싼 AI로 해요. 금액은 위에서 고른 기간의 한 번 평균이에요.</p>
       </CardHeader>
       <CardContent className="space-y-4">
         {featurePlans(rows, rate).map((g) => (
@@ -126,11 +126,12 @@ export default function AiUsage() {
   const usageQ = useQuery({ queryKey: ["ai-usage", from], queryFn: () => loadUsage(from) });
   const todayQ = useQuery({ queryKey: ["ai-usage", today], queryFn: () => loadUsage(today), enabled: range !== "today" });
 
-  const [form, setForm] = useState({ enabled: true, per_user_daily: "", daily_budget_krw: "", usd_krw: "" });
+  const [form, setForm] = useState({ enabled: true, per_user_daily: "", daily_budget_krw: "", usd_krw: "", feature_daily: {} as Record<string, string> });
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     const s = settingsQ.data;
-    if (s) setForm({ enabled: s.enabled, per_user_daily: String(s.per_user_daily), daily_budget_krw: String(s.daily_budget_krw), usd_krw: String(Number(s.usd_krw)) });
+    if (s) setForm({ enabled: s.enabled, per_user_daily: String(s.per_user_daily), daily_budget_krw: String(s.daily_budget_krw), usd_krw: String(Number(s.usd_krw)),
+      feature_daily: Object.fromEntries(personDailyFeatures().map(({ key }) => [key, s.feature_daily?.[key] == null ? "" : String(s.feature_daily[key])])) });
   }, [settingsQ.data]);
 
   const rate = Number(settingsQ.data?.usd_krw ?? 1450);
@@ -149,6 +150,7 @@ export default function AiUsage() {
       per_user_daily: Number(form.per_user_daily.replace(/,/g, "")),
       daily_budget_krw: Number(form.daily_budget_krw.replace(/,/g, "")),
       usd_krw: Number(form.usd_krw.replace(/,/g, "")),
+      feature_daily: featureDailyForSave(settingsQ.data?.feature_daily, form.feature_daily),
     }).eq("id", true);
     setSaving(false);
     if (error) { toast.error("저장하지 못했어요", { description: error.message }); return; }
@@ -183,7 +185,7 @@ export default function AiUsage() {
               <Label htmlFor="ai-enabled">AI 기능 켜기</Label>
               <Switch id="ai-enabled" checked={form.enabled} onCheckedChange={(v) => setForm((f) => ({ ...f, enabled: v }))} />
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
               <div className="space-y-1">
                 <Label htmlFor="ai-per">한 사람 하루 (번)</Label>
                 <Input id="ai-per" inputMode="numeric" value={form.per_user_daily} onChange={(e) => setForm((f) => ({ ...f, per_user_daily: e.target.value }))} />
@@ -196,9 +198,16 @@ export default function AiUsage() {
                 <Label htmlFor="ai-rate">환율 (1달러 = 원)</Label>
                 <Input id="ai-rate" inputMode="decimal" value={form.usd_krw} onChange={(e) => setForm((f) => ({ ...f, usd_krw: e.target.value }))} />
               </div>
+              {personDailyFeatures().map((f) => (
+                <div key={f.key} className="space-y-1">
+                  <Label htmlFor={`ai-${f.key}`}>{f.label} · 한 사람 하루 (번)</Label>
+                  <Input id={`ai-${f.key}`} inputMode="numeric" placeholder="비우면 따로 안 막음" value={form.feature_daily[f.key] ?? ""}
+                    onChange={(e) => setForm((x) => ({ ...x, feature_daily: { ...x.feature_daily, [f.key]: e.target.value } }))} />
+                </div>
+              ))}
             </div>
             <p className="text-xs text-muted-foreground">
-              관리자는 한 사람 횟수 한도에서 빠지고, 회사 전체 금액 한도는 모두 같이 지켜요. 금액은 AI 요금(달러)을 환율로 바꾼 대략 값이에요. 한도는 한국 시간 자정에 다시 채워져요.
+              관리자는 「한 사람 하루」 한도에서만 빠져요. 「사진으로 부품 찾기」 횟수(사진 1장이 1번)와 회사 전체 금액은 관리자도 같이 지켜요. 금액은 AI 요금(달러)을 환율로 바꾼 대략 값이에요. 한도는 한국 시간 자정에 다시 채워져요.
             </p>
             <Button onClick={save} disabled={saving || !settingsQ.data} aria-disabled={problems.length > 0} className={problems.length ? "opacity-60" : ""}>
               {saving && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}저장
