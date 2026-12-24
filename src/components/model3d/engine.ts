@@ -1,4 +1,4 @@
-import { Color, LineBasicMaterial, MeshStandardMaterial, PMREMGenerator, WebGLRenderer, type Texture } from "three";
+import { Color, LineBasicMaterial, MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator, WebGLRenderer, type Texture } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
 const FILL = { vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
@@ -11,6 +11,8 @@ const newKit = () => ({
   lit: new MeshStandardMaterial({ ...FILL, vertexColors: false, color: new Color("#f59e0b"), emissive: new Color("#b45309"), emissiveIntensity: 0.35, metalness: 0.2, roughness: 0.5 }),
   /** 자리를 알려 주는 몸통: 뒤에 있는 축이 비치되 무엇인지는 알아보게 */
   shell: new MeshStandardMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.7, transparent: true, opacity: 0.26, depthWrite: false }),
+  /** 몸통의 가장 앞쪽 면만 남긴다: 깊이만 먼저 적어 두면 뒤에 겹친 볼트와 살이 비쳐 지저분해지지 않는다 */
+  shellMask: new MeshBasicMaterial({ colorWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
   shellLine: new LineBasicMaterial({ color: "#475569", transparent: true, opacity: 0.6 }),
   line: new LineBasicMaterial({ color: "#0f172a", transparent: true, opacity: 0.6 }),
   ghostLine: new LineBasicMaterial({ color: "#64748b", transparent: true, opacity: 0.28 }),

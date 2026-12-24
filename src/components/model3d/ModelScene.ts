@@ -118,10 +118,11 @@ export class ModelScene extends Stage {
   private extra(name: string, kind: Extra["kind"], geometry: BufferGeometry, edges: BufferGeometry, box: Bounds, z = 0, matrix?: Matrix4) {
     const holder = new Group(), ghost = kind === "ghost";
     const mesh = new Mesh(geometry, ghost ? this.kit.shell : this.kit.solid), lines = new LineSegments(edges, ghost ? this.kit.shellLine : this.kit.line);
-    for (const o of [mesh, lines]) { o.matrixAutoUpdate = false; if (matrix) o.matrix.copy(matrix); }
-    if (ghost) mesh.renderOrder = 2;
+    const all = [mesh, lines, ...(ghost ? [new Mesh(geometry, this.kit.shellMask)] : [])];
+    for (const o of all) { o.matrixAutoUpdate = false; if (matrix) o.matrix.copy(matrix); }
+    if (ghost) all.forEach((o, i) => { o.renderOrder = [2, 3, 1][i]; }); // 축을 다 그린 뒤: 깊이 → 비치는 면 → 선
     holder.position.z = z * M;
-    holder.add(mesh, lines);
+    holder.add(...all);
     this.scene.add(holder);
     this.extras.push({ name, kind, holder, mesh, lines, box, z });
   }

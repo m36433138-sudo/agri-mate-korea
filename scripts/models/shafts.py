@@ -22,6 +22,7 @@ import sys
 import cadquery as cq
 import numpy as np
 
+import cases as CS
 import shapes as S
 from shapes import *  # noqa: F403
 
@@ -55,8 +56,7 @@ def loop(points, r, closed=False):
 
 
 # ══ 왼쪽: 뒷바퀴로 가는 축 ════════════════════════════════════════
-TUBE, FRONT, REAR = 600.0, 346.0, 1010.0      # 미션과 뒤차축을 잇는 관(Fig.21)의 높이(z는 0), 앞뒤 판이 케이스에 닿는 자리
-YL, ZL = TUBE, 84.0
+TUBE, REAR, YL, ZL = CS.TUBE, CS.REAR, CS.YL, CS.ZL
 L = (0, YL, ZL)
 at = lambda x: (x, YL, ZL)
 
@@ -111,7 +111,7 @@ put("55-3", (bevel(14, 21, 21, 13, [(15.5, -7.6, 0)], 11, 5, False, "x", at(1099
 put("55-5", (clip(22, 2.6, 5, "x", at(1113)), STEEL))
 
 # ══ 오른쪽: 식부부로 가는 축 ═══════════════════════════════════════
-YR, ZR = TUBE + 69, -139.0
+YR, ZR = CS.YR, CS.ZR
 R = (0, YR, ZR)
 ar = lambda x: (x, YR, ZR)
 
@@ -126,7 +126,7 @@ put("35-4", (snap(52.5, 3.8, 8, "x", ar(274.4)), STEEL))
 put("35-6", *seal(52, 25, 10, 276.6, YR, ZR, 1))
 
 # ── Fig.67 식부구동축 (앞) ─────────────────────────────────────────
-YC, ZC = TUBE + 157, -167.0       # P.T.O. 케이스로 들어가는 축
+YC, ZC, XC = CS.YC, CS.ZC, CS.XC  # P.T.O. 케이스로 들어가는 축과 그 시일의 바깥 면
 P1, P2 = V(388.5, YR, ZR), V(857.5, YC, ZC)      # 두 십자 조인트의 가운데
 
 d = (P2 - P1)
@@ -148,47 +148,21 @@ put("67-3", (snap_pin.translate((330, YR - 4, ZR - 15)), STEEL))
 
 # ── Fig.64 P.T.O. 케이스의 들어오는 쪽 ─────────────────────────────
 C = (0, YC, ZC)
-XC = 915.5                        # 시일의 바깥 면
 ac = lambda x: (x, YC, ZC)
 put("64-28", *seal(37, 20, 7, XC, YC, ZC, -1))
 put("64-25", *bearing(42, 20, 12, "x", ac(XC + 14.5)))
 gear = union(spur(14, 2.9, XC + 21.5, XC + 35.5, 0, "x", C), spline(14.5, 2.2, 14, XC + 34.5, XC + 46.5, "x", C)).cut(cyl(8.5, (XC + 20.5, YC, ZC), (1, 0, 0), 30))
 put("64-15", (union(rod(7.2, 877, 880, "x", C, 0.8), spline(8.6, 1.1, 16, 879, 913, "x", C), rod(8.2, 912, 915, "x", C), rod(10, 914, XC + 22, "x", C, 0.8), gear), GEAR))
-outline = [(72, 30), (72, -24), (46, -56), (-28, -64), (-76, -52), (-88, -20), (-84, 32), (-58, 58), (24, 62), (58, 50)]      # 앞에서 본 (y, z), 들어오는 축에서 잰 자리
-face = lambda grow, x0, x1: soft(cq.Workplane("YZ").polyline([(YC - 4 + (y + 4) * grow, ZC - 2 + (z + 2) * grow) for y, z in outline]).close().extrude(x1 - x0).translate((x0, 0, 0)), "|X", 14)
+face = CS.pto_face
 K = XC - 921                      # 케이스 윤곽의 앞뒤 자리
 case = union(soft(face(0.9, 938 + K, 1014 + K), "<X", 9), face(1.06, 1010 + K, 1022 + K), cyl(28, (918 + K, YC, ZC), (1, 0, 0), 30), cyl(22, (926 + K, YC - 58, ZC - 16), (1, 0, 0), 30), *[cyl(12, (924 + K, YC + 46, ZC + z), (1, 0, 0), 30) for z in (24, -28)])
-BOLTS = [(74, 2), (38, -60), (-36, -66), (-92, 0), (-64, 60), (12, 66)]
-for y, z in BOLTS:
+for y, z in CS.PTO_BOLTS:
     case = case.union(cyl(9.5, (1006 + K, YC + y, ZC + z), (1, 0, 0), 16)).cut(cyl(4.4, (1000 + K, YC + y, ZC + z), (1, 0, 0), 30))
 case = case.cut(face(0.8, 948 + K, 1030 + K)).cut(cyl(10.6, (910 + K, YC, ZC), (1, 0, 0), 60)).cut(cyl(18.5, (910 + K, YC, ZC), (1, 0, 0), 19)).cut(cyl(21, (928 + K, YC, ZC), (1, 0, 0), 30))
 put("64-3", (case, CAST))
-pto_back = lambda: soft(face(0.94, 1022 + K, 1066 + K), ">X", 9)      # 케이스의 뒤 반쪽
 
-# ══ 자리를 알려 주는 케이스 (단순한 모양) ═══════════════════════════
-side = lambda pts, z0, z1, f: soft(cq.Workplane("XY").polyline(pts).close().extrude(z1 - z0).translate((0, 0, z0)), "|Z", f)
-
-
-def flange(x):
-    """연결관 양 끝의 판. 왼쪽은 축이 지나가도록 오목하게 파여 있다."""
-    w = soft(box(x, x + 9, TUBE - 52, TUBE + 52, -64, 64), "|X", 13).cut(cyl(41, (x - 5, YL, ZL), (1, 0, 0), 30))
-    for y in (-37.5, 37.5):
-        for z in (-49, 49):
-            w = w.cut(cyl(6.5, (x - 5, TUBE + y, z), (1, 0, 0), 30))
-    return w
-
-
-joint = union(cyl(38, (FRONT, TUBE, 0), (1, 0, 0), REAR - FRONT), flange(FRONT), flange(REAR - 9))
-# 미션: 높은 몸통은 연결관 판보다 앞에서 끝나고, 아래쪽 네모난 목만 판까지 나온다 (시일 사진 네 장에서)
-mission = union(soft(side([(-150, 596), (-150, 740), (-118, 754), (242, 754), (276, 728), (276, 566), (246, 540), (20, 530), (-100, 540)], -75, 150, 20), "|X", 6),
-                side([(-150, 596), (-150, 740), (-118, 754), (170, 754), (206, 726), (206, 572), (170, 544), (20, 530), (-100, 540)], -150, -75, 20),
-                soft(box(236, FRONT, 549, 651, -64, 64), "|X", 14), cyl(39, (236, YL, ZL), (1, 0, 0), 112), cyl(30, (180, YR, ZR), (1, 0, 0), 109), cyl(58, (55, 636, -196), (0, 0, 1), 392),
-                cyl(12, (262, YR + 20, ZR), (0, 1, 0), 22), box(236, 282, YR + 42, YR + 54, ZR - 9, ZR + 9))      # 오른쪽 축 위의 회전센서(Fig.24)
-mission = mission.cut(cyl(31, (232, YL, ZL), (1, 0, 0), 120)).cut(cyl(32.4, (346.6, YL, ZL), (1, 0, 0), 4)).cut(cyl(26, (160, YR, ZR), (1, 0, 0), 140)).cut(cyl(27.2, (287.4, YR, ZR), (1, 0, 0), 4))
-hull = [(1026, 640), (1052, 700), (1120, 722), (1190, 700), (1310, 520), (1318, 460), (1290, 392), (1222, 362), (1150, 372), (1092, 440), (1040, 520)]
-rear = union(soft(box(REAR, 1100, 549, 651, -64, 64), "|X", 16), cyl(74, (1118, 610, -110), (0, 0, 1), 220), cyl(42, (1118, 610, -226), (0, 0, 1), 452), cyl(39, (REAR - 1, YL, ZL), (1, 0, 0), 90), side(hull, 205, 300, 26), side(hull, -300, -205, 26), cyl(24, (1200, 475, -390), (0, 0, 1), 780))
-rear = rear.cut(cyl(31, (990, YL, ZL), (1, 0, 0), 60))
-put("body", (mission, BODY), (joint, BODY), (rear, BODY), (pto_back(), BODY))
+# ══ 자리를 알려 주는 케이스 (cases.py: 사진과 도면으로 맞춘 겉모양) ══
+put("body", *CS.mission(), *CS.hst(), *CS.pump(), *CS.valve(), *CS.steer(), *CS.tube(), *CS.liftcyl(), *CS.rear(), *CS.pto_back(), *CS.axle_stub(215), *CS.axle_stub(-163))
 
 if __name__ == "__main__":
     export(sys.argv[1], big=("body", "64-3"), rough=("54-3", "54-3b", "67-3"), move=(lambda x: x + np.interp(x, *S.SHORT)) if S.N == 6 else None)
