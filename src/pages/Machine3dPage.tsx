@@ -22,8 +22,9 @@ import { cn } from "@/lib/utils";
 const NO_SHEETS: Diagram[] = [];
 
 /**
- * 기계 전체 3D (시험: 이앙기 YR8D · YR6D 한 대, 콤바인 YH6115의 예취부가 같이 쓴다): 전체 → 부위 → 묶음을 고르면 그 자리의 부품책 도면이 나온다. 앞차축·식부부는 하나씩 떼어 보는 모형으로 이어진다.
+ * 기계 전체 3D (시험: 이앙기 YR8D · YR6D 한 대, 콤바인 YH6115 · YH6140의 예취부가 같이 쓴다): 전체 → 부위 → 묶음을 고르면 그 자리의 부품책 도면이 나온다. 앞차축·식부부는 하나씩 떼어 보는 모형으로 이어진다.
  * 이앙기는 여러 모델(YR8D · YR8DA · YR8DAG · YR08)을 한 화면에서 본다: 위에서 고른 모델의 부품책으로 그림 번호와 도면이 바뀌고, 신모델(YR08 · YR06)은 모형도 바뀐다.
+ * 콤바인 예취부도 YH6115와 YH6140을 같은 자리에서 고른다: 배치가 같고 그림 번호와 T자가 다르다.
  * 보는 자리는 주소에 남긴다 (?m=모델&a=부위&u=묶음&f=그림 번호&p=부품번호): 휴대폰 뒤로가기는 한 단계 위로.
  */
 export default function Machine3dPage({ model }: { model: string }) {
@@ -100,7 +101,7 @@ export default function Machine3dPage({ model }: { model: string }) {
       {versions.length > 1 && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <Segmented label="모델" value={machine.model} onChange={choose} options={versions.map((v) => ({ value: v.model, label: v.label }))} />
-          <p className="text-xs text-muted-foreground">{machine.label} 부품책으로 봐요{machine.file !== base.file ? " · 신모델 모습" : ""}{machine.areas.length > base.areas.length ? " · 자율주행 장치 포함" : ""}</p>
+          <p className="text-xs text-muted-foreground">{machine.model.split(" / ").join(" · ")} 부품책으로 봐요{machine.file !== base.file && !machine.only ? " · 신모델 모습" : ""}{machine.areas.length > base.areas.length ? " · 자율주행 장치 포함" : ""}</p>
         </div>
       )}
 
