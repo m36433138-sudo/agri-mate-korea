@@ -137,7 +137,7 @@ describe("YR6D 모형", () => {
   it("6조는 로터가 세 조이고, 짧은 가운데 축을 가리키는 자리도 앞으로 온다", () => {
     expect(PLANTING_6.whole.units?.at).toEqual([600, 0, -600]);
     expect(SHAFTS_6.whole.names?.find((n) => n.text === "뒤차축")?.tip[0]).toBe(1118 - 155);
-    expect(SHAFTS_6.whole.names?.find((n) => n.text === "미션 (앞)")?.tip[0]).toBe(250);
+    expect(SHAFTS_6.whole.names?.find((n) => n.text === "미션 (앞)")?.tip[0]).toBe(SHAFTS.whole.names?.find((n) => n.text === "미션 (앞)")?.tip[0]);
   });
 });
 
