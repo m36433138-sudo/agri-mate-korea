@@ -1,6 +1,6 @@
-"""이앙기 식부부 3D 모형을 만든다 (src/assets/models/planting.glb.gz).
+"""이앙기 식부부 3D 모형을 만든다 (src/assets/models/planting.glb.gz, 6조용은 planting6.glb.gz).
 
-실행:  python -m venv v && v/bin/pip install cadquery pygltflib && v/bin/python scripts/models/planting.py <나올 파일.glb>
+실행:  python -m venv v && v/bin/pip install cadquery pygltflib && v/bin/python scripts/models/planting.py <나올 파일.glb> [6]   (6을 주면 세 조짜리 YR6D: 로터·식부암은 같은 부품이고 틀·탑재대·플로트만 좁다)
 줄이기: npx @gltf-transform/cli meshopt <나온 파일> planting.glb  →  gzip -9n -c planting.glb > src/assets/models/planting.glb.gz
 
 치수의 근거 (mm)
@@ -19,6 +19,7 @@ import sys
 
 import cadquery as cq
 
+import shapes as S
 from shapes import *  # noqa: F403
 
 ALU = (0.70, 0.735, 0.725)
@@ -381,28 +382,30 @@ put("111-53", *[(bolt(8, 35, 13, 0, (0, 0, -1), (x, P + y, FACE + 33)), ZINC) fo
 put("111-40", *[(cq.Workplane("XY").circle(6.6).circle(4.2).extrude(2).cut(cq.Workplane("XY").rect(8, 1.6).extrude(2).translate((6, 0, 0))).translate((x, P + y, FACE + 30.9)), ZINC) for x, y in SCREW])
 
 # ══ 전체 보기에서만 쓰는 단순한 모양 ════════════════════════════════
-ROWS = [-900, -300, 300, 900]
-bar = box(FX - 46, FX, -33, 33, -1165, 1165).cut(box(FX - 42, FX - 4, 2, 29, -1170, 1170)).cut(box(FX - 42, FX - 4, -29, -2, -1170, 1170))
+NARROW = (8 - S.N) * 150      # 6조는 한쪽이 300 좁다
+ROWS = [-900 + NARROW + 600 * i for i in range(S.N // 2)]
+bar = box(FX - 46, FX, -33, 33, NARROW - 1165, 1165 - NARROW).cut(box(FX - 42, FX - 4, 2, 29, -1170, 1170)).cut(box(FX - 42, FX - 4, -29, -2, -1170, 1170))
 put("w-frame", (bar, DARK))
 cc = soft(cq.Workplane("XY").polyline([(FX, -30), (FX, 120), (-270, 150), (-215, 130), (-215, 40), (-235, -48), (-300, -48)]).close().extrude(110).translate((0, 0, -55)), None, 10)
 cc = union(cc, cyl(30, (CX, 0, -72), (0, 0, 1), 144), cyl(22, (-300, 100, -90), (0, 0, 1), 180), cyl(20, (-320, 120, 0), (-1, 0.12, 0), 90))
 put("w-center", (cc, BLACK))
-shafts = [cyl(8.5, (CX, 0, a), (0, 0, 1), b - a) for a, b in ((-822, -378), (-222, 222), (378, 822))]
-joints = [cyl(14, (CX, 0, z - 22 + s * 82), (0, 0, 1), 44) for z in ROWS for s in (-1, 1) if abs(z + s * 82) < 970]
+shafts = [cyl(8.5, (CX, 0, a), (0, 0, 1), b - a) for a, b in ((r + 78, r + 522) for r in ROWS[:-1])]
+joints = [cyl(14, (CX, 0, z - 22 + s * 82), (0, 0, 1), 44) for z in ROWS for s in (-1, 1) if abs(z + s * 82) < 970 - NARROW]
 put("w-shafts", *[(w, STEEL) for w in shafts + joints])
 
 # 묘탑재대: 옆에서 본 휜 판에 홈과 칸막이
 LOW, PITCH = (-128.0, 62.0), 290.0
+HALF, LANE = S.N / 2 * PITCH, [i * PITCH - S.N / 2 * PITCH for i in range(S.N + 1)]      # 칸막이 자리
 path = [LOW] + [(LOW[0] - 60 * i * math.cos(math.radians(58 - 1.4 * i)), LOW[1] + 60 * i * math.sin(math.radians(58 - 1.4 * i))) for i in range(1, 14)]
 back = [(x - 6, y - 5) for x, y in reversed(path)]
-sheet = cq.Workplane("XY").polyline(path + back).close().extrude(8 * PITCH).translate((0, 0, -4 * PITCH))
+sheet = cq.Workplane("XY").polyline(path + back).close().extrude(2 * HALF).translate((0, 0, -HALF))
 rib = [(x + 26, y + 17) for x, y in path] + [(x, y) for x, y in reversed(path)]
-walls = [cq.Workplane("XY").polyline(rib).close().extrude(12).translate((0, 0, -4 * PITCH + i * PITCH - 6)) for i in range(9)]
-rail = soft(box(LOW[0] - 6, LOW[0] + 12, LOW[1] - 22, LOW[1] + 2, -4 * PITCH - 20, 4 * PITCH + 20), "|Z", 4)
+walls = [cq.Workplane("XY").polyline(rib).close().extrude(12).translate((0, 0, z - 6)) for z in LANE]
+rail = soft(box(LOW[0] - 6, LOW[0] + 12, LOW[1] - 22, LOW[1] + 2, -HALF - 20, HALF + 20), "|Z", 4)
 belts = [(x + 2.4, y + 1.6) for x, y in path[1:5]] + [(x, y) for x, y in reversed(path[1:5])]
-belts = [cq.Workplane("XY").polyline(belts).close().extrude(112).translate((0, 0, -4 * PITCH + i * PITCH + 18 + 142 * j)) for i in range(8) for j in range(2)]
+belts = [cq.Workplane("XY").polyline(belts).close().extrude(112).translate((0, 0, z + 18 + 142 * j)) for z in LANE[:-1] for j in range(2)]
 top = [(x + 9, y + 6) for x, y in path[-3:]] + [(x, y) for x, y in reversed(path[-3:])]
-top = [cq.Workplane("XY").polyline(top).close().extrude(PITCH - 34).translate((0, 0, -4 * PITCH + i * PITCH + 17)) for i in range(8)]
+top = [cq.Workplane("XY").polyline(top).close().extrude(PITCH - 34).translate((0, 0, z + 17)) for z in LANE[:-1]]
 rack = lambda ws: cq.Workplane(obj=cq.Compound.makeCompound([w.val() for w in ws]))
 put("w-table", (sheet, WHITE), (rack(walls), RED), (rack(top), RED), (rack(belts), BELT), (rail, WHITE))
 
@@ -416,7 +419,7 @@ def pontoon(z, w0, length=560):
     return union(a, b).translate((0, 0, z))
 
 
-put("w-floats", *[(pontoon(z, w0), FLOAT) for z, w0 in ((0, 250), (-600, 210), (600, 210), (-1010, 130), (1010, 130))])
+put("w-floats", *[(pontoon(z, w0), FLOAT if S.N == 8 else (0.88, 0.89, 0.88)) for z, w0 in ((0, 250), (-600, 210), (600, 210), (-1010, 130), (1010, 130)) if abs(z) < 1100 - NARROW])
 
 
 if __name__ == "__main__":

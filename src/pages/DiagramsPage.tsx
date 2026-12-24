@@ -35,7 +35,7 @@ import { usePhotoMarkCounts } from "@/components/diagrams/photoMarkData";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { useOpenParam } from "@/hooks/useOpenParam";
 import { warm3d } from "@/components/model3d/lazy3d";
-import { SHOWN_3D } from "@/lib/models3d";
+import { MENU_3D, SHOWN_3D } from "@/lib/models3d";
 import { cn } from "@/lib/utils";
 
 const PhotoMatchDialog = lazyWithRetry(() => import("@/components/diagrams/PhotoMatchDialog"));
@@ -445,7 +445,7 @@ export default function DiagramsPage() {
           canManage && kindTab === "diagram" && { label: "실물 사진 올리기", icon: ImagePlus, onSelect: () => setPhotosOpen(true) },
           { label: "라벨 사진 등록", icon: Tag, onSelect: () => setLabelOpen(true) },
           isAdmin && { label: "PDF 자동 등록", icon: FileUp, onSelect: () => setPdfOpen(true) },
-          ...SHOWN_3D.map((m) => ({ label: `${m.title} 3D (시험)`, icon: Box, onSelect: () => navigate(m.path) })),
+          ...(models3d.length ? models3d : MENU_3D).map((m) => ({ label: `${m.title} 3D (${m.model})`, icon: Box, onSelect: () => navigate(m.path) })),
           { label: "얀마 책 목록", icon: Library, onSelect: () => setShelfOpen(true) },
           isAdmin && { label: "저장 공간", icon: HardDrive, onSelect: () => setStorageOpen(true) },
           canDelete && { label: "도면 휴지통", icon: ArchiveRestore, onSelect: () => setTrashOpen(true) },

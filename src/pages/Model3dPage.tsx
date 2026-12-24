@@ -14,8 +14,8 @@ import { useModelSheets } from "@/components/model3d/modelSheets";
 import type { Hit, ModelView } from "@/components/model3d/ModelScene";
 import { figLabel, sheetName } from "@/lib/diagramBook";
 import { SIDE_NAME, codeOf, groupOf, groupsOn, noOf, onlySide, partOfKey, partsOfGroup, sideName, type Part3d, type Side } from "@/lib/model3d";
-import { MACHINE, unitOf } from "@/lib/machine3d";
-import { DETAIL_OF, model3dOf } from "@/lib/models3d";
+import { machineOf, unitOf } from "@/lib/machine3d";
+import { detailsOf, model3dOf } from "@/lib/models3d";
 import { cn } from "@/lib/utils";
 
 /**
@@ -62,7 +62,7 @@ export default function Model3dPage({ id }: { id: string }) {
   const away = !!part && !!spec && part.group !== spec.key;
   const per = part ? groupOf(m, part.group)!.per : "";
   const zoneSheets = zone ? zone.figs.flatMap((f) => sheets?.get(f)?.slice(0, 1) ?? []) : [];
-  const homes = Object.keys(DETAIL_OF).filter((k) => DETAIL_OF[k].id === m.id), home = unitOf(side === "R" ? homes[homes.length - 1] : homes[0]);
+  const machine = machineOf(m.model)!, homes = Object.keys(detailsOf(machine)).filter((k) => detailsOf(machine)[k].id === m.id), home = unitOf(machine, side === "R" ? homes[homes.length - 1] : homes[0]);
   // 바로 찾기 목록: 전체에서는 모두, 한쪽에서는 그쪽 것만
   const quick = (m.whole.quick?.keys ?? []).flatMap((k) => {
     const p = partOfKey(m, k)!, g = groupOf(m, p.group)!, at = onlySide(g) ?? side ?? "L";
@@ -73,7 +73,7 @@ export default function Model3dPage({ id }: { id: string }) {
 
   return (
     <div className="space-y-4">
-      <PageHeader title={<span className="flex items-center gap-2"><Button variant="ghost" size="icon" className="-ml-2 h-9 w-9" aria-label="부품 도면으로" onClick={() => navigate("/diagrams")}><ArrowLeft className="h-5 w-5" /></Button>{m.title} 3D <Badge variant="secondary">시험</Badge></span>}
+      <PageHeader title={<span className="flex items-center gap-2"><Button variant="ghost" size="icon" className="-ml-2 h-9 w-9" aria-label="부품 도면으로" onClick={() => navigate("/diagrams")}><ArrowLeft className="h-5 w-5" /></Button>{m.title} 3D <Badge variant="secondary" className="shrink-0">{m.model} 시험</Badge></span>}
         sub={!side ? m.whole.hint : "끌면 돌아가고, 두 손가락(마우스 휠)으로 키워요."} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start">
@@ -84,7 +84,7 @@ export default function Model3dPage({ id }: { id: string }) {
                 onSide={(s) => go({ side: s, group: null, part: null })} onGroup={(g) => openGroup(g)} onPart={(k) => openPart(partOfKey(m, k)!)} />
             </Suspense>
             <nav aria-label="보는 자리" className={cn("absolute left-2 top-2 flex flex-wrap items-center gap-0.5 rounded-lg bg-card/90 px-1 text-xs font-medium shadow-sm", spec ? "max-w-[calc(100%-3.75rem)]" : "max-w-[calc(100%-6.5rem)]")}>
-              {home && <><button type="button" title="이앙기 전체에서 보기" aria-label="이앙기 전체에서 보기" onClick={() => navigate(`${MACHINE.path}?a=${home.area}&u=${home.key}`)} className="flex h-9 items-center gap-1.5 rounded px-2 text-primary"><Tractor className="h-4 w-4" /><span className="hidden sm:inline">이앙기</span></button><ChevronRight className="h-3 w-3 text-muted-foreground" /></>}
+              {home && <><button type="button" title="이앙기 전체에서 보기" aria-label="이앙기 전체에서 보기" onClick={() => navigate(`${machine.path}?a=${home.area}&u=${home.key}`)} className="flex h-9 items-center gap-1.5 rounded px-2 text-primary"><Tractor className="h-4 w-4" /><span className="hidden sm:inline">이앙기</span></button><ChevronRight className="h-3 w-3 text-muted-foreground" /></>}
               <button type="button" disabled={!side} onClick={() => go({ side: null, group: null, part: null })} className={cn("h-9 rounded px-2", side ? "text-primary" : "font-bold")}>전체</button>
               {side && <><ChevronRight className="h-3 w-3 text-muted-foreground" /><button type="button" disabled={!spec} onClick={() => go({ group: null, part: null })} className={cn("h-9 rounded px-2", spec ? "text-primary" : "font-bold")}>{spec ? <><span className="sm:hidden">{SIDE_NAME[side]}</span><span className="hidden sm:inline">{sideName(m, side)}</span></> : sideName(m, side)}</button></>}
               {spec && <><ChevronRight className="h-3 w-3 text-muted-foreground" /><span className="px-2 py-2 font-bold">{spec.name}</span></>}

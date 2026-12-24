@@ -148,10 +148,14 @@ const App = () => (
                         <Route path="/parts" element={<ProtectedRoute requiredPermission="view_parts"><PartsList /></ProtectedRoute>} />
                         <Route path="/part-sales" element={<ProtectedRoute requiredPermission="view_part_sales"><PartSalesPage /></ProtectedRoute>} />
                         <Route path="/diagrams" element={<ProtectedRoute requiredPermission="view_diagrams"><DiagramsPage /></ProtectedRoute>} />
-                        <Route path="/diagrams/yr8d3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Machine3dPage /></ProtectedRoute>} />
+                        <Route path="/diagrams/yr8d3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Machine3dPage key="yr8d" model="YR8D" /></ProtectedRoute>} />
                         <Route path="/diagrams/axle3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Model3dPage key="axle" id="axle" /></ProtectedRoute>} />
                         <Route path="/diagrams/planting3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Model3dPage key="planting" id="planting" /></ProtectedRoute>} />
                         <Route path="/diagrams/shafts3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Model3dPage key="shafts" id="shafts" /></ProtectedRoute>} />
+                        <Route path="/diagrams/yr6d3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Machine3dPage key="yr6d" model="YR6D" /></ProtectedRoute>} />
+                        <Route path="/diagrams/yr6d-axle3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Model3dPage key="axle6" id="axle6" /></ProtectedRoute>} />
+                        <Route path="/diagrams/yr6d-planting3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Model3dPage key="planting6" id="planting6" /></ProtectedRoute>} />
+                        <Route path="/diagrams/yr6d-shafts3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Model3dPage key="shafts6" id="shafts6" /></ProtectedRoute>} />
                         <Route path="/repair-templates" element={<ProtectedRoute requiredPermission="view_repair_templates"><RepairTemplates /></ProtectedRoute>} />
                         <Route path="/chat" element={<ChatBot />} />
                         <Route path="/knowledge" element={<ProtectedRoute requiredPermission="view_knowledge"><KnowledgeBase /></ProtectedRoute>} />

@@ -9,6 +9,7 @@ import {
 import { MODELS_3D, model3dOf, modelPath } from "./models3d";
 import { PLANTING } from "./planting3d";
 import { SHAFTS } from "./shafts3d";
+import { AXLE_6, PLANTING_6, SHAFTS_6 } from "./yr6d3d";
 
 /** 모형 파일의 부품 이름 (GLB 머리말만 읽는다) */
 const meshNames = (m: Model3d) => {
@@ -18,7 +19,7 @@ const meshNames = (m: Model3d) => {
 };
 const box = (x: number, y: number, z: number, s = 10): Bounds => ({ min: [x - s, y - s, z - s], max: [x + s, y + s, z + s] });
 
-describe.each(MODELS_3D.map((m) => [m.title, m] as const))("%s 부품표", (_, m) => {
+describe.each(MODELS_3D.map((m) => [`${m.model} ${m.title}`, m] as const))("%s 부품표", (_, m) => {
   const names = meshNames(m);
   it("모형에 있는 것과 부품표가 하나도 어긋나지 않는다", () => {
     const only = new Set([m.whole.ghost, ...(m.whole.zones ?? []).map((z) => z.key)]);
@@ -117,6 +118,29 @@ describe("구동축 · 시일", () => {
   });
 });
 
+describe("YR6D 모형", () => {
+  const pairs = [[AXLE, AXLE_6], [PLANTING, PLANTING_6], [SHAFTS, SHAFTS_6]] as const;
+  it("YR8D와 부품번호가 다른 것은 긴 축 두 개와 테이퍼핀뿐이고, 도면의 번호는 모두 같다", () => {
+    const other = pairs.flatMap(([a, b]) => b.parts.flatMap((p, i) => (p.code === a.parts[i].code ? [] : [[p.key, p.code]])));
+    expect(other).toEqual([["111-56", "1C6560-66140-2"], ["54-1", "1C7130-23150-2"], ["67-2", "1C7230-27500"]]);
+    for (const [a, b] of pairs) expect(b.parts.map((p) => [p.key, p.no.replace("Fig.29", "Fig.30")])).toEqual(a.parts.map((p) => [p.key, p.no]));
+  });
+  it("그림 번호와 기대번호는 YR6D 책의 것으로 나온다", () => {
+    for (const [a, b] of pairs) {
+      expect(JSON.stringify([b.parts, b.groups, b.whole, b.about])).not.toMatch(/undefined|F80\d|YR8D 도면/);
+      for (const [i, g] of b.groups.entries()) for (const s of ["L", "R"] as Side[]) expect(g.fig[s]).not.toBe(a.groups[i].fig[s] || "없음");
+    }
+    expect(partOfKey(AXLE_6, "30-2")).toMatchObject({ no: "Fig.29", note: "번호는 Fig.29 전방디퍼런셜 도면에 있어요" });
+    expect(partOfKey(SHAFTS_6, "32-6")?.note).toContain("Fig.54의 8번");
+    expect(partOfKey(PLANTING_6, "111-33")?.note).toContain("F601263");
+  });
+  it("6조는 로터가 세 조이고, 짧은 가운데 축을 가리키는 자리도 앞으로 온다", () => {
+    expect(PLANTING_6.whole.units?.at).toEqual([600, 0, -600]);
+    expect(SHAFTS_6.whole.names?.find((n) => n.text === "뒤차축")?.tip[0]).toBe(1118 - 155);
+    expect(SHAFTS_6.whole.names?.find((n) => n.text === "미션 (앞)")?.tip[0]).toBe(250);
+  });
+});
+
 describe("분해", () => {
   it("한 줄로 순서대로, 정한 만큼 띄워 놓는다", () => {
     const g = groupOf(AXLE, "51")!, keys = g.lines[0].order;
@@ -175,7 +199,7 @@ describe("도면과 잇기", () => {
     expect(modelPath("YR8D", "48", "1C7100-21111-1")).toBe("/diagrams/axle3d?side=R&g=47&p=47-5");
     expect(modelPath("YR8D", "50", "1E8450-59060")).toBe("/diagrams/axle3d?side=L&g=50&p=50-8");
     expect(modelPath("YR8D", "52")).toBeNull();
-    expect(modelPath("YR6D", "47")).toBeNull();
+    expect(modelPath("YR60D", "47")).toBeNull();
     expect(modelPath("YR8D", null)).toBeNull();
   });
   it("여러 묶음으로 나눈 도면은 고른 부품의 묶음을 열고, 없으면 묶음을 고르게 한다", () => {

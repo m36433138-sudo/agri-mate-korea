@@ -2,8 +2,8 @@ import type { Vec } from "./model3d";
 import { MODEL_FILES } from "./modelFiles";
 
 /**
- * 이앙기 한 대 전체 3D(YR8D)의 부위표: 부위(area) → 묶음(unit) → 부품책 도면(figs).
- * 모형(src/assets/models/yr8d.glb.gz)은 겉모습만 있고, 부품 하나하나는 도면이나 자세한 모형(models3d.ts)에서 본다.
+ * 이앙기 한 대 전체 3D(YR8D · YR6D)의 부위표: 부위(area) → 묶음(unit) → 부품책 도면(figs).
+ * 두 기종은 부위와 묶음이 같고 그림 번호만 다르다. 모형(src/assets/models/yr8d.glb.gz · yr6d.glb.gz)은 겉모습만 있고, 부품 하나하나는 도면이나 자세한 모형(models3d.ts)에서 본다.
  * 부품책의 그림 번호는 모두 어느 한 묶음(또는 OTHER_FIGS)에 한 번씩만 들어간다: 어떤 도면이든 기계 어디인지 찾아갈 수 있어야 한다.
  * 이 파일은 three.js를 부르지 않아서 어느 화면에서나 써도 된다.
  */
@@ -21,17 +21,20 @@ export type Unit = {
 };
 export type Area = { key: string; name: string; hint: string; /** 전체를 볼 때 이름표가 가리키는 묶음 */ tag: string; /** 이 부위만 볼 때의 방향 (카메라가 있는 쪽) */ dir: Vec; /** 이어지는 케이스들: 비쳐 보이되 무엇인지 알아보게 (AROUND보다 또렷하게) */ around?: string[] };
 
-export const MACHINE = {
-  id: "yr8d",
-  path: "/diagrams/yr8d3d",
-  file: MODEL_FILES.yr8d,
-  model: "YR8D",
+export type Machine = {
+  id: string;
+  path: string;
+  file: string;
+  model: string;
   /** 부품책 번호: 같은 기종의 옛 엔진 책(판본 없음)과 그림 번호가 겹쳐서 가려야 한다 */
-  edition: "0CNP6-M04321",
-  title: "이앙기 전체",
-  short: "이앙기 전체",
-  /** 왼쪽 앞에서 */
-  dir: [-1, 0.5, 0.95] as Vec,
+  edition: string;
+  title: string;
+  short: string;
+  /** 처음 보는 방향: 왼쪽 앞에서 */
+  dir: Vec;
+  units: Unit[];
+  /** 기계 어디라고 할 자리가 없는 도면 */
+  others: { name: string; figs: string[] }[];
 };
 
 export const AREAS: Area[] = [
@@ -54,7 +57,7 @@ export const AREAS: Area[] = [
 const u = (area: string, key: string, name: string, hint: string, figs: string, more: Partial<Unit> = {}): Unit => ({ key, area, name, hint, figs: figs.split(" "), ...more });
 const COVER = { cover: true }, INSIDE = { inside: true };
 
-export const UNITS: Unit[] = [
+const UNITS_8: Unit[] = [
   u("body", "bonnet", "본네트", "앞 덮개와 헤드라이트 자리", "72 235", COVER),
   u("body", "panel", "조작패널", "계기판과 스위치", "73 234"),
   u("body", "wheel", "핸들", "스티어링휠과 축", "84 85 236"),
@@ -139,11 +142,40 @@ export const UNITS: Unit[] = [
 ];
 
 /** 기계 어디라고 할 자리가 없는 도면: 명판, 부대품, 설명서, 키트, 직진(G) 사양의 안테나 */
-export const OTHER_FIGS: { name: string; figs: string[] }[] = [
-  { name: "직진(G) 사양 안테나 · 스위치", figs: "224 225 226 242".split(" ") },
-  { name: "명판 · 설명서", figs: "173 179 246 208 209".split(" ") },
-  { name: "부대품 · 부품 키트", figs: "174 175 176 218 177 178 219 210 211 220".split(" ") },
+const others = (antenna: string, plates: string, kits: string): Machine["others"] => [
+  { name: "직진(G) 사양 안테나 · 스위치", figs: antenna.split(" ") },
+  { name: "명판 · 설명서", figs: plates.split(" ") },
+  { name: "부대품 · 부품 키트", figs: kits.split(" ") },
 ];
+
+/** YR6D 부품책(0CNP6-M04331)의 그림 번호 */
+const FIGS_6: Record<string, string> = {
+  bonnet: "71 217", panel: "72 216", wheel: "81 82 218", column: "83 219 220 221", levers: "89 222 94 95", pedals: "91 85 86 84 87 88", shift: "90 92 223 93",
+  deck: "73 74", sidestep: "75 76", seat: "77 78 79",
+  frame: "67 215", frontframe: "68", jointframe: "21",
+  engine: "1 203", aircleaner: "2", radiator: "4 3", muffler: "5", belt: "20", tank: "6", fuelline: "7",
+  battery: "16", relay: "14 205 15 17 18", controller: "19 209",
+  mission: "22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39", hst: "40 210", pump: "41 211 42 212", valve: "44", steer: "43 45 213 80",
+  front: "46 47 48 49 50", fwheel: "62 214",
+  rear: "51 52 54 55 56 57 59", sideclutch: "58 60", rwheel: "61",
+  rshaft: "53", ptoshaft: "65 66",
+  liftcyl: "8 9", links: "69 70", hitch: "115 116 117 118", rolling: "10 11 12 13 204", pto: "63 64 96 97 98",
+  rotor: "99 103 108 109 197 198", beam: "101 102", center: "100", pshafts: "104", floats: "119 120 121 122 123", levelrotor: "110 225 111 112 113 114", pframe: "145 146 147", guards: "148", pickup: "124 125 126 127 149",
+  table: "128", tabletop: "129 137 138", tablefeed: "132 133 134 135 136 142 105", press: "131 130 139 140 141", rail: "143 199 144", lateral: "106 107",
+  trays: "153 228 150 226 151", mirror: "152 227", cmarker: "155", smarker: "156", marker: "157 158", markerunit: "154",
+  hopper: "176 191 192 167", meter: "180 179 181 182 183 184 185 186 170", blower: "178 177 168 169", airtank: "171", fframe: "172 166 173 187", fhoses: "174 175 190", furrow: "189 188",
+};
+const WORDS_6: Record<string, Partial<Unit>> = { sidestep: { name: "보조발판 · 손잡이", hint: "딛고 오르는 발판과 보조바" }, table: { hint: "묘탑재대 조립" }, jointframe: { hint: "미션과 뒤차축을 잇는 관" } };
+
+export const YR8D: Machine = {
+  id: "yr8d", path: "/diagrams/yr8d3d", file: MODEL_FILES.yr8d, model: "YR8D", edition: "0CNP6-M04321", title: "이앙기 전체", short: "이앙기 전체", dir: [-1, 0.5, 0.95],
+  units: UNITS_8, others: others("224 225 226 242", "173 179 246 208 209", "174 175 176 218 177 178 219 210 211 220"),
+};
+export const YR6D: Machine = {
+  ...YR8D, id: "yr6d", path: "/diagrams/yr6d3d", file: MODEL_FILES.yr6d, model: "YR6D", edition: "0CNP6-M04331",
+  units: UNITS_8.map((x) => ({ ...x, ...WORDS_6[x.key], figs: FIGS_6[x.key].split(" ") })), others: others("206 207 208 224", "159 193 194 165 229", "160 161 162 163 164 195 200 201 196 202"),
+};
+export const MACHINES: Machine[] = [YR8D, YR6D];
 
 /** 부위 하나만 볼 때 자리를 알려 주려고 흐리게 같이 보이는 것 */
 export const AROUND = ["frame", "fwheel", "rwheel", "beam"];
@@ -151,35 +183,37 @@ export const AROUND = ["frame", "fwheel", "rwheel", "beam"];
 /** 모형 조각 → 묶음 (rotor-3 → rotor) */
 export const unitOfMesh = (mesh: string): string => mesh.replace(/-\d+$/, "");
 export const areaOf = (key: string | null | undefined): Area | null => AREAS.find((a) => a.key === key) ?? null;
-export const unitOf = (key: string | null | undefined): Unit | null => UNITS.find((x) => x.key === key) ?? null;
-export const unitsOf = (area: string): Unit[] => UNITS.filter((x) => x.area === area);
-const BY_FIG = new Map(UNITS.flatMap((x) => x.figs.map((f) => [f, x] as const)));
+export const unitOf = (m: Machine, key: string | null | undefined): Unit | null => m.units.find((x) => x.key === key) ?? null;
+export const unitsOf = (m: Machine, area: string): Unit[] => m.units.filter((x) => x.area === area);
 /** 이 그림이 있는 묶음 */
-export const unitOfFig = (fig: string | null | undefined): Unit | null => (fig ? BY_FIG.get(fig) ?? null : null);
+export const unitOfFig = (m: Machine, fig: string | null | undefined): Unit | null => (fig ? m.units.find((x) => x.figs.includes(fig)) ?? null : null);
 
 /** 전체를 볼 때 속에 있는 것을 고르면 나머지를 흐리게 해서 자리를 보여 준다 (덮개를 벗겨 보고 있을 때는 그대로) */
-export const seeThrough = (bare: boolean, selected: string | null): boolean => !bare && !!unitOf(selected)?.inside;
+export const seeThrough = (m: Machine, bare: boolean, selected: string | null): boolean => !bare && !!unitOf(m, selected)?.inside;
 
+const nameOf = (model: string | null | undefined) => (model ?? "").trim().toUpperCase();
+/** 3D가 있는 기종이면 그 기계 */
+export const machineOf = (model: string | null | undefined): Machine | null => MACHINES.find((m) => m.model === nameOf(model)) ?? null;
 /** 이 부품책의 도면인가 */
-export const inMachineBook = (d: { model_name?: string | null; catalog_edition?: string | null }): boolean =>
-  (d.model_name ?? "").trim().toUpperCase() === MACHINE.model && !!d.catalog_edition?.startsWith(MACHINE.edition);
+export const inMachineBook = (m: Machine, d: { model_name?: string | null; catalog_edition?: string | null }): boolean =>
+  nameOf(d.model_name) === m.model && !!d.catalog_edition?.startsWith(m.edition);
 
 /** 이 그림이 기계 어디인지 보여 주는 주소 */
-export function machinePath(fig: string | null | undefined, code?: string | null): string | null {
-  const x = unitOfFig(fig);
-  return x ? `${MACHINE.path}?a=${x.area}&u=${x.key}&f=${fig}${code ? `&p=${encodeURIComponent(code)}` : ""}` : null;
+export function machinePath(m: Machine, fig: string | null | undefined, code?: string | null): string | null {
+  const x = unitOfFig(m, fig);
+  return x ? `${m.path}?a=${x.area}&u=${x.key}&f=${fig}${code ? `&p=${encodeURIComponent(code)}` : ""}` : null;
 }
 
 export type PartFound = { unit: Unit | null; fig: string; codes: string[]; n: number };
 /** 부품 찾기 결과(도면마다)를 묶음 순서로 모은다. 한 그림이 두 쪽이면 하나로, 자리가 없는 도면은 맨 뒤에 */
-export function placesOf(hits: { fig: string | null; codes: string[]; n: number }[]): PartFound[] {
+export function placesOf(m: Machine, hits: { fig: string | null; codes: string[]; n: number }[]): PartFound[] {
   const by = new Map<string, PartFound>();
   for (const h of hits) {
     if (!h.fig) continue;
     const was = by.get(h.fig);
-    if (was) { was.codes = [...new Set([...was.codes, ...h.codes])]; was.n += h.n; } else by.set(h.fig, { unit: unitOfFig(h.fig), fig: h.fig, codes: [...h.codes], n: h.n });
+    if (was) { was.codes = [...new Set([...was.codes, ...h.codes])]; was.n += h.n; } else by.set(h.fig, { unit: unitOfFig(m, h.fig), fig: h.fig, codes: [...h.codes], n: h.n });
   }
-  const at = (p: PartFound) => (p.unit ? UNITS.indexOf(p.unit) : UNITS.length);
+  const at = (p: PartFound) => (p.unit ? m.units.indexOf(p.unit) : m.units.length);
   return [...by.values()].sort((a, b) => at(a) - at(b) || Number(a.fig) - Number(b.fig));
 }
 

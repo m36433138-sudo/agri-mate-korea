@@ -1,6 +1,6 @@
-"""이앙기 구동축(하부 축과 시일) 3D 모형을 만든다 (src/assets/models/shafts.glb.gz).
+"""이앙기 구동축(하부 축과 시일) 3D 모형을 만든다 (src/assets/models/shafts.glb.gz, 6조용은 shafts6.glb.gz).
 
-실행:  v/bin/python scripts/models/shafts.py <나올 파일.glb>   (v는 front_axle.py 머리말의 가상환경, 줄이는 방법도 같다)
+실행:  v/bin/python scripts/models/shafts.py <나올 파일.glb> [6]   (v는 front_axle.py 머리말의 가상환경, 줄이는 방법도 같다. 6을 주면 가운데가 짧은 YR6D)
 
 왼쪽과 오른쪽이 서로 다른 축이다
 - 왼쪽: 미션 뒤 왼쪽 아래(Fig.32) → 후방구동축(Fig.54) → 뒤차축 케이스(Fig.55). 뒷바퀴로 가는 축.
@@ -18,7 +18,9 @@ import math
 import sys
 
 import cadquery as cq
+import numpy as np
 
+import shapes as S
 from shapes import *  # noqa: F403
 
 JOINT = (0.36, 0.39, 0.44)
@@ -178,4 +180,4 @@ rear = rear.cut(cyl(31, (990, YL, ZL), (1, 0, 0), 46))
 put("body", (mission, BODY), (joint, BODY), (rear, BODY), (pto_back(), BODY))
 
 if __name__ == "__main__":
-    export(sys.argv[1], big=("body", "64-3"), rough=("54-3", "54-3b", "67-3"))
+    export(sys.argv[1], big=("body", "64-3"), rough=("54-3", "54-3b", "67-3"), move=(lambda x: x + np.interp(x, *S.SHORT)) if S.N == 6 else None)
