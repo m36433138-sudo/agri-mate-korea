@@ -17,8 +17,8 @@ describe("판매 처리", () => {
   });
 
   it("보상 중고: 새로 적기는 모델·보상가, 얀마는 제조번호까지, 구매자 기계 고르기는 기존 고객만", () => {
-    const t = { on: true, mode: "new" as const, machineId: "", model: "", manufacturer: "얀마", classification: "농업용트랙터", serial: "", price: "" };
-    expect(saleProblems(F({ buyerMode: "unknown", tradeIn: t }))).toEqual(["보상 중고 모델명을 적어 주세요", "얀마 보상 중고는 제조번호를 적어 주세요", "보상가(매입가)를 넣어 주세요"]);
+    const t = { on: true, mode: "new" as const, machineId: "", takenKey: "", model: "", manufacturer: "얀마", classification: "농업용트랙터", serial: "", price: "" };
+    expect(saleProblems(F({ buyerMode: "unknown", tradeIn: t }))).toEqual(["보상 중고 모델명을 적어 주세요", "얀마 보상 중고는 제조번호를 적어 주세요", "보상가(쳐 준 값)를 넣어 주세요. 값을 안 쳐 줬으면 0을 적어요"]);
     expect(saleProblems(F({ buyerMode: "unknown", tradeIn: { ...t, model: "L5018", manufacturer: "구보다", price: "9,000,000" } }))).toEqual([]);
     expect(saleProblems(F({ buyerMode: "unknown", tradeIn: { ...t, mode: "existing", price: "1" } }))).toEqual(["구매자 기계에서 고르려면 기존 고객을 골라 주세요"]);
     const p = salePayload(F({ buyerMode: "existing", customerId: "c1", tradeIn: { ...t, mode: "existing", machineId: "m9", price: "6,000,000" } }), "m1");
@@ -40,7 +40,7 @@ describe("판매 처리", () => {
 
   it("요약", () => {
     expect(saleSummary(F({ customerId: "c1", customerLabel: "김영수 (010-1111-2222)" }))).toBe("김영수에게 2,300만원 판매");
-    expect(saleSummary(F({ buyerMode: "unknown", tradeIn: { on: true, mode: "new", machineId: "", model: "l5018", manufacturer: "구보다", classification: "", serial: "", price: "1" } })))
+    expect(saleSummary(F({ buyerMode: "unknown", tradeIn: { on: true, mode: "new", machineId: "", takenKey: "", model: "l5018", manufacturer: "구보다", classification: "", serial: "", price: "1" } })))
       .toBe("이름 모름에게 2,300만원 판매 · 보상 중고 L5018 재고 등록");
   });
 });

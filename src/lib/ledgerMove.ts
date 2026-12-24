@@ -57,7 +57,7 @@ export type MoveResult = {
   together?: string[];
 };
 
-/** delete_ledger_lines 결과. act: stock 재고로 · sold 다시 판 상태로 · back 받기 전 손님 기계로 · kept 그대로 */
+/** delete_ledger_lines 결과. act: stock 재고로 · sold 다시 판 상태로 · back 받기 전 손님 기계로 · unlink 보상 중고 잇기만 풀림 · kept 그대로 */
 export type DeleteResult = {
   delete_id?: string; line_count: number; dry?: boolean;
   /** 구매자를 모르는 판매면 null */
@@ -65,9 +65,10 @@ export type DeleteResult = {
   together: { label: string; amount: number }[];
   /** 천년경영 줄을 지울 때 그 뒤 전기이월 */
   carry?: Pick<MoveCarry, "date" | "before" | "after" | "how">[]; ask?: boolean;
-  machines: { machine_id: string; model: string | null; serial: string | null; status: string | null; act: "stock" | "sold" | "back" | "kept" }[];
+  machines: { machine_id: string; model: string | null; serial: string | null; status: string | null; act: "stock" | "sold" | "back" | "kept" | "unlink" }[];
 };
-const ACT_TEXT = { stock: "재고로 돌아가요", sold: "다시 판 상태가 돼요 (반납만 없던 일로)", back: "받기 전처럼 손님 기계로 돌아가요" } as const;
+const ACT_TEXT = { stock: "재고로 돌아가요", sold: "다시 판 상태가 돼요 (반납만 없던 일로)", back: "받기 전처럼 손님 기계로 돌아가요",
+  unlink: "재고 그대로예요. 이 판매의 보상 중고로 이은 것만 풀려요" } as const;
 export const machineActText = (m: DeleteResult["machines"][number]) =>
   `${m.model ?? "기계"} — ${m.act === "kept" ? (m.status === "재고중" ? "지금처럼 재고에 그대로 있어요" : "기계 정보는 지금 그대로 둬요") : ACT_TEXT[m.act]}`;
 

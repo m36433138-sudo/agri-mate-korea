@@ -33,7 +33,7 @@ export type Common = { ledger: LedgerFact | null; balance: number | null; switch
 export type SavedFacts =
   | (Common & { kind: "machine_sale"; machineId: string; model: string; buyerId: string | null; buyerName: string | null; price: number; date: string; firstService: boolean; units: string[]; tradeIn: { id: string; model: string; price: number } | null })
   | (Common & { kind: "machine_return"; machineId: string; model: string; customerId: string | null; customerName: string | null; refund: number; date: string; used: boolean; tradeBack: string[] })
-  | { kind: "machine_in"; id: string; model: string; from: "new" | "trade_in"; used: boolean; repairs: number }
+  | { kind: "machine_in"; id: string; model: string; from: "new" | "trade_in"; used: boolean; repairs: number; /** 중고 인수: 전 주인, 보상 중고로 이은 판매의 기계 */ owner?: string | null; soldModel?: string | null }
   | (Common & { kind: "repair"; id: string; machineId: string | null; model: string; ownerId: string | null; ownerName: string | null; date: string; total: number; free: boolean; stock: boolean; parts: { branch: string; kinds: number }[]; paid: number })
   | (Common & { kind: "part_sale"; id: string; customerId: string | null; buyerName: string | null; branch: string; date: string; qty: number; total: number; paid: number })
   | { kind: "payment"; customerId: string; customerName: string; amount: number; discount: number; balance: number | null }
@@ -123,6 +123,8 @@ export function savedView(f: SavedFacts, can: SavedCan): SavedView {
           done("기계관리에 재고 한 대로 올라갔어요"),
           ...(f.used ? [done("중고 매물이 「판매 준비」로 생겼어요")] : []),
           ...(f.from === "trade_in" && f.repairs > 0 ? [done(`예전 수리 기록 ${f.repairs}건이 그대로 이어져요`)] : []),
+          ...(f.soldModel ? [done(`${f.soldModel} 판매의 보상 중고로 이어졌어요`)]
+            : f.from === "trade_in" && f.owner ? [note(`${f.owner}님에게 새 기계를 팔 때 판매 창 3번에 이 중고가 저절로 떠요. 거기서 보상 중고로 넣으면 돼요`)] : []),
           note("팔리면 「기계 판매」에서 이 기계를 고르면 돼요. 손님 기계 등록과 장부는 그때 저절로 돼요"),
         ],
         balance: null,

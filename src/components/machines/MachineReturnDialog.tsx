@@ -68,12 +68,17 @@ export default function MachineReturnDialog({ open, onOpenChange, machine, onUse
     queryKey: ["sale-trade-ins", machine.id, machine.sale_date],
     enabled: open,
     queryFn: async () => {
-      const { data, error } = await db.from("machine_sales_history")
-        .select("machine_id, price, event_date, machines!machine_sales_history_machine_id_fkey(model_name, status)")
-        .eq("event_type", "trade_in").eq("related_machine_id", machine.id);
-      if (error) throw error;
-      return ((data ?? []) as { machine_id: string; price: number | null; event_date: string; machines: { model_name: string; status: string | null } | null }[])
-        .filter((h) => !machine.sale_date || h.event_date >= machine.sale_date)
+      const [{ data, error }, last] = await Promise.all([
+        db.from("machine_sales_history")
+          .select("machine_id, price, event_date, sale_history_id, machines!machine_sales_history_machine_id_fkey(model_name, status)")
+          .eq("event_type", "trade_in").eq("related_machine_id", machine.id),
+        db.from("machine_sales_history").select("id").eq("machine_id", machine.id).eq("event_type", "sale").order("created_at", { ascending: false }).limit(1),
+      ]);
+      if (error || last.error) throw error ?? last.error;
+      const saleId = (last.data as { id: string }[] | null)?.[0]?.id;
+      // 따로 받아 나중에 이은 중고는 이은 그 판매 것만 (cancel_machine_sale과 같은 규칙)
+      return ((data ?? []) as { machine_id: string; price: number | null; event_date: string; sale_history_id: string | null; machines: { model_name: string; status: string | null } | null }[])
+        .filter((h) => (h.sale_history_id ? h.sale_history_id === saleId : !machine.sale_date || h.event_date >= machine.sale_date))
         .map((h): ReturnTradeIn => ({ machineId: h.machine_id, model: h.machines?.model_name ?? "보상 기계", price: h.price ?? 0, status: h.machines?.status ?? null }));
     },
   });
@@ -123,7 +128,7 @@ export default function MachineReturnDialog({ open, onOpenChange, machine, onUse
     const { error } = await supabase.rpc("cancel_machine_sale" as never, { p: payload } as never);
     setSaving(false);
     if (error) { toast.error("판매 취소를 못 했어요", { description: error.message }); return; }
-    for (const k of ["machine", "machines", "machine-units", "machine-sales-history", "customers", "customer-machines", "customer-machine-history", "sale-trade-ins", "sale-units", "sale-buyer-machines"]) qc.invalidateQueries({ queryKey: [k] });
+    for (const k of ["machine", "machines", "machine-units", "machine-sales-history", "customers", "customer-machines", "customer-machine-history", "sale-trade-ins", "sale-units", "sale-buyer-machines", "trade-link-options"]) qc.invalidateQueries({ queryKey: [k] });
     invalidateUsed(qc);
     if (!showAfterSave({ kind: "machine_return", machineId: machine.id })) toast.success("판매를 취소했어요", { description: `환불 ${won(refund)} · 고객 거래 원장에 매출 취소·공제·환불이 적혔어요`, duration: 8000 });
     onOpenChange(false);

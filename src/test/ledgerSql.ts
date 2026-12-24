@@ -82,7 +82,7 @@ CREATE FUNCTION public.has_permission(u uuid, p text) RETURNS boolean LANGUAGE s
 CREATE FUNCTION public.can_manage_used() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT coalesce(current_setting('app.no_used', true), '') <> 'on' $$;
 CREATE FUNCTION public._trash_block_reason(p bigint) RETURNS text LANGUAGE sql STABLE AS $$ SELECT NULL::text $$;
 CREATE SCHEMA storage; CREATE TABLE storage.objects (bucket_id text, name text);
-ALTER TABLE public.customers ADD phone text, ADD address text;
+ALTER TABLE public.customers ADD phone text, ADD phone2 text, ADD address text;
 ALTER TABLE public.machines ADD serial_number text UNIQUE, ADD manufacturer text, ADD classification text, ADD machine_type text, ADD status text, ADD entry_date date, ADD purchase_price int,
   ADD sale_price int, ADD sale_date date, ADD notes text, ADD storage_location text, ADD kind text, ADD mounted_on uuid REFERENCES public.machines(id) ON DELETE SET NULL,
   ADD created_at timestamptz DEFAULT now(), ALTER id SET DEFAULT gen_random_uuid();
@@ -123,7 +123,7 @@ ${["repairs", "part_sales", "finance_payments", "finance_records", "machines", "
     .map((t) => `CREATE TRIGGER trg_trash_capture AFTER DELETE ON public.${t} FOR EACH ROW EXECUTE FUNCTION public.trash_capture();`).join("\n")}
 `;
 
-/** 기계 판매·부품 판매·재고까지, 0128까지 깔린 임시 DB */
+/** 기계 판매·부품 판매·재고까지, 0131까지 깔린 임시 DB */
 export async function openTradeDb(): Promise<{ q: Q; exec: (sql: string) => Promise<unknown> }> {
   const db = await openLedgerDb();
   await db.exec(TABLES);
@@ -138,5 +138,6 @@ export async function openTradeDb(): Promise<{ q: Q; exec: (sql: string) => Prom
   await db.exec(readFileSync("drizzle/migrations/0126_ledger_deletes.sql", "utf8"));
   await db.exec(readFileSync("drizzle/migrations/0127_machine_trade_fix.sql", "utf8"));
   await db.exec(readFileSync("drizzle/migrations/0128_ledger_line_edit.sql", "utf8"));
+  await db.exec(readFileSync("drizzle/migrations/0131_trade_in_links.sql", "utf8"));
   return db;
 }
