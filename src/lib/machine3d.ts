@@ -23,7 +23,7 @@ export type Area = { key: string; name: string; hint: string; /** 전체를 볼 
 export const MACHINE = {
   id: "yr8d",
   path: "/diagrams/yr8d3d",
-  file: "/models/yr8d.glb?v=1",
+  file: "/models/yr8d.glb?v=2",
   model: "YR8D",
   /** 부품책 번호: 같은 기종의 옛 엔진 책(판본 없음)과 그림 번호가 겹쳐서 가려야 한다 */
   edition: "0CNP6-M04321",
