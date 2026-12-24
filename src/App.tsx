@@ -151,6 +151,7 @@ const App = () => (
                         <Route path="/diagrams/yr8d3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Machine3dPage /></ProtectedRoute>} />
                         <Route path="/diagrams/axle3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Model3dPage key="axle" id="axle" /></ProtectedRoute>} />
                         <Route path="/diagrams/planting3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Model3dPage key="planting" id="planting" /></ProtectedRoute>} />
+                        <Route path="/diagrams/shafts3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Model3dPage key="shafts" id="shafts" /></ProtectedRoute>} />
                         <Route path="/repair-templates" element={<ProtectedRoute requiredPermission="view_repair_templates"><RepairTemplates /></ProtectedRoute>} />
                         <Route path="/chat" element={<ChatBot />} />
                         <Route path="/knowledge" element={<ProtectedRoute requiredPermission="view_knowledge"><KnowledgeBase /></ProtectedRoute>} />

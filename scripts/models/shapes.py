@@ -218,6 +218,39 @@ def box(x0, x1, y0, y1, z0, z1):
     return cq.Workplane("XY").box(x1 - x0, y1 - y0, z1 - z0, centered=False).translate((x0, y0, z0))
 
 
+def yoke(hub, bore, r):
+    """십자조인트의 앞쪽 갈래 (조인트 가운데가 원점, 자루는 -x 쪽): 자루 → 어깨 → 위아래 두 팔."""
+    arm = cq.Workplane("XZ").moveTo(-42, -13).threePointArc((-20, -15.4), (0, -17)).threePointArc((17, 0), (0, 17)).threePointArc((-20, 15.4), (-42, 13)).close().extrude(-10)      # y 0..10
+    arm = soft(arm, None, 3)
+    w = union(rod(r, -hub, -34, "x", ch=1.4), lathe([(0, -50), (r, -50), (19, -42), (22, -34), (20, -30), (0, -28)], "x"), arm.translate((0, 19, 0)), arm.mirror("XZ").translate((0, -19, 0)),
+              soft(box(-43, -28, -28.5, 28.5, -13.5, 13.5), None, 6))
+    for s in (-1, 1):
+        w = w.cut(cyl(11.4, (0, s * 34, 0), (0, -s, 0), 18))
+    if bore:
+        w = w.cut(cyl(bore, (-hub - 1, 0, 0), (1, 0, 0), hub - 24))
+    return w
+
+
+def cross():
+    """가운데 십자."""
+    return union(soft(box(-11, 11, -11, 11, -11, 11), None, 3), *[cyl(7.4, (-22 * a, -22 * b, -22 * c), (a, b, c), 44) for a, b, c in ((0, 1, 0), (0, 0, 1))])
+
+
+def caps():
+    """갈래의 팔에 박힌 둥근 뚜껑 (위아래)."""
+    return union(*[rod(11.4, 16, 28, "y", ch=0.8).cut(ring(9.6, 0.1, 26.8, 30)) if s > 0 else rod(11.4, -28, -16, "y", ch=0.8).cut(ring(9.6, 0.1, -30, -26.8)) for s in (1, -1)])
+
+
+def quarter(w):
+    """x축으로 90도."""
+    return w.rotate((0, 0, 0), (1, 0, 0), 90)
+
+
+def back(w):
+    """앞뒤를 바꾼다 (뒤쪽 갈래)."""
+    return w.rotate((0, 0, 0), (0, 1, 0), 180)
+
+
 parts = {}
 
 

@@ -1,5 +1,5 @@
 import { Box3, BufferAttribute, BufferGeometry, Group, LineSegments, Matrix4, Mesh, Vector3 } from "three";
-import { explodedOffsets, groupOf, meshPart, type Bounds, type Model3d, type Side, type Vec } from "@/lib/model3d";
+import { explodedOffsets, groupOf, meshPart, onlySide, partOfKey, type Bounds, type Model3d, type Side, type Vec } from "@/lib/model3d";
 import { M, Stage, boundsOf, corner, edgesOf, vec, type Cam, type Source as Loaded, type Spot } from "./Stage";
 
 /** 지금 보는 것: side가 없으면 전체, group이 있으면 그 묶음만. selected는 부품(전체에서는 도면으로 가는 곳)의 이름 */
@@ -9,7 +9,7 @@ type Source = Loaded;
 const EDGE = 28;
 type Piece = {
   name: string; side: Side; /** 양쪽이 같이 쓰는 것 */ shared: boolean; /** 반대쪽에 한 벌 더 있는 것 */ twin: boolean;
-  source: Source; holder: Group; mesh: Mesh; lines: LineSegments | null; box: Bounds; off: Vector3; from: Vector3; to: Vector3; ghost: boolean;
+  source: Source; /** 놓인 틀 */ base: Group; holder: Group; mesh: Mesh; lines: LineSegments | null; box: Bounds; off: Vector3; from: Vector3; to: Vector3; ghost: boolean;
 };
 /** 전체를 볼 때만 나오는 것: 흐린 몸통, 여러 자리에 놓은 한 조, 도면으로 가는 곳 */
 type Extra = { name: string; kind: "ghost" | "unit" | "zone"; holder: Group; mesh: Mesh; lines: LineSegments; box: Bounds; z: number };
@@ -78,7 +78,9 @@ export class ModelScene extends Stage {
         this.extra(f.name, f.name === whole.ghost ? "ghost" : "zone", f.geometry, edgesOf(f.geometry, EDGE), f.box, 0, f.matrix);
         continue;
       }
+      const only = onlySide(groupOf(this.model, partOfKey(this.model, meshPart(f.name))?.group));
       if (shared?.(f.name)) this.pieces.push(this.piece(f, "L", this.common, true));
+      else if (only) this.pieces.push(this.piece(f, only, this.common)); // 한쪽에만 있는 것은 제자리에 한 번만
       else for (const side of ["L", "R"] as const) {
         this.pieces.push(this.piece(f, side, this.legs[side]));
         const t = twins?.find((x) => x.is(f.name));
@@ -102,7 +104,7 @@ export class ModelScene extends Stage {
     mesh.userData = { side, name: f.name };
     holder.add(mesh);
     parent.add(holder);
-    return { name: f.name, side, shared, twin: !!twin, source: f, holder, mesh, lines: null, box: twin ? boundsOf(f.geometry, at) : f.box, off: new Vector3(), from: new Vector3(), to: new Vector3(), ghost: false };
+    return { name: f.name, side, shared, twin: !!twin, source: f, base: parent, holder, mesh, lines: null, box: twin ? boundsOf(f.geometry, at) : f.box, off: new Vector3(), from: new Vector3(), to: new Vector3(), ghost: false };
   }
   /** 모서리 선은 처음 보일 때 만든다 (한꺼번에 만들면 휴대폰에서 오래 걸린다) */
   private edges(p: Piece) {
@@ -166,7 +168,7 @@ export class ModelScene extends Stage {
       p.mesh.renderOrder = p.ghost ? 2 : 0;
     }
     for (const x of this.extras) {
-      x.holder.visible = !next.side;
+      x.holder.visible = !next.side || (x.kind === "ghost" && !!m.sideNames && !g);
       if (x.kind === "ghost") continue;
       const on = x.kind === "zone" && x.name === next.selected;
       x.mesh.material = on ? this.kit.lit : this.kit.solid;
@@ -220,7 +222,7 @@ export class ModelScene extends Stage {
     if (side === "R" && !g?.shared && !g?.book) d.z *= -1;
     return d;
   }
-  private matrixOf(p: Piece) { return p.shared ? this.common.matrixWorld : this.legs[p.side].matrixWorld; }
+  private matrixOf(p: Piece) { return p.base.matrixWorld; }
 
   /** 보이는 것이 칸에 꽉 차는 카메라 자리. keep이면 지금 보는 각도와 확대한 정도를 그대로 둔다 */
   private fit(keep: boolean, tilt: number): Cam {
@@ -229,7 +231,7 @@ export class ModelScene extends Stage {
     this.place("L"); this.place("R");
     const pts: Vector3[] = [], v = new Vector3();
     for (const p of this.pieces) if (p.holder.visible) for (let i = 0; i < 8; i++) pts.push(corner(p.box, i, v).add(p.to).applyMatrix4(this.matrixOf(p)).clone());
-    for (const x of this.extras) if (x.holder.visible) for (let i = 0; i < 8; i++) pts.push(corner(x.box, i, v).add(x.holder.position).clone());
+    for (const x of this.extras) if (x.holder.visible && !this.view.side) for (let i = 0; i < 8; i++) pts.push(corner(x.box, i, v).add(x.holder.position).clone());
     this.tilt = was;
     this.place("L"); this.place("R");
     // 번호표 자리를 옆에 남긴다

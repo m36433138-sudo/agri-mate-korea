@@ -1,6 +1,6 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { cn } from "@/lib/utils";
-import { codeOf, groupOf, labelPlan, noOf, partsOfGroup, placeLabels, sideName, type LabelIn, type Model3d, type Side, type Vec } from "@/lib/model3d";
+import { codeOf, groupOf, groupsOn, labelPlan, noOf, partsOfGroup, placeLabels, sideName, type LabelIn, type Model3d, type Side, type Vec } from "@/lib/model3d";
 import { CanvasState, type LoadState } from "./CanvasState";
 import { whenPainted } from "./engine";
 import { ModelScene, type Hit, type ModelView } from "./ModelScene";
@@ -30,17 +30,17 @@ export function ModelCanvas({ model, view, onPick, onSide, onGroup, handle, clas
   const tags = useMemo<Tag[]>(() => {
     if (!view.side) {
       // 한쪽으로 들어가는 이름표 둘(여러 조면 왼쪽 끝과 오른쪽 끝)과, 고른 곳의 이름만 놓는다. 나머지는 아래 목록에 있다
-      const { tag, units, zones } = model.whole, [x, y, z] = tag.tip, zone = zones?.find((k) => k.key === view.selected);
+      const { tag, units, zones } = model.whole, [x, y, z] = tag.tip, right = tag.right, zone = zones?.find((k) => k.key === view.selected);
       return [
         ...(["L", "R"] as const).map((s): Tag => ({
-          id: s, text: sideName(model, s), title: `${sideName(model, s)} 자세히 보기`, mesh: units ? "unit" : tag.mesh, side: s, kind: "go", go: () => onSide(s),
-          tip: units ? (s === "L" ? [x, y, z] : [x, y, -z]) : tag.tip,
+          id: s, text: sideName(model, s), title: `${sideName(model, s)} 자세히 보기`, mesh: units ? "unit" : s === "R" && right ? right.mesh : tag.mesh, side: s, kind: "go", go: () => onSide(s),
+          tip: units ? (s === "L" ? [x, y, z] : [x, y, -z]) : s === "R" && right ? right.tip : tag.tip,
         })),
         ...(zone ? [{ id: zone.key, text: zone.name, title: `${zone.name} 고른 것 풀기`, mesh: zone.key, side: "L", tip: zone.tip, kind: "zone", go: () => now.current.onPick({ zone: zone.key }) } as Tag] : []),
       ];
     }
     const side = view.side;
-    if (!spec) return model.groups.flatMap((g): Tag[] => (g.tag ? [{ id: g.key, text: g.name, title: `${g.name} 분해해서 보기`, mesh: partsOfGroup(model, g.key)[0].key, side, tip: g.shared && side === "R" ? [g.tag.tip[0], g.tag.tip[1], -g.tag.tip[2]] : g.tag.tip, kind: "go", go: () => onGroup(g.key) }] : []));
+    if (!spec) return groupsOn(model, side).flatMap((g): Tag[] => (g.tag ? [{ id: g.key, text: g.name, title: `${g.name} 분해해서 보기`, mesh: partsOfGroup(model, g.key)[0].key, side, tip: g.shared && side === "R" ? [g.tag.tip[0], g.tag.tip[1], -g.tag.tip[2]] : g.tag.tip, kind: "go", go: () => onGroup(g.key) }] : []));
     return partsOfGroup(model, spec.key).map((p) => ({
       id: p.key, text: noOf(p, side), title: `${noOf(p, side)}번 ${p.name} ${codeOf(p, side)}`, mesh: p.key, side, kind: "no", go: () => now.current.onPick({ side, key: p.key }),
       tip: p.tip && side === "R" && spec.tipBack ? [-p.tip[0], p.tip[1], p.tip[2]] : p.tip,
@@ -50,8 +50,8 @@ export function ModelCanvas({ model, view, onPick, onSide, onGroup, handle, clas
   const plan = useMemo(() => {
     if (!view.side) return null;
     if (spec) return labelPlan(spec, view.side);
-    const out = view.side === "L" ? 1 : -1;
-    return { across: "x" as const, sideOf: Object.fromEntries(model.groups.flatMap((g) => (g.tag ? [[g.key, (g.tag.side * out) as 1 | -1]] : []))) };
+    const across = model.sideAcross ?? "x", out = view.side === "L" || across === "y" ? 1 : -1;
+    return { across, sideOf: Object.fromEntries(model.groups.flatMap((g) => (g.tag ? [[g.key, (g.tag.side * out) as 1 | -1]] : []))) };
   }, [model, spec, view.side]);
 
   const chips = useRef(new Map<string, HTMLButtonElement>()), rods = useRef(new Map<string, SVGLineElement>());

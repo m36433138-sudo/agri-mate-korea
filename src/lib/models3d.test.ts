@@ -3,11 +3,12 @@ import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { AXLE } from "./axle3d";
 import {
-  codeOf, explodedOffsets, groupOf, labelPlan, meshPart, meshesOf, noOf, partOfKey, partOnSheet, partsOfGroup, placeLabels,
+  codeOf, explodedOffsets, groupOf, groupsOn, labelPlan, meshPart, meshesOf, noOf, partOfKey, partOnSheet, partsOfGroup, placeLabels, sideName,
   type Bounds, type Model3d, type Side,
 } from "./model3d";
 import { MODELS_3D, model3dOf, modelPath } from "./models3d";
 import { PLANTING } from "./planting3d";
+import { SHAFTS } from "./shafts3d";
 
 /** 모형 파일의 부품 이름 (GLB 머리말만 읽는다) */
 const meshNames = (m: Model3d) => {
@@ -40,7 +41,7 @@ describe.each(MODELS_3D.map((m) => [m.title, m] as const))("%s 부품표", (_, m
     expect(m.parts.filter((p) => !groupOf(m, p.group))).toEqual([]);
   });
   it("같은 도면 안에서 번호가 겹치지 않고, 부품번호의 모양이 맞다", () => {
-    for (const s of ["L", "R"] as Side[]) for (const fig of new Set(m.groups.map((g) => g.fig[s]))) {
+    for (const s of ["L", "R"] as Side[]) for (const fig of new Set(m.groups.map((g) => g.fig[s]).filter(Boolean))) {
       const nos = [...new Set(m.groups.filter((g) => g.fig[s] === fig).flatMap((g) => partsOfGroup(m, g.key)).map((p) => `${noOf(p, s)} ${codeOf(p, s)}`))].map((x) => x.split(" ")[0]);
       expect(nos.filter((n, i) => nos.indexOf(n) !== i)).toEqual([]);
     }
@@ -87,6 +88,28 @@ describe("식부부", () => {
   });
   it("케이스 쪽 묶음은 양쪽이 같이 쓰는 부품만, 로터 쪽 묶음은 한쪽 부품만 담는다", () => {
     for (const g of PLANTING.groups) expect(partsOfGroup(PLANTING, g.key).every((p) => PLANTING.shared!(p.key) === !!g.shared)).toBe(true);
+  });
+});
+
+describe("구동축 · 시일", () => {
+  it("왼쪽 축과 오른쪽 축은 서로 다른 축이라 한쪽에만 나온다", () => {
+    expect(groupsOn(SHAFTS, "L").map((g) => g.key)).toEqual(["32", "54", "55"]);
+    expect(groupsOn(SHAFTS, "R").map((g) => g.key)).toEqual(["35", "67", "64"]);
+    expect(groupsOn(AXLE, "R")).toHaveLength(AXLE.groups.length);
+    expect(sideName(SHAFTS, "R")).toBe("오른쪽 식부 축");
+    // 뒤집지 않으니 번호 자리도 그대로다
+    const g = groupOf(SHAFTS, "35")!;
+    expect(labelPlan(g, "R")).toEqual(labelPlan(g, "L"));
+  });
+  it("자주 새는 오일시일 네 개가 바로 찾기에 있다", () => {
+    expect(SHAFTS.whole.quick!.keys.map((k) => partOfKey(SHAFTS, k)!.code)).toEqual(["24421-306210", "24421-306210", "24421-255210", "24421-203707"]);
+  });
+  it("도면에서 그 축으로 간다", () => {
+    expect(modelPath("YR8D", "32", "24421-306210")).toBe("/diagrams/shafts3d?side=L&g=32&p=32-6");
+    expect(modelPath("YR8D", "55", "24421-306210")).toBe("/diagrams/shafts3d?side=L&g=55&p=55-8");
+    expect(modelPath("YR8D", "35", "24421-255210")).toBe("/diagrams/shafts3d?side=R&g=35&p=35-6");
+    expect(modelPath("YR8D", "64")).toBe("/diagrams/shafts3d?side=R&g=64");
+    expect(modelPath("YR6D", "32")).toBeNull();
   });
 });
 
