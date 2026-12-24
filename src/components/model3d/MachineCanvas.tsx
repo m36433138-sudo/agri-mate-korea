@@ -93,7 +93,7 @@ export function MachineCanvas({ machine, view, names, onPick, onArea, handle, cl
           {tags.map((t) => (
             <button key={t.id} type="button" title={t.title} aria-label={t.title} aria-pressed={view.area ? chosen === t.id : undefined} onClick={t.go} style={{ visibility: "hidden" }}
               ref={(e) => { if (e) chips.current.set(t.id, e); else chips.current.delete(t.id); }}
-              className={cn("absolute left-0 top-0 h-8 whitespace-nowrap rounded-full px-2.5 text-xs font-bold shadow-sm ring-1",
+              className={cn("absolute left-0 top-0 h-8 whitespace-nowrap rounded-full px-2 text-[11px] min-[380px]:px-2.5 min-[380px]:text-xs font-bold shadow-sm ring-1",
                 chosen === t.id ? "z-10 bg-amber-400 text-black ring-amber-500" : view.area ? "bg-card text-primary ring-primary/50" : "bg-primary/90 text-primary-foreground ring-primary")}>
               {t.text}
             </button>

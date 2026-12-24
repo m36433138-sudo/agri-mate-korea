@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Boxes, ChevronRight, Layers, Loader2, RotateCcw, Tag, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { PageHeader, SearchField } from "@/components/page/PageParts";
+import { PageHeader, SearchField, Segmented } from "@/components/page/PageParts";
 import PartDetailSheet from "@/components/diagrams/PartDetailSheet";
 import { useBookPartSearch } from "@/components/diagrams/photoMarkData";
 import { BookSheet } from "@/components/model3d/BookSheet";
@@ -13,8 +13,9 @@ import type { MachineView } from "@/components/model3d/MachineScene";
 import type { ModelHandle } from "@/components/model3d/ModelCanvas";
 import { useModelSheets } from "@/components/model3d/modelSheets";
 import type { Diagram } from "@/hooks/useDiagrams";
-import { areaOf, inMachineBook, machineOf, placesOf, unitOf, unitsOf, type PartFound, type Unit } from "@/lib/machine3d";
+import { ALL_MACHINES, areaOf, inMachineBook, machineOf, placesOf, unitOf, unitsOf, versionsOf, type PartFound, type Unit } from "@/lib/machine3d";
 import { figLabel, sheetName } from "@/lib/diagramBook";
+import { hrefOf } from "@/lib/model3d";
 import { detailsOf, modelPath } from "@/lib/models3d";
 import { cn } from "@/lib/utils";
 
@@ -22,12 +23,14 @@ const NO_SHEETS: Diagram[] = [];
 
 /**
  * 기계 전체 3D (시험: 이앙기 YR8D · YR6D 한 대, 콤바인 YH6115의 예취부가 같이 쓴다): 전체 → 부위 → 묶음을 고르면 그 자리의 부품책 도면이 나온다. 앞차축·식부부는 하나씩 떼어 보는 모형으로 이어진다.
- * 보는 자리는 주소에 남긴다 (?a=부위&u=묶음&f=그림 번호&p=부품번호): 휴대폰 뒤로가기는 한 단계 위로.
+ * 이앙기는 모형 하나를 여러 모델(YR8D · YR8DA · YR8DAG)이 같이 쓴다: 위에서 고른 모델의 부품책으로 그림 번호와 도면이 바뀐다.
+ * 보는 자리는 주소에 남긴다 (?m=모델&a=부위&u=묶음&f=그림 번호&p=부품번호): 휴대폰 뒤로가기는 한 단계 위로.
  */
 export default function Machine3dPage({ model }: { model: string }) {
-  const machine = machineOf(model)!, details = detailsOf(machine), book = useMemo(() => [model], [model]);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
+  const base = machineOf(model)!, versions = versionsOf(base, ALL_MACHINES), machine = versions.find((v) => v.model === params.get("m")) ?? base;
+  const details = detailsOf(machine), book = useMemo(() => [machine.model], [machine.model]);
   const unit = unitOf(machine, params.get("u"));
   // 부위 안을 볼 때는 고른 묶음이 든 부위로 (묶음을 다른 부위로 옮기기 전에 남긴 주소도 열리게)
   const area = params.get("a") ? areaOf(machine, unit?.area ?? params.get("a")) : null;
@@ -45,6 +48,8 @@ export default function Machine3dPage({ model }: { model: string }) {
     for (const [k, v] of Object.entries(next)) if (v) q.set(k, v); else q.delete(k);
     setParams(q, { replace });
   };
+  // 모델을 바꿔도 보던 자리는 그대로, 도면만 그 모델 책의 것으로
+  const choose = (v: string) => { const q = new URLSearchParams(params); for (const k of ["m", "f", "p"]) q.delete(k); if (v !== base.model) q.set("m", v); setParams(q, { replace: true }); };
   const enter = (key: string) => go({ a: key, u: unit?.area === key ? unit.key : null, ...(unit?.area === key ? {} : { f: null, p: null }) });
   const pick = (key: string | null) => { if (key !== unit?.key || !area) go({ u: key === unit?.key ? null : key, f: null, p: null }, true); };
   const openDiagram = (id: string, code?: string) => navigate(`/diagrams?d=${id}${code ? `&p=${encodeURIComponent(code)}` : ""}`);
@@ -64,10 +69,10 @@ export default function Machine3dPage({ model }: { model: string }) {
   const nameOf = (f: string) => { const d = own.get(f)?.[0]; return d && !f.startsWith("e") ? sheetTitle(d) : ""; };
   /** 다른 사양(7조)에만 쓰는 도면이면 그 이름 */
   const altOf = (u: Unit | null | undefined, f: string | null) => (f && u?.alt?.includes(f) ? machine.alt!.name : null);
-  const finer = unit && (modelPath(machine.model, fig, code) ?? details[unit.key]?.path);
+  const finer = unit && (modelPath(machine.model, fig, code) ?? (details[unit.key] && hrefOf(details[unit.key])));
   // 이 부위에 하나씩 떼어 보는 모형이 있으면 묶음을 고르기 전에도 바로 간다
   const near = area && !unit ? unitsOf(machine, area.key).map((u) => details[u.key]).find(Boolean) : null;
-  const next = finer || near?.path;
+  const nearer = near && hrefOf(near), next = finer || nearer;
   useEffect(() => { if (next) warm3d(next.split("?")[0]); }, [next]);
 
   const places = useMemo<PartFound[]>(() => {
@@ -91,6 +96,13 @@ export default function Machine3dPage({ model }: { model: string }) {
     <div className="space-y-4">
       <PageHeader title={<span className="flex items-center gap-2"><Button variant="ghost" size="icon" className="-ml-2 h-9 w-9" aria-label="부품 도면으로" onClick={() => navigate("/diagrams")}><ArrowLeft className="h-5 w-5" /></Button>{machine.title} 3D <Badge variant="secondary" className="shrink-0">{machine.label} 시험</Badge></span>}
         sub={area ? "이름표나 부품을 누르면 그 자리의 도면이 나와요." : "이름표를 누르면 그 부위만 보여 줘요."} />
+
+      {versions.length > 1 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <Segmented label="모델" value={machine.model} onChange={choose} options={versions.map((v) => ({ value: v.model, label: v.label }))} />
+          <p className="text-xs text-muted-foreground">{machine.label} 부품책으로 봐요{machine.areas.length > base.areas.length ? " · 자율주행 장치 포함" : ""}</p>
+        </div>
+      )}
 
       <div className="relative z-20">
         <SearchField value={term} onChange={setTerm} placeholder="부품 이름이나 번호로 자리 찾기" />
@@ -159,7 +171,7 @@ export default function Machine3dPage({ model }: { model: string }) {
           ) : (
             <section aria-label="볼 곳">
               <h2 className="mb-2 text-sm font-semibold">{area ? area.name : "어디를 볼까요?"}</h2>
-              {near && <Button type="button" className="mb-2 h-11 w-full gap-1.5" onClick={() => navigate(near.path)}><Boxes className="h-4 w-4" /> {near.short} 하나씩 떼어 보기</Button>}
+              {near && <Button type="button" className="mb-2 h-11 w-full gap-1.5" onClick={() => navigate(nearer!)}><Boxes className="h-4 w-4" /> {near.short} 하나씩 떼어 보기</Button>}
               <ul className="divide-y overflow-hidden rounded-xl border bg-card">
                 {area ? unitsOf(machine, area.key).map((u) => (
                   <li key={u.key}>

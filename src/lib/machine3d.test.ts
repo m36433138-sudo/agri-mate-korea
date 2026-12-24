@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { YH6115 } from "./combine3d";
-import { MACHINES, YR6D, YR8D, areaOf, inMachineBook, machinePath, placeChips, placesOf, seeThrough, unitOf, unitOfFig, unitOfMesh, unitsOf, type Machine } from "./machine3d";
-import { MENU_3D, MODELS_3D, SHOWN_3D, detailsOf, modelPath, placePath } from "./models3d";
+import { ALL_MACHINES, MACHINES, YR6D, YR6DAG, YR8D, YR8DA, YR8DAG, areaOf, inMachineBook, machinePath, placeChips, placesOf, seeThrough, unitOf, unitOfFig, unitOfMesh, unitsOf, versionsOf, type Machine } from "./machine3d";
+import { MENU_3D, MODELS_3D, SHOWN_3D, detailsOf, model3dOf, modelPath, openPath, placePath } from "./models3d";
 
 /** 모형 파일의 조각 이름 (GLB 머리말만 읽는다) */
 const meshes = (m: Machine) => {
@@ -15,17 +15,26 @@ const sorted = (a: Iterable<string>) => [...a].sort();
 
 const run = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 /** 부품책에서 이 기계에 들어가야 하는 그림 번호: 콤바인은 예취부의 것만 */
-const FIGS: Record<string, number[]> = { yr8d: run(1, 246), yr6d: run(1, 229), yh6115: [...run(14, 126), 207, 208, 320, 328, 366, 367, 372, 373] };
+const FIGS: Record<string, number[]> = { YR8D: run(1, 246), YR8DA: run(1, 251), YR8DAG: run(1, 250), YR6D: run(1, 229), YR6DA: run(1, 211), YR6DAG: run(1, 209), "YH6115 / YH7115": [...run(14, 126), 207, 208, 320, 328, 366, 367, 372, 373] };
 const ROTORS: Record<string, number> = { yr8d: 4, yr6d: 3, yh6115: 0 };
 
-describe.each(MACHINES.map((m) => [m.label, m] as const))("기계 부위표 %s", (_, m) => {
+describe.each(ALL_MACHINES.map((m) => [m.label, m] as const))("기계 부위표 %s", (_, m) => {
   it("모형의 조각과 묶음이 하나도 어긋나지 않는다", () => {
-    expect(sorted(new Set(meshes(m).map(unitOfMesh)))).toEqual(sorted(m.units.map((u) => u.key)));
+    const drawn = sorted(new Set(meshes(m).map(unitOfMesh)));
+    expect(drawn).toEqual(sorted(new Set(versionsOf(m, ALL_MACHINES).flatMap((v) => v.units.map((u) => u.key)))));
+    // 모형에 있는데 이 모델에는 없는 것은 자율주행 장치뿐이다
+    const auto = !!areaOf(m, "auto");
+    expect(auto).toBe(m.model.endsWith("G"));
+    expect(drawn.filter((k) => !unitOf(m, k))).toEqual(auto || m.id === "yh6115" ? [] : ["antenna", "autobox"]);
     expect(meshes(m).filter((n) => unitOfMesh(n) === "rotor")).toHaveLength(ROTORS[m.id]);
   });
   it("부품책의 그림은 모두 한 곳에만 있다", () => {
-    const figs = [...m.units.flatMap((u) => [...u.figs, ...(u.alt ?? [])]), ...m.others.flatMap((o) => o.figs)].map(Number).sort((a, b) => a - b);
-    expect(figs).toEqual(FIGS[m.id]);
+    // DA · DAG 책은 컨트롤러가 프레임 도면에 같이 있다: 그 도면은 프레임으로 간다
+    const ctl = unitOf(m, "controller"), shared = !!ctl && ctl.figs.every((f) => unitOf(m, "frame")!.figs.includes(f));
+    if (ctl) expect(shared).toBe(!!m.version);
+    if (shared) expect(ctl!.figs.map((f) => unitOfFig(m, f)?.key)).toEqual(["frame"]);
+    const figs = [...m.units.filter((u) => !shared || u !== ctl).flatMap((u) => [...u.figs, ...(u.alt ?? [])]), ...m.others.flatMap((o) => o.figs)].map(Number).sort((a, b) => a - b);
+    expect(figs).toEqual(FIGS[m.model]);
     expect(!!m.alt).toBe(m.units.some((u) => u.alt));
   });
   it("묶음마다 부위가 있고, 부위의 이름표는 그 부위의 묶음을 가리킨다", () => {
@@ -52,6 +61,17 @@ describe("이앙기 전체 보기", () => {
     expect(SHOWN_3D.map((m) => m.id)).toEqual(["yr8d", "axle", "planting", "shafts", "yr6d", "axle6", "planting6", "shafts6", "yh6115"]);
     expect(MENU_3D.map((m) => m.id)).toEqual(["yr8d", "yr6d", "yh6115", "axle", "planting", "shafts"]);
   });
+  it("같은 모형을 쓰는 모델은 나온 순서대로 고르고, 앞의 것이 바탕 모델이다", () => {
+    expect(MACHINES.map((m) => versionsOf(m, ALL_MACHINES).map((v) => v.model))).toEqual([["YR8D", "YR8DA", "YR8DAG"], ["YR6D", "YR6DA", "YR6DAG"], ["YH6115 / YH7115"]]);
+    for (const x of MODELS_3D.filter((m) => !m.version)) expect(versionsOf(x, MODELS_3D).map((v) => v.model)).toEqual([x.model, `${x.model}A`, `${x.model}AG`]);
+  });
+  it("목록에서 고른 모델의 책으로 연다. 그 모델 것이 없으면 바탕 모델이다", () => {
+    expect(SHOWN_3D.slice(0, 2).map((m) => openPath(m, "YR8DAG"))).toEqual(["/diagrams/yr8d3d?m=YR8DAG", "/diagrams/axle3d?m=YR8DAG"]);
+    expect(openPath(SHOWN_3D[0])).toBe("/diagrams/yr8d3d");
+    expect(openPath(SHOWN_3D[0], "YR60D")).toBe("/diagrams/yr8d3d");
+    expect(model3dOf("axle", "YR8DA").model).toBe("YR8DA");
+    expect(model3dOf("axle", "없는 모델").model).toBe("YR8D");
+  });
   it("가려진 것을 고르면 나머지를 흐리게 한다. 덮개를 벗겨 보고 있을 때는 그대로 둔다", () => {
     expect(seeThrough(YR8D, false, "mission")).toBe(true);
     expect(seeThrough(YR8D, true, "mission")).toBe(false);
@@ -75,6 +95,19 @@ describe("도면 → 3D 자리", () => {
     expect(placePath(d6(72))).toBe("/diagrams/yr6d3d?a=body&u=panel&f=72");
     expect(placePath(d(72))).toBe("/diagrams/yr8d3d?a=body&u=bonnet&f=72");
     expect(placePath(d6(76))).toBe("/diagrams/yr6d3d?a=deck&u=sidestep&f=76");
+  });
+  it("DA · DAG 도면은 같은 모형을 그 책으로 연다: 그림 번호가 달라도 같은 자리다", () => {
+    const g = (no: number) => d(no, "0CNP7-M02480KO · Nov., 2026", "YR8DAG");
+    expect(placePath(g(53), "1E8450-59060")).toBe("/diagrams/axle3d?m=YR8DAG&side=L&g=50&p=50-8");
+    expect(placePath(g(121), "1C723C-66771")).toBe("/diagrams/planting3d?m=YR8DAG&side=L&g=111a&p=111-42");
+    expect(placePath(g(22))).toBe("/diagrams/yr8d3d?m=YR8DAG&a=auto&u=antenna&f=22");
+    expect(placePath(g(71))).toBe("/diagrams/yr8d3d?m=YR8DAG&a=frame&u=frame&f=71");
+    expect(placePath(d(101, "0CNP7-M02470KO · Nov., 2026", "YR6DAG"))).toBe("/diagrams/yr6d3d?m=YR6DAG&a=auto&u=autobox&f=101");
+    // 직진(D) 사양 안테나는 YR8DA 모형에 없다
+    expect(placePath(d(21, "0CNP7-M00500KO · Nov., 2026", "YR8DA"))).toBeNull();
+    expect([YR8D, YR8DA, YR8DAG, YR6DAG].map((m) => unitOf(m, "liftcyl")!.figs)).toEqual([["8", "9"], ["8", "9"], ["8", "9"], ["8", "9"]]);
+    // 책 번호가 없는 옛 엔진 책은 YR8D와 YR6D에만 있다
+    expect(placePath(d(4, null, "YR8DAG"))).toBe("/diagrams/yr8d3d?m=YR8DAG&a=engine&u=engine");
   });
   it("명판·키트처럼 자리가 없는 도면과 다른 책의 도면은 보내지 않는다", () => {
     expect(placePath(d(173))).toBeNull();
@@ -112,7 +145,7 @@ describe("부품 찾기 결과", () => {
   });
 });
 
-describe.each([YR8D, YH6115].map((m) => [m.label, m.areas] as const))("부위 이름표 자리 %s", (_, areas) => {
+describe.each([YR8D, YR8DAG, YH6115].map((m) => [m.label, m.areas] as const))("부위 이름표 자리 %s", (_, areas) => {
   const view = { w: 358, h: 440, top: 52 };
   const chips = placeChips(areas.map((a, i) => ({ key: a.key, x: 20 + i * 26, y: 200, w: 60 + (i % 4) * 14, up: i % 2 === 0 })), view);
   it("좁은 휴대폰에서도 서로 겹치지 않고 칸 안에 있다", () => {

@@ -9,6 +9,14 @@ export type Vec = [number, number, number];
 export type Bounds = { min: Vec; max: Vec };
 export type Side = "L" | "R";
 
+/** 3D 화면의 주소: 같은 모형을 다른 부품책으로 보는 모델(version)은 ?m=모델을 붙인다. 빈 것은 뺀다 */
+export function hrefOf(x: { path: string; model: string; version?: boolean }, at: Record<string, string | null | undefined> = {}): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries({ m: x.version ? x.model : null, ...at })) if (v) q.set(k, v);
+  const s = q.toString();
+  return s ? `${x.path}?${s}` : x.path;
+}
+
 export type Part3d = {
   /** 모형 파일 안의 이름 */
   key: string;
@@ -65,6 +73,8 @@ export type Model3d = {
   file: string;
   /** 부품책의 기종 */
   model: string;
+  /** 같은 모형을 다른 부품책의 번호로 보는 모델: 주소는 같고 ?m=모델이 붙는다 */
+  version?: boolean;
   /** 이앙기 앞차축 */
   title: string;
   /** 앞차축 */
