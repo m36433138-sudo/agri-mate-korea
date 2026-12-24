@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Boxes, ChevronRight, Layers, Loader2, RotateCcw, Tag, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -7,14 +7,14 @@ import { PageHeader, SearchField } from "@/components/page/PageParts";
 import PartDetailSheet from "@/components/diagrams/PartDetailSheet";
 import { useBookPartSearch } from "@/components/diagrams/photoMarkData";
 import { BookSheet } from "@/components/model3d/BookSheet";
-import { MachineCanvas } from "@/components/model3d/MachineCanvas";
+import { ModelWait } from "@/components/model3d/CanvasState";
+import { MachineCanvas, warm3d } from "@/components/model3d/lazy3d";
 import type { MachineView } from "@/components/model3d/MachineScene";
 import type { ModelHandle } from "@/components/model3d/ModelCanvas";
 import { useModelSheets } from "@/components/model3d/modelSheets";
 import type { Diagram } from "@/hooks/useDiagrams";
 import { AREAS, MACHINE, OTHER_FIGS, areaOf, inMachineBook, placesOf, unitOf, unitsOf, type PartFound } from "@/lib/machine3d";
 import { figLabel, sheetName } from "@/lib/diagramBook";
-import { warmModelAt } from "@/lib/modelFiles";
 import { DETAIL_OF, modelPath } from "@/lib/models3d";
 import { cn } from "@/lib/utils";
 
@@ -58,7 +58,7 @@ export default function Machine3dPage() {
   const labelOf = (f: string) => (f.startsWith("e") ? `엔진 책 ${f.slice(1)}` : `Fig.${f}`);
   const nameOf = (f: string) => { const d = own.get(f)?.[0]; return d && !f.startsWith("e") ? sheetName(d) : ""; };
   const finer = unit && (modelPath(MACHINE.model, fig, code) ?? DETAIL_OF[unit.key]?.path);
-  useEffect(() => { if (finer) warmModelAt(finer.split("?")[0]); }, [finer]);
+  useEffect(() => { if (finer) warm3d(finer.split("?")[0]); }, [finer]);
 
   const places = useMemo<PartFound[]>(() => {
     if (!hits.size || !data) return [];
@@ -73,6 +73,7 @@ export default function Machine3dPage() {
   };
 
   const view = useMemo<MachineView>(() => ({ area: area?.key ?? null, selected: unit?.key ?? null, bare }), [area?.key, unit?.key, bare]);
+  const size = "h-[52svh] min-h-[20rem] lg:h-[62svh]";
   const row = "flex min-h-[3.25rem] w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted/60 active:bg-muted";
   const searching = term.trim().length > 0;
 
@@ -102,7 +103,9 @@ export default function Machine3dPage() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start">
         <div className="space-y-3 lg:sticky lg:top-20">
           <div className="relative overflow-hidden rounded-xl border bg-gradient-to-b from-slate-100 to-slate-300 dark:from-slate-600 dark:to-slate-800">
-            <MachineCanvas className="h-[52svh] min-h-[20rem] lg:h-[62svh]" view={view} names={names} onPick={pick} onArea={enter} handle={canvas} />
+            <Suspense fallback={<div className={cn("relative", size)}><ModelWait file={area ? undefined : MACHINE.file} /></div>}>
+              <MachineCanvas className={size} view={view} names={names} onPick={pick} onArea={enter} handle={canvas} />
+            </Suspense>
             <nav aria-label="보는 자리" className="absolute left-2 top-2 flex items-center gap-0.5 rounded-lg bg-card/90 px-1 text-xs font-medium shadow-sm">
               <button type="button" disabled={!area} onClick={() => go({ a: null })} className={cn("h-9 rounded px-2", area ? "text-primary" : "font-bold")}>전체</button>
               {area && <><ChevronRight className="h-3 w-3 text-muted-foreground" /><span className="px-2 py-2 font-bold">{area.name}</span></>}

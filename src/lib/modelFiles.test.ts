@@ -1,7 +1,7 @@
 import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MACHINE } from "./machine3d";
-import { dropModel, fetchModel, MODEL_FILES, unpackModel } from "./modelFiles";
+import { dropModel, fetchModel, MODEL_FILES, MODEL_PICTURES, unpackModel } from "./modelFiles";
 import { MODELS_3D } from "./models3d";
 
 const bytes = (s: string) => new TextEncoder().encode(s).slice().buffer as ArrayBuffer;
@@ -26,6 +26,6 @@ describe("3D 모형 파일", () => {
   });
   it("모든 모형이 줄여 둔 파일을 쓴다", () => {
     expect([MACHINE.file, ...MODELS_3D.map((m) => m.file)].sort()).toEqual(Object.values(MODEL_FILES).sort());
-    for (const f of Object.values(MODEL_FILES)) expect(f).toMatch(/\.glb\.gz$/);
+    for (const f of Object.values(MODEL_FILES)) { expect(f).toMatch(/\.glb\.gz$/); expect(MODEL_PICTURES[f]).toMatch(/\.webp$/); }
   });
 });

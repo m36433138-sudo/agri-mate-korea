@@ -5,8 +5,13 @@
 import axle from "@/assets/models/front-axle.glb.gz?url";
 import planting from "@/assets/models/planting.glb.gz?url";
 import yr8d from "@/assets/models/yr8d.glb.gz?url";
+import axlePicture from "@/assets/models/front-axle.webp";
+import plantingPicture from "@/assets/models/planting.webp";
+import yr8dPicture from "@/assets/models/yr8d.webp";
 
 export const MODEL_FILES = { yr8d, axle, planting };
+/** 모형을 받는 동안 그 자리에 보일 그림: 처음 화면을 그대로 찍은 것이라 모형이 뜨면 자연스럽게 바뀐다 (모형을 고치면 다시 찍는다) */
+export const MODEL_PICTURES: Record<string, string> = { [yr8d]: yr8dPicture, [axle]: axlePicture, [planting]: plantingPicture };
 const AT: Record<string, string> = { "/diagrams/yr8d3d": yr8d, "/diagrams/axle3d": axle, "/diagrams/planting3d": planting };
 
 async function gunzip(b: ArrayBuffer): Promise<ArrayBuffer> {
@@ -45,5 +50,9 @@ export function dropModel(file: string) {
 /** 이 주소의 화면이 쓸 모형을 미리 받는다: 화면 코드를 받는 동안 같이 받게 */
 export function warmModelAt(path: string) {
   const file = AT[path];
-  if (file && !used.has(file)) fetchModel(file).catch(() => undefined);
+  if (!file || used.has(file)) return;
+  const picture = new Image(); // 그림부터: 작아서 금방 받고, 모형을 받는 동안 보인다
+  picture.fetchPriority = "high";
+  picture.src = MODEL_PICTURES[file];
+  fetchModel(file).catch(() => undefined);
 }
