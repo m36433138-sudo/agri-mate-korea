@@ -62,7 +62,7 @@ const AREAS: Area[] = [
   { key: "engine", name: "엔진 · 연료", hint: "엔진, 에어클리너, 라디에이터, 소음기, 연료탱크", tag: "engine", dir: [-0.9, 0.6, 1] },
   { key: "electric", name: "배터리 · 전장", hint: "배터리, 릴레이, 컨트롤러, 센서", tag: "battery", dir: [-0.7, 0.8, -1] },
   { key: "mission", name: "미션 · 유압", hint: "미션케이스, H.S.T., 유압펌프, 컨트롤밸브, 파워스티어링", tag: "hst", dir: [-0.6, 0.8, 1] },
-  { key: "front", name: "앞차축 · 앞바퀴", hint: "앞다리, 앞차축, 전륜", tag: "fwheel", dir: [-1, 0.4, 0.9] },
+  { key: "front", name: "앞차축 · 앞바퀴", hint: "앞다리, 앞차축, 전륜", tag: "fwheel", dir: [-1, 0.4, 0.9], around: ["mission"] },
   { key: "rear", name: "뒤차축 · 뒷바퀴", hint: "후차축케이스, 사이드클러치, 후륜", tag: "rwheel", dir: [1, 0.5, 0.9] },
   { key: "shafts", name: "구동축 · 시일", hint: "미션에서 뒤차축과 식부부로 가는 축, 오일시일", tag: "rshaft", dir: [0.7, 1, -0.25], around: ["mission", "jointframe", "rear", "pto"] },
   { key: "lift", name: "승강 · PTO", hint: "승강실린더, 링크, 히치, P.T.O. 케이스, 롤링", tag: "links", dir: [0.8, 0.7, 1] },
