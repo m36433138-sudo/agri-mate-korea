@@ -36,7 +36,12 @@ describe.each(ALL_MACHINES.map((m) => [m.label, m] as const))("기계 부위표 
     const ctl = unitOf(m, "controller"), shared = !!ctl && ctl.figs.every((f) => unitOf(m, "frame")!.figs.includes(f));
     if (ctl) expect(shared).toBe(!!m.version);
     if (shared) expect(ctl!.figs.map((f) => unitOfFig(m, f)?.key)).toEqual(["frame"]);
-    const figs = [...m.units.filter((u) => !shared || u !== ctl).flatMap((u) => [...u.figs, ...(u.alt ?? [])]), ...m.others.flatMap((o) => o.figs)].map(Number).sort((a, b) => a - b);
+    // 일자와 T자처럼 한 도면을 같이 쓰는 묶음은 부품번호로 가린다: 겹친 그림은 한 번만 센다
+    const twins = m.units.filter((u) => u.parts), codes = twins.flatMap((u) => u.parts!);
+    expect(new Set(codes).size).toBe(codes.length);
+    for (const u of twins) for (const c of u.parts!) for (const f of u.figs) expect(unitOfFig(m, f, [c])?.key).toBe(u.key);
+    const once = twins.filter((u) => twins.some((v) => v !== u && m.units.indexOf(v) > m.units.indexOf(u) && u.figs.every((f) => v.figs.includes(f)) && (u.alt ?? []).every((f) => v.alt?.includes(f))));
+    const figs = [...m.units.filter((u) => (!shared || u !== ctl) && !once.includes(u)).flatMap((u) => [...u.figs, ...(u.alt ?? [])]), ...m.others.flatMap((o) => o.figs)].map(Number).sort((a, b) => a - b);
     expect(figs).toEqual(FIGS[m.model]);
     expect(!!m.alt).toBe(m.units.some((u) => u.alt));
     // 사양별 도면은 이 책의 도면이고, 한 도면은 한 사양에만 있다
@@ -100,6 +105,7 @@ describe("이앙기 전체 보기", () => {
     expect(unitOfFig(YR08, "118")?.key).toBe("display");
     expect(specOf(YR8D, unitOfFig(YR8D, "80"), "80")).toBeNull();
     expect(specOf(YH6115, unitOfFig(YH6115, "29"), "29")?.name).toBe("7조");
+    expect(specOf(YH6115, unitOfFig(YH6115, "29", ["1E6A86-11212"]), "29")?.name).toBe("7조");
   });
   it("가려진 것을 고르면 나머지를 흐리게 한다. 덮개를 벗겨 보고 있을 때는 그대로 둔다", () => {
     expect(seeThrough(YR8D, false, "mission")).toBe(true);
@@ -149,6 +155,17 @@ describe("도면 → 3D 자리", () => {
     expect(inMachineBook(YR8D, d(4, null))).toBe(false);
     expect(placePath({ title: "Fig 4 . (YR8D)", model_name: "YR8D", catalog_edition: null })).toBe("/diagrams/yr8d3d?a=engine&u=engine");
     expect(placePath({ title: "Fig 4 . (YR6D)", model_name: "YR6D", catalog_edition: null })).toBe("/diagrams/yr6d3d?a=engine&u=engine");
+  });
+  it("콤바인 일자와 T자는 같은 도면이라 부품번호로 가린다: 섞여 있거나 다른 부품이면 앞의 것", () => {
+    const at = (codes: string[]) => placesOf(YH6115, [{ fig: "19", codes, n: codes.length }])[0].unit?.name;
+    expect(at(["1E6A80-11201"])).toBe("일자");
+    expect(at(["1E6C70-11210", "1E6C70-11211"])).toBe("T자");
+    expect(at(["1E6A80-11201", "1E6C70-11210"])).toBe(unitOfFig(YH6115, "19")?.name);
+    expect(at(["1E6A80-11250"])).toBe(unitOfFig(YH6115, "19")?.name);
+    expect(placesOf(YH6115, [{ fig: "19", codes: ["1E6C70-11210"], n: 1 }, { fig: "19", codes: ["1E6C70-11211"], n: 1 }])[0].unit?.name).toBe("T자");
+    const d = { title: "YH6115·YH7115 본체 Fig.19 6 조구동케이스 (2)", model_name: "YH6115 / YH7115", catalog_edition: null };
+    expect(placePath(d, "1E6A80-11201")).toContain("u=icase");
+    expect(placePath(d, "1E6C70-11210")).toContain("u=tcase");
   });
   it("콤바인은 본체 책의 예취부 도면만 간다: 한 기종명에 책이 여러 권이라 제목의 책 이름으로 가린다", () => {
     const c = (t: string) => ({ title: `YH6115·YH7115 ${t}`, model_name: "YH6115 / YH7115", catalog_edition: null });
