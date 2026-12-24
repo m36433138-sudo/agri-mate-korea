@@ -1,6 +1,6 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { cn } from "@/lib/utils";
-import { AREAS, MACHINE, placeChips, unitsOf } from "@/lib/machine3d";
+import { AREAS, placeChips, unitsOf, type Machine } from "@/lib/machine3d";
 import { CanvasState, type LoadState } from "./CanvasState";
 import { whenPainted } from "./engine";
 import { MachineScene, type MachineView } from "./MachineScene";
@@ -10,7 +10,8 @@ import { TOP } from "./Stage";
 type Tag = { id: string; text: string; title: string; unit: string; go: () => void };
 
 /** 이앙기 전체 3D 칸: 전체에서는 부위 이름표, 부위 안에서는 묶음 이름표를 위아래에 놓는다 */
-export function MachineCanvas({ view, names, onPick, onArea, handle, className }: {
+export function MachineCanvas({ machine, view, names, onPick, onArea, handle, className }: {
+  machine: Machine;
   view: MachineView;
   /** 이름표를 보일지 */
   names: boolean;
@@ -27,8 +28,8 @@ export function MachineCanvas({ view, names, onPick, onArea, handle, className }
   now.current = { view, onPick, onArea };
 
   const tags = useMemo<Tag[]>(() => (view.area
-    ? unitsOf(view.area).map((u) => ({ id: u.key, text: u.name, title: `${u.name} 도면 보기`, unit: u.key, go: () => now.current.onPick(u.key) }))
-    : AREAS.map((a) => ({ id: a.key, text: a.name, title: `${a.name} 부위만 보기`, unit: a.tag, go: () => now.current.onArea(a.key) }))), [view.area]);
+    ? unitsOf(machine, view.area).map((u) => ({ id: u.key, text: u.name, title: `${u.name} 도면 보기`, unit: u.key, go: () => now.current.onPick(u.key) }))
+    : AREAS.map((a) => ({ id: a.key, text: a.name, title: `${a.name} 부위만 보기`, unit: a.tag, go: () => now.current.onArea(a.key) }))), [machine, view.area]);
 
   const chips = useRef(new Map<string, HTMLButtonElement>()), rods = useRef(new Map<string, SVGLineElement>());
   /** 이름표를 위에 둘지 아래에 둘지: 돌리는 동안 오르내리지 않게, 보는 부위가 바뀔 때만 정한다 */
@@ -64,7 +65,7 @@ export function MachineCanvas({ view, names, onPick, onArea, handle, className }
     const lost = () => { if (Date.now() - lastLost.current > 10_000) { lastLost.current = Date.now(); setTries((n) => n + 1); } else setState("failed"); };
     const stop = whenPainted(() => {
       try {
-        made = new MachineScene(host.current!, { pick: (u) => now.current.onPick(u), frame: () => layout.current(), lost });
+        made = new MachineScene(host.current!, machine, { pick: (u) => now.current.onPick(u), frame: () => layout.current(), lost });
       } catch {
         setState("unable");
         return;
@@ -74,14 +75,14 @@ export function MachineCanvas({ view, names, onPick, onArea, handle, className }
       s.load().then(() => { if (!off) setState("ready"); }, (e) => { console.error(e); if (!off) setState("failed"); });
     });
     return () => { off = true; stop(); scene.current = null; made?.dispose(); };
-  }, [tries]);
+  }, [machine, tries]);
   useEffect(() => { scene.current?.show(view); }, [view]);
   useEffect(() => { scene.current?.draw(); }, [tags, state, names]);
   useImperativeHandle(handle, () => ({ home: () => scene.current?.home(), focus: (k) => scene.current?.focus(k) }), []);
 
   const chosen = view.area ? view.selected : null;
   return (
-    <div className={cn("relative select-none overflow-hidden", className)} role="group" aria-label={`${MACHINE.model} ${MACHINE.title} 3D 모형`}>
+    <div className={cn("relative select-none overflow-hidden", className)} role="group" aria-label={`${machine.model} ${machine.title} 3D 모형`}>
       <div ref={host} className="absolute inset-0" />
       {state === "ready" && (
         <>
@@ -99,7 +100,7 @@ export function MachineCanvas({ view, names, onPick, onArea, handle, className }
           ))}
         </>
       )}
-      <CanvasState state={state} file={view.area ? undefined : MACHINE.file} onRetry={() => setTries((n) => n + 1)} />
+      <CanvasState state={state} file={view.area ? undefined : machine.file} onRetry={() => setTries((n) => n + 1)} />
     </div>
   );
 }

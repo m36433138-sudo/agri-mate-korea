@@ -1,6 +1,6 @@
-"""이앙기(YR8D) 한 대 전체 3D 모형을 만든다 (src/assets/models/yr8d.glb.gz).
+"""이앙기 한 대 전체 3D 모형을 만든다: 8조(YR8D, src/assets/models/yr8d.glb.gz)와 6조(YR6D, yr6d.glb.gz).
 
-실행:  v/bin/python scripts/models/yr8d.py <나올 파일.glb>   (v는 front_axle.py 머리말의 가상환경)
+실행:  v/bin/python scripts/models/yr8d.py <나올 파일.glb> [6]   (v는 front_axle.py 머리말의 가상환경. 6을 주면 YR6D)
         다시 고쳐 뽑을 때는 MODEL_CACHE=<빈 폴더>를 주면 앞차축·식부부를 나누는 40초를 건너뛴다.
 줄이기: npx @gltf-transform/cli weld a.glb b.glb  →  simplify b.glb c.glb --ratio 0 --error 0.0008  →  meshopt c.glb yr8d.glb  →  gzip -9n -c yr8d.glb > src/assets/models/yr8d.glb.gz
         (simplify는 색을 모르므로 색만 다른 겹친 면은 뭉개진다: 줄무늬는 높이도 다르게 만든다)
@@ -9,6 +9,8 @@
 - 뼈대 치수는 공개된 제원: 전륜 650 · 후륜 950 (YR8D 부품 이름), 축거 1,205 · 윤거 1,220/1,230 · 전장 3,450 · 조간 300 (같은 급 YR08 카탈로그).
 - 부위의 자리와 모양은 YR8D 부품책(0CNP6-M04321)의 그림과 카탈로그 옆모습을 보고 비율로 맞췄다. 실물을 잰 값이 아니므로 치수를 찾는 데 쓰면 안 된다.
 - 앞차축, 식부암·베벨케이스, 하부 구동축과 시일은 자세한 모형(front_axle.py, planting.py, shafts.py)의 겉모양을 성글게 나눠 그대로 쓴다.
+- 6조(YR6D)는 같은 뼈대에서 다른 것만 바꾼다: 식부부가 한쪽 300씩 좁고(로터 3조, 플로트 3장), 축거 1,050 · 전장 3,350 (같은 급 YR06 카탈로그, YR6D 옆모습 사진의 바퀴 간격과 맞음), 옆 발판 대신
+  디딤대와 손잡이(Fig.75·76), 예비묘판 6장(Fig.153), 자주색 띠. 앞뒤 길이는 다 만든 뒤에 SHIFT로 줄인다.
 - 색은 새 기계처럼: 흰 본네트에 빨간 띠, 검은 프레임, 노란 정지로터.
 
 좌표: x 뒤, y 위, z 왼쪽. 원점은 앞바퀴 축 바로 아래 땅.
@@ -31,7 +33,12 @@ WHITE, RED, FRAME, BLACK = (0.90, 0.905, 0.90), (0.76, 0.07, 0.11), (0.20, 0.21,
 CASE, IRON, DARK, STEEL = (0.62, 0.65, 0.67), (0.30, 0.325, 0.36), (0.25, 0.27, 0.30), (0.68, 0.70, 0.73)
 YELLOW, CREAM, ORANGE, GLASS = (0.96, 0.76, 0.08), (0.90, 0.84, 0.66), (0.93, 0.48, 0.10), (0.17, 0.15, 0.20)
 LAMP, GREY, DISC, RUBBER, GOLD = (0.62, 0.78, 0.93), (0.74, 0.76, 0.77), (0.90, 0.79, 0.50), (0.12, 0.125, 0.14), (0.80, 0.70, 0.42)
-MAT, ALU = (0.23, 0.24, 0.26), (0.80, 0.81, 0.79)
+MAT, ALU, WINE = (0.23, 0.24, 0.26), (0.80, 0.81, 0.79), (0.47, 0.13, 0.23)
+
+SIX = S.N == 6
+D = (8 - S.N) * 150.0                                # 6조는 식부부의 한쪽이 이만큼 좁다
+LANES = [-S.N / 2 + i for i in range(S.N + 1)]        # 묘탑재대 칸막이 자리 (칸 너비의 배수)
+ROW = [150.0 * (2 * i + 1 - S.N) for i in range(S.N)][::-1]      # 줄마다 가운데 (왼쪽부터)
 
 mesh, nodes, made = {}, [], {}
 
@@ -76,7 +83,7 @@ SOURCES = {}
 def fine(src, keys, tol, ang, color=None):
     """자세한 모형(front_axle, planting)의 부품들을 성글게. 그 모형을 만드는 데 40초쯤 걸려서, MODEL_CACHE에 폴더를 주면 나눈 결과를 적어 두고 다시 쓴다."""
     memo = os.environ.get("MODEL_CACHE")
-    path = memo and os.path.join(memo, hashlib.md5(repr((src, keys, tol, ang)).encode()).hexdigest() + ".pkl")
+    path = memo and os.path.join(memo, hashlib.md5(repr((src, keys, tol, ang) + ((6,) if SIX and src == "planting" else ())).encode()).hexdigest() + ".pkl")
     if path and os.path.exists(path):
         with open(path, "rb") as f:
             r = pickle.load(f)
@@ -122,7 +129,32 @@ def bonnet_paint(i, j):
     return WHITE
 
 
-put("bonnet", surf(grid, bonnet_paint))
+def decal(color, low, high, up=2.4, center=False):
+    """본네트 겉에 한 겹 덧댄 무늬. low·high는 [(코에서 잰 각도, 높이 줄 번호)] 꺾은선이고, 좌우에 하나씩(center면 가운데로 이어서) 붙인다."""
+    g = np.array(grid)
+    f = np.cross(np.gradient(g, axis=1), np.gradient(g, axis=0))
+    f = g + up * f / np.maximum(np.linalg.norm(f, axis=2, keepdims=True), 1e-9)
+    deg = np.degrees(TH)
+    def at(t, a):
+        i, j = min(int(t), len(f) - 2), min(np.searchsorted(deg, a, "right") - 1, len(deg) - 2)
+        u, v = t - i, (a - deg[j]) / (deg[j + 1] - deg[j])
+        return (1 - u) * ((1 - v) * f[i, j] + v * f[i, j + 1]) + u * ((1 - v) * f[i + 1, j] + v * f[i + 1, j + 1])
+    (x0, y0), (x1, y1) = zip(*low), zip(*high)
+    end, out = max(x0[-1], x1[-1]), []
+    for lo, hi in [(-end, end)] if center else [(x0[0], end), (-end, -x0[0])]:
+        cols = np.linspace(lo, hi, 41 if center else 25)
+        out.append(surf([[at((1 - k) * np.interp(abs(a), x0, y0) + k * np.interp(abs(a), x1, y1), a) for a in cols] for k in np.linspace(0, 1, 9)], lambda i, j: color))
+    return join(out)
+
+
+if SIX:      # 흰 바탕에 자주색 띠(옆에서 앞 아래로 내려온다), 그 위 헤드램프, 짙은 앞 덮개, 옆 바람구멍 둘
+    put("bonnet", surf(grid, lambda i, j: WHITE),
+        decal(WINE, [(17, 0.02), (37, 0.02), (43, 1.3), (51, 2.5), (61, 3.3), (72, 3.75), (89.5, 3.95)], [(17, 0.03), (21, 1.7), (27, 3.0), (35, 4.0), (46, 4.7), (62, 5.05), (89.5, 5.25)]),
+        decal(BLACK, [(17, 4.75), (24, 4.3), (36, 5.0), (52, 6.6)], [(17, 4.85), (22, 5.9), (32, 6.9), (44, 7.15), (52, 6.65)], 2.0), decal(LAMP, [(20, 4.85), (25, 4.6), (36, 5.3), (48, 6.5)], [(20, 4.9), (24, 5.8), (33, 6.6), (43, 6.85), (48, 6.55)], 3.6),
+        decal(GLASS, [(0, 7.6), (22, 7.7), (36, 8.3), (48, 9.5), (57, 11.2), (62, 13.2)], [(0, 14.2), (50, 14.0), (62, 13.3)], center=True), decal(DARK, [(47, 8.55), (62, 8.2), (86, 8.05)], [(47, 8.6), (55, 9.6), (63, 11.2), (70, 12.2), (86, 12.4)]),
+        decal(GLASS, [(47, 1.75), (52, 1.6), (84, 1.75)], [(47, 1.8), (55, 2.35), (64, 2.95), (78, 3.4), (84, 3.45)]), decal(GLASS, [(50, 0.75), (55, 0.35), (80, 0.35)], [(50, 0.8), (54, 1.25), (76, 1.4), (80, 0.6)]))
+else:
+    put("bonnet", surf(grid, bonnet_paint))
 put("column", tube([(-126, 716, 0), (24, 1172, 0)], 33, FRAME), rbox(-190, -60, 706, 726, -62, 62, 8, FRAME, "|Y"), drum(48, 590, 706, CASE, (-126, 0, 0), (0, 1, 0), c=5),
     block(-150, -118, 780, 940, -95, 95, FRAME, 4), block(-112, -88, 800, 960, 40, 150, BLACK, 5))
 
@@ -192,6 +224,12 @@ tread = S.soft(S.box(FA + 11, FB - 11, 440, 447, Z1 + 32, Z1 + 76), "|Y", 8)
 for x in np.linspace(FA + 34, FB - 34, 4):
     tread = tread.cut(hole((x, 430, Z1 + 54), 10, (0, 1, 0), 30))
 foot = [bar((FA + 6, 640, Z1 + 16), (FA + 14, 446, Z1 + 52), 34, 6, WHITE, (1, 0, 0)), bar((FB - 6, 640, Z1 + 16), (FB - 14, 446, Z1 + 52), 34, 6, WHITE, (1, 0, 0)), cad(tread, WHITE, 1, 0.6)]
+if SIX:      # 작은 디딤대(Fig.75)와 잡고 오르는 손잡이(Fig.76): 바깥 틀에 단다
+    step = [tube([(352, 682, 480), (356, 560, 506), (362, 428, 540), (548, 428, 540), (554, 560, 506), (558, 682, 480)], 11, WHITE, 46, 10), block(340, 364, 640, 704, 474, 484, WHITE, 2), block(546, 570, 640, 704, 474, 484, WHITE, 2)]
+    tread = S.soft(S.box(366, 544, 424, 431, 506, 560), "|Y", 10)
+    for x in np.linspace(392, 518, 4):
+        tread = tread.cut(hole((x, 410, 533), 14, (0, 1, 0), 40))
+    foot = [cad(tread, WHITE, 1, 0.6), tube([(600, 700, 500), (600, 1040, 506), (700, 1112, 506), (826, 1060, 506), (838, 860, 500), (800, 740, 494)], 14, WHITE, 90, 12)]
 put("sidestep", *step, *foot, at=[put_at(), put_at(mirror=True)])
 
 ZL, ZR = 336, -292        # 앞쪽 큰 틀 두 줄: 왼쪽은 벨트 바깥, 오른쪽은 라디에이터 바깥
@@ -216,9 +254,10 @@ put("jointframe", spin([(0, 352), (32, 352), (32, 992), (0, 992)], FRAME, (0, 60
 # ══ 예비묘탑재대 · 거울 · 앞 표시봉 ═════════════════════════════════
 shelf = [block(-310, 310, 0, 14, z, z + 12, RED) for z in np.linspace(8, 306, 11)]
 shelf += [block(x, x + 26, -10, 12, 0, 326, RED) for x in (-312, -110, 84, 286)] + [block(-312, 312, -4, 34, 0, 12, RED), block(-312, 312, -4, 24, 316, 328, RED), block(-320, -306, 0, 44, 0, 328, RED), block(306, 320, 0, 30, 60, 268, RED)]
-TIER = [980, 1168, 1356, 1544]
+TIER = [980, 1168, 1356, 1544][:3 if SIX else 4]
+TOPS = TIER[-1] + 108
 put("trays", *shelf, at=[put_at(-515, y, s * 526, s < 0) for s in (1, -1) for y in TIER])
-arch = [tube([(-700, 706, 506), (-700, 1652, 506), (-330, 1652, 506), (-330, 706, 506)], 17, WHITE, 90, 14)]
+arch = [tube([(-700, 706, 506), (-700, TOPS, 506), (-330, TOPS, 506), (-330, 706, 506)], 17, WHITE, 90, 14)]
 arch += [tube([(x, y - 14, 500), (x, y - 14, 800)], 9, GREY, 0, 8) for y in TIER for x in (-700, -330)]
 arch += [block(-740, -660, 690, 722, 300, 520, WHITE, 3), block(-740, -732, 640, 722, 300, 520, WHITE), block(-370, -290, 690, 706, 440, 526, WHITE, 3)]
 arch += [drum(21, 1108, 1176, WHITE, (x, 0, 506), (0, 1, 0), 16, 3) for x in (-700, -330)] + [block(-744, -656, 722, 806, 482, 530, WHITE, 4), block(-374, -286, 706, 790, 482, 530, WHITE, 4)]
@@ -375,7 +414,7 @@ put("shift", rbox(120, 250, 716, 800, 176, 250, 10, CASE), drum(27, 0, 104, BLAC
 AXLE_Y = -205.0      # 앞차축 모형에서 바퀴 축의 높이
 leg = [put_at(55, 636, s * 507, s < 0, -10) for s in (1, -1)]
 put("front", skin(fine("front_axle", ["47-2", "47-5", "47-3", "47-4", "51-1"], 2.0, 0.8)).move(0, -111, 0), at=leg)
-disc = [spin([(0, 0), (60, 0), (66, 4), (226, 8), (232, 4), (232, 0), (0, -2)], DISC, (0, AXLE_Y, 133), (0, 0, 1), 36)] + [drum(9, 8, 11, BLACK, (150 * math.cos(a), AXLE_Y + 150 * math.sin(a), 130), n=12) for a in np.radians([90, 210, 330])]
+disc = [spin([(0, 0), (60, 0), (66, 4), (226, 8), (232, 4), (232, 0), (0, -2)], (0.93, 0.80, 0.16) if SIX else DISC, (0, AXLE_Y, 133), (0, 0, 1), 36)] + [drum(9, 8, 11, BLACK, (150 * math.cos(a), AXLE_Y + 150 * math.sin(a), 130), n=12) for a in np.radians([90, 210, 330])]
 put("fwheel", fine("front_axle", ["63-1"], 1.6, 0.68).move(0, -111, 0), join(disc).move(0, -111, 0), at=leg)
 
 # ══ 뒤차축 · 뒷바퀴 ════════════════════════════════════════════════
@@ -441,15 +480,16 @@ put("ptoshaft", fine("shafts", ["35-2", "35-6", "67-2", "67-2b", "67-2c", "67-1"
 
 # ══ 식부부 ═════════════════════════════════════════════════════════
 PX, PY = 2480.0, 232.0
-ROWS = [900, 300, -300, -900]
+ROWS = [900 - D - 600 * i for i in range(S.N // 2)]
 arms = fine("planting", ["111-33", "111-42", "111-44", "111-34", "111-37"], 2.5, 1.0)
 ro = fine("planting", ["111-5", "111-4"], 2.5, 1.0)
 put("rotor", skin(join(fine("planting", ["102-10", "102-12", "102-3", "102-3b", "102-8"], 2.5, 1.0), both(ro, arms, arms.move(0, -160, 0)))), at=[put_at(PX, PY, z) for z in ROWS])
-put("beam", fine("planting", ["w-frame"], 1.4, 0.6, ALU).move(PX, PY, 0), both(block(PX - 330, PX - 250, 150, 190, 960, 1000, FRAME)))
-put("center", fine("planting", ["w-center"], 1.4, 0.6, CASE).move(PX, PY, 0), drum(22, 372, 400, YELLOW, (PX - 262, 0, 24), (0, 1, 0), 16, 4))
+put("beam", fine("planting", ["w-frame"], 1.4, 0.6, ALU).move(PX, PY, 0), both(block(PX - 330, PX - 250, 150, 190, 960 - D, 1000 - D, FRAME)))
+CC = 74.0 if SIX else 0.0      # 6조는 가운데에도 베벨케이스가 있어서 센터케이스가 그 왼쪽에 붙는다
+put("center", join(fine("planting", ["w-center"], 1.4, 0.6, CASE).move(PX, PY, 0), drum(22, 372, 400, YELLOW, (PX - 262, 0, 24), (0, 1, 0), 16, 4)).move(0, 0, CC))
 sh = fine("planting", ["w-shafts"], 1.4, 0.6).move(PX, PY, 0)
-put("pshafts", sh, *[hose([(PX - 272, PY, s * a), (PX - 272, PY, s * (a + b) / 2), (PX - 272, PY, s * b)], 27, BLACK, 18, 14, 16) for s in (1, -1) for a, b in ((92, 208), (470, 730))])
-put("floats", fine("planting", ["w-floats"], 1.4, 0.6).move(PX, PY + 4, 0), both(*[tube([(PX - 160, 120, z), (PX - 220, 190, z)], 9, STEEL, 0, 8) for z in (0, 560, 640, 1010)]), tube([(PX - 226, 196, -1120), (PX - 226, 196, 1120)], 15, FRAME, 0))
+put("pshafts", sh, *[hose([(PX - 272, PY, s * a), (PX - 272, PY, s * (a + b) / 2), (PX - 272, PY, s * b)], 27, BLACK, 18, 14, 16) for s in (1, -1) for a, b in (((150, 300), (330, 480)) if SIX else ((92, 208), (470, 730)))])
+put("floats", fine("planting", ["w-floats"], 1.4, 0.6).move(PX, PY + 4, 0), both(*[tube([(PX - 160, 120, z), (PX - 220, 190, z)], 9, STEEL, 0, 8) for z in ((0, 560, 640) if SIX else (0, 560, 640, 1010))]), tube([(PX - 226, 196, D - 1120), (PX - 226, 196, 1120 - D)], 15, FRAME, 0))
 
 
 def comb(z0, z1, r0, r1, color, fins=6, pitch=26):
@@ -476,14 +516,14 @@ def comb(z0, z1, r0, r1, color, fins=6, pitch=26):
 
 
 LX, LY = 1830.0, 108.0
-put("levelrotor", both(join(comb(74, 560, 30, 78, YELLOW), comb(600, 1140, 30, 78, YELLOW), drum(13, 0, 1160, STEEL, n=12), drum(34, 562, 598, FRAME, c=3)).move(LX, LY, 0), tube([(LX, LY, 580), (LX + 40, 260, 580), (1960, 560, 560), (1800, 806, 540)], 12, FRAME, 60, 10), polyz([(LX - 90, 214), (LX - 60, 226), (LX + 70, 226), (LX + 100, 190), (LX + 96, 186), (LX + 66, 218), (LX - 58, 218), (LX - 88, 208)], 80, 1130, FRAME)),
+put("levelrotor", both(join(comb(74, 560, 30, 78, YELLOW), comb(600, 1140 - D, 30, 78, YELLOW), drum(13, 0, 1160 - D, STEEL, n=12), drum(34, 562, 598, FRAME, c=3)).move(LX, LY, 0), tube([(LX, LY, 580), (LX + 40, 260, 580), (1960, 560, 560), (1800, 806, 540)], 12, FRAME, 60, 10), polyz([(LX - 90, 214), (LX - 60, 226), (LX + 70, 226), (LX + 100, 190), (LX + 96, 186), (LX + 66, 218), (LX - 58, 218), (LX - 88, 208)], 80, 1130 - D, FRAME)),
     rbox(LX - 52, LX + 52, LY - 48, LY + 48, -62, 62, 12, CASE), tube([(LX, LY + 46, 0), (LX - 60, 330, 60), (1290, 520, 60)], 12, STEEL, 80, 10))
 
 TOP4, MID3 = (1640.0, 1092.0), (1806.0, 826.0)
-pf = [bar((*TOP4, 0), (*TOP4, 1150), 44, 44, FRAME), bar((*MID3, 0), (*MID3, 1150), 46, 46, FRAME), tube([(2100, 262, 1172), (2078, 420, 1172), (1640, 1116, 1172)], 24, FRAME, 90, 12), rbox(2040, 2150, 262, 380, 1130, 1210, 6, FRAME),
-      bar((*TOP4, 420), (*MID3, 420), 12, 44, FRAME, (0, 0, 1)), *[bar((TOP4[0], TOP4[1] + 20, z), (TOP4[0] - 50, TOP4[1] + 96, z), 30, 18, FRAME, (0, 0, 1)) for z in (360, 940)]]
+pf = [bar((*TOP4, 0), (*TOP4, 1150 - D), 44, 44, FRAME), bar((*MID3, 0), (*MID3, 1150 - D), 46, 46, FRAME), tube([(2100, 262, 1172 - D), (2078, 420, 1172 - D), (1640, 1116, 1172 - D)], 24, FRAME, 90, 12), rbox(2040, 2150, 262, 380, 1130 - D, 1210 - D, 6, FRAME),
+      bar((*TOP4, 420), (*MID3, 420), 12, 44, FRAME, (0, 0, 1)), *[bar((TOP4[0], TOP4[1] + 20, z), (TOP4[0] - 50, TOP4[1] + 96, z), 30, 18, FRAME, (0, 0, 1)) for z in (360, 940 - D)]]
 put("pframe", both(*pf), polyz([(1790, 850), (1840, 850), (2010, 640), (2010, 560), (1960, 560)], -52, 52, FRAME), both(bar((1812, 806, 170), (1960, 600, 30), 12, 60, FRAME, (0, 0, 1))))
-put("guards", both(tube([(2076, 330, 1236), (2092, 104, 1240), (2566, 56, 1240)], 15, FRAME, 90, 12), rbox(2052, 2100, 300, 372, 1206, 1244, 5, FRAME)))
+put("guards", both(tube([(2076, 330, 1236 - D), (2092, 104, 1240 - D), (2566, 56, 1240 - D)], 15, FRAME, 90, 12), rbox(2052, 2100, 300, 372, 1206 - D, 1244 - D, 5, FRAME)))
 rc2 = [polyz([(2020, 250), (1960, 470), (1986, 480), (2120, 480), (2130, 262)], -210, -204, FRAME), rbox(1960, 2070, 470, 540, -250, -150, 12, DARK), drum(27, 0, 90, BLACK, (2030, 430, -204), (0, 0, 1), c=4), hose([(2090, 250, -300), (2160, 262, -300), (2230, 260, -300)], 18, BLACK, 14, 10, 10)]
 put("pickup", *rc2)
 put("rolling", spin([(0, 0), (24, 0), (28, 6), (28, 190), (24, 196), (0, 196)], DARK, (1720, 960, -60), (0, 0, -1), 20), sweep([(1720, 960, -256), (1720, 960, -380)], 10, STEEL, 12), rbox(1690, 1750, 930, 1000, -60, 20, 8, CASE), drum(15, 0, 50, BLACK, (1720, 1000, -30), (0, 1, 0), 14, 3), drum(15, 0, 50, BLACK, (1720, 1000, 4), (0, 1, 0), 14, 3),
@@ -512,40 +552,40 @@ def tpath(a, b, off=0.0, step=70):
     return np.array(q)
 
 
-LEN = 1385.0
-tb = [strip(tpath(0, LEN), tpath(0, LEN, -7), -4 * PITCH, 4 * PITCH, WHITE)]
-for i in range(8):
-    z0 = -4 * PITCH + i * PITCH
+LEN, HALF = 1385.0, S.N / 2 * PITCH
+tb = [strip(tpath(0, LEN), tpath(0, LEN, -7), -HALF, HALF, WHITE)]
+for k in LANES[:-1]:
+    z0 = k * PITCH
     # 모판이 미끄러지는 골: 높이가 달라야 압축할 때 줄무늬가 뭉개지지 않는다
     zs, hill = z0 + 20 + np.arange(16) * 16.6, [tpath(560, LEN - 130, 6), tpath(560, LEN - 130, 11)]
     tb.append(surf([[(*a, z) for a in hill[i % 2]] for i, z in enumerate(zs)], lambda i, j: (0.50, 0.53, 0.55) if i % 2 == 0 else WHITE))
-for i in range(9):
-    z = -4 * PITCH + i * PITCH
-    tb += [strip(tpath(0, LEN, 30 if 0 < i < 8 else 44), tpath(0, LEN, -4), z - 6, z + 6, RED)]
-tb += [strip(tpath(k, k + 26, -8), tpath(k, k + 26, -34), -4 * PITCH, 4 * PITCH, FRAME) for k in (150, 640, 1180)]
+for k in LANES:
+    z = k * PITCH
+    tb += [strip(tpath(0, LEN, 30 if abs(k) < S.N / 2 else 44), tpath(0, LEN, -4), z - 6, z + 6, RED)]
+tb += [strip(tpath(k, k + 26, -8), tpath(k, k + 26, -34), -HALF, HALF, FRAME) for k in (150, 640, 1180)]
 put("table", *tb)
-put("tabletop", *[strip(tpath(LEN - 20, LEN + 190, 14 if k % 2 else 10), tpath(LEN - 20, LEN + 190, 2), z0 + 20 + 32 * k, z0 + 42 + 32 * k, RED) for z0 in [-4 * PITCH + i * PITCH for i in range(8)] for k in range(8)],
-    strip(tpath(LEN + 176, LEN + 200, 26), tpath(LEN + 176, LEN + 200, -4), -4 * PITCH - 6, 4 * PITCH + 6, RED), strip(tpath(LEN - 10, LEN + 20, 8), tpath(LEN - 10, LEN + 20, -4), -4 * PITCH - 6, 4 * PITCH + 6, RED))
+put("tabletop", *[strip(tpath(LEN - 20, LEN + 190, 14 if k % 2 else 10), tpath(LEN - 20, LEN + 190, 2), z0 + 20 + 32 * k, z0 + 42 + 32 * k, RED) for z0 in [i * PITCH for i in LANES[:-1]] for k in range(8)],
+    strip(tpath(LEN + 176, LEN + 200, 26), tpath(LEN + 176, LEN + 200, -4), -HALF - 6, HALF + 6, RED), strip(tpath(LEN - 10, LEN + 20, 8), tpath(LEN - 10, LEN + 20, -4), -HALF - 6, HALF + 6, RED))
 fd = []
-for i in range(8):
+for i in LANES[:-1]:
     for k in range(2):
-        z0 = -4 * PITCH + i * PITCH + 24 + 126 * k
+        z0 = i * PITCH + 24 + 126 * k
         fd += [strip(tpath(70, 540, 9), tpath(70, 540, -1), z0, z0 + 104, BLACK)] + [strip(tpath(s, s + 9, 14), tpath(s, s + 9, 8), z0 + 5, z0 + 99, MAT) for s in range(96, 530, 36)]
 p1, p2 = tpath(66, 80, -34), tpath(530, 544, -34)
-fd += [drum(20, -4 * PITCH - 20, 4 * PITCH + 20, STEEL, (*p1[0], 0), n=16), drum(14, -4 * PITCH - 10, 4 * PITCH + 10, STEEL, (*p2[0], 0), n=16)]
+fd += [drum(20, -HALF - 20, HALF + 20, STEEL, (*p1[0], 0), n=16), drum(14, -HALF - 10, HALF + 10, STEEL, (*p2[0], 0), n=16)]
 put("tablefeed", *fd)
 pr = []
-for i in range(8):
-    z = -4 * PITCH + i * PITCH + PITCH / 2
+for i in LANES[:-1]:
+    z = i * PITCH + PITCH / 2
     pr += [sweep(np.c_[tpath(60, 560, 62, 90), np.full(len(tpath(60, 560, 62, 90)), z + s)], 4, STEEL, 6) for s in (-80, 0, 80)]
 q = tpath(556, 570, 62)[0]
-pr += [sweep([(*q, -4 * PITCH + 10), (*q, 4 * PITCH - 10)], 8, STEEL, 10)] + [strip(tpath(548, 580, 74), tpath(548, 580, 28), z - 8, z + 8, FRAME) for z in np.arange(-4, 5) * PITCH]
+pr += [sweep([(*q, 10 - HALF), (*q, HALF - 10)], 8, STEEL, 10)] + [strip(tpath(548, 580, 74), tpath(548, 580, 28), z - 8, z + 8, FRAME) for z in np.array(LANES) * PITCH]
 put("press", *pr)
-put("rail", rbox(2336, 2374, 256, 296, -1330, 1330, 7, ALU, "|Z"), block(2330, 2340, 240, 262, -1330, 1330, ALU), *[block(2374, 2382, 262, 284, z - 9, z + 9, STEEL) for z in (150, 450, 750, 1050, -150, -450, -750, -1050)], both(bar((2352, 262, 700), (PX - 300, PY + 10, 700), 30, 14, FRAME, (0, 0, 1))))
+put("rail", rbox(2336, 2374, 256, 296, D - 1330, 1330 - D, 7, ALU, "|Z"), block(2330, 2340, 240, 262, D - 1330, 1330 - D, ALU), *[block(2374, 2382, 262, 284, z - 9, z + 9, STEEL) for z in ROW], both(bar((2352, 262, 700 - D), (PX - 300, PY + 10, 700 - D), 30, 14, FRAME, (0, 0, 1))))
 put("lateral", drum(17, -330, 330, STEEL, (2236, 470, 0), n=18), *[ringed(17, 3, GOLD, (2236, 470, z), (0.2, 0, 1), 18, 6) for z in range(-300, 301, 50)], rbox(2200, 2276, 430, 512, -372, -326, 8, CASE), rbox(2200, 2276, 430, 512, 326, 372, 8, CASE), rbox(2196, 2270, 436, 560, -36, 36, 8, IRON), bar((2230, 440, 340), (2200, 330, 90), 14, 30, FRAME, (0, 0, 1)))
 
 # ══ 마커 ═══════════════════════════════════════════════════════════
-MZ = 1262.0
+MZ = 1262.0 - D
 gear = [ringed(142, 9, YELLOW, (0, 0, 0), (0, 1, 0), 30, 8), drum(26, -12, 12, YELLOW, (0, 0, 0), (0, 1, 0), 16, 3)]
 for k in range(6):
     a = math.radians(60 * k)
@@ -553,11 +593,11 @@ for k in range(6):
     gear += [bar(d * 20, d * 140, 16, 9, YELLOW), bar(d * 146 - t * 34, d * 170 + t * 34, 8, 44, YELLOW)]
 mk = [tube([(2060, 420, MZ), (1812, 900, MZ), (1770, 1060, MZ), (1742, 1330, MZ + 70), (1700, 1424, MZ + 80)], 11, FRAME, 90, 10), tube([(2050, 440, MZ), (1862, 804, MZ)], 16, FRAME, 0, 10), rbox(1764, 1800, 1010, 1070, MZ - 22, MZ + 22, 6, BLACK), join(gear).turn((0, 0, 1), 22).turn((1, 0, 0), 14).move(1694, 1446, MZ + 82)]
 put("marker", both(*mk))
-cov = S.soft(S.soft(cq.Workplane("XY").polyline([(1990, 330), (1966, 470), (2010, 570), (2090, 590), (2150, 540), (2160, 360), (2110, 316)]).close().extrude(96).translate((0, 0, 1206)), "|Z", 24), ">Z", 18)
-put("markerunit", both(cad(cov, BLACK, 1.2, 0.5), bar((2060, 420, 1296), (2060, 420, 1250), 60, 60, FRAME)))
+cov = S.soft(S.soft(cq.Workplane("XY").polyline([(1990, 330), (1966, 470), (2010, 570), (2090, 590), (2150, 540), (2160, 360), (2110, 316)]).close().extrude(96).translate((0, 0, 1206 - D)), "|Z", 24), ">Z", 18)
+put("markerunit", both(cad(cov, BLACK, 1.2, 0.5), bar((2060, 420, 1296 - D), (2060, 420, 1250 - D), 60, 60, FRAME)))
 
 # ══ 측조시비기 (F 사양) ═════════════════════════════════════════════
-HZ = [z * 0.835 for z in (1050, 750, 450, 150, -150, -450, -750, -1050)]
+HZ, DH = [z * 0.835 for z in ROW], D * 0.835
 TUB = (0.80, 0.82, 0.82)
 hp, mt = [], []
 for z in HZ:
@@ -571,19 +611,47 @@ for z in HZ:
                 f, n = f[::-1], -n
             hp.append(Raw(f, np.tile(n, (4, 1)), TUB, [(0, 1, 2), (0, 2, 3)]))
     mt += [drum(58, 1118, 1160, BLACK, (960, 0, z), (0, 1, 0), 18, 6), rbox(905, 1015, 1158, 1212, z - 50, z + 50, 8, DARK), drum(27, 1070, 1120, BLACK, (985, 0, z), (0, 1, 0), 16, 4), drum(21, 0, 80, BLACK, (1010, 1096, z), (1, -0.1, 0), 14, 3)]
-hp += [rbox(796, 1114, 1518, 1544, s * 504 - 500, s * 504 + 500, 9, DARK) for s in (1, -1)] + [block(1112, 1124, 1500, 1530, s * 504 - 60, s * 504 + 60, BLACK, 2) for s in (1, -1)]
+hp += [rbox(796, 1114, 1518, 1544, s * (504 - DH / 2) - 500 + DH / 2, s * (504 - DH / 2) + 500 - DH / 2, 9, DARK) for s in (1, -1)] + [block(1112, 1124, 1500, 1530, s * (504 - DH / 2) - 60, s * (504 - DH / 2) + 60, BLACK, 2) for s in (1, -1)]
 put("hopper", join(hp).move(40, 0, 0))
-put("meter", join(mt).move(40, 0, 0), drum(9, -900, 900, STEEL, (962, 1184, 0), n=10), rbox(920, 1000, 1100, 1180, -36, 36, 8, CASE))
-put("airtank", drum(47, -930, 930, GREY, (1140, 1050, 0), n=24, c=3), *[ringed(47, 5, BLACK, (1140, 1050, z), (0, 0, 1), 20, 6) for z in (-926, 926)])
-put("blower", spin([(0, 962), (104, 962), (122, 976), (122, 1046), (104, 1060), (0, 1060)], WHITE, (1080, 1080, 0), (0, 0, 1), 30), drum(52, 1060, 1150, DARK, (1080, 1080, 0), c=8), rbox(1080, 1200, 1150, 1206, 972, 1050, 12, WHITE), rbox(1040, 1120, 960, 990, 950, 1060, 6, FRAME), hose([(1140, 1050, 926), (1116, 1060, 946), (1090, 1070, 966)], 50, BLACK, 14, 16, 8))
-fr = [bar((860, 1046, 0), (860, 1046, 940), 40, 40, FRAME), bar((1046, 1000, 0), (1046, 1000, 940), 40, 40, FRAME), bar((930, 780, 560), (866, 1030, 560), 44, 44, FRAME, (1, 0, 0)), bar((1080, 780, 560), (1046, 985, 560), 44, 44, FRAME, (1, 0, 0)), bar((860, 1046, 930), (1046, 1000, 930), 12, 60, FRAME), bar((860, 1046, 300), (1046, 1000, 300), 12, 40, FRAME)]
+put("meter", join(mt).move(40, 0, 0), drum(9, DH - 900, 900 - DH, STEEL, (962, 1184, 0), n=10), rbox(920, 1000, 1100, 1180, -36, 36, 8, CASE))
+put("airtank", drum(47, DH - 930, 930 - DH, GREY, (1140, 1050, 0), n=24, c=3), *[ringed(47, 5, BLACK, (1140, 1050, z), (0, 0, 1), 20, 6) for z in (DH - 926, 926 - DH)])
+put("blower", join(spin([(0, 962), (104, 962), (122, 976), (122, 1046), (104, 1060), (0, 1060)], WHITE, (1080, 1080, 0), (0, 0, 1), 30), drum(52, 1060, 1150, DARK, (1080, 1080, 0), c=8), rbox(1080, 1200, 1150, 1206, 972, 1050, 12, WHITE), rbox(1040, 1120, 960, 990, 950, 1060, 6, FRAME), hose([(1140, 1050, 926), (1116, 1060, 946), (1090, 1070, 966)], 50, BLACK, 14, 16, 8)).move(0, 0, -DH))
+fr = [bar((860, 1046, 0), (860, 1046, 940 - DH), 40, 40, FRAME), bar((1046, 1000, 0), (1046, 1000, 940 - DH), 40, 40, FRAME), bar((930, 780, 560), (866, 1030, 560), 44, 44, FRAME, (1, 0, 0)), bar((1080, 780, 560), (1046, 985, 560), 44, 44, FRAME, (1, 0, 0)), bar((860, 1046, 930 - DH), (1046, 1000, 930 - DH), 12, 60, FRAME), bar((860, 1046, 300), (1046, 1000, 300), 12, 40, FRAME)]
 put("fframe", both(*fr))
-HO = [hose([(1126, 1088, z * 0.835), (1230, 1066, z * 0.86), (1520, 968, z * 0.93), (1760, 800, z * 0.98), (1960, 560, z), (2170, 300, z), (2300, 128, z)], 25, CREAM, 34, 10, 40) for z in (1050, 750, 450, 150, -150, -450, -750, -1050)]
+HO = [hose([(1126, 1088, z * 0.835), (1230, 1066, z * 0.86), (1520, 968, z * 0.93), (1760, 800, z * 0.98), (1960, 560, z), (2170, 300, z), (2300, 128, z)], 25, CREAM, 34, 10, 40) for z in ROW]
 put("fhoses", *HO)
 fw = []
-for z in (1050, 750, 450, 150):
+for z in ROW[:S.N // 2]:
     fw += [polyz([(2262, 20), (2276, 150), (2326, 150), (2356, 60), (2352, 16)], z - 9, z + 9, BLACK, 4), drum(30, 116, 166, DARK, (2302, 0, z), (0, 1, 0), 16, 4), bar((2380, 30, z - 40), (2430, 40, z - 6), 5, 34, STEEL), bar((2284, 150, z), (2130, 210, z), 16, 14, FRAME)]
 put("furrow", both(*fw))
+
+# ══ 6조: 앞뒤 길이 줄이기 ═══════════════════════════════════════════
+# 미션 뒤에서 뒤차축까지 155, 그 뒤 링크에서 55를 되돌려 식부부는 100만큼 앞으로 온다. 사이에 걸친 것은 그만큼 눌리거나 늘어난다.
+ZONE, BACK = [-2000, *S.SHORT[0], 1450, 1750, 4000], [0, *S.SHORT[1], -155, -100, -100]
+# 눌리면 모양이 이상해지는 것: (앞으로 옮길 거리, 줄일 비율, 비율의 기준 x)
+WHOLE = {"seat": (-95, 1, 0), "controller": (-110, 1, 0), "tank": (-28, 0.9, 400), "sidestep": (0, 1, 0), **{k: (-100, 1, 0) for k in ("table", "tabletop", "tablefeed", "press", "pframe", "guards", "hitch", "pickup", "marker", "markerunit")}}
+
+
+def nearer(unit, r):
+    if unit in WHOLE:
+        d, k, at = WHOLE[unit]
+        return Raw((r.p - (at, 0, 0)) * (k, 1, 1) + (at + d, 0, 0), r.n, r.c, r.t)
+    x = r.p[:, 0]
+    p = r.p + np.c_[np.interp(x, ZONE, BACK), np.zeros((len(x), 2))]
+    k = 1 + (np.interp(x + 1, ZONE, BACK) - np.interp(x - 1, ZONE, BACK)) / 2
+    n = np.c_[r.n[:, 0] / k, r.n[:, 1:]]
+    return Raw(p, n / np.linalg.norm(n, axis=1, keepdims=True), r.c, r.t)
+
+
+if SIX:
+    own = {key: name for name, key, m in nodes if m is None}
+    for key, name in own.items():
+        mesh[key] = nearer(name.split("-")[0], mesh[key])
+    for i, (name, key, m) in enumerate(nodes):
+        if m is not None and not name.startswith("sidestep"):
+            m = m.copy()
+            m[0, 3] += np.interp(m[0, 3], ZONE, BACK)
+            nodes[i] = (name, key, m)
 
 if __name__ == "__main__":
     export(sys.argv[1], mesh, nodes)

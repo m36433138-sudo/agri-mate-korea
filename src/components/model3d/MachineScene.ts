@@ -1,5 +1,5 @@
 import { Box3, LineSegments, Matrix4, Mesh, Vector3 } from "three";
-import { AROUND, MACHINE, areaOf, seeThrough, unitOf, unitOfMesh } from "@/lib/machine3d";
+import { AROUND, areaOf, seeThrough, unitOf, unitOfMesh, type Machine } from "@/lib/machine3d";
 import type { Bounds, Vec } from "@/lib/model3d";
 import { M, Stage, corner, edgesOf, vec, type Cam, type Spot } from "./Stage";
 
@@ -38,7 +38,7 @@ export class MachineScene extends Stage {
   private view: MachineView = { area: null, selected: null, bare: false };
   private later = 0;
 
-  constructor(host: HTMLElement, private to: { pick: (unit: string | null) => void; frame: () => void; lost: () => void }) {
+  constructor(host: HTMLElement, private machine: Machine, private to: { pick: (unit: string | null) => void; frame: () => void; lost: () => void }) {
     super(host, "machine", to);
     this.controls.maxDistance = 18;   // 세로로 긴 휴대폰에서는 기계 양끝까지 보려면 멀리 서야 한다
     this.kit.ghost.opacity = 0.1;
@@ -52,7 +52,7 @@ export class MachineScene extends Stage {
   protected refit() { this.aim(this.fit()); }
 
   async load() {
-    const found = await this.parts(MACHINE.file);
+    const found = await this.parts(this.machine.file);
     if (this.gone) return;
     for (const f of found) {
       const mesh = new Mesh(f.geometry, this.kit.paint);
@@ -69,9 +69,9 @@ export class MachineScene extends Stage {
     const was = this.view;
     this.view = next;
     if (!this.pieces.length) return;
-    const through = !next.area && seeThrough(next.bare, next.selected), around = areaOf(next.area)?.around;
+    const through = !next.area && seeThrough(this.machine, next.bare, next.selected), around = areaOf(next.area)?.around;
     for (const p of this.pieces) {
-      const u = unitOf(p.unit);
+      const u = unitOf(this.machine, p.unit);
       p.shown = next.area
         ? u?.area === next.area ? "solid" : around?.includes(p.unit) ? "shell" : AROUND.includes(p.unit) ? "ghost" : null
         : p.unit === next.selected ? "solid" : next.bare && u?.cover ? null : through ? "ghost" : "solid";
@@ -119,7 +119,7 @@ export class MachineScene extends Stage {
   private fit(): Cam {
     const pts: Vector3[] = [], v = new Vector3(), area = areaOf(this.view.area);
     for (const p of this.pieces) if (p.shown && (p.shown === "solid" || !area)) for (let i = 0; i < 8; i++) pts.push(corner(p.box, i, v).clone());
-    return this.frameOn(pts, vec(area ? area.dir : MACHINE.dir), 0.94, this.size.w < 560 ? 0.66 : 0.8);
+    return this.frameOn(pts, vec(area ? area.dir : this.machine.dir), 0.94, this.size.w < 560 ? 0.66 : 0.8);
   }
   home() {
     this.touched = false;

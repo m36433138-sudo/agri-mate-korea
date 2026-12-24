@@ -13,21 +13,22 @@ import type { MachineView } from "@/components/model3d/MachineScene";
 import type { ModelHandle } from "@/components/model3d/ModelCanvas";
 import { useModelSheets } from "@/components/model3d/modelSheets";
 import type { Diagram } from "@/hooks/useDiagrams";
-import { AREAS, MACHINE, OTHER_FIGS, areaOf, inMachineBook, placesOf, unitOf, unitsOf, type PartFound } from "@/lib/machine3d";
+import { AREAS, areaOf, inMachineBook, machineOf, placesOf, unitOf, unitsOf, type PartFound } from "@/lib/machine3d";
 import { figLabel, sheetName } from "@/lib/diagramBook";
-import { DETAIL_OF, modelPath } from "@/lib/models3d";
+import { detailsOf, modelPath } from "@/lib/models3d";
 import { cn } from "@/lib/utils";
 
-const BOOK = [MACHINE.model], NO_SHEETS: Diagram[] = [];
+const NO_SHEETS: Diagram[] = [];
 
 /**
- * 이앙기 한 대 전체 3D (시험): 전체 → 부위 → 묶음을 고르면 그 자리의 부품책 도면이 나온다. 앞차축·식부부는 하나씩 떼어 보는 모형으로 이어진다.
+ * 이앙기 한 대 전체 3D (시험, YR8D와 YR6D가 같이 쓴다): 전체 → 부위 → 묶음을 고르면 그 자리의 부품책 도면이 나온다. 앞차축·식부부는 하나씩 떼어 보는 모형으로 이어진다.
  * 보는 자리는 주소에 남긴다 (?a=부위&u=묶음&f=그림 번호&p=부품번호): 휴대폰 뒤로가기는 한 단계 위로.
  */
-export default function Machine3dPage() {
+export default function Machine3dPage({ model }: { model: string }) {
+  const machine = machineOf(model)!, details = detailsOf(machine), book = useMemo(() => [model], [model]);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const unit = unitOf(params.get("u"));
+  const unit = unitOf(machine, params.get("u"));
   // 부위 안을 볼 때는 고른 묶음이 든 부위로 (묶음을 다른 부위로 옮기기 전에 남긴 주소도 열리게)
   const area = params.get("a") ? areaOf(unit?.area ?? params.get("a")) : null;
   const [bare, setBare] = useState(false);
@@ -36,8 +37,8 @@ export default function Machine3dPage() {
   const [picked, setPicked] = useState<string | null>(null);
   const [detail, setDetail] = useState(false);
   const canvas = useRef<ModelHandle>(null);
-  const { data, isLoading } = useModelSheets(MACHINE.model);
-  const { hits, pending } = useBookPartSearch(BOOK, term);
+  const { data, isLoading } = useModelSheets(machine.model);
+  const { hits, pending } = useBookPartSearch(book, term);
 
   const go = (next: { a?: string | null; u?: string | null; f?: string | null; p?: string | null }, replace = false) => {
     const q = new URLSearchParams(params);
@@ -59,17 +60,17 @@ export default function Machine3dPage() {
   const code = params.get("p");
   const labelOf = (f: string) => (f.startsWith("e") ? `엔진 책 ${f.slice(1)}` : `Fig.${f}`);
   const nameOf = (f: string) => { const d = own.get(f)?.[0]; return d && !f.startsWith("e") ? sheetName(d) : ""; };
-  const finer = unit && (modelPath(MACHINE.model, fig, code) ?? DETAIL_OF[unit.key]?.path);
+  const finer = unit && (modelPath(machine.model, fig, code) ?? details[unit.key]?.path);
   // 이 부위에 하나씩 떼어 보는 모형이 있으면 묶음을 고르기 전에도 바로 간다
-  const near = area && !unit ? unitsOf(area.key).map((u) => DETAIL_OF[u.key]).find(Boolean) : null;
+  const near = area && !unit ? unitsOf(machine, area.key).map((u) => details[u.key]).find(Boolean) : null;
   const next = finer || near?.path;
   useEffect(() => { if (next) warm3d(next.split("?")[0]); }, [next]);
 
   const places = useMemo<PartFound[]>(() => {
     if (!hits.size || !data) return [];
-    const by = new Map([...data.figs].flatMap(([f, ds]) => ds.filter(inMachineBook).map((d) => [d.id, f] as const)));
-    return placesOf([...hits].map(([id, h]) => ({ fig: by.get(id) ?? null, codes: h.codes, n: h.count })));
-  }, [hits, data]);
+    const by = new Map([...data.figs].flatMap(([f, ds]) => ds.filter((d) => inMachineBook(machine, d)).map((d) => [d.id, f] as const)));
+    return placesOf(machine, [...hits].map(([id, h]) => ({ fig: by.get(id) ?? null, codes: h.codes, n: h.count })));
+  }, [machine, hits, data]);
   const show = (p: PartFound) => {
     const one = p.codes.length === 1 && p.n === 1 ? p.codes[0] : null;
     if (!p.unit) { const d = data?.figs.get(p.fig)?.[0]; if (d) openDiagram(d.id, one ?? undefined); return; }
@@ -84,7 +85,7 @@ export default function Machine3dPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title={<span className="flex items-center gap-2"><Button variant="ghost" size="icon" className="-ml-2 h-9 w-9" aria-label="부품 도면으로" onClick={() => navigate("/diagrams")}><ArrowLeft className="h-5 w-5" /></Button>{MACHINE.title} 3D <Badge variant="secondary">시험</Badge></span>}
+      <PageHeader title={<span className="flex items-center gap-2"><Button variant="ghost" size="icon" className="-ml-2 h-9 w-9" aria-label="부품 도면으로" onClick={() => navigate("/diagrams")}><ArrowLeft className="h-5 w-5" /></Button>{machine.title} 3D <Badge variant="secondary" className="shrink-0">{model} 시험</Badge></span>}
         sub={area ? "이름표나 부품을 누르면 그 자리의 도면이 나와요." : "이름표를 누르면 그 부위만 보여 줘요."} />
 
       <div className="relative z-20">
@@ -108,8 +109,8 @@ export default function Machine3dPage() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start">
         <div className="space-y-3 lg:sticky lg:top-20">
           <div className="relative overflow-hidden rounded-xl border bg-gradient-to-b from-slate-100 to-slate-300 dark:from-slate-600 dark:to-slate-800">
-            <Suspense fallback={<div className={cn("relative", size)}><ModelWait file={area ? undefined : MACHINE.file} /></div>}>
-              <MachineCanvas className={size} view={view} names={names} onPick={pick} onArea={enter} handle={canvas} />
+            <Suspense fallback={<div className={cn("relative", size)}><ModelWait file={area ? undefined : machine.file} /></div>}>
+              <MachineCanvas machine={machine} className={size} view={view} names={names} onPick={pick} onArea={enter} handle={canvas} />
             </Suspense>
             <nav aria-label="보는 자리" className="absolute left-2 top-2 flex items-center gap-0.5 rounded-lg bg-card/90 px-1 text-xs font-medium shadow-sm">
               <button type="button" disabled={!area} onClick={() => go({ a: null })} className={cn("h-9 rounded px-2", area ? "text-primary" : "font-bold")}>전체</button>
@@ -155,7 +156,7 @@ export default function Machine3dPage() {
               <h2 className="mb-2 text-sm font-semibold">{area ? area.name : "어디를 볼까요?"}</h2>
               {near && <Button type="button" className="mb-2 h-11 w-full gap-1.5" onClick={() => navigate(near.path)}><Boxes className="h-4 w-4" /> {near.short} 하나씩 떼어 보기</Button>}
               <ul className="divide-y overflow-hidden rounded-xl border bg-card">
-                {area ? unitsOf(area.key).map((u) => (
+                {area ? unitsOf(machine, area.key).map((u) => (
                   <li key={u.key}>
                     <button type="button" onClick={() => { pick(u.key); canvas.current?.focus(u.key); }} className={row}>
                       <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{u.name}</span><span className="block truncate text-xs text-muted-foreground">{u.hint}</span></span>
@@ -175,7 +176,7 @@ export default function Machine3dPage() {
                 <details className="mt-3 rounded-xl border bg-card text-sm">
                   <summary className="cursor-pointer px-3 py-3 font-medium">자리가 없는 도면 (명판, 부대품, 키트)</summary>
                   <div className="space-y-3 px-3 pb-3">
-                    {OTHER_FIGS.map((o) => (
+                    {machine.others.map((o) => (
                       <div key={o.name}>
                         <p className="mb-1.5 text-xs text-muted-foreground">{o.name}</p>
                         <div className="flex flex-wrap gap-1.5">
@@ -189,12 +190,12 @@ export default function Machine3dPage() {
             </section>
           )}
           <p className="text-xs leading-relaxed text-muted-foreground">
-            {MACHINE.model} 부품책과 실제 기계 사진, 카탈로그를 보고 비율대로 그린 모형이에요. 어디에 무엇이 있는지 보는 용도라 실제 크기와는 달라요. 주문은 꼭 부품번호로 하세요.
+            {machine.model} 부품책과 실제 기계 사진, 카탈로그를 보고 비율대로 그린 모형이에요. 어디에 무엇이 있는지 보는 용도라 실제 크기와는 달라요. 주문은 꼭 부품번호로 하세요.
           </p>
         </div>
       </div>
 
-      <PartDetailSheet open={detail && !!code} onOpenChange={setDetail} partCode={code} partName={picked} modelName={MACHINE.model}
+      <PartDetailSheet open={detail && !!code} onOpenChange={setDetail} partCode={code} partName={picked} modelName={machine.model}
         currentDiagramId={fig ? own.get(fig)?.[0]?.id : undefined} onOpenDiagram={(id) => openDiagram(id, code ?? undefined)} />
     </div>
   );

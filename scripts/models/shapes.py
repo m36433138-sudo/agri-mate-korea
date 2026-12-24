@@ -20,6 +20,11 @@ RIM = (0.82, 0.80, 0.70)
 BODY = (0.45, 0.50, 0.56)
 
 
+N = 6 if "6" in sys.argv[2:] else 8      # 이앙기 조수: 스크립트에 6을 주면 YR6D(6조). planting.py와 yr8d.py의 넓은 것들이 따라 바뀐다
+# 6조는 축거가 155 짧다 (YR06 1,050 · YR08 1,205). 미션 뒤(x 440)에서 뒤차축 앞(780) 사이를 눌러 줄인다: 구동축과 전체 모형이 같은 자리에서
+SHORT = ([440, 780], [0, -155])
+
+
 def V(*p):
     return cq.Vector(*p)
 
@@ -282,8 +287,8 @@ def mesh_of(pieces, tol, ang):
     return np.vstack(pos), np.vstack(nor), np.vstack(col), np.vstack(idx)
 
 
-def export(path, big=(), rough=()):
-    """big: 성글게 나눠도 되는 큰 부품, rough: 작고 둥근 것이 여러 개라 조금 성글게 할 부품."""
+def export(path, big=(), rough=(), move=None):
+    """big: 성글게 나눠도 되는 큰 부품, rough: 작고 둥근 것이 여러 개라 조금 성글게 할 부품, move: 앞뒤(x)를 옮기는 함수."""
     g = GLTF2(scene=0, scenes=[Scene(nodes=[])], materials=[Material(pbrMetallicRoughness=PbrMetallicRoughness(metallicFactor=0.45, roughnessFactor=0.5))])
     blob, total = b"", 0
     def view(a, target, comp, kind, mm=False):
@@ -298,6 +303,8 @@ def export(path, big=(), rough=()):
     for key, pieces in parts.items():
         wide, coarse = key in big, len(pieces) > 3 or key in rough
         p, n, c, t = mesh_of(pieces, 0.6 if wide else 0.2 if coarse else 0.14, 0.6 if coarse else 0.5 if wide else 0.3)
+        if move:
+            p[:, 0] = move(p[:, 0])
         total += len(t)
         print(f"{key:7s} {len(t):6d}  {np.round(p.min(0)).astype(int)} {np.round(p.max(0)).astype(int)}")
         at = Attributes(POSITION=view((p / 1000).astype(np.float32), 34962, 5126, "VEC3", True), NORMAL=view(n.astype(np.float32), 34962, 5126, "VEC3"),
