@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } f
 import { cn } from "@/lib/utils";
 import { codeOf, groupOf, labelPlan, noOf, partsOfGroup, placeLabels, sideName, type LabelIn, type Model3d, type Side, type Vec } from "@/lib/model3d";
 import { CanvasState, type LoadState } from "./CanvasState";
+import { whenPainted } from "./engine";
 import { ModelScene, type Hit, type ModelView } from "./ModelScene";
 import { TOP } from "./Stage";
 
@@ -87,20 +88,21 @@ export function ModelCanvas({ model, view, onPick, onSide, onGroup, handle, clas
 
   useEffect(() => {
     setState("loading");
-    let s: ModelScene;
+    let made: ModelScene | null = null, off = false;
     // 다른 앱을 보고 오면 휴대폰이 3D를 거둬 가기도 한다: 한 번은 저절로 다시 그리고, 바로 또 그러면 단추를 보인다
     const lost = () => { if (Date.now() - lastLost.current > 10_000) { lastLost.current = Date.now(); setTries((n) => n + 1); } else setState("failed"); };
-    try {
-      s = new ModelScene(host.current!, model, { pick: (h) => now.current.onPick(h), frame: () => layout.current(), lost });
-    } catch {
-      setState("unable");
-      return;
-    }
-    scene.current = s;
-    s.show(now.current.view, false);
-    let off = false;
-    s.load().then(() => { if (!off) setState("ready"); }, (e) => { console.error(e); if (!off) setState("failed"); });
-    return () => { off = true; scene.current = null; s.dispose(); };
+    const stop = whenPainted(() => {
+      try {
+        made = new ModelScene(host.current!, model, { pick: (h) => now.current.onPick(h), frame: () => layout.current(), lost });
+      } catch {
+        setState("unable");
+        return;
+      }
+      const s = scene.current = made;
+      s.show(now.current.view, false);
+      s.load().then(() => { if (!off) setState("ready"); }, (e) => { console.error(e); if (!off) setState("failed"); });
+    });
+    return () => { off = true; stop(); scene.current = null; made?.dispose(); };
   }, [model, tries]);
   useEffect(() => { scene.current?.show(view); }, [view]);
   useEffect(() => { scene.current?.draw(); }, [tags, state]);
@@ -126,7 +128,7 @@ export function ModelCanvas({ model, view, onPick, onSide, onGroup, handle, clas
           ))}
         </>
       )}
-      <CanvasState state={state} onRetry={() => setTries((n) => n + 1)} />
+      <CanvasState state={state} file={view.side ? undefined : model.file} onRetry={() => setTries((n) => n + 1)} />
     </div>
   );
 }

@@ -57,6 +57,12 @@ export function takeEngine(): Engine {
   }
   return build();
 }
+/** 처음 준비할 때는 화면(글과 그림)이 먼저 칠해진 다음에 시작한다: 준비하는 동안 화면이 멈춰 빈 채로 있던 것을 막는다. 돌려주는 것은 그만두기 */
+export function whenPainted(start: () => void): () => void {
+  if (resting && !resting.engine.lost) { start(); return () => undefined; }
+  let timer = 0, frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => { timer = window.setTimeout(start); }); });
+  return () => { cancelAnimationFrame(frame); clearTimeout(timer); };
+}
 /** 화면을 닫을 때 돌려준다. 한동안 다시 쓰지 않으면 메모리를 비운다 */
 export function restEngine(engine: Engine) {
   if (engine.lost || resting) { engine.end(); return; }

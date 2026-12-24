@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { lazyWithRetry as lazy } from "@/lib/lazyWithRetry";
-import { warmModelAt } from "@/lib/modelFiles";
+import { warm3d } from "@/components/model3d/lazy3d";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
@@ -55,9 +55,9 @@ const ErrorCodeLog = lazy(() => import("@/pages/ErrorCodeLog"));
 const BladeSharpening = lazy(() => import("@/pages/BladeSharpening"));
 const ReceivablesPage = lazy(() => import("@/pages/ReceivablesPage"));
 const DiagramsPage = lazy(() => import("@/pages/DiagramsPage"));
-// 3D는 화면 코드와 모형 파일을 같이 받는다 (차례로 받으면 그만큼 늦게 뜬다)
-const Model3dPage = lazy(() => { warmModelAt(window.location.pathname); return import("@/pages/Model3dPage"); });
-const Machine3dPage = lazy(() => { warmModelAt(window.location.pathname); return import("@/pages/Machine3dPage"); });
+// 3D는 화면 코드·그리는 코드·모형 파일을 같이 받는다 (차례로 받으면 그만큼 늦게 뜬다)
+const Model3dPage = lazy(() => { warm3d(window.location.pathname); return import("@/pages/Model3dPage"); });
+const Machine3dPage = lazy(() => { warm3d(window.location.pathname); return import("@/pages/Machine3dPage"); });
 const ExpensesPage = lazy(() => import("@/pages/ExpensesPage"));
 const PurchasesPage = lazy(() => import("@/pages/PurchasesPage"));
 const PartSalesPage = lazy(() => import("@/pages/PartSalesPage"));

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { Suspense, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Boxes, ChevronRight, Eye, FileImage, RotateCcw, Tractor, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -6,7 +6,9 @@ import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader, Segmented } from "@/components/page/PageParts";
 import PartDetailSheet from "@/components/diagrams/PartDetailSheet";
-import { ModelCanvas, type ModelHandle } from "@/components/model3d/ModelCanvas";
+import { ModelWait } from "@/components/model3d/CanvasState";
+import { ModelCanvas } from "@/components/model3d/lazy3d";
+import type { ModelHandle } from "@/components/model3d/ModelCanvas";
 import { ModelSheet } from "@/components/model3d/ModelSheet";
 import { useModelSheets } from "@/components/model3d/modelSheets";
 import type { Hit, ModelView } from "@/components/model3d/ModelScene";
@@ -58,6 +60,7 @@ export default function Model3dPage({ id }: { id: string }) {
   const per = part ? groupOf(m, part.group)!.per : "";
   const zoneSheets = zone ? zone.figs.flatMap((f) => sheets?.get(f)?.slice(0, 1) ?? []) : [];
   const home = unitOf(Object.keys(DETAIL_OF).find((k) => DETAIL_OF[k].id === m.id));
+  const size = cn("min-h-[20rem] lg:h-[58svh]", spec ? "h-[57svh]" : "h-[52svh]");
   const row = "flex min-h-[3.25rem] w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted/60 active:bg-muted";
 
   return (
@@ -68,8 +71,10 @@ export default function Model3dPage({ id }: { id: string }) {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start">
         <div className="space-y-3 lg:sticky lg:top-20">
           <div className="relative overflow-hidden rounded-xl border bg-gradient-to-b from-slate-100 to-slate-300 dark:from-slate-600 dark:to-slate-800">
-            <ModelCanvas key={m.id} model={m} className={cn("min-h-[20rem] lg:h-[58svh]", spec ? "h-[57svh]" : "h-[52svh]")} view={view} onPick={pick} handle={canvas}
-              onSide={(s) => go({ side: s, group: null, part: null })} onGroup={(g) => openGroup(g)} />
+            <Suspense fallback={<div className={cn("relative", size)}><ModelWait file={side ? undefined : m.file} /></div>}>
+              <ModelCanvas key={m.id} model={m} className={size} view={view} onPick={pick} handle={canvas}
+                onSide={(s) => go({ side: s, group: null, part: null })} onGroup={(g) => openGroup(g)} />
+            </Suspense>
             <nav aria-label="보는 자리" className={cn("absolute left-2 top-2 flex flex-wrap items-center gap-0.5 rounded-lg bg-card/90 px-1 text-xs font-medium shadow-sm", spec ? "max-w-[calc(100%-3.75rem)]" : "max-w-[calc(100%-6.5rem)]")}>
               {home && <><button type="button" title="이앙기 전체에서 보기" aria-label="이앙기 전체에서 보기" onClick={() => navigate(`${MACHINE.path}?a=${home.area}&u=${home.key}`)} className="flex h-9 items-center gap-1.5 rounded px-2 text-primary"><Tractor className="h-4 w-4" /><span className="hidden sm:inline">이앙기</span></button><ChevronRight className="h-3 w-3 text-muted-foreground" /></>}
               <button type="button" disabled={!side} onClick={() => go({ side: null, group: null, part: null })} className={cn("h-9 rounded px-2", side ? "text-primary" : "font-bold")}>전체</button>

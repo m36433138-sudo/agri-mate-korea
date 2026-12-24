@@ -34,7 +34,7 @@ import { canvasJpeg, isAlreadyExists, thumbBlob, thumbPath } from "@/lib/diagram
 import { usePhotoMarkCounts } from "@/components/diagrams/photoMarkData";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { useOpenParam } from "@/hooks/useOpenParam";
-import { warmModelAt } from "@/lib/modelFiles";
+import { warm3d } from "@/components/model3d/lazy3d";
 import { SHOWN_3D } from "@/lib/models3d";
 import { cn } from "@/lib/utils";
 
@@ -182,7 +182,7 @@ export default function DiagramsPage() {
   const models3d = SHOWN_3D.filter((m) => series?.models.includes(m.model));
   // 「3D로 찾기」가 보이면 첫 모형을 미리 받아 둔다: 누르면 바로 뜨게
   const first3d = models3d[0]?.path;
-  useEffect(() => { if (first3d) warmModelAt(first3d); }, [first3d]);
+  useEffect(() => { if (first3d) warm3d(first3d); }, [first3d]);
   const choice = (series && series.choices.length > 1 && series.choices.find((c) => c.key === choiceKey)) || null;
   /** 사진 올리기·사진으로 찾기 창에 미리 골라 줄 기종 */
   const oneModel = choice?.model ?? (series?.models.length === 1 ? series.models[0] : "전체");
