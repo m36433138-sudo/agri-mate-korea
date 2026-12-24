@@ -27,7 +27,7 @@ describe("이앙기 전체 부위표", () => {
     expect(UNITS.filter((u) => !areaOf(u.area))).toEqual([]);
     for (const a of AREAS) expect(unitOf(a.tag)?.area).toBe(a.key);
     expect(AREAS.filter((a) => !unitsOf(a.key).length)).toEqual([]);
-    expect([...AROUND, ...Object.keys(DETAIL_OF)].filter((k) => !unitOf(k))).toEqual([]);
+    expect([...AROUND, ...AREAS.flatMap((a) => a.around ?? []), ...Object.keys(DETAIL_OF)].filter((k) => !unitOf(k))).toEqual([]);
   });
   it("자세한 모형의 도면은 그 모형으로 가는 묶음에 있다 (바퀴는 앞바퀴, 구동축 양 끝은 미션·뒤차축·P.T.O. 케이스 묶음)", () => {
     const more: Record<string, string[]> = { [DETAIL_OF.front.id]: ["fwheel"], [DETAIL_OF.rshaft.id]: ["mission", "rear", "pto"] };

@@ -19,7 +19,7 @@ export type Unit = {
   /** 다른 것에 가려져 겉에서는 잘 안 보이는 것 */
   inside?: boolean;
 };
-export type Area = { key: string; name: string; hint: string; /** 전체를 볼 때 이름표가 가리키는 묶음 */ tag: string; /** 이 부위만 볼 때의 방향 (카메라가 있는 쪽) */ dir: Vec };
+export type Area = { key: string; name: string; hint: string; /** 전체를 볼 때 이름표가 가리키는 묶음 */ tag: string; /** 이 부위만 볼 때의 방향 (카메라가 있는 쪽) */ dir: Vec; /** 이어지는 케이스들: 비쳐 보이되 무엇인지 알아보게 (AROUND보다 또렷하게) */ around?: string[] };
 
 export const MACHINE = {
   id: "yr8d",
@@ -42,8 +42,9 @@ export const AREAS: Area[] = [
   { key: "electric", name: "배터리 · 전장", hint: "배터리, 릴레이, 컨트롤러, 센서", tag: "battery", dir: [-0.7, 0.8, -1] },
   { key: "mission", name: "미션 · 유압", hint: "미션케이스, H.S.T., 유압펌프, 컨트롤밸브, 파워스티어링", tag: "hst", dir: [-0.6, 0.8, 1] },
   { key: "front", name: "앞차축 · 앞바퀴", hint: "앞다리, 앞차축, 전륜", tag: "fwheel", dir: [-1, 0.4, 0.9] },
-  { key: "rear", name: "뒤차축 · 뒷바퀴", hint: "후차축케이스, 구동축, 사이드클러치, 후륜", tag: "rwheel", dir: [1, 0.5, 0.9] },
-  { key: "lift", name: "승강 · PTO", hint: "승강실린더, 링크, 히치, P.T.O., 롤링", tag: "links", dir: [0.8, 0.7, 1] },
+  { key: "rear", name: "뒤차축 · 뒷바퀴", hint: "후차축케이스, 사이드클러치, 후륜", tag: "rwheel", dir: [1, 0.5, 0.9] },
+  { key: "shafts", name: "구동축 · 시일", hint: "미션에서 뒤차축과 식부부로 가는 축, 오일시일", tag: "rshaft", dir: [0.7, 1, -0.25], around: ["mission", "jointframe", "rear", "pto"] },
+  { key: "lift", name: "승강 · PTO", hint: "승강실린더, 링크, 히치, P.T.O. 케이스, 롤링", tag: "links", dir: [0.8, 0.7, 1] },
   { key: "planting", name: "식부부", hint: "로터, 식부암, 베벨케이스, 플로트, 정지로터", tag: "rotor", dir: [1, 0.55, 0.8] },
   { key: "table", name: "묘탑재대", hint: "묘탑재대, 벨트, 묘누름, 가이드레일, 가로이송", tag: "table", dir: [1, 0.6, 0.75] },
   { key: "marker", name: "마커 · 예비묘", hint: "예비묘탑재대, 후사경, 센터·사이드·풍차 마커", tag: "trays", dir: [-1, 0.45, 1] },
@@ -92,16 +93,17 @@ export const UNITS: Unit[] = [
   u("front", "fwheel", "앞바퀴", "전륜과 휠디스크", "63 232"),
 
   u("rear", "rear", "후차축케이스", "케이스, 입력축, 중간축, 후차축", "52 53 55 56 57 58 60"),
-  u("rear", "rshaft", "후방 구동축", "미션에서 뒤차축까지", "54", INSIDE),
   u("rear", "sideclutch", "사이드클러치 조작", "조작축과 로드", "59 61", INSIDE),
   u("rear", "rwheel", "뒷바퀴", "후륜 휠", "62"),
+
+  u("shafts", "rshaft", "왼쪽 뒷바퀴 축", "후방구동축: 미션에서 뒤차축까지, 앞뒤에 오일시일", "54", INSIDE),
+  u("shafts", "ptoshaft", "오른쪽 식부 축", "식부구동축: 미션에서 P.T.O. 케이스를 지나 식부부까지", "66 67", INSIDE),
 
   u("lift", "liftcyl", "승강실린더", "식부부를 들어 올리는 실린더", "8 9", INSIDE),
   u("lift", "links", "톱링크 · 로워링크", "식부부를 잡는 링크", "70 71", INSIDE),
   u("lift", "hitch", "히치", "앞·뒤 히치, 롤링스프링", "118 119 120 121", INSIDE),
   u("lift", "rolling", "롤링실린더", "롤링 밸브·실린더, 유압배관, 브리더", "10 11 12 13 222", INSIDE),
   u("lift", "pto", "P.T.O. 케이스", "식부 간격 케이스, 변속·클러치 조작", "64 65 99 100 101", INSIDE),
-  u("lift", "ptoshaft", "식부 구동축", "식부부로 가는 축", "66 67", INSIDE),
 
   u("planting", "rotor", "로터 · 식부암", "베벨케이스, 로터케이스, 식부암", "102 106 111 112 214 215"),
   u("planting", "beam", "식부 프레임", "알루미늄 가로대와 범퍼", "104 105"),

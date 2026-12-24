@@ -104,6 +104,10 @@ describe("구동축 · 시일", () => {
   it("자주 새는 오일시일 네 개가 바로 찾기에 있다", () => {
     expect(SHAFTS.whole.quick!.keys.map((k) => partOfKey(SHAFTS, k)!.code)).toEqual(["24421-306210", "24421-306210", "24421-255210", "24421-203707"]);
   });
+  it("그 시일들은 전체에서도 색과 이름표가 있고, 적힌 규격이 부품 이름과 같다", () => {
+    expect(SHAFTS.whole.marks!.map((k) => k.key)).toEqual(SHAFTS.whole.quick!.keys);
+    for (const k of SHAFTS.whole.marks!) expect(partOfKey(SHAFTS, k.key)!.name).toContain(k.text.replace("시일 ", ""));
+  });
   it("도면에서 그 축으로 간다", () => {
     expect(modelPath("YR8D", "32", "24421-306210")).toBe("/diagrams/shafts3d?side=L&g=32&p=32-6");
     expect(modelPath("YR8D", "55", "24421-306210")).toBe("/diagrams/shafts3d?side=L&g=55&p=55-8");

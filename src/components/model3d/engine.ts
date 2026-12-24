@@ -9,6 +9,9 @@ const newKit = () => ({
   paint: new MeshStandardMaterial({ ...FILL, metalness: 0.12, roughness: 0.55, envMapIntensity: 0.62 }),
   ghost: new MeshStandardMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.8, transparent: true, opacity: 0.14, depthWrite: false }),
   lit: new MeshStandardMaterial({ ...FILL, vertexColors: false, color: new Color("#f59e0b"), emissive: new Color("#b45309"), emissiveIntensity: 0.35, metalness: 0.2, roughness: 0.5 }),
+  /** 자리를 알려 주는 몸통: 뒤에 있는 축이 비치되 무엇인지는 알아보게 */
+  shell: new MeshStandardMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.7, transparent: true, opacity: 0.26, depthWrite: false }),
+  shellLine: new LineBasicMaterial({ color: "#475569", transparent: true, opacity: 0.6 }),
   line: new LineBasicMaterial({ color: "#0f172a", transparent: true, opacity: 0.6 }),
   ghostLine: new LineBasicMaterial({ color: "#64748b", transparent: true, opacity: 0.28 }),
   litLine: new LineBasicMaterial({ color: "#7c2d12" }),

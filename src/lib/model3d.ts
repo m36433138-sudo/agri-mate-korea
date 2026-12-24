@@ -102,6 +102,14 @@ export type Model3d = {
     units?: { at: number[]; show: string[] };
     /** 모형은 단순하지만 진짜 도면으로 가는 곳 */
     zones?: Zone[];
+    /** 전체를 처음 볼 때 꽉 차게 담을 범위. 없으면 흐린 몸통까지 모두 */
+    frame?: Bounds;
+    /** 이름표를 옆(x)이나 위아래(y)로 빼고 줄로 잇는다. 없으면 가리키는 자리에 바로 놓는다. 왼쪽 것은 왼쪽, 오른쪽 것은 오른쪽에 */
+    across?: "x" | "y";
+    /** 묶음을 열기 전에도 색을 칠하고 이름표를 붙여 바로 갈 수 있게 하는 부품 (side는 한쪽 전체를 볼 때 이름표를 놓을 쪽) */
+    marks?: { key: string; text: string; side: 1 | -1 }[];
+    /** 흐린 몸통에 적는 이름 */
+    names?: { text: string; tip: Vec }[];
     /** 자주 찾는 부품으로 바로 가는 목록 */
     quick?: { title: string; keys: string[] };
   };

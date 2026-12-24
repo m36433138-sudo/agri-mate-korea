@@ -45,6 +45,7 @@ export default function Model3dPage({ id }: { id: string }) {
     setParams(q, { replace });
   };
   const openGroup = (g: string | null, key?: string | null) => { setExplode(1); go({ group: g, part: key ?? null }); };
+  const openPart = (p: Part3d) => { setExplode(1); go({ side: onlySide(groupOf(m, p.group)) ?? side ?? "L", group: p.group, part: p.key }); };
   const pick = (hit: Hit | null) => {
     if (!hit) { if (part || zone) go({ part: null }, true); return; }
     if ("zone" in hit) { go({ part: hit.zone !== zone?.key ? hit.zone : null }, true); return; }
@@ -80,7 +81,7 @@ export default function Model3dPage({ id }: { id: string }) {
           <div className="relative overflow-hidden rounded-xl border bg-gradient-to-b from-slate-100 to-slate-300 dark:from-slate-600 dark:to-slate-800">
             <Suspense fallback={<div className={cn("relative", size)}><ModelWait file={side ? undefined : m.file} /></div>}>
               <ModelCanvas key={m.id} model={m} className={size} view={view} onPick={pick} handle={canvas}
-                onSide={(s) => go({ side: s, group: null, part: null })} onGroup={(g) => openGroup(g)} />
+                onSide={(s) => go({ side: s, group: null, part: null })} onGroup={(g) => openGroup(g)} onPart={(k) => openPart(partOfKey(m, k)!)} />
             </Suspense>
             <nav aria-label="보는 자리" className={cn("absolute left-2 top-2 flex flex-wrap items-center gap-0.5 rounded-lg bg-card/90 px-1 text-xs font-medium shadow-sm", spec ? "max-w-[calc(100%-3.75rem)]" : "max-w-[calc(100%-6.5rem)]")}>
               {home && <><button type="button" title="이앙기 전체에서 보기" aria-label="이앙기 전체에서 보기" onClick={() => navigate(`${MACHINE.path}?a=${home.area}&u=${home.key}`)} className="flex h-9 items-center gap-1.5 rounded px-2 text-primary"><Tractor className="h-4 w-4" /><span className="hidden sm:inline">이앙기</span></button><ChevronRight className="h-3 w-3 text-muted-foreground" /></>}
@@ -155,7 +156,7 @@ export default function Model3dPage({ id }: { id: string }) {
               <ul className="divide-y overflow-hidden rounded-xl border bg-card">
                 {quick.map(({ p, g, at }) => (
                   <li key={p.key}>
-                    <button type="button" onClick={() => { setExplode(1); go({ side: at, group: g.key, part: p.key }); }} className={row}>
+                    <button type="button" onClick={() => openPart(p)} className={row}>
                       <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{SIDE_NAME[at]} · {g.name}</span><span className="block truncate text-xs text-muted-foreground"><span className="font-mono">{codeOf(p, at)}</span> · {p.name}</span></span>
                       <span className="shrink-0 text-xs text-muted-foreground">Fig.{g.fig[at]} {noOf(p, at)}번</span>
                     </button>

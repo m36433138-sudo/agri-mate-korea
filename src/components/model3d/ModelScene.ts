@@ -117,7 +117,7 @@ export class ModelScene extends Stage {
   }
   private extra(name: string, kind: Extra["kind"], geometry: BufferGeometry, edges: BufferGeometry, box: Bounds, z = 0, matrix?: Matrix4) {
     const holder = new Group(), ghost = kind === "ghost";
-    const mesh = new Mesh(geometry, ghost ? this.kit.ghost : this.kit.solid), lines = new LineSegments(edges, ghost ? this.kit.ghostLine : this.kit.line);
+    const mesh = new Mesh(geometry, ghost ? this.kit.shell : this.kit.solid), lines = new LineSegments(edges, ghost ? this.kit.shellLine : this.kit.line);
     for (const o of [mesh, lines]) { o.matrixAutoUpdate = false; if (matrix) o.matrix.copy(matrix); }
     if (ghost) mesh.renderOrder = 2;
     holder.position.z = z * M;
@@ -155,14 +155,14 @@ export class ModelScene extends Stage {
     this.view = next;
     if (!this.pieces.length) return;
     const g = groupOf(m, next.group), sameScene = !first && was.side === next.side && was.group === next.group;
-    const spread = g ? this.offsets[g.key] : {};
+    const spread = g ? this.offsets[g.key] : {}, marks = g || next.selected ? [] : (m.whole.marks ?? []).map((k) => k.key);
     for (const p of this.pieces) {
       const own = !next.side ? !m.whole.units : (p.shared || p.side === next.side) && (g ? !p.twin && (this.inGroup(p.name) || g.ghost.includes(p.name)) : !m.offSide?.(p.name));
       p.holder.visible = own;
-      p.ghost = own && (g ? g.ghost.includes(p.name) : !!next.side && next.xray && m.shells.includes(p.name));
+      p.ghost = own && (g ? g.ghost.includes(p.name) : (next.side ? next.xray : marks.length > 0) && m.shells.includes(p.name));
       p.to.copy(vec(spread[p.name] ?? [0, 0, 0])).multiplyScalar(M * (g ? next.explode : 0));
       if (!own) continue;
-      const on = !!next.side && !!next.selected && meshPart(p.name) === next.selected, lines = this.edges(p);
+      const on = marks.includes(p.name) || (!!next.side && !!next.selected && meshPart(p.name) === next.selected), lines = this.edges(p);
       p.mesh.material = on ? this.kit.lit : p.ghost ? this.kit.ghost : this.kit.solid;
       lines.material = on ? this.kit.litLine : p.ghost ? this.kit.ghostLine : this.kit.line;
       p.mesh.renderOrder = p.ghost ? 2 : 0;
@@ -231,7 +231,9 @@ export class ModelScene extends Stage {
     this.place("L"); this.place("R");
     const pts: Vector3[] = [], v = new Vector3();
     for (const p of this.pieces) if (p.holder.visible) for (let i = 0; i < 8; i++) pts.push(corner(p.box, i, v).add(p.to).applyMatrix4(this.matrixOf(p)).clone());
-    for (const x of this.extras) if (x.holder.visible && !this.view.side) for (let i = 0; i < 8; i++) pts.push(corner(x.box, i, v).add(x.holder.position).clone());
+    const frame = this.view.side ? null : this.model.whole.frame;
+    if (frame) { pts.length = 0; for (let i = 0; i < 8; i++) pts.push(corner(frame, i, v).clone()); }
+    else for (const x of this.extras) if (x.holder.visible && !this.view.side) for (let i = 0; i < 8; i++) pts.push(corner(x.box, i, v).add(x.holder.position).clone());
     this.tilt = was;
     this.place("L"); this.place("R");
     // 번호표 자리를 옆에 남긴다
