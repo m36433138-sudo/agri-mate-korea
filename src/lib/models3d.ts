@@ -9,9 +9,12 @@ import { AXLE_6, PLANTING_6, SHAFTS_6 } from "./yr6d3d";
 
 /** 하나씩 떼어 볼 수 있는 자세한 3D 모형들: 모형마다 하나씩, 그다음은 같은 모형을 다른 부품책으로 보는 모델들 */
 export const MODELS_3D: Model3d[] = [AXLE, PLANTING, SHAFTS, AXLE_6, PLANTING_6, SHAFTS_6, ...PLANTER_VERSIONS];
-type Shown = { id: string; path: string; model: string; label?: string; title: string; short: string };
+type Shown = { id: string; path: string; model: string; version?: boolean; label?: string; title: string; short: string };
 /** 「3D로 찾기」에 나오는 것: 기종마다 기계 한 대가 먼저. 같은 모형은 한 번만 나오고 모델은 3D 화면에서 고른다 */
 export const SHOWN_3D: Shown[] = MACHINES.flatMap((m) => [m, ...MODELS_3D.filter((x) => x.model === m.model)]);
+/** 고른 묶음(YR8D 계열 · YR08 …)의 모델들로 볼 수 있는 것: 모형마다 하나씩, 그 묶음에 있는 첫 모델로 */
+export const shown3dOf = (models: readonly string[]): Shown[] =>
+  SHOWN_3D.flatMap((s) => [...ALL_MACHINES, ...MODELS_3D].find((x) => x.id === s.id && models.includes(x.model)) ?? []);
 /** 모델을 고르기 전 ⋯ 메뉴에 나오는 것: 기계마다 한 대씩과, 두 기종이 거의 같은 자세한 모형은 한 벌만 */
 export const MENU_3D: Shown[] = [...MACHINES, ...MODELS_3D.filter((x) => x.model === YR8D.model)];
 /** 목록에서 고른 모델(YR8DAG)의 책으로 여는 주소. 그 모델 것이 없으면 모형의 바탕 모델로 연다 */

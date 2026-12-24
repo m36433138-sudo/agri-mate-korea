@@ -100,7 +100,7 @@ export default function Model3dPage({ id }: { id: string }) {
               {spec && <><ChevronRight className="h-3 w-3 text-muted-foreground" /><span className="px-2 py-2 font-bold">{spec.name}</span></>}
             </nav>
             <div className="absolute right-2 top-2 flex gap-1.5">
-              {side && !spec && <Button type="button" size="sm" variant={xray ? "default" : "secondary"} className="h-9 gap-1.5 shadow-sm" aria-pressed={xray} onClick={() => setXray((v) => !v)}><Eye className="h-4 w-4" /> 속 보기</Button>}
+              {side && !spec && <Button type="button" size="sm" variant={xray ? "default" : "secondary"} className="h-9 gap-1.5 shadow-sm" aria-pressed={xray} onClick={() => setXray((v) => !v)}><Eye className="h-4 w-4" /><span className="sr-only min-[380px]:not-sr-only">속 보기</span></Button>}
               <Button type="button" size="icon" variant="secondary" className="h-9 w-9 shadow-sm" aria-label="처음 각도로" title="처음 각도로" onClick={() => canvas.current?.home()}><RotateCcw className="h-4 w-4" /></Button>
             </div>
           </div>

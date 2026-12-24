@@ -35,7 +35,7 @@ import { usePhotoMarkCounts } from "@/components/diagrams/photoMarkData";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { useOpenParam } from "@/hooks/useOpenParam";
 import { warm3d } from "@/components/model3d/lazy3d";
-import { MENU_3D, SHOWN_3D, openPath } from "@/lib/models3d";
+import { MENU_3D, openPath, shown3dOf } from "@/lib/models3d";
 import { cn } from "@/lib/utils";
 
 const PhotoMatchDialog = lazyWithRetry(() => import("@/components/diagrams/PhotoMatchDialog"));
@@ -179,9 +179,9 @@ export default function DiagramsPage() {
   const categories = categoriesOf(brand);
   const seriesList = useMemo(() => allSeries.filter((s) => (brand === "전체" || s.brand === brand) && (category === "전체" || s.categories.includes(category))), [allSeries, brand, category]);
   const series = seriesList.find((s) => s.key === seriesKey) ?? null;
-  const models3d = SHOWN_3D.filter((m) => series?.models.includes(m.model));
+  const models3d = shown3dOf(series?.models ?? []);
   // 「3D로 찾기」가 보이면 첫 모형을 미리 받아 둔다: 누르면 바로 뜨게
-  const first3d = models3d[0]?.path;
+  const first3d = models3d[0] && openPath(models3d[0]);
   useEffect(() => { if (first3d) warm3d(first3d); }, [first3d]);
   const choice = (series && series.choices.length > 1 && series.choices.find((c) => c.key === choiceKey)) || null;
   /** 사진 올리기·사진으로 찾기 창에 미리 골라 줄 기종 */

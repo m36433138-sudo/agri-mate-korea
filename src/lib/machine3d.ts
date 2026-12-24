@@ -25,6 +25,8 @@ export type Unit = {
 };
 export type Area = { key: string; name: string; hint: string; /** 전체를 볼 때 이름표가 가리키는 묶음 */ tag: string; /** 이 부위만 볼 때의 방향 (카메라가 있는 쪽) */ dir: Vec; /** 이어지는 케이스들: 비쳐 보이되 무엇인지 알아보게 (AROUND보다 또렷하게) */ around?: string[] };
 
+/** 그 사양에만 쓰는 도면에 붙는 이름표와 설명 */
+export type Spec = { name: string; note: string };
 export type Machine = {
   id: string;
   path: string;
@@ -50,7 +52,9 @@ export type Machine = {
   /** 기계의 한 부분만 그린 것이면 그 이름: 책의 나머지 도면은 「예취부 밖」이다 */
   only?: string;
   /** Unit.alt의 사양 */
-  alt?: { name: string; note: string };
+  alt?: Spec;
+  /** 한 책에 같이 든 사양마다 그 사양에만 쓰는 도면 (신모델 이앙기: 일반형 · G형 · 따로 다는 시비기) */
+  specs?: (Spec & { figs: string[] })[];
   /** 같은 모형을 다른 부품책으로 보는 모델: 주소는 같고 ?m=모델이 붙는다 */
   version?: boolean;
 };
@@ -165,6 +169,13 @@ const AUTO_UNITS: Unit[] = [
   u("auto", "antenna", "안테나 · 아치", "머리 위 안테나와 그것을 받치는 흰 관, 배선", ""),
   u("auto", "autobox", "자동 스위치 · 공구박스", "오른쪽 예비묘대의 자동 스위치, 아이솔레이터, 공구박스", ""),
 ];
+/** 신모델(YR08 · YR06)에만 있는 것 */
+const DISPLAY = u("body", "display", "디스플레이 · 버튼", "오른쪽 예비묘대에서 나온 팔 끝의 화면과 스위치", "");
+const NEW_ONES = ["YR08", "YR06"];
+const WORDS_NEW: Record<string, Partial<Unit>> = {
+  battery: { hint: "배터리, 배터리 스위치(아이솔레이터)" }, trays: { hint: "좌우 예비묘탑재대, 따로 파는 레일식" }, levers: { hint: "보조시프트, 악셀, 엔진 조작" },
+  antenna: { hint: "G형에만 있어요: 머리 위 안테나와 그것을 받치는 흰 관, 배선" }, autobox: { name: "공구박스", hint: "G형에만 있어요: 오른쪽 예비묘대 아래의 공구박스와 배선" },
+};
 const WORDS_6: Record<string, Partial<Unit>> = { sidestep: { name: "보조발판 · 손잡이", hint: "딛고 오르는 발판과 보조바" }, table: { hint: "묘탑재대 조립" }, jointframe: { hint: "미션과 뒤차축을 잇는 관" } };
 
 /** 기계 어디라고 할 자리가 없는 도면: 명판, 부대품, 설명서, 키트, 직진(D) 사양의 안테나 */
@@ -177,21 +188,24 @@ export const YR8D: Machine = {
   areas: AREAS, around: ["frame", "fwheel", "rwheel", "beam"], rest: "명판, 부대품, 키트",
   units: UNITS_8, others: others("224 225 226 242", "173 179 246 208 209", "174 175 176 218 177 178 219 210 211 220"),
 };
-/** 같은 기계를 다른 부품책으로 */
+/** 같은 기계를 다른 부품책으로. 신모델은 겉모습이 달라 모형 파일도 따로다 */
 function inBook(base: Machine, model: string, more: Partial<Machine> = { version: true }): Machine {
-  const book = PLANTER_BOOKS[model], words = model.startsWith("YR6") ? WORDS_6 : {};
-  const units = [...UNITS_8, ...AUTO_UNITS].flatMap((x) => (book.figs[x.key] ? [{ ...x, ...words[x.key], figs: book.figs[x.key].split(" ") }] : []));
-  return { ...base, model, label: model, book: { edition: book.edition }, units, areas: units.some((x) => x.area === AUTO.key) ? [...AREAS, AUTO] : AREAS, others: others(...book.others), ...more };
+  const book = PLANTER_BOOKS[model], fresh = NEW_ONES.includes(model), words = { ...(/^YR0?6/.test(model) && WORDS_6), ...(fresh && WORDS_NEW) };
+  const units = [...UNITS_8, DISPLAY, ...AUTO_UNITS].flatMap((x) => (book.figs[x.key] ? [{ ...x, ...words[x.key], figs: book.figs[x.key].split(" ") }] : []));
+  return { ...base, model, label: model, book: { edition: book.edition }, units, areas: units.some((x) => x.area === AUTO.key) ? [...AREAS, fresh ? { ...AUTO, name: "자율주행(G형)", hint: "G형의 안테나와 아치, 공구박스" } : AUTO] : AREAS,
+    others: others(...book.others), ...(book.specs && { specs: book.specs.map((s) => ({ ...s, figs: s.figs.split(" ") })) }), ...more };
 }
 export const YR6D: Machine = inBook(YR8D, "YR6D", { id: "yr6d", path: "/diagrams/yr6d3d", file: MODEL_FILES.yr6d });
 export const [YR8DA, YR8DAG] = ["YR8DA", "YR8DAG"].map((m) => inBook(YR8D, m));
 export const [YR6DA, YR6DAG] = ["YR6DA", "YR6DAG"].map((m) => inBook(YR6D, m));
+export const YR08: Machine = inBook(YR8D, "YR08", { version: true, file: MODEL_FILES.yr08 });
+export const YR06: Machine = inBook(YR6D, "YR06", { version: true, file: MODEL_FILES.yr06 });
 
-/** 3D 모형마다 하나 */
+/** 3D 화면마다 하나 */
 export const MACHINES: Machine[] = [YR8D, YR6D, YH6115];
-/** 화면에서 고를 수 있는 모델까지 모두: 같은 모형은 나온 순서대로 */
-export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR6D, YR6DA, YR6DAG, YH6115];
-/** 같은 모형을 쓰는 모델들 */
+/** 화면에서 고를 수 있는 모델까지 모두: 나온 순서대로 */
+export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR08, YR6D, YR6DA, YR6DAG, YR06, YH6115];
+/** 한 화면에서 바꿔 가며 보는 모델들 */
 export const versionsOf = <T extends { id: string }>(m: T, all: readonly T[]): T[] => all.filter((x) => x.id === m.id);
 
 /** 모형 조각 → 묶음 (rotor-3 → rotor) */
@@ -201,6 +215,9 @@ export const unitOf = (m: Machine, key: string | null | undefined): Unit | null 
 export const unitsOf = (m: Machine, area: string): Unit[] => m.units.filter((x) => x.area === area);
 /** 이 그림이 있는 묶음 */
 export const unitOfFig = (m: Machine, fig: string | null | undefined): Unit | null => (fig ? m.units.find((x) => x.figs.includes(fig) || x.alt?.includes(fig)) ?? null : null);
+/** 한 사양에만 쓰는 도면이면 그 사양 (7조, G형, 따로 다는 시비기 …) */
+export const specOf = (m: Machine, unit: Unit | null | undefined, fig: string | null | undefined): Spec | null =>
+  (fig && ((unit?.alt?.includes(fig) && m.alt) || m.specs?.find((s) => s.figs.includes(fig)))) || null;
 
 /** 전체를 볼 때 속에 있는 것을 고르면 나머지를 흐리게 해서 자리를 보여 준다 (덮개를 벗겨 보고 있을 때는 그대로) */
 export const seeThrough = (m: Machine, bare: boolean, selected: string | null): boolean => !bare && !!unitOf(m, selected)?.inside;
@@ -244,13 +261,19 @@ export function placeChips(items: readonly ChipIn[], view: { w: number; h: numbe
   for (const up of [true, false]) {
     const own = items.filter((i) => i.up === up).sort((a, b) => a.x - b.x);
     if (!own.length) continue;
-    // 줄마다 너비가 비슷하게 차례로 나눠 담고, 넘치는 줄이 있으면 한 줄 늘린다
+    // 줄마다 너비가 비슷하게 차례로 나눠 담는다. 넘치는 줄이 있으면 넓은 것부터 다시 담아 보고, 그래도 넘치면 한 줄 늘린다
     const wide = (l: ChipIn[]) => l.reduce((a, i) => a + i.w + gap, gap);
     let lines: ChipIn[][] = [];
+    const share = (order: ChipIn[], rows: number) => {
+      const l: ChipIn[][] = Array.from({ length: rows }, () => []);
+      for (const i of order) l.reduce((a, x) => (wide(x) < wide(a) ? x : a)).push(i);
+      return l;
+    };
+    const fits = () => lines.every((l) => wide(l) <= view.w);
     for (let rows = Math.ceil(wide(own) / view.w); rows <= own.length; rows++) {
-      lines = Array.from({ length: rows }, () => []);
-      for (const i of own) lines.reduce((a, l) => (wide(l) < wide(a) ? l : a)).push(i);
-      if (lines.every((l) => wide(l) <= view.w)) break;
+      lines = share(own, rows);
+      if (!fits()) lines = share([...own].sort((a, b) => b.w - a.w), rows).map((l) => l.sort((a, b) => a.x - b.x));
+      if (fits()) break;
     }
     for (const [r, line] of lines.entries()) {
       const y = up ? view.top + height / 2 + r * (height + gap) : view.h - gap - height / 2 - r * (height + gap);

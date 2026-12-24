@@ -13,7 +13,7 @@ import type { MachineView } from "@/components/model3d/MachineScene";
 import type { ModelHandle } from "@/components/model3d/ModelCanvas";
 import { useModelSheets } from "@/components/model3d/modelSheets";
 import type { Diagram } from "@/hooks/useDiagrams";
-import { ALL_MACHINES, areaOf, inMachineBook, machineOf, placesOf, unitOf, unitsOf, versionsOf, type PartFound, type Unit } from "@/lib/machine3d";
+import { ALL_MACHINES, areaOf, inMachineBook, machineOf, placesOf, specOf, unitOf, unitsOf, versionsOf, type PartFound } from "@/lib/machine3d";
 import { figLabel, sheetName } from "@/lib/diagramBook";
 import { hrefOf } from "@/lib/model3d";
 import { detailsOf, modelPath } from "@/lib/models3d";
@@ -23,7 +23,7 @@ const NO_SHEETS: Diagram[] = [];
 
 /**
  * 기계 전체 3D (시험: 이앙기 YR8D · YR6D 한 대, 콤바인 YH6115의 예취부가 같이 쓴다): 전체 → 부위 → 묶음을 고르면 그 자리의 부품책 도면이 나온다. 앞차축·식부부는 하나씩 떼어 보는 모형으로 이어진다.
- * 이앙기는 모형 하나를 여러 모델(YR8D · YR8DA · YR8DAG)이 같이 쓴다: 위에서 고른 모델의 부품책으로 그림 번호와 도면이 바뀐다.
+ * 이앙기는 여러 모델(YR8D · YR8DA · YR8DAG · YR08)을 한 화면에서 본다: 위에서 고른 모델의 부품책으로 그림 번호와 도면이 바뀌고, 신모델(YR08 · YR06)은 모형도 바뀐다.
  * 보는 자리는 주소에 남긴다 (?m=모델&a=부위&u=묶음&f=그림 번호&p=부품번호): 휴대폰 뒤로가기는 한 단계 위로.
  */
 export default function Machine3dPage({ model }: { model: string }) {
@@ -67,13 +67,13 @@ export default function Machine3dPage({ model }: { model: string }) {
   // 책 이름(「본체」)은 모든 도면에 붙어 있어 이 화면에서는 뺀다
   const sheetTitle = (d: Diagram) => ("part" in machine.book ? sheetName(d).replace(new RegExp(`^${machine.book.part}\\s+`), "").replace(/^(\d) 조/, "$1조 ") : sheetName(d));
   const nameOf = (f: string) => { const d = own.get(f)?.[0]; return d && !f.startsWith("e") ? sheetTitle(d) : ""; };
-  /** 다른 사양(7조)에만 쓰는 도면이면 그 이름 */
-  const altOf = (u: Unit | null | undefined, f: string | null) => (f && u?.alt?.includes(f) ? machine.alt!.name : null);
+  /** 한 사양(7조, G형, 따로 다는 시비기)에만 쓰는 도면이면 그 사양 */
+  const spec = specOf(machine, unit, fig);
   const finer = unit && (modelPath(machine.model, fig, code) ?? (details[unit.key] && hrefOf(details[unit.key])));
   // 이 부위에 하나씩 떼어 보는 모형이 있으면 묶음을 고르기 전에도 바로 간다
   const near = area && !unit ? unitsOf(machine, area.key).map((u) => details[u.key]).find(Boolean) : null;
   const nearer = near && hrefOf(near), next = finer || nearer;
-  useEffect(() => { if (next) warm3d(next.split("?")[0]); }, [next]);
+  useEffect(() => { if (next) warm3d(next); }, [next]);
 
   const places = useMemo<PartFound[]>(() => {
     if (!hits.size || !data) return [];
@@ -100,7 +100,7 @@ export default function Machine3dPage({ model }: { model: string }) {
       {versions.length > 1 && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <Segmented label="모델" value={machine.model} onChange={choose} options={versions.map((v) => ({ value: v.model, label: v.label }))} />
-          <p className="text-xs text-muted-foreground">{machine.label} 부품책으로 봐요{machine.areas.length > base.areas.length ? " · 자율주행 장치 포함" : ""}</p>
+          <p className="text-xs text-muted-foreground">{machine.label} 부품책으로 봐요{machine.file !== base.file ? " · 신모델 모습" : ""}{machine.areas.length > base.areas.length ? " · 자율주행 장치 포함" : ""}</p>
         </div>
       )}
 
@@ -112,7 +112,7 @@ export default function Machine3dPage({ model }: { model: string }) {
               <button key={p.fig} type="button" role="option" aria-selected={false} onClick={() => show(p)} className={cn(row, "border-b last:border-b-0")}>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold">{p.unit ? `${areaOf(machine, p.unit.area)!.name} › ${p.unit.name}` : machine.only && !machine.others.some((o) => o.figs.includes(p.fig)) ? `${machine.only} 밖의 도면` : "자리가 없는 도면"}</span>
-                  <span className="block truncate text-xs text-muted-foreground">Fig.{p.fig} {altOf(p.unit, p.fig) && <b className="font-semibold text-foreground">{altOf(p.unit, p.fig)} </b>}{sheetTitle(data!.figs.get(p.fig)![0])} · <span className="font-mono">{p.codes[0]}</span>{p.n > 1 && ` 외 ${p.n - 1}개`}</span>
+                  <span className="block truncate text-xs text-muted-foreground">Fig.{p.fig} {specOf(machine, p.unit, p.fig) && <b className="font-semibold text-foreground">{specOf(machine, p.unit, p.fig)!.name} </b>}{sheetTitle(data!.figs.get(p.fig)![0])} · <span className="font-mono">{p.codes[0]}</span>{p.n > 1 && ` 외 ${p.n - 1}개`}</span>
                 </span>
                 <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
               </button>
@@ -153,7 +153,7 @@ export default function Machine3dPage({ model }: { model: string }) {
                   {[...own.keys()].map((f) => (
                     <button key={f} type="button" aria-pressed={f === fig} onClick={() => go({ f, p: null }, true)}
                       className={cn("h-9 max-w-full truncate rounded-lg border px-2.5 text-xs font-medium", f === fig ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:bg-muted")}>
-                      <span className="tabular-nums">{f.startsWith("e") ? labelOf(f) : f}</span> {altOf(unit, f) && <b className={cn("rounded px-1 text-[11px]", f === fig ? "bg-primary-foreground/20" : "bg-amber-500/15 text-amber-700 dark:text-amber-300")}>{altOf(unit, f)}</b>} {nameOf(f)}
+                      <span className="tabular-nums">{f.startsWith("e") ? labelOf(f) : f}</span> {specOf(machine, unit, f) && <b className={cn("rounded px-1 text-[11px]", f === fig ? "bg-primary-foreground/20" : "bg-amber-500/15 text-amber-700 dark:text-amber-300")}>{specOf(machine, unit, f)!.name}</b>} {nameOf(f)}
                     </button>
                   ))}
                 </div>
@@ -163,7 +163,7 @@ export default function Machine3dPage({ model }: { model: string }) {
         </div>
 
         <div className="space-y-4">
-          {altOf(unit, fig) && <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">{machine.alt!.note}</p>}
+          {spec && <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">{spec.note}</p>}
           {unit ? (
             <BookSheet key={fig ?? "none"} label={fig ? labelOf(fig) : `Fig.${unit.figs[0]}`} sheets={(fig && own.get(fig)) || NO_SHEETS} loading={isLoading} missing="등록된 도면을 찾지 못했어요"
               code={code} onOpen={openDiagram}
