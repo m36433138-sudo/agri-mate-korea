@@ -12,7 +12,7 @@ const AREAS: Area[] = [
   { key: "pick", name: "인기 · 픽업", hint: "픽업케이스, 체인과 이, 위쪽 횡축, 인기변속", tag: "pickc", dir: [-1, 0.5, 0.8] },
   { key: "frame", name: "예취 프레임", hint: "아래 프레임, 가운데 프레임", tag: "frame", dir: [-0.8, 0.8, 1] },
   { key: "cutter", name: "예취날", hint: "왼쪽·오른쪽 날, 날 구동", tag: "knifel", dir: [-0.8, 1, 0.6] },
-  { key: "drive", name: "구동케이스 · T자 · 일자", hint: "투입케이스, 일자, T자, 좌우 케이스, 입력 벨트", tag: "input", dir: [-0.75, 0.7, 1] },
+  { key: "drive", name: "구동케이스 · 일자 · T자", hint: "투입케이스, 일자, T자, 좌우 케이스, 입력 벨트", tag: "input", dir: [-0.7, 1.1, -0.9] },
   { key: "star", name: "스타휠 · 끌어모음", hint: "스타휠 6개, 끌어모음프레임, 레이크인케이스", tag: "starl", dir: [-0.8, 0.9, 0.8] },
   { key: "low", name: "하부반송", hint: "아래쪽 반송체인과 가이드", tag: "lowl", dir: [-0.6, 1, 0.8] },
   { key: "upper", name: "상부반송", hint: "위쪽 반송케이스, 롤러, 가이드", tag: "upl", dir: [-0.7, 0.9, 0.9] },
@@ -50,7 +50,9 @@ const UNITS: Unit[] = [
   u("cutter", "crankr", "오른쪽 날 구동", "날을 좌우로 움직이는 암", "60", "", INSIDE),
 
   u("drive", "input", "투입케이스", "뒤쪽 풀리로 힘이 들어오는 케이스", "18 38", "28", INSIDE),
-  u("drive", "tcase", "T자 · 일자", "투입케이스에서 앞으로 내려오는 케이스 두 개", "19 39", "29", INSIDE),
+  // 일자와 T자는 한 도면(6조 19, 7조 29)에 같이 있다: 부품번호로 가린다. 일자는 6조·7조가 같고 T자는 다르다
+  u("drive", "icase", "일자", "투입케이스와 T자를 잇는 관, 도면 3번", "19", "29", { inside: true, parts: ["1E6A80-11201"] }),
+  u("drive", "tcase", "T자", "일자 앞에서 좌우로 갈라짐, 도면 4번", "19 39", "29", { inside: true, parts: ["1E6C70-11211", "1E6C70-11210", "1E6A86-11212", "1E6A86-11213"] }),
   u("drive", "lcase", "왼쪽 케이스", "T자 앞에서 왼쪽 끝까지", "20", "30", INSIDE),
   u("drive", "rcase", "오른쪽 케이스", "T자 앞에서 오른쪽 끝까지", "24", "34", INSIDE),
   u("drive", "column", "인기 구동 기둥", "왼쪽 케이스에서 인기변속까지 올라가는 관", "25", "35", INSIDE),
@@ -93,7 +95,7 @@ const UNITS: Unit[] = [
 
 export const YH6115: Machine = {
   id: "yh6115", path: "/diagrams/yh6115-head3d", file: MODEL_FILES.yh6115, model: "YH6115 / YH7115", label: "YH6115", book: { part: "본체" },
-  title: "콤바인 예취부", short: "콤바인 예취부", dir: [-1, 0.5, 0.8], areas: AREAS, around: ["frame", "tcase", "input", "lcase", "rcase"], units: UNITS,
+  title: "콤바인 예취부", short: "콤바인 예취부", dir: [-1, 0.5, 0.8], areas: AREAS, around: ["frame", "tcase", "icase", "input", "lcase", "rcase"], units: UNITS,
   others: [{ name: "페달 · 배선", figs: ["320", "328"] }, { name: "반송체인 한 벌", figs: ["372", "373"] }],
   rest: "페달, 배선, 반송체인", only: "예취부",
   alt: { name: "7조", note: "7조(YH7115)에만 쓰는 도면이에요. 모형은 6조라 자리만 참고하세요." },

@@ -51,7 +51,7 @@ export default function Machine3dPage({ model }: { model: string }) {
   // 모델을 바꿔도 보던 자리는 그대로, 도면만 그 모델 책의 것으로
   const choose = (v: string) => { const q = new URLSearchParams(params); for (const k of ["m", "f", "p"]) q.delete(k); if (v !== base.model) q.set("m", v); setParams(q, { replace: true }); };
   const enter = (key: string) => go({ a: key, u: unit?.area === key ? unit.key : null, ...(unit?.area === key ? {} : { f: null, p: null }) });
-  const pick = (key: string | null) => { if (key !== unit?.key || !area) go({ u: key === unit?.key ? null : key, f: null, p: null }, true); };
+  const pick = (key: string | null) => { if (key !== unit?.key || !area) go({ u: key === unit?.key ? null : key, f: null, p: key === unit?.key ? null : unitOf(machine, key)?.parts?.[0] ?? null }, true); };
   const openDiagram = (id: string, code?: string) => navigate(`/diagrams?d=${id}${code ? `&p=${encodeURIComponent(code)}` : ""}`);
 
   // 그 묶음의 도면들: 등록된 것만, 엔진은 옛 엔진 책까지

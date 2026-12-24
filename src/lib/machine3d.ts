@@ -18,6 +18,8 @@ export type Unit = {
   figs: string[];
   /** 같은 책에 같이 있는 다른 사양의 도면 (Machine.alt) */
   alt?: string[];
+  /** 한 도면을 두 묶음이 같이 쓸 때 이 묶음의 부품번호: 고르면 첫 번호를 도면에서 짚어 주고, 그 번호로 찾으면 이 묶음으로 간다 */
+  parts?: string[];
   /** 겉을 덮고 있는 것: 「덮개 벗기기」에서 뺀다 */
   cover?: boolean;
   /** 다른 것에 가려져 겉에서는 잘 안 보이는 것 */
@@ -213,8 +215,11 @@ export const unitOfMesh = (mesh: string): string => mesh.replace(/-\d+$/, "");
 export const areaOf = (m: Machine, key: string | null | undefined): Area | null => m.areas.find((a) => a.key === key) ?? null;
 export const unitOf = (m: Machine, key: string | null | undefined): Unit | null => m.units.find((x) => x.key === key) ?? null;
 export const unitsOf = (m: Machine, area: string): Unit[] => m.units.filter((x) => x.area === area);
-/** 이 그림이 있는 묶음 */
-export const unitOfFig = (m: Machine, fig: string | null | undefined): Unit | null => (fig ? m.units.find((x) => x.figs.includes(fig) || x.alt?.includes(fig)) ?? null : null);
+/** 이 그림이 있는 묶음. 두 묶음이 같이 쓰는 그림이면 부품번호로 가리고, 모르면 앞의 것 */
+export function unitOfFig(m: Machine, fig: string | null | undefined, codes: readonly (string | null | undefined)[] = []): Unit | null {
+  const on = fig ? m.units.filter((x) => x.figs.includes(fig) || x.alt?.includes(fig)) : [];
+  return on.find((x) => x.parts && codes.length > 0 && codes.every((c) => c && x.parts!.includes(c))) ?? on[0] ?? null;
+}
 /** 한 사양에만 쓰는 도면이면 그 사양 (7조, G형, 따로 다는 시비기 …) */
 export const specOf = (m: Machine, unit: Unit | null | undefined, fig: string | null | undefined): Spec | null =>
   (fig && ((unit?.alt?.includes(fig) && m.alt) || m.specs?.find((s) => s.figs.includes(fig)))) || null;
@@ -233,7 +238,7 @@ export const inPart = (title: string, part: string): boolean => new RegExp(`(^|\
 
 /** 이 그림이 기계 어디인지 보여 주는 주소 */
 export function machinePath(m: Machine, fig: string | null | undefined, code?: string | null): string | null {
-  const x = unitOfFig(m, fig);
+  const x = unitOfFig(m, fig, [code]);
   return x ? hrefOf(m, { a: x.area, u: x.key, f: fig, p: code }) : null;
 }
 
@@ -244,8 +249,9 @@ export function placesOf(m: Machine, hits: { fig: string | null; codes: string[]
   for (const h of hits) {
     if (!h.fig) continue;
     const was = by.get(h.fig);
-    if (was) { was.codes = [...new Set([...was.codes, ...h.codes])]; was.n += h.n; } else by.set(h.fig, { unit: unitOfFig(m, h.fig), fig: h.fig, codes: [...h.codes], n: h.n });
+    if (was) { was.codes = [...new Set([...was.codes, ...h.codes])]; was.n += h.n; } else by.set(h.fig, { unit: null, fig: h.fig, codes: [...h.codes], n: h.n });
   }
+  for (const p of by.values()) p.unit = unitOfFig(m, p.fig, p.codes);
   const at = (p: PartFound) => (p.unit ? m.units.indexOf(p.unit) : m.units.length);
   return [...by.values()].sort((a, b) => at(a) - at(b) || Number(a.fig) - Number(b.fig));
 }

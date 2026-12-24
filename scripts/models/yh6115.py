@@ -16,6 +16,7 @@
 import math
 import sys
 
+import cadquery as cq
 import numpy as np
 
 from soup import *  # noqa: F403
@@ -379,15 +380,90 @@ def turret(at_, axis_, r, h, color, bolts=8, R=None):
     return join(out)
 
 
-ZT, UI = 180.0, 880.0                                  # T자 가운데(왼쪽으로 치우침), 투입케이스까지
-# T자 (Fig.19의 4번): 앞은 가로로 뚫린 통과 위쪽 구멍, 가는 목, 뒤에 큰 구멍과 네모 플랜지
-tj = [disc(66, ZT - 92, ZT + 92, IRON, (0, 0, 0), (0, 0, 1), 26, 4), flange((0, 0, ZT + 94), (0, 0, 1), 150, 16, IRON), flange((0, 0, ZT - 94), (0, 0, -1), 150, 16, IRON), turret((0, 30, ZT + 14), (0, 1, 0), 62, 52, IRON),
-      sweep([(20, 0, ZT), (115, 0, ZT), (270, 0, ZT), (365, 0, ZT)], [58, 44, 44, 62], IRON, 20), *[disc(47, k - 4, k + 4, IRON, (k * 0, 0, ZT), (1, 0, 0), 20) for k in (140, 180, 220)],
-      disc(78, -50, 40, IRON, (385, 0, ZT), (0, 1, 0), 28, 10), turret((385, 20, ZT), (0, 1, 0), 78, 44, IRON, 9), bar((385, -6, ZT), (466, -6, ZT), 120, 104, IRON), flange((470, 0, ZT), (1, 0, 0), 156, 18, IRON)]
-# 일자 (3번): 곧은 관, 양 끝에 귀가 넷인 플랜지, 옆구리에 볼트 자리 둘
-ij = [flange((488, 0, ZT), (-1, 0, 0), 156, 18, IRON, bolts=False), flange((UI - 98, 0, ZT), (1, 0, 0), 160, 18, IRON, bolts=False), sweep([(494, 0, ZT), (535, 0, ZT), (720, 0, ZT), (UI - 104, 0, ZT)], [58, 50, 48, 60], DARK, 20)]
-ij += [disc(13, 40, 66, IRON, (k, 0, ZT), (0, 0.55, 0.83), 12) for k in (590, 670)] + [bar((500, 46, ZT), (560, 44, ZT), 8, 26, IRON)]
-put("tcase", deck(*tj, *ij), deck(slab([(325, -60), (480, -60), (480, -100), (435, -170), (365, -170), (315, -110)], ZT - 62, ZT - 54, FRAME, "z"), slab([(325, -60), (480, -60), (480, -100), (435, -170), (365, -170), (315, -110)], ZT + 54, ZT + 62, FRAME, "z"), block(345, 470, -80, -66, ZT - 62, ZT + 62, FRAME), disc(16, ZT - 86, ZT + 86, STEEL, (400, -140, 0), (0, 0, 1), 14), disc(14, ZT - 86, ZT + 70, STEEL, (360, -92, 0), (0, 0, 1), 14)))
+ZT, UI = 180.0, 880.0                                  # 목 · 일자의 가운데(왼쪽으로 치우침), 투입케이스까지
+# 일자·T자의 비율은 도면(Fig.19)과 실물 사진 14장으로 쟀다: 위쪽 큰 구멍 테를 1로 보면 두 구멍 사이 2.9, 뒤 구멍에서 이음면 0.7, 일자 2.7, 목 굵기 0.45.
+ZB, UL, UJ, UE = ZT + 24, 364.0, 456.0, UI - 88          # 앞 통의 가운데(목보다 왼쪽), 뒤 구멍, T자와 일자의 이음면, 일자 끝
+cyl = lambda r, at, axis, h: cq.Workplane(obj=cq.Solid.makeCylinder(r, h, cq.Vector(*at), cq.Vector(*axis)))
+box = lambda x0, x1, y0, y1, z0, z1: cq.Workplane("XY").box(x1 - x0, y1 - y0, z1 - z0, centered=False).translate((x0, y0, z0))
+
+
+def eared(at, axis, side, core, holes, r, t, square=0.0):
+    """가운데 둥근 살에서 볼트 귀가 뻗은 플랜지. holes는 (side 쪽, 위쪽) 자리, at은 이음면이고 살은 axis 쪽으로 t만큼. square면 귀 사이를 그 반폭까지 채운다."""
+    pl = cq.Plane(origin=at, xDir=side, normal=axis)
+    out = cq.Workplane(pl).circle(core).extrude(t)
+    if square:
+        out = out.union(cq.Workplane(pl).rect(square * 2, square * 2).extrude(t))
+    for h in holes:
+        q = pill((0, 0), h, core, r, 2)
+        out = out.union(cq.Workplane(pl).polyline(q).close().extrude(t)).union(cq.Workplane(pl).center(*h).circle(r).extrude(t))
+    return out
+
+
+def round_u(points, z):
+    """(앞뒤, 반지름) 점을 부드럽게 이은 관."""
+    w = cq.Workplane("XY").moveTo(points[0][0], 0).lineTo(*points[0]).spline(points[1:], tangents=[(1, 0), (1, 0)], includeCurrent=True).lineTo(points[-1][0], 0).close()
+    return w.revolve(360, (0, 0, 0), (1, 0, 0)).translate((0, 0, z))
+
+
+def ring_bolts(at, R, k, start=0.0):
+    return [(at[0] + R * math.cos(start + 2 * math.pi * i / k), at[1], at[2] + R * math.sin(start + 2 * math.pi * i / k)) for i in range(k)]
+
+
+FIVE = [(-47, 46), (0, 53), (47, 46), (-47, -46), (47, -46)]          # 이음면 볼트 다섯: 위에 셋, 아래에 둘
+FOUR = [(-47, 46), (47, 46), (-47, -46), (47, -46)]
+
+
+def case_t():
+    """T자 (Fig.19의 4번): 앞은 가로로 뚫린 통과 왼쪽으로 치우친 위 구멍, 매끈한 목, 뒤에 큰 구멍과 귀가 다섯인 플랜지."""
+    o1, o2 = (-6, 0, ZB + 38), (UL, 0, ZT)
+    w = cyl(50, (0, 0, ZB - 108), (0, 0, 1), 216).union(box(-44, 50, -42, 44, ZT - 46, ZB + 60).edges("|Y").fillet(14))
+    w = w.union(eared((0, 0, ZB + 110), (0, 0, -1), (1, 0, 0), 50, FOUR, 16, 15, 55)).union(eared((0, 0, ZB - 110), (0, 0, 1), (1, 0, 0), 50, FOUR, 16, 15, 55))
+    for x in (-32, 30):                                   # 오른쪽 끝 위의 볼트 기둥 둘
+        w = w.union(cyl(12, (x, 20, ZB - 84), (0, 1, 0), 40))
+    w = w.union(round_u([(30, 48), (92, 37), (150, 33.5), (UL - 130, 33.5), (UL - 40, 44)], ZT))
+    w = w.union(cyl(60, (o1[0], -36, o1[2]), (0, 1, 0), 92)).union(cyl(67, (o1[0], 46, o1[2]), (0, 1, 0), 12))
+    w = w.union(cyl(62, (o2[0], -44, o2[2]), (0, 1, 0), 88).faces("<Y").edges().fillet(24)).union(cyl(71, (o2[0], 40, o2[2]), (0, 1, 0), 12))
+    b1, b2 = ring_bolts((o1[0], 0, o1[2]), 62, 6, 0.35), ring_bolts((o2[0], 0, o2[2]), 66, 8, 0.2)
+    for ps, y in ((b1, 46), (b2, 40)):
+        for q in ps:
+            w = w.union(cyl(9.5, (q[0], y, q[2]), (0, 1, 0), 12))
+    # 뒤 구멍에서 이음면까지, 아래의 납작한 자리와 핀 구멍 턱, 왼쪽 아래의 볼트 둘 자리
+    w = w.union(cyl(46, (UL, 0, ZT), (1, 0, 0), UJ - UL - 2)).union(eared((UJ, 0, ZT), (-1, 0, 0), (0, 0, 1), 50, FIVE, 15, 14))
+    w = w.union(box(UL + 26, UL + 70, -53, -30, ZT - 25, ZT + 25).edges("|Y").fillet(9))
+    w = w.union(box(UL - 6, UL + 16, -50, -30, ZT - 25, ZT + 25)).union(cyl(11, (UL + 5, -50, ZT - 25), (0, 0, 1), 50))
+    w = w.union(box(UL + 34, UJ - 4, -62, -24, ZT + 30, ZT + 46).edges("|Z").fillet(6))
+    # 뚫린 곳
+    w = w.cut(cyl(51, (o1[0], -24, o1[2]), (0, 1, 0), 90)).cut(cyl(56, (o2[0], -26, o2[2]), (0, 1, 0), 90)).cut(cyl(35, (0, 0, ZB - 120), (0, 0, 1), 240)).cut(cyl(26, (0, 0, ZT), (1, 0, 0), UJ - 10)).cut(cyl(36, (UL + 40, 0, ZT), (1, 0, 0), 80))
+    for ps in (b1, b2):
+        for q in ps:
+            w = w.cut(cyl(4.5, (q[0], 34, q[2]), (0, 1, 0), 40))
+    for x in (-32, 30):
+        w = w.cut(cyl(5, (x, 42, ZB - 84), (0, 1, 0), 30))
+    w = w.cut(cyl(5.5, (UL + 5, -52, ZT - 40), (0, 0, 1), 80))
+    for x in (UL + 48, UL + 72):
+        w = w.cut(cyl(4.5, (x, -48, ZT + 36), (0, 0, 1), 20))
+    return w
+
+
+def case_i():
+    """일자 (Fig.19의 3번): 곧은 관, 양 끝에 귀가 다섯인 플랜지. 왼쪽 옆구리의 볼트 자리 둘은 T자 쪽, 세운 살은 투입 쪽."""
+    w = round_u([(UJ + 2, 45), (UJ + 34, 38), (UJ + 80, 35), (UE - 90, 35), (UE - 34, 39), (UE - 2, 47)], ZT)
+    w = w.union(eared((UJ, 0, ZT), (1, 0, 0), (0, 0, 1), 48, FIVE, 15, 14)).union(eared((UE, 0, ZT), (-1, 0, 0), (0, 0, 1), 48, FIVE, 15, 14, 50)).union(cyl(36, (UE - 2, 0, ZT), (1, 0, 0), 7))
+    for x in (UJ + 54, UJ + 117):
+        w = w.union(cyl(11, (x, 0, ZT + 20), (0, 0.12, 1), 30))
+    for x in (UJ + 96, UE - 64):                          # 위의 작은 귀
+        w = w.union(box(x - 9, x + 9, 24, 40, ZT - 12, ZT + 4)).union(cyl(8, (x, 24, ZT - 12), (0, 1, 0), 16))
+    w = w.union(cq.Workplane("XZ").polyline([(UE - 72, -(ZT + 30)), (UE - 10, -(ZT + 30)), (UE - 10, -(ZT + 58))]).close().extrude(3.5, both=True).mirror("XY"))
+    w = w.cut(cyl(29, (UJ - 5, 0, ZT), (1, 0, 0), UE - UJ + 20))
+    for x in (UJ + 54, UJ + 117):
+        w = w.cut(cyl(5, (x, 3.6, ZT + 36), (0, 0.12, 1), 30))
+    return w
+
+
+joint = [hexbolt((x + s * 14, y, ZT + z), (s, 0, 0), 9, 9) for x, s in ((UJ, 1), (UE, -1)) for z, y in FIVE]
+RG = [(UL - 60, -58), (UL + 95, -58), (UL + 95, -98), (UL + 50, -168), (UL - 20, -168), (UL - 70, -108)]
+put("icase", deck(solid(case_i(), DARK, 0.6, 0.35), *joint))
+put("tcase", deck(solid(case_t(), IRON, 0.6, 0.35)), deck(slab(RG, ZT - 62, ZT - 54, FRAME, "z"), slab(RG, ZT + 54, ZT + 62, FRAME, "z"), block(UL - 40, UL + 85, -78, -66, ZT - 62, ZT + 62, FRAME), disc(16, ZT - 86, ZT + 86, STEEL, (UL + 15, -138, 0), (0, 0, 1), 14), disc(14, ZT - 86, ZT + 70, STEEL, (UL - 25, -90, 0), (0, 0, 1), 14)))
 
 XI = Q(UI, 0)
 I = lambda dx, dy, z: (XI[0] + dx, XI[1] + dy, z)
@@ -404,9 +480,9 @@ put("input", *inp)
 for unit, s in (("lcase", 1), ("rcase", -1)):
     w = [disc(60, 820, 940, IRON, (0, 0, 0), (0, 0, s), 26, 8), turret((0, 0, s * 880), (0, 1, 0), 56, 74, IRON, 0), disc(56, -78, -40, IRON, (0, 0, s * 880), (0, 1, 0), 22, 5), disc(50, 940, 956, IRON, (0, 0, 0), (0, 0, s), 20), disc(16, 70, 104, STEEL, (0, 0, s * 880), n=12)]
     if s > 0:                                           # 왼쪽: 기둥이 서는 구멍까지 한 덩어리
-        w += [disc(52, ZT + 105, 830, IRON, (0, 0, 0), (0, 0, 1), 24), flange((0, 0, ZT + 111), (0, 0, 1), 150, 16, IRON, bolts=False), turret((14, 10, 745), (0.0, 1, 0), 58, 66, IRON, 6), *[slab([(-60, -40), (0, 58), (56, -40)], k - 4, k + 4, IRON, "z") for k in (450, 530, 610)]]
+        w += [disc(52, ZB + 112, 830, IRON, (0, 0, 0), (0, 0, 1), 24), flange((0, 0, ZB + 118), (0, 0, 1), 124, 15, IRON), turret((14, 10, 745), (0.0, 1, 0), 58, 66, IRON, 6), *[slab([(-60, -40), (0, 58), (56, -40)], k - 4, k + 4, IRON, "z") for k in (450, 530, 610)]]
     else:                                               # 오른쪽: 긴 관과 케이스가 나뉜다
-        w += [flange((0, 0, ZT - 111), (0, 0, -1), 150, 16, IRON, bolts=False), sweep([(0, 0, ZT - 118), (0, 0, ZT - 210), (0, 0, -560)], [58, 44, 44], IRON, 22), disc(64, 556, 584, IRON, (0, 0, 0), (0, 0, s), 6), disc(50, 584, 830, IRON, (0, 0, 0), (0, 0, s), 22), *[slab([(-56, -36), (0, 56), (52, -36)], k - 4, k + 4, IRON, "z") for k in (-690, -790)]]
+        w += [flange((0, 0, ZB - 118), (0, 0, -1), 124, 15, IRON), sweep([(0, 0, ZB - 122), (0, 0, ZB - 210), (0, 0, -560)], [58, 44, 44], IRON, 22), disc(64, 556, 584, IRON, (0, 0, 0), (0, 0, s), 6), disc(50, 584, 830, IRON, (0, 0, 0), (0, 0, s), 22), *[slab([(-56, -36), (0, 56), (52, -36)], k - 4, k + 4, IRON, "z") for k in (-690, -790)]]
     # 앞으로 뻗은 T자 받침과 기둥 셋 (프레임에 볼트로 붙는다)
     w += [slab([(10, s * 690), (-60, s * 640), (-172, s * 600), (-172, s * 780), (-60, s * 770), (10, s * 790)], 44, 72, IRON)]
     w += [spin([(26, 66), (17, 128), (0, 128)], IRON, (x, 0, s * z), (0, 1, 0), 16) for x, z in ((-150, 622), (-150, 758), (-70, 742))]
@@ -424,14 +500,13 @@ put("column", *col)
 UA, ZA = UI - 0.0, 262.0
 put("auxdrive", deck(spin([(74, 92), (60, 130), (40, 170), (34, 260), (0, 260)], CASE, (UA, 0, ZA), (0, 1, 0), 22), slab([(UA - 70, ZA - 90), (UA + 40, ZA - 60), (UA + 60, ZA + 60), (UA - 60, ZA + 70)], 250, 262, FRAME), disc(15, 200, 372, STEEL, (UA, 0, ZA), n=12), sprocket(62, 16, IRON, (UA, 214, ZA), 8, hub=24)))
 # T자 뒤 구멍에서 위로 (Fig.22): 오른쪽 하부반송 스프로켓
-UL = 385.0
-put("lowdrive", deck(spin([(90, 66), (76, 96), (54, 150), (40, 170), (38, 236), (0, 236)], CASE, (UL, 0, ZT), (0, 1, 0), 24), disc(15, 236, 268, STEEL, (UL, 0, ZT), n=12), sprocket(58, 20, IRON, (UL, 250, ZT), 8, hub=26), disc(56, 40, 78, CASE, (UL, 116, ZT), (0, 0.25, 1), 22)))
+put("lowdrive", deck(spin([(76, 52), (76, 64), (64, 92), (54, 150), (40, 170), (38, 236), (0, 236)], CASE, (UL, 0, ZT), (0, 1, 0), 24), disc(15, 236, 268, STEEL, (UL, 0, ZT), n=12), sprocket(58, 20, IRON, (UL, 250, ZT), 8, hub=26), disc(56, 40, 78, CASE, (UL, 116, ZT), (0, 0.25, 1), 22)))
 # 그 옆으로 (Fig.27): 종반송 스프로켓
 v0, v1 = Q(UL, 126, ZT + 70), Q(UL + 30, 210, ZT + 170)
 put("vertdrive", sweep([v0, v1], [48, 46], CASE, 20), disc(50, -20, 34, CASE, v1, (0.1, 1, 0), 20, 6), disc(14, 30, 92, STEEL, v1, (0, 1, 0), 12), sprocket(64, 14, IRON, (v1[0], v1[1] + 76, v1[2]), 9, hub=22))
 # T자 앞 구멍에서 위로 (Fig.23): 작은 체인케이스를 지나 끌어모음 쪽으로
 ZS = 48.0
-put("rakedrive", deck(slab(pill((0, ZT + 14), (-8, ZS), 84, 56, 12), 84, 132, CASE), slab(pill((0, ZT + 14), (-8, ZS), 92, 64, 12), 102, 112, CASE), disc(36, 132, 176, CASE, (-8, 0, ZS), n=18), disc(15, 176, 236, STEEL, (-8, 0, ZS), n=12), disc(34, 132, 146, CASE, (0, 0, ZT + 14), n=16)))
+put("rakedrive", deck(disc(68, 58, 84, CASE, (-6, 0, ZB + 38), n=26), slab(pill((-6, ZB + 38), (-8, ZS), 78, 56, 12), 84, 132, CASE), slab(pill((-6, ZB + 38), (-8, ZS), 86, 64, 12), 102, 112, CASE), disc(36, 132, 176, CASE, (-8, 0, ZS), n=18), disc(15, 176, 236, STEEL, (-8, 0, ZS), n=12), disc(34, 132, 146, CASE, (-6, 0, ZB + 38), n=16)))
 # 기둥 옆으로 (Fig.26): 왼쪽 하부·상반송
 UD, ZD = 250.0, 610.0
 b0, b1 = np.array([XC, 520, ZC - 40]), Q(UD, 300, ZD)
