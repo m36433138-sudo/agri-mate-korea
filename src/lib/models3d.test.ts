@@ -8,6 +8,7 @@ import {
 } from "./model3d";
 import { MODELS_3D, model3dOf, modelPath } from "./models3d";
 import { PLANTING } from "./planting3d";
+import { PLANTER_VERSIONS } from "./planterVersions3d";
 import { SHAFTS } from "./shafts3d";
 import { AXLE_6, PLANTING_6, SHAFTS_6 } from "./yr6d3d";
 
@@ -138,6 +139,45 @@ describe("YR6D 모형", () => {
     expect(PLANTING_6.whole.units?.at).toEqual([600, 0, -600]);
     expect(SHAFTS_6.whole.names?.find((n) => n.text === "뒤차축")?.tip[0]).toBe(1118 - 155);
     expect(SHAFTS_6.whole.names?.find((n) => n.text === "미션 (앞)")?.tip[0]).toBe(SHAFTS.whole.names?.find((n) => n.text === "미션 (앞)")?.tip[0]);
+  });
+});
+
+describe.each(PLANTER_VERSIONS.map((m) => [`${m.model} ${m.short}`, m] as const))("DA · DAG 부품책 %s", (_, m) => {
+  const base = MODELS_3D.find((x) => x.id === m.id && !x.version)!;
+  it("모형과 도면 안의 번호는 바탕 모델 그대로이고, 그림 번호만 제 책의 것이다", () => {
+    expect([m.file, m.path, m.parts.map((p) => p.key)]).toEqual([base.file, base.path, base.parts.map((p) => p.key)]);
+    const plain = (x: Model3d) => x.parts.map((p) => [noOf(p, "L"), noOf(p, "R")].map((n) => n.replace(/^Fig\.\d+$/, "Fig")));
+    expect(plain(m)).toEqual(plain(base));
+    for (const [i, g] of m.groups.entries()) for (const s of ["L", "R"] as Side[]) {
+      expect(!!g.fig[s]).toBe(!!base.groups[i].fig[s]);
+      if (g.fig[s]) expect(g.fig[s]).not.toBe(base.groups[i].fig[s]);
+    }
+    expect(JSON.stringify([m.parts, m.groups, m.whole, m.about])).not.toMatch(/undefined|NaN/);
+  });
+  it("바탕 책의 기대번호나 옛 번호를 알려 주는 말이 남지 않는다", () => {
+    const old = new Set(base.parts.flatMap((p) => p.note?.match(/F\d{6}/g) ?? []));
+    expect(m.parts.filter((p) => (p.note?.match(/F\d{6}/g) ?? []).some((x) => old.has(x))).map((p) => p.key)).toEqual([]);
+    for (const p of m.parts) expect(p.note ?? "").not.toContain(p.code);
+  });
+});
+
+describe("DA · DAG 부품책의 부품번호", () => {
+  const code = (id: string, model: string, key: string, s: Side = "L") => codeOf(partOfKey(model3dOf(id, model), key)!, s);
+  it("네 책이 같이 바뀐 것은 새 번호로 나온다", () => {
+    for (const v of ["YR8DA", "YR8DAG"]) {
+      expect([code("axle", v, "47-1"), code("axle", v, "51-3"), code("planting", v, "111-42"), code("planting", v, "111-42", "R")]).toEqual(["1C723C-21030", "1C7500-23480", "1C723C-66771", "1C723C-66781"]);
+      expect(code("shafts", v, "64-3")).toBe("1C7200-26112");
+    }
+  });
+  it("책마다 다른 것은 그 책의 번호로 나온다", () => {
+    expect(["YR6DA", "YR6DAG"].map((v) => code("axle6", v, "47-5"))).toEqual(["1C7100-21101-1", "1C7100-21102"]);
+    expect([model3dOf("planting", "YR8DA"), model3dOf("planting", "YR8DAG"), model3dOf("planting6", "YR6DA"), model3dOf("planting6", "YR6DAG")].map((m) => codeOf(partOfKey(m, "102-17")!, "L")))
+      .toEqual(["1C740C-62301", "1C740C-62302", "1C740C-62301", "1C740C-62302"]);
+    expect(partOfKey(model3dOf("shafts", "YR8DAG"), "64-15")?.note).toBe("새 번호 1C7230-26212 (도면 15-1, 2026년 2월부터)");
+  });
+  it("긴 축은 조 수를 따라간다", () => {
+    expect(code("shafts6", "YR6DAG", "54-1")).toBe(codeOf(partOfKey(SHAFTS_6, "54-1")!, "L"));
+    expect(code("shafts", "YR8DAG", "54-1")).toBe(codeOf(partOfKey(SHAFTS, "54-1")!, "L"));
   });
 });
 

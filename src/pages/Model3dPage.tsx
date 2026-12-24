@@ -13,19 +13,20 @@ import { ModelSheet } from "@/components/model3d/ModelSheet";
 import { useModelSheets } from "@/components/model3d/modelSheets";
 import type { Hit, ModelView } from "@/components/model3d/ModelScene";
 import { figLabel, sheetName } from "@/lib/diagramBook";
-import { SIDE_NAME, codeOf, groupOf, groupsOn, noOf, onlySide, partOfKey, partsOfGroup, sideName, type Part3d, type Side } from "@/lib/model3d";
-import { machineOf, unitOf } from "@/lib/machine3d";
-import { detailsOf, model3dOf } from "@/lib/models3d";
+import { SIDE_NAME, codeOf, hrefOf, groupOf, groupsOn, noOf, onlySide, partOfKey, partsOfGroup, sideName, type Part3d, type Side } from "@/lib/model3d";
+import { machineOf, unitOf, versionsOf } from "@/lib/machine3d";
+import { MODELS_3D, detailsOf, model3dOf } from "@/lib/models3d";
 import { cn } from "@/lib/utils";
 
 /**
  * 이앙기 3D (시험): 전체 → 한쪽 → 묶음(분해) 순서로 들어가고, 고른 부품을 부품책 도면과 나란히 본다. 모형마다 주소가 다르다.
+ * 모형 하나를 여러 모델이 같이 쓴다: 위에서 고른 모델(?m=)의 부품책으로 그림 번호와 부품번호가 바뀐다.
  * 보는 자리는 주소에 남긴다 (?side=L&g=50&p=50-5, 전체에서 고른 곳은 ?p=w-table): 휴대폰 뒤로가기는 한 단계 위로.
  */
 export default function Model3dPage({ id }: { id: string }) {
-  const m = model3dOf(id);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
+  const m = model3dOf(id, params.get("m")), versions = versionsOf(m, MODELS_3D);
   const side = params.get("side") === "L" ? "L" : params.get("side") === "R" ? "R" : null;
   // 한쪽에만 있는 묶음과 부품은 그쪽을 볼 때만
   const here = (g: string | null | undefined) => { const s = side ? groupOf(m, g) : null; return s?.fig[side!] ? s : null; };
@@ -44,6 +45,8 @@ export default function Model3dPage({ id }: { id: string }) {
     put("side", next.side); put("g", next.group); put("p", next.part);
     setParams(q, { replace });
   };
+  // 도면 안의 번호가 같아서 모델을 바꿔도 보던 부품이 그대로다
+  const change = (v: string) => { const q = new URLSearchParams(params); if (v !== versions[0].model) q.set("m", v); else q.delete("m"); setParams(q, { replace: true }); };
   const openGroup = (g: string | null, key?: string | null) => { setExplode(1); go({ group: g, part: key ?? null }); };
   const openPart = (p: Part3d) => { setExplode(1); go({ side: onlySide(groupOf(m, p.group)) ?? side ?? "L", group: p.group, part: p.key }); };
   const pick = (hit: Hit | null) => {
@@ -76,6 +79,13 @@ export default function Model3dPage({ id }: { id: string }) {
       <PageHeader title={<span className="flex items-center gap-2"><Button variant="ghost" size="icon" className="-ml-2 h-9 w-9" aria-label="부품 도면으로" onClick={() => navigate("/diagrams")}><ArrowLeft className="h-5 w-5" /></Button>{m.title} 3D <Badge variant="secondary" className="shrink-0">{m.model} 시험</Badge></span>}
         sub={!side ? m.whole.hint : "끌면 돌아가고, 두 손가락(마우스 휠)으로 키워요."} />
 
+      {versions.length > 1 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <Segmented label="모델" value={m.model} onChange={change} options={versions.map((v) => ({ value: v.model, label: v.model }))} />
+          <p className="text-xs text-muted-foreground">{m.model} 부품책으로 봐요</p>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start">
         <div className="space-y-3 lg:sticky lg:top-20">
           <div className="relative overflow-hidden rounded-xl border bg-gradient-to-b from-slate-100 to-slate-300 dark:from-slate-600 dark:to-slate-800">
@@ -84,7 +94,7 @@ export default function Model3dPage({ id }: { id: string }) {
                 onSide={(s) => go({ side: s, group: null, part: null })} onGroup={(g) => openGroup(g)} onPart={(k) => openPart(partOfKey(m, k)!)} />
             </Suspense>
             <nav aria-label="보는 자리" className={cn("absolute left-2 top-2 flex flex-wrap items-center gap-0.5 rounded-lg bg-card/90 px-1 text-xs font-medium shadow-sm", spec ? "max-w-[calc(100%-3.75rem)]" : "max-w-[calc(100%-6.5rem)]")}>
-              {home && <><button type="button" title="이앙기 전체에서 보기" aria-label="이앙기 전체에서 보기" onClick={() => navigate(`${machine.path}?a=${home.area}&u=${home.key}`)} className="flex h-9 items-center gap-1.5 rounded px-2 text-primary"><Tractor className="h-4 w-4" /><span className="hidden sm:inline">이앙기</span></button><ChevronRight className="h-3 w-3 text-muted-foreground" /></>}
+              {home && <><button type="button" title="이앙기 전체에서 보기" aria-label="이앙기 전체에서 보기" onClick={() => navigate(hrefOf(machine, { a: home.area, u: home.key }))} className="flex h-9 items-center gap-1.5 rounded px-2 text-primary"><Tractor className="h-4 w-4" /><span className="hidden sm:inline">이앙기</span></button><ChevronRight className="h-3 w-3 text-muted-foreground" /></>}
               <button type="button" disabled={!side} onClick={() => go({ side: null, group: null, part: null })} className={cn("h-9 rounded px-2", side ? "text-primary" : "font-bold")}>전체</button>
               {side && <><ChevronRight className="h-3 w-3 text-muted-foreground" /><button type="button" disabled={!spec} onClick={() => go({ group: null, part: null })} className={cn("h-9 rounded px-2", spec ? "text-primary" : "font-bold")}>{spec ? <><span className="sm:hidden">{SIDE_NAME[side]}</span><span className="hidden sm:inline">{sideName(m, side)}</span></> : sideName(m, side)}</button></>}
               {spec && <><ChevronRight className="h-3 w-3 text-muted-foreground" /><span className="px-2 py-2 font-bold">{spec.name}</span></>}

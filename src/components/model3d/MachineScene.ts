@@ -55,11 +55,13 @@ export class MachineScene extends Stage {
     const found = await this.parts(this.machine.file);
     if (this.gone) return;
     for (const f of found) {
+      const unit = unitOfMesh(f.name);
+      if (!unitOf(this.machine, unit)) continue;   // 이 모델에는 없는 것 (자율주행 장치는 G 모델만)
       const mesh = new Mesh(f.geometry, this.kit.paint);
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(f.matrix);
       this.scene.add(mesh);
-      this.pieces.push({ unit: unitOfMesh(f.name), mesh, lines: null, box: f.box, tip: tipOf(mesh, f.box), shown: "solid" });
+      this.pieces.push({ unit, mesh, lines: null, box: f.box, tip: tipOf(mesh, f.box), shown: "solid" });
     }
     this.resize();
     this.show(this.view, false, true);

@@ -1,10 +1,11 @@
-import type { Vec } from "./model3d";
 import { YH6115 } from "./combine3d";
+import { hrefOf, type Vec } from "./model3d";
 import { MODEL_FILES } from "./modelFiles";
+import { PLANTER_BOOKS } from "./planterBooks";
 
 /**
  * 기계 전체 3D(이앙기 YR8D · YR6D, 콤바인 예취부 YH6115)의 부위표: 부위(area) → 묶음(unit) → 부품책 도면(figs).
- * 두 이앙기는 부위와 묶음이 같고 그림 번호만 다르다. 콤바인 예취부의 표는 combine3d.ts에 있다. 모형(src/assets/models/yr8d.glb.gz · yr6d.glb.gz)은 겉모습만 있고, 부품 하나하나는 도면이나 자세한 모형(models3d.ts)에서 본다.
+ * 두 이앙기는 부위와 묶음이 같고 그림 번호만 다르다. 이름 뒤에 글자가 더 붙은 모델(DA, DAG)은 같은 모형을 제 부품책으로 보는 것(version)이라 화면에서 모델을 골라 바꾼다. 콤바인 예취부의 표는 combine3d.ts에 있다. 모형(src/assets/models/yr8d.glb.gz · yr6d.glb.gz)은 겉모습만 있고, 부품 하나하나는 도면이나 자세한 모형(models3d.ts)에서 본다.
  * 부품책의 그림 번호는 모두 어느 한 묶음(또는 OTHER_FIGS)에 한 번씩만 들어간다: 어떤 도면이든 기계 어디인지 찾아갈 수 있어야 한다.
  * 이 파일은 three.js를 부르지 않아서 어느 화면에서나 써도 된다.
  */
@@ -50,6 +51,8 @@ export type Machine = {
   only?: string;
   /** Unit.alt의 사양 */
   alt?: { name: string; note: string };
+  /** 같은 모형을 다른 부품책으로 보는 모델: 주소는 같고 ?m=모델이 붙는다 */
+  version?: boolean;
 };
 
 const AREAS: Area[] = [
@@ -156,42 +159,40 @@ const UNITS_8: Unit[] = [
   u("fert", "furrow", "작구 · 복토판", "비료 골을 내고 덮는 것", "203 199 200"),
 ];
 
-/** 기계 어디라고 할 자리가 없는 도면: 명판, 부대품, 설명서, 키트, 직진(G) 사양의 안테나 */
-const others = (antenna: string, plates: string, kits: string): Machine["others"] => [
-  { name: "직진(G) 사양 안테나 · 스위치", figs: antenna.split(" ") },
-  { name: "명판 · 설명서", figs: plates.split(" ") },
-  { name: "부대품 · 부품 키트", figs: kits.split(" ") },
+/** 자율주행(G) 모델에만 있는 것. 모형에는 늘 들어 있고, 표에 없는 모델에서는 그리지 않는다 */
+const AUTO: Area = { key: "auto", name: "자율주행", hint: "안테나와 아치, 자동 스위치, 공구박스", tag: "antenna", dir: [-1, 0.55, -0.8], around: ["trays"] };
+const AUTO_UNITS: Unit[] = [
+  u("auto", "antenna", "안테나 · 아치", "머리 위 안테나와 그것을 받치는 흰 관, 배선", ""),
+  u("auto", "autobox", "자동 스위치 · 공구박스", "오른쪽 예비묘대의 자동 스위치, 아이솔레이터, 공구박스", ""),
 ];
-
-/** YR6D 부품책(0CNP6-M04331)의 그림 번호 */
-const FIGS_6: Record<string, string> = {
-  bonnet: "71 217", panel: "72 216", wheel: "81 82 218", column: "83 219 220 221", levers: "89 222 94 95", pedals: "91 85 86 84 87 88", shift: "90 92 223 93",
-  deck: "73 74", sidestep: "75 76", seat: "77 78 79",
-  frame: "67 215", frontframe: "68", jointframe: "21",
-  engine: "1 203", aircleaner: "2", radiator: "4 3", muffler: "5", belt: "20", tank: "6", fuelline: "7",
-  battery: "16", relay: "14 205 15 17 18", controller: "19 209",
-  mission: "22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39", hst: "40 210", pump: "41 211 42 212", valve: "44", steer: "43 45 213 80",
-  front: "46 47 48 49 50", fwheel: "62 214",
-  rear: "51 52 54 55 56 57 59", sideclutch: "58 60", rwheel: "61",
-  rshaft: "53", ptoshaft: "65 66",
-  liftcyl: "8 9", links: "69 70", hitch: "115 116 117 118", rolling: "10 11 12 13 204", pto: "63 64 96 97 98",
-  rotor: "99 103 108 109 197 198", beam: "101 102", center: "100", pshafts: "104", floats: "119 120 121 122 123", levelrotor: "110 225 111 112 113 114", pframe: "145 146 147", guards: "148", pickup: "124 125 126 127 149",
-  table: "128", tabletop: "129 137 138", tablefeed: "132 133 134 135 136 142 105", press: "131 130 139 140 141", rail: "143 199 144", lateral: "106 107",
-  trays: "153 228 150 226 151", mirror: "152 227", cmarker: "155", smarker: "156", marker: "157 158", markerunit: "154",
-  hopper: "176 191 192 167", meter: "180 179 181 182 183 184 185 186 170", blower: "178 177 168 169", airtank: "171", fframe: "172 166 173 187", fhoses: "174 175 190", furrow: "189 188",
-};
 const WORDS_6: Record<string, Partial<Unit>> = { sidestep: { name: "보조발판 · 손잡이", hint: "딛고 오르는 발판과 보조바" }, table: { hint: "묘탑재대 조립" }, jointframe: { hint: "미션과 뒤차축을 잇는 관" } };
+
+/** 기계 어디라고 할 자리가 없는 도면: 명판, 부대품, 설명서, 키트, 직진(D) 사양의 안테나 */
+const others = (antenna: string, plates: string, kits: string): Machine["others"] => [
+  { name: "직진(D) 사양 안테나 · 스위치", figs: antenna }, { name: "명판 · 설명서", figs: plates }, { name: "부대품 · 부품 키트", figs: kits },
+].flatMap((o) => (o.figs ? [{ ...o, figs: o.figs.split(" ") }] : []));
 
 export const YR8D: Machine = {
   id: "yr8d", path: "/diagrams/yr8d3d", file: MODEL_FILES.yr8d, model: "YR8D", label: "YR8D", book: { edition: "0CNP6-M04321" }, title: "이앙기 전체", short: "이앙기 전체", dir: [-1, 0.5, 0.95],
   areas: AREAS, around: ["frame", "fwheel", "rwheel", "beam"], rest: "명판, 부대품, 키트",
   units: UNITS_8, others: others("224 225 226 242", "173 179 246 208 209", "174 175 176 218 177 178 219 210 211 220"),
 };
-export const YR6D: Machine = {
-  ...YR8D, id: "yr6d", path: "/diagrams/yr6d3d", file: MODEL_FILES.yr6d, model: "YR6D", label: "YR6D", book: { edition: "0CNP6-M04331" },
-  units: UNITS_8.map((x) => ({ ...x, ...WORDS_6[x.key], figs: FIGS_6[x.key].split(" ") })), others: others("206 207 208 224", "159 193 194 165 229", "160 161 162 163 164 195 200 201 196 202"),
-};
+/** 같은 기계를 다른 부품책으로 */
+function inBook(base: Machine, model: string, more: Partial<Machine> = { version: true }): Machine {
+  const book = PLANTER_BOOKS[model], words = model.startsWith("YR6") ? WORDS_6 : {};
+  const units = [...UNITS_8, ...AUTO_UNITS].flatMap((x) => (book.figs[x.key] ? [{ ...x, ...words[x.key], figs: book.figs[x.key].split(" ") }] : []));
+  return { ...base, model, label: model, book: { edition: book.edition }, units, areas: units.some((x) => x.area === AUTO.key) ? [...AREAS, AUTO] : AREAS, others: others(...book.others), ...more };
+}
+export const YR6D: Machine = inBook(YR8D, "YR6D", { id: "yr6d", path: "/diagrams/yr6d3d", file: MODEL_FILES.yr6d });
+export const [YR8DA, YR8DAG] = ["YR8DA", "YR8DAG"].map((m) => inBook(YR8D, m));
+export const [YR6DA, YR6DAG] = ["YR6DA", "YR6DAG"].map((m) => inBook(YR6D, m));
+
+/** 3D 모형마다 하나 */
 export const MACHINES: Machine[] = [YR8D, YR6D, YH6115];
+/** 화면에서 고를 수 있는 모델까지 모두: 같은 모형은 나온 순서대로 */
+export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR6D, YR6DA, YR6DAG, YH6115];
+/** 같은 모형을 쓰는 모델들 */
+export const versionsOf = <T extends { id: string }>(m: T, all: readonly T[]): T[] => all.filter((x) => x.id === m.id);
 
 /** 모형 조각 → 묶음 (rotor-3 → rotor) */
 export const unitOfMesh = (mesh: string): string => mesh.replace(/-\d+$/, "");
@@ -206,7 +207,7 @@ export const seeThrough = (m: Machine, bare: boolean, selected: string | null): 
 
 const nameOf = (model: string | null | undefined) => (model ?? "").trim().toUpperCase();
 /** 3D가 있는 기종이면 그 기계 */
-export const machineOf = (model: string | null | undefined): Machine | null => MACHINES.find((m) => m.model === nameOf(model)) ?? null;
+export const machineOf = (model: string | null | undefined): Machine | null => ALL_MACHINES.find((m) => m.model === nameOf(model)) ?? null;
 /** 이 부품책의 도면인가 */
 export const inMachineBook = (m: Machine, d: { title: string; model_name?: string | null; catalog_edition?: string | null }): boolean =>
   nameOf(d.model_name) === m.model && ("edition" in m.book ? !!d.catalog_edition?.startsWith(m.book.edition) : inPart(d.title, m.book.part));
@@ -216,7 +217,7 @@ export const inPart = (title: string, part: string): boolean => new RegExp(`(^|\
 /** 이 그림이 기계 어디인지 보여 주는 주소 */
 export function machinePath(m: Machine, fig: string | null | undefined, code?: string | null): string | null {
   const x = unitOfFig(m, fig);
-  return x ? `${m.path}?a=${x.area}&u=${x.key}&f=${fig}${code ? `&p=${encodeURIComponent(code)}` : ""}` : null;
+  return x ? hrefOf(m, { a: x.area, u: x.key, f: fig, p: code }) : null;
 }
 
 export type PartFound = { unit: Unit | null; fig: string; codes: string[]; n: number };
@@ -243,9 +244,16 @@ export function placeChips(items: readonly ChipIn[], view: { w: number; h: numbe
   for (const up of [true, false]) {
     const own = items.filter((i) => i.up === up).sort((a, b) => a.x - b.x);
     if (!own.length) continue;
-    const rows = Math.min(own.length, Math.ceil((own.reduce((a, i) => a + i.w + gap, 0) + gap) / view.w * 1.04));
-    for (let r = 0; r < rows; r++) {
-      const line = own.filter((_, i) => i % rows === r), y = up ? view.top + height / 2 + r * (height + gap) : view.h - gap - height / 2 - r * (height + gap);
+    // 줄마다 너비가 비슷하게 차례로 나눠 담고, 넘치는 줄이 있으면 한 줄 늘린다
+    const wide = (l: ChipIn[]) => l.reduce((a, i) => a + i.w + gap, gap);
+    let lines: ChipIn[][] = [];
+    for (let rows = Math.ceil(wide(own) / view.w); rows <= own.length; rows++) {
+      lines = Array.from({ length: rows }, () => []);
+      for (const i of own) lines.reduce((a, l) => (wide(l) < wide(a) ? l : a)).push(i);
+      if (lines.every((l) => wide(l) <= view.w)) break;
+    }
+    for (const [r, line] of lines.entries()) {
+      const y = up ? view.top + height / 2 + r * (height + gap) : view.h - gap - height / 2 - r * (height + gap);
       const at = line.map((i) => Math.min(view.w - gap - i.w / 2, Math.max(gap + i.w / 2, i.x)));
       for (let i = 1; i < line.length; i++) at[i] = Math.max(at[i], at[i - 1] + (line[i - 1].w + line[i].w) / 2 + gap);
       let end = view.w - gap;
