@@ -54,7 +54,7 @@ const ErrorCodeLog = lazy(() => import("@/pages/ErrorCodeLog"));
 const BladeSharpening = lazy(() => import("@/pages/BladeSharpening"));
 const ReceivablesPage = lazy(() => import("@/pages/ReceivablesPage"));
 const DiagramsPage = lazy(() => import("@/pages/DiagramsPage"));
-const AxleModelPage = lazy(() => import("@/pages/AxleModelPage"));
+const Model3dPage = lazy(() => import("@/pages/Model3dPage"));
 const ExpensesPage = lazy(() => import("@/pages/ExpensesPage"));
 const PurchasesPage = lazy(() => import("@/pages/PurchasesPage"));
 const PartSalesPage = lazy(() => import("@/pages/PartSalesPage"));
@@ -145,7 +145,8 @@ const App = () => (
                         <Route path="/parts" element={<ProtectedRoute requiredPermission="view_parts"><PartsList /></ProtectedRoute>} />
                         <Route path="/part-sales" element={<ProtectedRoute requiredPermission="view_part_sales"><PartSalesPage /></ProtectedRoute>} />
                         <Route path="/diagrams" element={<ProtectedRoute requiredPermission="view_diagrams"><DiagramsPage /></ProtectedRoute>} />
-                        <Route path="/diagrams/axle3d" element={<ProtectedRoute requiredPermission="view_diagrams"><AxleModelPage /></ProtectedRoute>} />
+                        <Route path="/diagrams/axle3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Model3dPage key="axle" id="axle" /></ProtectedRoute>} />
+                        <Route path="/diagrams/planting3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Model3dPage key="planting" id="planting" /></ProtectedRoute>} />
                         <Route path="/repair-templates" element={<ProtectedRoute requiredPermission="view_repair_templates"><RepairTemplates /></ProtectedRoute>} />
                         <Route path="/chat" element={<ChatBot />} />
                         <Route path="/knowledge" element={<ProtectedRoute requiredPermission="view_knowledge"><KnowledgeBase /></ProtectedRoute>} />

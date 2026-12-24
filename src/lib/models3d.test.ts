@@ -1,0 +1,160 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { AXLE } from "./axle3d";
+import {
+  codeOf, explodedOffsets, groupOf, labelPlan, meshPart, meshesOf, noOf, partOfKey, partOnSheet, partsOfGroup, placeLabels,
+  type Bounds, type Model3d, type Side,
+} from "./model3d";
+import { MODELS_3D, model3dOf, modelPath } from "./models3d";
+import { PLANTING } from "./planting3d";
+
+/** 모형 파일의 부품 이름 (GLB 머리말만 읽는다) */
+const meshNames = (m: Model3d) => {
+  const b = readFileSync(`public${m.file.split("?")[0]}`);
+  const doc = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString("utf8")) as { nodes: { name?: string; mesh?: number }[] };
+  return new Set(doc.nodes.filter((n) => n.mesh !== undefined).map((n) => n.name!));
+};
+const box = (x: number, y: number, z: number, s = 10): Bounds => ({ min: [x - s, y - s, z - s], max: [x + s, y + s, z + s] });
+
+describe.each(MODELS_3D.map((m) => [m.title, m] as const))("%s 부품표", (_, m) => {
+  const names = meshNames(m);
+  it("모형에 있는 것과 부품표가 하나도 어긋나지 않는다", () => {
+    const only = new Set([m.whole.ghost, ...(m.whole.zones ?? []).map((z) => z.key)]);
+    expect(m.parts.filter((p) => !names.has(p.key)).map((p) => p.key)).toEqual([]);
+    expect([...names].filter((n) => !only.has(n) && !partOfKey(m, meshPart(n)))).toEqual([]);
+    expect([...only].filter((n) => n && !names.has(n))).toEqual([]);
+    expect([...m.shells, ...(m.whole.units?.show ?? []), m.whole.tag.mesh].filter((n) => !names.has(n))).toEqual([]);
+    expect(new Set(m.parts.map((p) => p.key)).size).toBe(m.parts.length);
+  });
+  it("부품마다 묶음 안에 자리가 하나 있고, 흐리게 보이는 것은 다른 묶음의 부품이다", () => {
+    for (const g of m.groups) {
+      const placed = [...g.lines.flatMap((l) => l.order), ...Object.keys(g.with ?? {})];
+      expect(new Set(placed).size).toBe(placed.length);
+      const own = partsOfGroup(m, g.key).flatMap((p) => meshesOf(p.key, names));
+      expect(own.filter((k) => !placed.includes(k))).toEqual([]);
+      expect(placed.filter((k) => !own.includes(k)).sort()).toEqual([...g.ghost].sort());
+      expect(g.ghost.every((k) => partOfKey(m, meshPart(k))?.group !== g.key)).toBe(true);
+      for (const w of Object.values(g.with ?? {})) expect(placed).toContain(w.of);
+    }
+    expect(m.parts.filter((p) => !groupOf(m, p.group))).toEqual([]);
+  });
+  it("같은 도면 안에서 번호가 겹치지 않고, 부품번호의 모양이 맞다", () => {
+    for (const s of ["L", "R"] as Side[]) for (const fig of new Set(m.groups.map((g) => g.fig[s]))) {
+      const nos = [...new Set(m.groups.filter((g) => g.fig[s] === fig).flatMap((g) => partsOfGroup(m, g.key)).map((p) => `${noOf(p, s)} ${codeOf(p, s)}`))].map((x) => x.split(" ")[0]);
+      expect(nos.filter((n, i) => nos.indexOf(n) !== i)).toEqual([]);
+    }
+    expect(m.parts.flatMap((p) => [codeOf(p, "L"), codeOf(p, "R")]).filter((c) => !/^[0-9][0-9A-Z]{4,5}-\d{5,6}(-\d)?$/.test(c))).toEqual([]);
+  });
+  it("모든 부품이 번호를 놓을 쪽을 가진다", () => {
+    for (const g of m.groups) for (const s of ["L", "R"] as const) {
+      const plan = labelPlan(g, s);
+      expect(partsOfGroup(m, g.key).filter((p) => !plan.sideOf[p.key])).toEqual([]);
+    }
+  });
+});
+
+describe("앞차축", () => {
+  it("오른쪽 다리는 다른 부품번호를 쓰는 것만 바뀐다", () => {
+    expect(codeOf(partOfKey(AXLE, "47-5")!, "L")).toBe("1C7100-21101-1");
+    expect(codeOf(partOfKey(AXLE, "47-5")!, "R")).toBe("1C7100-21111-1");
+    expect(codeOf(partOfKey(AXLE, "47-9")!, "R")).toBe("1C7230-21910");
+    expect(AXLE.parts.filter((p) => p.right)).toHaveLength(3);
+    expect(partOfKey(AXLE, "없는 것")).toBeNull();
+  });
+  it("오른쪽 다리는 번호를 반대쪽에 놓는다", () => {
+    const g = groupOf(AXLE, "47")!;
+    expect(labelPlan(g, "L").sideOf["47-3"]).toBe(-labelPlan(g, "R").sideOf["47-3"]);
+  });
+});
+
+describe("식부부", () => {
+  it("오른쪽 로터(Fig.112)는 31번부터 번호가 하나씩 밀리고, 시임이 31번이다", () => {
+    const at = (key: string, s: Side) => { const p = partOfKey(PLANTING, key)!; return `${noOf(p, s)} ${codeOf(p, s)}`; };
+    expect(at("111-33", "L")).toBe("33 1C723C-66601");
+    expect(at("111-33", "R")).toBe("34 1C723C-66611");
+    expect(at("111-55", "L")).toBe("55 1C7200-66550");
+    expect(at("111-55", "R")).toBe("31 1C7200-66550");
+    expect(at("111-6", "R")).toBe("6 1C720C-66110");
+    expect(at("111-56", "R")).toBe("56 1C6560-66140");
+    expect(at("102-10", "R")).toBe(at("102-10", "L"));
+  });
+  it("같은 부품의 다른 자리는 한 부품으로 본다", () => {
+    expect(meshPart("102-2b")).toBe("102-2");
+    expect(meshPart("102-40d")).toBe("102-40");
+    expect(meshPart("111-25s")).toBe("111-25s");
+    expect(meshesOf("102-40", meshNames(PLANTING)).sort()).toEqual(["102-40", "102-40b", "102-40c", "102-40d"]);
+  });
+  it("케이스 쪽 묶음은 양쪽이 같이 쓰는 부품만, 로터 쪽 묶음은 한쪽 부품만 담는다", () => {
+    for (const g of PLANTING.groups) expect(partsOfGroup(PLANTING, g.key).every((p) => PLANTING.shared!(p.key) === !!g.shared)).toBe(true);
+  });
+});
+
+describe("분해", () => {
+  it("한 줄로 순서대로, 정한 만큼 띄워 놓는다", () => {
+    const g = groupOf(AXLE, "51")!, keys = g.lines[0].order;
+    const boxes = Object.fromEntries(keys.map((k) => [k, box(0, 0, 0)]));
+    const off = explodedOffsets(g, boxes);
+    const z = keys.map((k) => off[k][2]);
+    for (let i = 1; i < z.length; i++) expect(z[i - 1] - z[i]).toBeCloseTo(20 + g.lines[0].gap);
+    expect(z[0] + z[z.length - 1]).toBeCloseTo(0);
+  });
+  it("볼트·핀은 붙어 있던 부품을 따라가며 조금 더 빠진다", () => {
+    const g = groupOf(AXLE, "47")!;
+    const boxes = Object.fromEntries([...g.lines[0].order, ...Object.keys(g.with!)].map((k, i) => [k, box(0, -i * 20, 0)]));
+    const off = explodedOffsets(g, boxes);
+    expect(off["47-24"][1] - off["47-5"][1]).toBe(46);
+    expect(off["47-22"][2]).toBeGreaterThan(off["47-4"][2]);
+  });
+});
+
+describe("번호표", () => {
+  const view = { w: 360, h: 480, top: 52 };
+  it("같은 쪽 번호는 겹치지 않고 한 줄로 서며, 단추 자리와 칸 밖으로 나가지 않는다", () => {
+    const out = placeLabels(Array.from({ length: 12 }, (_, i) => ({ key: `${i}`, x: 180, y: 60 + i * 5, reach: 20, side: -1 as const })), view, "x");
+    const ys = out.map((o) => o.ly).sort((a, b) => a - b);
+    for (let i = 1; i < ys.length; i++) expect(ys[i] - ys[i - 1]).toBeGreaterThanOrEqual(29);
+    expect(ys[0]).toBeGreaterThanOrEqual(52);
+    expect(ys[ys.length - 1]).toBeLessThanOrEqual(480);
+    expect(new Set(out.map((o) => o.lx)).size).toBe(1);
+  });
+  it("위아래 번호가 가운데에서 만나면 서로 비킨다", () => {
+    const out = placeLabels([{ key: "a", x: 100, y: 200, reach: 0, side: 1 }, { key: "b", x: 105, y: 252, reach: 0, side: -1 }], view, "y");
+    const [a, b] = ["a", "b"].map((k) => out.find((o) => o.key === k)!);
+    expect(Math.abs(a.ly - b.ly) >= 26 || Math.abs(a.lx - b.lx) >= 26).toBe(true);
+  });
+});
+
+describe("도면과 잇기", () => {
+  it("같은 부품번호가 두 번 나오면 그림 번호로 가린다", () => {
+    expect(partOnSheet(AXLE, "47", "L", "47", { part_code: "26106-080252", callout_no: "22" })?.key).toBe("47-22");
+    expect(partOnSheet(AXLE, "47", "L", "47", { part_code: "26106-080252", callout_no: "23" })?.key).toBe("47-23");
+  });
+  it("오른쪽 도면에서는 오른쪽 번호로 찾고, 3-1 같은 새 번호는 3번 부품으로 본다", () => {
+    expect(partOnSheet(AXLE, "48", "R", "47", { part_code: "1C7100-21111-1", callout_no: "5" })?.key).toBe("47-5");
+    expect(partOnSheet(AXLE, "51", "L", "51", { part_code: "1C7500-23480", callout_no: "3-1" })?.key).toBe("51-3");
+    expect(partOnSheet(AXLE, "51", "L", "51", { part_code: "없는번호", callout_no: null })).toBeNull();
+  });
+  it("한 도면을 나눈 묶음은 보고 있는 묶음의 부품을 먼저 고르고, 다른 묶음의 번호도 찾는다", () => {
+    const h = { part_code: "24101-060004", callout_no: "25" };
+    expect(partOnSheet(PLANTING, "111", "L", "111s", h)?.key).toBe("111-25s");
+    expect(partOnSheet(PLANTING, "111", "L", "111g", h)?.key).toBe("111-25");
+    expect(partOnSheet(PLANTING, "112", "R", "111g", { part_code: "1C720C-66620", callout_no: "35" })?.key).toBe("111-34");
+    expect(partOnSheet(PLANTING, "112", "R", "111g", { part_code: "1C723C-66612", callout_no: "34-1" })?.key).toBe("111-33");
+    expect(partOnSheet(PLANTING, "102", "L", "102c", { part_code: "1C7500-62651", callout_no: "35-1" })?.key).toBe("102-35");
+  });
+  it("3D로 있는 도면만 주소를 준다", () => {
+    expect(modelPath("YR8D", "47")).toBe("/diagrams/axle3d?side=L&g=47");
+    expect(modelPath("YR8D", "48", "1C7100-21111-1")).toBe("/diagrams/axle3d?side=R&g=47&p=47-5");
+    expect(modelPath("YR8D", "50", "1E8450-59060")).toBe("/diagrams/axle3d?side=L&g=50&p=50-8");
+    expect(modelPath("YR8D", "52")).toBeNull();
+    expect(modelPath("YR6D", "47")).toBeNull();
+    expect(modelPath("YR8D", null)).toBeNull();
+  });
+  it("여러 묶음으로 나눈 도면은 고른 부품의 묶음을 열고, 없으면 묶음을 고르게 한다", () => {
+    expect(modelPath("YR8D", "102")).toBe("/diagrams/planting3d?side=L");
+    expect(modelPath("YR8D", "102", "1C7200-62620")).toBe("/diagrams/planting3d?side=L&g=102o&p=102-41");
+    expect(modelPath("YR8D", "112", "1C723C-66611")).toBe("/diagrams/planting3d?side=R&g=111a&p=111-33");
+    expect(model3dOf("planting")).toBe(PLANTING);
+    expect(model3dOf("없는 것")).toBe(AXLE);
+  });
+});

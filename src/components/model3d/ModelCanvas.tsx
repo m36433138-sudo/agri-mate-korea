@@ -1,44 +1,55 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { AXLE_GROUPS, SIDE_NAME, codeOf, groupOf, labelPlan, partsOfGroup, placeLabels, type AxleGroup, type LabelIn, type Side, type Vec } from "@/lib/axle3d";
-import { AxleScene, TOP, type AxleView } from "./AxleScene";
+import { codeOf, groupOf, labelPlan, noOf, partsOfGroup, placeLabels, sideName, type LabelIn, type Model3d, type Side, type Vec } from "@/lib/model3d";
+import { ModelScene, TOP, type Hit, type ModelView } from "./ModelScene";
 
-export type AxleHandle = { home: () => void; focus: (key: string) => void };
-type Tag = { id: string; text: string; title: string; mesh: string; side: Side; tip?: Vec; no: boolean; go: () => void };
+export type ModelHandle = { home: () => void; focus: (key: string) => void };
+type Tag = { id: string; text: string; title: string; mesh: string; side: Side; tip?: Vec; kind: "no" | "go" | "zone"; go: () => void };
 
 /** 3D 칸: 모형을 그리고, 그 위에 번호표(분해했을 때)나 묶음 이름표를 놓는다 */
-export function AxleCanvas({ view, onPick, onSide, onGroup, handle, className }: {
-  view: AxleView;
-  onPick: (hit: { side: Side; key: string } | null) => void;
+export function ModelCanvas({ model, view, onPick, onSide, onGroup, handle, className }: {
+  model: Model3d;
+  view: ModelView;
+  onPick: (hit: Hit | null) => void;
   onSide: (s: Side) => void;
-  onGroup: (g: AxleGroup) => void;
-  handle: Ref<AxleHandle>;
+  onGroup: (g: string) => void;
+  handle: Ref<ModelHandle>;
   className?: string;
 }) {
-  const host = useRef<HTMLDivElement>(null), scene = useRef<AxleScene | null>(null);
+  const host = useRef<HTMLDivElement>(null), scene = useRef<ModelScene | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "unable" | "failed">("loading");
   const [tries, setTries] = useState(0);
   const now = useRef({ view, onPick });
   now.current = { view, onPick };
 
-  const spec = groupOf(view.group);
+  const spec = groupOf(model, view.group);
   const tags = useMemo<Tag[]>(() => {
-    if (!view.side) return (["L", "R"] as const).map((s) => ({ id: s, text: `${SIDE_NAME[s]} 다리`, title: `${SIDE_NAME[s]} 다리 자세히 보기`, mesh: "47-5", side: s, tip: [0, 330, 0], no: false, go: () => onSide(s) }));
+    if (!view.side) {
+      // 한쪽으로 들어가는 이름표 둘(여러 조면 왼쪽 끝과 오른쪽 끝)과, 고른 곳의 이름만 놓는다. 나머지는 아래 목록에 있다
+      const { tag, units, zones } = model.whole, [x, y, z] = tag.tip, zone = zones?.find((k) => k.key === view.selected);
+      return [
+        ...(["L", "R"] as const).map((s): Tag => ({
+          id: s, text: sideName(model, s), title: `${sideName(model, s)} 자세히 보기`, mesh: units ? "unit" : tag.mesh, side: s, kind: "go", go: () => onSide(s),
+          tip: units ? (s === "L" ? [x, y, z] : [x, y, -z]) : tag.tip,
+        })),
+        ...(zone ? [{ id: zone.key, text: zone.name, title: `${zone.name} 고른 것 풀기`, mesh: zone.key, side: "L", tip: zone.tip, kind: "zone", go: () => now.current.onPick({ zone: zone.key }) } as Tag] : []),
+      ];
+    }
     const side = view.side;
-    if (!spec) return AXLE_GROUPS.filter((g) => g.key !== "63").map((g) => ({ id: g.key, text: g.name, title: `${g.name} 분해해서 보기`, mesh: "47-2", side, tip: g.tip, no: false, go: () => onGroup(g.key) }));
-    return partsOfGroup(spec.key).map((p) => ({
-      id: p.key, text: p.no, title: `${p.no}번 ${p.name} ${codeOf(p, side)}`, mesh: p.key, side, no: true, go: () => now.current.onPick({ side, key: p.key }),
-      tip: p.tip && side === "R" && spec.key === "47" ? [-p.tip[0], p.tip[1], p.tip[2]] : p.tip,
+    if (!spec) return model.groups.flatMap((g): Tag[] => (g.tag ? [{ id: g.key, text: g.name, title: `${g.name} 분해해서 보기`, mesh: partsOfGroup(model, g.key)[0].key, side, tip: g.shared && side === "R" ? [g.tag.tip[0], g.tag.tip[1], -g.tag.tip[2]] : g.tag.tip, kind: "go", go: () => onGroup(g.key) }] : []));
+    return partsOfGroup(model, spec.key).map((p) => ({
+      id: p.key, text: noOf(p, side), title: `${noOf(p, side)}번 ${p.name} ${codeOf(p, side)}`, mesh: p.key, side, kind: "no", go: () => now.current.onPick({ side, key: p.key }),
+      tip: p.tip && side === "R" && spec.tipBack ? [-p.tip[0], p.tip[1], p.tip[2]] : p.tip,
     }));
-  }, [view.side, spec]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 다리 전체에서는 묶음 이름표를 양옆으로 뺀다 (안쪽 = 기어케이스 쪽)
+  }, [model, view.side, spec, view.side ? null : view.selected]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 한쪽 전체에서는 묶음 이름표를 양옆으로 뺀다
   const plan = useMemo(() => {
     if (!view.side) return null;
     if (spec) return labelPlan(spec, view.side);
     const out = view.side === "L" ? 1 : -1;
-    return { across: "x" as const, sideOf: { "47": out, "50": out, "49": -out, "51": -out } as Record<string, 1 | -1> };
-  }, [spec, view.side]);
+    return { across: "x" as const, sideOf: Object.fromEntries(model.groups.flatMap((g) => (g.tag ? [[g.key, (g.tag.side * out) as 1 | -1]] : []))) };
+  }, [model, spec, view.side]);
 
   const chips = useRef(new Map<string, HTMLButtonElement>()), rods = useRef(new Map<string, SVGLineElement>());
   const layout = useRef(() => {});
@@ -74,9 +85,9 @@ export function AxleCanvas({ view, onPick, onSide, onGroup, handle, className }:
 
   useEffect(() => {
     setState("loading");
-    let s: AxleScene;
+    let s: ModelScene;
     try {
-      s = new AxleScene(host.current!, { pick: (h) => now.current.onPick(h), frame: () => layout.current() });
+      s = new ModelScene(host.current!, model, { pick: (h) => now.current.onPick(h), frame: () => layout.current() });
     } catch {
       setState("unable");
       return;
@@ -84,15 +95,15 @@ export function AxleCanvas({ view, onPick, onSide, onGroup, handle, className }:
     scene.current = s;
     s.show(now.current.view, false);
     let off = false;
-    s.load("/models/front-axle.glb?v=1").then(() => { if (!off) setState("ready"); }, (e) => { console.error(e); if (!off) setState("failed"); });
+    s.load().then(() => { if (!off) setState("ready"); }, (e) => { console.error(e); if (!off) setState("failed"); });
     return () => { off = true; scene.current = null; s.dispose(); };
-  }, [tries]);
+  }, [model, tries]);
   useEffect(() => { scene.current?.show(view); }, [view]);
   useEffect(() => { scene.current?.draw(); }, [tags, state]);
   useImperativeHandle(handle, () => ({ home: () => scene.current?.home(), focus: (k) => scene.current?.focus(k) }), []);
 
   return (
-    <div className={cn("relative select-none overflow-hidden", className)} role="group" aria-label="앞차축 3D 모형">
+    <div className={cn("relative select-none overflow-hidden", className)} role="group" aria-label={`${model.short} 3D 모형`}>
       <div ref={host} className="absolute inset-0" />
       {state === "ready" && (
         <>
@@ -104,8 +115,8 @@ export function AxleCanvas({ view, onPick, onSide, onGroup, handle, className }:
             <button key={t.id} type="button" title={t.title} aria-label={t.title} onClick={t.go} style={{ visibility: "hidden" }}
               ref={(e) => { if (e) chips.current.set(t.id, e); else chips.current.delete(t.id); }}
               className={cn("absolute left-0 top-0 whitespace-nowrap rounded-full font-bold shadow-sm ring-1",
-                t.no ? "h-[26px] min-w-[26px] px-1.5 text-[13px] tabular-nums" : "h-9 px-3.5 text-[13px]",
-                view.selected === t.id ? "z-10 bg-amber-400 text-black ring-amber-500" : t.no ? "bg-card text-primary ring-primary/50" : "bg-primary/90 text-primary-foreground ring-primary")}>
+                t.kind === "no" ? "h-[26px] min-w-[26px] px-1.5 text-[13px] tabular-nums" : t.kind === "zone" ? "h-8 px-2.5 text-xs" : "h-9 px-3.5 text-[13px]",
+                view.selected === t.id ? "z-10 bg-amber-400 text-black ring-amber-500" : t.kind === "go" ? "bg-primary/90 text-primary-foreground ring-primary" : "bg-card text-primary ring-primary/50")}>
               {t.text}
             </button>
           ))}

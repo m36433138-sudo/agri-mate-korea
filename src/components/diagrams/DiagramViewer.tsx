@@ -24,7 +24,7 @@ import { printCheckedDiagram } from "@/lib/printDiagram";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isRevisionCallout } from "@/lib/partCodes";
-import { axlePath } from "@/lib/axle3d";
+import { modelPath } from "@/lib/models3d";
 import { figLabel } from "@/lib/diagramBook";
 import { useUserRole } from "@/hooks/useUserRole";
 
@@ -346,7 +346,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
   const pageParts = uniqueCodes.filter((h) => h.part_code.trim());
   const cartShown = !onPickParts && !editing && cartItems.length > 0;
   const trashShown = !!onTrash && !onPickParts && !editing;
-  const model3d = onModel && !isPhoto && !editing ? axlePath(diagram.model_name, figLabel(diagram.title, diagram.model_name).no, selected?.code ?? initialPartCode) : null;
+  const model3d = onModel && !isPhoto && !editing ? modelPath(diagram.model_name, figLabel(diagram.title, diagram.model_name).no, selected?.code ?? initialPartCode) : null;
 
   return (
     <div ref={rootRef} className="space-y-3">
