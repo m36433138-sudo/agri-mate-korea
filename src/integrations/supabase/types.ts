@@ -4727,6 +4727,7 @@ export type Database = {
           prev_state: Json | null
           price: number | null
           related_machine_id: string | null
+          sale_history_id: string | null
           to_customer_id: string | null
           updated_at: string
           updated_by: string | null
@@ -4745,6 +4746,7 @@ export type Database = {
           prev_state?: Json | null
           price?: number | null
           related_machine_id?: string | null
+          sale_history_id?: string | null
           to_customer_id?: string | null
           updated_at?: string
           updated_by?: string | null
@@ -4762,6 +4764,7 @@ export type Database = {
           prev_state?: Json | null
           price?: number | null
           related_machine_id?: string | null
+          sale_history_id?: string | null
           to_customer_id?: string | null
           updated_at?: string
           updated_by?: string | null
@@ -8970,6 +8973,7 @@ export type Database = {
         Args: { p_host: string; p_unit: string }
         Returns: Json
       }
+      _old_sale_history: { Args: { p_machine: string }; Returns: string }
       _party_core: { Args: { p: string }; Returns: string }
       _party_keys: { Args: { p: string }; Returns: string[] }
       _prep_items_of: { Args: { p_labels: string[] }; Returns: Json }
@@ -9076,6 +9080,15 @@ export type Database = {
       _tax_won: {
         Args: { p: string; p_at: number; p_what: string }
         Returns: number
+      }
+      _trade_in_link: {
+        Args: {
+          p_machine: string
+          p_price: number
+          p_sale: string
+          p_trade: string
+        }
+        Returns: string
       }
       _trash_block_reason: { Args: { p_tx: number }; Returns: string }
       _trash_block_reason_before_tax: {
@@ -9564,6 +9577,7 @@ export type Database = {
         Args: { p_force?: boolean; p_invoice: string; p_purchases: string[] }
         Returns: Json
       }
+      link_trade_in: { Args: { p: Json }; Returns: Json }
       list_chat_staff: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -9973,6 +9987,7 @@ export type Database = {
         Returns: Json
       }
       trade_in_machine: { Args: { p: Json }; Returns: string }
+      trade_link_options: { Args: { p_customer: string }; Returns: Json }
       transfer_parts: {
         Args: {
           _by_name?: string
