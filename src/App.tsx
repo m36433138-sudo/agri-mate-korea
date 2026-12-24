@@ -56,8 +56,8 @@ const BladeSharpening = lazy(() => import("@/pages/BladeSharpening"));
 const ReceivablesPage = lazy(() => import("@/pages/ReceivablesPage"));
 const DiagramsPage = lazy(() => import("@/pages/DiagramsPage"));
 // 3D는 화면 코드·그리는 코드·모형 파일을 같이 받는다 (차례로 받으면 그만큼 늦게 뜬다)
-const Model3dPage = lazy(() => { warm3d(window.location.pathname); return import("@/pages/Model3dPage"); });
-const Machine3dPage = lazy(() => { warm3d(window.location.pathname); return import("@/pages/Machine3dPage"); });
+const Model3dPage = lazy(() => { warm3d(window.location.pathname + window.location.search); return import("@/pages/Model3dPage"); });
+const Machine3dPage = lazy(() => { warm3d(window.location.pathname + window.location.search); return import("@/pages/Machine3dPage"); });
 const ExpensesPage = lazy(() => import("@/pages/ExpensesPage"));
 const PurchasesPage = lazy(() => import("@/pages/PurchasesPage"));
 const PartSalesPage = lazy(() => import("@/pages/PartSalesPage"));

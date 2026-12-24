@@ -142,12 +142,25 @@ describe("YR6D 모형", () => {
   });
 });
 
-describe.each(PLANTER_VERSIONS.map((m) => [`${m.model} ${m.short}`, m] as const))("DA · DAG 부품책 %s", (_, m) => {
+/** 신모델 책은 도면 안의 번호까지 다시 매겼다 */
+const fresh = (m: Model3d) => ["YR08", "YR06"].includes(m.model);
+
+describe.each(PLANTER_VERSIONS.map((m) => [`${m.model} ${m.short}`, m] as const))("다른 부품책 %s", (_, m) => {
   const base = MODELS_3D.find((x) => x.id === m.id && !x.version)!;
   it("모형과 도면 안의 번호는 바탕 모델 그대로이고, 그림 번호만 제 책의 것이다", () => {
     expect([m.file, m.path, m.parts.map((p) => p.key)]).toEqual([base.file, base.path, base.parts.map((p) => p.key)]);
     const plain = (x: Model3d) => x.parts.map((p) => [noOf(p, "L"), noOf(p, "R")].map((n) => n.replace(/^Fig\.\d+$/, "Fig")));
-    expect(plain(m)).toEqual(plain(base));
+    if (!fresh(m)) expect(plain(m)).toEqual(plain(base));
+    // 한 도면 안에서 같은 번호를 두 부품이 쓰지 않는다 (볼트를 두 자리에 끼우는 것은 부품번호가 같다)
+    for (const s of ["L", "R"] as Side[]) {
+      const seen = new Map<string, string>();
+      for (const g of m.groups) for (const p of g.fig[s] ? partsOfGroup(m, g.key) : []) {
+        if (p.group !== g.key || noOf(p, s).startsWith("Fig")) continue;
+        const at = `${g.fig[s]}-${noOf(p, s)}`;
+        expect(seen.get(at) ?? codeOf(p, s), at).toBe(codeOf(p, s));
+        seen.set(at, codeOf(p, s));
+      }
+    }
     for (const [i, g] of m.groups.entries()) for (const s of ["L", "R"] as Side[]) {
       expect(!!g.fig[s]).toBe(!!base.groups[i].fig[s]);
       if (g.fig[s]) expect(g.fig[s]).not.toBe(base.groups[i].fig[s]);
@@ -248,5 +261,22 @@ describe("도면과 잇기", () => {
     expect(modelPath("YR8D", "112", "1C723C-66611")).toBe("/diagrams/planting3d?side=R&g=111a&p=111-33");
     expect(model3dOf("planting")).toBe(PLANTING);
     expect(model3dOf("없는 것")).toBe(AXLE);
+  });
+});
+
+describe("신모델 YR08 · YR06 부품책", () => {
+  const at = (id: string, model: string, key: string) => { const p = partOfKey(model3dOf(id, model), key)!; return (["L", "R"] as Side[]).map((s) => `${noOf(p, s)} ${codeOf(p, s)}`); };
+  it("새로 매긴 도면 번호와 새 부품번호로 나온다", () => {
+    for (const [v, six] of [["YR08", ""], ["YR06", "6"]]) {
+      expect(at(`axle${six}`, v, "47-22")[0]).toBe("23 26106-080252");
+      expect(at(`axle${six}`, v, "47-21")[0]).toBe("11 172B02-36350");
+      expect(at(`planting${six}`, v, "111-33")).toEqual(["38 1C7890-66160", "38 1C7890-66360"]);
+      expect(at(`planting${six}`, v, "111-4")).toEqual(["6 1C7890-66060", "12 1C7890-66260"]);
+      expect(at(`shafts${six}`, v, "32-5")[0]).toBe("3 1E8361-35430");
+      expect(at(`shafts${six}`, v, "32-6")[0]).toBe("6 24421-306210"); // 시일은 옛 모델과 같다
+    }
+  });
+  it("6조와 8조가 다른 가운데 축은 제 번호로 나온다", () => {
+    expect([at("shafts", "YR08", "67-2")[1], at("shafts6", "YR06", "67-2")[1]]).toEqual(["2 1C724C-27501", "2 1C723C-27501"]);
   });
 });
