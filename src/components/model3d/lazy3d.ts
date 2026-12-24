@@ -9,5 +9,5 @@ export const ModelCanvas = lazyWithRetry(() => model().then((m) => ({ default: m
 /** 이 주소의 3D 화면이 쓸 것(그리는 코드와 모형 파일)을 미리 받는다 */
 export function warm3d(path: string) {
   warmModelAt(path);
-  (/\/yr\d+d3d$/.test(path) ? machine() : model()).catch(() => undefined);
+  (/\/(yr\d+d|yh6115-head)3d$/.test(path) ? machine() : model()).catch(() => undefined);
 }

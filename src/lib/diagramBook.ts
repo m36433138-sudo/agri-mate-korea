@@ -57,7 +57,7 @@ export function figLabel(title: string, modelName: string | null | undefined): {
 
 /** 도면 이름만 깔끔하게. 책에서 영어를 빼고 옮긴 제목이라 빈 괄호나 짝 없는 괄호가 남아 있다: 「식부암조합 좌 (」 → 「식부암조합 좌」, 「리어데크 (F 사양제외」 → 「리어데크 (F 사양제외)」 */
 export function sheetName(d: { title: string; model_name?: string | null }): string {
-  const t = figLabel(d.title, d.model_name).name.replace(/\(\s*\)/g, " ").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").replace(/\(?[\s-]*$/, "").replace(/\s+/g, " ").trim();
+  const t = figLabel(d.title, d.model_name).name.replace(/\([\s-]*\)/g, " ").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").replace(/\(?[\s-]*$/, "").replace(/\s+/g, " ").trim();
   return t.split("(").length > t.split(")").length ? `${t})` : t;
 }
 

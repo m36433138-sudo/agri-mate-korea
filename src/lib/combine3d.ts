@@ -1,0 +1,100 @@
+import type { Area, Machine, Unit } from "./machine3d";
+import { MODEL_FILES } from "./modelFiles";
+
+/**
+ * 콤바인 6조 예취부 3D(YH6115)의 부위표. 모형은 scripts/models/yh6115.py, 쓰는 화면과 규칙은 이앙기 전체(machine3d.ts)와 같다.
+ * 부품책 0CNP6-M05021 본체는 YH6115(6조)와 YH7115(7조)가 한 권이다. 표의 수량 칸을 보고 6조에 쓰이는 그림은 figs, 7조에만 쓰이는 그림은 alt에 나눴다.
+ * 예취부 그림(14~126 · 207 · 208 · 320 · 328 · 366 · 367 · 372 · 373)은 모두 한 묶음(또는 others)에 한 번씩만 들어간다.
+ */
+const AREAS: Area[] = [
+  { key: "cover", name: "커버 · 등", hint: "위 커버, 방진커버, 옆 커버, 옆 등", tag: "topcover", dir: [-1, 0.5, 0.9] },
+  { key: "divider", name: "분초판", hint: "앞 끝 분초판, 오른쪽 분초판, 옆 봉 받침", tag: "divider", dir: [-1, 0.6, 0.6] },
+  { key: "pick", name: "인기 · 픽업", hint: "픽업케이스, 체인과 이, 위쪽 횡축, 인기변속", tag: "pickc", dir: [-1, 0.5, 0.8] },
+  { key: "frame", name: "예취 프레임", hint: "아래 프레임, 가운데 프레임", tag: "frame", dir: [-0.8, 0.8, 1] },
+  { key: "cutter", name: "예취날", hint: "왼쪽·오른쪽 날, 날 구동", tag: "knifel", dir: [-0.8, 1, 0.6] },
+  { key: "drive", name: "구동케이스 · T자 · 일자", hint: "투입케이스, 일자, T자, 좌우 케이스, 입력 벨트", tag: "input", dir: [-0.75, 0.7, 1] },
+  { key: "star", name: "스타휠 · 끌어모음", hint: "스타휠 6개, 끌어모음프레임, 레이크인케이스", tag: "starl", dir: [-0.8, 0.9, 0.8] },
+  { key: "low", name: "하부반송", hint: "아래쪽 반송체인과 가이드", tag: "lowl", dir: [-0.6, 1, 0.8] },
+  { key: "upper", name: "상부반송", hint: "위쪽 반송케이스, 롤러, 가이드", tag: "upl", dir: [-0.7, 0.9, 0.9] },
+  { key: "tail", name: "종반송 · 보조반송", hint: "뒤로 넘기는 체인과 가이드", tag: "vert", dir: [0.7, 0.8, 1] },
+];
+
+const u = (area: string, key: string, name: string, hint: string, figs: string, alt = "", more: Partial<Unit> = {}): Unit =>
+  ({ key, area, name, hint, figs: figs.split(" "), ...(alt && { alt: alt.split(" ") }), ...more });
+const COVER = { cover: true }, INSIDE = { inside: true };
+
+const UNITS: Unit[] = [
+  u("cover", "topcover", "위 커버 · 방진커버", "맨 위 빨간 커버와 뒤쪽 검은 덮개", "14 56", "16", COVER),
+  u("cover", "sidecover", "옆 커버", "양옆의 세모난 커버와 받침", "54", "", COVER),
+  u("cover", "lamps", "옆 등", "양옆의 등 두 개씩", "55", "", COVER),
+  u("cover", "sidebox", "아래 옆 커버 · 옆 봉", "아래쪽 빨간 커버, 왼쪽 긴 봉", "15", "17", COVER),
+
+  u("divider", "divider", "분초판", "앞 끝에서 벼를 가르는 판", "65", "66"),
+  u("divider", "rdivider", "오른쪽 분초판", "맨 오른쪽 하나", "67"),
+  u("divider", "sideguide", "옆 봉 받침", "왼쪽 긴 봉을 잡는 판과 대", "68"),
+
+  u("pick", "pickl", "왼쪽 픽업케이스", "맨 왼쪽 하나", "49", "", COVER),
+  u("pick", "pickc", "가운데 픽업케이스", "가운데 네 개", "50 51", "52", COVER),
+  u("pick", "pickr", "오른쪽 픽업케이스", "맨 오른쪽 하나", "48", "", COVER),
+  u("pick", "pickchain", "인기체인 · 롤러", "체인에 달린 이, 롤러, 스프로켓", "53"),
+  u("pick", "pickshaft", "인기횡축", "맨 위를 가로지르는 관과 축", "40", "43", INSIDE),
+  u("pick", "pickcase", "인기 구동케이스", "횡축에서 픽업케이스로 내려가는 케이스", "41 42", "44 45", INSIDE),
+  u("pick", "pickspeed", "인기변속 레버", "변속 레버와 연결대", "46", "47"),
+
+  u("frame", "frame", "예취 프레임", "가로대와 앞으로 뻗은 관 일곱 개", "57", "58", INSIDE),
+  u("frame", "topframe", "가운데 프레임", "위 가로대에서 투입케이스로 내려오는 관", "69", "70", INSIDE),
+
+  u("cutter", "knifel", "왼쪽 예취날", "날, 받침, 누름쇠", "61", "63 366", INSIDE),
+  u("cutter", "knifer", "오른쪽 예취날", "날, 받침, 누름쇠", "62", "64 367", INSIDE),
+  u("cutter", "crankl", "왼쪽 날 구동", "날을 좌우로 움직이는 암", "59", "", INSIDE),
+  u("cutter", "crankr", "오른쪽 날 구동", "날을 좌우로 움직이는 암", "60", "", INSIDE),
+
+  u("drive", "input", "투입케이스", "뒤쪽 풀리로 힘이 들어오는 케이스", "18 38", "28", INSIDE),
+  u("drive", "tcase", "T자 · 일자", "투입케이스에서 앞으로 내려오는 케이스 두 개", "19 39", "29", INSIDE),
+  u("drive", "lcase", "왼쪽 케이스", "T자 앞에서 왼쪽 끝까지", "20", "30", INSIDE),
+  u("drive", "rcase", "오른쪽 케이스", "T자 앞에서 오른쪽 끝까지", "24", "34", INSIDE),
+  u("drive", "column", "인기 구동 기둥", "왼쪽 케이스에서 인기변속까지 올라가는 관", "25", "35", INSIDE),
+  u("drive", "leftlow", "왼쪽 반송 구동", "기둥 옆에서 왼쪽 하부·상부반송으로", "26", "36", INSIDE),
+  u("drive", "lowdrive", "하부반송 구동", "T자 뒤 구멍에서 위로", "22", "32", INSIDE),
+  u("drive", "vertdrive", "종반송 구동", "하부반송 구동 옆으로", "27", "37", INSIDE),
+  u("drive", "rakedrive", "끌어모음 구동", "T자 앞 구멍에서 위로, 체인케이스", "23", "33", INSIDE),
+  u("drive", "auxdrive", "상부·보조반송 구동", "투입케이스에서 위로", "21", "31", INSIDE),
+  u("drive", "belt", "예취 구동 벨트", "본체에서 투입케이스로 오는 벨트, 텐션", "207 208"),
+
+  u("star", "starl", "스타휠 (왼쪽)", "맨 왼쪽", "72", "", INSIDE),
+  u("star", "starcl", "스타휠 (가운데 왼쪽)", "둘째, 셋째", "73", "74", INSIDE),
+  u("star", "starcr", "스타휠 (가운데 오른쪽)", "넷째, 다섯째", "75", "76 77", INSIDE),
+  u("star", "starr", "스타휠 (오른쪽)", "맨 오른쪽", "71", "", INSIDE),
+  u("star", "framel", "끌어모음프레임 (왼쪽)", "왼쪽 스타휠을 잡는 틀", "80", "81", INSIDE),
+  u("star", "framecl", "끌어모음프레임 (가운데 왼쪽)", "둘째, 셋째 스타휠을 잡는 틀", "82", "83", INSIDE),
+  u("star", "framecr", "끌어모음프레임 (가운데 오른쪽)", "넷째, 다섯째 스타휠을 잡는 틀", "84", "85 86", INSIDE),
+  u("star", "framer", "끌어모음프레임 (오른쪽)", "오른쪽 스타휠과 오른쪽 기둥", "78", "79", INSIDE),
+  u("star", "rakecase", "레이크인케이스", "가운데 스타휠을 돌리는 케이스", "87", "", INSIDE),
+
+  u("low", "lowr", "오른쪽 하부반송", "긴 체인, 롤러, 가이드", "89", "90", INSIDE),
+  u("low", "lowc", "가운데 하부반송", "체인, 롤러, 가이드", "93", "94", INSIDE),
+  u("low", "lowl", "왼쪽 하부반송", "체인, 롤러, 가이드", "91", "92", INSIDE),
+  u("low", "lowguide", "왼쪽 하부반송 구동", "스프로켓과 텐션 롤러", "88", "", INSIDE),
+
+  u("upper", "upr", "오른쪽 상부반송", "케이스, 체인과 이, 롤러", "95 100", "96 101", INSIDE),
+  u("upper", "upc", "가운데 상부반송", "케이스, 롤러, 구동", "97 104 107", "105 106 108 109 110", INSIDE),
+  u("upper", "upl", "왼쪽 상부반송", "케이스, 체인과 이, 롤러", "98 102", "99 103", INSIDE),
+  u("upper", "guider", "오른쪽 상부 가이드", "이삭 쪽을 받치는 판", "111", "112", INSIDE),
+  u("upper", "guidec", "가운데 상부 가이드", "벼를 모으는 봉", "113", "114", INSIDE),
+  u("upper", "guidel", "왼쪽 상부 가이드", "이삭 쪽을 받치는 판", "115", "116", INSIDE),
+  u("upper", "holdguide", "상부 잡이가이드", "벼를 눌러 주는 봉", "117", "118", INSIDE),
+
+  u("tail", "vert", "종반송", "뒤로 넘기는 체인과 가이드", "119 120 122", "", INSIDE),
+  u("tail", "vertguide", "세로 잡이가이드", "체인에 벼를 눌러 주는 봉과 스프링", "121", "", INSIDE),
+  u("tail", "aux", "보조반송", "체인케이스", "123", "", INSIDE),
+  u("tail", "auxframe", "보조반송 가이드", "틀, 이삭 길이 센서, 작업등", "124", "125", INSIDE),
+  u("tail", "link", "연결반송 가이드", "탈곡부로 이어지는 봉", "126", "", INSIDE),
+];
+
+export const YH6115: Machine = {
+  id: "yh6115", path: "/diagrams/yh6115-head3d", file: MODEL_FILES.yh6115, model: "YH6115 / YH7115", label: "YH6115", book: { part: "본체" },
+  title: "콤바인 예취부", short: "콤바인 예취부", dir: [-1, 0.5, 0.8], areas: AREAS, around: ["frame", "tcase", "input", "lcase", "rcase"], units: UNITS,
+  others: [{ name: "페달 · 배선", figs: ["320", "328"] }, { name: "반송체인 한 벌", figs: ["372", "373"] }],
+  rest: "페달, 배선, 반송체인", only: "예취부",
+  alt: { name: "7조", note: "7조(YH7115)에만 쓰는 도면이에요. 모형은 6조라 자리만 참고하세요." },
+};
