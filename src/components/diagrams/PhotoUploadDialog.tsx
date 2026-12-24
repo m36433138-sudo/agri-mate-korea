@@ -10,11 +10,26 @@ import { useUnsavedGuard } from "@/hooks/useUnsavedGuard";
 import type { Diagram } from "@/hooks/useDiagrams";
 import { brandOf, modelsOf } from "@/lib/diagramModelGroup";
 import { photoBooks } from "@/lib/photoMatch";
+import { createShrinker, type Shrinker } from "./photoShrink";
 import { uploadPhotos } from "./photoUpload";
 
 const MOST = 30;
 const PARTS = ["엔진룸", "앞차축", "뒷차축", "식부부", "미션", "배선", "예취부", "탈곡부"];
-type Pick = { file: File; url: string };
+/** view는 화면에 띄울 줄인 사진: 원본을 그대로 여러 장 띄우면 휴대폰이 느려진다. null이면 줄이는 중 */
+type Pick = { id: number; file: File; view: Blob | null };
+let lastId = 0;
+
+function Preview({ view, name }: { view: Blob | null; name: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!view) return;
+    const u = URL.createObjectURL(view);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [view]);
+  const box = "aspect-square w-full rounded-lg border";
+  return url ? <img src={url} alt={name} className={`${box} object-cover`} /> : <div role="img" aria-label={`${name} 준비 중`} className={`${box} animate-pulse bg-muted`} />;
+}
 
 /** 작업장에서 찍은 실물 사진을 기종별로 한꺼번에 올린다. 올리면 바로 도면과 맞추기로 이어진다 */
 export default function PhotoUploadDialog({ open, onOpenChange, diagrams, defaultModel, onUploaded }: {
@@ -23,17 +38,21 @@ export default function PhotoUploadDialog({ open, onOpenChange, diagrams, defaul
   const [model, setModel] = useState("");
   const [part, setPart] = useState("");
   const [picks, setPicks] = useState<Pick[]>([]);
-  const [done, setDone] = useState<number | null>(null);
+  const [sent, setSent] = useState<ReadonlySet<File> | null>(null);
   const camera = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
-  const saving = done !== null;
+  const shrinker = useRef<Shrinker | null>(null);
+  const saving = sent !== null;
 
   useEffect(() => {
     if (!open) return;
     setModel(defaultModel && defaultModel !== "전체" ? defaultModel : "");
     setPart("");
-    setDone(null);
-    setPicks((old) => { old.forEach((p) => URL.revokeObjectURL(p.url)); return []; });
+    setSent(null);
+    setPicks([]);
+    const own = createShrinker();
+    shrinker.current = own;
+    return () => { own.close(); if (shrinker.current === own) shrinker.current = null; };
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const chips = useMemo(() => {
@@ -55,22 +74,31 @@ export default function PhotoUploadDialog({ open, onOpenChange, diagrams, defaul
     if (list?.length && !files.length) { toast.error("사진 파일만 올릴 수 있어요."); return; }
     const room = MOST - picks.length;
     if (files.length > room) toast.info(`한 번에 ${MOST}장까지예요. 나머지는 올린 뒤에 이어서 올려 주세요.`);
-    setPicks((old) => [...old, ...files.slice(0, Math.max(0, room)).map((file) => ({ file, url: URL.createObjectURL(file) }))]);
+    const more = files.slice(0, Math.max(0, room)).map((file): Pick => ({ id: ++lastId, file, view: null }));
+    setPicks((old) => [...old, ...more]);
+    // 기종과 부분을 적는 동안 미리 줄여 둔다: 「올리기」를 누르면 보내기만 하면 된다
+    const own = shrinker.current;
+    for (const p of more) own?.get(p.file).then((s) => s.small, () => p.file).then((view) => {
+      if (shrinker.current === own) setPicks((old) => old.map((x) => (x.id === p.id ? { ...x, view } : x)));
+    });
   };
-  const drop = (i: number) => setPicks((old) => { URL.revokeObjectURL(old[i].url); return old.filter((_, k) => k !== i); });
+  const drop = (p: Pick) => { shrinker.current?.drop(p.file); setPicks((old) => old.filter((x) => x.id !== p.id)); };
 
-  const guard = useUnsavedGuard({ open: open && !saving, snapshot: JSON.stringify([part, picks.map((p) => p.url)]), onClose: () => onOpenChange(false) });
+  const guard = useUnsavedGuard({ open: open && !saving, snapshot: JSON.stringify([part, picks.map((p) => p.id)]), onClose: () => onOpenChange(false) });
   const blocked = [!typed && "기종을 골라 주세요 (예: YR8D)", !picks.length && "사진을 한 장 이상 골라 주세요"].filter(Boolean) as string[];
 
   const save = async () => {
-    setDone(0);
-    const own = diagrams.find((d) => d.kind === "diagram" && modelsOf(d.model_name).includes(typed));
-    const r = await uploadPhotos({ files: picks.map((p) => p.file), model: typed, part, manufacturer: brandOf(own?.manufacturer), diagrams }, setDone);
-    setDone(null);
+    const own = shrinker.current;
+    if (!own) return;
+    setSent(new Set());
+    const book = diagrams.find((d) => d.kind === "diagram" && modelsOf(d.model_name).includes(typed));
+    const r = await uploadPhotos({ files: picks.map((p) => p.file), model: typed, part, manufacturer: brandOf(book?.manufacturer), diagrams, shrink: own.get },
+      (file) => setSent((old) => new Set(old).add(file)));
+    setSent(null);
     if (r.failed.length) {
       // 못 올린 사진만 남겨 두고 다시 누를 수 있게
       const left = new Set(r.failed.map((f) => f.file));
-      setPicks((old) => old.filter((p) => { const keep = left.has(p.file); if (!keep) URL.revokeObjectURL(p.url); return keep; }));
+      setPicks((old) => old.filter((p) => left.has(p.file)));
       toast.error(`${r.failed.length}장을 올리지 못했어요`, { description: `${r.failed[0].reason}${r.ids.length ? ` · 나머지 ${r.ids.length}장은 올라갔어요.` : ""}` });
       if (r.ids.length) onUploaded([]);
       return;
@@ -116,15 +144,15 @@ export default function PhotoUploadDialog({ open, onOpenChange, diagrams, defaul
             {picks.length > 0 && (
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
                 {picks.map((p, i) => (
-                  <div key={p.url} className="relative">
-                    <img src={p.url} alt={`고른 사진 ${i + 1}`} className="aspect-square w-full rounded-lg border object-cover" />
-                    {!saving && <button type="button" aria-label={`사진 ${i + 1} 빼기`} onClick={() => drop(i)} className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-black/65 text-white"><X className="h-4 w-4" /></button>}
-                    {saving && done > i && <span className="absolute inset-0 flex items-center justify-center rounded-lg bg-black/50 text-xs font-semibold text-white">올림</span>}
+                  <div key={p.id} className="relative">
+                    <Preview view={p.view} name={`고른 사진 ${i + 1}`} />
+                    {!saving && <button type="button" aria-label={`사진 ${i + 1} 빼기`} onClick={() => drop(p)} className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-black/65 text-white"><X className="h-4 w-4" /></button>}
+                    {sent?.has(p.file) && <span className="absolute inset-0 flex items-center justify-center rounded-lg bg-black/50 text-xs font-semibold text-white">올림</span>}
                   </div>
                 ))}
               </div>
             )}
-            {saving && <p role="status" className="text-sm font-medium text-primary">{done} / {picks.length}장 올렸어요. 끝날 때까지 이 창을 닫지 마세요.</p>}
+            {sent && <p role="status" className="text-sm font-medium text-primary">{sent.size} / {picks.length}장 올렸어요. 끝날 때까지 이 창을 닫지 마세요.</p>}
             <p className="text-xs text-muted-foreground">부품 하나가 화면에 크게 나오게 찍으면 맞추기 쉬워요. 사람 얼굴이나 손님 이름은 안 나오게 해 주세요.</p>
           </div>
         </div>

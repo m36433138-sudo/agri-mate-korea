@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { AXLE } from "./axle3d";
 import {
@@ -10,7 +11,7 @@ import { PLANTING } from "./planting3d";
 
 /** 모형 파일의 부품 이름 (GLB 머리말만 읽는다) */
 const meshNames = (m: Model3d) => {
-  const b = readFileSync(`public${m.file.split("?")[0]}`);
+  const b = gunzipSync(readFileSync(`.${m.file}`));
   const doc = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString("utf8")) as { nodes: { name?: string; mesh?: number }[] };
   return new Set(doc.nodes.filter((n) => n.mesh !== undefined).map((n) => n.name!));
 };

@@ -1,11 +1,12 @@
-import { Box3, BufferAttribute, BufferGeometry, EdgesGeometry, Group, LineSegments, Matrix4, Mesh, Vector3 } from "three";
+import { Box3, BufferAttribute, BufferGeometry, Group, LineSegments, Matrix4, Mesh, Vector3 } from "three";
 import { explodedOffsets, groupOf, meshPart, type Bounds, type Model3d, type Side, type Vec } from "@/lib/model3d";
-import { M, Stage, boundsOf, corner, vec, type Cam, type Source as Loaded, type Spot } from "./Stage";
+import { M, Stage, boundsOf, corner, edgesOf, vec, type Cam, type Source as Loaded, type Spot } from "./Stage";
 
 /** 지금 보는 것: side가 없으면 전체, group이 있으면 그 묶음만. selected는 부품(전체에서는 도면으로 가는 곳)의 이름 */
 export type ModelView = { side: Side | null; group: string | null; explode: number; xray: boolean; selected: string | null };
 export type Hit = { side: Side; key: string } | { zone: string };
-type Source = Loaded & { edges?: EdgesGeometry };
+type Source = Loaded;
+const EDGE = 28;
 type Piece = {
   name: string; side: Side; /** 양쪽이 같이 쓰는 것 */ shared: boolean; /** 반대쪽에 한 벌 더 있는 것 */ twin: boolean;
   source: Source; holder: Group; mesh: Mesh; lines: LineSegments | null; box: Bounds; off: Vector3; from: Vector3; to: Vector3; ghost: boolean;
@@ -60,13 +61,13 @@ export class ModelScene extends Stage {
   private rest: number;
   private tilt: number;
 
-  constructor(host: HTMLElement, private model: Model3d, private on: { pick: (hit: Hit | null) => void; frame: () => void }) {
-    super(host, () => on.frame());
+  constructor(host: HTMLElement, private model: Model3d, private to: { pick: (hit: Hit | null) => void; frame: () => void; lost: () => void }) {
+    super(host, "model", to);
     this.rest = this.tilt = (model.mount.tilt * Math.PI) / 180;
   }
   protected get ready() { return this.pieces.length > 0; }
   protected refit() { this.aim(this.fit(false, this.tilt)); }
-  protected tapped(x: number, y: number, near: number) { this.on.pick(this.hit(x, y, near)); }
+  protected tapped(x: number, y: number, near: number) { this.to.pick(this.hit(x, y, near)); }
 
   async load() {
     const found: Source[] = await this.parts(this.model.file);
@@ -74,7 +75,7 @@ export class ModelScene extends Stage {
     const { shared, twins, whole } = this.model;
     for (const f of found) {
       if (f.name === whole.ghost || whole.zones?.some((z) => z.key === f.name)) {
-        this.extra(f.name, f.name === whole.ghost ? "ghost" : "zone", f.geometry, new EdgesGeometry(f.geometry, 28), f.box, 0, f.matrix);
+        this.extra(f.name, f.name === whole.ghost ? "ghost" : "zone", f.geometry, edgesOf(f.geometry, EDGE), f.box, 0, f.matrix);
         continue;
       }
       if (shared?.(f.name)) this.pieces.push(this.piece(f, "L", this.common, true));
@@ -94,7 +95,7 @@ export class ModelScene extends Stage {
   }
 
   private piece(f: Source, side: Side, parent: Group, shared = false, twin?: { by: Vec; turn?: boolean }): Piece {
-    const holder = new Group(), mesh = new Mesh(f.geometry, this.solid), at = f.matrix.clone();
+    const holder = new Group(), mesh = new Mesh(f.geometry, this.kit.solid), at = f.matrix.clone();
     if (twin) at.premultiply(twinMatrix(twin));
     mesh.matrixAutoUpdate = false;
     mesh.matrix.copy(at);
@@ -106,8 +107,7 @@ export class ModelScene extends Stage {
   /** 모서리 선은 처음 보일 때 만든다 (한꺼번에 만들면 휴대폰에서 오래 걸린다) */
   private edges(p: Piece) {
     if (p.lines) return p.lines;
-    p.source.edges ??= new EdgesGeometry(p.source.geometry, 28);
-    p.lines = new LineSegments(p.source.edges, this.line);
+    p.lines = new LineSegments(edgesOf(p.source.geometry, EDGE), this.kit.line);
     p.lines.matrixAutoUpdate = false;
     p.lines.matrix.copy(p.mesh.matrix);
     p.holder.add(p.lines);
@@ -115,7 +115,7 @@ export class ModelScene extends Stage {
   }
   private extra(name: string, kind: Extra["kind"], geometry: BufferGeometry, edges: BufferGeometry, box: Bounds, z = 0, matrix?: Matrix4) {
     const holder = new Group(), ghost = kind === "ghost";
-    const mesh = new Mesh(geometry, ghost ? this.ghost : this.solid), lines = new LineSegments(edges, ghost ? this.ghostLine : this.line);
+    const mesh = new Mesh(geometry, ghost ? this.kit.ghost : this.kit.solid), lines = new LineSegments(edges, ghost ? this.kit.ghostLine : this.kit.line);
     for (const o of [mesh, lines]) { o.matrixAutoUpdate = false; if (matrix) o.matrix.copy(matrix); }
     if (ghost) mesh.renderOrder = 2;
     holder.position.z = z * M;
@@ -134,7 +134,7 @@ export class ModelScene extends Stage {
       for (const at of [f.matrix, ...(t ? [f.matrix.clone().premultiply(twinMatrix(t))] : [])]) all.push({ f, at }, { f, at: at.clone().premultiply(flip) });
     }
     const solid = merge(all.map((x) => ({ geometry: x.f.geometry, at: x.at })), true);
-    const lines = merge(all.map((x) => ({ geometry: (x.f.edges ??= new EdgesGeometry(x.f.geometry, 28)), at: x.at })), false);
+    const lines = merge(all.map((x) => ({ geometry: edgesOf(x.f.geometry, EDGE), at: x.at })), false);
     const box = boundsOf(solid, new Matrix4());
     for (const z of spec.at) this.extra("unit", "unit", solid, lines, box, z);
   }
@@ -161,16 +161,16 @@ export class ModelScene extends Stage {
       p.to.copy(vec(spread[p.name] ?? [0, 0, 0])).multiplyScalar(M * (g ? next.explode : 0));
       if (!own) continue;
       const on = !!next.side && !!next.selected && meshPart(p.name) === next.selected, lines = this.edges(p);
-      p.mesh.material = on ? this.lit : p.ghost ? this.ghost : this.solid;
-      lines.material = on ? this.litLine : p.ghost ? this.ghostLine : this.line;
+      p.mesh.material = on ? this.kit.lit : p.ghost ? this.kit.ghost : this.kit.solid;
+      lines.material = on ? this.kit.litLine : p.ghost ? this.kit.ghostLine : this.kit.line;
       p.mesh.renderOrder = p.ghost ? 2 : 0;
     }
     for (const x of this.extras) {
       x.holder.visible = !next.side;
       if (x.kind === "ghost") continue;
       const on = x.kind === "zone" && x.name === next.selected;
-      x.mesh.material = on ? this.lit : this.solid;
-      x.lines.material = on ? this.litLine : this.line;
+      x.mesh.material = on ? this.kit.lit : this.kit.solid;
+      x.lines.material = on ? this.kit.litLine : this.kit.line;
     }
     const tiltTo = g ? 0 : this.rest;
     if (sameScene && was.explode === next.explode) {

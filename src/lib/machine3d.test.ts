@@ -1,11 +1,12 @@
 import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { AREAS, AROUND, MACHINE, OTHER_FIGS, UNITS, areaOf, inMachineBook, machinePath, placeChips, placesOf, seeThrough, unitOf, unitOfFig, unitOfMesh, unitsOf } from "./machine3d";
 import { DETAIL_OF, MODELS_3D, SHOWN_3D, placePath } from "./models3d";
 
 /** 모형 파일의 조각 이름 (GLB 머리말만 읽는다) */
 const meshes = () => {
-  const b = readFileSync(`public${MACHINE.file.split("?")[0]}`);
+  const b = gunzipSync(readFileSync(`.${MACHINE.file}`));
   const doc = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString("utf8")) as { nodes: { name?: string; mesh?: number }[] };
   return doc.nodes.filter((n) => n.mesh !== undefined).map((n) => n.name!);
 };

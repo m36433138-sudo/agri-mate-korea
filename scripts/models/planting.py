@@ -1,7 +1,7 @@
-"""이앙기 식부부 3D 모형을 만든다 (public/models/planting.glb).
+"""이앙기 식부부 3D 모형을 만든다 (src/assets/models/planting.glb.gz).
 
 실행:  python -m venv v && v/bin/pip install cadquery pygltflib && v/bin/python scripts/models/planting.py <나올 파일.glb>
-줄이기: npx @gltf-transform/cli meshopt <나온 파일> public/models/planting.glb
+줄이기: npx @gltf-transform/cli meshopt <나온 파일> planting.glb  →  gzip -9n -c planting.glb > src/assets/models/planting.glb.gz
 
 치수의 근거 (mm)
 - 부품 이름에 규격이 적힌 것은 그 값: 베어링 6000·6002·6003·6004·6005·62/22·6905, 오일시일 17X35X7·25X47X8·12X22X7·18X32X7,

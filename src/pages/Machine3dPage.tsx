@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Boxes, ChevronRight, Layers, Loader2, RotateCcw, Tag, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +14,7 @@ import { useModelSheets } from "@/components/model3d/modelSheets";
 import type { Diagram } from "@/hooks/useDiagrams";
 import { AREAS, MACHINE, OTHER_FIGS, areaOf, inMachineBook, placesOf, unitOf, unitsOf, type PartFound } from "@/lib/machine3d";
 import { figLabel, sheetName } from "@/lib/diagramBook";
+import { warmModelAt } from "@/lib/modelFiles";
 import { DETAIL_OF, modelPath } from "@/lib/models3d";
 import { cn } from "@/lib/utils";
 
@@ -57,6 +58,7 @@ export default function Machine3dPage() {
   const labelOf = (f: string) => (f.startsWith("e") ? `엔진 책 ${f.slice(1)}` : `Fig.${f}`);
   const nameOf = (f: string) => { const d = own.get(f)?.[0]; return d && !f.startsWith("e") ? sheetName(d) : ""; };
   const finer = unit && (modelPath(MACHINE.model, fig, code) ?? DETAIL_OF[unit.key]?.path);
+  useEffect(() => { if (finer) warmModelAt(finer.split("?")[0]); }, [finer]);
 
   const places = useMemo<PartFound[]>(() => {
     if (!hits.size || !data) return [];

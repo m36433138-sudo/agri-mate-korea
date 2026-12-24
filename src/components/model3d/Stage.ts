@@ -1,12 +1,11 @@
-import {
-  AmbientLight, Box3, BufferAttribute, BufferGeometry, DirectionalLight, LineBasicMaterial, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PMREMGenerator, Raycaster, Scene,
-  Vector2, Vector3, WebGLRenderer, type Texture,
-} from "three";
+import { AmbientLight, Box3, BufferAttribute, BufferGeometry, DirectionalLight, Matrix4, Mesh, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { edgeLines } from "@/lib/meshEdges";
 import type { Bounds, Vec } from "@/lib/model3d";
+import { dropModel, fetchModel } from "@/lib/modelFiles";
+import { restEngine, takeEngine, type Engine, type Kit } from "./engine";
 
 export const M = 0.001;             // 모형은 m, 규칙은 mm
 const FOV = 28;
@@ -28,39 +27,56 @@ export function boundsOf(g: BufferGeometry, m: Matrix4): Bounds {
   return { min: mm(b.min), max: mm(b.max) };
 }
 
+async function readParts(file: string): Promise<Source[]> {
+  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await fetchModel(file), ""), out: Source[] = [];
+  dropModel(file);
+  gltf.scene.updateMatrixWorld(true);
+  gltf.scene.traverse((o) => {
+    if (!(o as Mesh).isMesh) return;
+    const geometry = (o as Mesh).geometry as BufferGeometry, matrix = o.matrixWorld.clone();
+    out.push({ name: o.name, geometry, matrix, box: boundsOf(geometry, matrix) });
+  });
+  return out;
+}
+const read = new Map<string, Promise<Source[]>>();
+
+const lines = new WeakMap<BufferGeometry, Map<number, BufferGeometry>>();
+/** 모서리 선. 같은 모양은 한 번만 만든다 */
+export function edgesOf(g: BufferGeometry, angle: number): BufferGeometry {
+  let own = lines.get(g);
+  if (!own) lines.set(g, own = new Map());
+  let e = own.get(angle);
+  if (!e) own.set(angle, e = new BufferGeometry().setAttribute("position", new BufferAttribute(edgeLines(g.getAttribute("position"), g.index, angle), 3)));
+  return e;
+}
+
 /** 3D 화면이 같이 쓰는 바탕: 빛과 재질, 돌리고 키우기, 누르기, 꽉 차게 맞추기, 부드럽게 옮기기. 무엇을 보일지는 이것을 이어받은 쪽이 정한다 */
 export abstract class Stage {
-  protected renderer: WebGLRenderer;
+  protected kit: Kit;
+  private engine: Engine;
   protected scene = new Scene();
   protected camera = new PerspectiveCamera(FOV, 1, 0.05, 30);
   protected controls: OrbitControls;
-  protected solid = new MeshStandardMaterial({ vertexColors: true, metalness: 0.35, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-  protected ghost = new MeshStandardMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.8, transparent: true, opacity: 0.14, depthWrite: false });
-  protected lit = new MeshStandardMaterial({ color: "#f59e0b", emissive: "#b45309", emissiveIntensity: 0.35, metalness: 0.2, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-  protected line = new LineBasicMaterial({ color: "#0f172a", transparent: true, opacity: 0.6 });
-  protected ghostLine = new LineBasicMaterial({ color: "#64748b", transparent: true, opacity: 0.28 });
-  protected litLine = new LineBasicMaterial({ color: "#7c2d12" });
   protected size = { w: 1, h: 1 };
   protected calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   /** 손으로 돌리거나 키웠다: 칸 크기가 바뀌어도 다시 맞추지 않는다 */
   protected touched = false;
   protected gone = false;
-  private env: Texture;
   private raf = 0;
   private move: Move | null = null;
   private watch: ResizeObserver;
+  /** 그리는 칸은 다음 화면이 이어 쓰므로, 걸어 둔 것을 떠날 때 모두 뗀다 */
+  private away = new AbortController();
 
-  constructor(private host: HTMLElement, private onFrame: () => void) {
-    this.renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    const el = this.renderer.domElement;
-    el.style.display = "block";
-    el.style.touchAction = "none";
+  /** kit: 재질 한 벌의 이름. lost: 휴대폰이 그리기를 거둬 갔을 때 (다른 앱을 보고 온 뒤 등) */
+  constructor(private host: HTMLElement, kit: string, private on: { frame: () => void; lost: () => void }) {
+    this.engine = takeEngine();
+    this.kit = this.engine.kit(kit);
+    const el = this.engine.renderer.domElement;
+    this.engine.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     host.appendChild(el);
-    const room = new RoomEnvironment(), pm = new PMREMGenerator(this.renderer);
-    this.env = pm.fromScene(room, 0.04).texture;
-    pm.dispose();
-    this.scene.environment = this.env;
+    el.addEventListener("webglcontextlost", () => { if (!this.gone) this.on.lost(); }, { signal: this.away.signal });
+    this.scene.environment = this.engine.env;
     const sun = new DirectionalLight("#ffffff", 1.5);
     sun.position.set(1.2, 2.2, 1.6);
     const back = new DirectionalLight("#ffffff", 0.7);
@@ -88,14 +104,15 @@ export abstract class Stage {
   abstract home(): void;
 
   protected async parts(file: string): Promise<Source[]> {
-    const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(file), out: Source[] = [];
-    gltf.scene.updateMatrixWorld(true);
-    gltf.scene.traverse((o) => {
-      if (!(o as Mesh).isMesh) return;
-      const geometry = (o as Mesh).geometry as BufferGeometry, matrix = o.matrixWorld.clone();
-      out.push({ name: o.name, geometry, matrix, box: boundsOf(geometry, matrix) });
-    });
-    return out;
+    let p = read.get(file);
+    if (!p) {
+      p = readParts(file);
+      // 이앙기 전체와 자세한 모형을 오가도 다시 읽지 않게 몇 개만 갖고 있는다
+      if (read.size >= 3) read.delete(read.keys().next().value!);
+      read.set(file, p);
+      p.catch(() => read.delete(file));
+    }
+    return p;
   }
 
   /** 점들이 칸에 꽉 차는 카메라 자리. 번호표와 위쪽 단추 자리(padX, padY 밖)를 남긴다 */
@@ -161,12 +178,13 @@ export abstract class Stage {
 
   private tapping(el: HTMLElement) {
     let down: { x: number; y: number; t: number } | null = null, many = false;
-    el.addEventListener("pointerdown", (e) => { many = !e.isPrimary; down = e.isPrimary ? { x: e.clientX, y: e.clientY, t: Date.now() } : null; });
+    const o = { signal: this.away.signal };
+    el.addEventListener("pointerdown", (e) => { many = !e.isPrimary; down = e.isPrimary ? { x: e.clientX, y: e.clientY, t: Date.now() } : null; }, o);
     el.addEventListener("pointerup", (e) => {
       if (!down || many || Date.now() - down.t > 600 || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) return;
       const r = el.getBoundingClientRect();
       this.tapped(e.clientX - r.left, e.clientY - r.top, e.pointerType === "mouse" ? 4 : 14);
-    });
+    }, o);
   }
   /** 누른 자리의 것: 바로 밑에 없으면 손가락 둘레를 살핀다. 비쳐 보이는 것(뒤 묶음)은 다른 것이 없을 때만, 바로 밑에서만 */
   protected touch(x: number, y: number, near: number, groups: Mesh[][]) {
@@ -184,7 +202,7 @@ export abstract class Stage {
     const w = this.host.clientWidth, h = this.host.clientHeight;
     if (!w || !h || (w === this.size.w && h === this.size.h)) return;
     this.size = { w, h };
-    this.renderer.setSize(w, h);
+    this.engine.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     if (this.ready && !this.touched) { this.stop(); this.refit(); }
@@ -203,8 +221,8 @@ export abstract class Stage {
       if (t >= 1) this.move = null;
       this.draw();
     } else this.controls.update();
-    this.renderer.render(this.scene, this.camera);
-    this.onFrame();
+    this.engine.renderer.render(this.scene, this.camera);
+    this.on.frame();
   };
 
   dispose() {
@@ -214,10 +232,8 @@ export abstract class Stage {
     this.controls.dispose();
     const done = new Set<BufferGeometry>();
     this.scene.traverse((o) => { const g = (o as Mesh).geometry as BufferGeometry | undefined; if (g && !done.has(g)) { done.add(g); g.dispose(); } });
-    for (const m of [this.solid, this.ghost, this.lit, this.line, this.ghostLine, this.litLine]) m.dispose();
-    this.env.dispose();
-    this.renderer.dispose();
-    this.renderer.forceContextLoss();
-    this.renderer.domElement.remove();
+    this.away.abort();
+    this.engine.renderer.domElement.remove();
+    restEngine(this.engine);
   }
 }

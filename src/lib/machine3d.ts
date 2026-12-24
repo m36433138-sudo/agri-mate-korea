@@ -1,8 +1,9 @@
 import type { Vec } from "./model3d";
+import { MODEL_FILES } from "./modelFiles";
 
 /**
  * 이앙기 한 대 전체 3D(YR8D)의 부위표: 부위(area) → 묶음(unit) → 부품책 도면(figs).
- * 모형(public/models/yr8d.glb)은 겉모습만 있고, 부품 하나하나는 도면이나 자세한 모형(models3d.ts)에서 본다.
+ * 모형(src/assets/models/yr8d.glb.gz)은 겉모습만 있고, 부품 하나하나는 도면이나 자세한 모형(models3d.ts)에서 본다.
  * 부품책의 그림 번호는 모두 어느 한 묶음(또는 OTHER_FIGS)에 한 번씩만 들어간다: 어떤 도면이든 기계 어디인지 찾아갈 수 있어야 한다.
  * 이 파일은 three.js를 부르지 않아서 어느 화면에서나 써도 된다.
  */
@@ -23,7 +24,7 @@ export type Area = { key: string; name: string; hint: string; /** 전체를 볼 
 export const MACHINE = {
   id: "yr8d",
   path: "/diagrams/yr8d3d",
-  file: "/models/yr8d.glb?v=2",
+  file: MODEL_FILES.yr8d,
   model: "YR8D",
   /** 부품책 번호: 같은 기종의 옛 엔진 책(판본 없음)과 그림 번호가 겹쳐서 가려야 한다 */
   edition: "0CNP6-M04321",

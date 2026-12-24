@@ -1,10 +1,11 @@
 /**
  * 이앙기(YR8D) 식부부 3D 모형의 부품·묶음·분해 순서.
- * 그림 자체는 public/models/planting.glb (scripts/models/planting.py가 만든다)이고, 여기 key가 그 안의 이름이다.
+ * 그림 자체는 src/assets/models/planting.glb.gz (scripts/models/planting.py가 만든다)이고, 여기 key가 그 안의 이름이다.
  * 식부 한 조 = 식부베벨케이스(Fig.102) 하나에 왼쪽 로터(Fig.111)와 오른쪽 로터(Fig.112), 로터마다 식부암 둘.
  * Fig.112는 31번에 시임이 끼어서 식부암 번호가 하나씩 밀린다 (Fig.111의 31~54번 = Fig.112의 32~55번).
  */
 import type { GroupSpec, Model3d, Part3d } from "./model3d";
+import { MODEL_FILES } from "./modelFiles";
 
 type Row = [key: string, no: string, code: string, name: string, qty: number | null, extra?: Pick<Part3d, "note" | "right" | "tip">];
 const rows = (group: string, list: Row[]): Part3d[] => list.map(([key, no, code, name, qty, extra]) => ({ key, group, no, code, name, qty, ...extra }));
@@ -202,7 +203,7 @@ const GEARS = ["7", "9", "23", "23b", "25", "25b", "8", "10", "24", "24b", "26",
 const armSide = new Set(PLANTING_PARTS.filter((p) => p.group === "111a" || p.group === "111s").map((p) => p.key));
 
 export const PLANTING: Model3d = {
-  id: "planting", path: "/diagrams/planting3d", file: "/models/planting.glb?v=1", model: "YR8D", title: "이앙기 식부부", short: "식부부", sideWord: "로터",
+  id: "planting", path: "/diagrams/planting3d", file: MODEL_FILES.planting, model: "YR8D", title: "이앙기 식부부", short: "식부부", sideWord: "로터",
   parts: PLANTING_PARTS, groups: PLANTING_GROUPS,
   shells: ["102-10", "102-12", "102-3", "102-3b", "111-5", "111-4", "111-33", "111-42"],
   mount: { z: 0, y: 0, tilt: 0 },
