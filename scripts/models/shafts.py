@@ -9,6 +9,8 @@
 치수의 근거 (mm)
 - 부품 이름에 규격이 적힌 것은 그 값: 오일시일 TC30·62·10 / TC25·52·10 / TC20·37·7, 베어링 6206·6205·6004, 스냅링 20·22·25·52·62, 핀 6X35·6.5X30, 기어 이 수.
 - 축·조인트·케이스는 규격이 없어 도면의 비율과 실물 사진을 보고 맞췄다. 실물을 잰 값이 아니므로 치수를 찾는 데 쓰면 안 된다.
+- 축이 놓인 자리는 오일시일(62·52)을 자로 삼아 Fig.21·24·32·35·53의 등각 투영과 옆에서 찍은 사진에서 쟀고, 둘이 맞았다.
+  연결관은 지름 64쯤, 왼쪽 축은 연결관 바로 왼쪽의 거의 같은 높이, 오른쪽 축은 연결관보다 55쯤 위에서 나와 뒤로 갈수록 올라간다.
 
 좌표는 이앙기 전체 모형(yr8d.py)과 같다: x 뒤, y 위, z 왼쪽. 양쪽을 제자리에 한 번씩만 만들고 뒤집지 않는다.
 """
@@ -19,7 +21,7 @@ import cadquery as cq
 
 from shapes import *  # noqa: F403
 
-JOINT = (0.27, 0.29, 0.33)
+JOINT = (0.36, 0.39, 0.44)
 CAP = (0.70, 0.72, 0.75)
 LIP = (0.24, 0.25, 0.28)
 
@@ -49,7 +51,8 @@ def loop(points, r, closed=False):
 
 
 # ══ 왼쪽: 뒷바퀴로 가는 축 ════════════════════════════════════════
-YL, ZL = 498.0, 92.0
+TUBE = 600.0                 # 미션과 뒤차축을 잇는 관(Fig.21)의 높이, z는 0
+YL, ZL = TUBE - 9, 73.0
 L = (0, YL, ZL)
 at = lambda x: (x, YL, ZL)
 
@@ -101,7 +104,7 @@ put("55-3", (bevel(14, 21, 21, 13, [(15.5, -8.5, 0)], 11, 5, False, "x", at(1095
 put("55-5", (clip(22, 2.6, 5, "x", at(1109)), STEEL))
 
 # ══ 오른쪽: 식부부로 가는 축 ═══════════════════════════════════════
-YR, ZR = 612.0, -186.0
+YR, ZR = TUBE + 55, -134.0
 R = (0, YR, ZR)
 ar = lambda x: (x, YR, ZR)
 
@@ -116,8 +119,8 @@ put("35-4", (snap(52.5, 3.8, 8, "x", ar(279.8)), STEEL))
 put("35-6", *seal(52, 25, 10, 282, YR, ZR, 1))
 
 # ── Fig.67 식부구동축 (앞) ─────────────────────────────────────────
-P1, P2 = V(392, YR, ZR), V(1006, 800, -108)      # 두 십자 조인트의 가운데
-
+YC, ZC = TUBE + 122, -150.0       # P.T.O. 케이스로 들어가는 축
+P1, P2 = V(392, YR, ZR), V(836, YC, ZC)      # 두 십자 조인트의 가운데
 
 d = (P2 - P1)
 SPAN = d.Length
@@ -126,7 +129,7 @@ lean = lambda w: w.rotate((0, 0, 0), (0, 0, 1), pitch).rotate((0, 0, 0), (0, 1, 
 front = yoke(76, 10.1, 15.5).cut(box(-68, -50, -20, 20, 12.4, 20)).cut(box(-68, -50, -20, 20, -20, -12.4)).cut(cyl(3.4, (-59, 0, 20), (0, 0, -1), 40))
 put("67-2", (front.translate(P1.toTuple()), JOINT), (caps().translate(P1.toTuple()), CAP), (cross().translate(P1.toTuple()), STEEL),
     (lean(quarter(back(yoke(56, 0, 17)))).translate(P1.toTuple()), JOINT), (lean(quarter(caps())).translate(P1.toTuple()), CAP))
-put("67-2b", (lean(ring(15, 11, 54, SPAN - 54, "x")).translate(P1.toTuple()), (0.34, 0.37, 0.42)))
+put("67-2b", (lean(ring(15, 11, 54, SPAN - 54, "x")).translate(P1.toTuple()), (0.50, 0.53, 0.58)))
 put("67-2c", (lean(quarter(yoke(56, 0, 17))).translate(P2.toTuple()), JOINT), (lean(quarter(caps())).translate(P2.toTuple()), CAP), (cross().translate(P2.toTuple()), STEEL),
     (back(yoke(76, 10.1, 16.5)).translate(P2.toTuple()), JOINT), (caps().translate(P2.toTuple()), CAP))
 put("67-1", (pin(6.5, 30, 333, YR, ZR + 12.4, "z"), ZINC))
@@ -135,29 +138,44 @@ snap_pin = union(cyl(0.8, (0, -9, 0), (0, 1, 0), 24), loop([(1.6, -8), (1.6, 0),
 put("67-3", (snap_pin.translate((333, YR - 4, ZR - 15.4)), STEEL))
 
 # ── Fig.64 P.T.O. 케이스의 들어오는 쪽 ─────────────────────────────
-YC, ZC = 800.0, -108.0
 C = (0, YC, ZC)
 ac = lambda x: (x, YC, ZC)
-put("64-28", *seal(37, 20, 7, 1091, YC, ZC, -1))
-put("64-25", *bearing(42, 20, 12, "x", ac(1106)))
-gear = union(spur(14, 2.9, 1113, 1127, 0, "x", C), spline(14.5, 2.2, 14, 1126, 1138, "x", C)).cut(cyl(8.5, (1112, YC, ZC), (1, 0, 0), 30))
-put("64-15", (union(rod(8.4, 1040, 1044, "x", C, 1), spline(10, 1.2, 16, 1043, 1080, "x", C), rod(10, 1079, 1114, "x", C), gear), GEAR))
-outline = [(872, -78), (872, -132), (846, -164), (772, -172), (724, -160), (712, -128), (716, -76), (742, -50), (824, -46), (858, -58)]      # 앞에서 본 (y, z)
-face = lambda grow, x0, x1: soft(cq.Workplane("YZ").polyline([(796 + (y - 796) * grow, -110 + (z + 110) * grow) for y, z in outline]).close().extrude(x1 - x0).translate((x0, 0, 0)), "|X", 14)
-case = union(soft(face(0.9, 1108, 1184), "<X", 9), face(1.06, 1180, 1192), cyl(28, (1088, YC, ZC), (1, 0, 0), 30), cyl(22, (1096, 742, -124), (1, 0, 0), 30), *[cyl(12, (1094, y, z), (1, 0, 0), 30) for y, z in ((846, -84), (846, -136))])
-for y, z in ((874, -106), (838, -168), (764, -174), (708, -108), (736, -48), (812, -42)):
-    case = case.union(cyl(9.5, (1176, y, z), (1, 0, 0), 16)).cut(cyl(4.4, (1170, y, z), (1, 0, 0), 30))
-case = case.cut(face(0.8, 1118, 1200)).cut(cyl(10.6, (1080, YC, ZC), (1, 0, 0), 60)).cut(cyl(18.5, (1080, YC, ZC), (1, 0, 0), 19)).cut(cyl(21, (1100, YC, ZC), (1, 0, 0), 30))
+put("64-28", *seal(37, 20, 7, 921, YC, ZC, -1))
+put("64-25", *bearing(42, 20, 12, "x", ac(936)))
+gear = union(spur(14, 2.9, 943, 957, 0, "x", C), spline(14.5, 2.2, 14, 956, 968, "x", C)).cut(cyl(8.5, (942, YC, ZC), (1, 0, 0), 30))
+put("64-15", (union(rod(8.4, 870, 874, "x", C, 1), spline(10, 1.2, 16, 873, 910, "x", C), rod(10, 909, 944, "x", C), gear), GEAR))
+outline = [(72, 30), (72, -24), (46, -56), (-28, -64), (-76, -52), (-88, -20), (-84, 32), (-58, 58), (24, 62), (58, 50)]      # 앞에서 본 (y, z), 들어오는 축에서 잰 자리
+face = lambda grow, x0, x1: soft(cq.Workplane("YZ").polyline([(YC - 4 + (y + 4) * grow, ZC - 2 + (z + 2) * grow) for y, z in outline]).close().extrude(x1 - x0).translate((x0, 0, 0)), "|X", 14)
+case = union(soft(face(0.9, 938, 1014), "<X", 9), face(1.06, 1010, 1022), cyl(28, (918, YC, ZC), (1, 0, 0), 30), cyl(22, (926, YC - 58, ZC - 16), (1, 0, 0), 30), *[cyl(12, (924, YC + 46, ZC + z), (1, 0, 0), 30) for z in (24, -28)])
+BOLTS = [(74, 2), (38, -60), (-36, -66), (-92, 0), (-64, 60), (12, 66)]
+for y, z in BOLTS:
+    case = case.union(cyl(9.5, (1006, YC + y, ZC + z), (1, 0, 0), 16)).cut(cyl(4.4, (1000, YC + y, ZC + z), (1, 0, 0), 30))
+case = case.cut(face(0.8, 948, 1030)).cut(cyl(10.6, (910, YC, ZC), (1, 0, 0), 60)).cut(cyl(18.5, (910, YC, ZC), (1, 0, 0), 19)).cut(cyl(21, (930, YC, ZC), (1, 0, 0), 30))
 put("64-3", (case, CAST))
+pto_back = lambda: soft(face(0.94, 1022, 1066), ">X", 9)      # 케이스의 뒤 반쪽
 
 # ══ 자리를 알려 주는 케이스 (단순한 모양) ═══════════════════════════
-mission = union(soft(box(-30, 330, 452, 700, -150, 150), None, 24), cyl(42, (250, YL, ZL), (1, 0, 0), 102), cyl(37, (150, YR, ZR), (1, 0, 0), 146), soft(box(150, 290, 560, 664, -186, -130), None, 14))
+side = lambda pts, z0, z1, f: soft(cq.Workplane("XY").polyline(pts).close().extrude(z1 - z0).translate((0, 0, z0)), "|Z", f)
+
+
+def flange(x):
+    """연결관 양 끝의 판. 왼쪽은 축이 지나가도록 오목하게 파여 있다."""
+    w = soft(box(x, x + 13, TUBE - 47, TUBE + 47, -56, 56), "|X", 12).cut(cyl(39, (x - 5, YL, ZL), (1, 0, 0), 30))
+    for y in (-33, 33):
+        for z in (-42, 40):
+            w = w.cut(cyl(5.5, (x - 5, TUBE + y, z), (1, 0, 0), 30))
+    return w
+
+
+joint = union(cyl(32, (346, TUBE, 0), (1, 0, 0), 652), flange(346), flange(985))
+mission = union(soft(side([(-150, 590), (-150, 740), (-118, 754), (292, 754), (330, 726), (330, 540), (290, 504), (20, 498), (-100, 524)], -75, 150, 20), "|X", 6),
+                side([(-150, 590), (-150, 740), (-118, 754), (170, 754), (206, 726), (206, 560), (170, 512), (20, 498), (-100, 524)], -150, -75, 20),
+                soft(box(320, 346, 550, 648, -64, 58), "|X", 14), cyl(38, (290, YL, ZL), (1, 0, 0), 62), cyl(34, (180, YR, ZR), (1, 0, 0), 112), cyl(58, (55, 636, -196), (0, 0, 1), 392))
 mission = mission.cut(cyl(31, (240, YL, ZL), (1, 0, 0), 113)).cut(cyl(26, (160, YR, ZR), (1, 0, 0), 137))
-joint = union(cyl(57, (346, 600, 0), (1, 0, 0), 666), *[soft(box(x, x + 14, 526, 674, -74, 74), "|X", 16) for x in (346, 998)])
-rear = union(soft(box(1012, 1230, 516, 700, -84, 84), None, 26), cyl(42, (1006, YL, ZL), (1, 0, 0), 60), soft(box(1040, 1210, 440, 640, 40, 170), None, 26))
-rear = rear.cut(cyl(31, (1000, YL, ZL), (1, 0, 0), 36))
-pto = soft(face(0.94, 1192, 1268), ">X", 9)
-put("body", (mission, BODY), (joint, BODY), (rear, BODY), (pto, BODY))
+hull = [(1026, 640), (1052, 700), (1120, 722), (1190, 700), (1310, 520), (1318, 460), (1290, 392), (1222, 362), (1150, 372), (1092, 440), (1040, 520)]
+rear = union(soft(box(998, 1100, 540, 664, -62, 60), "|X", 18), cyl(74, (1118, 610, -110), (0, 0, 1), 220), cyl(42, (1118, 610, -226), (0, 0, 1), 452), cyl(38, (998, YL, ZL), (1, 0, 0), 90), side(hull, 205, 300, 26), side(hull, -300, -205, 26), cyl(24, (1200, 475, -390), (0, 0, 1), 780))
+rear = rear.cut(cyl(31, (990, YL, ZL), (1, 0, 0), 46))
+put("body", (mission, BODY), (joint, BODY), (rear, BODY), (pto_back(), BODY))
 
 if __name__ == "__main__":
     export(sys.argv[1], big=("body", "64-3"), rough=("54-3", "54-3b", "67-3"))

@@ -51,7 +51,7 @@ const SHAFT_GROUPS: GroupSpec[] = [
   {
     key: "32", name: "미션 쪽", hint: "오일시일 30·62·10, 베어링, 후방출력축", fig: { L: "32", R: "" }, per: "한 대에", book: true,
     lines: [{ axis: "x", gap: 20, order: ["54-2", "32-6", "32-4", "32-5b", "32-2", "32-5", "32-1", "32-3"] }],
-    ghost: ["54-2"], tag: { tip: [347, 467, 92], side: 1 },
+    ghost: ["54-2"], tag: { tip: [347, 622, 73], side: 1 },
   },
   {
     key: "54", name: "가운데 축", hint: "후방입력축, 조인트, 핀, 그리스니플", fig: { L: "54", R: "" }, per: "한 대에", book: true,
@@ -60,17 +60,17 @@ const SHAFT_GROUPS: GroupSpec[] = [
       "54-4": { of: "54-2", by: [0, 46, 0], side: 1 }, "54-3": { of: "54-2", by: [0, -34, 0], side: -1 }, "54-5": { of: "54-2", by: [0, 0, 40], side: -1 },
       "54-4b": { of: "54-2b", by: [0, 46, 0] }, "54-3b": { of: "54-2b", by: [0, -34, 0] }, "54-5b": { of: "54-2b", by: [0, 0, 40] },
     },
-    ghost: ["55-1", "32-2"], tag: { tip: [670, 512, 92], side: -1 },
+    ghost: ["55-1", "32-2"], tag: { tip: [670, 577, 73], side: -1 },
   },
   {
     key: "55", name: "뒤차축 쪽", hint: "오일시일 30·62·10, 베어링, 베벨축, 기어", fig: { L: "55", R: "" }, per: "한 대에", book: true,
     lines: [{ axis: "x", gap: 20, order: ["55-5", "55-3", "55-2", "55-4", "55-1", "55-7", "55-6", "55-8", "54-2b"] }],
-    ghost: ["54-2b"], tag: { tip: [1011, 467, 92], side: 1 },
+    ghost: ["54-2b"], tag: { tip: [1035, 622, 73], side: 1 },
   },
   {
     key: "35", name: "미션 쪽", hint: "오일시일 25·52·10, 베어링, PTO 출력축", fig: { L: "", R: "35" }, per: "한 대에", book: true,
     lines: [{ axis: "x", gap: 18, order: ["67-2", "35-6", "35-4", "35-5b", "35-2", "35-5", "35-1", "35-3"] }],
-    ghost: ["67-2"], tag: { tip: [287, 586, -186], side: 1 },
+    ghost: ["67-2"], tag: { tip: [320, 665, -134], side: 1 },
   },
   {
     key: "67", name: "가운데 축", hint: "PTO축(십자조인트 두 개), 핀, 빠짐방지스냅핀", fig: { L: "", R: "67" }, per: "한 대에", book: true,
@@ -79,25 +79,29 @@ const SHAFT_GROUPS: GroupSpec[] = [
     with: {
       "67-1": { of: "67-2", by: [0, 0, 50], side: 1 }, "67-3": { of: "67-2", by: [0, 0, -46], side: -1 },
     },
-    ghost: ["64-15", "35-2"], tag: { tip: [700, 722, -147], side: -1 },
+    ghost: ["64-15", "35-2"], tag: { tip: [614, 674, -142], side: -1 },
   },
   {
     key: "64", name: "P.T.O. 케이스 쪽", hint: "오일시일 20·37·7, 베어링, 입력축", fig: { L: "", R: "64" }, per: "한 대에", book: true,
     lines: [{ axis: "x", gap: 34, order: ["64-15", "64-25", "64-3", "64-28", "67-2c"] }],
-    ghost: ["67-2c"], tag: { tip: [1094, 782, -108], side: 1 },
+    ghost: ["67-2c"], tag: { tip: [975, 790, -150], side: 1 },
   },
 ];
 
 export const SHAFTS: Model3d = {
-  id: "shafts", path: "/diagrams/shafts3d", file: MODEL_FILES.shafts, model: "YR8D", title: "이앙기 구동축 · 시일", short: "구동축·시일", sideWord: "축",
+  id: "shafts", path: "/diagrams/shafts3d", file: MODEL_FILES.shafts, model: "YR8D", title: "이앙기 구동축 · 시일", short: "구동축 · 시일", sideWord: "축",
   sideNames: { L: "왼쪽 뒷바퀴 축", R: "오른쪽 식부 축" },
   parts: SHAFT_PARTS, groups: SHAFT_GROUPS,
   shells: ["64-3"],
   mount: { z: 0, y: 0, tilt: 0 },
   sideDir: [-0.35, 0.42, 1], sideAcross: "y",
   whole: {
-    dir: [-0.62, 0.62, 1], hint: "왼쪽과 오른쪽이 서로 다른 축이에요. 볼 쪽을 누르세요.",
-    tag: { mesh: "54-1", tip: [670, 512, 92], right: { mesh: "67-2b", tip: [700, 722, -147] } }, ghost: "body",
+    // 기계 뒤에 서서 내려다본 모습: 위가 앞, 왼쪽이 왼쪽. 긴 축이 휴대폰 화면의 긴 쪽으로 놓이고 양옆이 비어 이름표를 놓기 좋다
+    dir: [0.62, 1, 0.001], hint: "뒤에서 내려다본 모습이에요. 볼 축이나 시일을 누르세요.",
+    tag: { mesh: "54-1", tip: [670, 591, 87], right: { mesh: "67-2b", tip: [614, 688, -157] } }, ghost: "body",
+    frame: { min: [205, 520, -225], max: [1190, 740, 165] }, across: "x",
+    marks: [{ key: "32-6", text: "시일 30·62·10", side: -1 }, { key: "55-8", text: "시일 30·62·10", side: -1 }, { key: "35-6", text: "시일 25·52·10", side: -1 }, { key: "64-28", text: "시일 20·37·7", side: -1 }],
+    names: [{ text: "미션 (앞)", tip: [250, 754, 0] }, { text: "연결관", tip: [660, 632, 0] }, { text: "뒤차축", tip: [1118, 684, 0] }, { text: "P.T.O. 케이스", tip: [1044, 780, -190] }],
     quick: { title: "오일시일 바로 찾기", keys: ["32-6", "55-8", "35-6", "64-28"] },
   },
   about: "부품책과 실물 사진을 보고 만든 시험 모형이에요. 시일·베어링·스냅링은 규격대로, 축과 케이스는 도면의 비율대로 그려서 실제 치수와 다를 수 있어요.",

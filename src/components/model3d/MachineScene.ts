@@ -5,7 +5,7 @@ import { M, Stage, corner, edgesOf, vec, type Cam, type Spot } from "./Stage";
 
 /** 지금 보는 것: area가 없으면 전체. selected는 고른 묶음, bare는 덮개를 벗겼는지 */
 export type MachineView = { area: string | null; selected: string | null; bare: boolean };
-type Piece = { unit: string; mesh: Mesh; lines: LineSegments | null; box: Bounds; /** 이름표가 가리킬 겉면의 한 점 */ tip: Vec; shown: "solid" | "ghost" | null };
+type Piece = { unit: string; mesh: Mesh; lines: LineSegments | null; box: Bounds; /** 이름표가 가리킬 겉면의 한 점 */ tip: Vec; shown: "solid" | "shell" | "ghost" | null };
 
 const HERE = new Matrix4(), NOWHERE = new Vector3();
 /** 둥근 관이 12각이라 앞차축·식부부 모형(28도)보다 무딘 모서리는 선을 긋지 않는다 */
@@ -43,6 +43,8 @@ export class MachineScene extends Stage {
     this.controls.maxDistance = 18;   // 세로로 긴 휴대폰에서는 기계 양끝까지 보려면 멀리 서야 한다
     this.kit.ghost.opacity = 0.1;
     this.kit.line.opacity = 0.5;
+    this.kit.shell.opacity = 0.2;
+    this.kit.shellLine.opacity = 0.3;
     this.kit.litLine.transparent = true;
     this.kit.litLine.opacity = 0.45;
   }
@@ -67,16 +69,16 @@ export class MachineScene extends Stage {
     const was = this.view;
     this.view = next;
     if (!this.pieces.length) return;
-    const through = !next.area && seeThrough(next.bare, next.selected);
+    const through = !next.area && seeThrough(next.bare, next.selected), around = areaOf(next.area)?.around;
     for (const p of this.pieces) {
       const u = unitOf(p.unit);
       p.shown = next.area
-        ? u?.area === next.area ? "solid" : AROUND.includes(p.unit) ? "ghost" : null
+        ? u?.area === next.area ? "solid" : around?.includes(p.unit) ? "shell" : AROUND.includes(p.unit) ? "ghost" : null
         : p.unit === next.selected ? "solid" : next.bare && u?.cover ? null : through ? "ghost" : "solid";
       p.mesh.visible = !!p.shown;
-      p.mesh.renderOrder = p.shown === "ghost" ? 2 : 0;
+      p.mesh.renderOrder = p.shown === "solid" ? 0 : 2;
       const on = p.shown === "solid" && p.unit === next.selected;
-      p.mesh.material = on ? this.kit.lit : p.shown === "ghost" ? this.kit.ghost : this.kit.paint;
+      p.mesh.material = on ? this.kit.lit : p.shown === "solid" ? this.kit.paint : p.shown ? this.kit[p.shown] : this.kit.ghost;
       if (p.lines) this.dress(p);
     }
     if (first || was.area !== next.area) {
@@ -88,13 +90,13 @@ export class MachineScene extends Stage {
     this.outline();
   }
   private dress(p: Piece) {
-    p.lines!.visible = p.shown === "solid";
-    p.lines!.material = p.unit === this.view.selected ? this.kit.litLine : this.kit.line;
+    p.lines!.visible = p.shown === "solid" || p.shown === "shell";
+    p.lines!.material = p.shown === "shell" ? this.kit.shellLine : p.unit === this.view.selected ? this.kit.litLine : this.kit.line;
   }
   /** 모서리 선은 보이는 것부터 조금씩 만든다: 한꺼번에 만들면 휴대폰이 한동안 멈춘다 */
   private outline() {
     if (this.later || this.gone) return;
-    const todo = this.pieces.filter((p) => p.shown === "solid" && !p.lines);
+    const todo = this.pieces.filter((p) => (p.shown === "solid" || p.shown === "shell") && !p.lines);
     if (!todo.length) return;
     this.later = window.setTimeout(() => {
       this.later = 0;

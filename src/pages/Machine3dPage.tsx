@@ -27,7 +27,9 @@ const BOOK = [MACHINE.model], NO_SHEETS: Diagram[] = [];
 export default function Machine3dPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const area = areaOf(params.get("a")), unit = unitOf(params.get("u"));
+  const unit = unitOf(params.get("u"));
+  // 부위 안을 볼 때는 고른 묶음이 든 부위로 (묶음을 다른 부위로 옮기기 전에 남긴 주소도 열리게)
+  const area = params.get("a") ? areaOf(unit?.area ?? params.get("a")) : null;
   const [bare, setBare] = useState(false);
   const [names, setNames] = useState(true);
   const [term, setTerm] = useState("");
@@ -58,7 +60,10 @@ export default function Machine3dPage() {
   const labelOf = (f: string) => (f.startsWith("e") ? `엔진 책 ${f.slice(1)}` : `Fig.${f}`);
   const nameOf = (f: string) => { const d = own.get(f)?.[0]; return d && !f.startsWith("e") ? sheetName(d) : ""; };
   const finer = unit && (modelPath(MACHINE.model, fig, code) ?? DETAIL_OF[unit.key]?.path);
-  useEffect(() => { if (finer) warm3d(finer.split("?")[0]); }, [finer]);
+  // 이 부위에 하나씩 떼어 보는 모형이 있으면 묶음을 고르기 전에도 바로 간다
+  const near = area && !unit ? unitsOf(area.key).map((u) => DETAIL_OF[u.key]).find(Boolean) : null;
+  const next = finer || near?.path;
+  useEffect(() => { if (next) warm3d(next.split("?")[0]); }, [next]);
 
   const places = useMemo<PartFound[]>(() => {
     if (!hits.size || !data) return [];
@@ -148,6 +153,7 @@ export default function Machine3dPage() {
           ) : (
             <section aria-label="볼 곳">
               <h2 className="mb-2 text-sm font-semibold">{area ? area.name : "어디를 볼까요?"}</h2>
+              {near && <Button type="button" className="mb-2 h-11 w-full gap-1.5" onClick={() => navigate(near.path)}><Boxes className="h-4 w-4" /> {near.short} 하나씩 떼어 보기</Button>}
               <ul className="divide-y overflow-hidden rounded-xl border bg-card">
                 {area ? unitsOf(area.key).map((u) => (
                   <li key={u.key}>
