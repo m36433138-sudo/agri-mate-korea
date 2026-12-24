@@ -1,8 +1,9 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
-import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { codeOf, groupOf, labelPlan, noOf, partsOfGroup, placeLabels, sideName, type LabelIn, type Model3d, type Side, type Vec } from "@/lib/model3d";
-import { ModelScene, TOP, type Hit, type ModelView } from "./ModelScene";
+import { CanvasState, type LoadState } from "./CanvasState";
+import { ModelScene, type Hit, type ModelView } from "./ModelScene";
+import { TOP } from "./Stage";
 
 export type ModelHandle = { home: () => void; focus: (key: string) => void };
 type Tag = { id: string; text: string; title: string; mesh: string; side: Side; tip?: Vec; kind: "no" | "go" | "zone"; go: () => void };
@@ -18,7 +19,7 @@ export function ModelCanvas({ model, view, onPick, onSide, onGroup, handle, clas
   className?: string;
 }) {
   const host = useRef<HTMLDivElement>(null), scene = useRef<ModelScene | null>(null);
-  const [state, setState] = useState<"loading" | "ready" | "unable" | "failed">("loading");
+  const [state, setState] = useState<LoadState>("loading");
   const [tries, setTries] = useState(0);
   const now = useRef({ view, onPick });
   now.current = { view, onPick };
@@ -122,14 +123,7 @@ export function ModelCanvas({ model, view, onPick, onSide, onGroup, handle, clas
           ))}
         </>
       )}
-      {state === "loading" && <p className="absolute inset-0 flex items-center justify-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /> 모형을 받고 있어요</p>}
-      {state === "unable" && <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-muted-foreground">이 기기나 브라우저에서는 3D를 그릴 수 없어요. 아래 도면은 그대로 볼 수 있어요.</p>}
-      {state === "failed" && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
-          모형을 받지 못했어요
-          <button type="button" className="h-10 rounded-lg border bg-card px-4 font-medium text-foreground" onClick={() => setTries((n) => n + 1)}>다시 받기</button>
-        </div>
-      )}
+      <CanvasState state={state} onRetry={() => setTries((n) => n + 1)} />
     </div>
   );
 }

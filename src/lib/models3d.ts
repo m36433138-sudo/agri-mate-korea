@@ -1,9 +1,15 @@
 import { AXLE } from "./axle3d";
+import { figLabel } from "./diagramBook";
+import { MACHINE, inMachineBook, machinePath } from "./machine3d";
 import { codeOf, partsOfGroup, type Model3d, type Side } from "./model3d";
 import { PLANTING } from "./planting3d";
 
-/** 볼 수 있는 3D 모형들 */
+/** 하나씩 떼어 볼 수 있는 자세한 3D 모형들 */
 export const MODELS_3D: Model3d[] = [AXLE, PLANTING];
+/** 「3D로 찾기」에 나오는 것: 기계 한 대가 먼저 */
+export const SHOWN_3D: { id: string; path: string; model: string; title: string; short: string }[] = [MACHINE, ...MODELS_3D];
+/** 전체 모형의 묶음 → 자세한 모형 */
+export const DETAIL_OF: Record<string, Model3d> = { front: AXLE, rotor: PLANTING };
 export const model3dOf = (id: string): Model3d => MODELS_3D.find((m) => m.id === id) ?? AXLE;
 
 /**
@@ -23,4 +29,11 @@ export function modelPath(model: string | null | undefined, fig: string | null |
     return `${m.path}?side=${side}${group ? `&g=${group}` : ""}${part ? `&p=${part.key}` : ""}`;
   }
   return null;
+}
+
+/** 이 도면을 3D로 볼 자리: 자세한 모형이 있으면 그 부품으로, 없으면 이앙기 전체에서 그 부위로. 옛 엔진 책은 엔진 자리로 간다 */
+export function placePath(d: { title: string; model_name: string | null; catalog_edition?: string | null }, code?: string | null): string | null {
+  const no = figLabel(d.title, d.model_name).no;
+  if (inMachineBook(d)) return modelPath(d.model_name, no, code) ?? machinePath(no, code);
+  return !d.catalog_edition && (d.model_name ?? "").trim().toUpperCase() === MACHINE.model ? `${MACHINE.path}?a=engine&u=engine` : null;
 }

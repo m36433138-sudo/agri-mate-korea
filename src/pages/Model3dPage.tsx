@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Boxes, ChevronRight, Eye, FileImage, RotateCcw, X } from "lucide-react";
+import { ArrowLeft, Boxes, ChevronRight, Eye, FileImage, RotateCcw, Tractor, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
@@ -8,11 +8,12 @@ import { PageHeader, Segmented } from "@/components/page/PageParts";
 import PartDetailSheet from "@/components/diagrams/PartDetailSheet";
 import { ModelCanvas, type ModelHandle } from "@/components/model3d/ModelCanvas";
 import { ModelSheet } from "@/components/model3d/ModelSheet";
-import { sheetName, useModelSheets } from "@/components/model3d/modelSheets";
+import { useModelSheets } from "@/components/model3d/modelSheets";
 import type { Hit, ModelView } from "@/components/model3d/ModelScene";
-import { figLabel } from "@/lib/diagramBook";
+import { figLabel, sheetName } from "@/lib/diagramBook";
 import { SIDE_NAME, codeOf, groupOf, noOf, partOfKey, partsOfGroup, sideName, type Part3d, type Side } from "@/lib/model3d";
-import { model3dOf } from "@/lib/models3d";
+import { MACHINE, unitOf } from "@/lib/machine3d";
+import { DETAIL_OF, model3dOf } from "@/lib/models3d";
 import { cn } from "@/lib/utils";
 
 /**
@@ -31,7 +32,7 @@ export default function Model3dPage({ id }: { id: string }) {
   const [xray, setXray] = useState(false);
   const [detail, setDetail] = useState(false);
   const canvas = useRef<ModelHandle>(null), sheetAt = useRef<HTMLDivElement>(null);
-  const { data: sheets, isLoading } = useModelSheets(m.model);
+  const { data, isLoading } = useModelSheets(m.model), sheets = data?.figs;
 
   const go = (next: { side?: Side | null; group?: string | null; part?: string | null }, replace = false) => {
     const q = new URLSearchParams(params);
@@ -56,6 +57,7 @@ export default function Model3dPage({ id }: { id: string }) {
   const away = !!part && !!spec && part.group !== spec.key;
   const per = part ? groupOf(m, part.group)!.per : "";
   const zoneSheets = zone ? zone.figs.flatMap((f) => sheets?.get(f)?.slice(0, 1) ?? []) : [];
+  const home = unitOf(Object.keys(DETAIL_OF).find((k) => DETAIL_OF[k].id === m.id));
   const row = "flex min-h-[3.25rem] w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted/60 active:bg-muted";
 
   return (
@@ -63,14 +65,15 @@ export default function Model3dPage({ id }: { id: string }) {
       <PageHeader title={<span className="flex items-center gap-2"><Button variant="ghost" size="icon" className="-ml-2 h-9 w-9" aria-label="부품 도면으로" onClick={() => navigate("/diagrams")}><ArrowLeft className="h-5 w-5" /></Button>{m.title} 3D <Badge variant="secondary">시험</Badge></span>}
         sub={!side ? m.whole.hint : "끌면 돌아가고, 두 손가락(마우스 휠)으로 키워요."} />
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start">
         <div className="space-y-3 lg:sticky lg:top-20">
           <div className="relative overflow-hidden rounded-xl border bg-gradient-to-b from-slate-100 to-slate-300 dark:from-slate-600 dark:to-slate-800">
             <ModelCanvas key={m.id} model={m} className={cn("min-h-[20rem] lg:h-[58svh]", spec ? "h-[57svh]" : "h-[52svh]")} view={view} onPick={pick} handle={canvas}
               onSide={(s) => go({ side: s, group: null, part: null })} onGroup={(g) => openGroup(g)} />
-            <nav aria-label="보는 자리" className="absolute left-2 top-2 flex max-w-[calc(100%-6.5rem)] flex-wrap items-center gap-0.5 rounded-lg bg-card/90 px-1 text-xs font-medium shadow-sm">
+            <nav aria-label="보는 자리" className={cn("absolute left-2 top-2 flex flex-wrap items-center gap-0.5 rounded-lg bg-card/90 px-1 text-xs font-medium shadow-sm", spec ? "max-w-[calc(100%-3.75rem)]" : "max-w-[calc(100%-6.5rem)]")}>
+              {home && <><button type="button" title="이앙기 전체에서 보기" aria-label="이앙기 전체에서 보기" onClick={() => navigate(`${MACHINE.path}?a=${home.area}&u=${home.key}`)} className="flex h-9 items-center gap-1.5 rounded px-2 text-primary"><Tractor className="h-4 w-4" /><span className="hidden sm:inline">이앙기</span></button><ChevronRight className="h-3 w-3 text-muted-foreground" /></>}
               <button type="button" disabled={!side} onClick={() => go({ side: null, group: null, part: null })} className={cn("h-9 rounded px-2", side ? "text-primary" : "font-bold")}>전체</button>
-              {side && <><ChevronRight className="h-3 w-3 text-muted-foreground" /><button type="button" disabled={!spec} onClick={() => go({ group: null, part: null })} className={cn("h-9 rounded px-2", spec ? "text-primary" : "font-bold")}>{sideName(m, side)}</button></>}
+              {side && <><ChevronRight className="h-3 w-3 text-muted-foreground" /><button type="button" disabled={!spec} onClick={() => go({ group: null, part: null })} className={cn("h-9 rounded px-2", spec ? "text-primary" : "font-bold")}>{spec ? <><span className="sm:hidden">{SIDE_NAME[side]}</span><span className="hidden sm:inline">{sideName(m, side)}</span></> : sideName(m, side)}</button></>}
               {spec && <><ChevronRight className="h-3 w-3 text-muted-foreground" /><span className="px-2 py-2 font-bold">{spec.name}</span></>}
             </nav>
             <div className="absolute right-2 top-2 flex gap-1.5">

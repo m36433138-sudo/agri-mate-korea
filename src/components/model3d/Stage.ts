@@ -1,0 +1,223 @@
+import {
+  AmbientLight, Box3, BufferAttribute, BufferGeometry, DirectionalLight, LineBasicMaterial, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PMREMGenerator, Raycaster, Scene,
+  Vector2, Vector3, WebGLRenderer, type Texture,
+} from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import type { Bounds, Vec } from "@/lib/model3d";
+
+export const M = 0.001;             // 모형은 m, 규칙은 mm
+const FOV = 28;
+const EASE = 550;
+/** 위쪽 단추(보는 자리·처음 각도로)가 차지하는 높이(px): 모형과 번호표는 그 아래에 둔다 */
+export const TOP = 52;
+
+export type Spot = { x: number; y: number; reachX: number; reachY: number; shown: boolean };
+export type Source = { name: string; geometry: BufferGeometry; matrix: Matrix4; box: Bounds };
+export type Cam = { at: Vector3; pos: Vector3 };
+type Move = { t0: number; cam: Cam; to: Cam; step?: (k: number) => void };
+
+export const vec = (v: Vec) => new Vector3(...v);
+/** 상자의 여덟 꼭짓점 가운데 하나 (m) */
+export const corner = (b: Bounds, i: number, v: Vector3) => v.set((i & 1 ? b.max : b.min)[0], (i & 2 ? b.max : b.min)[1], (i & 4 ? b.max : b.min)[2]).multiplyScalar(M);
+export function boundsOf(g: BufferGeometry, m: Matrix4): Bounds {
+  const b = new Box3().setFromBufferAttribute(g.getAttribute("position") as BufferAttribute).applyMatrix4(m);
+  const mm = (v: Vector3): Vec => [v.x / M, v.y / M, v.z / M];
+  return { min: mm(b.min), max: mm(b.max) };
+}
+
+/** 3D 화면이 같이 쓰는 바탕: 빛과 재질, 돌리고 키우기, 누르기, 꽉 차게 맞추기, 부드럽게 옮기기. 무엇을 보일지는 이것을 이어받은 쪽이 정한다 */
+export abstract class Stage {
+  protected renderer: WebGLRenderer;
+  protected scene = new Scene();
+  protected camera = new PerspectiveCamera(FOV, 1, 0.05, 30);
+  protected controls: OrbitControls;
+  protected solid = new MeshStandardMaterial({ vertexColors: true, metalness: 0.35, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  protected ghost = new MeshStandardMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.8, transparent: true, opacity: 0.14, depthWrite: false });
+  protected lit = new MeshStandardMaterial({ color: "#f59e0b", emissive: "#b45309", emissiveIntensity: 0.35, metalness: 0.2, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  protected line = new LineBasicMaterial({ color: "#0f172a", transparent: true, opacity: 0.6 });
+  protected ghostLine = new LineBasicMaterial({ color: "#64748b", transparent: true, opacity: 0.28 });
+  protected litLine = new LineBasicMaterial({ color: "#7c2d12" });
+  protected size = { w: 1, h: 1 };
+  protected calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  /** 손으로 돌리거나 키웠다: 칸 크기가 바뀌어도 다시 맞추지 않는다 */
+  protected touched = false;
+  protected gone = false;
+  private env: Texture;
+  private raf = 0;
+  private move: Move | null = null;
+  private watch: ResizeObserver;
+
+  constructor(private host: HTMLElement, private onFrame: () => void) {
+    this.renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const el = this.renderer.domElement;
+    el.style.display = "block";
+    el.style.touchAction = "none";
+    host.appendChild(el);
+    const room = new RoomEnvironment(), pm = new PMREMGenerator(this.renderer);
+    this.env = pm.fromScene(room, 0.04).texture;
+    pm.dispose();
+    this.scene.environment = this.env;
+    const sun = new DirectionalLight("#ffffff", 1.5);
+    sun.position.set(1.2, 2.2, 1.6);
+    const back = new DirectionalLight("#ffffff", 0.7);
+    back.position.set(-1.5, 1, -1.4);
+    this.scene.add(sun, back, new AmbientLight("#ffffff", 0.25));
+    this.controls = new OrbitControls(this.camera, el);
+    this.controls.enableDamping = !this.calm;
+    this.controls.dampingFactor = 0.12;
+    this.controls.minDistance = 0.12;
+    this.controls.maxDistance = 9;
+    this.controls.addEventListener("change", () => this.draw());
+    this.controls.addEventListener("start", () => { this.touched = true; this.stop(); });
+    this.watch = new ResizeObserver(() => this.resize());
+    this.watch.observe(host);
+    this.tapping(el);
+  }
+
+  /** 다 받아서 보일 것이 있다 */
+  protected abstract get ready(): boolean;
+  /** 지금 보는 것이 꽉 차는 자리로 바로 맞춘다 (칸 크기가 바뀌었을 때) */
+  protected abstract refit(): void;
+  /** 누른 자리(px). near는 손가락이 빗나가도 봐줄 거리 */
+  protected abstract tapped(x: number, y: number, near: number): void;
+  /** 처음 보던 각도로 */
+  abstract home(): void;
+
+  protected async parts(file: string): Promise<Source[]> {
+    const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(file), out: Source[] = [];
+    gltf.scene.updateMatrixWorld(true);
+    gltf.scene.traverse((o) => {
+      if (!(o as Mesh).isMesh) return;
+      const geometry = (o as Mesh).geometry as BufferGeometry, matrix = o.matrixWorld.clone();
+      out.push({ name: o.name, geometry, matrix, box: boundsOf(geometry, matrix) });
+    });
+    return out;
+  }
+
+  /** 점들이 칸에 꽉 차는 카메라 자리. 번호표와 위쪽 단추 자리(padX, padY 밖)를 남긴다 */
+  protected frameOn(pts: Vector3[], dir: Vector3, padX: number, padY = 0.92): Cam {
+    dir.normalize();
+    const right = new Vector3(0, 1, 0).cross(dir).normalize(), up = dir.clone().cross(right);
+    const span = (a: Vector3) => { let lo = Infinity, hi = -Infinity; for (const p of pts) { const d = p.dot(a); lo = Math.min(lo, d); hi = Math.max(hi, d); } return [lo, hi]; };
+    const [x0, x1] = span(right), [y0, y1] = span(up), [z0, z1] = span(dir);
+    const at = right.clone().multiplyScalar((x0 + x1) / 2).addScaledVector(up, (y0 + y1) / 2).addScaledVector(dir, (z0 + z1) / 2);
+    const tv = Math.tan((FOV * Math.PI) / 360), th = tv * this.camera.aspect, free = 1 - TOP / this.size.h;
+    let far = 0.2;
+    for (const p of pts) {
+      const q = p.clone().sub(at), z = q.dot(dir);
+      far = Math.max(far, z + Math.abs(q.dot(right)) / (th * padX), z + Math.abs(q.dot(up)) / (tv * padY * free));
+    }
+    at.addScaledVector(up, (1 - free) * tv * far);
+    return { at, pos: at.clone().addScaledVector(dir, far) };
+  }
+  /** 이 상자를 가운데로, 지금 보는 각도 그대로 (작은 것은 당겨서) */
+  protected closeTo(b: Box3): Cam {
+    const at = b.getCenter(new Vector3()), size = b.getSize(new Vector3()).length();
+    const dir = this.looking(), now = dir.length();
+    const want = Math.min(now, Math.max(0.3, (size / 2 / Math.tan((FOV * Math.PI) / 360)) * 2.2));
+    return { at, pos: at.clone().addScaledVector(dir.normalize(), want) };
+  }
+  /** 보는 곳에서 카메라까지 */
+  protected looking() { return this.camera.position.clone().sub(this.controls.target); }
+  protected aim(c: Cam) {
+    this.controls.target.copy(c.at);
+    this.camera.position.copy(c.pos);
+    this.camera.lookAt(c.at);
+  }
+  /** 부드럽게 옮긴다. step은 0→1로 가는 동안 같이 움직일 것 */
+  protected glide(to: Cam, step?: (k: number) => void) {
+    if (this.calm) { this.move = null; step?.(1); this.aim(to); this.draw(); return; }
+    this.move = { t0: performance.now(), cam: { at: this.controls.target.clone(), pos: this.camera.position.clone() }, to, step };
+    this.draw();
+  }
+  /** 옮기던 것을 그 자리에서 끝낸다 (카메라는 지금 자리에 둔다) */
+  protected stop() {
+    const m = this.move;
+    this.move = null;
+    m?.step?.(1);
+  }
+  get moving() { return !!this.move; }
+  get box() { return this.size; }
+
+  /** 화면에서의 자리(px): tip(mm)이 있으면 그 점, 없으면 상자 가운데와 가장자리까지의 거리 */
+  protected onScreen(box: Bounds, off: Vector3, m: Matrix4, tip?: Vec): Spot {
+    const px = (v: Vector3) => {
+      v.add(off).applyMatrix4(m).project(this.camera);
+      return { x: ((v.x + 1) / 2) * this.size.w, y: ((1 - v.y) / 2) * this.size.h, z: v.z };
+    };
+    const at = px(tip ? vec(tip).multiplyScalar(M) : vec(box.min).add(vec(box.max)).multiplyScalar(M / 2)), v = new Vector3();
+    let reachX = 0, reachY = 0;
+    if (!tip) for (let i = 0; i < 8; i++) {
+      const c = px(corner(box, i, v));
+      reachX = Math.max(reachX, Math.abs(c.x - at.x));
+      reachY = Math.max(reachY, Math.abs(c.y - at.y));
+    }
+    return { x: at.x, y: at.y, reachX, reachY, shown: at.z < 1 && at.x > -20 && at.y > -20 && at.x < this.size.w + 20 && at.y < this.size.h + 20 };
+  }
+
+  private tapping(el: HTMLElement) {
+    let down: { x: number; y: number; t: number } | null = null, many = false;
+    el.addEventListener("pointerdown", (e) => { many = !e.isPrimary; down = e.isPrimary ? { x: e.clientX, y: e.clientY, t: Date.now() } : null; });
+    el.addEventListener("pointerup", (e) => {
+      if (!down || many || Date.now() - down.t > 600 || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) return;
+      const r = el.getBoundingClientRect();
+      this.tapped(e.clientX - r.left, e.clientY - r.top, e.pointerType === "mouse" ? 4 : 14);
+    });
+  }
+  /** 누른 자리의 것: 바로 밑에 없으면 손가락 둘레를 살핀다. 비쳐 보이는 것(뒤 묶음)은 다른 것이 없을 때만, 바로 밑에서만 */
+  protected touch(x: number, y: number, near: number, groups: Mesh[][]) {
+    const cast = new Raycaster(), at = new Vector2();
+    for (const [n, meshes] of groups.entries()) for (const r of n ? [0] : [0, near / 2, near]) for (let i = 0; i < (r ? 8 : 1); i++) {
+      const dx = r * Math.cos((i * Math.PI) / 4), dy = r * Math.sin((i * Math.PI) / 4);
+      cast.setFromCamera(at.set(((x + dx) / this.size.w) * 2 - 1, 1 - ((y + dy) / this.size.h) * 2), this.camera);
+      const hit = cast.intersectObjects(meshes, false)[0];
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  protected resize() {
+    const w = this.host.clientWidth, h = this.host.clientHeight;
+    if (!w || !h || (w === this.size.w && h === this.size.h)) return;
+    this.size = { w, h };
+    this.renderer.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    if (this.ready && !this.touched) { this.stop(); this.refit(); }
+    this.draw();
+  }
+
+  draw() { if (!this.raf && !this.gone) this.raf = requestAnimationFrame(this.tick); }
+  private tick = () => {
+    this.raf = 0;
+    if (this.gone) return;
+    const m = this.move;
+    if (m) {
+      const t = Math.min(1, (performance.now() - m.t0) / EASE), k = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+      m.step?.(k);
+      this.aim({ at: m.cam.at.clone().lerp(m.to.at, k), pos: m.cam.pos.clone().lerp(m.to.pos, k) });
+      if (t >= 1) this.move = null;
+      this.draw();
+    } else this.controls.update();
+    this.renderer.render(this.scene, this.camera);
+    this.onFrame();
+  };
+
+  dispose() {
+    this.gone = true;
+    cancelAnimationFrame(this.raf);
+    this.watch.disconnect();
+    this.controls.dispose();
+    const done = new Set<BufferGeometry>();
+    this.scene.traverse((o) => { const g = (o as Mesh).geometry as BufferGeometry | undefined; if (g && !done.has(g)) { done.add(g); g.dispose(); } });
+    for (const m of [this.solid, this.ghost, this.lit, this.line, this.ghostLine, this.litLine]) m.dispose();
+    this.env.dispose();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+    this.renderer.domElement.remove();
+  }
+}

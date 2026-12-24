@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookOf, figLabel, filterFigs, type BookDiagram } from "./diagramBook";
+import { bookOf, figLabel, filterFigs, sheetName, type BookDiagram } from "./diagramBook";
 
 const d = (id: string, title: string, model: string | null, sort: number, extra: Partial<BookDiagram> = {}): BookDiagram => ({
   id, title, model_name: model, kind: "diagram", sort_order: sort, created_at: "2026-01-01T00:00:00Z", manufacturer: null, ...extra,
@@ -22,6 +22,22 @@ describe("bookOf", () => {
   });
   it("기종이 없으면 책으로 묶지 않는다", () => {
     expect(bookOf(all, d("z", "낱장", null, 0))).toEqual([]);
+  });
+});
+
+describe("sheetName", () => {
+  const name = (t: string) => sheetName({ title: `${t} (YR8D)`, model_name: "YR8D" });
+  it("영어를 빼면서 남은 빈 괄호와 짝 없는 괄호를 정리한다", () => {
+    expect(name("Fig.111. 식부암조합 좌 (")).toBe("식부암조합 좌");
+    expect(name("Fig.118. 히치 앞 ( )")).toBe("히치 앞");
+    expect(name("Fig.214. 식부 로터 암 좌측 ( )( 고밀도 묘 )")).toBe("식부 로터 암 좌측 (고밀도 묘)");
+    expect(name("Fig.76. 리어데크 (F 사양제외")).toBe("리어데크 (F 사양제외)");
+    expect(name("Fig.130. 묘탑재대 조립 ( R")).toBe("묘탑재대 조립 (R)");
+    expect(name("Fig.75. 데크 안 -")).toBe("데크 안");
+  });
+  it("온전한 이름은 그대로 둔다", () => {
+    expect(name("Fig.41. H.S.T.")).toBe("H.S.T");
+    expect(name("Fig.23. 미션케이스 (1)")).toBe("미션케이스 (1)");
   });
 });
 

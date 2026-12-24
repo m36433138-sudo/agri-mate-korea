@@ -1,26 +1,41 @@
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { Diagram } from "@/hooks/useDiagrams";
+import { useDiagramImageUrl, useHotspots, type Diagram } from "@/hooks/useDiagrams";
 import { supabase } from "@/integrations/supabase/client";
 import { figLabel } from "@/lib/diagramBook";
 
-/** 도면 이름 (책에서 영어를 빼고 옮긴 제목이라 빈 괄호나 짝 없는 괄호가 남아 있다: 「식부암조합 좌 (」 → 「식부암조합 좌」) */
-export const sheetName = (d: { title: string; model_name?: string | null }) => figLabel(d.title, d.model_name).name.replace(/\s*\(\s*\)?(?=\s|$)/g, "").trim();
-
-/** 그 기종 부품책의 도면들 (그림 번호 → 도면 쪽들). 부품이 많은 그림은 같은 그림이 두 쪽에 나뉘어 있다 */
+type Sheets = { /** 그림 번호 → 도면 쪽들. 부품이 많은 그림은 같은 그림이 두 쪽에 나뉘어 있다 */ figs: Map<string, Diagram[]>; /** 책 번호 없이 따로 올라 있는 도면 (YR8D의 옛 엔진 책): 그림 번호가 본체 책과 겹쳐서 따로 둔다 */ loose: Diagram[] };
+/** 그 기종 부품책의 도면들 */
 export function useModelSheets(model: string) {
   return useQuery({
     queryKey: ["diagrams", "model3d", model],
     staleTime: 30 * 60_000,
-    queryFn: async () => {
+    queryFn: async (): Promise<Sheets> => {
       const { data, error } = await supabase.from("diagrams").select("id,title,model_name,image_path,kind,manufacturer,catalog_edition" as never)
-        .eq("kind", "diagram").eq("model_name", model).like("title", "Fig%").order("sort_order").order("id").limit(1000);
+        .eq("kind", "diagram").eq("model_name", model).order("sort_order").order("id").limit(1000);
       if (error) throw error;
-      const by = new Map<string, Diagram[]>();
-      for (const d of (data ?? []) as unknown as Diagram[]) {
+      const rows = (data ?? []) as unknown as Diagram[], numbered = rows.some((d) => d.catalog_edition);
+      const figs = new Map<string, Diagram[]>(), loose: Diagram[] = [];
+      for (const d of rows) {
+        if (numbered && !d.catalog_edition) { loose.push(d); continue; }
         const no = figLabel(d.title, d.model_name).no;
-        if (no) by.set(no, [...(by.get(no) ?? []), d]);
+        if (no) figs.set(no, [...(figs.get(no) ?? []), d]);
       }
-      return by;
+      return { figs, loose };
     },
   });
+}
+
+/**
+ * 도면 한 장의 그림과 번호. 부품이 많아 두 쪽으로 나뉜 것은 그림이 똑같고 표만 다르므로,
+ * 뒤쪽의 그림 번호만 첫 쪽 그림에 같이 놓는다 (표 줄은 자리가 달라 이름만 쓴다).
+ */
+export function useSheetSpots(sheets: Diagram[]) {
+  const sheet = sheets[0] ?? null;
+  const { data: url, isError } = useDiagramImageUrl(sheet?.image_path ?? null);
+  const { hotspots: first } = useHotspots(sheet?.id ?? null);
+  const { hotspots: more } = useHotspots(sheets[1]?.id ?? null);
+  const hotspots = useMemo(() => (more.length ? [...first, ...more.filter((h) => h.callout_no && !h.target_diagram_id)] : first), [first, more]);
+  const names = useMemo(() => new Map([...first, ...more].filter((h) => !h.callout_no && !h.target_diagram_id).map((h) => [h.part_code, h.part_name])), [first, more]);
+  return { sheet, url, isError, hotspots, names };
 }
