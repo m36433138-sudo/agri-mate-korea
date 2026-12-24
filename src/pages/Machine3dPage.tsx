@@ -13,7 +13,8 @@ import type { MachineView } from "@/components/model3d/MachineScene";
 import type { ModelHandle } from "@/components/model3d/ModelCanvas";
 import { useModelSheets } from "@/components/model3d/modelSheets";
 import type { Diagram } from "@/hooks/useDiagrams";
-import { ALL_MACHINES, areaOf, inMachineBook, machineOf, placesOf, specOf, unitOf, unitsOf, versionsOf, type PartFound } from "@/lib/machine3d";
+import { ALL_MACHINES, areaOf, inMachineBook, machineOf, nearOf, pieceOfFig, placesOf, specOf, unitOf, unitsOf, versionsOf, type PartFound } from "@/lib/machine3d";
+import { RelatedSheets, type RelatedSheet } from "@/components/model3d/RelatedSheets";
 import { figLabel, sheetName } from "@/lib/diagramBook";
 import { hrefOf } from "@/lib/model3d";
 import { detailsOf, modelPath } from "@/lib/models3d";
@@ -52,7 +53,13 @@ export default function Machine3dPage({ model }: { model: string }) {
   // 모델을 바꿔도 보던 자리는 그대로, 도면만 그 모델 책의 것으로
   const choose = (v: string) => { const q = new URLSearchParams(params); for (const k of ["m", "f", "p"]) q.delete(k); if (v !== base.model) q.set("m", v); setParams(q, { replace: true }); };
   const enter = (key: string) => go({ a: key, u: unit?.area === key ? unit.key : null, ...(unit?.area === key ? {} : { f: null, p: null }) });
-  const pick = (key: string | null) => { if (key !== unit?.key || !area) go({ u: key === unit?.key ? null : key, f: null, p: key === unit?.key ? null : unitOf(machine, key)?.parts?.[0] ?? null }, true); };
+  const asked = params.get("f");
+  // 3D에서 누른 조각이 한 도면의 것이면 그 도면으로, 이름표를 누르면 묶음 전체로. 같은 것을 또 누르면 푼다 (부위 안에서는 그대로)
+  const pick = (key: string | null, piece?: string | null) => {
+    const next = unitOf(machine, key), f = (piece && next?.pieces?.[piece]?.[0]) || null, same = key === (unit?.key ?? null) && f === asked;
+    if (same && area) return;
+    go({ u: same ? null : key, f: same ? null : f, p: same || f ? null : next?.parts?.[0] ?? null }, true);
+  };
   const openDiagram = (id: string, code?: string) => navigate(`/diagrams?d=${id}${code ? `&p=${encodeURIComponent(code)}` : ""}`);
 
   // 그 묶음의 도면들: 등록된 것만, 엔진은 옛 엔진 책까지
@@ -62,7 +69,7 @@ export default function Machine3dPage({ model }: { model: string }) {
     if (unit?.key === "engine") data?.loose.forEach((d, i) => out.set(`e${i + 1}`, [d]));
     return out;
   }, [unit, data]);
-  const asked = params.get("f"), fig = asked && own.has(asked) ? asked : own.keys().next().value ?? null;
+  const fig = asked && own.has(asked) ? asked : own.keys().next().value ?? null;
   const code = params.get("p");
   const labelOf = (f: string) => (f.startsWith("e") ? `엔진 책 ${f.slice(1)}` : `Fig.${f}`);
   // 책 이름(「본체」)은 모든 도면에 붙어 있어 이 화면에서는 뺀다
@@ -88,7 +95,14 @@ export default function Machine3dPage({ model }: { model: string }) {
     go({ a: p.unit.area, u: p.unit.key, f: p.fig, p: one });
   };
 
-  const view = useMemo<MachineView>(() => ({ area: area?.key ?? null, selected: unit?.key ?? null, bare }), [area?.key, unit?.key, bare]);
+  const piece = pieceOfFig(unit, asked);
+  const view = useMemo<MachineView>(() => ({ area: area?.key ?? null, selected: unit?.key ?? null, piece, bare }), [area?.key, unit?.key, piece, bare]);
+  // 같이 볼 도면: 이 자리의 것 먼저, 그다음 3D에서 붙어 있는 부품의 것
+  const same: RelatedSheet[] = unit ? [...own].map(([f, [sheet]]) => ({ key: f, sheet, no: f.startsWith("e") ? labelOf(f) : f, name: nameOf(f), spec: specOf(machine, unit, f)?.name, on: f === fig, open: () => go({ f, p: null }, true) })) : [];
+  const beside: RelatedSheet[] = nearOf(machine, unit, piece).flatMap(({ unit: u, fig: f }) => {
+    const sheet = data?.figs.get(f)?.[0];
+    return sheet ? [{ key: `${u.key}-${f}`, sheet, no: f, name: sheetTitle(sheet), place: u.name, spec: specOf(machine, u, f)?.name, open: () => { go({ a: area ? u.area : null, u: u.key, f, p: null }, true); } }] : [];
+  });
   const size = "h-[52svh] min-h-[20rem] lg:h-[62svh]";
   const row = "flex min-h-[3.25rem] w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted/60 active:bg-muted";
   const searching = term.trim().length > 0;
@@ -149,16 +163,10 @@ export default function Machine3dPage({ model }: { model: string }) {
                 {!area && <Button type="button" size="sm" variant="outline" className="h-10 flex-1" onClick={() => enter(unit.area)}>이 부위만 보기</Button>}
                 {finer && <Button type="button" size="sm" className="h-10 flex-1 gap-1.5" onClick={() => navigate(finer)}><Boxes className="h-4 w-4" /> 하나씩 떼어 보기</Button>}
               </div>}
-              {own.size > 1 && (
-                <div className="mt-2.5 flex max-h-[9.5rem] flex-wrap gap-1.5 overflow-y-auto" role="group" aria-label="이 자리의 도면">
-                  {[...own.keys()].map((f) => (
-                    <button key={f} type="button" aria-pressed={f === fig} onClick={() => go({ f, p: null }, true)}
-                      className={cn("h-9 max-w-full truncate rounded-lg border px-2.5 text-xs font-medium", f === fig ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:bg-muted")}>
-                      <span className="tabular-nums">{f.startsWith("e") ? labelOf(f) : f}</span> {specOf(machine, unit, f) && <b className={cn("rounded px-1 text-[11px]", f === fig ? "bg-primary-foreground/20" : "bg-amber-500/15 text-amber-700 dark:text-amber-300")}>{specOf(machine, unit, f)!.name}</b>} {nameOf(f)}
-                    </button>
-                  ))}
-                </div>
-              )}
+              {(same.length > 1 || beside.length > 0) && <div className="mt-2.5 space-y-2.5">
+                <RelatedSheets title="이 자리의 도면" items={same} />
+                <RelatedSheets title="붙어 있는 부품의 도면" items={beside} />
+              </div>}
             </div>
           )}
         </div>

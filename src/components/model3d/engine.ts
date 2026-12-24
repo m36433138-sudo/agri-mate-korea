@@ -9,6 +9,8 @@ const newKit = () => ({
   paint: new MeshStandardMaterial({ ...FILL, metalness: 0.12, roughness: 0.55, envMapIntensity: 0.62 }),
   ghost: new MeshStandardMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.8, transparent: true, opacity: 0.14, depthWrite: false }),
   lit: new MeshStandardMaterial({ ...FILL, vertexColors: false, color: new Color("#f59e0b"), emissive: new Color("#b45309"), emissiveIntensity: 0.35, metalness: 0.2, roughness: 0.5 }),
+  /** 고른 조각과 같은 묶음의 나머지 */
+  near: new MeshStandardMaterial({ ...FILL, vertexColors: false, color: new Color("#fde3b0"), metalness: 0.1, roughness: 0.6 }),
   /** 자리를 알려 주는 몸통: 뒤에 있는 축이 비치되 무엇인지는 알아보게 */
   shell: new MeshStandardMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.7, transparent: true, opacity: 0.26, depthWrite: false }),
   /** 몸통의 가장 앞쪽 면만 남긴다: 깊이만 먼저 적어 두면 뒤에 겹친 볼트와 살이 비쳐 지저분해지지 않는다 */

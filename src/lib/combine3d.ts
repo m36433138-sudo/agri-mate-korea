@@ -1,4 +1,5 @@
 import type { Area, Machine, Unit } from "./machine3d";
+import { COMBINE_NEAR } from "./combineNear";
 import { MODEL_FILES } from "./modelFiles";
 
 /**
@@ -96,7 +97,7 @@ const UNITS: Unit[] = [
 /** YH6115 · YH7115: 부품책 0CNP6-M05021 본체 */
 export const YH6115: Machine = {
   id: "yh6115", path: "/diagrams/yh6115-head3d", file: MODEL_FILES.yh6115, model: "YH6115 / YH7115", label: "YH6115", book: { part: "본체" },
-  title: "콤바인 예취부", short: "콤바인 예취부", dir: [-1, 0.5, 0.8], areas: AREAS, around: ["frame", "tcase", "icase", "input", "lcase", "rcase"], units: UNITS,
+  title: "콤바인 예취부", short: "콤바인 예취부", dir: [-1, 0.5, 0.8], areas: AREAS, around: ["frame", "tcase", "icase", "input", "lcase", "rcase"], near: COMBINE_NEAR, units: UNITS,
   others: [{ name: "페달 · 배선", figs: ["320", "328"] }, { name: "반송체인 한 벌", figs: ["372", "373"] }],
   rest: "페달, 배선, 반송체인", only: "예취부",
   alt: { name: "7조", note: "7조(YH7115)에만 쓰는 도면이에요. 모형은 6조라 자리만 참고하세요." },

@@ -15,7 +15,8 @@ export function MachineCanvas({ machine, view, names, onPick, onArea, handle, cl
   view: MachineView;
   /** 이름표를 보일지 */
   names: boolean;
-  onPick: (unit: string | null) => void;
+  /** piece는 3D에서 누른 조각 (이름표를 누르면 없다) */
+  onPick: (unit: string | null, piece?: string | null) => void;
   onArea: (area: string) => void;
   handle: Ref<ModelHandle>;
   className?: string;
@@ -65,7 +66,7 @@ export function MachineCanvas({ machine, view, names, onPick, onArea, handle, cl
     const lost = () => { if (Date.now() - lastLost.current > 10_000) { lastLost.current = Date.now(); setTries((n) => n + 1); } else setState("failed"); };
     const stop = whenPainted(() => {
       try {
-        made = new MachineScene(host.current!, machine, { pick: (u) => now.current.onPick(u), frame: () => layout.current(), lost });
+        made = new MachineScene(host.current!, machine, { pick: (u, p) => now.current.onPick(u, p), frame: () => layout.current(), lost });
       } catch {
         setState("unable");
         return;
@@ -78,7 +79,7 @@ export function MachineCanvas({ machine, view, names, onPick, onArea, handle, cl
   }, [machine, tries]);
   useEffect(() => { scene.current?.show(view); }, [view]);
   useEffect(() => { scene.current?.draw(); }, [tags, state, names]);
-  useImperativeHandle(handle, () => ({ home: () => scene.current?.home(), focus: (k) => scene.current?.focus(k) }), []);
+  useImperativeHandle(handle, () => ({ home: () => scene.current?.home(), focus: (k, piece) => scene.current?.focus(k, piece) }), []);
 
   const chosen = view.area ? view.selected : null;
   return (

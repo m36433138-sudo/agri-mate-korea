@@ -1,0 +1,63 @@
+"""전체 3D에서 서로 맞닿은 조각을 찾아 src/lib/planterNear.ts(이앙기) · combineNear.ts(콤바인 예취부)를 만든다 (「붙어 있는 부품의 도면」).
+
+실행:  v/bin/python scripts/models/near.py <yr8d.py가 만든 줄이기 전 파일.glb> planter
+        v/bin/python scripts/models/near.py <yh6115.py가 만든 줄이기 전 파일.glb> combine
+조각마다 겉면의 점을 고르게 뽑아, 다른 묶음의 조각과 LIMIT 안에 있는 점이 많은 차례로 적는다. 넓은 판이나 틀은 거의 모든 것에 닿으므로,
+닿은 넓이를 두 조각 가운데 작은 쪽의 겉넓이로 나눈 값을 같이 본다.
+"""
+import json
+import struct
+import sys
+
+import numpy as np
+from scipy.spatial import cKDTree
+
+LIMIT, STEP, MOST = 16.0, 14.0, 9
+b = open(sys.argv[1], "rb").read()
+n = struct.unpack("<I", b[12:16])[0]
+j, bin_ = json.loads(b[20:20 + n]), b[20 + n + 8:]
+TYPE = {5121: "u1", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
+
+
+def read(i):
+    a = j["accessors"][i]
+    v = j["bufferViews"][a["bufferView"]]
+    k = {"SCALAR": 1, "VEC3": 3}[a["type"]]
+    return np.frombuffer(bin_, TYPE[a["componentType"]], a["count"] * k, v.get("byteOffset", 0) + a.get("byteOffset", 0)).reshape(-1, k)
+
+
+rng, cloud = np.random.default_rng(1), {}
+for x in j["nodes"]:
+    if "mesh" not in x:
+        continue
+    name = x["name"].rsplit("-", 1)[0] if x["name"].rsplit("-", 1)[-1].isdigit() else x["name"]
+    m = np.array(x.get("matrix", np.eye(4).T.ravel())).reshape(4, 4).T
+    for p in j["meshes"][x["mesh"]]["primitives"]:
+        v = read(p["attributes"]["POSITION"]) * 1000.0
+        v = v @ m[:3, :3].T + m[:3, 3] * 1000
+        t = v[read(p["indices"]).reshape(-1, 3)]
+        area = np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1) / 2
+        want = min(6000, max(60, int(area.sum() / STEP ** 2)))
+        pick = t[rng.choice(len(t), want, p=area / area.sum())]
+        r = rng.random((want, 2))
+        r[r.sum(1) > 1] = 1 - r[r.sum(1) > 1]
+        cloud.setdefault(name, []).append(pick[:, 0] + r[:, :1] * (pick[:, 1] - pick[:, 0]) + r[:, 1:] * (pick[:, 2] - pick[:, 0]))
+cloud = {k: np.vstack(v) for k, v in cloud.items()}
+trees = {k: cKDTree(v) for k, v in cloud.items()}
+box = {k: (v.min(0) - LIMIT, v.max(0) + LIMIT) for k, v in cloud.items()}
+near = {}
+for a in cloud:
+    got = []
+    for c in cloud:
+        if a.split("_")[0] == c.split("_")[0] or (box[a][0] > box[c][1]).any() or (box[c][0] > box[a][1]).any():
+            continue
+        small, big = (a, c) if len(cloud[a]) < len(cloud[c]) else (c, a)
+        d, _ = trees[big].query(cloud[small], distance_upper_bound=LIMIT)
+        hit = int(np.isfinite(d).sum())
+        if hit >= 3:
+            got.append((hit * (hit / len(cloud[small])) ** 0.5, c))
+    near[a] = [c for _, c in sorted(got, reverse=True)[:MOST]]
+lines = ",\n".join(f'  {k}: "{" ".join(v)}"' for k, v in sorted(near.items()) if v)
+what, says = sys.argv[2], {"planter": "이앙기 전체 3D에서 맞닿아 있는 조각들: 묶음_그림 번호(YR8D 책)", "combine": "콤바인 예취부 3D에서 맞닿아 있는 묶음들: 묶음"}[sys.argv[2]]
+open(f"src/lib/{what}Near.ts", "w").write(f"/** {says} → 많이 닿은 차례. scripts/models/near.py가 만든다 (손으로 고치지 않는다) */\nexport const {what.upper()}_NEAR: Record<string, string> = {{\n" + lines + ",\n};\n")
+print(len(near), "조각,", sum(map(len, near.values())), "짝, 이웃 없음:", [k for k, v in near.items() if not v])
