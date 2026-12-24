@@ -1,5 +1,5 @@
 import { Box3, LineSegments, Matrix4, Mesh, Vector3 } from "three";
-import { AROUND, areaOf, seeThrough, unitOf, unitOfMesh, type Machine } from "@/lib/machine3d";
+import { areaOf, seeThrough, unitOf, unitOfMesh, type Machine } from "@/lib/machine3d";
 import type { Bounds, Vec } from "@/lib/model3d";
 import { M, Stage, corner, edgesOf, vec, type Cam, type Spot } from "./Stage";
 
@@ -32,7 +32,7 @@ function tipOf(mesh: Mesh, b: Bounds): Vec {
   return [best.x / M, best.y / M, best.z / M];
 }
 
-/** 이앙기 한 대: 부위를 고르면 그 부위만 남기고, 고른 묶음은 색으로 보인다 */
+/** 기계 전체(이앙기 한 대, 콤바인 예취부): 부위를 고르면 그 부위만 남기고, 고른 묶음은 색으로 보인다 */
 export class MachineScene extends Stage {
   private pieces: Piece[] = [];
   private view: MachineView = { area: null, selected: null, bare: false };
@@ -69,11 +69,11 @@ export class MachineScene extends Stage {
     const was = this.view;
     this.view = next;
     if (!this.pieces.length) return;
-    const through = !next.area && seeThrough(this.machine, next.bare, next.selected), around = areaOf(next.area)?.around;
+    const through = !next.area && seeThrough(this.machine, next.bare, next.selected), around = areaOf(this.machine, next.area)?.around;
     for (const p of this.pieces) {
       const u = unitOf(this.machine, p.unit);
       p.shown = next.area
-        ? u?.area === next.area ? "solid" : around?.includes(p.unit) ? "shell" : AROUND.includes(p.unit) ? "ghost" : null
+        ? u?.area === next.area ? "solid" : around?.includes(p.unit) ? "shell" : this.machine.around.includes(p.unit) ? "ghost" : null
         : p.unit === next.selected ? "solid" : next.bare && u?.cover ? null : through ? "ghost" : "solid";
       p.mesh.visible = !!p.shown;
       p.mesh.renderOrder = p.shown === "solid" ? 0 : 2;
@@ -117,7 +117,7 @@ export class MachineScene extends Stage {
 
   /** 보이는 것(흐린 것은 빼고)이 칸에 꽉 차는 자리. 이름표가 위아래에 놓이므로 위아래를 비운다 */
   private fit(): Cam {
-    const pts: Vector3[] = [], v = new Vector3(), area = areaOf(this.view.area);
+    const pts: Vector3[] = [], v = new Vector3(), area = areaOf(this.machine, this.view.area);
     for (const p of this.pieces) if (p.shown && (p.shown === "solid" || !area)) for (let i = 0; i < 8; i++) pts.push(corner(p.box, i, v).clone());
     return this.frameOn(pts, vec(area ? area.dir : this.machine.dir), 0.94, this.size.w < 560 ? 0.66 : 0.8);
   }

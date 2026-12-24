@@ -1,6 +1,6 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { cn } from "@/lib/utils";
-import { AREAS, placeChips, unitsOf, type Machine } from "@/lib/machine3d";
+import { placeChips, unitsOf, type Machine } from "@/lib/machine3d";
 import { CanvasState, type LoadState } from "./CanvasState";
 import { whenPainted } from "./engine";
 import { MachineScene, type MachineView } from "./MachineScene";
@@ -9,7 +9,7 @@ import { TOP } from "./Stage";
 
 type Tag = { id: string; text: string; title: string; unit: string; go: () => void };
 
-/** 이앙기 전체 3D 칸: 전체에서는 부위 이름표, 부위 안에서는 묶음 이름표를 위아래에 놓는다 */
+/** 기계 전체 3D 칸: 전체에서는 부위 이름표, 부위 안에서는 묶음 이름표를 위아래에 놓는다 */
 export function MachineCanvas({ machine, view, names, onPick, onArea, handle, className }: {
   machine: Machine;
   view: MachineView;
@@ -29,7 +29,7 @@ export function MachineCanvas({ machine, view, names, onPick, onArea, handle, cl
 
   const tags = useMemo<Tag[]>(() => (view.area
     ? unitsOf(machine, view.area).map((u) => ({ id: u.key, text: u.name, title: `${u.name} 도면 보기`, unit: u.key, go: () => now.current.onPick(u.key) }))
-    : AREAS.map((a) => ({ id: a.key, text: a.name, title: `${a.name} 부위만 보기`, unit: a.tag, go: () => now.current.onArea(a.key) }))), [machine, view.area]);
+    : machine.areas.map((a) => ({ id: a.key, text: a.name, title: `${a.name} 부위만 보기`, unit: a.tag, go: () => now.current.onArea(a.key) }))), [machine, view.area]);
 
   const chips = useRef(new Map<string, HTMLButtonElement>()), rods = useRef(new Map<string, SVGLineElement>());
   /** 이름표를 위에 둘지 아래에 둘지: 돌리는 동안 오르내리지 않게, 보는 부위가 바뀔 때만 정한다 */
@@ -82,7 +82,7 @@ export function MachineCanvas({ machine, view, names, onPick, onArea, handle, cl
 
   const chosen = view.area ? view.selected : null;
   return (
-    <div className={cn("relative select-none overflow-hidden", className)} role="group" aria-label={`${machine.model} ${machine.title} 3D 모형`}>
+    <div className={cn("relative select-none overflow-hidden", className)} role="group" aria-label={`${machine.label} ${machine.title} 3D 모형`}>
       <div ref={host} className="absolute inset-0" />
       {state === "ready" && (
         <>

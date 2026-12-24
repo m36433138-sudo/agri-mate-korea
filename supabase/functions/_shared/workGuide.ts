@@ -169,10 +169,10 @@ export const WORK_GUIDES: WorkGuide[] = [
   // ───────── 부품 ─────────
   {
     id: "part-find", group: "part", title: "부품을 찾아요", hint: "도면에서 번호를 찾고 창고 위치를 봐요",
-    say: "부품번호 도면 위치 로케이션 재고 어디 있어요 단가 가격 품번 조회",
+    say: "부품번호 도면 위치 로케이션 재고 어디 있어요 단가 가격 품번 조회 예취부 일자 T자",
     need: ["view_diagrams", "view_parts"],
-    starts: [{ label: "부품 도면에서 찾기", to: "/diagrams", need: ["view_diagrams"] }, { label: "번호·위치로 찾기", to: "/parts", need: ["view_parts"] }, { label: "이앙기 3D에서 찾기 (YR8D)", to: "/diagrams/yr8d3d", need: ["view_diagrams"] }, { label: "이앙기 3D에서 찾기 (YR6D)", to: "/diagrams/yr6d3d", need: ["view_diagrams"] }],
-    steps: ["번호를 모르면 「부품 도면」에서 기종을 고르고 그림에서 부품을 눌러요. 이앙기(YR8D·YR6D)는 3D에서 부위를 눌러 그 도면으로 갈 수 있어요", "번호를 알면 「부품관리」 검색칸에 적어요. 「Q1-4」처럼 위치를 적으면 그 칸 부품이 나와요", "장흥·강진에 몇 개 있고 어느 칸인지 확인해요"],
+    starts: [{ label: "부품 도면에서 찾기", to: "/diagrams", need: ["view_diagrams"] }, { label: "번호·위치로 찾기", to: "/parts", need: ["view_parts"] }, { label: "이앙기 3D에서 찾기 (YR8D)", to: "/diagrams/yr8d3d", need: ["view_diagrams"] }, { label: "이앙기 3D에서 찾기 (YR6D)", to: "/diagrams/yr6d3d", need: ["view_diagrams"] }, { label: "콤바인 예취부 3D에서 찾기 (YH6115)", to: "/diagrams/yh6115-head3d", need: ["view_diagrams"] }],
+    steps: ["번호를 모르면 「부품 도면」에서 기종을 고르고 그림에서 부품을 눌러요. 이앙기(YR8D·YR6D)와 콤바인 예취부(YH6115)는 3D에서 부위를 눌러 그 도면으로 갈 수 있어요", "번호를 알면 「부품관리」 검색칸에 적어요. 「Q1-4」처럼 위치를 적으면 그 칸 부품이 나와요", "장흥·강진에 몇 개 있고 어느 칸인지 확인해요"],
     auto: ["보기만 하는 거라 재고는 안 바뀌어요"],
     next: ["part-sell"], screens: [],
   },

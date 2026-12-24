@@ -445,7 +445,7 @@ export default function DiagramsPage() {
           canManage && kindTab === "diagram" && { label: "실물 사진 올리기", icon: ImagePlus, onSelect: () => setPhotosOpen(true) },
           { label: "라벨 사진 등록", icon: Tag, onSelect: () => setLabelOpen(true) },
           isAdmin && { label: "PDF 자동 등록", icon: FileUp, onSelect: () => setPdfOpen(true) },
-          ...(models3d.length ? models3d : MENU_3D).map((m) => ({ label: `${m.title} 3D (${m.model})`, icon: Box, onSelect: () => navigate(m.path) })),
+          ...(models3d.length ? models3d : MENU_3D).map((m) => ({ label: `${m.title} 3D (${m.label ?? m.model})`, icon: Box, onSelect: () => navigate(m.path) })),
           { label: "얀마 책 목록", icon: Library, onSelect: () => setShelfOpen(true) },
           isAdmin && { label: "저장 공간", icon: HardDrive, onSelect: () => setStorageOpen(true) },
           canDelete && { label: "도면 휴지통", icon: ArchiveRestore, onSelect: () => setTrashOpen(true) },
@@ -483,7 +483,7 @@ export default function DiagramsPage() {
 
       {kindTab === "diagram" && models3d.length > 0 && !term.trim() && (
         <div className="mb-3 overflow-hidden rounded-xl border bg-card">
-          <p className="flex items-center gap-2 px-4 pt-3 text-sm font-semibold"><Box className="h-5 w-5 shrink-0 text-primary" /> 3D로 찾기 <span className="font-normal text-muted-foreground">(시험 · {models3d[0].model} 기준)</span></p>
+          <p className="flex items-center gap-2 px-4 pt-3 text-sm font-semibold"><Box className="h-5 w-5 shrink-0 text-primary" /> 3D로 찾기 <span className="font-normal text-muted-foreground">(시험 · {models3d[0].label ?? models3d[0].model} 기준)</span></p>
           <div className="flex flex-wrap gap-2 p-3 pt-2">
             {models3d.map((m, i) => <Button key={m.id} type="button" variant={i ? "outline" : "default"} className={cn("h-11 flex-1", !i && "min-w-full sm:min-w-0")} onClick={() => navigate(m.path)}>{m.short}</Button>)}
           </div>
