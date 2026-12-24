@@ -94,7 +94,14 @@ export async function loadFacts(input: SavedInput): Promise<SavedFacts> {
         one<{ model_name: string; machine_type: string }>(db.from("machines").select("model_name, machine_type").eq("id", input.id).maybeSingle()),
         db.from("repairs").select("id", { count: "exact", head: true }).eq("machine_id", input.id),
       ]);
-      return { kind: "machine_in", id: input.id, model: m.model_name, from: input.from, used: m.machine_type === "중고기계", repairs: repairs.count ?? 0 };
+      const trade = input.from === "trade_in"
+        ? (await db.from("machine_sales_history").select("related_machine_id, from:customers!machine_sales_history_from_customer_id_fkey(name)").eq("machine_id", input.id).eq("event_type", "trade_in").order("created_at", { ascending: false }).limit(1).maybeSingle()).data
+        : null;
+      const sold = trade?.related_machine_id ? (await db.from("machines").select("model_name").eq("id", trade.related_machine_id).maybeSingle()).data : null;
+      return {
+        kind: "machine_in", id: input.id, model: m.model_name, from: input.from, used: m.machine_type === "중고기계", repairs: repairs.count ?? 0,
+        owner: (trade?.from?.name as string | undefined) ?? null, soldModel: (sold?.model_name as string | undefined) ?? null,
+      };
     }
     case "repair": {
       const r = await one<{

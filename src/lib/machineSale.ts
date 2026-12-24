@@ -4,6 +4,7 @@
  */
 import { isYanmar } from "./machineValidation";
 import type { FuelCardStatus } from "./usedMachines";
+import { takenParams } from "./tradeLink";
 
 export type BuyerMode = "existing" | "new" | "unknown";
 export type SaleForm = {
@@ -14,13 +15,14 @@ export type SaleForm = {
   price: string; date: string; notes: string;
   /** 중고 매물이 있는 기계만 */
   prevOwner: { name: string; phone: string; fuel: FuelCardStatus; register: boolean; linked: boolean } | null;
-  tradeIn: { on: boolean; mode: "existing" | "new"; machineId: string; model: string; manufacturer: string; classification: string; serial: string; price: string };
+  /** existing 지금 손님 기계에서 · taken 이미 받아 둔 중고(tradeLink takenKey) · new 새로 적기 */
+  tradeIn: { on: boolean; mode: "existing" | "taken" | "new"; machineId: string; takenKey: string; model: string; manufacturer: string; classification: string; serial: string; price: string };
 };
 
 export const emptySaleForm = (today: string, price = ""): SaleForm => ({
   buyerMode: "existing", customerId: "", customerLabel: "", newName: "", newPhone: "", newAddress: "", unknownName: "",
   price, date: today, notes: "", prevOwner: null,
-  tradeIn: { on: false, mode: "new", machineId: "", model: "", manufacturer: "얀마", classification: "농업용트랙터", serial: "", price: "" },
+  tradeIn: { on: false, mode: "new", machineId: "", takenKey: "", model: "", manufacturer: "얀마", classification: "농업용트랙터", serial: "", price: "" },
 });
 
 const digits = (s: string) => s.replace(/[^\d]/g, "");
@@ -40,11 +42,14 @@ export function saleProblems(f: SaleForm, linkOnly = false): string[] {
     if (t.mode === "existing") {
       if (f.buyerMode !== "existing") out.push("구매자 기계에서 고르려면 기존 고객을 골라 주세요");
       else if (!t.machineId) out.push("보상으로 받을 손님 기계를 골라 주세요");
+    } else if (t.mode === "taken") {
+      if (f.buyerMode !== "existing") out.push("받아 둔 중고를 이으려면 기존 고객을 골라 주세요");
+      else if (!t.takenKey) out.push("이미 받아 둔 중고에서 골라 주세요");
     } else {
       if (!t.model.trim()) out.push("보상 중고 모델명을 적어 주세요");
       if (isYanmar(t.manufacturer) && !t.serial.trim()) out.push("얀마 보상 중고는 제조번호를 적어 주세요");
     }
-    if (digits(t.price) === "") out.push("보상가(매입가)를 넣어 주세요");
+    if (digits(t.price) === "") out.push("보상가(쳐 준 값)를 넣어 주세요. 값을 안 쳐 줬으면 0을 적어요");
   }
   return out;
 }
@@ -68,6 +73,8 @@ export function salePayload(f: SaleForm, machineId: string, linkOnly = false) {
     trade_in: !linkOnly && f.tradeIn.on
       ? f.tradeIn.mode === "existing"
         ? { mode: "existing", machine_id: f.tradeIn.machineId, price: Number(digits(f.tradeIn.price)) }
+        : f.tradeIn.mode === "taken"
+        ? { mode: "taken", ...takenParams(f.tradeIn.takenKey), price: Number(digits(f.tradeIn.price)) }
         : { mode: "new", model_name: f.tradeIn.model.trim(), manufacturer: f.tradeIn.manufacturer, classification: f.tradeIn.classification,
             serial_number: f.tradeIn.serial.trim() || null, price: Number(digits(f.tradeIn.price)) }
       : null,
@@ -80,7 +87,7 @@ export function saleSummary(f: SaleForm, linkOnly = false): string {
   const price = Number(digits(f.price));
   const won = price >= 10000 ? `${(price / 10000).toLocaleString("ko-KR")}만원` : `${price.toLocaleString("ko-KR")}원`;
   const head = linkOnly ? `${who} 고객에게 연결` : `${who}에게 ${won} 판매`;
-  const trade = !linkOnly && f.tradeIn.on ? ` · 보상 중고${f.tradeIn.mode === "new" && f.tradeIn.model ? ` ${f.tradeIn.model.trim().toUpperCase()}` : ""} 재고 등록` : "";
+  const trade = !linkOnly && f.tradeIn.on && f.tradeIn.mode === "taken" ? " · 받아 둔 중고를 보상 중고로 이음" : !linkOnly && f.tradeIn.on ? ` · 보상 중고${f.tradeIn.mode === "new" && f.tradeIn.model ? ` ${f.tradeIn.model.trim().toUpperCase()}` : ""} 재고 등록` : "";
   return head + trade;
 }
 

@@ -1,4 +1,3 @@
-import { showAfterSave } from "@/lib/guideBus";
 import { repairIdFromHash, serviceTarget } from "@/lib/serviceLinks";
 import { useServiceJump } from "@/hooks/useServiceJump";
 import { fetchAllRows } from "@/lib/pagination";
@@ -27,9 +26,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ArrowLeft, Plus, Pencil, Printer, ChevronDown, ChevronUp, Tractor, Zap, Undo2, History, ArrowRight, Images, Cog, Recycle, Globe, UserPlus, RotateCcw, Combine } from "lucide-react";
 import MachineSaleDialog, { LinkBuyerDialog } from "@/components/machines/MachineSaleDialog";
 import MachineReturnDialog from "@/components/machines/MachineReturnDialog";
-import { TradeDeletesButton, TradeFixDialog, TradeRowMenu, type TradeRow } from "@/components/machines/MachineTradeFix";
+import { TradeDeletesButton, TradeFixDialog, TradePartnerLine, TradeRowMenu, type TradeRow } from "@/components/machines/MachineTradeFix";
+import { TradeInDialog } from "@/components/machines/TradeInDialog";
+import { TradeLinkDialog, type LinkTarget } from "@/components/machines/TradeLinkDialog";
+import { useTradePartners } from "@/components/machines/tradeLinkData";
 import { SaleProfitCard } from "@/components/machines/SaleProfitCard";
-import { daysSince, RETURN_SUGGEST_DAYS, saleEventLabel } from "@/lib/machineSale";
+import { saleEventLabel } from "@/lib/machineSale";
 import { useUsedListingFor, manwon } from "@/components/used/usedData";
 import { USED_STATUS_LABEL, USED_STATUS_TONE } from "@/lib/usedMachines";
 import { Textarea } from "@/components/ui/textarea";
@@ -44,7 +46,6 @@ import { MachineKeyNumber } from "@/components/machines/MachineKeyNumber";
 import { MachineStorageLocation } from "@/components/machines/StorageLocation";
 import { MachineBoardReservation } from "@/components/operations/BoardReservation";
 import { classificationChoices, classificationLabel } from "@/lib/machineModels";
-import { todayKst } from "@/lib/kstDate";
 
 const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "존디어", "펜트", "도이치바", "기타"];
 const MACHINE_TYPES = ["새기계", "중고기계", "타사기계"];
@@ -62,6 +63,7 @@ export default function MachineDetail() {
   const [attachOpen, setAttachOpen] = useState(false);
   const [attachPre, setAttachPre] = useState<{ model: string; serial: string } | null>(null);
   const [tradeInOpen, setTradeInOpen] = useState(false);
+  const [tradeLink, setTradeLink] = useState<LinkTarget | null>(null);
   const [tradeFix, setTradeFix] = useState<{ kind: "delete" | "move"; row: TradeRow } | null>(null);
   const [linkBuyerOpen, setLinkBuyerOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
@@ -119,6 +121,8 @@ export default function MachineDetail() {
       return data as any[];
     },
   });
+
+  const { data: tradePartners } = useTradePartners(id, [...new Set((salesHistory ?? []).filter((h) => h.event_type === "trade_in" && h.related_machine_id && h.related_machine_id !== id).map((h) => h.related_machine_id as string))]);
 
   const hash = useServiceJump(!!machine && !repairsLoading && !historyLoading && !unitsLoading);
   const requested = repairIdFromHash(hash);
@@ -339,9 +343,10 @@ export default function MachineDetail() {
                         ) : (
                           <span className="text-muted-foreground">재고/광문농기</span>
                         )}
-                        {canEditSales && <TradeRowMenu row={h} onFix={setTradeFix} />}
+                        {canEditSales && <TradeRowMenu row={h} onFix={setTradeFix} onLink={setTradeLink} />}
                       </div>
                       {h.notes && <p className="text-xs text-muted-foreground mt-1">{h.notes}</p>}
+                      <TradePartnerLine row={h} machineId={machine.id} partners={tradePartners} onLink={canEditSales ? setTradeLink : undefined} />
                     </div>
                   );
                 })}
@@ -474,6 +479,7 @@ export default function MachineDetail() {
 
       <MachineSaleDialog open={saleOpen && machine.status === "재고중"} onOpenChange={setSaleOpen} machine={machine} initialPrice={salePrice} />
       {machine.status === "판매완료" && !machine.customer_id && <LinkBuyerDialog open={linkBuyerOpen} onOpenChange={setLinkBuyerOpen} machine={machine} />}
+      <TradeLinkDialog target={tradeLink} onClose={() => setTradeLink(null)} model={machine.model_name} />
       <TradeFixDialog fix={tradeFix} onClose={() => setTradeFix(null)} model={machine.model_name} />
       {machine.status === "판매완료" && <MachineReturnDialog open={returnOpen} onOpenChange={setReturnOpen} machine={machine} onUseTradeIn={() => setTradeInOpen(true)} />}
       <RepairInputModal open={repairOpen} onOpenChange={setRepairOpen} machineId={machine.id} machineName={`${machine.model_name} (${machine.serial_number})`} />
@@ -863,88 +869,6 @@ function EditMachineDialog({ open, onOpenChange, machine }: { open: boolean; onO
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>취소</Button>
           <Button onClick={() => mutation.mutate()} disabled={mutation.isPending}>{mutation.isPending ? "저장 중..." : "저장"}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function TradeInDialog({ open, onOpenChange, machine }: { open: boolean; onOpenChange: (v: boolean) => void; machine: any }) {
-  const { toast } = useToast();
-  const qc = useQueryClient();
-  const today = todayKst();
-  const [form, setForm] = useState({
-    trade_in_price: "",
-    trade_in_date: today,
-    notes: "",
-  });
-
-  const prevOwnerName = machine.customers?.name || "";
-  const soldDays = daysSince(machine.sale_date, today);
-
-  const mutation = useMutation({
-    mutationFn: async () => {
-      const tradePrice = form.trade_in_price ? parseInt(form.trade_in_price) : null;
-      // 기계 상태와 인수 이력을 한 번에 (중간에 실패해도 반쯤 바뀐 기계가 남지 않게)
-      const { error } = await (supabase as any).rpc("trade_in_machine", {
-        p: { machine_id: machine.id, date: form.trade_in_date, price: tradePrice, notes: form.notes || null },
-      });
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["machine", machine.id] });
-      qc.invalidateQueries({ queryKey: ["machines"] });
-      qc.invalidateQueries({ queryKey: ["used-listing"] });
-      qc.invalidateQueries({ queryKey: ["used-listings"] });
-      qc.invalidateQueries({ queryKey: ["other-machines"] });
-      qc.invalidateQueries({ queryKey: ["customers"] });
-      qc.invalidateQueries({ queryKey: ["machine-sales-history", machine.id] });
-      if (!showAfterSave({ kind: "machine_in", id: machine.id, from: "trade_in" })) toast({ title: "중고 인수 완료", description: "재고(중고기계)로 편입되었습니다. 수리 이력은 그대로 유지됩니다." });
-      onOpenChange(false);
-    },
-    onError: (e: any) => toast({ title: "오류", description: e.message, variant: "destructive" }),
-  });
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Undo2 className="h-4 w-4" /> 중고 인수 (재고 편입)
-          </DialogTitle>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div className="rounded-md bg-muted/60 p-3 text-sm space-y-1">
-            <div><span className="text-muted-foreground">기계: </span><span className="font-medium">{machine.model_name} ({machine.serial_number})</span></div>
-            {prevOwnerName && <div><span className="text-muted-foreground">이전 소유자: </span><span className="font-medium">{prevOwnerName}</span></div>}
-            <p className="text-xs text-muted-foreground pt-1">
-              인수 후: 재고중 · 중고기계로 변경되며, 고객 연결은 해제됩니다. 수리 이력은 기계에 계속 남습니다.
-            </p>
-          </div>
-          {soldDays != null && soldDays <= RETURN_SUGGEST_DAYS && (
-            <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
-              {soldDays === 0 ? "오늘" : `${soldDays}일 전에`} 판 기계예요. 「중고 인수」는 <b>이 기계</b>를 손님에게서 되사 올 때 써요.
-              손님이 타던 <b>다른 기계</b>를 받은 거면 판매 처리할 때 「보상 중고」에 넣고, 판매를 물리는 거면 「판매 취소(반납)」를 써 주세요. 잘못 넣은 판매는 판매 이력 줄의 ⋯에서 지워요.
-            </p>
-          )}
-          <div>
-            <Label>인수일 *</Label>
-            <Input type="date" value={form.trade_in_date} onChange={(e) => setForm(f => ({ ...f, trade_in_date: e.target.value }))} />
-          </div>
-          <div>
-            <Label>인수가 (원)</Label>
-            <Input type="number" value={form.trade_in_price} onChange={(e) => setForm(f => ({ ...f, trade_in_price: e.target.value }))} placeholder="선택" />
-          </div>
-          <div>
-            <Label>비고</Label>
-            <Textarea rows={2} value={form.notes} onChange={(e) => setForm(f => ({ ...f, notes: e.target.value }))} placeholder="인수 사유·상태 등 (선택)" />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>취소</Button>
-          <Button onClick={() => mutation.mutate()} disabled={!form.trade_in_date || mutation.isPending}>
-            {mutation.isPending ? "처리 중..." : "재고로 편입"}
-          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

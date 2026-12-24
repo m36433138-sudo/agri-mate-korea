@@ -79,5 +79,5 @@ export function invalidateLedgerMoves(qc: QueryClient) {
   invalidateReceivables(qc);
   invalidateRepairViews(qc);
   for (const k of ["part-sales", "ledger-switch-preview", "machine", "machines", "machine-units", "machine-sales-history", "customer-machines", "customer-machine-history",
-    "used-listings", "used-listing", "stock-costs", "sale-units", "sale-trade-ins", "sale-buyer-machines", "other-machines", "inventory-search", "inventory-stats", "trash"]) qc.invalidateQueries({ queryKey: [k] });
+    "used-listings", "used-listing", "stock-costs", "sale-units", "sale-trade-ins", "sale-buyer-machines", "trade-link-options", "other-machines", "inventory-search", "inventory-stats", "trash"]) qc.invalidateQueries({ queryKey: [k] });
 }
