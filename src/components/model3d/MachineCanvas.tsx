@@ -21,6 +21,7 @@ export function MachineCanvas({ view, names, onPick, onArea, handle, className }
   const host = useRef<HTMLDivElement>(null), scene = useRef<MachineScene | null>(null);
   const [state, setState] = useState<LoadState>("loading");
   const [tries, setTries] = useState(0);
+  const lastLost = useRef(0);
   const now = useRef({ view, onPick, onArea });
   now.current = { view, onPick, onArea };
 
@@ -58,8 +59,10 @@ export function MachineCanvas({ view, names, onPick, onArea, handle, className }
   useEffect(() => {
     setState("loading");
     let s: MachineScene;
+    // 다른 앱을 보고 오면 휴대폰이 3D를 거둬 가기도 한다: 한 번은 저절로 다시 그리고, 바로 또 그러면 단추를 보인다
+    const lost = () => { if (Date.now() - lastLost.current > 10_000) { lastLost.current = Date.now(); setTries((n) => n + 1); } else setState("failed"); };
     try {
-      s = new MachineScene(host.current!, { pick: (u) => now.current.onPick(u), frame: () => layout.current() });
+      s = new MachineScene(host.current!, { pick: (u) => now.current.onPick(u), frame: () => layout.current(), lost });
     } catch {
       setState("unable");
       return;

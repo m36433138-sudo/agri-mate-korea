@@ -10,6 +10,7 @@ import {
 } from "@/lib/pdfDiagramExtract";
 import { continueConditions, coverEdition, relatedRows, type CatalogRow, type Fitment, type ModelColumn } from "@/lib/yanmarCatalog";
 import type { Catalog } from "@/lib/diagramCatalog";
+import { sendQueue } from "@/lib/sendQueue";
 
 /** 부품책 PDF 읽기(글자)와 도면으로 올리기. 한 권씩 등록하는 창과 얀마 책 여러 권 창이 같이 쓴다. */
 
@@ -131,13 +132,16 @@ export type UploadOptions = {
 export async function uploadFigures(pdf: Pdf, info: Map<number, PageInfo>, figures: PlannedFigure[], o: UploadOptions, count: UploadCount) {
   const base = o.fileName.replace(/\.pdf$/i, "");
   let reader: Awaited<ReturnType<typeof createDigitReader>> | null = null;
+  // 그림은 한 장씩 만들고, 다 만든 도면은 다음 장을 만드는 동안 보낸다 (보내는 시간이 절반을 넘는다)
+  const queue = sendQueue(3);
+  let finished = 0;
   try {
-  for (const [k, fig] of figures.entries()) {
-    if (o.stopped?.()) return;
+  for (const fig of figures) {
+    if (o.stopped?.()) break;
     const label = figureLabel(fig.pages);
     if (o.already.has(label)) {
       count.skipped++;
-      o.onProgress(k + 1, figures.length, count, `이미 올린 ${count.skipped}장 건너뜀`);
+      o.onProgress(++finished, figures.length, count, `이미 올린 ${count.skipped}장 건너뜀`);
       continue;
     }
     const W = 2400;
@@ -219,7 +223,7 @@ export async function uploadFigures(pdf: Pdf, info: Map<number, PageInfo>, figur
     // 그림 번호가 글자가 아니라 그림으로 박힌 쪽: OCR로 찾아 부품표 번호와 맞춘다 (notes='ocr-auto')
     if (o.ocr && hasTable && textCallouts === 0 && refs.size > 0 && area && digitH > 0) {
       try {
-        o.onProgress(k, figures.length, count, reader ? `${label}쪽 그림 번호 읽는 중…` : "글자 읽기 도구 준비 중…");
+        o.onProgress(finished, figures.length, count, reader ? `${label}쪽 그림 번호 읽는 중…` : "글자 읽기 도구 준비 중…");
         reader ??= await createDigitReader();
         const found = await findCallouts(reader, canvas, {
           region: { x0: area.sx, y0: area.sy, x1: area.sx + area.sw, y1: area.sy + area.sh },
@@ -239,49 +243,57 @@ export async function uploadFigures(pdf: Pdf, info: Map<number, PageInfo>, figur
     const thumb = await thumbBlob(canvas, canvas.width, canvas.height, fig.crop ? area : null).catch(() => null);
     canvas.width = canvas.height = 0;
     const path = `pdf-import/${Date.now()}-${first}-${Math.random().toString(36).slice(2, 6)}.${img.ext}`;
-    for (let attempt = 0; ; attempt++) {
-      const { error: upErr } = await supabase.storage.from(DIAGRAM_BUCKET).upload(path, img.blob, { contentType: img.type });
-      // 응답만 끊겨 이미 저장된 경우는 「이미 있음」으로 온다
-      if (!upErr || (attempt > 0 && isAlreadyExists(upErr))) break;
-      if (attempt >= 3 || !transient(upErr)) throw upErr;
-      await wait(3000 * (attempt + 1));
-    }
-    count.bytes += img.blob.size;
-    if (thumb) {
-      const { error: tErr } = await supabase.storage.from(DIAGRAM_BUCKET).upload(thumbPath(path), thumb, { contentType: "image/jpeg" });
-      if (tErr && !isAlreadyExists(tErr)) console.warn("미리보기 저장 실패 (도면은 등록됨)", tErr);
-    }
     const head = fig.titlePage ? info.get(fig.titlePage) : undefined;
     // 존디어 그림 이름은 쪽 번호를 앞에 붙인다 (「p.696 Inlet Valve / …」: 책 쪽으로도 찾게)
     const title = head?.title || (head?.heading ? `p.${first} ${head.heading}` : `${base} p.${first}`);
-    for (let attempt = 0; ; attempt++) {
-      const { error: dErr } = await importPage("import_diagram_page", {
-        p_page: {
-          ...o.catalog, title: `${title} (${o.model})`, model_name: o.model, machine_type: o.machineType,
-          manufacturer: o.maker, image_path: path, sort_order: first,
-          notes: hasTable ? `${o.fileName} ${label}쪽 자동 등록` : `${o.fileName} ${label}쪽 · 글자 없는 쪽(스캔) — 번호는 영역 편집으로 지정`,
-        },
-        p_spots: hotspots,
-      });
-      if (!dErr) break;
-      if (transient(dErr) && attempt < 3) {
-        // 응답만 끊긴 것일 수 있다: 이 그림으로 저장된 도면이 있으면 성공으로 보고, 없을 때만 다시 보낸다
-        await wait(3000 * (attempt + 1));
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- diagrams는 생성된 타입에 없다
-        const { data: saved } = await (supabase as any).from("diagrams").select("id").eq("image_path", path).limit(1);
-        if (saved?.length) break;
-        continue;
+    await queue.add(async () => {
+      const putImage = async () => {
+        for (let attempt = 0; ; attempt++) {
+          const { error: upErr } = await supabase.storage.from(DIAGRAM_BUCKET).upload(path, img.blob, { contentType: img.type });
+          // 응답만 끊겨 이미 저장된 경우는 「이미 있음」으로 온다
+          if (!upErr || (attempt > 0 && isAlreadyExists(upErr))) break;
+          if (attempt >= 3 || !transient(upErr)) throw upErr;
+          await wait(3000 * (attempt + 1));
+        }
+      };
+      const putThumb = async () => {
+        if (!thumb) return;
+        const { error: tErr } = await supabase.storage.from(DIAGRAM_BUCKET).upload(thumbPath(path), thumb, { contentType: "image/jpeg" });
+        if (tErr && !isAlreadyExists(tErr)) console.warn("미리보기 저장 실패 (도면은 등록됨)", tErr);
+      };
+      await Promise.all([putImage(), putThumb().catch((e) => console.warn("미리보기 저장 실패 (도면은 등록됨)", e))]);
+      count.bytes += img.blob.size;
+      for (let attempt = 0; ; attempt++) {
+        const { error: dErr } = await importPage("import_diagram_page", {
+          p_page: {
+            ...o.catalog, title: `${title} (${o.model})`, model_name: o.model, machine_type: o.machineType,
+            manufacturer: o.maker, image_path: path, sort_order: first,
+            notes: hasTable ? `${o.fileName} ${label}쪽 자동 등록` : `${o.fileName} ${label}쪽 · 글자 없는 쪽(스캔) — 번호는 영역 편집으로 지정`,
+          },
+          p_spots: hotspots,
+        });
+        if (!dErr) break;
+        if (transient(dErr) && attempt < 3) {
+          // 응답만 끊긴 것일 수 있다: 이 그림으로 저장된 도면이 있으면 성공으로 보고, 없을 때만 다시 보낸다
+          await wait(3000 * (attempt + 1));
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- diagrams는 생성된 타입에 없다
+          const { data: saved } = await (supabase as any).from("diagrams").select("id").eq("image_path", path).limit(1);
+          if (saved?.length) break;
+          continue;
+        }
+        // 연결이 끊겨 응답만 유실됐을 때 저장된 도면의 그림을 지우지 않는다.
+        if (dErr.code) await supabase.storage.from(DIAGRAM_BUCKET).remove([path, thumbPath(path)]);
+        throw dErr;
       }
-      // 연결이 끊겨 응답만 유실됐을 때 저장된 도면의 그림을 지우지 않는다.
-      if (dErr.code) await supabase.storage.from(DIAGRAM_BUCKET).remove([path, thumbPath(path)]);
-      throw dErr;
-    }
-    if (hasTable && hotspots.length) count.parts += hotspots.length;
-    else count.imageOnly++;
-    count.diagrams++;
-    o.onProgress(k + 1, figures.length, count, "");
+      if (hasTable && hotspots.length) count.parts += hotspots.length;
+      else count.imageOnly++;
+      count.diagrams++;
+      o.onProgress(++finished, figures.length, count, "");
+    });
   }
+  await queue.done();
   } finally {
+    await queue.settle(); // 중간에 멈춰도 보내던 것은 끝까지 기다려야 올린 개수가 맞는다
     await reader?.terminate().catch(() => {});
   }
 }

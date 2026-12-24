@@ -1,8 +1,8 @@
-"""이앙기(YR8D) 한 대 전체 3D 모형을 만든다 (public/models/yr8d.glb).
+"""이앙기(YR8D) 한 대 전체 3D 모형을 만든다 (src/assets/models/yr8d.glb.gz).
 
 실행:  v/bin/python scripts/models/yr8d.py <나올 파일.glb>   (v는 front_axle.py 머리말의 가상환경)
         다시 고쳐 뽑을 때는 MODEL_CACHE=<빈 폴더>를 주면 앞차축·식부부를 나누는 40초를 건너뛴다.
-줄이기: npx @gltf-transform/cli weld a.glb b.glb  →  simplify b.glb c.glb --ratio 0 --error 0.0008  →  meshopt c.glb public/models/yr8d.glb
+줄이기: npx @gltf-transform/cli weld a.glb b.glb  →  simplify b.glb c.glb --ratio 0 --error 0.0008  →  meshopt c.glb yr8d.glb  →  gzip -9n -c yr8d.glb > src/assets/models/yr8d.glb.gz
         (simplify는 색을 모르므로 색만 다른 겹친 면은 뭉개진다: 줄무늬는 높이도 다르게 만든다)
 
 근거

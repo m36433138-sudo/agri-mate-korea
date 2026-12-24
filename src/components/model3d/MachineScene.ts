@@ -1,7 +1,7 @@
-import { Box3, BufferGeometry, EdgesGeometry, LineSegments, Matrix4, Mesh, MeshStandardMaterial, Vector3 } from "three";
+import { Box3, LineSegments, Matrix4, Mesh, Vector3 } from "three";
 import { AROUND, MACHINE, areaOf, seeThrough, unitOf, unitOfMesh } from "@/lib/machine3d";
 import type { Bounds, Vec } from "@/lib/model3d";
-import { M, Stage, corner, vec, type Cam, type Spot } from "./Stage";
+import { M, Stage, corner, edgesOf, vec, type Cam, type Spot } from "./Stage";
 
 /** 지금 보는 것: area가 없으면 전체. selected는 고른 묶음, bare는 덮개를 벗겼는지 */
 export type MachineView = { area: string | null; selected: string | null; bare: boolean };
@@ -36,18 +36,15 @@ function tipOf(mesh: Mesh, b: Bounds): Vec {
 export class MachineScene extends Stage {
   private pieces: Piece[] = [];
   private view: MachineView = { area: null, selected: null, bare: false };
-  private edges = new Map<BufferGeometry, EdgesGeometry>();
-  /** 칠한 겉면이 많아 금속 느낌을 줄인다 */
-  private paint = new MeshStandardMaterial({ vertexColors: true, metalness: 0.12, roughness: 0.55, envMapIntensity: 0.62, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   private later = 0;
 
-  constructor(host: HTMLElement, private on: { pick: (unit: string | null) => void; frame: () => void }) {
-    super(host, () => on.frame());
+  constructor(host: HTMLElement, private to: { pick: (unit: string | null) => void; frame: () => void; lost: () => void }) {
+    super(host, "machine", to);
     this.controls.maxDistance = 18;   // 세로로 긴 휴대폰에서는 기계 양끝까지 보려면 멀리 서야 한다
-    this.ghost.opacity = 0.1;
-    this.line.opacity = 0.5;
-    this.litLine.transparent = true;
-    this.litLine.opacity = 0.45;
+    this.kit.ghost.opacity = 0.1;
+    this.kit.line.opacity = 0.5;
+    this.kit.litLine.transparent = true;
+    this.kit.litLine.opacity = 0.45;
   }
   protected get ready() { return this.pieces.length > 0; }
   protected refit() { this.aim(this.fit()); }
@@ -56,7 +53,7 @@ export class MachineScene extends Stage {
     const found = await this.parts(MACHINE.file);
     if (this.gone) return;
     for (const f of found) {
-      const mesh = new Mesh(f.geometry, this.paint);
+      const mesh = new Mesh(f.geometry, this.kit.paint);
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(f.matrix);
       this.scene.add(mesh);
@@ -79,7 +76,7 @@ export class MachineScene extends Stage {
       p.mesh.visible = !!p.shown;
       p.mesh.renderOrder = p.shown === "ghost" ? 2 : 0;
       const on = p.shown === "solid" && p.unit === next.selected;
-      p.mesh.material = on ? this.lit : p.shown === "ghost" ? this.ghost : this.paint;
+      p.mesh.material = on ? this.kit.lit : p.shown === "ghost" ? this.kit.ghost : this.kit.paint;
       if (p.lines) this.dress(p);
     }
     if (first || was.area !== next.area) {
@@ -92,7 +89,7 @@ export class MachineScene extends Stage {
   }
   private dress(p: Piece) {
     p.lines!.visible = p.shown === "solid";
-    p.lines!.material = p.unit === this.view.selected ? this.litLine : this.line;
+    p.lines!.material = p.unit === this.view.selected ? this.kit.litLine : this.kit.line;
   }
   /** 모서리 선은 보이는 것부터 조금씩 만든다: 한꺼번에 만들면 휴대폰이 한동안 멈춘다 */
   private outline() {
@@ -104,9 +101,7 @@ export class MachineScene extends Stage {
       if (this.gone) return;
       const until = performance.now() + 12;
       for (const p of todo) {
-        let e = this.edges.get(p.mesh.geometry);
-        if (!e) this.edges.set(p.mesh.geometry, e = new EdgesGeometry(p.mesh.geometry, EDGE));
-        p.lines = new LineSegments(e, this.line);
+        p.lines = new LineSegments(edgesOf(p.mesh.geometry, EDGE), this.kit.line);
         p.lines.matrixAutoUpdate = false;
         p.lines.matrix.copy(p.mesh.matrix);
         this.scene.add(p.lines);
@@ -149,11 +144,10 @@ export class MachineScene extends Stage {
     const of = (shown: Piece["shown"]) => this.pieces.filter((p) => p.shown === shown).map((p) => p.mesh);
     // 부위만 볼 때 흐리게 보이는 것은 자리를 알려 줄 뿐이라 누를 수 없다
     const o = this.touch(x, y, near, this.view.area ? [of("solid")] : [of("solid"), of("ghost")]);
-    this.on.pick(o ? this.pieces.find((p) => p.mesh === o.object)!.unit : null);
+    this.to.pick(o ? this.pieces.find((p) => p.mesh === o.object)!.unit : null);
   }
   dispose() {
     clearTimeout(this.later);
-    this.paint.dispose();
     super.dispose();
   }
 }

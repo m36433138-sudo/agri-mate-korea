@@ -1,0 +1,49 @@
+/**
+ * 3D 모형 파일. 이름에 내용의 지문이 붙는 묶음 파일로 내보내 기기에 오래 저장되게 한다 (public에 두면 열 때마다 새로 받는다).
+ * 서버가 .glb를 줄여 보내지 않아 gzip으로 줄여 두고 여기서 푼다. three를 부르지 않으므로 어디서나 불러도 된다.
+ */
+import axle from "@/assets/models/front-axle.glb.gz?url";
+import planting from "@/assets/models/planting.glb.gz?url";
+import yr8d from "@/assets/models/yr8d.glb.gz?url";
+
+export const MODEL_FILES = { yr8d, axle, planting };
+const AT: Record<string, string> = { "/diagrams/yr8d3d": yr8d, "/diagrams/axle3d": axle, "/diagrams/planting3d": planting };
+
+async function gunzip(b: ArrayBuffer): Promise<ArrayBuffer> {
+  if (typeof DecompressionStream === "function") {
+    const d = new DecompressionStream("gzip"), w = d.writable.getWriter();
+    w.write(new Uint8Array(b)).then(() => w.close()).catch(() => undefined); // 잘못은 읽는 쪽에서 드러난다
+    return new Response(d.readable).arrayBuffer();
+  }
+  const { gunzipSync } = await import("three/examples/jsm/libs/fflate.module.js");
+  return gunzipSync(new Uint8Array(b)).slice().buffer as ArrayBuffer;
+}
+/** 줄여 둔 파일이면 푼다. 서버가 이미 풀어 보냈으면 그대로 쓴다 */
+export const unpackModel = async (b: ArrayBuffer) => {
+  const [a, c] = new Uint8Array(b, 0, 2);
+  return a === 0x1f && c === 0x8b ? gunzip(b) : b;
+};
+
+const getting = new Map<string, Promise<ArrayBuffer>>();
+/** 모형 파일을 받는다. 미리 받아 두는 중이면 그것을 쓰고, 실패하면 다음에 다시 받는다 */
+export function fetchModel(file: string): Promise<ArrayBuffer> {
+  let p = getting.get(file);
+  if (!p) {
+    p = fetch(file).then((r) => { if (!r.ok) throw new Error(`모형을 받지 못했어요 (${r.status})`); return r.arrayBuffer(); }).then(unpackModel);
+    getting.set(file, p);
+    p.catch(() => getting.delete(file));
+  }
+  return p;
+}
+const used = new Set<string>();
+/** 다 읽은 모형의 원본은 버린다 (읽은 것은 Stage가 갖고 있다) */
+export function dropModel(file: string) {
+  getting.delete(file);
+  used.add(file);
+}
+
+/** 이 주소의 화면이 쓸 모형을 미리 받는다: 화면 코드를 받는 동안 같이 받게 */
+export function warmModelAt(path: string) {
+  const file = AT[path];
+  if (file && !used.has(file)) fetchModel(file).catch(() => undefined);
+}

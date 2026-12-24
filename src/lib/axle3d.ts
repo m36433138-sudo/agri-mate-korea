@@ -1,9 +1,10 @@
 /**
  * 이앙기(YR8D) 앞차축 3D 모형의 부품·묶음·분해 순서.
- * 그림 자체는 public/models/front-axle.glb (scripts/models/front_axle.py가 만든다)이고, 여기 key가 그 안의 이름이다.
+ * 그림 자체는 src/assets/models/front-axle.glb.gz (scripts/models/front_axle.py가 만든다)이고, 여기 key가 그 안의 이름이다.
  * 왼쪽 다리만 있고 오른쪽은 z를 뒤집어 그린다. 분해했을 때 늘어놓는 순서는 부품책의 선 순서 그대로다.
  */
 import type { GroupSpec, Model3d, Part3d } from "./model3d";
+import { MODEL_FILES } from "./modelFiles";
 
 const SET = "새 번호는 케이스 4-1 · 앞차축 1-1 · 시일 3-1을 같이 바꿔야 해요";
 export const AXLE_PARTS: Part3d[] = [
@@ -102,7 +103,7 @@ const AXLE_GROUPS: GroupSpec[] = [
 ];
 
 export const AXLE: Model3d = {
-  id: "axle", path: "/diagrams/axle3d", file: "/models/front-axle.glb?v=1", model: "YR8D", title: "이앙기 앞차축", short: "앞차축", sideWord: "다리",
+  id: "axle", path: "/diagrams/axle3d", file: MODEL_FILES.axle, model: "YR8D", title: "이앙기 앞차축", short: "앞차축", sideWord: "다리",
   parts: AXLE_PARTS, groups: AXLE_GROUPS,
   shells: ["47-1", "47-2", "47-3", "47-4", "47-5", "47-9", "49-2"],
   offSide: (mesh) => mesh.startsWith("63-"),
