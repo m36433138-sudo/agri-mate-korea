@@ -3,13 +3,14 @@ import { figLabel } from "./diagramBook";
 import { MACHINE, inMachineBook, machinePath } from "./machine3d";
 import { codeOf, partsOfGroup, type Model3d, type Side } from "./model3d";
 import { PLANTING } from "./planting3d";
+import { SHAFTS } from "./shafts3d";
 
 /** 하나씩 떼어 볼 수 있는 자세한 3D 모형들 */
-export const MODELS_3D: Model3d[] = [AXLE, PLANTING];
+export const MODELS_3D: Model3d[] = [AXLE, PLANTING, SHAFTS];
 /** 「3D로 찾기」에 나오는 것: 기계 한 대가 먼저 */
 export const SHOWN_3D: { id: string; path: string; model: string; title: string; short: string }[] = [MACHINE, ...MODELS_3D];
 /** 전체 모형의 묶음 → 자세한 모형 */
-export const DETAIL_OF: Record<string, Model3d> = { front: AXLE, rotor: PLANTING };
+export const DETAIL_OF: Record<string, Model3d> = { front: AXLE, rotor: PLANTING, rshaft: SHAFTS, ptoshaft: SHAFTS };
 export const model3dOf = (id: string): Model3d => MODELS_3D.find((m) => m.id === id) ?? AXLE;
 
 /**

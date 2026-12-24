@@ -1,7 +1,8 @@
 /**
  * 부품책을 보고 만든 3D 모형이 같이 쓰는 규칙: 부품·묶음의 모양, 분해 거리, 번호표 자리, 도면의 번호와 잇기.
- * 모형마다의 부품표는 axle3d.ts(앞차축) · planting3d.ts(식부부)에 있고, 목록은 models3d.ts가 모은다.
+ * 모형마다의 부품표는 axle3d.ts(앞차축) · planting3d.ts(식부부) · shafts3d.ts(구동축)에 있고, 목록은 models3d.ts가 모은다.
  * 좌표는 mm, 왼쪽 것 기준으로 x 뒤 · y 위 · z 바깥(왼쪽). 오른쪽은 z를 뒤집어 그린다.
+ * 왼쪽과 오른쪽이 서로 다른 것인 모형(구동축)은 묶음의 fig를 한쪽만 적는다: 그 묶음의 부품은 그쪽 제자리에 한 번만 있고 뒤집지 않는다 (onlySide).
  * 이 파일들은 three.js를 부르지 않아서 어느 화면에서나 써도 된다.
  */
 export type Vec = [number, number, number];
@@ -33,6 +34,7 @@ export type GroupSpec = {
   key: string;
   name: string;
   hint: string;
+  /** 쪽마다의 그림 번호. 한쪽에만 있는 묶음은 다른 쪽을 비워 둔다 */
   fig: Record<Side, string>;
   /** 부품 수를 셀 때의 말: 한쪽에 / 로터 하나에 */
   per: string;
@@ -69,6 +71,8 @@ export type Model3d = {
   short: string;
   /** 다리 / 로터 */
   sideWord: string;
+  /** 양쪽이 서로 다른 것일 때의 이름 */
+  sideNames?: Record<Side, string>;
   parts: Part3d[];
   groups: GroupSpec[];
   /** 겉을 싸고 있는 것: 「속 보기」에서 비쳐 보인다 */
@@ -82,20 +86,24 @@ export type Model3d = {
   /** 같은 것이 한 벌 더 붙는 자리 (한쪽 전체를 볼 때만) */
   twins?: { is: (mesh: string) => boolean; by: Vec; /** z축으로 반 바퀴 */ turn?: boolean }[];
   sideDir: Vec;
+  /** 한쪽 전체를 볼 때 이름표를 옆(x, 없으면 이쪽)에 놓을지 위아래(y)에 놓을지: 가로로 긴 모형은 위아래 */
+  sideAcross?: "x" | "y";
   whole: {
     dir: Vec;
     /** 전체를 볼 때의 안내 */
     hint: string;
     /** 단추에 붙는 설명 */
     sideHint?: string;
-    /** 한쪽으로 들어가는 이름표 자리 (왼쪽 기준) */
-    tag: { mesh: string; tip: Vec };
-    /** 전체를 볼 때만 흐리게 보이는 것 */
+    /** 한쪽으로 들어가는 이름표 자리 (왼쪽 기준. 오른쪽이 다른 것이면 right) */
+    tag: { mesh: string; tip: Vec; right?: { mesh: string; tip: Vec } };
+    /** 전체를 볼 때만 흐리게 보이는 것. 양쪽이 서로 다른 모형에서는 한쪽 전체를 볼 때도 자리를 알려 준다 */
     ghost?: string;
     /** 한 조를 여러 자리에 놓아 전체를 만든다: 놓을 z들과 겉에서 보이는 부품 */
     units?: { at: number[]; show: string[] };
     /** 모형은 단순하지만 진짜 도면으로 가는 곳 */
     zones?: Zone[];
+    /** 자주 찾는 부품으로 바로 가는 목록 */
+    quick?: { title: string; keys: string[] };
   };
   /** 화면 아래 안내 */
   about: string;
@@ -103,12 +111,16 @@ export type Model3d = {
 export type Zone = { key: string; name: string; hint: string; figs: string[]; tip: Vec };
 
 export const SIDE_NAME: Record<Side, string> = { L: "왼쪽", R: "오른쪽" };
-export const sideName = (m: Model3d, s: Side): string => `${SIDE_NAME[s]} ${m.sideWord}`;
+export const sideName = (m: Model3d, s: Side): string => m.sideNames?.[s] ?? `${SIDE_NAME[s]} ${m.sideWord}`;
 export const codeOf = (p: Part3d, side: Side): string => (side === "R" && p.right?.code) || p.code;
 export const noOf = (p: Part3d, side: Side): string => (side === "R" && p.right?.no) || p.no;
 export const partOfKey = (m: Model3d, key: string | null | undefined): Part3d | null => m.parts.find((p) => p.key === key) ?? null;
 export const partsOfGroup = (m: Model3d, g: string): Part3d[] => m.parts.filter((p) => p.group === g);
 export const groupOf = (m: Model3d, key: string | null | undefined): GroupSpec | null => m.groups.find((g) => g.key === key) ?? null;
+/** 한쪽에만 있는 묶음이면 그쪽 */
+export const onlySide = (g: GroupSpec | null | undefined): Side | null => (!g || (g.fig.L && g.fig.R) ? null : g.fig.L ? "L" : "R");
+/** 그쪽에 있는 묶음들 */
+export const groupsOn = (m: Model3d, side: Side): GroupSpec[] => m.groups.filter((g) => g.fig[side]);
 
 /** 모형 안에서 여럿으로 나뉜 같은 부품: 이름 끝의 b·c·d는 같은 부품의 다른 자리 (47-6 · 47-6b) */
 export const meshPart = (mesh: string): string => mesh.replace(/(\d)[bcd]$/, "$1");
@@ -191,7 +203,7 @@ export function placeLabels(items: readonly LabelIn[], view: { w: number; h: num
 export function labelPlan(spec: GroupSpec, side: Side): { across: "x" | "y"; sideOf: Record<string, 1 | -1> } {
   const across = spec.across ?? (spec.lines[0].axis === "y" ? "x" : "y");
   const sideOf: Record<string, 1 | -1> = {};
-  const flip = (k: string) => (side === "R" && !spec.shared && across === "x" && (!spec.flipRight || spec.flipRight.includes(k)) ? -1 : 1);
+  const flip = (k: string) => (side === "R" && !spec.shared && !onlySide(spec) && across === "x" && (!spec.flipRight || spec.flipRight.includes(k)) ? -1 : 1);
   for (const l of spec.lines) l.order.forEach((k, i) => { sideOf[k] = ((l.sides?.[k] ?? l.side ?? (across === "x" ? -1 : i % 2 ? -1 : 1)) * flip(k)) as 1 | -1; });
   for (const [k, w] of Object.entries(spec.with ?? {})) sideOf[k] = ((w.side ?? 1) * flip(k)) as 1 | -1;
   return { across, sideOf };

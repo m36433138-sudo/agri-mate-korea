@@ -13,7 +13,7 @@ import { ModelSheet } from "@/components/model3d/ModelSheet";
 import { useModelSheets } from "@/components/model3d/modelSheets";
 import type { Hit, ModelView } from "@/components/model3d/ModelScene";
 import { figLabel, sheetName } from "@/lib/diagramBook";
-import { SIDE_NAME, codeOf, groupOf, noOf, partOfKey, partsOfGroup, sideName, type Part3d, type Side } from "@/lib/model3d";
+import { SIDE_NAME, codeOf, groupOf, groupsOn, noOf, onlySide, partOfKey, partsOfGroup, sideName, type Part3d, type Side } from "@/lib/model3d";
 import { MACHINE, unitOf } from "@/lib/machine3d";
 import { DETAIL_OF, model3dOf } from "@/lib/models3d";
 import { cn } from "@/lib/utils";
@@ -27,8 +27,10 @@ export default function Model3dPage({ id }: { id: string }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const side = params.get("side") === "L" ? "L" : params.get("side") === "R" ? "R" : null;
-  const spec = side ? groupOf(m, params.get("g")) : null, group = spec?.key ?? null;
-  const part = side ? partOfKey(m, params.get("p")) : null;
+  // 한쪽에만 있는 묶음과 부품은 그쪽을 볼 때만
+  const here = (g: string | null | undefined) => { const s = side ? groupOf(m, g) : null; return s?.fig[side!] ? s : null; };
+  const spec = here(params.get("g")), group = spec?.key ?? null;
+  const asked = partOfKey(m, params.get("p")), part = here(asked?.group) ? asked : null;
   const zone = side ? null : m.whole.zones?.find((z) => z.key === params.get("p")) ?? null;
   const [explode, setExplode] = useState(1);
   const [xray, setXray] = useState(false);
@@ -59,7 +61,12 @@ export default function Model3dPage({ id }: { id: string }) {
   const away = !!part && !!spec && part.group !== spec.key;
   const per = part ? groupOf(m, part.group)!.per : "";
   const zoneSheets = zone ? zone.figs.flatMap((f) => sheets?.get(f)?.slice(0, 1) ?? []) : [];
-  const home = unitOf(Object.keys(DETAIL_OF).find((k) => DETAIL_OF[k].id === m.id));
+  const homes = Object.keys(DETAIL_OF).filter((k) => DETAIL_OF[k].id === m.id), home = unitOf(side === "R" ? homes[homes.length - 1] : homes[0]);
+  // 바로 찾기 목록: 전체에서는 모두, 한쪽에서는 그쪽 것만
+  const quick = (m.whole.quick?.keys ?? []).flatMap((k) => {
+    const p = partOfKey(m, k)!, g = groupOf(m, p.group)!, at = onlySide(g) ?? side ?? "L";
+    return side && at !== side ? [] : [{ p, g, at }];
+  });
   const size = cn("min-h-[20rem] lg:h-[58svh]", spec ? "h-[57svh]" : "h-[52svh]");
   const row = "flex min-h-[3.25rem] w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted/60 active:bg-muted";
 
@@ -130,7 +137,7 @@ export default function Model3dPage({ id }: { id: string }) {
               <button type="button" className="h-8 shrink-0 text-sm font-medium" onClick={() => setExplode(1)}>분해</button>
             </div>
           )}
-          {side && !spec?.shared && <Segmented<Side> label="쪽" value={side} onChange={(s) => go({ side: s }, true)} options={[{ value: "L", label: sideName(m, "L") }, { value: "R", label: sideName(m, "R") }]} />}
+          {side && !spec?.shared && <Segmented<Side> label="쪽" value={side} onChange={(s) => go(onlySide(m.groups[0]) ? { side: s, group: null, part: null } : { side: s }, true)} options={[{ value: "L", label: sideName(m, "L") }, { value: "R", label: sideName(m, "R") }]} />}
           <p className="text-xs leading-relaxed text-muted-foreground">
             {m.model} {m.about} 주문은 꼭 부품번호로 하세요.
           </p>
@@ -141,6 +148,21 @@ export default function Model3dPage({ id }: { id: string }) {
             <div className="grid grid-cols-2 gap-2">
               {(["L", "R"] as const).map((s) => <Button key={s} type="button" variant="outline" className="h-14 text-base" onClick={() => go({ side: s, group: null, part: null })}>{sideName(m, s)}</Button>)}
             </div>
+          )}
+          {!spec && !!quick.length && (
+            <section aria-label={m.whole.quick!.title}>
+              <h2 className="mb-2 text-sm font-semibold">{m.whole.quick!.title}</h2>
+              <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+                {quick.map(({ p, g, at }) => (
+                  <li key={p.key}>
+                    <button type="button" onClick={() => { setExplode(1); go({ side: at, group: g.key, part: p.key }); }} className={row}>
+                      <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{SIDE_NAME[at]} · {g.name}</span><span className="block truncate text-xs text-muted-foreground"><span className="font-mono">{codeOf(p, at)}</span> · {p.name}</span></span>
+                      <span className="shrink-0 text-xs text-muted-foreground">Fig.{g.fig[at]} {noOf(p, at)}번</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
           {!side && !!m.whole.zones?.length && (
             <section aria-label="도면으로 볼 곳">
@@ -161,7 +183,7 @@ export default function Model3dPage({ id }: { id: string }) {
             <section aria-label="볼 곳">
               <h2 className="mb-2 text-sm font-semibold">어디를 볼까요?</h2>
               <ul className="divide-y overflow-hidden rounded-xl border bg-card">
-                {m.groups.map((g) => (
+                {groupsOn(m, side).map((g) => (
                   <li key={g.key}>
                     <button type="button" aria-current={g.key === group || undefined} onClick={() => g.key !== group && openGroup(g.key)} className={cn(row, g.key === group && "bg-primary/10")}>
                       <span className="min-w-0 flex-1"><span className={cn("block text-sm font-semibold", g.key === group && "text-primary")}>{g.name}</span><span className="block truncate text-xs text-muted-foreground">{g.hint}</span></span>
