@@ -15,7 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useDiagrams, useDiagramImageUrl, useDiagramPartSearch, useDiagramsById, useDiagramThumbUrls, isBundledDiagramImage, DIAGRAM_BUCKET, type Diagram } from "@/hooks/useDiagrams";
 import DiagramViewer from "@/components/diagrams/DiagramViewer";
 import { FastThumb, SlowThumb } from "@/components/diagrams/DiagramThumb";
-import { Box, Camera, ChevronRight, FileUp, ImagePlus, Library, Loader2, Plus, Sparkles, Tag, Trash2 } from "lucide-react";
+import { Box, Camera, FileUp, ImagePlus, Library, Loader2, Plus, Sparkles, Tag, Trash2 } from "lucide-react";
 import { useUserRole } from "@/hooks/useUserRole";
 import { brandOf, modelsOf, DIAGRAM_BRANDS, DIAGRAM_CATEGORIES, type DiagramCategory } from "@/lib/diagramModelGroup";
 import { searchDiagrams } from "@/lib/diagramSearch";
@@ -34,7 +34,7 @@ import { canvasJpeg, isAlreadyExists, thumbBlob, thumbPath } from "@/lib/diagram
 import { usePhotoMarkCounts } from "@/components/diagrams/photoMarkData";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { useOpenParam } from "@/hooks/useOpenParam";
-import { AXLE_MODEL, AXLE_PATH } from "@/lib/axle3d";
+import { MODELS_3D } from "@/lib/models3d";
 
 const PhotoMatchDialog = lazyWithRetry(() => import("@/components/diagrams/PhotoMatchDialog"));
 const PhotoUploadDialog = lazyWithRetry(() => import("@/components/diagrams/PhotoUploadDialog"));
@@ -177,6 +177,7 @@ export default function DiagramsPage() {
   const categories = categoriesOf(brand);
   const seriesList = useMemo(() => allSeries.filter((s) => (brand === "전체" || s.brand === brand) && (category === "전체" || s.categories.includes(category))), [allSeries, brand, category]);
   const series = seriesList.find((s) => s.key === seriesKey) ?? null;
+  const models3d = MODELS_3D.filter((m) => series?.models.includes(m.model));
   const choice = (series && series.choices.length > 1 && series.choices.find((c) => c.key === choiceKey)) || null;
   /** 사진 올리기·사진으로 찾기 창에 미리 골라 줄 기종 */
   const oneModel = choice?.model ?? (series?.models.length === 1 ? series.models[0] : "전체");
@@ -439,7 +440,7 @@ export default function DiagramsPage() {
           canManage && kindTab === "diagram" && { label: "실물 사진 올리기", icon: ImagePlus, onSelect: () => setPhotosOpen(true) },
           { label: "라벨 사진 등록", icon: Tag, onSelect: () => setLabelOpen(true) },
           isAdmin && { label: "PDF 자동 등록", icon: FileUp, onSelect: () => setPdfOpen(true) },
-          { label: "이앙기 앞차축 3D (시험)", icon: Box, onSelect: () => navigate(AXLE_PATH) },
+          ...MODELS_3D.map((m) => ({ label: `${m.title} 3D (시험)`, icon: Box, onSelect: () => navigate(m.path) })),
           { label: "얀마 책 목록", icon: Library, onSelect: () => setShelfOpen(true) },
           isAdmin && { label: "저장 공간", icon: HardDrive, onSelect: () => setStorageOpen(true) },
           canDelete && { label: "도면 휴지통", icon: ArchiveRestore, onSelect: () => setTrashOpen(true) },
@@ -475,12 +476,13 @@ export default function DiagramsPage() {
         {series && <SeriesModels series={series} value={choice?.key ?? ""} onChange={(k) => { setChoiceKey(k); setSerial(""); }} />}
       </div>
 
-      {kindTab === "diagram" && series?.models.includes(AXLE_MODEL) && !term.trim() && (
-        <button type="button" onClick={() => navigate(AXLE_PATH)} className="mb-3 flex w-full items-center gap-3 rounded-xl border bg-card px-4 py-3 text-left hover:bg-muted/60 active:bg-muted">
-          <Box className="h-6 w-6 shrink-0 text-primary" />
-          <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">앞차축 3D로 보기 <span className="font-normal text-muted-foreground">(시험)</span></span><span className="block text-xs text-muted-foreground">전체 모습에서 눌러 들어가 부품을 찾아요 · {AXLE_MODEL} 기준</span></span>
-          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-        </button>
+      {kindTab === "diagram" && models3d.length > 0 && !term.trim() && (
+        <div className="mb-3 overflow-hidden rounded-xl border bg-card">
+          <p className="flex items-center gap-2 px-4 pt-3 text-sm font-semibold"><Box className="h-5 w-5 shrink-0 text-primary" /> 3D로 찾기 <span className="font-normal text-muted-foreground">(시험 · {models3d[0].model} 기준)</span></p>
+          <div className="flex gap-2 p-3 pt-2">
+            {models3d.map((m) => <Button key={m.id} type="button" variant="outline" className="h-11 flex-1" onClick={() => navigate(m.path)}>{m.short}</Button>)}
+          </div>
+        </div>
       )}
 
       {kindTab === "photo" && counts && counts.parts > 0 && (

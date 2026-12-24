@@ -1,37 +1,12 @@
 /**
  * 이앙기(YR8D) 앞차축 3D 모형의 부품·묶음·분해 순서.
  * 그림 자체는 public/models/front-axle.glb (scripts/models/front_axle.py가 만든다)이고, 여기 key가 그 안의 이름이다.
- * 좌표(mm): 왼쪽 다리 기준 x 뒤 · y 위 · z 바깥(바퀴 쪽). 오른쪽 다리는 z를 뒤집어 그린다.
- * 분해했을 때 늘어놓는 순서는 부품책의 선 순서 그대로다.
+ * 왼쪽 다리만 있고 오른쪽은 z를 뒤집어 그린다. 분해했을 때 늘어놓는 순서는 부품책의 선 순서 그대로다.
  */
-export type Vec = [number, number, number];
-export type Bounds = { min: Vec; max: Vec };
-export type Side = "L" | "R";
-export type AxleGroup = "47" | "50" | "49" | "51" | "63";
-
-export const AXLE_MODEL = "YR8D";
-export const SIDE_NAME: Record<Side, string> = { L: "왼쪽", R: "오른쪽" };
-
-export type AxlePart = {
-  key: string;
-  group: AxleGroup;
-  /** 도면의 번호 */
-  no: string;
-  code: string;
-  name: string;
-  /** 오른쪽 다리에서 다른 번호 */
-  right?: { no?: string; code: string };
-  /** 한쪽 다리에 들어가는 수 */
-  qty: number;
-  /** 크기의 근거: 부품 이름에 적힌 규격 / 도면·사진의 비율 */
-  size: "규격" | "비율";
-  note?: string;
-  /** 번호 줄이 닿을 자리 (여러 개로 된 부품, 큰 주물) */
-  tip?: Vec;
-};
+import type { GroupSpec, Model3d, Part3d } from "./model3d";
 
 const SET = "새 번호는 케이스 4-1 · 앞차축 1-1 · 시일 3-1을 같이 바꿔야 해요";
-export const AXLE_PARTS: AxlePart[] = [
+export const AXLE_PARTS: Part3d[] = [
   { key: "47-10", group: "47", no: "10", code: "1C7230-21950", name: "볼트 M12X25", qty: 1, size: "규격" },
   { key: "47-9", group: "47", no: "9", code: "1C7230-21900", right: { code: "1C7230-21910" }, name: "프레임조인트", qty: 1, size: "비율" },
   { key: "47-6", group: "47", no: "6", code: "1C7100-21500", name: "더스트시일 (기둥 55)", qty: 2, size: "비율" },
@@ -89,29 +64,9 @@ export const AXLE_PARTS: AxlePart[] = [
   { key: "63-1", group: "63", no: "1", code: "1C731C-24500", name: "전륜휠 650X95", qty: 1, size: "규격", tip: [-190, 20, 105] },
 ];
 
-export const partOfKey = (key: string | null | undefined): AxlePart | null => AXLE_PARTS.find((p) => p.key === key) ?? null;
-export const codeOf = (p: AxlePart, side: Side): string => (side === "R" && p.right ? p.right.code : p.code);
-export const partsOfGroup = (g: AxleGroup): AxlePart[] => AXLE_PARTS.filter((p) => p.group === g);
-
-/** 한 줄로 늘어놓을 부품 (first가 맨 위 또는 맨 바깥) */
-type Line = { axis: "y" | "z"; order: string[]; gap: number; shift?: Vec; /** 번호를 놓을 쪽 */ side?: 1 | -1 };
-export type GroupSpec = {
-  key: AxleGroup;
-  name: string;
-  hint: string;
-  fig: Record<Side, string>;
-  lines: Line[];
-  /** 다른 부품에 붙어 다니다 조금만 더 빠지는 것 (볼트, 핀, O링) */
-  with?: Record<string, { of: string; by: Vec }>;
-  /** 자리를 알려 주려고 흐리게 보이는 다른 묶음의 부품 */
-  ghost: string[];
-  /** 모형 위에 놓는 이름표 자리 */
-  tip: Vec;
-};
-
-export const AXLE_GROUPS: GroupSpec[] = [
+const AXLE_GROUPS: GroupSpec[] = [
   {
-    key: "47", name: "기둥 · 케이스", hint: "너클아암, 기어케이스, 기어박스, 부시, 시일", fig: { L: "47", R: "48" },
+    key: "47", name: "기둥 · 케이스", hint: "너클아암, 기어케이스, 기어박스, 부시, 시일", fig: { L: "47", R: "48" }, per: "한쪽에", book: true, tipBack: true, dir: [1, 0.62, 1],
     lines: [{ axis: "y", gap: 16, order: ["47-10", "47-9", "47-6", "47-20", "47-5", "47-6b", "47-1", "47-16", "47-2", "47-7", "47-8", "47-19", "47-3"] }],
     with: {
       "47-24": { of: "47-5", by: [0, 46, 0] }, "47-11": { of: "47-1", by: [0, 26, 0] }, "47-23": { of: "47-1", by: [0, 40, 0] },
@@ -119,136 +74,40 @@ export const AXLE_GROUPS: GroupSpec[] = [
       "47-13": { of: "47-3", by: [0, 34, 0] }, "47-18": { of: "47-3", by: [0, 0, 50] }, "47-4": { of: "47-3", by: [0, 0, 110] }, "47-22": { of: "47-3", by: [0, 0, 175] },
       "47-15": { of: "47-3", by: [0, 0, -18] }, "47-14": { of: "47-3", by: [0, 0, -46] },
     },
-    ghost: [], tip: [-26, 120, 58],
+    ghost: [], tag: { tip: [-26, 120, 58], side: 1 },
   },
   {
-    key: "50", name: "스프링 · 구동축", hint: "서스펜션 스프링, 앞구동축, 베벨기어, 베어링", fig: { L: "50", R: "50" },
+    key: "50", name: "스프링 · 구동축", hint: "서스펜션 스프링, 앞구동축, 베벨기어, 베어링", fig: { L: "50", R: "50" }, per: "한쪽에",
     lines: [
       { axis: "y", gap: 14, side: 1, shift: [70, 0, -70], order: ["47-1", "50-5", "50-6", "50-7", "50-4", "50-13", "50-12", "50-9", "50-11", "50-2", "47-2"] },
       { axis: "y", gap: 22, side: -1, shift: [-105, 0, 105], order: ["50-1", "50-10", "50-8", "47-3", "50-3"] },
     ],
-    ghost: ["47-1", "47-2", "47-3"], tip: [0, 262, 22],
+    ghost: ["47-1", "47-2", "47-3"], tag: { tip: [0, 262, 22], side: 1 },
   },
   {
-    key: "49", name: "안쪽 기어 · 축", hint: "미션에서 오는 축, 베벨기어, 베어링, 칼러", fig: { L: "49", R: "49" },
+    key: "49", name: "안쪽 기어 · 축", hint: "미션에서 오는 축, 베벨기어, 베어링, 칼러", fig: { L: "49", R: "49" }, per: "한쪽에",
     lines: [{ axis: "z", gap: 22, order: ["47-2", "49-1", "49-4", "49-2", "49-3", "30-2"] }],
-    ghost: ["47-2"], tip: [0, 145, -170],
+    ghost: ["47-2"], tag: { tip: [0, 145, -170], side: -1 },
   },
   {
-    key: "51", name: "바퀴 축", hint: "앞차축, 오일시일, 베어링, 큰 베벨기어", fig: { L: "51", R: "51" },
+    key: "51", name: "바퀴 축", hint: "앞차축, 오일시일, 베어링, 큰 베벨기어", fig: { L: "51", R: "51" }, per: "한쪽에",
     lines: [{ axis: "z", gap: 24, order: ["51-1", "51-3", "47-4", "51-7", "51-5", "51-4", "51-2", "51-6", "47-3"] }],
-    ghost: ["47-4", "47-3"], tip: [0, -205, 100],
+    ghost: ["47-4", "47-3"], tag: { tip: [0, -205, 100], side: -1 },
   },
   {
-    key: "63", name: "앞바퀴", hint: "전륜휠과 볼트 6개", fig: { L: "63", R: "63" },
+    key: "63", name: "앞바퀴", hint: "전륜휠과 볼트 6개", fig: { L: "63", R: "63" }, per: "한쪽에",
     lines: [{ axis: "z", gap: 90, order: ["63-2", "63-1", "51-1"] }],
-    ghost: ["51-1"], tip: [0, 90, 130],
+    ghost: ["51-1"],
   },
 ];
-export const groupOf = (key: string | null | undefined): GroupSpec | null => AXLE_GROUPS.find((g) => g.key === key) ?? null;
 
-/** 겉을 싸고 있는 것: 「속 보기」에서 비쳐 보인다 */
-export const SHELLS = ["47-1", "47-2", "47-3", "47-4", "47-5", "47-9", "49-2"];
-/** 모형 안에서 둘로 나뉜 같은 부품 (위·아래 더스트시일) */
-export const meshPart = (mesh: string): string => (mesh === "47-6b" ? "47-6" : mesh);
-export const meshesOf = (key: string): string[] => (key === "47-6" ? ["47-6", "47-6b"] : [key]);
-
-const AXIS = { x: 0, y: 1, z: 2 } as const;
-const shiftOf = (l: Line): Vec => l.shift ?? [0, 0, 0];
-
-/** 다 분해했을 때 부품마다 옮길 거리: 한 줄로 놓되 서로 gap만큼 띄우고, 줄의 가운데는 조립했을 때의 가운데에 둔다 */
-export function explodedOffsets(spec: GroupSpec, boxes: Record<string, Bounds>): Record<string, Vec> {
-  const out: Record<string, Vec> = {};
-  const mids = spec.lines.map((l) => {
-    const i = AXIS[l.axis], own = l.order.filter((k) => boxes[k]);
-    return (Math.min(...own.map((k) => boxes[k].min[i])) + Math.max(...own.map((k) => boxes[k].max[i]))) / 2;
-  });
-  spec.lines.forEach((l, n) => {
-    const i = AXIS[l.axis], own = l.order.filter((k) => boxes[k]), s = shiftOf(l);
-    const len = (k: string) => boxes[k].max[i] - boxes[k].min[i];
-    let top = mids[n] + (own.reduce((a, k) => a + len(k), 0) + l.gap * (own.length - 1)) / 2;
-    for (const k of own) {
-      const v: Vec = [...s];
-      v[i] += top - boxes[k].max[i];
-      out[k] = v;
-      top -= len(k) + l.gap;
-    }
-  });
-  for (const [k, w] of Object.entries(spec.with ?? {})) {
-    const base = out[w.of] ?? [0, 0, 0];
-    out[k] = [base[0] + w.by[0], base[1] + w.by[1], base[2] + w.by[2]];
-  }
-  return out;
-}
-
-export type LabelIn = { key: string; /** 부품 위의 자리 */ x: number; y: number; /** 부품 가장자리까지 */ reach: number; side: 1 | -1 };
-export type LabelOut = LabelIn & { lx: number; ly: number };
-/**
- * 번호표 자리: 부품 옆(across=가로) 또는 위아래(across=세로)로 빼고, 같은 쪽끼리 겹치지 않게 벌린다.
- * 옆으로 뺄 때는 번호를 한 줄로 세워 읽기 쉽게 한다. 칸 밖(위쪽 단추 자리 top 포함)으로는 나가지 않는다. 양쪽 줄이 가운데에서 만나면 바깥으로 더 뺀다.
- */
-export function placeLabels(items: readonly LabelIn[], view: { w: number; h: number; top?: number }, across: "x" | "y", size = 26): LabelOut[] {
-  const main = across === "x" ? "y" : "x", top = view.top ?? 0;
-  const [mainMax, acrossMax] = across === "x" ? [view.h, view.w] : [view.w, view.h];
-  const half = size / 2, step = size + 3;
-  const keep = (v: number, max: number) => Math.min(max - half - 2, Math.max(half + 2 + (max === view.h ? top : 0), v));
-  const out: LabelOut[] = [];
-  for (const side of [-1, 1] as const) {
-    const own = items.filter((i) => i.side === side).sort((a, b) => a[main] - b[main]);
-    if (!own.length) continue;
-    const pos = own.map((i) => keep(i[main], mainMax));
-    for (let i = 1; i < pos.length; i++) pos[i] = Math.max(pos[i], pos[i - 1] + step);
-    // 끝에서 넘치면 뒤에서부터 다시 당긴다
-    const end = mainMax - half - 2;
-    if (pos[pos.length - 1] > end) {
-      pos[pos.length - 1] = end;
-      for (let i = pos.length - 2; i >= 0; i--) pos[i] = Math.min(pos[i], pos[i + 1] - step);
-    }
-    const column = side * Math.max(...items.map((i) => side * i[across] + i.reach + size * 0.8));
-    own.forEach((i, n) => {
-      const a = keep(across === "x" ? column : i[across] + side * (i.reach + size), acrossMax);
-      out.push({ ...i, lx: across === "x" ? a : pos[n], ly: across === "x" ? pos[n] : a });
-    });
-  }
-  const la = across === "x" ? "lx" : "ly", max = acrossMax;
-  for (let turn = 0; turn < 4; turn++) {
-    let hit = false;
-    for (const a of out) for (const b of out) {
-      if (a === b || a.side === b.side || Math.abs(a.lx - b.lx) >= step || Math.abs(a.ly - b.ly) >= step) continue;
-      hit = true;
-      const [lo, hi] = a.side < b.side ? [a, b] : [b, a], mid = (lo[la] + hi[la]) / 2;
-      lo[la] = keep(mid - step / 2 - 1, max);
-      hi[la] = keep(mid + step / 2 + 1, max);
-    }
-    if (!hit) break;
-  }
-  return out;
-}
-
-/** 번호표를 놓을 방향과 쪽: 세로로 늘어놓은 것은 옆에, 가로(비스듬히)로 늘어놓은 것은 위아래 번갈아 */
-export function labelPlan(spec: GroupSpec, side: Side): { across: "x" | "y"; sideOf: Record<string, 1 | -1> } {
-  const across = spec.lines[0].axis === "y" ? "x" : "y";
-  const sideOf: Record<string, 1 | -1> = {};
-  const flip = side === "R" && spec.key !== "49" && spec.key !== "51" && spec.key !== "63" ? -1 : 1;
-  for (const l of spec.lines) l.order.forEach((k, i) => { sideOf[k] = ((across === "x" ? (l.side ?? -1) * flip : i % 2 ? -1 : 1) as 1 | -1); });
-  for (const k of Object.keys(spec.with ?? {})) sideOf[k] = flip as 1 | -1;
-  return { across, sideOf };
-}
-
-/** 도면에서 누른 번호 → 모형의 부품. 같은 번호가 두 번 나오면(플랜지볼트 M8X25) 그림 번호로 가린다 */
-export function partOnSheet(g: AxleGroup, side: Side, h: { part_code: string; callout_no?: string | null; no?: string | null }): AxlePart | null {
-  const no = h.no ?? h.callout_no ?? null;
-  const same = partsOfGroup(g).filter((p) => codeOf(p, side) === h.part_code);
-  const base = no?.replace(/-1$/, "");
-  return same.find((p) => p.no === no) ?? same[0] ?? (no && base !== no ? partsOfGroup(g).find((p) => p.no === base) ?? null : null);
-}
-
-export const AXLE_PATH = "/diagrams/axle3d";
-/** 이 도면(기종 + 그림 번호)이 3D로 있으면 그 자리로 가는 주소 */
-export function axlePath(model: string | null | undefined, fig: string | null | undefined, code?: string | null): string | null {
-  if ((model ?? "").trim().toUpperCase() !== AXLE_MODEL || !fig) return null;
-  const side: Side = fig === "48" ? "R" : "L", g = AXLE_GROUPS.find((x) => x.fig[side] === fig);
-  if (!g) return null;
-  const part = code ? partsOfGroup(g.key).find((p) => codeOf(p, side) === code) : null;
-  return `${AXLE_PATH}?side=${side}&g=${g.key}${part ? `&p=${part.key}` : ""}`;
-}
+export const AXLE: Model3d = {
+  id: "axle", path: "/diagrams/axle3d", file: "/models/front-axle.glb?v=1", model: "YR8D", title: "이앙기 앞차축", short: "앞차축", sideWord: "다리",
+  parts: AXLE_PARTS, groups: AXLE_GROUPS,
+  shells: ["47-1", "47-2", "47-3", "47-4", "47-5", "47-9", "49-2"],
+  offSide: (mesh) => mesh.startsWith("63-"),
+  mount: { z: 361, y: 111, tilt: -10 }, // 미션 가운데에서 다리 기둥까지(짐작)와, 도면에서 다리가 뒤로 기운 만큼
+  sideDir: [-0.55, 0.3, 1],
+  whole: { dir: [-1, 0.42, 0.95], hint: "자세히 볼 쪽 다리를 누르세요.", tag: { mesh: "47-5", tip: [0, 330, 0] }, ghost: "body" },
+  about: "부품책과 실물 사진을 보고 만든 시험 모형이에요. 베어링·시일·볼트는 규격대로, 주물과 축은 도면의 비율대로 그려서 실제 치수와 다를 수 있어요.",
+};
