@@ -1,10 +1,10 @@
-import { YH6115 } from "./combine3d";
+import { YH6115, YH6140 } from "./combine3d";
 import { hrefOf, type Vec } from "./model3d";
 import { MODEL_FILES } from "./modelFiles";
 import { PLANTER_BOOKS } from "./planterBooks";
 
 /**
- * 기계 전체 3D(이앙기 YR8D · YR6D, 콤바인 예취부 YH6115)의 부위표: 부위(area) → 묶음(unit) → 부품책 도면(figs).
+ * 기계 전체 3D(이앙기 YR8D · YR6D, 콤바인 예취부 YH6115 · YH6140)의 부위표: 부위(area) → 묶음(unit) → 부품책 도면(figs).
  * 두 이앙기는 부위와 묶음이 같고 그림 번호만 다르다. 이름 뒤에 글자가 더 붙은 모델(DA, DAG)은 같은 모형을 제 부품책으로 보는 것(version)이라 화면에서 모델을 골라 바꾼다. 콤바인 예취부의 표는 combine3d.ts에 있다. 모형(src/assets/models/yr8d.glb.gz · yr6d.glb.gz)은 겉모습만 있고, 부품 하나하나는 도면이나 자세한 모형(models3d.ts)에서 본다.
  * 부품책의 그림 번호는 모두 어느 한 묶음(또는 OTHER_FIGS)에 한 번씩만 들어간다: 어떤 도면이든 기계 어디인지 찾아갈 수 있어야 한다.
  * 이 파일은 three.js를 부르지 않아서 어느 화면에서나 써도 된다.
@@ -37,8 +37,8 @@ export type Machine = {
   model: string;
   /** 화면에 보일 기종 */
   label: string;
-  /** 어느 책인가: 같은 기종명에 그림 번호가 겹치는 책이 여러 권이라 가려야 한다. 이앙기는 책 번호(edition), 책 번호가 없는 콤바인은 제목에 적힌 책 이름(part) */
-  book: { edition: string } | { part: string };
+  /** 어느 책인가: 같은 기종명에 그림 번호가 겹치는 책이 여러 권이라 가려야 한다. 이앙기는 책 번호(edition), 책 번호가 없는 콤바인은 제목에 적힌 책 이름(part), 그 기종명에 책이 한 권뿐이면 all */
+  book: { edition: string } | { part: string } | { all: true };
   title: string;
   short: string;
   /** 처음 보는 방향: 왼쪽 앞에서 */
@@ -206,7 +206,7 @@ export const YR06: Machine = inBook(YR6D, "YR06", { version: true, file: MODEL_F
 /** 3D 화면마다 하나 */
 export const MACHINES: Machine[] = [YR8D, YR6D, YH6115];
 /** 화면에서 고를 수 있는 모델까지 모두: 나온 순서대로 */
-export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR08, YR6D, YR6DA, YR6DAG, YR06, YH6115];
+export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR08, YR6D, YR6DA, YR6DAG, YR06, YH6115, YH6140];
 /** 한 화면에서 바꿔 가며 보는 모델들 */
 export const versionsOf = <T extends { id: string }>(m: T, all: readonly T[]): T[] => all.filter((x) => x.id === m.id);
 
@@ -232,7 +232,7 @@ const nameOf = (model: string | null | undefined) => (model ?? "").trim().toUppe
 export const machineOf = (model: string | null | undefined): Machine | null => ALL_MACHINES.find((m) => m.model === nameOf(model)) ?? null;
 /** 이 부품책의 도면인가 */
 export const inMachineBook = (m: Machine, d: { title: string; model_name?: string | null; catalog_edition?: string | null }): boolean =>
-  nameOf(d.model_name) === m.model && ("edition" in m.book ? !!d.catalog_edition?.startsWith(m.book.edition) : inPart(d.title, m.book.part));
+  nameOf(d.model_name) === m.model && ("edition" in m.book ? !!d.catalog_edition?.startsWith(m.book.edition) : "all" in m.book || inPart(d.title, m.book.part));
 /** 「YH6115·YH7115 본체 Fig.57 수확프레임」은 본체 책의 도면 */
 export const inPart = (title: string, part: string): boolean => new RegExp(`(^|\\s)${part}\\s+Fig`, "i").test(title);
 

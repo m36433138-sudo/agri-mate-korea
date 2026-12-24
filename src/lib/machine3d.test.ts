@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { YH6115 } from "./combine3d";
+import { YH6115, YH6140 } from "./combine3d";
 import { ALL_MACHINES, MACHINES, YR06, YR08, YR6D, YR6DAG, YR8D, YR8DA, YR8DAG, areaOf, inMachineBook, machinePath, placeChips, placesOf, seeThrough, specOf, unitOf, unitOfFig, unitOfMesh, unitsOf, versionsOf, type Machine } from "./machine3d";
 import { MENU_3D, MODELS_3D, SHOWN_3D, detailsOf, model3dOf, modelPath, openPath, placePath, shown3dOf } from "./models3d";
 
@@ -15,7 +15,7 @@ const sorted = (a: Iterable<string>) => [...a].sort();
 
 const run = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 /** 부품책에서 이 기계에 들어가야 하는 그림 번호: 콤바인은 예취부의 것만 */
-const FIGS: Record<string, number[]> = { YR8D: run(1, 246), YR8DA: run(1, 251), YR8DAG: run(1, 250), YR08: run(1, 295), YR6D: run(1, 229), YR6DA: run(1, 211), YR6DAG: run(1, 209), YR06: run(1, 278), "YH6115 / YH7115": [...run(14, 126), 207, 208, 320, 328, 366, 367, 372, 373] };
+const FIGS: Record<string, number[]> = { YR8D: run(1, 246), YR8DA: run(1, 251), YR8DAG: run(1, 250), YR08: run(1, 295), YR6D: run(1, 229), YR6DA: run(1, 211), YR6DAG: run(1, 209), YR06: run(1, 278), "YH6115 / YH7115": [...run(14, 126), 207, 208, 320, 328, 366, 367, 372, 373], "YH6140 / YH7140": [...run(15, 128), 209, 210, 310, 317, 356, 357] };
 const ROTORS: Record<string, number> = { yr8d: 4, yr6d: 3, yh6115: 0 };
 
 /** 신모델: 겉모습이 달라 모형 파일이 따로다. 한 책에 일반형과 G형, 따로 다는 시비기가 같이 들어 있다 */
@@ -75,7 +75,7 @@ describe("이앙기 전체 보기", () => {
     expect(MENU_3D.map((m) => m.id)).toEqual(["yr8d", "yr6d", "yh6115", "axle", "planting", "shafts"]);
   });
   it("같은 모형을 쓰는 모델은 나온 순서대로 고르고, 앞의 것이 바탕 모델이다", () => {
-    expect(MACHINES.map((m) => versionsOf(m, ALL_MACHINES).map((v) => v.model))).toEqual([["YR8D", "YR8DA", "YR8DAG", "YR08"], ["YR6D", "YR6DA", "YR6DAG", "YR06"], ["YH6115 / YH7115"]]);
+    expect(MACHINES.map((m) => versionsOf(m, ALL_MACHINES).map((v) => v.model))).toEqual([["YR8D", "YR8DA", "YR8DAG", "YR08"], ["YR6D", "YR6DA", "YR6DAG", "YR06"], ["YH6115 / YH7115", "YH6140 / YH7140"]]);
     for (const x of MODELS_3D.filter((m) => !m.version)) expect(versionsOf(x, MODELS_3D).map((v) => v.model)).toEqual([x.model, `${x.model}A`, `${x.model}AG`, x.model.replace(/(\d)D$/, "0$1")]);
   });
   it("목록에서 고른 모델의 책으로 연다. 그 모델 것이 없으면 바탕 모델이다", () => {
@@ -173,6 +173,20 @@ describe("도면 → 3D 자리", () => {
     expect(placePath(c("본체 Fig.58 수확프레임"))).toBe("/diagrams/yh6115-head3d?a=frame&u=frame&f=58");
     expect(placePath(c("본체 Fig.130 탈곡"))).toBeNull();
     for (const book of ["엔진", "커터", "어태치먼트"]) expect(placePath(c(`${book} Fig.19 이름`))).toBeNull();
+  });
+  it("YH6140은 같은 자리를 제 부품책의 번호로 연다. 제목에 책 이름이 없고, 끌어모음 구동케이스는 따로 없다", () => {
+    const c = (fig: string) => ({ title: `YH6140 / YH7140 Fig.${fig}. 이름`, model_name: "YH6140 / YH7140", catalog_edition: null });
+    const at = (query: string) => `/diagrams/yh6115-head3d?m=${encodeURIComponent("YH6140 / YH7140").replace(/%20/g, "+")}&${query}`;
+    expect(placePath(c("20"), "1E6E10-11210")).toBe(at("a=drive&u=tcase&f=20&p=1E6E10-11210"));
+    expect(placePath(c("30"), "1E6A80-11201")).toBe(at("a=drive&u=icase&f=30&p=1E6A80-11201"));
+    expect(placePath(c("60"))).toBe(at("a=frame&u=frame&f=60"));
+    expect([placePath(c("1")), placePath(c("164"))]).toEqual([null, null]);
+    expect(specOf(YH6140, unitOfFig(YH6140, "61"), "61")).toEqual({ name: "7조", note: expect.stringContaining("YH7140") });
+    // 같은 묶음, 같은 부위: 끌어모음 구동케이스만 빠진다
+    expect(YH6115.units.map((x) => x.key).filter((k) => !unitOf(YH6140, k))).toEqual(["rakecase"]);
+    expect(YH6140.file).not.toBe(YH6115.file);
+    // 두 책의 T자는 부품번호가 다르다
+    expect(unitOf(YH6140, "tcase")!.parts![0]).not.toBe(unitOf(YH6115, "tcase")!.parts![0]);
   });
   it("YR6D에서 번호가 다른 부품은 YR6D 번호로 찾는다", () => {
     expect(modelPath("YR6D", "53", "1C7130-23150-2")).toBe("/diagrams/yr6d-shafts3d?side=L&g=54&p=54-1");
