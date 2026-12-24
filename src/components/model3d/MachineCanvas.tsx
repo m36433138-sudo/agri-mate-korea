@@ -1,0 +1,100 @@
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
+import { cn } from "@/lib/utils";
+import { AREAS, MACHINE, placeChips, unitsOf } from "@/lib/machine3d";
+import { CanvasState, type LoadState } from "./CanvasState";
+import { MachineScene, type MachineView } from "./MachineScene";
+import type { ModelHandle } from "./ModelCanvas";
+import { TOP } from "./Stage";
+
+type Tag = { id: string; text: string; title: string; unit: string; go: () => void };
+
+/** 이앙기 전체 3D 칸: 전체에서는 부위 이름표, 부위 안에서는 묶음 이름표를 위아래에 놓는다 */
+export function MachineCanvas({ view, names, onPick, onArea, handle, className }: {
+  view: MachineView;
+  /** 이름표를 보일지 */
+  names: boolean;
+  onPick: (unit: string | null) => void;
+  onArea: (area: string) => void;
+  handle: Ref<ModelHandle>;
+  className?: string;
+}) {
+  const host = useRef<HTMLDivElement>(null), scene = useRef<MachineScene | null>(null);
+  const [state, setState] = useState<LoadState>("loading");
+  const [tries, setTries] = useState(0);
+  const now = useRef({ view, onPick, onArea });
+  now.current = { view, onPick, onArea };
+
+  const tags = useMemo<Tag[]>(() => (view.area
+    ? unitsOf(view.area).map((u) => ({ id: u.key, text: u.name, title: `${u.name} 도면 보기`, unit: u.key, go: () => now.current.onPick(u.key) }))
+    : AREAS.map((a) => ({ id: a.key, text: a.name, title: `${a.name} 부위만 보기`, unit: a.tag, go: () => now.current.onArea(a.key) }))), [view.area]);
+
+  const chips = useRef(new Map<string, HTMLButtonElement>()), rods = useRef(new Map<string, SVGLineElement>());
+  /** 이름표를 위에 둘지 아래에 둘지: 돌리는 동안 오르내리지 않게, 보는 부위가 바뀔 때만 정한다 */
+  const up = useRef<{ of: Tag[]; keys: Set<string> } | null>(null);
+  const layout = useRef(() => {});
+  layout.current = () => {
+    const s = scene.current;
+    if (!s) return;
+    const all = tags.flatMap((t) => { const p = s.spot(t.unit), b = chips.current.get(t.id); return p && b ? [{ key: t.id, x: p.x, y: p.y, w: b.offsetWidth }] : []; });
+    if (!s.moving && all.length && up.current?.of !== tags) {
+      const sorted = [...all].sort((a, b) => a.y - b.y);
+      up.current = { of: tags, keys: new Set(sorted.slice(0, Math.ceil(sorted.length / 2)).map((i) => i.key)) };
+    }
+    const hide = !names || s.moving || up.current?.of !== tags;
+    const placed = new Map(hide ? [] : placeChips(all.map((i) => ({ ...i, up: up.current!.keys.has(i.key) })), { ...s.box, top: TOP }).map((c) => [c.key, c]));
+    for (const t of tags) {
+      const b = chips.current.get(t.id), l = rods.current.get(t.id), c = placed.get(t.id);
+      if (b) {
+        b.style.visibility = c ? "visible" : "hidden";
+        if (c) b.style.transform = `translate(${c.lx}px, ${c.ly}px) translate(-50%, -50%)`;
+      }
+      if (l) {
+        l.style.visibility = c ? "visible" : "hidden";
+        if (c) for (const [k, v] of [["x1", c.lx], ["y1", c.ly], ["x2", c.x], ["y2", c.y]] as const) l.setAttribute(k, String(v));
+      }
+    }
+  };
+
+  useEffect(() => {
+    setState("loading");
+    let s: MachineScene;
+    try {
+      s = new MachineScene(host.current!, { pick: (u) => now.current.onPick(u), frame: () => layout.current() });
+    } catch {
+      setState("unable");
+      return;
+    }
+    scene.current = s;
+    s.show(now.current.view, false);
+    let off = false;
+    s.load().then(() => { if (!off) setState("ready"); }, (e) => { console.error(e); if (!off) setState("failed"); });
+    return () => { off = true; scene.current = null; s.dispose(); };
+  }, [tries]);
+  useEffect(() => { scene.current?.show(view); }, [view]);
+  useEffect(() => { scene.current?.draw(); }, [tags, state, names]);
+  useImperativeHandle(handle, () => ({ home: () => scene.current?.home(), focus: (k) => scene.current?.focus(k) }), []);
+
+  const chosen = view.area ? view.selected : null;
+  return (
+    <div className={cn("relative select-none overflow-hidden", className)} role="group" aria-label={`${MACHINE.model} ${MACHINE.title} 3D 모형`}>
+      <div ref={host} className="absolute inset-0" />
+      {state === "ready" && (
+        <>
+          <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
+            {tags.map((t) => <line key={t.id} ref={(e) => { if (e) rods.current.set(t.id, e); else rods.current.delete(t.id); }} style={{ visibility: "hidden" }}
+              className={chosen === t.id ? "stroke-amber-500" : "stroke-foreground/40"} strokeWidth={chosen === t.id ? 2 : 1} />)}
+          </svg>
+          {tags.map((t) => (
+            <button key={t.id} type="button" title={t.title} aria-label={t.title} aria-pressed={view.area ? chosen === t.id : undefined} onClick={t.go} style={{ visibility: "hidden" }}
+              ref={(e) => { if (e) chips.current.set(t.id, e); else chips.current.delete(t.id); }}
+              className={cn("absolute left-0 top-0 h-8 whitespace-nowrap rounded-full px-2.5 text-xs font-bold shadow-sm ring-1",
+                chosen === t.id ? "z-10 bg-amber-400 text-black ring-amber-500" : view.area ? "bg-card text-primary ring-primary/50" : "bg-primary/90 text-primary-foreground ring-primary")}>
+              {t.text}
+            </button>
+          ))}
+        </>
+      )}
+      <CanvasState state={state} onRetry={() => setTries((n) => n + 1)} />
+    </div>
+  );
+}

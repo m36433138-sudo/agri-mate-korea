@@ -55,6 +55,12 @@ export function figLabel(title: string, modelName: string | null | undefined): {
   return { no, name: t };
 }
 
+/** 도면 이름만 깔끔하게. 책에서 영어를 빼고 옮긴 제목이라 빈 괄호나 짝 없는 괄호가 남아 있다: 「식부암조합 좌 (」 → 「식부암조합 좌」, 「리어데크 (F 사양제외」 → 「리어데크 (F 사양제외)」 */
+export function sheetName(d: { title: string; model_name?: string | null }): string {
+  const t = figLabel(d.title, d.model_name).name.replace(/\(\s*\)/g, " ").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").replace(/\(?[\s-]*$/, "").replace(/\s+/g, " ").trim();
+  return t.split("(").length > t.split(")").length ? `${t})` : t;
+}
+
 /** 목록 검색: 숫자만 적으면 그림 번호(정확히 같은 것 먼저, 그다음 그 숫자로 시작, 그런 번호가 없으면 이름), 글자는 이름에서 찾는다 */
 export function filterFigs<T extends { title: string }>(rows: { d: T; no: string | null; name: string }[], q: string) {
   const s = q.trim().toLowerCase().replace(/^(fig\.?|f|그림|p\.?)\s*(?=\d)/, "");

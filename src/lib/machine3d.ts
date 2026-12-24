@@ -1,0 +1,205 @@
+import type { Vec } from "./model3d";
+
+/**
+ * 이앙기 한 대 전체 3D(YR8D)의 부위표: 부위(area) → 묶음(unit) → 부품책 도면(figs).
+ * 모형(public/models/yr8d.glb)은 겉모습만 있고, 부품 하나하나는 도면이나 자세한 모형(models3d.ts)에서 본다.
+ * 부품책의 그림 번호는 모두 어느 한 묶음(또는 OTHER_FIGS)에 한 번씩만 들어간다: 어떤 도면이든 기계 어디인지 찾아갈 수 있어야 한다.
+ * 이 파일은 three.js를 부르지 않아서 어느 화면에서나 써도 된다.
+ */
+export type Unit = {
+  /** 모형 파일 안의 이름 (같은 것이 여럿이면 key-2, key-3 …) */
+  key: string;
+  area: string;
+  name: string;
+  hint: string;
+  figs: string[];
+  /** 겉을 덮고 있는 것: 「덮개 벗기기」에서 뺀다 */
+  cover?: boolean;
+  /** 다른 것에 가려져 겉에서는 잘 안 보이는 것 */
+  inside?: boolean;
+};
+export type Area = { key: string; name: string; hint: string; /** 전체를 볼 때 이름표가 가리키는 묶음 */ tag: string; /** 이 부위만 볼 때의 방향 (카메라가 있는 쪽) */ dir: Vec };
+
+export const MACHINE = {
+  id: "yr8d",
+  path: "/diagrams/yr8d3d",
+  file: "/models/yr8d.glb?v=1",
+  model: "YR8D",
+  /** 부품책 번호: 같은 기종의 옛 엔진 책(판본 없음)과 그림 번호가 겹쳐서 가려야 한다 */
+  edition: "0CNP6-M04321",
+  title: "이앙기 전체",
+  short: "이앙기 전체",
+  /** 왼쪽 앞에서 */
+  dir: [-1, 0.5, 0.95] as Vec,
+};
+
+export const AREAS: Area[] = [
+  { key: "body", name: "본네트 · 조작부", hint: "본네트, 핸들, 레버, 페달", tag: "bonnet", dir: [1, 0.75, 0.9] },
+  { key: "deck", name: "발판 · 의자", hint: "발판, 옆 발판, 의자", tag: "seat", dir: [-0.8, 0.8, 1] },
+  { key: "frame", name: "프레임", hint: "본체 프레임, 앞 프레임, 연결 프레임", tag: "frontframe", dir: [-1, 0.8, 1] },
+  { key: "engine", name: "엔진 · 연료", hint: "엔진, 에어클리너, 라디에이터, 소음기, 연료탱크", tag: "engine", dir: [-0.9, 0.6, 1] },
+  { key: "electric", name: "배터리 · 전장", hint: "배터리, 릴레이, 컨트롤러, 센서", tag: "battery", dir: [-0.7, 0.8, -1] },
+  { key: "mission", name: "미션 · 유압", hint: "미션케이스, H.S.T., 유압펌프, 컨트롤밸브, 파워스티어링", tag: "hst", dir: [-0.6, 0.8, 1] },
+  { key: "front", name: "앞차축 · 앞바퀴", hint: "앞다리, 앞차축, 전륜", tag: "fwheel", dir: [-1, 0.4, 0.9] },
+  { key: "rear", name: "뒤차축 · 뒷바퀴", hint: "후차축케이스, 구동축, 사이드클러치, 후륜", tag: "rwheel", dir: [1, 0.5, 0.9] },
+  { key: "lift", name: "승강 · PTO", hint: "승강실린더, 링크, 히치, P.T.O., 롤링", tag: "links", dir: [0.8, 0.7, 1] },
+  { key: "planting", name: "식부부", hint: "로터, 식부암, 베벨케이스, 플로트, 정지로터", tag: "rotor", dir: [1, 0.55, 0.8] },
+  { key: "table", name: "묘탑재대", hint: "묘탑재대, 벨트, 묘누름, 가이드레일, 가로이송", tag: "table", dir: [1, 0.6, 0.75] },
+  { key: "marker", name: "마커 · 예비묘", hint: "예비묘탑재대, 후사경, 센터·사이드·풍차 마커", tag: "trays", dir: [-1, 0.45, 1] },
+  { key: "fert", name: "측조시비기", hint: "호퍼, 롤구동, 블로워, 비료 호스, 작구", tag: "hopper", dir: [-0.8, 0.55, 1] },
+];
+
+const u = (area: string, key: string, name: string, hint: string, figs: string, more: Partial<Unit> = {}): Unit => ({ key, area, name, hint, figs: figs.split(" "), ...more });
+const COVER = { cover: true }, INSIDE = { inside: true };
+
+export const UNITS: Unit[] = [
+  u("body", "bonnet", "본네트", "앞 덮개와 헤드라이트 자리", "72 235", COVER),
+  u("body", "panel", "조작패널", "계기판과 스위치", "73 234"),
+  u("body", "wheel", "핸들", "스티어링휠과 축", "84 85 236"),
+  u("body", "column", "핸들 기둥", "스티어링칼럼, 센서, 유닛", "86 237 238 239"),
+  u("body", "levers", "레버", "주변속, 악셀, 엔진 조작", "92 240 97 98"),
+  u("body", "pedals", "페달", "변속, 브레이크, 사이드클러치, 차동고정", "94 88 89 87 90 91"),
+  u("body", "shift", "조작 로드", "H.S.T.·구동시프트·레이크 연결", "93 95 241 96", INSIDE),
+
+  u("deck", "deck", "발판", "발판, 안쪽·뒤쪽 데크", "74 75 76", COVER),
+  u("deck", "sidestep", "옆 발판", "보조발판, 사이드스텝, 보조파이프", "77 78 79"),
+  u("deck", "seat", "의자", "의자, 슬라이드, 지지대", "80 81 82", COVER),
+
+  u("frame", "frame", "본체 프레임", "기계 전체를 받치는 틀", "68 233"),
+  u("frame", "frontframe", "앞 프레임", "앞 범퍼 쪽 틀", "69"),
+  u("frame", "jointframe", "연결 프레임", "미션과 뒤차축을 잇는 틀", "21 22", INSIDE),
+
+  u("engine", "engine", "엔진", "엔진 부착 부품 (속은 엔진 책)", "1 221", INSIDE),
+  u("engine", "aircleaner", "에어클리너", "공기 필터", "2", INSIDE),
+  u("engine", "radiator", "라디에이터", "냉각수, 호스, 보조탱크", "3", INSIDE),
+  u("engine", "muffler", "소음기", "머플러와 배기관", "4", INSIDE),
+  u("engine", "belt", "입력 벨트", "엔진에서 미션으로 가는 벨트와 풀리", "20", INSIDE),
+  u("engine", "tank", "연료탱크", "의자 밑", "5", INSIDE),
+  u("engine", "fuelline", "연료 배관", "호스, 필터, 펌프", "6", INSIDE),
+
+  u("electric", "battery", "배터리", "배터리와 받침", "16", INSIDE),
+  u("electric", "relay", "전장품 · 스위치", "배선, 릴레이, 센서, 커플러, 턴스위치", "14 223 15 17 18", INSIDE),
+  u("electric", "controller", "컨트롤러", "컨트롤유니트와 브라켓", "19 227", INSIDE),
+
+  u("mission", "mission", "미션", "케이스, 축, 디퍼런셜, 브레이크, 변속·클러치 조작", "23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40", INSIDE),
+  u("mission", "hst", "H.S.T.", "무단변속기", "41 228", INSIDE),
+  u("mission", "pump", "유압펌프 · 배관", "펌프, 배관, 쿨러", "42 229 43 230 7", INSIDE),
+  u("mission", "valve", "컨트롤밸브", "승강 유압 밸브", "45", INSIDE),
+  u("mission", "steer", "파워스티어링", "토크제네레이터, 스티어링구동, 드래그로드", "44 46 231 83", INSIDE),
+
+  u("front", "front", "앞차축", "앞다리 케이스, 앞구동축, 베벨기어", "47 48 49 50 51"),
+  u("front", "fwheel", "앞바퀴", "전륜과 휠디스크", "63 232"),
+
+  u("rear", "rear", "후차축케이스", "케이스, 입력축, 중간축, 후차축", "52 53 55 56 57 58 60"),
+  u("rear", "rshaft", "후방 구동축", "미션에서 뒤차축까지", "54", INSIDE),
+  u("rear", "sideclutch", "사이드클러치 조작", "조작축과 로드", "59 61", INSIDE),
+  u("rear", "rwheel", "뒷바퀴", "후륜 휠", "62"),
+
+  u("lift", "liftcyl", "승강실린더", "식부부를 들어 올리는 실린더", "8 9", INSIDE),
+  u("lift", "links", "톱링크 · 로워링크", "식부부를 잡는 링크", "70 71", INSIDE),
+  u("lift", "hitch", "히치", "앞·뒤 히치, 롤링스프링", "118 119 120 121", INSIDE),
+  u("lift", "rolling", "롤링실린더", "롤링 밸브·실린더, 유압배관, 브리더", "10 11 12 13 222", INSIDE),
+  u("lift", "pto", "P.T.O. 케이스", "식부 간격 케이스, 변속·클러치 조작", "64 65 99 100 101", INSIDE),
+  u("lift", "ptoshaft", "식부 구동축", "식부부로 가는 축", "66 67", INSIDE),
+
+  u("planting", "rotor", "로터 · 식부암", "베벨케이스, 로터케이스, 식부암", "102 106 111 112 214 215"),
+  u("planting", "beam", "식부 프레임", "알루미늄 가로대와 범퍼", "104 105"),
+  u("planting", "center", "센터케이스", "식부부 가운데 기어케이스", "103", INSIDE),
+  u("planting", "pshafts", "식부 횡축", "센터케이스에서 로터로", "107", INSIDE),
+  u("planting", "floats", "플로트", "센터·사이드 플로트, 식부깊이", "122 123 124 125"),
+  u("planting", "levelrotor", "정지로터", "로터, 구동축, 와이어, 커버", "113 243 114 115 116 117"),
+  u("planting", "pframe", "식부부 뒤틀", "묘탑재대를 받치는 틀", "159 160 161", INSIDE),
+  u("planting", "guards", "사이드범퍼", "양옆 범퍼", "162"),
+  u("planting", "pickup", "레버 · 승강센서", "레버가이드, 승강센서, 레이크, 픽업 조정, 유니트클러치", "126 127 128 129 163", INSIDE),
+
+  u("table", "table", "묘탑재대", "오른쪽·왼쪽 묘탑재대, 플로워캠, 묘대고정", "130 131 132 138 140 141 147 153 155 165"),
+  u("table", "tabletop", "묘탑재대 연장", "위쪽 연장대와 묘스토퍼", "149 150"),
+  u("table", "tablefeed", "세로 이송 벨트", "종이송축, 벨트롤러, 종이송클러치", "134 135 136 137 143 144 145 146 154 108", INSIDE),
+  u("table", "press", "묘누름", "묘누름봉, 묘매트누름, 가이드 롤러", "133 139 212 142 148 213 151 152"),
+  u("table", "rail", "가이드레일", "레일, 연장레일, 묘받이슈", "156 216 157 217 158"),
+  u("table", "lateral", "가로 이송", "이송나사와 베어링", "109 110", INSIDE),
+
+  u("marker", "trays", "예비묘탑재대", "예비묘판과 프레임", "164 244 167 245", COVER),
+  u("marker", "mirror", "후사경", "거울", "166", COVER),
+  u("marker", "cmarker", "센터마커", "앞 가운데 막대", "169"),
+  u("marker", "smarker", "사이드마커", "앞 양옆 추", "170", COVER),
+  u("marker", "marker", "마커아암 · 풍차마커", "양옆 줄 긋는 마커", "171 172"),
+  u("marker", "markerunit", "마커유니트", "마커를 펴고 접는 모터", "168", INSIDE),
+
+  u("fert", "hopper", "호퍼", "비료통, 지지대, 커버, 비료 센서", "205 206 207 181"),
+  u("fert", "meter", "롤구동", "롤케이스, 구동 모터, 조정레버, 유니트클러치", "186 187 188 189 190 191 192 193 194"),
+  u("fert", "blower", "블로워", "모터, 블로워, 시비기 전장품", "182 183 184 185"),
+  u("fert", "airtank", "공기탱크", "블로워 바람이 지나는 관", "196"),
+  u("fert", "fframe", "시비기 프레임", "프레임, 보조프레임, 커버", "180 195 197 198"),
+  u("fert", "fhoses", "비료 호스", "호스, 부츠, 호스가이드, 훅", "201 202 204"),
+  u("fert", "furrow", "작구 · 복토판", "비료 골을 내고 덮는 것", "203 199 200"),
+];
+
+/** 기계 어디라고 할 자리가 없는 도면: 명판, 부대품, 설명서, 키트, 직진(G) 사양의 안테나 */
+export const OTHER_FIGS: { name: string; figs: string[] }[] = [
+  { name: "직진(G) 사양 안테나 · 스위치", figs: "224 225 226 242".split(" ") },
+  { name: "명판 · 설명서", figs: "173 179 246 208 209".split(" ") },
+  { name: "부대품 · 부품 키트", figs: "174 175 176 218 177 178 219 210 211 220".split(" ") },
+];
+
+/** 부위 하나만 볼 때 자리를 알려 주려고 흐리게 같이 보이는 것 */
+export const AROUND = ["frame", "fwheel", "rwheel", "beam"];
+
+/** 모형 조각 → 묶음 (rotor-3 → rotor) */
+export const unitOfMesh = (mesh: string): string => mesh.replace(/-\d+$/, "");
+export const areaOf = (key: string | null | undefined): Area | null => AREAS.find((a) => a.key === key) ?? null;
+export const unitOf = (key: string | null | undefined): Unit | null => UNITS.find((x) => x.key === key) ?? null;
+export const unitsOf = (area: string): Unit[] => UNITS.filter((x) => x.area === area);
+const BY_FIG = new Map(UNITS.flatMap((x) => x.figs.map((f) => [f, x] as const)));
+/** 이 그림이 있는 묶음 */
+export const unitOfFig = (fig: string | null | undefined): Unit | null => (fig ? BY_FIG.get(fig) ?? null : null);
+
+/** 전체를 볼 때 속에 있는 것을 고르면 나머지를 흐리게 해서 자리를 보여 준다 (덮개를 벗겨 보고 있을 때는 그대로) */
+export const seeThrough = (bare: boolean, selected: string | null): boolean => !bare && !!unitOf(selected)?.inside;
+
+/** 이 부품책의 도면인가 */
+export const inMachineBook = (d: { model_name?: string | null; catalog_edition?: string | null }): boolean =>
+  (d.model_name ?? "").trim().toUpperCase() === MACHINE.model && !!d.catalog_edition?.startsWith(MACHINE.edition);
+
+/** 이 그림이 기계 어디인지 보여 주는 주소 */
+export function machinePath(fig: string | null | undefined, code?: string | null): string | null {
+  const x = unitOfFig(fig);
+  return x ? `${MACHINE.path}?a=${x.area}&u=${x.key}&f=${fig}${code ? `&p=${encodeURIComponent(code)}` : ""}` : null;
+}
+
+export type PartFound = { unit: Unit | null; fig: string; codes: string[]; n: number };
+/** 부품 찾기 결과(도면마다)를 묶음 순서로 모은다. 한 그림이 두 쪽이면 하나로, 자리가 없는 도면은 맨 뒤에 */
+export function placesOf(hits: { fig: string | null; codes: string[]; n: number }[]): PartFound[] {
+  const by = new Map<string, PartFound>();
+  for (const h of hits) {
+    if (!h.fig) continue;
+    const was = by.get(h.fig);
+    if (was) { was.codes = [...new Set([...was.codes, ...h.codes])]; was.n += h.n; } else by.set(h.fig, { unit: unitOfFig(h.fig), fig: h.fig, codes: [...h.codes], n: h.n });
+  }
+  const at = (p: PartFound) => (p.unit ? UNITS.indexOf(p.unit) : UNITS.length);
+  return [...by.values()].sort((a, b) => at(a) - at(b) || Number(a.fig) - Number(b.fig));
+}
+
+export type ChipIn = { key: string; x: number; y: number; w: number; /** 위 줄에 놓을 것 */ up: boolean };
+export type ChipOut = ChipIn & { lx: number; ly: number };
+/**
+ * 부위 이름표 자리: 기계를 가리지 않게 위와 아래에 줄 맞춰 놓는다. 한 줄에 안 들어가면 여러 줄로 나누되, 가리키는 자리의 왼쪽·오른쪽 순서를 지킨다.
+ * top은 위쪽 단추 자리.
+ */
+export function placeChips(items: readonly ChipIn[], view: { w: number; h: number; top: number }, height = 32, gap = 5): ChipOut[] {
+  const out: ChipOut[] = [];
+  for (const up of [true, false]) {
+    const own = items.filter((i) => i.up === up).sort((a, b) => a.x - b.x);
+    if (!own.length) continue;
+    const rows = Math.min(own.length, Math.ceil((own.reduce((a, i) => a + i.w + gap, 0) + gap) / view.w * 1.04));
+    for (let r = 0; r < rows; r++) {
+      const line = own.filter((_, i) => i % rows === r), y = up ? view.top + height / 2 + r * (height + gap) : view.h - gap - height / 2 - r * (height + gap);
+      const at = line.map((i) => Math.min(view.w - gap - i.w / 2, Math.max(gap + i.w / 2, i.x)));
+      for (let i = 1; i < line.length; i++) at[i] = Math.max(at[i], at[i - 1] + (line[i - 1].w + line[i].w) / 2 + gap);
+      let end = view.w - gap;
+      for (let i = line.length - 1; i >= 0; i--) { at[i] = Math.min(at[i], end - line[i].w / 2); end = at[i] - line[i].w / 2 - gap; }
+      line.forEach((i, n) => out.push({ ...i, lx: at[n], ly: y }));
+    }
+  }
+  return out;
+}

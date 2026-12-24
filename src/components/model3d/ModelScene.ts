@@ -1,41 +1,18 @@
-import {
-  AmbientLight, Box3, BufferAttribute, BufferGeometry, DirectionalLight, EdgesGeometry, Group, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera,
-  PMREMGenerator, Raycaster, Scene, Vector2, Vector3, WebGLRenderer, type Texture,
-} from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { Box3, BufferAttribute, BufferGeometry, EdgesGeometry, Group, LineSegments, Matrix4, Mesh, Vector3 } from "three";
 import { explodedOffsets, groupOf, meshPart, type Bounds, type Model3d, type Side, type Vec } from "@/lib/model3d";
+import { M, Stage, boundsOf, corner, vec, type Cam, type Source as Loaded, type Spot } from "./Stage";
 
 /** 지금 보는 것: side가 없으면 전체, group이 있으면 그 묶음만. selected는 부품(전체에서는 도면으로 가는 곳)의 이름 */
 export type ModelView = { side: Side | null; group: string | null; explode: number; xray: boolean; selected: string | null };
 export type Hit = { side: Side; key: string } | { zone: string };
-export type Spot = { x: number; y: number; reachX: number; reachY: number; shown: boolean };
-
-const M = 0.001;             // 모형은 m, 규칙은 mm
-const FOV = 28;
-const EASE = 550;
-/** 위쪽 단추(보는 자리·처음 각도로)가 차지하는 높이(px): 모형과 번호표는 그 아래에 둔다 */
-export const TOP = 52;
-
-type Source = { name: string; geometry: BufferGeometry; matrix: Matrix4; box: Bounds; edges?: EdgesGeometry };
+type Source = Loaded & { edges?: EdgesGeometry };
 type Piece = {
   name: string; side: Side; /** 양쪽이 같이 쓰는 것 */ shared: boolean; /** 반대쪽에 한 벌 더 있는 것 */ twin: boolean;
   source: Source; holder: Group; mesh: Mesh; lines: LineSegments | null; box: Bounds; off: Vector3; from: Vector3; to: Vector3; ghost: boolean;
 };
 /** 전체를 볼 때만 나오는 것: 흐린 몸통, 여러 자리에 놓은 한 조, 도면으로 가는 곳 */
 type Extra = { name: string; kind: "ghost" | "unit" | "zone"; holder: Group; mesh: Mesh; lines: LineSegments; box: Bounds; z: number };
-type Cam = { at: Vector3; pos: Vector3 };
 
-const vec = (v: Vec) => new Vector3(...v);
-/** 상자의 여덟 꼭짓점 가운데 하나 (m) */
-const corner = (b: Bounds, i: number, v: Vector3) => v.set((i & 1 ? b.max : b.min)[0], (i & 2 ? b.max : b.min)[1], (i & 4 ? b.max : b.min)[2]).multiplyScalar(M);
-function boundsOf(g: BufferGeometry, m: Matrix4): Bounds {
-  const b = new Box3().setFromBufferAttribute(g.getAttribute("position") as BufferAttribute).applyMatrix4(m);
-  const mm = (v: Vector3): Vec => [v.x / M, v.y / M, v.z / M];
-  return { min: mm(b.min), max: mm(b.max) };
-}
 /** 반대쪽 한 벌의 자리: z축으로 반 바퀴 돌리거나 그만큼 옮긴다 */
 const twinMatrix = (t: { by: Vec; turn?: boolean }) => new Matrix4().makeRotationZ(t.turn ? Math.PI : 0).setPosition(vec(t.by).multiplyScalar(M));
 
@@ -72,75 +49,29 @@ function merge(list: { geometry: BufferGeometry; at: Matrix4 }[], solid: boolean
   return out;
 }
 
-export class ModelScene {
-  private renderer: WebGLRenderer;
-  private scene = new Scene();
-  private camera = new PerspectiveCamera(FOV, 1, 0.05, 30);
-  private controls: OrbitControls;
-  private env: Texture;
+export class ModelScene extends Stage {
   private legs: Record<Side, Group> = { L: new Group(), R: new Group() };
   private common = new Group();
   private pieces: Piece[] = [];
   private extras: Extra[] = [];
   private boxes: Record<string, Bounds> = {};
   private offsets: Record<string, Record<string, Vec>> = {};
-  private solid = new MeshStandardMaterial({ vertexColors: true, metalness: 0.35, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-  private ghost = new MeshStandardMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.8, transparent: true, opacity: 0.14, depthWrite: false });
-  private lit = new MeshStandardMaterial({ color: "#f59e0b", emissive: "#b45309", emissiveIntensity: 0.35, metalness: 0.2, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-  private line = new LineBasicMaterial({ color: "#0f172a", transparent: true, opacity: 0.6 });
-  private ghostLine = new LineBasicMaterial({ color: "#64748b", transparent: true, opacity: 0.28 });
-  private litLine = new LineBasicMaterial({ color: "#7c2d12" });
   private view: ModelView = { side: null, group: null, explode: 0, xray: false, selected: null };
-  private raf = 0;
-  private move: { t0: number; ms: number; cam: Cam; to: Cam; tilt: number; tiltTo: number } | null = null;
   private rest: number;
   private tilt: number;
-  private size = { w: 1, h: 1 };
-  private watch: ResizeObserver;
-  private calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-  private touched = false;
-  private gone = false;
 
-  constructor(private host: HTMLElement, private model: Model3d, private on: { pick: (hit: Hit | null) => void; frame: () => void }) {
+  constructor(host: HTMLElement, private model: Model3d, private on: { pick: (hit: Hit | null) => void; frame: () => void }) {
+    super(host, () => on.frame());
     this.rest = this.tilt = (model.mount.tilt * Math.PI) / 180;
-    this.renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    const el = this.renderer.domElement;
-    el.style.display = "block";
-    el.style.touchAction = "none";
-    host.appendChild(el);
-    const room = new RoomEnvironment(), pm = new PMREMGenerator(this.renderer);
-    this.env = pm.fromScene(room, 0.04).texture;
-    pm.dispose();
-    this.scene.environment = this.env;
-    const sun = new DirectionalLight("#ffffff", 1.5);
-    sun.position.set(1.2, 2.2, 1.6);
-    const back = new DirectionalLight("#ffffff", 0.7);
-    back.position.set(-1.5, 1, -1.4);
-    this.scene.add(sun, back, new AmbientLight("#ffffff", 0.25));
-    this.controls = new OrbitControls(this.camera, el);
-    this.controls.enableDamping = !this.calm;
-    this.controls.dampingFactor = 0.12;
-    this.controls.minDistance = 0.12;
-    this.controls.maxDistance = 9;
-    this.controls.addEventListener("change", () => this.draw());
-    this.controls.addEventListener("start", () => { this.touched = true; this.stop(); });
-    this.watch = new ResizeObserver(() => this.resize());
-    this.watch.observe(host);
-    this.tapping(el);
   }
+  protected get ready() { return this.pieces.length > 0; }
+  protected refit() { this.aim(this.fit(false, this.tilt)); }
+  protected tapped(x: number, y: number, near: number) { this.on.pick(this.hit(x, y, near)); }
 
   async load() {
-    const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(this.model.file);
+    const found: Source[] = await this.parts(this.model.file);
     if (this.gone) return;
     const { shared, twins, whole } = this.model;
-    gltf.scene.updateMatrixWorld(true);
-    const found: Source[] = [];
-    gltf.scene.traverse((o) => {
-      if (!(o as Mesh).isMesh) return;
-      const geometry = (o as Mesh).geometry as BufferGeometry, matrix = o.matrixWorld.clone();
-      found.push({ name: o.name, geometry, matrix, box: boundsOf(geometry, matrix) });
-    });
     for (const f of found) {
       if (f.name === whole.ghost || whole.zones?.some((z) => z.key === f.name)) {
         this.extra(f.name, f.name === whole.ghost ? "ghost" : "zone", f.geometry, new EdgesGeometry(f.geometry, 28), f.box, 0, f.matrix);
@@ -244,14 +175,14 @@ export class ModelScene {
     const tiltTo = g ? 0 : this.rest;
     if (sameScene && was.explode === next.explode) {
       // 고른 부품이나 속 보기만 바뀌었다: 보던 각도 그대로
-      if (!this.move) { for (const p of this.pieces) p.off.copy(p.to); this.put(); }
+      if (!this.moving) { for (const p of this.pieces) p.off.copy(p.to); this.put(); }
       this.draw();
       return;
     }
     if (!sameScene) this.touched = false;
     const cam = this.fit(sameScene, tiltTo);
     if (!animate || this.calm || (sameScene && was.explode !== next.explode)) {
-      this.move = null;
+      this.stop();
       this.tilt = tiltTo;
       for (const p of this.pieces) p.off.copy(p.to);
       this.aim(cam);
@@ -268,28 +199,19 @@ export class ModelScene {
   }
 
   private start(to: Cam, tiltTo: number) {
+    const tilt = this.tilt;
     for (const p of this.pieces) p.from.copy(p.off);
-    this.move = { t0: performance.now(), ms: EASE, cam: { at: this.controls.target.clone(), pos: this.camera.position.clone() }, to, tilt: this.tilt, tiltTo };
-    this.draw();
-  }
-  private stop() {
-    if (!this.move) return;
-    this.tilt = this.move.tiltTo;
-    this.move = null;
-    for (const p of this.pieces) p.off.copy(p.to);
-    this.put();
+    this.glide(to, (k) => {
+      for (const p of this.pieces) p.off.lerpVectors(p.from, p.to, k);
+      this.tilt = tilt + (tiltTo - tilt) * k;
+      this.put();
+    });
   }
   private put() {
     for (const p of this.pieces) p.holder.position.copy(p.off);
     this.place("L");
     this.place("R");
   }
-  private aim(c: Cam) {
-    this.controls.target.copy(c.at);
-    this.camera.position.copy(c.pos);
-    this.camera.lookAt(c.at);
-  }
-
   /** 보는 방향 (카메라가 있는 쪽) */
   private direction(): Vector3 {
     const { side } = this.view, g = groupOf(this.model, this.view.group);
@@ -310,21 +232,8 @@ export class ModelScene {
     for (const x of this.extras) if (x.holder.visible) for (let i = 0; i < 8; i++) pts.push(corner(x.box, i, v).add(x.holder.position).clone());
     this.tilt = was;
     this.place("L"); this.place("R");
-    const dir = keep && this.touched ? this.camera.position.clone().sub(this.controls.target).normalize() : this.direction().normalize();
-    const right = new Vector3(0, 1, 0).cross(dir).normalize(), up = dir.clone().cross(right);
-    const span = (a: Vector3) => { let lo = Infinity, hi = -Infinity; for (const p of pts) { const d = p.dot(a); lo = Math.min(lo, d); hi = Math.max(hi, d); } return [lo, hi]; };
-    const [x0, x1] = span(right), [y0, y1] = span(up), [z0, z1] = span(dir);
-    const at = right.clone().multiplyScalar((x0 + x1) / 2).addScaledVector(up, (y0 + y1) / 2).addScaledVector(dir, (z0 + z1) / 2);
-    const tv = Math.tan((FOV * Math.PI) / 360), th = tv * this.camera.aspect;
-    // 번호표와 위쪽 단추 자리를 남긴다
-    const free = 1 - TOP / this.size.h, padX = this.view.group ? 0.84 : 0.92, padY = 0.92 * free;
-    let far = 0.2;
-    for (const p of pts) {
-      const q = p.clone().sub(at), z = q.dot(dir);
-      far = Math.max(far, z + Math.abs(q.dot(right)) / (th * padX), z + Math.abs(q.dot(up)) / (tv * padY));
-    }
-    at.addScaledVector(up, (1 - free) * tv * far);
-    return { at, pos: at.clone().addScaledVector(dir, far) };
+    // 번호표 자리를 옆에 남긴다
+    return this.frameOn(pts, keep && this.touched ? this.looking() : this.direction(), this.view.group ? 0.84 : 0.92);
   }
 
   /** 처음 보던 각도로 */
@@ -333,7 +242,7 @@ export class ModelScene {
     if (!this.pieces.length) return;
     for (const p of this.pieces) p.off.copy(p.to);
     const c = this.fit(false, this.view.group ? 0 : this.rest);
-    if (this.calm) { this.aim(c); this.draw(); } else this.start(c, this.view.group ? 0 : this.rest);
+    this.start(c, this.view.group ? 0 : this.rest);
   }
 
   /** 고른 부품을 가운데로 (작은 부품은 당겨서) */
@@ -344,12 +253,8 @@ export class ModelScene {
     this.stop();
     const b = new Box3(vec(own.box.min).multiplyScalar(M).add(own.to), vec(own.box.max).multiplyScalar(M).add(own.to));
     b.applyMatrix4(this.matrixOf(own));
-    const at = b.getCenter(new Vector3()), size = b.getSize(new Vector3()).length();
-    const dir = this.camera.position.clone().sub(this.controls.target), now = dir.length();
-    const want = Math.min(now, Math.max(0.3, (size / 2 / Math.tan((FOV * Math.PI) / 360)) * 2.2));
     this.touched = true;
-    const c = { at, pos: at.clone().addScaledVector(dir.normalize(), want) };
-    if (this.calm) { this.aim(c); this.draw(); } else this.start(c, this.tilt);
+    this.start(this.closeTo(b), this.tilt);
   }
 
   /** 화면에서의 자리(px): tip(mm)이 있으면 그 점, 없으면 부품 가운데와 가장자리까지의 거리 */
@@ -359,97 +264,19 @@ export class ModelScene {
     const own = this.extras.filter((e) => e.name === mesh), x = side === "L" ? own[0] : own[own.length - 1]; // 여러 조는 왼쪽 끝 / 오른쪽 끝
     return x ? this.onScreen(x.box, x.holder.position, new Matrix4(), tip) : null;
   }
-  private onScreen(box: Bounds, off: Vector3, m: Matrix4, tip?: Vec): Spot {
-    const px = (v: Vector3) => {
-      v.add(off).applyMatrix4(m).project(this.camera);
-      return { x: ((v.x + 1) / 2) * this.size.w, y: ((1 - v.y) / 2) * this.size.h, z: v.z };
-    };
-    const at = px(tip ? vec(tip).multiplyScalar(M) : vec(box.min).add(vec(box.max)).multiplyScalar(M / 2)), v = new Vector3();
-    let reachX = 0, reachY = 0;
-    if (!tip) for (let i = 0; i < 8; i++) {
-      const c = px(corner(box, i, v));
-      reachX = Math.max(reachX, Math.abs(c.x - at.x));
-      reachY = Math.max(reachY, Math.abs(c.y - at.y));
-    }
-    return { x: at.x, y: at.y, reachX, reachY, shown: at.z < 1 && at.x > -20 && at.y > -20 && at.x < this.size.w + 20 && at.y < this.size.h + 20 };
-  }
-  get moving() { return !!this.move; }
-  get box() { return this.size; }
-
-  private tapping(el: HTMLElement) {
-    let down: { x: number; y: number; t: number } | null = null, many = false;
-    el.addEventListener("pointerdown", (e) => { many = !e.isPrimary; down = e.isPrimary ? { x: e.clientX, y: e.clientY, t: Date.now() } : null; });
-    el.addEventListener("pointerup", (e) => {
-      if (!down || many || Date.now() - down.t > 600 || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) return;
-      const r = el.getBoundingClientRect();
-      this.on.pick(this.hit(e.clientX - r.left, e.clientY - r.top, e.pointerType === "mouse" ? 4 : 14));
-    });
-  }
-  /** 누른 자리의 부품: 바로 밑에 없으면 손가락 둘레를 살핀다. 비쳐 보이는 것은 다른 것이 없을 때만 */
+  /** 누른 자리의 부품 */
   private hit(x: number, y: number, near: number): Hit | null {
-    const cast = new Raycaster(), at = new Vector2();
-    const seen: { mesh: Mesh; ghost: boolean }[] = [...this.pieces.filter((p) => p.holder.visible), ...this.extras.filter((e) => e.holder.visible && e.kind !== "ghost").map((e) => ({ mesh: e.mesh, ghost: false }))];
-    const look = (dx: number, dy: number, ghost: boolean) => {
-      cast.setFromCamera(at.set(((x + dx) / this.size.w) * 2 - 1, 1 - ((y + dy) / this.size.h) * 2), this.camera);
-      return cast.intersectObjects(seen.filter((p) => p.ghost === ghost).map((p) => p.mesh), false)[0] ?? null;
-    };
-    for (const ghost of [false, true]) {
-      for (const r of ghost ? [0] : [0, near / 2, near]) {
-        for (let i = 0; i < (r ? 8 : 1); i++) {
-          const o = look(r * Math.cos((i * Math.PI) / 4), r * Math.sin((i * Math.PI) / 4), ghost);
-          if (!o) continue;
-          const e = this.extras.find((k) => k.mesh === o.object);
-          if (e?.kind === "zone") return { zone: e.name };
-          // 여러 조 가운데 하나를 눌렀다: 그 조의 어느 쪽인지만 가린다
-          if (e) return { side: o.point.z - e.z * M >= 0 ? "L" : "R", key: "" };
-          const side = o.object.userData.side as Side, name = o.object.userData.name as string;
-          return { side: this.model.shared?.(name) ? this.view.side ?? "L" : side, key: meshPart(name) };
-        }
-      }
-    }
-    return null;
-  }
-
-  private resize() {
-    const w = this.host.clientWidth, h = this.host.clientHeight;
-    if (!w || !h || (w === this.size.w && h === this.size.h)) return;
-    this.size = { w, h };
-    this.renderer.setSize(w, h);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
-    if (this.pieces.length && !this.touched) { this.stop(); this.aim(this.fit(false, this.tilt)); }
-    this.draw();
-  }
-
-  draw() { if (!this.raf && !this.gone) this.raf = requestAnimationFrame(this.tick); }
-  private tick = () => {
-    this.raf = 0;
-    if (this.gone) return;
-    const m = this.move;
-    if (m) {
-      const t = Math.min(1, (performance.now() - m.t0) / m.ms), k = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
-      for (const p of this.pieces) p.off.lerpVectors(p.from, p.to, k);
-      this.tilt = m.tilt + (m.tiltTo - m.tilt) * k;
-      this.put();
-      this.aim({ at: m.cam.at.clone().lerp(m.to.at, k), pos: m.cam.pos.clone().lerp(m.to.pos, k) });
-      if (t >= 1) this.move = null;
-      this.draw();
-    } else this.controls.update();
-    this.renderer.render(this.scene, this.camera);
-    this.on.frame();
-  };
-
-  dispose() {
-    this.gone = true;
-    cancelAnimationFrame(this.raf);
-    this.watch.disconnect();
-    this.controls.dispose();
-    const done = new Set<BufferGeometry>();
-    for (const p of [...this.pieces, ...this.extras]) for (const g of [p.mesh.geometry, p.lines?.geometry]) if (g && !done.has(g)) { done.add(g); g.dispose(); }
-    for (const m of [this.solid, this.ghost, this.lit, this.line, this.ghostLine, this.litLine]) m.dispose();
-    this.env.dispose();
-    this.renderer.dispose();
-    this.renderer.forceContextLoss();
-    this.renderer.domElement.remove();
+    const own = this.pieces.filter((p) => p.holder.visible);
+    const o = this.touch(x, y, near, [
+      [...own.filter((p) => !p.ghost).map((p) => p.mesh), ...this.extras.filter((e) => e.holder.visible && e.kind !== "ghost").map((e) => e.mesh)],
+      own.filter((p) => p.ghost).map((p) => p.mesh),
+    ]);
+    if (!o) return null;
+    const e = this.extras.find((k) => k.mesh === o.object);
+    if (e?.kind === "zone") return { zone: e.name };
+    // 여러 조 가운데 하나를 눌렀다: 그 조의 어느 쪽인지만 가린다
+    if (e) return { side: o.point.z - e.z * M >= 0 ? "L" : "R", key: "" };
+    const side = o.object.userData.side as Side, name = o.object.userData.name as string;
+    return { side: this.model.shared?.(name) ? this.view.side ?? "L" : side, key: meshPart(name) };
   }
 }
