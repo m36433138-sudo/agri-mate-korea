@@ -6,7 +6,7 @@ import { whenPainted } from "./engine";
 import { ModelScene, type Hit, type ModelView } from "./ModelScene";
 import { TOP } from "./Stage";
 
-export type ModelHandle = { home: () => void; focus: (key: string) => void };
+export type ModelHandle = { home: () => void; focus: (key: string, piece?: string | null) => void };
 type Tag = { id: string; text: string; title: string; mesh: string; side: Side; tip?: Vec; kind: "no" | "go" | "zone" | "mark"; go: () => void };
 
 /** 3D 칸: 모형을 그리고, 그 위에 번호표(분해했을 때)나 묶음 이름표를 놓는다 */

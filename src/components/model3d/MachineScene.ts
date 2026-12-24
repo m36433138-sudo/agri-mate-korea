@@ -1,11 +1,11 @@
 import { Box3, LineSegments, Matrix4, Mesh, Vector3 } from "three";
-import { areaOf, seeThrough, unitOf, unitOfMesh, type Machine } from "@/lib/machine3d";
+import { areaOf, pieceOfMesh, seeThrough, unitOf, unitOfMesh, type Machine } from "@/lib/machine3d";
 import type { Bounds, Vec } from "@/lib/model3d";
 import { M, Stage, corner, edgesOf, vec, type Cam, type Spot } from "./Stage";
 
-/** 지금 보는 것: area가 없으면 전체. selected는 고른 묶음, bare는 덮개를 벗겼는지 */
-export type MachineView = { area: string | null; selected: string | null; bare: boolean };
-type Piece = { unit: string; mesh: Mesh; lines: LineSegments | null; box: Bounds; /** 이름표가 가리킬 겉면의 한 점 */ tip: Vec; shown: "solid" | "shell" | "ghost" | null };
+/** 지금 보는 것: area가 없으면 전체. selected는 고른 묶음, piece는 그 안의 조각(도면 한 장), bare는 덮개를 벗겼는지 */
+export type MachineView = { area: string | null; selected: string | null; piece: string | null; bare: boolean };
+type Piece = { unit: string; part: string | null; mesh: Mesh; lines: LineSegments | null; box: Bounds; /** 이름표가 가리킬 겉면의 한 점 */ tip: Vec; shown: "solid" | "shell" | "ghost" | null };
 
 const HERE = new Matrix4(), NOWHERE = new Vector3();
 /** 둥근 관이 12각이라 앞차축·식부부 모형(28도)보다 무딘 모서리는 선을 긋지 않는다 */
@@ -35,10 +35,12 @@ function tipOf(mesh: Mesh, b: Bounds): Vec {
 /** 기계 전체(이앙기 한 대, 콤바인 예취부): 부위를 고르면 그 부위만 남기고, 고른 묶음은 색으로 보인다 */
 export class MachineScene extends Stage {
   private pieces: Piece[] = [];
-  private view: MachineView = { area: null, selected: null, bare: false };
+  private view: MachineView = { area: null, selected: null, piece: null, bare: false };
+  /** 색으로 보이는 조각. null이면 고른 묶음 전체 */
+  private part: string | null = null;
   private later = 0;
 
-  constructor(host: HTMLElement, private machine: Machine, private to: { pick: (unit: string | null) => void; frame: () => void; lost: () => void }) {
+  constructor(host: HTMLElement, private machine: Machine, private to: { pick: (unit: string | null, piece?: string | null) => void; frame: () => void; lost: () => void }) {
     super(host, "machine", to);
     this.controls.maxDistance = 18;   // 세로로 긴 휴대폰에서는 기계 양끝까지 보려면 멀리 서야 한다
     this.kit.ghost.opacity = 0.1;
@@ -61,7 +63,7 @@ export class MachineScene extends Stage {
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(f.matrix);
       this.scene.add(mesh);
-      this.pieces.push({ unit, mesh, lines: null, box: f.box, tip: tipOf(mesh, f.box), shown: "solid" });
+      this.pieces.push({ unit, part: pieceOfMesh(f.name), mesh, lines: null, box: f.box, tip: tipOf(mesh, f.box), shown: "solid" });
     }
     this.resize();
     this.show(this.view, false, true);
@@ -71,16 +73,20 @@ export class MachineScene extends Stage {
     const was = this.view;
     this.view = next;
     if (!this.pieces.length) return;
+    // 그 도면만의 조각이 모형에 없으면 묶음 전체를 색으로 보인다
+    this.part = this.pieces.some((p) => p.unit === next.selected && p.part === next.piece) ? next.piece : null;
+    // 케이스 속의 축이나 기어를 골랐으면 그 케이스가 비쳐 보이게
+    const inside = !!this.part && !!unitOf(this.machine, next.selected)?.inner?.includes(this.part);
     const through = !next.area && seeThrough(this.machine, next.bare, next.selected), around = areaOf(this.machine, next.area)?.around;
     for (const p of this.pieces) {
       const u = unitOf(this.machine, p.unit);
       p.shown = next.area
         ? u?.area === next.area ? "solid" : around?.includes(p.unit) ? "shell" : this.machine.around.includes(p.unit) ? "ghost" : null
         : p.unit === next.selected ? "solid" : next.bare && u?.cover ? null : through ? "ghost" : "solid";
+      if (inside && p.shown === "solid" && p.unit === next.selected && p.part !== this.part) p.shown = "shell";
       p.mesh.visible = !!p.shown;
       p.mesh.renderOrder = p.shown === "solid" ? 0 : 2;
-      const on = p.shown === "solid" && p.unit === next.selected;
-      p.mesh.material = on ? this.kit.lit : p.shown === "solid" ? this.kit.paint : p.shown ? this.kit[p.shown] : this.kit.ghost;
+      p.mesh.material = p.shown === "solid" && p.unit === next.selected ? (this.lit(p) ? this.kit.lit : this.kit.near) : p.shown === "solid" ? this.kit.paint : p.shown ? this.kit[p.shown] : this.kit.ghost;
       if (p.lines) this.dress(p);
     }
     if (first || was.area !== next.area) {
@@ -91,9 +97,10 @@ export class MachineScene extends Stage {
     this.draw();
     this.outline();
   }
+  private lit(p: Piece) { return p.unit === this.view.selected && (!this.part || p.part === this.part); }
   private dress(p: Piece) {
     p.lines!.visible = p.shown === "solid" || p.shown === "shell";
-    p.lines!.material = p.shown === "shell" ? this.kit.shellLine : p.unit === this.view.selected ? this.kit.litLine : this.kit.line;
+    p.lines!.material = p.shown === "shell" ? this.kit.shellLine : this.lit(p) ? this.kit.litLine : this.kit.line;
   }
   /** 모서리 선은 보이는 것부터 조금씩 만든다: 한꺼번에 만들면 휴대폰이 한동안 멈춘다 */
   private outline() {
@@ -128,19 +135,20 @@ export class MachineScene extends Stage {
     if (this.pieces.length) this.glide(this.fit());
   }
   /** 고른 묶음을 가운데로 */
-  focus(unit: string) {
+  focus(unit: string, piece?: string | null) {
     const b = new Box3();
     // 좌우나 여러 조로 있는 것은 이쪽(왼쪽) 하나만
-    const p = this.pieces.find((x) => x.unit === unit && x.shown === "solid");
+    const own = this.pieces.filter((x) => x.unit === unit && x.shown === "solid"), p = (piece && own.find((x) => x.part === piece)) || own[0];
     if (!p) return;
     this.stop();
     b.set(vec(p.box.min).multiplyScalar(M), vec(p.box.max).multiplyScalar(M));
+    if (!piece && p.part) for (const x of own) if (x.part) b.union(new Box3(vec(x.box.min).multiplyScalar(M), vec(x.box.max).multiplyScalar(M)));
     this.touched = true;
     this.glide(this.closeTo(b));
   }
-  /** 묶음의 화면 자리(px): 여럿이면 보이는 것 가운데 첫째 */
+  /** 묶음의 화면 자리(px): 고른 조각이 있으면 그것, 여럿이면 첫째 */
   spot(unit: string): Spot | null {
-    const p = this.pieces.find((x) => x.unit === unit);
+    const p = (unit === this.view.selected && this.part && this.pieces.find((x) => x.unit === unit && x.part === this.part)) || this.pieces.find((x) => x.unit === unit);
     return p ? this.onScreen(p.box, NOWHERE, HERE, p.tip) : null;
   }
 
@@ -148,7 +156,8 @@ export class MachineScene extends Stage {
     const of = (shown: Piece["shown"]) => this.pieces.filter((p) => p.shown === shown).map((p) => p.mesh);
     // 부위만 볼 때 흐리게 보이는 것은 자리를 알려 줄 뿐이라 누를 수 없다
     const o = this.touch(x, y, near, this.view.area ? [of("solid")] : [of("solid"), of("ghost")]);
-    this.to.pick(o ? this.pieces.find((p) => p.mesh === o.object)!.unit : null);
+    const p = o && this.pieces.find((x) => x.mesh === o.object)!;
+    this.to.pick(p ? p.unit : null, p?.part);
   }
   dispose() {
     clearTimeout(this.later);
