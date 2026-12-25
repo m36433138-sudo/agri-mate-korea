@@ -289,6 +289,17 @@ def surf(grid, paint):
     return join(out)
 
 
+def stud(h, w, color):
+    """겉에 난 작은 돌기: 밑변 2w의 사각뿔이 y로 h만큼 (음수면 아래로)."""
+    q = np.array([(-w, 0, -w), (-w, 0, w), (w, 0, w), (w, 0, -w)], float)
+    p = np.array([v for i in range(4) for v in (q[i], q[(i + 1) % 4], (0, h, 0))])
+    n = np.repeat(np.cross(p[1::3] - p[::3], p[2::3] - p[::3]), 3, axis=0)
+    t = np.arange(12).reshape(-1, 3)
+    if h < 0:
+        n, t = -n, t[:, ::-1]
+    return Raw(p, n / np.linalg.norm(n, axis=1, keepdims=True), color, t)
+
+
 def strip(top, low, z0, z1, color):
     """옆에서 본 위 선과 아래 선 사이를 z0..z1 두께로 (묘탑재대의 판, 칸막이)."""
     a, b, out = [np.asarray((*q, 0.0)) for q in top], [np.asarray((*q, 0.0)) for q in low], []

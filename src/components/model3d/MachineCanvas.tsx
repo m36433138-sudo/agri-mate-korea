@@ -10,11 +10,13 @@ import { TOP } from "./Stage";
 type Tag = { id: string; text: string; title: string; unit: string; go: () => void };
 
 /** 기계 전체 3D 칸: 전체에서는 부위 이름표, 부위 안에서는 묶음 이름표를 위아래에 놓는다 */
-export function MachineCanvas({ machine, view, names, onPick, onArea, handle, className }: {
+export function MachineCanvas({ machine, view, names, note, onPick, onArea, handle, className }: {
   machine: Machine;
   view: MachineView;
   /** 이름표를 보일지 */
   names: boolean;
+  /** 고른 조각 위에 적을 이름 (그림 번호와 도면 이름) */
+  note?: string | null;
   /** piece는 3D에서 누른 조각 (이름표를 누르면 없다) */
   onPick: (unit: string | null, piece?: string | null) => void;
   onArea: (area: string) => void;
@@ -35,10 +37,25 @@ export function MachineCanvas({ machine, view, names, onPick, onArea, handle, cl
   const chips = useRef(new Map<string, HTMLButtonElement>()), rods = useRef(new Map<string, SVGLineElement>());
   /** 이름표를 위에 둘지 아래에 둘지: 돌리는 동안 오르내리지 않게, 보는 부위가 바뀔 때만 정한다 */
   const up = useRef<{ of: Tag[]; keys: Set<string> } | null>(null);
-  const layout = useRef(() => {});
+  const layout = useRef(() => {}), noteTag = useRef<HTMLParagraphElement>(null);
   layout.current = () => {
     const s = scene.current;
     if (!s) return;
+    const own = noteTag.current, at = own && view.selected ? s.spot(view.selected) : null;
+    if (own) {
+      own.style.visibility = at?.shown && !s.moving ? "visible" : "hidden";
+      if (at) { const w = own.offsetWidth / 2 + 4; own.style.transform = `translate(${Math.min(s.box.w - w, Math.max(w, at.x))}px, ${Math.max(TOP + 14, at.y - 30)}px) translate(-50%, -50%)`; }
+    }
+    if (view.apart) {
+      // 분해하면 이름표가 부품 바로 밑에 붙는다: 선으로 이을 것이 없다
+      for (const t of tags) {
+        const b = chips.current.get(t.id), l = rods.current.get(t.id), c = names && !s.moving ? s.tagSpot(t.id) : null;
+        if (l) l.style.visibility = "hidden";
+        if (b) b.style.visibility = c ? "visible" : "hidden";
+        if (b && c) b.style.transform = `translate(${c.x}px, ${c.y}px) translate(-50%, -50%)`;
+      }
+      return;
+    }
     const all = tags.flatMap((t) => { const p = s.spot(t.unit), b = chips.current.get(t.id); return p && b ? [{ key: t.id, x: p.x, y: p.y, w: b.offsetWidth }] : []; });
     if (!s.moving && all.length && up.current?.of !== tags) {
       const sorted = [...all].sort((a, b) => a.y - b.y);
@@ -78,7 +95,7 @@ export function MachineCanvas({ machine, view, names, onPick, onArea, handle, cl
     return () => { off = true; stop(); scene.current = null; made?.dispose(); };
   }, [machine, tries]);
   useEffect(() => { scene.current?.show(view); }, [view]);
-  useEffect(() => { scene.current?.draw(); }, [tags, state, names]);
+  useEffect(() => { scene.current?.draw(); }, [tags, state, names, note]);
   useImperativeHandle(handle, () => ({ home: () => scene.current?.home(), focus: (k, piece) => scene.current?.focus(k, piece) }), []);
 
   const chosen = view.area ? view.selected : null;
@@ -94,11 +111,12 @@ export function MachineCanvas({ machine, view, names, onPick, onArea, handle, cl
           {tags.map((t) => (
             <button key={t.id} type="button" title={t.title} aria-label={t.title} aria-pressed={view.area ? chosen === t.id : undefined} onClick={t.go} style={{ visibility: "hidden" }}
               ref={(e) => { if (e) chips.current.set(t.id, e); else chips.current.delete(t.id); }}
-              className={cn("absolute left-0 top-0 h-8 whitespace-nowrap rounded-full px-1.5 text-[11px] min-[380px]:px-2.5 min-[380px]:text-xs font-bold shadow-sm ring-1",
+              className={cn("absolute left-0 top-0 whitespace-nowrap text-[11px] font-bold shadow-sm ring-1", view.apart ? "rounded-lg px-1.5 py-1" : "h-8 rounded-full px-1.5 min-[380px]:px-2.5 min-[380px]:text-xs",
                 chosen === t.id ? "z-10 bg-amber-400 text-black ring-amber-500" : view.area ? "bg-card text-primary ring-primary/50" : "bg-primary/90 text-primary-foreground ring-primary")}>
-              {t.text}
+              {view.apart ? t.text.split(" · ").map((x) => <span key={x} className="block leading-[14px]">{x}</span>) : t.text}
             </button>
           ))}
+          {note && <p ref={noteTag} style={{ visibility: "hidden" }} className="pointer-events-none absolute left-0 top-0 z-20 max-w-[80%] truncate rounded-md bg-foreground/85 px-2 py-1 text-xs font-semibold text-background shadow">{note}</p>}
         </>
       )}
       <CanvasState state={state} file={view.area ? undefined : machine.file} onRetry={() => setTries((n) => n + 1)} />
