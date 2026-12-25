@@ -799,6 +799,12 @@ def tpath(a, b, off=0.0, step=70):
     return np.array(q)
 
 
+def tline(a, b, off, z, step=70):
+    """묘탑재대 면을 따라 가는 줄 하나 (전선·스프링)."""
+    q = tpath(a, b, off, step)
+    return np.c_[q, np.full(len(q), z)]
+
+
 LEN, HALF = 1385.0, S.N / 2 * PITCH
 SLIDE, GROOVE = ((0.84, 0.77, 0.63), (0.66, 0.58, 0.45)) if NEW else (WHITE, (0.50, 0.53, 0.55))      # 신모델의 묘탑재대는 나무색
 # 8조는 오른쪽 여섯 칸과 접히는 왼쪽 두 칸이 따로다 (Fig.131 · 141). 6조는 한 판이고, 도면도 한 벌이라 조각 이름을 하나씩만 쓴다.
@@ -825,21 +831,36 @@ for a, b, f in SIDES:
         tb.append(surf([[(*q, z) for q in hill[i % 2]] for i, z in enumerate(zs)], lambda i, j: GROOVE if i % 2 == 0 else SLIDE))
         # 벨트가 도는 창 사이의 살 (실물 사진)
         tb += [strip(tpath(60, 548, 4), tpath(60, 548, -2), z0 + PITCH / 2 - 9, z0 + PITCH / 2 + 9, SLIDE)] + [on_tray(block(-22, 22, 0, 5, -6, 6, FRAME), s_, 4, z0 + PITCH / 2) for s_ in (180, 420)]
-    tb += [strip(tpath(k, k + 26, -8), tpath(k, k + 26, -34), a, b, FRAME) for k in (150, 1180)] + [strip(tpath(628, 684, -8), tpath(628, 684, -40), a, b, SLIDE)]
+        # 뒷면 (실물 사진): 줄무늬, 두 벨트 사이의 묘보급센서와 전선
+        tb += [strip(tpath(590, LEN - 30, -6, 400), tpath(590, LEN - 30, -10, 400), z0 + 46 + 40 * i, z0 + 51 + 40 * i, GROOVE) for i in range(6)]
+        tb += [on_tray(rbox(-46, 40, -26, -8, z0 + 133, z0 + 145, 3, BLACK), 300), on_tray(block(-60, -46, -24, -10, z0 + 132, z0 + 146, WHITE), 300), sweep(tline(180, 720, -18, z0 + 139, 180), 3.5, BLACK, 5)]
+    # 뒷면을 가로지르는 것들: 아래 보강레일, 흰 배선커버, 바퀴가 타는 위 L형레일. 자리는 사진에서 벨트 길이로 재었다
+    tb += [strip(tpath(6, 44, -8), tpath(6, 44, -30), a, b, FRAME), strip(tpath(704, 742, -36), tpath(704, 742, -62), a, b, WHITE), strip(tpath(914, 958, -36), tpath(914, 958, -44), a, b, ALU), strip(tpath(914, 922, -44), tpath(914, 922, -72), a, b, ALU)]
+    # 칸마다 두 줄로 서는 빨간 리브
+    tb += [strip(tpath(0, LEN, -7), tpath(0, LEN, -36), k * PITCH + i - 4, k * PITCH + i + 4, RED) for k in LANES for i in (-15, 15) if a - 1 <= k * PITCH + i <= b + 1]
     put("table", *tb, fig=f["plate"])
     put("table", *[strip(tpath(0, LEN, 30 if abs(k) < S.N / 2 else 44), tpath(0, LEN, -4), k * PITCH - 6 + (6 if k * PITCH == a and a > -HALF else 0), k * PITCH + 6, RED) for k in LANES if a - 1 <= k * PITCH <= b + 1 and not (k * PITCH == b and b < HALF)], fig=f["whole"])
     # 아래 위 레일에 거는 받침 (Fig.138 · 147)
     c = (a + b) / 2
-    put("table", *[join(on_tray(polyz([(-46, -8), (-46, -46), (40, -58), (52, -8)], z - 5, z + 5, STEEL, 6), s_), on_tray(drum(9, z - 22, z + 22, BLACK, (0, -52, 0), n=12), s_)) for s_ in (118, 1240) for z in (a + 90, c, b - 90)], fig=f["fix"])
+    put("table", *[join(on_tray(polyz([(-46, -8), (-46, -46), (40, -58), (52, -8)], z - 5, z + 5, STEEL, 6), s_), on_tray(drum(16, z - 11, z + 11, WHITE, (0, -56, 0), n=14), s_)) for s_ in (118, 1000) for z in (a + 139, c + 139, b - 151)], fig=f["fix"])
     fd = []
     for i in own:
         for k in range(2):
             z0 = i * PITCH + 24 + 126 * k
-            fd += [strip(tpath(70, 540, 9), tpath(70, 540, -1), z0, z0 + 104, BLACK)] + [strip(tpath(s_, s_ + 9, 14), tpath(s_, s_ + 9, 8), z0 + 5, z0 + 99, MAT) for s_ in range(96, 530, 36)]
+            # 벨트는 창을 지나 위아래로 돈다. 겉에는 모판을 무는 돌기가 줄지어 있다 (실물 사진)
+            top, low = tpath(70, 540, 9), tpath(70, 540, -33)
+            fd += [strip(top, tpath(70, 540, 5), z0, z0 + 104, BLACK), strip(tpath(70, 540, -29), low, z0, z0 + 104, BLACK)]
+            for s_ in range(100, 530, 42):
+                for off, up in ((9, 6), (-33, -6)):
+                    fd += [on_tray(stud(up, 4, MAT).move(z=z0 + 14 + 25.3 * i), s_ + 21 * (i % 2), off) for i in range(4)]
             fd += [on_tray(spin([(0, -50), (21, -50), (21, 50), (0, 50)], BLACK, (0, -12, z0 + 52), n=14), s_) for s_ in (72, 538)]
+            fd += [on_tray(spin([(0, -3), (18, -3), (18, 3), (0, 3)], CASE, (0, -12, z0 + 52 + i), n=14), 538) for i in (-54, 54)]
     put("tablefeed", *fd, fig=f["belt"])
     p1, p2 = tpath(66, 80, -34), tpath(530, 544, -34)
-    put("tablefeed", drum(12, a - (20 if a == -HALF else -8), b + (20 if b == HALF else -8), STEEL, (*p1[0], 0), n=14), drum(9, a - (10 if a == -HALF else -8), b + (10 if b == HALF else -8), STEEL, (*p2[0], 0), n=12), *[drum(17, z - 5, z + 5, IRON, (*p1[0], 0), n=12) for z in (a + 40, b - 40)], fig=f["shaft"])
+    put("tablefeed", drum(12, a - (20 if a == -HALF else -8), b + (20 if b == HALF else -8), STEEL, (*p1[0], 0), n=14), drum(9, a - (10 if a == -HALF else -8), b + (10 if b == HALF else -8), STEEL, (*p2[0], 0), n=12), *[drum(17, z - 5, z + 5, IRON, (*p1[0], 0), n=12) for z in (a + 40, b - 40)],
+        # 벨트를 위로 당기는 스프링: 빨간 리브의 긴 구멍에 걸린 위쪽 파이프를 당긴다 (실물 사진)
+        *[hose(tline(552, 652, -30, k * PITCH + i, 50), 9, STEEL, 13, 8, 12) for k in LANES for i in (-26, 26) if a - 1 <= k * PITCH + i <= b + 1], fig=f["shaft"])
+    put("table", *[on_tray(sweep([(30 * math.cos(t) * 1.4, -34 + 20 * math.sin(t), k * PITCH + i) for t in np.linspace(0, 2 * math.pi, 15)], 6, RED, 5), 530) for k in LANES for i in (-15, 15) if a - 1 <= k * PITCH + i <= b + 1], fig=f["plate"])
     put("tablefeed", *[join(on_tray(rbox(-24, 24, -52, -14, z - 9, z + 9, 5, CASE), 70), on_tray(rbox(-20, 20, -48, -14, z - 8, z + 8, 5, CASE), 536)) for z in [k * PITCH for k in own] + ([b] if b == HALF else [])], fig=f["bearing"])
     two = [k for k in own[::2]]
     put("tablefeed", *[join(spin([(12, -20), (24, -20), (24, -4), (20, 0), (24, 4), (24, 20), (12, 20)], GOLD, (*p1[0], k * PITCH + PITCH - 44), n=14), hose([(*p1[0], k * PITCH + PITCH - 78), (*p1[0], k * PITCH + PITCH - 90), (*p1[0], k * PITCH + PITCH - 104)], 18, STEEL, 8, 12, 6), on_tray(bar((0, -44, k * PITCH + PITCH - 44), (96, -66, k * PITCH + PITCH - 44), 8, 16, STEEL), 70 + 96)) for k in two], fig=f["clutch"])
@@ -872,15 +893,52 @@ put("rail", both(rbox(2338, 2372, 258, 294, 1182 - D, 1330 - D, 6, ALU, "|Z"), r
 put("rail", *[join(block(2374, 2384, 258, 288, z - 14, z + 14, STEEL), block(2384, 2402, 258, 266, z - 14, z - 8, STEEL), block(2384, 2402, 258, 266, z + 8, z + 14, STEEL)) for z in ROW], fig=158)
 put("lateral", join(drum(17, -330, 330, STEEL, (2236, 470, 0), n=18), *[ringed(17, 3, GOLD, (2236, 470, z), (0.2, 0, 1), 18, 6) for z in range(-300, 301, 50)], *[hose([(2236, 470, s_ * 60), (2236, 470, s_ * 180), (2236, 470, s_ * 300)], 27, BLACK, 15, 12, 18) for s_ in (-1,)], rbox(2196, 2270, 436, 560, -36, 36, 8, IRON)).move(-92, -40, 0), fig=109)
 put("lateral", join(rbox(2200, 2276, 430, 512, -372, -336, 8, CASE), rbox(2200, 2276, 430, 512, 336, 372, 8, CASE), bar((2230, 440, 340), (2200, 330, 90), 14, 30, FRAME, (0, 0, 1)), bar((2230, 440, -340), (2200, 268, -340), 30, 14, FRAME, (0, 0, 1)), *[hexbolt((2238, 430, k), (0, -1, 0), 8, 8) for k in (-354, 354)]).move(-92, -40, 0), fig=110)
-# 유니트클러치조작 (Fig.163, 실물 사진): 묘탑재대 뒷면의 톱니 원판, 걸쇠 넷, 모터, 케이블
-wheel = [spin([(74, -5), (94, -5), (94, 5), (74, 5), (74, -5)], STEEL, n=36), spin([(0, -6), (20, -6), (20, 12), (0, 12)], STEEL, n=16)] + [bar((18 * math.cos(a), 18 * math.sin(a), 0), (78 * math.cos(a), 78 * math.sin(a), 0), 15, 8, STEEL, (0, 0, 1)) for a in np.arange(8) * math.pi / 4 + 0.2] + [bar((92 * math.cos(a), 92 * math.sin(a), 0), (100 * math.cos(a), 100 * math.sin(a), 0), 7, 8, STEEL, (0, 0, 1)) for a in np.linspace(-1.1, 1.1, 17)]
-cl = [spin([(0, -34), (112, -34), (112, -20), (104, -14), (0, -14)], CASE, n=32), polyz([(60, -150), (60, 150), (116, 150), (132, 120), (132, -120), (116, -150)], -30, -22, BLACK, 8), drum(24, -104, -14, GREY, (-86, -70, 0), (0, 0.4, 1), 18, 4).move(0, -30, 30), rbox(-120, -64, -92, -40, -26, 6, 6, BLACK), *wheel]
-for a in (-0.95, -0.42, 0.42, 0.95):
-    u = np.array([math.cos(a), math.sin(a), 0])
-    cl += [bar(u * 106 + (0, 0, 8), u * 116 + (34, 30 if a > 0 else -30, 8), 14, 6, WHITE, (0, 0, 1)), drum(7, 0, 16, STEEL, u * 108, n=10), sweep(curve([u * 116 + (34, 30 if a > 0 else -30, 8), (152, 92 * np.sign(a), 0), (176, (170 + 300 * abs(a)) * np.sign(a), -14), (230, (420 + 240 * abs(a)) * np.sign(a), -14)], 14), 4, YELLOW if a in (0.42,) else WHITE, 6)]
-cl = join(*cl)
-cl = Raw(cl.p[:, [0, 2, 1]] * (1, -1, 1), cl.n[:, [0, 2, 1]] * (1, -1, 1), cl.c, cl.t)      # 원판을 묘탑재대 면에 눕히고 뒤로 보게
-put("pickup", on_tray(cl, 860, -44, -60), fig=163)
+# 유니트클러치조작 (Fig.163): 커버를 벗긴 실물 사진대로. 사진의 자리(px)를 원판 가운데에서 재서 쓴다: x는 묘탑재대 아래쪽, y는 왼쪽, z는 보는 사람 쪽
+def cp(u, v, z=None):
+    q = ((1110 - v) * 0.37, (725 - u) * 0.37)
+    return q if z is None else (*q, z)
+
+
+def cam_r(deg):
+    """섹터기어 앞 원판의 반지름: 아암 롤러가 타는 쪽(아래)만 낮다. deg는 +x에서 잰 각도."""
+    return 97 - 32 * min(1.0, max(0.0, (62 - abs(deg)) / 10))
+
+
+cam = cq.Workplane("XY").polyline([(cam_r(d) * math.cos(math.radians(d)), cam_r(d) * math.sin(math.radians(d))) for d in range(-180, 180, 6)]).close().extrude(8)
+for c in range(0, 360, 60):      # 살 여섯 사이의 창
+    mid = (c + 180) % 360 - 180
+    out = min(cam_r(mid - 23), cam_r(mid + 23)) - 14
+    cam = cam.cut(cq.Workplane("XY").polyline([(r * math.cos(math.radians(c + d)), r * math.sin(math.radians(c + d))) for r, ds in ((26, (13, 0, -13)), (out, (-23, -12, 0, 12, 23))) for d in ds]).close().extrude(8))
+cl = [cad(cam.translate((0, 0, -10)), GREY, 1.2, 0.62), drum(102, -20, -13, DARK, n=36), drum(15, -13, 9, STEEL, n=16, c=2),
+    polyz([cp(*q) for q in ((440, 1075), (395, 1180), (385, 1240), (480, 1340), (560, 1420), (690, 1490), (750, 1490), (870, 1410), (990, 1330), (1150, 1235), (1155, 1195), (1045, 1080), (1000, 960), (930, 885), (520, 885))], -31, -23, CASE, 4),
+    *[drum(8, -23, 24, CASE, cp(u, v, 0), n=12) for u, v in ((1020, 1085), (1135, 1215), (980, 1295))], drum(11, -23, 10, GOLD, cp(720, 1440, 0), n=6), *[drum(8, -23, 2, STEEL, cp(u, v, 0), n=6) for u, v in ((440, 1100), (470, 1300))],
+    # 와이어를 잡는 검은 받침과 레일에 거는 귀
+    polyz([cp(*q) for q in ((330, 785), (1155, 785), (1155, 860), (1085, 900), (1095, 1005), (1070, 1035), (1045, 1025), (1000, 895), (960, 868), (540, 868), (480, 930), (395, 1130), (350, 1140), (335, 1105), (350, 1000), (330, 880))], -21, -15, BLACK, 4),
+    *[block(*sorted((cp(0, 870)[0], cp(0, 775)[0])), *sorted((cp(u - 8, 0)[1], cp(u + 8, 0)[1])), -21, 20, BLACK) for u in (338, 1147)], *[block(*sorted((cp(0, 795)[0], cp(0, 715)[0])), *sorted((cp(u - 68, 0)[1], cp(u + 68, 0)[1])), -15, -11, CASE) for u in (475, 1022)],
+    # 스프링과 종이송 와이어
+    drum(9, -2, 18, STEEL, cp(665, 1045, 0), n=12), hose([cp(655, 1040, 13), cp(560, 1000, 13), cp(468, 958, 13)], 9.5, IRON, 12, 10, 20), bar(cp(300, 900, 2), cp(265, 975, 2), 34, 5, BLACK, (0, 0, 1)),
+    sweep(curve([cp(468, 958, 13), cp(380, 940, 10), cp(270, 915, 4), cp(190, 872, -6), cp(70, 790, -20), cp(45, 640, -26), cp(90, 380, -26)], 16), 4, GREY, 6),
+    # 모터: 위쪽(예비묘판 쪽)으로 누워 있다
+    drum(25, 0, 82, GREY, cp(395, 1400, -4), (-1, 0, 0), 18, 4), drum(6, 82, 96, GREY, cp(395, 1400, -4), (-1, 0, 0), 10, 1), rbox(*sorted((cp(0, 1400)[0], cp(0, 1255)[0])), *sorted((cp(455, 0)[1], cp(295, 0)[1])), -24, 14, 6, IRON), drum(18, -22, 6, IRON, cp(425, 1225, 0), n=16, c=2), drum(9, 0, 42, BLACK, cp(262, 1325, -6), (-1, 0, 0), 12, 2)]
+# 조작아암: 롤러 · 축 · 와이어 핀, 와이어가 가는 길. 6조는 노란 와이어 것이 없어 셋이다 (부품책의 아암 수와 와이어 색)
+ARMS = [((628, 935), (675, 895), (640, 797), GREY, [(338, 810), (190, 815), (95, 765), (62, 640), (110, 330)]), ((540, 1003), (545, 955), (510, 850), BLACK, [(338, 855), (200, 885), (55, 915), (22, 840), (40, 640), (75, 330)]),
+        ((830, 925), (797, 890), (855, 795), WHITE, [(1147, 768), (1290, 766), (1440, 748), (1490, 640), (1415, 420), (1405, 220)]), ((930, 995), (925, 940), (965, 822), YELLOW, [(1147, 815), (1290, 806), (1460, 765), (1512, 640), (1445, 420), (1430, 220)])]
+for roll, pivot, pin, color, way in ARMS[:3] if SIX else ARMS:
+    cl += [drum(9, -12, 6, STEEL, cp(*roll, 0), n=14), drum(4, 6, 16, GOLD, cp(*roll, 0), n=8), bar(cp(*roll, 9), cp(*pivot, 9), 15, 6, GREY, (0, 0, 1)), bar(cp(*pivot, 9), cp(*pin, 9), 15, 6, GREY, (0, 0, 1)), *[drum(9, 6, 12, GREY, cp(*q, 0), n=12) for q in (roll, pivot, pin)],
+        drum(7, 12, 17, GOLD, cp(*pivot, 0), n=12), drum(4, 12, 22, STEEL, cp(*pin, 0), n=8), sweep(np.array([cp(*pin, 17), cp(way[0][0], way[0][1], 10)]), 2, STEEL, 6), drum(6, -9, 14, GOLD, cp(*way[0], 10), (0, 1, 0), 8),
+        sweep(curve([cp(*q, z) for q, z in zip(way, [10, 6, -8] + [-26] * 4)], 16), 4.5, color, 6)]
+# 겉은 흰 유니트클러치커버가 덮는다: 둥근 접시 아래로 넓어지는 판. 따로 만든 조각이라 (_lid) 고르면 비치고, 분해하면 벗겨진다
+lid = [spin([(0, 54), (66, 54), (71, 46), (115, 40), (122, 26), (117, 26), (111, 35), (66, 41), (0, 48)], WHITE, n=40), polyz([(46, -112), (90, -124), (134, -172), (150, -172), (150, 172), (134, 172), (90, 124), (46, 112)], 27, 35, WHITE, 6)]
+
+
+def on_back(rs):
+    """원판을 묘탑재대 면에 눕히고 뒤로 보게."""
+    r = join(*rs)
+    return on_tray(Raw(r.p[:, [0, 2, 1]] * (1, -1, 1), r.n[:, [0, 2, 1]] * (1, -1, 1), r.c, r.t), 1110, -44, 0 if SIX else -60)
+
+
+put("clutch", on_back(cl), fig=163)
+put("clutch", on_back(lid), fig="163_lid")
 
 # ══ 마커 ═══════════════════════════════════════════════════════════
 MZ = 1262.0 - D
@@ -954,7 +1012,7 @@ put("furrow", both(*f2), fig=200)
 # 미션 뒤에서 뒤차축까지 155, 그 뒤 링크에서 55를 되돌려 식부부는 100만큼 앞으로 온다. 사이에 걸친 것은 그만큼 눌리거나 늘어난다.
 ZONE, BACK = [-2000, *S.SHORT[0], 1450, 1750, 4000], [0, *S.SHORT[1], -155, -100, -100]
 # 눌리면 모양이 이상해지는 것: (앞으로 옮길 거리, 줄일 비율, 비율의 기준 x)
-WHOLE = {"seat": (-95, 1, 0), "controller": (-110, 1, 0), "tank": (-28, 0.9, 400), "sidestep": (0, 1, 0), **{k: (-100, 1, 0) for k in ("table", "tabletop", "tablefeed", "press", "pframe", "guards", "hitch", "pickup", "marker", "markerunit")}}
+WHOLE = {"seat": (-95, 1, 0), "controller": (-110, 1, 0), "tank": (-28, 0.9, 400), "sidestep": (0, 1, 0), **{k: (-100, 1, 0) for k in ("table", "tabletop", "tablefeed", "press", "pframe", "guards", "hitch", "pickup", "clutch", "marker", "markerunit")}}
 
 
 DRIVE = {"mission", "hst", "pump", "valve", "steer", "shift", "rear", "sideclutch", "rshaft", "jointframe", "liftcyl", "pto", "ptoshaft"}

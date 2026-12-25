@@ -1,13 +1,32 @@
-import { Box3, LineSegments, Matrix4, Mesh, Vector3 } from "three";
-import { areaOf, pieceOfMesh, seeThrough, unitOf, unitOfMesh, type Machine } from "@/lib/machine3d";
+import { Box3, LineSegments, Matrix4, Mesh, Spherical, Vector3 } from "three";
+import { areaOf, isLid, pieceOfMesh, seeThrough, unitOf, unitOfMesh, unitsOf, type Machine } from "@/lib/machine3d";
 import type { Bounds, Vec } from "@/lib/model3d";
-import { M, Stage, corner, edgesOf, vec, type Cam, type Spot } from "./Stage";
+import { explode, hullOf, rimsOf, type Part, type Pt } from "@/lib/spread";
+import { M, Stage, TOP, corner, edgesOf, vec, type Cam, type Spot } from "./Stage";
 
-/** 지금 보는 것: area가 없으면 전체. selected는 고른 묶음, piece는 그 안의 조각(도면 한 장), bare는 덮개를 벗겼는지 */
-export type MachineView = { area: string | null; selected: string | null; piece: string | null; bare: boolean };
-type Piece = { unit: string; part: string | null; mesh: Mesh; lines: LineSegments | null; box: Bounds; /** 이름표가 가리킬 겉면의 한 점 */ tip: Vec; shown: "solid" | "shell" | "ghost" | null };
+/** 지금 보는 것: area가 없으면 전체. selected는 고른 묶음, piece는 그 안의 조각(도면 한 장), bare는 덮개를 벗겼는지, apart는 분해해서 벌려 놓았는지 */
+export type MachineView = { area: string | null; selected: string | null; piece: string | null; bare: boolean; apart: boolean };
+type Piece = {
+  unit: string; part: string | null; mesh: Mesh; lines: LineSegments | null; box: Bounds; /** 이름표가 가리킬 겉면의 한 점 */ tip: Vec; shown: "solid" | "shell" | "ghost" | null;
+  /** 속을 가리는 덮개 (이름이 _lid로 끝나는 조각): 속과 같은 도면이지만 따로 움직인다 */
+  lid: boolean;
+  /** 모형 파일에 적힌 제자리 */
+  base: Matrix4;
+  /** 겉을 대신하는 점들 (m). 분해할 때 처음 만든다 */
+  rims: Vector3[][] | null;
+  /** 제자리에서 옮긴 거리 (m): 지금 · 옮기기 시작한 곳 · 갈 곳 */
+  off: Vector3; from: Vector3; to: Vector3;
+};
 
-const HERE = new Matrix4(), NOWHERE = new Vector3();
+const HERE = new Matrix4();
+/** 좌우로 이만큼(m) 비어 있으면 떨어진 두 덩어리로 본다 */
+const ROOM = 0.12;
+/** 분해했을 때 칸에서 부품이 차지할 몫 */
+const SIDE = 0.95;
+/** 분해했을 때 처음 방향에서 돌릴 수 있는 각도 (45도). 더 돌리면 한 면에 펼친 부품이 다시 겹친다 */
+const TURN = Math.PI / 4;
+/** 이름표의 크기(px)를 글자로 어림한다: 한글 한 자가 11px, 한 줄이 14px */
+const tagSize = (lines: string[]): Pt => [14 + Math.max(...lines.map((l) => [...l].reduce((a, c) => a + (c > "\u2fff" ? 11 : 6.5), 0))), 10 + 14 * lines.length];
 /** 둥근 관이 12각이라 앞차축·식부부 모형(28도)보다 무딘 모서리는 선을 긋지 않는다 */
 const EDGE = 36;
 
@@ -35,27 +54,44 @@ function tipOf(mesh: Mesh, b: Bounds): Vec {
 /** 기계 전체(이앙기 한 대, 콤바인 예취부): 부위를 고르면 그 부위만 남기고, 고른 묶음은 색으로 보인다 */
 export class MachineScene extends Stage {
   private pieces: Piece[] = [];
-  private view: MachineView = { area: null, selected: null, piece: null, bare: false };
+  private view: MachineView = { area: null, selected: null, piece: null, bare: false, apart: false };
   /** 색으로 보이는 조각. null이면 고른 묶음 전체 */
   private part: string | null = null;
   private later = 0;
+  /** 분해했을 때 이름표의 가운데와 아래쪽 양끝 */
+  private tags = new Map<string, Vector3[]>();
 
   constructor(host: HTMLElement, private machine: Machine, private to: { pick: (unit: string | null, piece?: string | null) => void; frame: () => void; lost: () => void }) {
     super(host, "machine", to);
-    this.controls.maxDistance = 18;   // 세로로 긴 휴대폰에서는 기계 양끝까지 보려면 멀리 서야 한다
+    this.controls.maxDistance = 45;   // 세로로 긴 휴대폰에서 벌려 놓은 것을 양끝까지 보려면 멀리 서야 한다
+    this.camera.near = 0.1;
+    this.camera.far = 80;
     this.kit.ghost.opacity = 0.1;
     this.kit.line.opacity = 0.5;
     this.kit.shell.opacity = 0.2;
     this.kit.shellLine.opacity = 0.3;
     this.kit.litLine.transparent = true;
     this.kit.litLine.opacity = 0.45;
+    this.controls.addEventListener("start", () => this.leash(this.view.apart));
+  }
+  /** 분해한 것은 한 면에 펼쳐 놓았으므로 옆에서 보면 다시 겹친다: 겹치기 전까지만 돌아가게 묶는다 */
+  private leash(on: boolean) {
+    const c = this.controls, s = new Spherical().setFromVector3(this.direction());
+    [c.minAzimuthAngle, c.maxAzimuthAngle] = on ? [s.theta - TURN, s.theta + TURN] : [-Infinity, Infinity];
+    [c.minPolarAngle, c.maxPolarAngle] = on ? [Math.max(0, s.phi - TURN), Math.min(Math.PI, s.phi + TURN)] : [0, Math.PI];
   }
   protected get ready() { return this.pieces.length > 0; }
-  protected refit() { this.aim(this.fit()); }
+  protected refit() {
+    const going = this.moving;   // 벌리는 도중에 칸이 커졌으면 새 자리로 이어서 간다
+    if (!going) this.stop();
+    this.spread();
+    if (going) this.start(this.fit()); else { this.settle(1); this.aim(this.fit()); }
+  }
 
   async load() {
     const found = await this.parts(this.machine.file);
     if (this.gone) return;
+    const pieces: Piece[] = [];
     for (const f of found) {
       const unit = unitOfMesh(f.name);
       if (!unitOf(this.machine, unit)) continue;   // 이 모델에는 없는 것 (자율주행 장치는 G 모델만)
@@ -63,9 +99,10 @@ export class MachineScene extends Stage {
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(f.matrix);
       this.scene.add(mesh);
-      this.pieces.push({ unit, part: pieceOfMesh(f.name), mesh, lines: null, box: f.box, tip: tipOf(mesh, f.box), shown: "solid" });
+      pieces.push({ unit, part: pieceOfMesh(f.name), lid: isLid(f.name), mesh, lines: null, box: f.box, tip: tipOf(mesh, f.box), shown: "solid", base: f.matrix, rims: null, off: new Vector3(), from: new Vector3(), to: new Vector3() });
     }
     this.resize();
+    this.pieces = pieces;
     this.show(this.view, false, true);
   }
 
@@ -82,23 +119,84 @@ export class MachineScene extends Stage {
     const through = !next.area && seeThrough(this.machine, next.bare, next.selected), around = own?.around;
     for (const p of this.pieces) {
       const u = unitOf(this.machine, p.unit);
-      p.shown = next.area
+      // 벌려 놓았을 때는 가리는 것이 없으므로 비치게 할 것도, 자리를 알려 줄 것도 없다
+      p.shown = next.apart ? (!next.area || u?.area === next.area ? "solid" : null) : next.area
         ? u?.area === next.area ? (!u.cover || p.unit === next.selected ? "solid" : next.bare ? null : open ? "shell" : "solid") : around?.includes(p.unit) ? "shell" : this.machine.around.includes(p.unit) ? "ghost" : null
         : p.unit === next.selected ? "solid" : next.bare && u?.cover ? null : through ? "ghost" : "solid";
-      if (inside && p.shown === "solid" && p.unit === next.selected && p.part !== this.part) p.shown = "shell";
-      if (next.area && p.shown === "solid" && p.unit === chosen?.within) p.shown = "shell";
+      if (inside && !next.apart && p.shown === "solid" && p.unit === next.selected && p.part !== this.part) p.shown = "shell";
+      if (next.area && !next.apart && p.shown === "solid" && p.unit === chosen?.within) p.shown = "shell";
+      if (p.lid && !next.apart && p.shown === "solid") p.shown = next.bare ? null : p.unit === next.selected && (!this.part || p.part === this.part) ? "shell" : "solid";
       p.mesh.visible = !!p.shown;
       p.mesh.renderOrder = p.shown === "solid" ? 0 : 2;
       p.mesh.material = p.shown === "solid" && p.unit === next.selected ? (this.lit(p) ? this.kit.lit : this.kit.near) : p.shown === "solid" ? this.kit.paint : p.shown ? this.kit[p.shown] : this.kit.ghost;
       if (p.lines) this.dress(p);
     }
-    if (first || was.area !== next.area) {
+    if (first || was.area !== next.area || was.apart !== next.apart) {
       this.touched = false;
+      this.spread();
       const cam = this.fit();
-      if (animate) this.glide(cam); else { this.stop(); this.aim(cam); }
+      if (animate) this.start(cam); else { this.stop(); this.settle(1); this.aim(cam); }
     }
     this.draw();
     this.outline();
+  }
+  /** 벌려 놓을 자리를 정한다: 전체에서는 부위마다 한 덩어리로, 부위 안에서는 묶음끼리 모아서 조각(도면 한 장)마다 */
+  private spread() {
+    const { area, apart } = this.view;
+    for (const p of this.pieces) p.to.set(0, 0, 0);
+    this.tags.clear();
+    if (!apart) return;
+    const { right, up } = this.plane(), at = (v: Vector3): Pt => [v.dot(right), v.dot(up)], parts = new Map<string, Part>();
+    const keyOf = (p: Piece) => (area ? `${p.unit} ${p.part ?? ""}${p.lid ? " lid" : ""}` : unitOf(this.machine, p.unit)!.area);
+    const own = this.pieces.filter((p) => p.shown);
+    for (const p of own) {
+      const key = keyOf(p), shapes = this.rims(p).map((r) => hullOf(r.map(at)));
+      parts.set(key, { key, group: area ? p.unit : key, shapes: [...(parts.get(key)?.shapes ?? []), ...shapes] });
+    }
+    // 이름표: 전체에서는 부위 이름, 부위 안에서는 묶음 이름
+    const names = area ? unitsOf(this.machine, area) : this.machine.areas;
+    const { to, tag } = explode([...parts.values()], { w: this.size.w * SIDE, h: (this.size.h - TOP) * SIDE, tags: new Map(names.map((n): [string, Pt] => [n.key, tagSize(n.name.split(" · "))])) });
+    // 앞뒤 깊이도 한 면으로 모은다: 깊이가 다르면 멀고 가까운 만큼 화면에서 밀려 다시 겹친다
+    const dir = this.direction().normalize(), depth = new Map<string, [number, number]>();
+    for (const p of own) for (const r of this.rims(p)) for (const v of r) { const d = v.dot(dir), [a, b] = depth.get(keyOf(p)) ?? [d, d]; depth.set(keyOf(p), [Math.min(a, d), Math.max(b, d)]); }
+    for (const p of own) { const [x, y] = to.get(keyOf(p))!, [a, b] = depth.get(keyOf(p))!; p.to.addScaledVector(right, x).addScaledVector(up, y).addScaledVector(dir, -(a + b) / 2); }
+    for (const [key, { at: [x, y], half: [w, h] }] of tag) {
+      this.tags.set(key, [[0, 0], [-w, -h], [w, -h]].map(([a, b]) => right.clone().multiplyScalar(x + a).addScaledVector(up, y + b)));
+    }
+  }
+  /** 분해했을 때 이름표를 붙일 자리(px) */
+  tagSpot(key: string): { x: number; y: number } | null {
+    const at = this.tags.get(key)?.[0];
+    if (!at) return null;
+    const v = at.clone().project(this.camera);
+    return v.z < 1 ? { x: ((v.x + 1) / 2) * this.size.w, y: ((1 - v.y) / 2) * this.size.h } : null;
+  }
+  private rims(p: Piece) {
+    return p.rims ??= rimsOf(p.mesh.geometry.getAttribute("position"), p.mesh.geometry.index, p.base.elements, ROOM).map((r) => r.map(vec));
+  }
+  private get tall() { return this.size.w < 560 ? 0.66 : 0.8; }
+  /** 보는 방향에 나란한 면의 가로와 세로 */
+  private plane() {
+    const dir = this.direction().normalize(), right = new Vector3(0, 1, 0).cross(dir).normalize();
+    return { right, up: dir.clone().cross(right) };
+  }
+  private direction() { return vec(areaOf(this.machine, this.view.area)?.dir ?? this.machine.dir); }
+  private start(cam: Cam) {
+    this.leash(false);
+    for (const p of this.pieces) p.from.copy(p.off);
+    this.glide(cam, (k) => this.settle(k));
+  }
+  private settle(k: number) {
+    for (const p of this.pieces) {
+      p.off.lerpVectors(p.from, p.to, k);
+      this.place(p);
+    }
+  }
+  private place(p: Piece) {
+    for (const o of [p.mesh, p.lines]) if (o) {
+      o.matrix.copy(p.base).setPosition(p.base.elements[12] + p.off.x, p.base.elements[13] + p.off.y, p.base.elements[14] + p.off.z);
+      o.matrixWorldNeedsUpdate = true;
+    }
   }
   private lit(p: Piece) { return p.unit === this.view.selected && (!this.part || p.part === this.part); }
   private dress(p: Piece) {
@@ -117,7 +215,7 @@ export class MachineScene extends Stage {
       for (const p of todo) {
         p.lines = new LineSegments(edgesOf(p.mesh.geometry, EDGE), this.kit.line);
         p.lines.matrixAutoUpdate = false;
-        p.lines.matrix.copy(p.mesh.matrix);
+        this.place(p);
         this.scene.add(p.lines);
         this.dress(p);
         if (performance.now() > until) break;
@@ -129,13 +227,18 @@ export class MachineScene extends Stage {
 
   /** 보이는 것(흐린 것은 빼고)이 칸에 꽉 차는 자리. 이름표가 위아래에 놓이므로 위아래를 비운다 */
   private fit(): Cam {
-    const pts: Vector3[] = [], v = new Vector3(), area = areaOf(this.machine, this.view.area);
-    for (const p of this.pieces) if (p.shown && (p.shown === "solid" || !area)) for (let i = 0; i < 8; i++) pts.push(corner(p.box, i, v).clone());
-    return this.frameOn(pts, vec(area ? area.dir : this.machine.dir), 0.94, this.size.w < 560 ? 0.66 : 0.8);
+    const pts: Vector3[] = [], v = new Vector3(), { area, apart } = this.view;
+    for (const p of this.pieces) {
+      if (!p.shown || (p.shown !== "solid" && area)) continue;
+      if (apart) for (const r of this.rims(p)) for (const c of r) pts.push(c.clone().add(p.to));
+      else for (let i = 0; i < 8; i++) pts.push(corner(p.box, i, v).clone());
+    }
+    if (apart) pts.push(...[...this.tags.values()].flat());
+    return this.frameOn(pts, this.direction(), apart ? SIDE : 0.94, apart ? SIDE : this.tall);
   }
   home() {
     this.touched = false;
-    if (this.pieces.length) this.glide(this.fit());
+    if (this.pieces.length) this.start(this.fit());
   }
   /** 고른 묶음을 가운데로 */
   focus(unit: string, piece?: string | null) {
@@ -144,22 +247,24 @@ export class MachineScene extends Stage {
     const own = this.pieces.filter((x) => x.unit === unit && x.shown === "solid"), p = (piece && own.find((x) => x.part === piece)) || own[0];
     if (!p) return;
     this.stop();
-    b.set(vec(p.box.min).multiplyScalar(M), vec(p.box.max).multiplyScalar(M));
-    if (!piece && p.part) for (const x of own) if (x.part) b.union(new Box3(vec(x.box.min).multiplyScalar(M), vec(x.box.max).multiplyScalar(M)));
+    const boxOf = (x: Piece) => new Box3(vec(x.box.min).multiplyScalar(M), vec(x.box.max).multiplyScalar(M)).translate(x.to);
+    b.copy(boxOf(p));
+    if (!piece && p.part) for (const x of own) if (x.part) b.union(boxOf(x));
     this.touched = true;
-    this.glide(this.closeTo(b));
+    this.start(this.closeTo(b));
   }
   /** 묶음의 화면 자리(px): 고른 조각이 있으면 그것, 여럿이면 첫째 */
   spot(unit: string): Spot | null {
     const p = (unit === this.view.selected && this.part && this.pieces.find((x) => x.unit === unit && x.part === this.part)) || this.pieces.find((x) => x.unit === unit);
-    return p ? this.onScreen(p.box, NOWHERE, HERE, p.tip) : null;
+    return p ? this.onScreen(p.box, p.off, HERE, p.tip) : null;
   }
 
   protected tapped(x: number, y: number, near: number) {
     const of = (shown: Piece["shown"]) => this.pieces.filter((p) => p.shown === shown).map((p) => p.mesh);
     // 부위만 볼 때 흐리게 보이는 것은 자리를 알려 줄 뿐이라 누를 수 없다 (그 부위의 비쳐 보이는 덮개와 케이스는 된다)
     const here = this.pieces.filter((p) => p.shown === "shell" && unitOf(this.machine, p.unit)?.area === this.view.area).map((p) => p.mesh);
-    const o = this.touch(x, y, near, this.view.area ? [of("solid"), here] : [of("solid"), of("ghost")]);
+    // 벌려 놓으면 둘레가 비어 있으니 작은 것도 잡히게 더 넓게 봐준다
+    const o = this.touch(x, y, this.view.apart ? near * 1.7 : near, this.view.area ? [of("solid"), here] : [of("solid"), of("ghost")]);
     const p = o && this.pieces.find((x) => x.mesh === o.object)!;
     this.to.pick(p ? p.unit : null, p?.part);
   }

@@ -87,7 +87,7 @@ const AREAS: Area[] = [
   { key: "shafts", name: "구동축 · 시일", hint: "미션에서 뒤차축과 식부부로 가는 축, 오일시일", tag: "rshaft", dir: [0.7, 1, -0.25], around: ["mission", "jointframe", "rear", "pto"] },
   { key: "lift", name: "승강 · PTO", hint: "승강실린더, 링크, 히치, P.T.O. 케이스, 롤링", tag: "links", dir: [0.8, 0.7, 1] },
   { key: "planting", name: "식부부", hint: "로터, 식부암, 베벨케이스, 플로트, 정지로터", tag: "rotor", dir: [1, 0.55, 0.8] },
-  { key: "table", name: "묘탑재대", hint: "묘탑재대, 벨트, 묘누름, 가이드레일, 가로이송", tag: "table", dir: [1, 0.6, 0.75] },
+  { key: "table", name: "묘탑재대", hint: "묘탑재대, 벨트, 묘누름, 가이드레일, 가로이송, 유니트클러치", tag: "table", dir: [1, 0.6, 0.75] },
   { key: "marker", name: "마커 · 예비묘", hint: "예비묘탑재대, 후사경, 센터·사이드·풍차 마커", tag: "trays", dir: [-1, 0.45, 1] },
   { key: "fert", name: "측조시비기", hint: "호퍼, 롤구동, 블로워, 비료 호스, 작구", tag: "hopper", dir: [-0.8, 0.55, 1] },
 ];
@@ -164,7 +164,7 @@ const UNITS_8: Unit[] = [
   u("planting", "levelrotor", "정지로터", "로터, 구동축, 와이어, 커버", "113+243 114 115 116 117"),
   u("planting", "pframe", "식부부 뒤틀", "묘탑재대를 받치는 틀", "159 160+161", INSIDE),
   u("planting", "guards", "사이드범퍼", "양옆 범퍼", "162"),
-  u("planting", "pickup", "레버 · 승강센서", "레버가이드, 승강센서, 레이크, 픽업 조정, 유니트클러치", "126 127 128 129 163", INSIDE),
+  u("planting", "pickup", "레버 · 승강센서", "레버가이드, 승강센서, 레이크, 픽업 조정", "126 127 128 129", INSIDE),
 
   u("table", "table", "묘탑재대", "오른쪽·왼쪽 묘탑재대, 플로워캠, 묘대고정", "130 131 132 138 140 141 147 153 155 165"),
   u("table", "tabletop", "묘탑재대 연장", "위쪽 연장대와 묘스토퍼", "149 150"),
@@ -172,6 +172,7 @@ const UNITS_8: Unit[] = [
   u("table", "press", "묘누름", "묘누름봉, 묘매트누름, 가이드 롤러", "133 139+212 142 148+213 151 152"),
   u("table", "rail", "가이드레일", "레일, 연장레일, 묘받이슈", "156+216 157+217 158"),
   u("table", "lateral", "가로 이송", "이송나사와 베어링", "109 110", INSIDE),
+  u("table", "clutch", "유니트클러치", "묘탑재대 뒷면의 모터, 섹터기어, 조작아암, 와이어, 커버", "163", { ...INSIDE, within: "table" }),
 
   u("marker", "trays", "예비묘탑재대", "예비묘판과 프레임", "164+244 167+245", COVER),
   u("marker", "mirror", "후사경", "거울", "166", COVER),
@@ -238,6 +239,8 @@ export const versionsOf = <T extends { id: string }>(m: { id: string }, all: rea
 export const unitOfMesh = (mesh: string): string => mesh.replace(/-\d+$/, "").split("_")[0];
 /** 모형 조각 → 묶음 안의 조각 (mission_24-2 → 24). 나누지 않은 묶음은 null */
 export const pieceOfMesh = (mesh: string): string | null => mesh.replace(/-\d+$/, "").split("_")[1] ?? null;
+/** 그 조각의 속을 가리는 덮개인가 ("clutch_163_lid") */
+export const isLid = (mesh: string): boolean => /_lid(-\d+)?$/.test(mesh);
 /** 이 그림을 나타내는 조각 */
 export const pieceOfFig = (unit: Unit | null | undefined, fig: string | null | undefined): string | null =>
   (fig && Object.entries(unit?.pieces ?? {}).find(([, figs]) => figs.includes(fig))?.[0]) || null;

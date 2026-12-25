@@ -3,7 +3,7 @@ import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { YH6115, YH6140 } from "./combine3d";
 import { WHOLE_FIGS, YH6115_ALL, YH6140_ALL } from "./combineWhole3d";
-import { ALL_MACHINES, MACHINES, YR06, YR08, YR6D, YR6DAG, YR8D, YR8DA, YR8DAG, areaOf, closeUpOf, figIn, figName, figText, inMachineBook, machinePath, placeChips, placesOf, seeThrough, specOf, titleIn, unitOf, wholeOf, unitOfFig, unitOfMesh, unitsOf, versionsOf, type Machine, nearOf, pieceOfFig, pieceOfMesh, piecesOf } from "./machine3d";
+import { ALL_MACHINES, MACHINES, YR06, YR08, YR6D, YR6DAG, YR8D, YR8DA, YR8DAG, areaOf, closeUpOf, figIn, figName, figText, inMachineBook, isLid, machinePath, placeChips, placesOf, seeThrough, specOf, titleIn, unitOf, wholeOf, unitOfFig, unitOfMesh, unitsOf, versionsOf, type Machine, nearOf, pieceOfFig, pieceOfMesh, piecesOf } from "./machine3d";
 import { MENU_3D, MODELS_3D, closerPath, SHOWN_3D, detailsOf, model3dOf, modelPath, openPath, placePath, shown3dOf } from "./models3d";
 
 /** 모형 파일의 조각 이름 (GLB 머리말만 읽는다) */
@@ -268,6 +268,8 @@ describe("조각 적는 법", () => {
     expect(at(YR6D, "69")).toBe("links_70");
     expect(at(YR8D, "243")).toBe("levelrotor_113");
     expect([unitOfMesh("mission_24-2"), pieceOfMesh("mission_24-2"), pieceOfMesh("rotor-3")]).toEqual(["mission", "24", null]);
+    // 덮개는 속과 같은 도면이다
+    expect([unitOfMesh("clutch_163_lid"), pieceOfMesh("clutch_163_lid"), isLid("clutch_163_lid"), isLid("clutch_163")]).toEqual(["clutch", "163", true, false]);
     // 앞 히치(118)를 고르면 아래 링크와 위 링크의 도면이 같이 나온다
     expect(nearOf(YR8D, unitOf(YR8D, "hitch"), "118").map((x) => x.fig)).toEqual(expect.arrayContaining(["70", "71"]));
   });

@@ -96,7 +96,7 @@ export abstract class Stage {
 
   /** 다 받아서 보일 것이 있다 */
   protected abstract get ready(): boolean;
-  /** 지금 보는 것이 꽉 차는 자리로 바로 맞춘다 (칸 크기가 바뀌었을 때) */
+  /** 지금 보는 것이 꽉 차는 자리로 맞춘다 (칸 크기가 바뀌었을 때) */
   protected abstract refit(): void;
   /** 누른 자리(px). near는 손가락이 빗나가도 봐줄 거리 */
   protected abstract tapped(x: number, y: number, near: number): void;
@@ -205,7 +205,7 @@ export abstract class Stage {
     this.engine.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    if (this.ready && !this.touched) { this.stop(); this.refit(); }
+    if (this.ready && !this.touched) this.refit();
     this.draw();
   }
 

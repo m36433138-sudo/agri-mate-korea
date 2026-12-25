@@ -66,7 +66,7 @@ export class ModelScene extends Stage {
     this.rest = this.tilt = (model.mount.tilt * Math.PI) / 180;
   }
   protected get ready() { return this.pieces.length > 0; }
-  protected refit() { this.aim(this.fit(false, this.tilt)); }
+  protected refit() { this.stop(); this.aim(this.fit(false, this.tilt)); }
   protected tapped(x: number, y: number, near: number) { this.to.pick(this.hit(x, y, near)); }
 
   async load() {

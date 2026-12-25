@@ -33,6 +33,7 @@ for x in j["nodes"]:
     if "mesh" not in x:
         continue
     name = x["name"].rsplit("-", 1)[0] if x["name"].rsplit("-", 1)[-1].isdigit() else x["name"]
+    name = name.removesuffix("_lid")      # 덮개는 속과 같은 도면
     m = np.array(x.get("matrix", np.eye(4).T.ravel())).reshape(4, 4).T
     for p in j["meshes"][x["mesh"]]["primitives"]:
         v = read(p["attributes"]["POSITION"]) * 1000.0

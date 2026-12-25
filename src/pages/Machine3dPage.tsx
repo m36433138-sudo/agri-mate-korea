@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Boxes, ChevronRight, Layers, Loader2, RotateCcw, Tag, X } from "lucide-react";
+import { ArrowLeft, Box, Boxes, ChevronRight, Layers, Loader2, RotateCcw, Tag, Ungroup, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PageHeader, SearchField, Segmented } from "@/components/page/PageParts";
@@ -36,6 +36,7 @@ export default function Machine3dPage({ id }: { id: string }) {
   // 부위 안을 볼 때는 고른 묶음이 든 부위로 (묶음을 다른 부위로 옮기기 전에 남긴 주소도 열리게)
   const area = params.get("a") ? areaOf(machine, unit?.area ?? params.get("a")) : null;
   const [bare, setBare] = useState(false);
+  const apart = params.get("x") === "1", keep = { x: apart ? "1" : null };
   const [names, setNames] = useState(true);
   const [term, setTerm] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
@@ -44,7 +45,7 @@ export default function Machine3dPage({ id }: { id: string }) {
   const { data, isLoading } = useModelSheets(machine.model, machine);
   const { hits, pending } = useBookPartSearch(book, term);
 
-  const go = (next: { a?: string | null; u?: string | null; f?: string | null; p?: string | null }, replace = false) => {
+  const go = (next: { a?: string | null; u?: string | null; f?: string | null; p?: string | null; x?: string | null }, replace = false) => {
     const q = new URLSearchParams(params);
     for (const [k, v] of Object.entries(next)) if (v) q.set(k, v); else q.delete(k);
     setParams(q, { replace });
@@ -55,6 +56,8 @@ export default function Machine3dPage({ id }: { id: string }) {
   const asked = params.get("f");
   // 3D에서 누른 조각이 한 도면의 것이면 그 도면으로, 이름표를 누르면 묶음 전체로. 같은 것을 또 누르면 푼다 (부위 안에서는 그대로)
   const pick = (key: string | null, piece?: string | null) => {
+    // 분해해서 전체를 볼 때는 부위가 한 덩어리다: 누르면 그 부위로 들어가 다시 벌어진다
+    if (apart && !area) { const to = unitOf(machine, key); if (to) enter(to.area); return; }
     const next = unitOf(machine, key), f = (piece && next?.pieces?.[piece]?.[0]) || null, same = key === (unit?.key ?? null) && f === asked;
     if (same && area) return;
     go({ u: same ? null : key, f: same ? null : f, p: same || f ? null : next?.parts?.[0] ?? null }, true);
@@ -79,7 +82,7 @@ export default function Machine3dPage({ id }: { id: string }) {
   const close = closeUpOf(machine, unit?.area ?? area?.key);
   // 이 부위에 하나씩 떼어 보는 모형이 있으면 묶음을 고르기 전에도 바로 간다
   const near = area && !unit ? unitsOf(machine, area.key).map((u) => details[u.key]).find(Boolean) ?? closeUpOf(machine, area.key) : null;
-  const nearer = near && hrefOf(near), next = finer || nearer;
+  const nearer = near && hrefOf(near, keep), next = finer || nearer;
   useEffect(() => { if (next) warm3d(next); }, [next]);
 
   const places = useMemo<PartFound[]>(() => {
@@ -95,7 +98,7 @@ export default function Machine3dPage({ id }: { id: string }) {
   };
 
   const piece = pieceOfFig(unit, asked);
-  const view = useMemo<MachineView>(() => ({ area: area?.key ?? null, selected: unit?.key ?? null, piece, bare }), [area?.key, unit?.key, piece, bare]);
+  const view = useMemo<MachineView>(() => ({ area: area?.key ?? null, selected: unit?.key ?? null, piece, bare, apart }), [area?.key, unit?.key, piece, bare, apart]);
   // 같이 볼 도면: 이 자리의 것 먼저, 그다음 3D에서 붙어 있는 부품의 것
   const same: RelatedSheet[] = unit ? [...own].map(([f, [sheet]]) => ({ key: f, sheet, no: f.startsWith("e") ? labelOf(f) : figText(f), name: nameOf(f), spec: specOf(machine, unit, f)?.name, on: f === fig, open: () => go({ f, p: null }, true) })) : [];
   const beside: RelatedSheet[] = nearOf(machine, unit, piece).flatMap(({ unit: u, fig: f }) => {
@@ -104,19 +107,19 @@ export default function Machine3dPage({ id }: { id: string }) {
   });
   // 이 부위에 덮개와 그 속의 것이 같이 있을 때만
   const inArea = area ? unitsOf(machine, area.key) : null, covered = !inArea || (inArea.some((u) => u.cover) && inArea.some((u) => !u.cover));
-  const size = "h-[52svh] min-h-[20rem] lg:h-[62svh]";
+  const size = cn("min-h-[20rem] lg:h-[62svh]", apart && !area ? "h-[60svh]" : "h-[52svh]");   // 전체를 분해하면 아래에 띄울 것이 없으니 칸을 더 크게
   const row = "flex min-h-[3.25rem] w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted/60 active:bg-muted";
   const searching = term.trim().length > 0;
 
   return (
     <div className="space-y-4">
       <PageHeader title={<span className="flex items-center gap-2"><Button variant="ghost" size="icon" className="-ml-2 h-9 w-9" aria-label="부품 도면으로" onClick={() => navigate("/diagrams")}><ArrowLeft className="h-5 w-5" /></Button>{machine.title} 3D <Badge variant="secondary" className="shrink-0">{machine.label} 시험</Badge></span>}
-        sub={area ? "이름표나 부품을 누르면 그 자리의 도면이 나와요." : "이름표를 누르면 그 부위만 보여 줘요."} />
+        sub={area ? "이름표나 부품을 누르면 그 자리의 도면이 나와요." : apart ? "벌어진 부위를 누르면 그 부위만 다시 분해돼요." : "이름표를 누르면 그 부위만 보여 줘요."} />
 
       {versions.length > 1 && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <Segmented label="모델" value={machine.model} onChange={choose} options={versions.map((v) => ({ value: v.model, label: v.label }))} />
-          {whole && <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => navigate(hrefOf(whole))}><Boxes className="h-4 w-4" /> {whole.short} 보기</Button>}
+          {whole && <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => navigate(hrefOf(whole, keep))}><Boxes className="h-4 w-4" /> {whole.short} 보기</Button>}
           <p className="text-xs text-muted-foreground">{machine.model.split(" / ").join(" · ")} 부품책으로 봐요{machine.file !== base.file && "edition" in machine.book ? " · 신모델 모습" : ""}{machine.areas.length > base.areas.length ? " · 자율주행 장치 포함" : ""}</p>
         </div>
       )}
@@ -143,16 +146,24 @@ export default function Machine3dPage({ id }: { id: string }) {
         <div className="space-y-3 lg:sticky lg:top-20">
           <div className="relative overflow-hidden rounded-xl border bg-gradient-to-b from-slate-100 to-slate-300 dark:from-slate-600 dark:to-slate-800">
             <Suspense fallback={<div className={cn("relative", size)}><ModelWait file={area ? undefined : machine.file} /></div>}>
-              <MachineCanvas machine={machine} className={size} view={view} names={names} onPick={pick} onArea={enter} handle={canvas} />
+              <MachineCanvas machine={machine} className={size} view={view} names={names} onPick={pick} onArea={enter} handle={canvas} note={area && piece && fig ? [figName(fig), nameOf(fig)].filter(Boolean).join(" ") : null} />
             </Suspense>
             <nav aria-label="보는 자리" className="absolute left-2 top-2 flex items-center gap-0.5 rounded-lg bg-card/90 px-1 text-xs font-medium shadow-sm">
               <button type="button" disabled={!area} onClick={() => go({ a: null })} className={cn("h-9 rounded px-2", area ? "text-primary" : "font-bold")}>전체</button>
               {area && <><ChevronRight className="h-3 w-3 text-muted-foreground" /><span className="px-2 py-2 font-bold">{area.name}</span></>}
             </nav>
             <div className="absolute right-2 top-2 flex gap-1.5">
-              {covered && <Button type="button" size="sm" variant={bare ? "default" : "secondary"} className="h-9 gap-1.5 px-2.5 shadow-sm" aria-pressed={bare} aria-label="덮개 벗기기" onClick={() => setBare((v) => !v)}><Layers className="h-4 w-4" /> <span className={cn(area && "hidden sm:inline")}>덮개 벗기기</span></Button>}
+              {covered && !apart && <Button type="button" size="sm" variant={bare ? "default" : "secondary"} className="h-9 gap-1.5 px-2.5 shadow-sm" aria-pressed={bare} aria-label="덮개 벗기기" onClick={() => setBare((v) => !v)}><Layers className="h-4 w-4" /> <span className={cn(area && "hidden sm:inline")}>덮개 벗기기</span></Button>}
               <Button type="button" size="icon" variant={names ? "secondary" : "default"} className="h-9 w-9 shadow-sm" aria-pressed={!names} aria-label={names ? "이름표 숨기기" : "이름표 보이기"} title={names ? "이름표 숨기기" : "이름표 보이기"} onClick={() => setNames((v) => !v)}><Tag className="h-4 w-4" /></Button>
               <Button type="button" size="icon" variant="secondary" className="h-9 w-9 shadow-sm" aria-label="처음 각도로" title="처음 각도로" onClick={() => canvas.current?.home()}><RotateCcw className="h-4 w-4" /></Button>
+            </div>
+            <div className="relative grid grid-cols-2 border-t bg-card" role="group" aria-label="보는 모습">
+              {([[false, "조립한 모습", Box], [true, "분해한 모습", Ungroup]] as const).map(([on, text, Icon]) => (
+                <button key={text} type="button" aria-pressed={apart === on} onClick={() => go({ x: on ? "1" : null }, true)}
+                  className={cn("flex h-11 items-center justify-center gap-1.5 text-sm font-semibold", apart === on ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}>
+                  <Icon className="h-4 w-4" /> {text}
+                </button>
+              ))}
             </div>
           </div>
           {unit && (
