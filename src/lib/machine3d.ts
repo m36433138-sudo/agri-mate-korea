@@ -5,10 +5,12 @@ import { hrefOf, type Vec } from "./model3d";
 import { MODEL_FILES } from "./modelFiles";
 import { PLANTER_BOOKS } from "./planterBooks";
 import { PLANTER_NEAR } from "./planterNear";
+import { VP_BOOKS, type VpBook } from "./vpBooks";
+import { VP_NEAR } from "./vpNear";
 
 /**
- * 기계 전체 3D(이앙기 YR8D · YR6D, 콤바인 YH6115 · YH6140과 그 예취부)의 부위표: 부위(area) → 묶음(unit) → 부품책 도면(figs).
- * 두 이앙기는 부위와 묶음이 같고 그림 번호만 다르다. 이름 뒤에 글자가 더 붙은 모델(DA, DAG)은 같은 모형을 제 부품책으로 보는 것(version)이라 화면에서 모델을 골라 바꾼다. 콤바인의 표는 combineWhole3d.ts(전체)와 combine3d.ts(예취부)에 있다. 모형(src/assets/models/yr8d.glb.gz · yr6d.glb.gz)은 겉모습만 있고, 부품 하나하나는 도면이나 자세한 모형(models3d.ts)에서 본다.
+ * 기계 전체 3D(이앙기 YR8D · YR6D · VP60, 콤바인 YH6115 · YH6140과 그 예취부)의 부위표: 부위(area) → 묶음(unit) → 부품책 도면(figs).
+ * 이앙기들은 부위와 묶음이 같고 그림 번호만 다르다 (VP60에만 있는 묶음은 VP_ONLY). 이름 뒤에 글자가 더 붙은 모델(DA, DAG)은 같은 모형을 제 부품책으로 보는 것(version)이라 화면에서 모델을 골라 바꾼다. 콤바인의 표는 combineWhole3d.ts(전체)와 combine3d.ts(예취부)에 있다. 모형(src/assets/models/yr8d.glb.gz · yr6d.glb.gz)은 겉모습만 있고, 부품 하나하나는 도면이나 자세한 모형(models3d.ts)에서 본다.
  * 부품책의 그림 번호는 모두 어느 한 묶음(또는 OTHER_FIGS)에 한 번씩만 들어간다: 어떤 도면이든 기계 어디인지 찾아갈 수 있어야 한다.
  * 이 파일은 three.js를 부르지 않아서 어느 화면에서나 써도 된다.
  */
@@ -46,9 +48,9 @@ export type Machine = {
   model: string;
   /** 화면에 보일 기종 */
   label: string;
-  /** 어느 책인가: 같은 기종명에 그림 번호가 겹치는 책이 여러 권이라 가려야 한다. 이앙기는 책 번호(edition), 책 번호가 없는 콤바인은 제목에 적힌 책 이름(part), 그 기종명에 책이 한 권뿐이면 all.
+  /** 어느 책인가: 같은 기종명에 그림 번호가 겹치는 책이 여러 권이라 가려야 한다. 이앙기는 책 번호(edition), 책 번호 없이 등록되어 제목의 번호도 틀린 VP60은 올린 시각과 쪽(sheets, vpBooks.ts), 책 번호가 없는 콤바인은 제목에 적힌 책 이름(part), 그 기종명에 책이 한 권뿐이면 all.
    *  parts는 한 기종명의 여러 책을 다 쓰는 것: 제목에 적힌 책 이름 → 그림 번호 앞에 붙일 글자(엔진 책 Fig.5 → E5, 책 이름이 없으면 ""). also는 기종명이 다르게 등록된 딸린 책 */
-  book: { edition: string } | { part: string } | { all: true } | { parts: Record<string, string>; also?: Record<string, string> };
+  book: { edition: string; sheets?: VpBook["sheets"]; /** 따로 올라 있는 엔진 책: 그 기종명과 올린 시각 */ engine?: { model: string; from: number; to: number } } | { part: string } | { all: true } | { parts: Record<string, string>; also?: Record<string, string> };
   title: string;
   short: string;
   /** 처음 보는 방향: 왼쪽 앞에서 */
@@ -66,6 +68,8 @@ export type Machine = {
   /** Unit.alt의 사양 */
   alt?: Spec;
   /** 한 책에 같이 든 사양마다 그 사양에만 쓰는 도면 (신모델 이앙기: 일반형 · G형 · 따로 다는 시비기) */
+  /** 한 모형에 모델마다 다른 조각을 다 그려 두었으니, 이 책에 없는 조각은 화면에서 뺀다 (VP60 계열) */
+  strict?: true;
   specs?: (Spec & { figs: string[] })[];
   /** 조각마다 맞닿아 있는 조각들 (빈칸으로 이은 이름) */
   near?: Record<string, string>;
@@ -94,10 +98,14 @@ const AREAS: Area[] = [
 
 /**
  * 그림 번호 적는 법: 조각마다 빈칸으로 나누고, 같은 조각을 쓰는 사양 다른 도면은 +로 잇는다. 책마다 YR8D와 같은 차례로 적으며, 그 책에 없는 조각은 「-」, 제 조각이 없는 도면은 「|」 뒤에 적는다.
+ * YR8D에 없는 조각은 맨 뒤에 「조각 이름:그림」으로 적는다.
  */
 export function piecesOf(base: string, own = base): Pick<Unit, "figs" | "pieces"> {
   const [main, extra = ""] = own.split("|"), split = (s: string) => s.trim().split(" ").filter(Boolean);
-  const rows = split(main).map((g, i) => [split(base)[i].split("+")[0], g === "-" ? [] : g.split("+")] as const).filter(([, figs]) => figs.length);
+  const rows = split(main).map((g, i) => {
+    const [name, only] = g.split(":");
+    return only ? [name, only.split("+")] as const : [split(base)[i].split("+")[0], g === "-" ? [] : g.split("+")] as const;
+  }).filter(([, figs]) => figs.length);
   return { figs: [...rows.flatMap(([, figs]) => figs), ...split(extra)], pieces: Object.fromEntries(rows) }; // 숫자 이름은 객체에서 차례가 바뀌므로 차례는 figs로만 본다
 }
 /** 묶음마다 조각 차례 (YR8D 책의 그림 번호, 적은 그대로) */
@@ -228,10 +236,36 @@ export const [YR6DA, YR6DAG] = ["YR6DA", "YR6DAG"].map((m) => inBook(YR6D, m));
 export const YR08: Machine = inBook(YR8D, "YR08", { version: true, file: MODEL_FILES.yr08 });
 export const YR06: Machine = inBook(YR6D, "YR06", { version: true, file: MODEL_FILES.yr06 });
 
+/** VP60 계열에만 있는 묶음과, 그것을 놓을 자리(앞의 묶음) */
+const VP_ONLY: Record<string, Unit> = {
+  shift: u("body", "vlevers", "식부 · 유압 레버", "식부레버, 오토리턴, 유압감도, 마커조작, 유니트클러치 손잡이", ""),
+  meter: u("fert", "fdrive", "시비기 구동", "P.T.O.에서 올라오는 축, 마찰구동, 시비량 조정, 클러치", "", INSIDE),
+};
+const WORDS_VP: Record<string, Partial<Unit>> = {
+  ...WORDS_6, deck: { hint: "발판과 맨 뒤 데크" }, column: { hint: "스티어링칼럼" }, pump: { hint: "펌프와 배관" }, trays: { hint: "예비묘판과 틀, 묘취판보관대" }, mission: { hint: "케이스, 축과 기어(속은 자리만), 브레이크, 변속 조작" },
+  meter: { hint: "롤케이스, 접시롤, 조정지클러치, 미량조절", within: "hopper" }, hopper: { hint: "비료통, 보호커버, 비료 센서" }, blower: { hint: "블로워, 시비기 전장품" }, fframe: { hint: "프레임, 보조프레임" }, fhoses: { hint: "호스와 부츠, 호스가이드" },
+  rail: { hint: "묘탑재대가 미끄러지는 레일" }, levelrotor: { hint: "로터, 구동축, 와이어" }, controller: { hint: "컨트롤유니트" }, relay: { hint: "배선, 릴레이, 커플러, 턴스위치" },
+};
+/** VP60은 레버와 와이어로 움직여서 밸브와 유니트클러치가 다르다 */
+const WORDS_VP60: Record<string, Partial<Unit>> = {
+  valve: { name: "컨트롤밸브 · 플로디바이더", hint: "뒤 프레임의 컨트롤밸브, 미션 위의 플로디바이더" }, clutch: { hint: "예비묘대 옆 손잡이에서 오는 와이어" }, fwheel: { hint: "전륜" },
+};
+/** VP60 · VP60DX · VP60SDX: 겉모습이 거의 같아 모형 하나를 같이 쓰고, 그 책에 없는 조각은 화면이 그리지 않는다 */
+function vpBook(model: string, more: Partial<Machine> = { version: true }): Machine {
+  const book = VP_BOOKS[model], words = { ...WORDS_VP, ...(model === "VP60" && WORDS_VP60) };
+  const units = UNITS_8.flatMap((x) => (VP_ONLY[x.key] ? [x, VP_ONLY[x.key]] : [x])).flatMap((x) => (book.figs[x.key] ? [{ ...x, ...words[x.key], ...piecesOf(BASE_FIGS[x.key], book.figs[x.key]) }] : []));
+  return { ...YR8D, id: "vp60", path: "/diagrams/vp60-3d", file: MODEL_FILES.vp60, near: VP_NEAR, strict: true, model, label: model, units, names: book.names, others: others(...book.others),
+    book: { edition: book.edition, sheets: book.sheets, ...(model !== "VP60" && { engine: VP_ENGINE }) }, ...(book.specs && { specs: book.specs.map((s) => ({ ...s, figs: s.figs.split(" ") })) }), ...more };
+}
+/** 「YR6D,8D,VP60SDX,VP60DX 엔진」 책: VP60SDX로 등록되어 있다 */
+const VP_ENGINE = { model: "VP60SDX", from: 1794723707897, to: 1794723718756 };
+export const VP60: Machine = vpBook("VP60", {});
+export const [VP60DX, VP60SDX] = ["VP60DX", "VP60SDX"].map((m) => vpBook(m));
+
 /** 3D 화면마다 하나 */
-export const MACHINES: Machine[] = [YR8D, YR6D, YH6115_ALL, YH6115];
+export const MACHINES: Machine[] = [YR8D, YR6D, VP60, YH6115_ALL, YH6115];
 /** 화면에서 고를 수 있는 모델까지 모두: 나온 순서대로. 같은 기종이면 전체가 예취부보다 먼저 */
-export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR08, YR6D, YR6DA, YR6DAG, YR06, YH6115_ALL, YH6140_ALL, YH6115, YH6140];
+export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR08, YR6D, YR6DA, YR6DAG, YR06, VP60, VP60DX, VP60SDX, YH6115_ALL, YH6140_ALL, YH6115, YH6140];
 /** 한 화면에서 바꿔 가며 보는 모델들 */
 export const versionsOf = <T extends { id: string }>(m: { id: string }, all: readonly T[]): T[] => all.filter((x) => x.id === m.id);
 
@@ -274,13 +308,32 @@ const nameOf = (model: string | null | undefined) => (model ?? "").trim().toUppe
 /** 3D가 있는 기종이면 그 기계 (전체가 있으면 전체) */
 export const machineOf = (model: string | null | undefined): Machine | null => ALL_MACHINES.find((m) => m.model === nameOf(model)) ?? null;
 /** 이 기계의 책이 등록된 기종명들 (커터 책만 이름이 다른 것까지) */
-export const modelsOfBook = (m: Machine): string[] => [m.model, ...("parts" in m.book ? Object.keys(m.book.also ?? {}) : [])];
-type Titled = { title: string; model_name?: string | null; catalog_edition?: string | null };
+export const modelsOfBook = (m: Machine): string[] => [...new Set([m.model, ...("parts" in m.book ? Object.keys(m.book.also ?? {}) : "edition" in m.book && m.book.engine ? [m.book.engine.model] : [])])];
+type Titled = { title: string; model_name?: string | null; catalog_edition?: string | null; image_path?: string | null };
+/** PDF 자동 등록이 붙인 이름 「pdf-import/<올린 시각>-<쪽>-…」 */
+const uploadOf = (path: string | null | undefined): [at: number, page: number] | null => { const x = /^pdf-import\/(\d+)-(\d+)-/.exec(path ?? ""); return x && [Number(x[1]), Number(x[2])]; };
+const during = (at: number, x: { from: number; to: number }) => at >= x.from && at <= x.to;
+const PAGES = new Map<string, string[]>();
+/** 쪽마다의 그림 번호 (「1-19 19-42」) */
+function figsByPage(runs: string): string[] {
+  if (!PAGES.has(runs)) PAGES.set(runs, runs.split(" ").flatMap((x) => { const [a, b = a] = x.split("-").map(Number); return Array.from({ length: b - a + 1 }, (_, i) => String(a + i)); }));
+  return PAGES.get(runs)!;
+}
+/** 본체 책과 번호가 겹쳐 따로 두는 엔진 책의 도면인가: 이앙기의 책 번호 없는 도면. VP60 계열은 올린 시각으로 안다 (책 번호가 원래 없다) */
+export function isEngineSheet(m: Machine, d: Titled): boolean {
+  if (!("edition" in m.book) || d.catalog_edition) return false;
+  const { sheets, engine } = m.book, up = uploadOf(d.image_path);
+  return sheets ? !!engine && nameOf(d.model_name) === engine.model && !!up && during(up[0], engine) : nameOf(d.model_name) === m.model;
+}
 /** 「YH6115·YH7115 본체 Fig.57 수확프레임」은 본체 책의 도면 */
 export const inPart = (title: string, part: string): boolean => new RegExp(`(^|\\s)${part}\\s+Fig`, "i").test(title);
 /** 이 도면이 이 기계의 책에 든 것이면 부위표에 적은 그림 번호 (엔진 책 Fig.5 → E5), 아니면 null */
 export function figIn(m: Machine, d: Titled): string | null {
   const { book } = m, name = nameOf(d.model_name), no = figLabel(d.title, d.model_name).no;
+  if ("edition" in book && book.sheets && name === m.model) {
+    const up = uploadOf(d.image_path);
+    if (up && during(up[0], book.sheets)) return figsByPage(book.sheets.figs)[up[1] - book.sheets.first] ?? null;
+  }
   if (!no) return null;
   if ("parts" in book) {
     if (!/fig/i.test(d.title)) return null;   // 커터 책의 표지 · 목차 쪽

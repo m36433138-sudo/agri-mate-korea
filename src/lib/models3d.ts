@@ -1,5 +1,5 @@
 import { AXLE } from "./axle3d";
-import { ALL_MACHINES, MACHINES, YR8D, closeUpOf, figIn, machinePath, modelsOfBook, type Machine, type Unit } from "./machine3d";
+import { ALL_MACHINES, MACHINES, YR8D, closeUpOf, figIn, isEngineSheet, machinePath, modelsOfBook, type Machine, type Unit } from "./machine3d";
 import { codeOf, hrefOf, partsOfGroup, type Model3d, type Side } from "./model3d";
 import { PLANTER_VERSIONS } from "./planterVersions3d";
 import { PLANTING } from "./planting3d";
@@ -55,12 +55,12 @@ export function closerPath(m: Machine, unit: Unit, fig: string | null, code?: st
 }
 
 /** 이 도면을 3D로 볼 자리: 자세한 모형이 있으면 그 부품으로, 없으면 기계 전체에서 그 부위로 (콤바인 예취부는 예취부 3D 먼저). 이앙기의 옛 엔진 책(책 번호 없음)은 엔진 자리로 간다 */
-export function placePath(d: { title: string; model_name: string | null; catalog_edition?: string | null }, code?: string | null): string | null {
+export function placePath(d: { title: string; model_name: string | null; catalog_edition?: string | null; image_path?: string | null }, code?: string | null): string | null {
   const name = (d.model_name ?? "").trim().toUpperCase(), all = ALL_MACHINES.filter((m) => modelsOfBook(m).includes(name));
   for (const m of [...all.filter((x) => x.only), ...all.filter((x) => !x.only)]) {
     const fig = figIn(m, d), path = fig && (modelPath(m.model, fig, code) ?? machinePath(m, fig, code));
     if (path) return path;
   }
-  const old = !d.catalog_edition && all.find((m) => "edition" in m.book);
+  const old = all.find((m) => m.model === name && isEngineSheet(m, d));
   return old ? hrefOf(old, { a: "engine", u: "engine" }) : null;
 }

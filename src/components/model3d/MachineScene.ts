@@ -94,12 +94,13 @@ export class MachineScene extends Stage {
     const pieces: Piece[] = [];
     for (const f of found) {
       const unit = unitOfMesh(f.name);
-      if (!unitOf(this.machine, unit)) continue;   // 이 모델에는 없는 것 (자율주행 장치는 G 모델만)
+      const of = unitOf(this.machine, unit), part = pieceOfMesh(f.name);
+      if (!of || (this.machine.strict && part && !of.pieces?.[part])) continue;   // 이 모델에는 없는 것 (자율주행 장치는 G 모델만, 유압감도 레버는 VP60만)
       const mesh = new Mesh(f.geometry, this.kit.paint);
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(f.matrix);
       this.scene.add(mesh);
-      pieces.push({ unit, part: pieceOfMesh(f.name), lid: isLid(f.name), mesh, lines: null, box: f.box, tip: tipOf(mesh, f.box), shown: "solid", base: f.matrix, rims: null, off: new Vector3(), from: new Vector3(), to: new Vector3() });
+      pieces.push({ unit, part, lid: isLid(f.name), mesh, lines: null, box: f.box, tip: tipOf(mesh, f.box), shown: "solid", base: f.matrix, rims: null, off: new Vector3(), from: new Vector3(), to: new Vector3() });
     }
     this.resize();
     this.pieces = pieces;
