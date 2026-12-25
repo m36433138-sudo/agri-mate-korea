@@ -23,7 +23,7 @@ export function geocodeQueries(address: string, branch?: string | null): string[
   const region = !SIGUNGU_RE.test(a) && branch && BRANCH_REGION[branch] ? `${BRANCH_REGION[branch]} ` : !SIDO_RE.test(a) && !SIGUNGU_RE.test(a) ? "전라남도 " : "";
   const full = `${region}${a}`.trim();
   const out = [full];
-  // 번지·건물번호 빼기 (「백사1길 72」 → 「백사1길」, 「대구면 사당리 123-4」 → 「대구면 사당리」)
+  // 번지·건물번호 빼기 (「예시1길 12」 → 「예시1길」, 「대구면 사당리 123-4」 → 「대구면 사당리」)
   const noNumber = full.replace(/\s+(산\s*)?\d+(-\d+)?(번지)?\s*$/, "").trim();
   if (noNumber !== full) out.push(noNumber);
   // 읍·면·동까지만

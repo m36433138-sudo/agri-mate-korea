@@ -25,7 +25,7 @@ export function lineKind(l: LedgerLine): LineKind {
   return "other";
 }
 
-/** 공임 줄에서 기사 이름: 「공임비(이동진,이재현」 괄호 안이나 규격 칸 「유호상,마성수」 */
+/** 공임 줄에서 기사 이름: 「공임비(직원라,직원마」 괄호 안이나 규격 칸 「직원다,직원나」 */
 export function techniciansOf(lines: LedgerLine[]): string[] {
   const names: string[] = [];
   for (const l of lines) {

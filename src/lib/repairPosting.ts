@@ -99,7 +99,7 @@ export function postedWhen(at: string | null | undefined, now = new Date()): str
   return k.getUTCFullYear() === kst(now).getUTCFullYear() ? `${mm}.${dd}` : `${String(k.getUTCFullYear()).slice(2)}.${mm}.${dd}`;
 }
 
-/** 「마성수 · 12.14」 (이름이나 날을 모르면 아는 것만) */
+/** 「직원나 · 12.14」 (이름이나 날을 모르면 아는 것만) */
 export function postedByText(s: Pick<PostingState, "by" | "at">, now = new Date()): string {
   return [s.by, postedWhen(s.at, now)].filter(Boolean).join(" · ");
 }

@@ -24,8 +24,8 @@ describe("마켓 변환", () => {
     expect(it).toMatchObject({ external_id: "ab12cd34ef56", category: "tractor", manufacturer: "얀마", price: 23_000_000, hours: 820, region: "전남", is_sold: false, status: "listed", seller_name: "주식회사 광문", images: ["u1", "u2"] });
     expect(JSON.stringify(it)).not.toMatch(/21000000|김씨|min_price|memo|machine_id/);
     // 전 주인·면세유는 화면에만 — 마켓으로 안 나간다
-    const withOwner = { ...L(), prev_owner_name: "박전주", prev_owner_phone: "010-9999-8888", fuel_card_status: "pending" } as UsedListing;
-    expect(JSON.stringify(marketItem(withOwner, M, [], { name: "x", phone: "y" }))).not.toMatch(/박전주|9999|fuel|prev_owner/);
+    const withOwner = { ...L(), prev_owner_name: "전주인", prev_owner_phone: "010-9999-8888", fuel_card_status: "pending" } as UsedListing;
+    expect(JSON.stringify(marketItem(withOwner, M, [], { name: "x", phone: "y" }))).not.toMatch(/전주인|9999|fuel|prev_owner/);
   });
   it("마켓에 보이는 것: 올리기 켠 판매중·예약중, 판매완료는 30일까지", () => {
     const now = Date.parse("2026-12-02T00:00:00Z");

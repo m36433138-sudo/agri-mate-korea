@@ -152,7 +152,7 @@ export default function PartTransfers() {
 
         <div className="space-y-1.5">
           <Label>메모</Label>
-          <Input value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="예: 강진 YT5113A 수리용, 마성수 차로 운반" />
+          <Input value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="예: 강진 YT5113A 수리용, 직원나 차로 운반" />
         </div>
 
         <div className="flex items-center gap-2">

@@ -7,7 +7,7 @@ export function newlyAssigned(next: string | null | undefined, prev: string | nu
   return splitNames(next).filter((n) => !before.has(n));
 }
 
-/** 「김영일, 마성수」 칸에 내 이름이 들었는지 */
+/** 「직원가, 직원나」 칸에 내 이름이 들었는지 */
 export function isMine(field: string | null | undefined, myName: string | null | undefined): boolean {
   if (!myName) return false;
   return splitNames(field).includes(myName.trim());

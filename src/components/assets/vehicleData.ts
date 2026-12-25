@@ -8,7 +8,7 @@ export interface Vehicle {
   /** 자동차 정기검사 유효기간 만료일 */
   inspection_due: string | null;
   inspection_cycle_months: number | null;
-  /** 알림 받을 직원 이름 「김영일, 마성수」 (관리자는 늘 받음) */
+  /** 알림 받을 직원 이름 「직원가, 직원나」 (관리자는 늘 받음) */
   inspection_notify: string | null;
 }
 

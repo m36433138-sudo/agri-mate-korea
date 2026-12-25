@@ -42,8 +42,8 @@ describe("riskSummary / orphanPermissions", () => {
 describe("permissionOverview", () => {
   const users = [
     { id: "u-admin", name: "사장", team: null, role: "admin" },
-    { id: "u1", name: "김영일", team: "기사팀", role: "employee" },
-    { id: "u2", name: "마성수", team: "사무팀", role: "employee", resigned: true },
+    { id: "u1", name: "직원가", team: "기사팀", role: "employee" },
+    { id: "u2", name: "직원나", team: "사무팀", role: "employee", resigned: true },
     { id: "c1", name: "고객", team: null, role: "customer" },
   ];
   it("lists who holds each permission, matching old employees.id rows like has_permission", () => {
@@ -55,10 +55,10 @@ describe("permissionOverview", () => {
       { employee_id: "u2", permission_key: "view_customers", is_allowed: false }, // 모든 직원 공통은 못 끈다
     ], { e1: "u1" });
     expect(o.admins.map((a) => a.name)).toEqual(["사장"]);
-    expect(o.people.map((p) => p.name)).toEqual(["김영일", "마성수"]);
-    expect(o.holders.delete_diagrams.map((p) => p.name)).toEqual(["김영일"]);
-    expect(o.holders.manage_receivables.map((p) => p.name)).toEqual(["김영일"]);
+    expect(o.people.map((p) => p.name)).toEqual(["직원가", "직원나"]);
+    expect(o.holders.delete_diagrams.map((p) => p.name)).toEqual(["직원가"]);
+    expect(o.holders.manage_receivables.map((p) => p.name)).toEqual(["직원가"]);
     expect(o.holders.view_customers).toHaveLength(2);
-    expect(o.resignedWithRisk.map((p) => p.name)).toEqual(["마성수"]);
+    expect(o.resignedWithRisk.map((p) => p.name)).toEqual(["직원나"]);
   });
 });

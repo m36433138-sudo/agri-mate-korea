@@ -72,9 +72,9 @@ describe("helpers", () => {
     expect(toYmd("모름")).toBeNull();
   });
   it("splitPeople", () => {
-    expect(splitPeople("김영일, 마성수")).toEqual(["김영일", "마성수"]);
+    expect(splitPeople("직원가, 직원나")).toEqual(["직원가", "직원나"]);
     expect(splitPeople("홍길동/김철수")).toEqual(["홍길동", "김철수"]);
-    expect(splitPeople("유호상 이동진")).toEqual(["유호상", "이동진"]);
+    expect(splitPeople("직원다 직원라")).toEqual(["직원다", "직원라"]);
     expect(splitPeople(null)).toEqual([]);
   });
   it("repairBranch: 부품 창고 → 기사 소속 → 모름", () => {

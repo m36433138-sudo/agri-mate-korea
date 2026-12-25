@@ -21,7 +21,7 @@ export type BoardWork = {
   serial?: string | null;
 };
 
-/** 비교용 이름: 공백·괄호 덧말을 뗀다 (「김대일(관산)」 → 「김대일」) */
+/** 비교용 이름: 공백·괄호 덧말을 뗀다 (「고객가(관산)」 → 「고객가」) */
 export function nameCore(name: string | null | undefined): string {
   return (name ?? "")
     .replace(/\([^()]*\)|\[[^[\]]*\]/g, "")

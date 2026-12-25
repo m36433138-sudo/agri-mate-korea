@@ -6,7 +6,7 @@ const sale: PartSaleRow = {
   id: "3f2a9c10-0000-0000-0000-000000000000", sale_date: "2026-11-24", branch: "강진", customer_id: "c1", buyer_name: null, buyer_phone: null,
   subtotal: 128000, discount: 8000, total_amount: 120000, payment_mode: "partial", paid_amount: 50000, payment_method: "계좌이체", notes: "<다음 주 추가 주문>",
   created_at: "2026-11-24T01:00:00Z",
-  customers: { id: "c1", name: "김정균", phone: "010-9261-3103", address: "강진군 대구면 백사1길 72" },
+  customers: { id: "c1", name: "고객가", phone: "010-5555-6666", address: "강진군 대구면 예시1길 12" },
   part_sale_items: [
     { id: "i1", sale_id: "s", branch: "강진", part_code: "119305-35170", part_name: "엔진오일 필터", quantity: 2, unit_price: 14000 },
     { id: "i2", sale_id: "s", branch: "강진", part_code: "1A8060-00600", part_name: "V벨트", quantity: 1, unit_price: 100000 },
@@ -18,7 +18,7 @@ describe("부품 판매 거래명세서", () => {
     expect(partSaleDocNumber(sale)).toBe("PS-261124-3F2A");
   });
   it("YANMAR 마크, 금액 한글, 공급가액·부가세, 미수금 청구", () => {
-    const html = partSaleHtml(sale, { company: { company_name: "주식회사 광문지점", business_number: "415-85-23430", ceo_name: "안정미", stamp_url: "data:image/png;base64,AAA" } });
+    const html = partSaleHtml(sale, { company: { company_name: "주식회사 광문지점", business_number: "123-45-67890", ceo_name: "대표가", stamp_url: "data:image/png;base64,AAA" } });
     expect(html).toContain(">YANMAR<");
     expect(html).toContain("일금 일십이만원정");
     expect(html).toContain("109,091원"); // 공급가액

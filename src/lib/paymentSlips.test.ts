@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { groupPaymentSlips, quickRanges, roundingDiscount, slipSummary, slipTotals } from "./paymentSlips";
 
 const row = (o: Partial<Parameters<typeof groupPaymentSlips>[0][number]>) => ({
-  id: "x", amount: 0, paid_date: "2026-11-30", method: null, notes: null, customer_id: "c1", customer_name: "이용남", ...o,
+  id: "x", amount: 0, paid_date: "2026-11-30", method: null, notes: null, customer_id: "c1", customer_name: "고객가", ...o,
 });
 
 describe("입금전표", () => {
@@ -11,13 +11,13 @@ describe("입금전표", () => {
       row({ id: "a", batch_id: "b1", amount: 2000000, method: "계좌이체", bank_account: "농협 301-0151", created_at: "2026-11-30T05:00:00Z" }),
       row({ id: "b", batch_id: "b1", amount: 50000, method: "할인", is_discount: true, created_at: "2026-11-30T05:00:00Z" }),
       row({ id: "c", batch_id: "b1", amount: 30000, method: "계좌이체", created_at: "2026-11-30T05:00:00Z" }),
-      row({ id: "d", amount: 1360000, method: "현금", customer_id: "c2", customer_name: "고동길", created_at: "2026-11-30T06:00:00Z" }),
-      row({ id: "e", batch_id: "b2", amount: 190, is_discount: true, customer_id: "c3", customer_name: "채용백", paid_date: "2026-11-29" }),
+      row({ id: "d", amount: 1360000, method: "현금", customer_id: "c2", customer_name: "고객나", created_at: "2026-11-30T06:00:00Z" }),
+      row({ id: "e", batch_id: "b2", amount: 190, is_discount: true, customer_id: "c3", customer_name: "고객다", paid_date: "2026-11-29" }),
     ]);
     expect(slips.map((s) => [s.key, s.customer_name, s.amount, s.discount, s.method, s.bank])).toEqual([
-      ["d", "고동길", 1360000, 0, "현금", null],
-      ["b1", "이용남", 2030000, 50000, "계좌이체", "농협 301-0151"],
-      ["b2", "채용백", 0, 190, "할인", null],
+      ["d", "고객나", 1360000, 0, "현금", null],
+      ["b1", "고객가", 2030000, 50000, "계좌이체", "농협 301-0151"],
+      ["b2", "고객다", 0, 190, "할인", null],
     ]);
     expect(slipTotals(slips)).toEqual({ count: 3, amount: 3390000, discount: 50190 });
   });

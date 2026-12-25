@@ -10,12 +10,12 @@ describe("trashDetail", () => {
 
 describe("filterTrash", () => {
   const rows = [
-    { title: "예취부 341", model_name: "YH7140", deleted_by_name: "김영일" },
-    { title: "엔진 커버", model_name: "YT5113", deleted_by_name: "마성수" },
+    { title: "예취부 341", model_name: "YH7140", deleted_by_name: "직원가" },
+    { title: "엔진 커버", model_name: "YT5113", deleted_by_name: "직원나" },
   ];
   it("matches title, model and who deleted it, ignoring spaces and case", () => {
     expect(filterTrash(rows, "yh 7140")).toHaveLength(1);
-    expect(filterTrash(rows, "마성수")[0].title).toBe("엔진 커버");
+    expect(filterTrash(rows, "직원나")[0].title).toBe("엔진 커버");
     expect(filterTrash(rows, "예취")).toHaveLength(1);
     expect(filterTrash(rows, "  ")).toHaveLength(2);
   });

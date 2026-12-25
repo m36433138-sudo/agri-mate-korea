@@ -4,7 +4,7 @@ import { repairSaveProblems } from "./repairSaveHint";
 
 describe("maskPersonal", () => {
   it("전화·주민번호·계좌는 가리고 부품번호·날짜·금액은 둔다", () => {
-    expect(maskPersonal("송도우 01054465155")).toBe("송도우 010-****-5155");
+    expect(maskPersonal("고객가 01055556666")).toBe("고객가 010-****-6666");
     expect(maskPersonal("010-1234-5678 / 061-862-1234")).toBe("010-****-5678 / 061-****-1234");
     expect(maskPersonal("주민 800101-1234567, 8001011234567")).toBe("주민 ******-*******, *************");
     expect(maskPersonal("농협 301-0000-1234-11")).toBe("농협 301…11");
@@ -50,14 +50,14 @@ describe("screenSnapshot", () => {
         <label>수리 내용 *<textarea></textarea></label>
         <button disabled>저장</button>
         <p>기계·수리일·수리 내용을 넣으면 저장할 수 있어요</p>
-        <p>고객 01054465155</p>
+        <p>고객 01055556666</p>
       </div>
       <div role="dialog" data-state="open" data-help-panel><h2>도우미</h2><p>무엇을 도와드릴까요</p></div>`;
     const s = screenSnapshot(document);
     expect(s.title).toBe("수리 이력 추가");
     expect(s.lines).toEqual([
       "## 수리 이력 추가", "수리일 *: 「2026-12-02」", "다른 기계 검색...: 「YH400」", "수리 내용 *: 비어 있음",
-      "버튼 「저장」 (눌리지 않음)", "기계·수리일·수리 내용을 넣으면 저장할 수 있어요", "고객 010-****-5155",
+      "버튼 「저장」 (눌리지 않음)", "기계·수리일·수리 내용을 넣으면 저장할 수 있어요", "고객 010-****-6666",
     ]);
   });
 });

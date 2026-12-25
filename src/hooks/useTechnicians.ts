@@ -26,5 +26,5 @@ export function useTechnicians() {
   return { ...q, data };
 }
 
-/** 「김영일, 마성수」 같은 담당자 칸을 사람 이름 목록으로 */
+/** 「직원가, 직원나」 같은 담당자 칸을 사람 이름 목록으로 */
 export const splitNames = (v: string | null | undefined) => (v ?? "").split(/[,·/]+|\s{2,}/).map((s) => s.trim()).filter(Boolean);

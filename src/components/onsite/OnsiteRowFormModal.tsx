@@ -160,7 +160,7 @@ export function OnsiteRowFormModal({ open, onClose, visit, defaults, canDelete, 
           </div>
           <div className="sm:col-span-2 space-y-1.5">
             <Label>주소</Label>
-            <Input value={form.address} onChange={(e) => set("address", e.target.value)} placeholder="예: 대구면 백사1길 72 (읍·면부터 적어도 돼요)" />
+            <Input value={form.address} onChange={(e) => set("address", e.target.value)} placeholder="예: 대구면 사당리 123-4 (읍·면부터 적어도 돼요)" />
           </div>
 
           <div className="space-y-1.5">

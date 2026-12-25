@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addMonths, evaluatePromises, monthSummary, nextPromise, payEvents, quickDates, splitPromise, type PaymentPromise } from "./promises";
 
 const p = (o: Partial<PaymentPromise>): PaymentPromise => ({
-  id: "x", customer_id: "c1", promised_on: "2026-12-15", amount: 1000000, note: null, status: "open", made_on: "2026-12-01", created_by_name: "안정미", ...o,
+  id: "x", customer_id: "c1", promised_on: "2026-12-15", amount: 1000000, note: null, status: "open", made_on: "2026-12-01", created_by_name: "대표가", ...o,
 });
 
 describe("입금 약속", () => {

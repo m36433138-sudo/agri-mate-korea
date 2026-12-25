@@ -70,7 +70,7 @@ export function toYmd(v: string | null | undefined): string | null {
   return d ? ymd(d) : null;
 }
 
-/** 「김영일, 마성수」「홍길동/김철수」「유호상 이동진」 → 사람 이름 목록 */
+/** 「직원가, 직원나」「홍길동/김철수」「직원다 직원라」 → 사람 이름 목록 */
 export const splitPeople = (raw: string | null | undefined) =>
   (raw ?? "").split(/[,/·&+×]+|\s+/).map((s) => s.trim()).filter(Boolean);
 
