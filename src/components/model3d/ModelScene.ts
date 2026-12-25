@@ -163,9 +163,11 @@ export class ModelScene extends Stage {
       p.ghost = own && (g ? g.ghost.includes(p.name) : (next.side ? next.xray : marks.length > 0) && m.shells.includes(p.name));
       p.to.copy(vec(spread[p.name] ?? [0, 0, 0])).multiplyScalar(M * (g ? next.explode : 0));
       if (!own) continue;
-      const on = marks.includes(p.name) || (!!next.side && !!next.selected && meshPart(p.name) === next.selected), lines = this.edges(p);
+      const on = marks.includes(p.name) || (!!next.side && !!next.selected && meshPart(p.name) === next.selected);
       p.mesh.material = on ? this.kit.lit : p.ghost ? this.kit.ghost : this.kit.solid;
-      lines.material = on ? this.kit.litLine : p.ghost ? this.kit.ghostLine : this.kit.line;
+      // 모서리 선은 비치는 것과 고른 것에만: 다 그으면 그림책처럼 보인다
+      if (on || p.ghost) this.edges(p).material = on ? this.kit.litLine : this.kit.ghostLine;
+      if (p.lines) p.lines.visible = on || p.ghost;
       p.mesh.renderOrder = p.ghost ? 2 : 0;
     }
     for (const x of this.extras) {
@@ -173,7 +175,8 @@ export class ModelScene extends Stage {
       if (x.kind === "ghost") continue;
       const on = x.kind === "zone" && x.name === next.selected;
       x.mesh.material = on ? this.kit.lit : this.kit.solid;
-      x.lines.material = on ? this.kit.litLine : this.kit.line;
+      x.lines.material = this.kit.litLine;
+      x.lines.visible = on;
     }
     const tiltTo = g ? 0 : this.rest;
     if (sameScene && was.explode === next.explode) {

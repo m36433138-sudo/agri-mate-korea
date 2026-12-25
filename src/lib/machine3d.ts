@@ -90,7 +90,8 @@ const AREAS: Area[] = [
   { key: "rear", name: "뒤차축 · 뒷바퀴", hint: "후차축케이스, 사이드클러치, 후륜", tag: "rwheel", dir: [1, 0.5, 0.9] },
   { key: "shafts", name: "구동축 · 시일", hint: "미션에서 뒤차축과 식부부로 가는 축, 오일시일", tag: "rshaft", dir: [0.7, 1, -0.25], around: ["mission", "jointframe", "rear", "pto"] },
   { key: "lift", name: "승강 · PTO", hint: "승강실린더, 링크, 히치, P.T.O. 케이스, 롤링", tag: "links", dir: [0.8, 0.7, 1] },
-  { key: "planting", name: "식부부", hint: "로터, 식부암, 베벨케이스, 플로트, 정지로터", tag: "rotor", dir: [1, 0.55, 0.8] },
+  { key: "planting", name: "식부부", hint: "로터, 식부암, 베벨케이스, 플로트", tag: "rotor", dir: [1, 0.55, 0.8] },
+  { key: "leveler", name: "정지로터", hint: "노란 정지로터, 구동축, 와이어, 로터커버", tag: "levelrotor", dir: [-0.75, 0.75, 1], around: ["floats", "rear"] },
   { key: "table", name: "묘탑재대", hint: "묘탑재대, 벨트, 묘누름, 가이드레일, 가로이송, 유니트클러치", tag: "table", dir: [1, 0.6, 0.75] },
   { key: "marker", name: "마커 · 예비묘", hint: "예비묘탑재대, 후사경, 센터·사이드·풍차 마커", tag: "trays", dir: [-1, 0.45, 1] },
   { key: "fert", name: "측조시비기", hint: "호퍼, 롤구동, 블로워, 비료 호스, 작구", tag: "hopper", dir: [-0.8, 0.55, 1] },
@@ -169,7 +170,7 @@ const UNITS_8: Unit[] = [
   u("planting", "center", "센터케이스", "식부부 가운데 기어케이스", "103", INSIDE),
   u("planting", "pshafts", "식부 횡축", "센터케이스에서 로터로", "107", INSIDE),
   u("planting", "floats", "플로트", "센터·사이드 플로트, 식부깊이", "122 123 124 125"),
-  u("planting", "levelrotor", "정지로터", "로터, 구동축, 와이어, 커버", "113+243 114 115 116 117"),
+  u("leveler", "levelrotor", "정지로터", "로터, 구동축, 와이어, 커버", "113+243 114 115 116 117"),
   u("planting", "pframe", "식부부 뒤틀", "묘탑재대를 받치는 틀", "159 160+161", INSIDE),
   u("planting", "guards", "사이드범퍼", "양옆 범퍼", "162"),
   u("planting", "pickup", "레버 · 승강센서", "레버가이드, 승강센서, 레이크, 픽업 조정", "126 127 128 129", INSIDE),
@@ -416,4 +417,18 @@ export function placeChips(items: readonly ChipIn[], view: { w: number; h: numbe
     }
   }
   return out;
+}
+/** 이름표를 위에 둘 것과 아래에 둘 것으로 나눈다: 가리키는 자리가 높은 것부터 반을 위로. 한쪽만 줄이 늘어나면 가운데 것 한두 개를 반대쪽으로 보낸다 */
+export function splitChips(items: readonly Omit<ChipIn, "up">[], view: { w: number; h: number; top: number }): Set<string> {
+  const sorted = [...items].sort((a, b) => a.y - b.y), half = Math.ceil(sorted.length / 2);
+  const upTo = (n: number) => new Set(sorted.slice(0, n).map((i) => i.key));
+  let best = upTo(half), least = Infinity;
+  for (const n of [half, half + 1, half - 1, half + 2, half - 2]) {
+    if (n < 0 || n > sorted.length) continue;
+    const keys = upTo(n), chips = placeChips(items.map((i) => ({ ...i, up: keys.has(i.key) })), view);
+    const rows = (up: boolean) => new Set(chips.filter((c) => c.up === up).map((c) => c.ly)).size;
+    const cost = Math.max(rows(true), rows(false)) * 10 + rows(true) + rows(false);
+    if (cost < least) { best = keys; least = cost; }
+  }
+  return best;
 }

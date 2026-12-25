@@ -1,4 +1,4 @@
-import { AmbientLight, Box3, BufferAttribute, BufferGeometry, DirectionalLight, Matrix4, Mesh, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3 } from "three";
+import { Box3, BufferAttribute, BufferGeometry, DirectionalLight, HemisphereLight, Matrix4, Mesh, PerspectiveCamera, Raycaster, Scene, Sphere, Vector2, Vector3 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
@@ -6,6 +6,8 @@ import { edgeLines } from "@/lib/meshEdges";
 import type { Bounds, Vec } from "@/lib/model3d";
 import { dropModel, fetchModel } from "@/lib/modelFiles";
 import { restEngine, takeEngine, type Engine, type Kit } from "./engine";
+import { addFinish } from "./look";
+import { SOLID } from "./shade";
 
 export const M = 0.001;             // 모형은 m, 규칙은 mm
 const FOV = 28;
@@ -34,6 +36,7 @@ async function readParts(file: string): Promise<Source[]> {
   gltf.scene.traverse((o) => {
     if (!(o as Mesh).isMesh) return;
     const geometry = (o as Mesh).geometry as BufferGeometry, matrix = o.matrixWorld.clone();
+    addFinish(geometry, o.name);
     out.push({ name: o.name, geometry, matrix, box: boundsOf(geometry, matrix) });
   });
   return out;
@@ -57,6 +60,14 @@ export abstract class Stage {
   protected scene = new Scene();
   protected camera = new PerspectiveCamera(FOV, 1, 0.05, 30);
   protected controls: OrbitControls;
+  private sun = new DirectionalLight("#fff4e2", 2.3);
+  /** 지금 보이는 것들의 모습. 달라졌을 때만 그림자를 다시 만든다 */
+  private pose = "";
+  /** 이어서 그린 앞 장면들 사이의 시간(ms) */
+  private gaps: number[] = [];
+  private last = 0;
+  private stilled = 0;
+  private around = new Sphere();
   protected size = { w: 1, h: 1 };
   protected calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   /** 손으로 돌리거나 키웠다: 칸 크기가 바뀌어도 다시 맞추지 않는다 */
@@ -77,11 +88,13 @@ export abstract class Stage {
     host.appendChild(el);
     el.addEventListener("webglcontextlost", () => { if (!this.gone) this.on.lost(); }, { signal: this.away.signal });
     this.scene.environment = this.engine.env;
-    const sun = new DirectionalLight("#ffffff", 1.5);
-    sun.position.set(1.2, 2.2, 1.6);
-    const back = new DirectionalLight("#ffffff", 0.7);
-    back.position.set(-1.5, 1, -1.4);
-    this.scene.add(sun, back, new AmbientLight("#ffffff", 0.25));
+    this.scene.environmentIntensity = 0.85;
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.radius = 2.2;
+    const back = new DirectionalLight("#dbe7ff", 0.8);
+    back.position.set(-1.5, 0.9, -1.4);
+    this.scene.add(this.sun, this.sun.target, back, new HemisphereLight("#f4f8ff", "#6b645a", 0.35), this.engine.ground.group);
     this.controls = new OrbitControls(this.camera, el);
     this.controls.enableDamping = !this.calm;
     this.controls.dampingFactor = 0.12;
@@ -103,7 +116,21 @@ export abstract class Stage {
   /** 처음 보던 각도로 */
   abstract home(): void;
 
+  /** 모형을 받는 동안 재질 프로그램을 미리 준비한다: 받은 다음에 하면 그동안 화면이 멈춘다 */
+  private async warm() {
+    const g = new BufferGeometry();
+    for (const [name, size] of [["position", 3], ["normal", 3], ["color", 3], ["finish", 4]] as const) g.setAttribute(name, new BufferAttribute(new Float32Array(size * 3), size));
+    const own = [this.kit.solid, this.kit.near, this.kit.lit].map((m) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; return o; });
+    this.scene.add(...own);
+    const { renderer, shade } = this.engine, wait = renderer.compileAsync(this.scene, this.camera);
+    shade.warm();
+    this.scene.remove(...own);
+    await Promise.race([wait, new Promise((done) => setTimeout(done, 4000))]);
+    g.dispose();
+  }
+
   protected async parts(file: string): Promise<Source[]> {
+    const warm = this.warm();
     let p = read.get(file);
     if (!p) {
       p = readParts(file);
@@ -112,6 +139,7 @@ export abstract class Stage {
       read.set(file, p);
       p.catch(() => read.delete(file));
     }
+    await warm;
     return p;
   }
 
@@ -221,13 +249,72 @@ export abstract class Stage {
       if (t >= 1) this.move = null;
       this.draw();
     } else this.controls.update();
-    this.engine.renderer.render(this.scene, this.camera);
+    this.render(this.pace());
     this.on.frame();
   };
 
+  /** 바닥을 깔지: 기계가 제 모습으로 서 있을 때만 */
+  protected get grounded() { return false; }
+  /** 돌리는 동안 버벅이는 기기에서는 움직일 때만 가볍게 그리고, 멈추면 제대로 그린다. true면 가볍게 */
+  private pace() {
+    const now = performance.now(), gap = now - this.last, e = this.engine;
+    this.last = now;
+    if (gap > 250) { this.gaps = []; return false; }
+    this.gaps.push(gap);
+    if (this.gaps.length > 9) this.gaps.shift();
+    if (!e.slow && this.gaps.length === 9 && [...this.gaps].sort((a, b) => a - b)[4] > 38) e.slow = true;
+    if (!e.slow) return false;
+    clearTimeout(this.stilled);
+    this.stilled = window.setTimeout(() => { this.last = 0; this.draw(); }, 160);
+    return true;
+  }
+  private render(light: boolean) {
+    const { renderer, shade, ground } = this.engine, { solid, lit, near } = this.kit, own: Mesh[] = [];
+    let pose = this.grounded ? "g" : "";
+    this.scene.updateMatrixWorld();
+    this.scene.traverseVisible((o) => {
+      const m = o as Mesh;
+      if (!m.isMesh || (m.material !== solid && m.material !== lit && m.material !== near)) { if (m.isMesh) m.layers.disable(SOLID); return; }
+      own.push(m);
+      const e = m.matrixWorld.elements;
+      pose += `${m.id},${e[12].toFixed(4)},${e[13].toFixed(4)},${e[14].toFixed(4)};`;
+    });
+    if (pose !== this.pose) {
+      this.pose = pose;
+      const all = new Box3(), one = new Box3();
+      for (const m of own) {
+        m.layers.enable(SOLID);
+        m.castShadow = m.receiveShadow = true;
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        all.union(one.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld));
+      }
+      all.getBoundingSphere(this.around);
+      this.light();
+      ground.group.visible = this.grounded && own.length > 0;
+      if (ground.group.visible) ground.update(this.scene, all);
+      renderer.shadowMap.needsUpdate = true;
+    }
+    const ratio = light ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
+    if (light || !own.length) shade.skip(); else shade.update(this.scene, this.camera, this.around.radius * 0.075);
+    renderer.render(this.scene, this.camera);
+  }
+  /** 해를 보이는 것에 딱 맞춘다: 비추는 넓이가 좁을수록 그림자가 또렷하다 */
+  private light() {
+    const { center, radius } = this.around, s = this.sun.shadow, c = s.camera;
+    this.sun.target.position.copy(center);
+    this.sun.position.copy(center).add(new Vector3(-0.55, 1.35, 0.8).normalize().multiplyScalar(radius * 2));
+    Object.assign(c, { left: -radius, right: radius, top: radius, bottom: -radius, near: radius * 0.9, far: radius * 3.2 });
+    c.updateProjectionMatrix();
+    s.normalBias = radius * 0.004;
+    s.bias = -0.0004;
+  }
+
   dispose() {
     this.gone = true;
+    this.engine.ground.group.removeFromParent();
     cancelAnimationFrame(this.raf);
+    clearTimeout(this.stilled);
     this.watch.disconnect();
     this.controls.dispose();
     const done = new Set<BufferGeometry>();

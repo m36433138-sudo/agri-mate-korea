@@ -1,6 +1,6 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { cn } from "@/lib/utils";
-import { placeChips, unitsOf, type Machine } from "@/lib/machine3d";
+import { placeChips, splitChips, unitsOf, type Machine } from "@/lib/machine3d";
 import { CanvasState, type LoadState } from "./CanvasState";
 import { whenPainted } from "./engine";
 import { MachineScene, type MachineView } from "./MachineScene";
@@ -57,10 +57,7 @@ export function MachineCanvas({ machine, view, names, note, onPick, onArea, hand
       return;
     }
     const all = tags.flatMap((t) => { const p = s.spot(t.unit), b = chips.current.get(t.id); return p && b ? [{ key: t.id, x: p.x, y: p.y, w: b.offsetWidth }] : []; });
-    if (!s.moving && all.length && up.current?.of !== tags) {
-      const sorted = [...all].sort((a, b) => a.y - b.y);
-      up.current = { of: tags, keys: new Set(sorted.slice(0, Math.ceil(sorted.length / 2)).map((i) => i.key)) };
-    }
+    if (!s.moving && all.length && up.current?.of !== tags) up.current = { of: tags, keys: splitChips(all, { ...s.box, top: TOP }) };
     const hide = !names || s.moving || up.current?.of !== tags;
     const placed = new Map(hide ? [] : placeChips(all.map((i) => ({ ...i, up: up.current!.keys.has(i.key) })), { ...s.box, top: TOP }).map((c) => [c.key, c]));
     for (const t of tags) {
@@ -111,7 +108,7 @@ export function MachineCanvas({ machine, view, names, note, onPick, onArea, hand
           {tags.map((t) => (
             <button key={t.id} type="button" title={t.title} aria-label={t.title} aria-pressed={view.area ? chosen === t.id : undefined} onClick={t.go} style={{ visibility: "hidden" }}
               ref={(e) => { if (e) chips.current.set(t.id, e); else chips.current.delete(t.id); }}
-              className={cn("absolute left-0 top-0 whitespace-nowrap text-[11px] font-bold shadow-sm ring-1", view.apart ? "rounded-lg px-1.5 py-1" : "h-8 rounded-full px-1.5 min-[380px]:px-2.5 min-[380px]:text-xs",
+              className={cn("absolute left-0 top-0 whitespace-nowrap text-[11px] font-bold shadow-sm ring-1", view.apart ? "rounded-lg px-1.5 py-1" : "h-8 rounded-full px-1.5 min-[430px]:px-2.5 min-[430px]:text-xs",
                 chosen === t.id ? "z-10 bg-amber-400 text-black ring-amber-500" : view.area ? "bg-card text-primary ring-primary/50" : "bg-primary/90 text-primary-foreground ring-primary")}>
               {view.apart ? t.text.split(" · ").map((x) => <span key={x} className="block leading-[14px]">{x}</span>) : t.text}
             </button>

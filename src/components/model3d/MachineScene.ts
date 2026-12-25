@@ -67,7 +67,6 @@ export class MachineScene extends Stage {
     this.camera.near = 0.1;
     this.camera.far = 80;
     this.kit.ghost.opacity = 0.1;
-    this.kit.line.opacity = 0.5;
     this.kit.shell.opacity = 0.2;
     this.kit.shellLine.opacity = 0.3;
     this.kit.litLine.transparent = true;
@@ -81,6 +80,7 @@ export class MachineScene extends Stage {
     [c.minPolarAngle, c.maxPolarAngle] = on ? [Math.max(0, s.phi - TURN), Math.min(Math.PI, s.phi + TURN)] : [0, Math.PI];
   }
   protected get ready() { return this.pieces.length > 0; }
+  protected get grounded() { return !this.view.area && !this.view.apart && this.pieces.every((p) => p.off.lengthSq() < 1e-8); }
   protected refit() {
     const going = this.moving;   // 벌리는 도중에 칸이 커졌으면 새 자리로 이어서 간다
     if (!going) this.stop();
@@ -96,7 +96,7 @@ export class MachineScene extends Stage {
       const unit = unitOfMesh(f.name);
       const of = unitOf(this.machine, unit), part = pieceOfMesh(f.name);
       if (!of || (this.machine.strict && part && !of.pieces?.[part])) continue;   // 이 모델에는 없는 것 (자율주행 장치는 G 모델만, 유압감도 레버는 VP60만)
-      const mesh = new Mesh(f.geometry, this.kit.paint);
+      const mesh = new Mesh(f.geometry, this.kit.solid);
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(f.matrix);
       this.scene.add(mesh);
@@ -129,7 +129,7 @@ export class MachineScene extends Stage {
       if (p.lid && !next.apart && p.shown === "solid") p.shown = next.bare ? null : p.unit === next.selected && (!this.part || p.part === this.part) ? "shell" : "solid";
       p.mesh.visible = !!p.shown;
       p.mesh.renderOrder = p.shown === "solid" ? 0 : 2;
-      p.mesh.material = p.shown === "solid" && p.unit === next.selected ? (this.lit(p) ? this.kit.lit : this.kit.near) : p.shown === "solid" ? this.kit.paint : p.shown ? this.kit[p.shown] : this.kit.ghost;
+      p.mesh.material = p.shown === "solid" && p.unit === next.selected ? (this.lit(p) ? this.kit.lit : this.kit.near) : p.shown === "solid" ? this.kit.solid : p.shown ? this.kit[p.shown] : this.kit.ghost;
       if (p.lines) this.dress(p);
     }
     if (first || was.area !== next.area || was.apart !== next.apart) {
@@ -200,21 +200,23 @@ export class MachineScene extends Stage {
     }
   }
   private lit(p: Piece) { return p.unit === this.view.selected && (!this.part || p.part === this.part); }
+  /** 모서리 선은 비치는 것과 고른 것에만: 다 그으면 그림책처럼 보인다 */
+  private lined(p: Piece) { return p.shown === "shell" || (p.shown === "solid" && this.lit(p)); }
   private dress(p: Piece) {
-    p.lines!.visible = p.shown === "solid" || p.shown === "shell";
-    p.lines!.material = p.shown === "shell" ? this.kit.shellLine : this.lit(p) ? this.kit.litLine : this.kit.line;
+    p.lines!.visible = this.lined(p);
+    p.lines!.material = p.shown === "shell" ? this.kit.shellLine : this.kit.litLine;
   }
   /** 모서리 선은 보이는 것부터 조금씩 만든다: 한꺼번에 만들면 휴대폰이 한동안 멈춘다 */
   private outline() {
     if (this.later || this.gone) return;
-    const todo = this.pieces.filter((p) => (p.shown === "solid" || p.shown === "shell") && !p.lines);
+    const todo = this.pieces.filter((p) => this.lined(p) && !p.lines);
     if (!todo.length) return;
     this.later = window.setTimeout(() => {
       this.later = 0;
       if (this.gone) return;
       const until = performance.now() + 12;
       for (const p of todo) {
-        p.lines = new LineSegments(edgesOf(p.mesh.geometry, EDGE), this.kit.line);
+        p.lines = new LineSegments(edgesOf(p.mesh.geometry, EDGE), this.kit.litLine);
         p.lines.matrixAutoUpdate = false;
         this.place(p);
         this.scene.add(p.lines);

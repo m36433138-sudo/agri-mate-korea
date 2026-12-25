@@ -3,7 +3,7 @@ import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { YH6115, YH6140 } from "./combine3d";
 import { WHOLE_FIGS, YH6115_ALL, YH6140_ALL } from "./combineWhole3d";
-import { ALL_MACHINES, MACHINES, VP60, VP60DX, VP60SDX, YR06, YR08, YR6D, YR6DAG, YR8D, YR8DA, YR8DAG, areaOf, closeUpOf, figIn, figName, figText, inMachineBook, isEngineSheet, isLid, modelsOfBook, machinePath, placeChips, placesOf, seeThrough, specOf, titleIn, unitOf, wholeOf, unitOfFig, unitOfMesh, unitsOf, versionsOf, type Machine, nearOf, pieceOfFig, pieceOfMesh, piecesOf } from "./machine3d";
+import { ALL_MACHINES, MACHINES, VP60, VP60DX, VP60SDX, YR06, YR08, YR6D, YR6DAG, YR8D, YR8DA, YR8DAG, areaOf, closeUpOf, figIn, figName, figText, inMachineBook, isEngineSheet, isLid, modelsOfBook, machinePath, placeChips, splitChips, placesOf, seeThrough, specOf, titleIn, unitOf, wholeOf, unitOfFig, unitOfMesh, unitsOf, versionsOf, type Machine, nearOf, pieceOfFig, pieceOfMesh, piecesOf } from "./machine3d";
 import { MENU_3D, MODELS_3D, closerPath, SHOWN_3D, detailsOf, model3dOf, modelPath, openPath, placePath, shown3dOf } from "./models3d";
 
 /** 모형 파일의 조각 이름 (GLB 머리말만 읽는다) */
@@ -351,5 +351,23 @@ describe.each([YR8D, YR8DAG, YH6115_ALL, YH6115].map((m) => [m.label, m.areas] a
   });
   it("가운데는 기계를 보이게 비워 둔다", () => {
     expect(chips.filter((c) => c.ly > view.top + 120 && c.ly < view.h - 120)).toEqual([]);
+  });
+});
+
+describe("이름표를 위아래로 나누기", () => {
+  const view = { w: 374, h: 440, top: 52 };
+  const chips = (up: number[], down: number[]) => [...up, ...down].map((w, i) => ({ key: `${i}`, x: 20 + (i % 8) * 40, y: i, w }));
+  it("두 줄에 들어가면 반반 (YR08)", () => {
+    expect(splitChips(chips([110, 60, 86, 74, 114, 86, 86, 74], [82, 108, 86, 122, 94, 110, 100, 60]), view).size).toBe(8);
+  });
+  it("아래만 세 줄이 되면 가장 위의 것을 위로 보내 양쪽을 두 줄로 맞춘다", () => {
+    const items = chips([100, 60, 60, 60, 60, 60, 60, 60], [120, 80, 90, 90, 90, 90, 80, 80]), up = splitChips(items, view);
+    expect([...up]).toEqual(["0", "1", "2", "3", "4", "5", "6", "7", "8"]);
+    const placed = placeChips(items.map((i) => ({ ...i, up: up.has(i.key) })), view);
+    for (const s of [true, false]) expect(new Set(placed.filter((r) => r.up === s).map((r) => r.ly)).size).toBe(2);
+  });
+  it("이름표가 없거나 하나여도 된다", () => {
+    expect(splitChips([], view).size).toBe(0);
+    expect(splitChips([{ key: "a", x: 1, y: 1, w: 60 }], view).size).toBe(1);
   });
 });
