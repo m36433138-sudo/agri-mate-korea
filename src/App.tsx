@@ -107,7 +107,8 @@ const App = () => (
       <Toaster />
       {/* sonner 알림(매입·미수금 등 여러 화면의 저장·오류 안내) — 없으면 toast.error가 아무것도 안 보인다 */}
       <Sonner position="top-center" richColors closeButton offset="calc(12px + var(--sat, 0px))" />
-      <BrowserRouter>
+      {/* false: 메뉴를 누르면 새 화면을 받는 동안 바로 「불러오는 중」이 보인다 (기본값은 다 받을 때까지 옛 화면에 멈춰 보임) */}
+      <BrowserRouter useTransitions={false}>
         <BackendHealthMonitor />
         <Suspense fallback={<PageLoader />}>
           <Routes>

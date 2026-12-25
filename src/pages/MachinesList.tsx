@@ -31,6 +31,7 @@ import { toastDeleted } from "@/components/trash/undoDelete";
 import AddMachineDialog from "@/components/machines/AddMachineDialog";
 import { cn } from "@/lib/utils";
 import { kindOf, matchesKind, needsSerialCheck, type KindFilter } from "@/lib/machineKind";
+import { todayKst } from "@/lib/kstDate";
 import { useOpenParam } from "@/hooks/useOpenParam";
 
 const CLASSIFICATIONS = ["농업용트랙터", "콤바인", "이앙기", "기타"];
@@ -342,6 +343,7 @@ type BulkMachineRow = { model_name: string; serial_number: string; classificatio
 
 const formatExcelDate = (v: any): string => {
   if (!v) return "";
+  if (v instanceof Date) return todayKst(v);
   if (typeof v === "number") {
     const d = XLSX.SSF.parse_date_code(v);
     return `${d.y}-${String(d.m).padStart(2, "0")}-${String(d.d).padStart(2, "0")}`;
