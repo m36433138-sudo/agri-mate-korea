@@ -231,7 +231,7 @@ export default function Machine3dPage({ id }: { id: string }) {
             </section>
           )}
           <p className="text-xs leading-relaxed text-muted-foreground">
-            {machine.basis ?? `${machine.label} 부품책과 실제 기계 사진, 카탈로그를 보고 비율대로`} 그린 모형이에요. 어디에 무엇이 있는지 보는 용도라 실제 크기와는 달라요. 주문은 꼭 부품번호로 하세요.
+            {machine.label} 부품책과 실제 기계 사진, 카탈로그를 보고 비율대로 그린 모형이에요. 어디에 무엇이 있는지 보는 용도라 실제 크기와는 달라요. 주문은 꼭 부품번호로 하세요.
           </p>
         </div>
       </div>
