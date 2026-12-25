@@ -1,11 +1,13 @@
 import type { Area, Machine, Unit } from "./machine3d";
+import { COMBINE7_NEAR } from "./combine7Near";
 import { COMBINE_NEAR } from "./combineNear";
 import { MODEL_FILES } from "./modelFiles";
 
 /**
- * 콤바인 6조 예취부 3D(YH6115 · YH6140)의 부위표. 모형은 scripts/models/yh6115.py, 쓰는 화면과 규칙은 이앙기 전체(machine3d.ts)와 같다.
- * 부품책 0CNP6-M05021 본체는 YH6115(6조)와 YH7115(7조)가 한 권이다. 표의 수량 칸을 보고 6조에 쓰이는 그림은 figs, 7조에만 쓰이는 그림은 alt에 나눴다.
- * 예취부 그림(14~126 · 207 · 208 · 320 · 328 · 366 · 367 · 372 · 373)은 모두 한 묶음(또는 others)에 한 번씩만 들어간다.
+ * 콤바인 예취부 3D(6조 YH6115 · YH6140, 7조 YH7115 · YH7140)의 부위표. 모형은 scripts/models/yh6115.py, 쓰는 화면과 규칙은 이앙기 전체(machine3d.ts)와 같다.
+ * 부품책은 6조와 7조가 한 권이다(YH6115 · YH7115 본체 0CNP6-M05021). 표의 수량 칸을 보고 6조에 쓰이는 그림은 figs, 7조에만 쓰이는 그림은 alt에 적고,
+ * alt가 있는 묶음에서 두 기종이 같이 쓰는 그림은 BOTH에 적는다. 화면은 이것을 6조(sixOf)와 7조(sevenOf)로 나눠 따로 고르게 한다.
+ * 예취부 그림(14~126 · 207 · 208 · 320 · 328 · 366 · 367 · 372 · 373)은 모두 6조나 7조의 한 묶음(또는 others)에 들어간다.
  */
 const AREAS: Area[] = [
   { key: "cover", name: "커버 · 등", hint: "위 커버, 방진커버, 옆 커버, 옆 등", tag: "topcover", dir: [-1, 0.5, 0.9] },
@@ -20,11 +22,12 @@ const AREAS: Area[] = [
   { key: "tail", name: "종반송 · 보조반송", hint: "뒤로 넘기는 체인과 가이드", tag: "vert", dir: [0.7, 0.8, 1] },
 ];
 
-const u = (area: string, key: string, name: string, hint: string, figs: string, alt = "", more: Partial<Unit> = {}): Unit =>
+type Row = Unit & { /** 7조에만 쓰는 그림 */ alt?: string[] };
+const u = (area: string, key: string, name: string, hint: string, figs: string, alt = "", more: Partial<Unit> = {}): Row =>
   ({ key, area, name, hint, figs: figs.split(" "), ...(alt && { alt: alt.split(" ") }), ...more });
 const COVER = { cover: true }, INSIDE = { inside: true };
 
-const UNITS: Unit[] = [
+const UNITS: Row[] = [
   u("cover", "topcover", "위 커버 · 방진커버", "맨 위 빨간 커버와 뒤쪽 검은 덮개", "14 56", "16", COVER),
   u("cover", "sidecover", "옆 커버", "양옆의 세모난 커버와 받침", "54", "", COVER),
   u("cover", "lamps", "옆 등", "양옆의 등 두 개씩", "55", "", COVER),
@@ -53,7 +56,7 @@ const UNITS: Unit[] = [
   u("drive", "input", "투입케이스", "뒤쪽 풀리로 힘이 들어오는 케이스", "18 38", "28", INSIDE),
   // 일자와 T자는 한 도면(6조 19, 7조 29)에 같이 있다: 부품번호로 가린다. 일자는 6조·7조가 같고 T자는 다르다
   u("drive", "icase", "일자", "투입케이스와 T자를 잇는 관, 도면 3번", "19", "29", { inside: true, parts: ["1E6A80-11201"] }),
-  u("drive", "tcase", "T자", "일자 앞에서 좌우로 갈라짐, 도면 4번", "19 39", "29", { inside: true, parts: ["1E6C70-11211", "1E6C70-11210", "1E6A86-11212", "1E6A86-11213"] }),
+  u("drive", "tcase", "T자", "일자 앞에서 좌우로 갈라짐, 도면 4번", "19 39", "29", { inside: true, parts: ["1E6C70-11211", "1E6C70-11210"] }),
   u("drive", "lcase", "왼쪽 케이스", "T자 앞에서 왼쪽 끝까지", "20", "30", INSIDE),
   u("drive", "rcase", "오른쪽 케이스", "T자 앞에서 오른쪽 끝까지", "24", "34", INSIDE),
   u("drive", "column", "인기 구동 기둥", "왼쪽 케이스에서 인기변속까지 올라가는 관", "25", "35", INSIDE),
@@ -80,7 +83,7 @@ const UNITS: Unit[] = [
   u("low", "lowguide", "왼쪽 하부반송 구동", "스프로켓과 텐션 롤러", "88", "", INSIDE),
 
   u("upper", "upr", "오른쪽 상부반송", "케이스, 체인과 이, 롤러", "95 100", "96 101", INSIDE),
-  u("upper", "upc", "가운데 상부반송", "케이스, 롤러, 구동", "97 104 107", "105 106 108 109 110", INSIDE),
+  u("upper", "upc", "가운데 상부반송", "케이스, 롤러, 구동", "97 104 107", "108 110 105 109 106", INSIDE),
   u("upper", "upl", "왼쪽 상부반송", "케이스, 체인과 이, 롤러", "98 102", "99 103", INSIDE),
   u("upper", "guider", "오른쪽 상부 가이드", "이삭 쪽을 받치는 판", "111", "112", INSIDE),
   u("upper", "guidec", "가운데 상부 가이드", "벼를 모으는 봉", "113", "114", INSIDE),
@@ -94,17 +97,39 @@ const UNITS: Unit[] = [
   u("tail", "link", "연결반송 가이드", "탈곡부로 이어지는 봉", "126", "", INSIDE),
 ];
 
-/** YH6115 · YH7115: 부품책 0CNP6-M05021 본체 */
+const split = (s: string) => s.split(" ");
+/** 6조와 7조가 같이 쓰는 그림 (alt가 있는 묶음에서만 적는다: 나머지 묶음은 두 기종이 같은 그림을 쓴다) */
+const BOTH = { YH6115: "56 50 51 38 39", YH6140: "51 52 39 40" };
+const sixOf = (rows: Row[]): Unit[] => rows.map(({ alt: _alt, ...x }) => x);
+/** 7조는 자리나 개수가 다르다. 레이크인케이스(YH6115 Fig.87)는 6조에만 있다 */
+const WORDS_7: Record<string, Partial<Unit>> = {
+  divider: { hint: "앞 끝에서 벼를 가르는 판, 큰 것 넷과 작은 것 셋" }, pickc: { hint: "가운데 다섯 개" }, frame: { hint: "가로대와 앞으로 뻗은 관 여덟 개" },
+  tcase: { parts: ["1E6A86-11213", "1E6A86-11212"] }, rakedrive: { hint: "T자 앞 구멍에서 곧게 위로, 가운데 반송까지 돌림" },
+  starcr: { hint: "넷째, 다섯째, 여섯째" }, framecr: { hint: "넷째부터 여섯째 스타휠을 잡는 틀" }, framecl: { hint: "둘째, 셋째 스타휠을 잡는 틀과 위에서 내려온 관" },
+  lowc: { hint: "짧은 체인 두 벌, 롤러, 가이드" }, upc: { hint: "왼쪽은 체인 케이스, 오른쪽은 손가락 달린 바퀴" },
+};
+const sevenOf = (rows: Row[], both: string): Unit[] => rows.filter((x) => x.key !== "rakecase").map(({ alt, ...x }) => {
+  const kept = alt ? x.figs.filter((f) => split(both).includes(f)) : x.figs;
+  return { ...x, ...WORDS_7[x.key], figs: alt && kept[0] !== x.figs[0] ? [...alt, ...kept] : [...kept, ...(alt ?? [])] };
+});
+const star = (hint: string): Area[] => AREAS.map((a) => (a.key === "star" ? { ...a, hint } : a));
+const others = (pedal: string, chain: string): Machine["others"] => [{ name: "페달 · 배선", figs: split(pedal) }, { name: "반송체인 한 벌", figs: [chain] }];
+
+/** YH6115 (6조): 부품책 0CNP6-M05021 본체 */
 export const YH6115: Machine = {
-  id: "yh6115", path: "/diagrams/yh6115-head3d", file: MODEL_FILES.yh6115, model: "YH6115 / YH7115", label: "YH6115", book: { part: "본체" },
-  title: "콤바인 예취부", short: "콤바인 예취부", dir: [-1, 0.5, 0.8], areas: AREAS, around: ["frame", "tcase", "icase", "input", "lcase", "rcase"], near: COMBINE_NEAR, units: UNITS,
-  others: [{ name: "페달 · 배선", figs: ["320", "328"] }, { name: "반송체인 한 벌", figs: ["372", "373"] }],
+  id: "yh6115", path: "/diagrams/yh6115-head3d", file: MODEL_FILES.yh6115, model: "YH6115 / YH7115", label: "YH6115", size: "6조", book: { part: "본체" },
+  title: "콤바인 예취부", short: "콤바인 예취부", dir: [-1, 0.5, 0.8], areas: AREAS, around: ["frame", "tcase", "icase", "input", "lcase", "rcase"], near: COMBINE_NEAR, units: sixOf(UNITS),
+  others: others("320 328", "372"),
   rest: "페달, 배선, 반송체인", only: "예취부",
-  alt: { name: "7조", note: "7조(YH7115)에만 쓰는 도면이에요. 모형은 6조라 자리만 참고하세요." },
+};
+/** YH7115 (7조): 같은 책의 7조 그림. 분초판 8개 · 픽업케이스 7개 · 스타휠 7개이고 T자의 왼쪽 팔이 길다. 실물 사진 없이 부품책 그림으로 그렸다 */
+export const YH7115: Machine = {
+  ...YH6115, version: true, m: "YH7115", label: "YH7115", size: "7조", file: MODEL_FILES.yh7115, near: COMBINE7_NEAR, areas: star("스타휠 7개, 끌어모음프레임"), units: sevenOf(UNITS, BOTH.YH6115),
+  others: others("320 328", "373"), basis: "부품책의 7조 그림을 보고, 6조 실물과 견줘 비율대로",
 };
 
 /**
- * YH6140 · YH7140의 그림 번호: 묶음 → [6조, 7조에만]. 두 부품책을 부품번호로 하나씩 견줘 옮긴 표라, 번호만 보고 미루어 채우지 않는다.
+ * YH6140 · YH7140의 그림 번호: 묶음 → [6조, 7조에만] (같이 쓰는 그림은 BOTH). 두 부품책을 부품번호로 하나씩 견줘 옮긴 표라, 번호만 보고 미루어 채우지 않는다.
  * 이 책은 한 권이고 제목에 책 이름이 없다. 끌어모음 구동케이스(YH6115 Fig.87)는 그림이 따로 없다. 예취부 그림은 15~128 · 209 · 210 · 310 · 317 · 356 · 357.
  */
 const FIGS_6140: Record<string, [string, string?]> = {
@@ -117,23 +142,23 @@ const FIGS_6140: Record<string, [string, string?]> = {
   lowdrive: ["23", "33"], vertdrive: ["28", "38"], rakedrive: ["24", "34"], auxdrive: ["22", "32"], belt: ["209 210"],
   starl: ["75"], starcl: ["76", "77"], starcr: ["78", "79 80"], starr: ["74"], framel: ["83", "84"], framecl: ["85", "86"], framecr: ["87", "88 89"], framer: ["81", "82"],
   lowr: ["91", "92"], lowc: ["95", "96"], lowl: ["93", "94"], lowguide: ["90"],
-  upr: ["97 102", "98 103"], upc: ["99 106 109", "107 108 110 111 112"], upl: ["100 104", "101 105"],
+  upr: ["97 102", "98 103"], upc: ["99 106 109", "110 112 107 111 108"], upl: ["100 104", "101 105"],
   guider: ["113", "114"], guidec: ["115", "116"], guidel: ["117", "118"], holdguide: ["119", "120"],
   vert: ["121 122 124"], vertguide: ["123"], aux: ["125"], auxframe: ["126", "127"], link: ["128"],
 };
 /** 이 책에서 자리나 번호가 다르게 나오는 것 */
 const WORDS_6140: Record<string, Partial<Unit>> = {
   icase: { hint: "투입케이스와 T자를 잇는 관, 도면 1번" },
-  tcase: { hint: "일자 앞에서 좌우로 갈라짐, 도면 2번", parts: ["1E6E10-11210", "1E6A86-11213", "1E6A86-11212"] },
+  tcase: { hint: "일자 앞에서 좌우로 갈라짐, 도면 2번", parts: ["1E6E10-11210"] },
 };
+const UNITS_6140: Row[] = UNITS.flatMap((x): Row[] => {
+  const f = FIGS_6140[x.key];
+  return f ? [{ ...x, ...WORDS_6140[x.key], figs: split(f[0]), alt: f[1]?.split(" ") }] : [];
+});
 /** 배치는 YH6115와 같고 T자와 커버, 그림 번호가 다르다. 모형 파일은 같은 스크립트(6140)로 따로 만든다 */
 export const YH6140: Machine = {
   ...YH6115, version: true, file: MODEL_FILES.yh6140, model: "YH6140 / YH7140", label: "YH6140", book: { all: true },
-  areas: AREAS.map((a) => (a.key === "star" ? { ...a, hint: "스타휠 6개, 끌어모음프레임" } : a)),
-  units: UNITS.flatMap((x): Unit[] => {
-    const f = FIGS_6140[x.key];
-    return f ? [{ ...x, ...WORDS_6140[x.key], figs: f[0].split(" "), alt: f[1]?.split(" ") }] : [];
-  }),
-  others: [{ name: "페달 · 배선", figs: ["310", "317"] }, { name: "반송체인 한 벌", figs: ["356", "357"] }],
-  alt: { name: "7조", note: "7조(YH7140)에만 쓰는 도면이에요. 모형은 6조라 자리만 참고하세요." },
+  areas: star("스타휠 6개, 끌어모음프레임"), units: sixOf(UNITS_6140), others: others("310 317", "356"),
 };
+/** YH7140 (7조): YH7115와 T자까지 같은 부품이고 배치도 같아서 모형 파일을 같이 쓴다. 그림 번호만 다르다 */
+export const YH7140: Machine = { ...YH7115, m: "YH7140", model: YH6140.model, label: "YH7140", book: YH6140.book, units: sevenOf(UNITS_6140, BOTH.YH6140).map((x) => (x.key === "tcase" ? { ...x, hint: WORDS_6140.tcase.hint! } : x)), others: others("310 317", "357") };

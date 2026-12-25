@@ -1,4 +1,4 @@
-import { YH6115, YH6140 } from "./combine3d";
+import { YH6115, YH6140, YH7115, YH7140 } from "./combine3d";
 import { COMBINE_WHOLE_NEAR } from "./combineWholeNear";
 import type { Area, Machine, Unit } from "./machine3d";
 import { MODEL_FILES } from "./modelFiles";
@@ -128,23 +128,24 @@ const unitsOf = (col: 0 | 1): Unit[] => UNITS.map((x) => {
   const own = pairPieces(FIGS[x.key], col);
   return { ...x, ...own, ...(x.inner && { inner: x.inner.filter((p) => own.pieces![p]) }) };
 }).filter((x) => x.figs.length);
-/** 예취부 3D의 부위 하나 = 여기서는 묶음 하나 */
-const headOf = (m: Machine): Unit[] => m.areas.map((a) => {
-  const own = m.units.filter((x) => x.area === a.key);
-  return { key: `h${a.key}`, area: "head", name: a.name, hint: a.hint, figs: [...new Set(own.flatMap((x) => [...x.figs, ...(x.alt ?? [])]))], ...(own.every((x) => x.cover) && COVER), ...(own.every((x) => x.inside) && INSIDE) };
+/** 예취부 3D의 부위 하나 = 여기서는 묶음 하나. 모형은 6조이고 7조 도면도 같이 연다 */
+const headOf = (m: Machine, seven: Machine): Unit[] => m.areas.map((a) => {
+  const own = m.units.filter((x) => x.area === a.key), figs = [...own, ...seven.units.filter((x) => x.area === a.key)].flatMap((x) => x.figs);
+  return { key: `h${a.key}`, area: "head", name: a.name, hint: a.hint, figs: [...new Set(figs)], ...(own.every((x) => x.cover) && COVER), ...(own.every((x) => x.inside) && INSIDE) };
 });
-const seven = (model: string, figs: string) => ({ name: "7조", note: `7조(${model})에만 쓰는 도면이에요. 모형은 6조라 자리만 참고하세요.`, figs: split(figs) });
-const headAlt = (m: Machine) => [...new Set(m.units.flatMap((x) => x.alt ?? []))].join(" ");
+const seven = (model: string, figs: string) => ({ name: "7조", note: `7조(${model})에만 쓰는 도면이에요. 여기 모형은 6조이고, 7조 모형은 예취부 3D에서 골라요.`, figs: split(figs) });
+/** 예취부에서 7조에만 쓰는 그림 */
+const headAlt = (m: Machine, seven: Machine) => [...new Set(seven.units.flatMap((x) => x.figs))].filter((f) => !m.units.some((x) => x.figs.includes(f))).join(" ");
 
 /** YH6115 · YH7115: 부품책 0CNP6-M05021 본체와 엔진 · 커터 · 어태치먼트 */
 export const YH6115_ALL: Machine = {
   id: "yh6115all", path: "/diagrams/yh6115-3d", file: MODEL_FILES.combine6115, model: "YH6115 / YH7115", label: "YH6115",
   book: { parts: { 본체: "", 엔진: "E", 커터: "K", 어태치먼트: "A" } },
-  title: "콤바인 전체", short: "콤바인 전체", dir: [-1, 0.45, 0.95], areas: AREAS, around: ["chassis", "trackframe"], near: COMBINE_WHOLE_NEAR, units: [...headOf(YH6115), ...unitsOf(0)],
+  title: "콤바인 전체", short: "콤바인 전체", dir: [-1, 0.45, 0.95], areas: AREAS, around: ["chassis", "trackframe"], near: COMBINE_WHOLE_NEAR, units: [...headOf(YH6115, YH7115), ...unitsOf(0)],
   others: [{ name: "예취 페달 · 배선, 반송체인 한 벌", figs: split("320 328 372 373") }, { name: "부대품 · 설명서", figs: split("361 362 A7") }, { name: "명판", figs: split("363 364 K14 K15 A6") }],
   rest: "명판, 부대품, 반송체인",
   specs: [
-    seven("YH7115", `153 276 347 348 358 359 362 ${headAlt(YH6115)}`),
+    seven("YH7115", `153 276 347 348 358 359 362 ${headAlt(YH6115, YH7115)}`),
     { name: "피칭", note: "앞뒤로도 기울기를 맞추는 피칭(U.F.O.) 사양의 도면이에요. 기계에 이 장치가 있는지 보고 고르세요.", figs: split("243 244 247 248 256 261 262 278 282 292 293 323") },
     { name: "피칭 없음", note: "피칭(U.F.O.)이 없는 사양의 도면이에요. 앞뒤 기울기까지 맞추는 기계면 「피칭」 도면을 보세요.", figs: split("241 242 245 246 255 259 260 277 281 290 291 322") },
   ],
@@ -153,9 +154,9 @@ export const YH6115_ALL: Machine = {
 export const YH6140_ALL: Machine = {
   ...YH6115_ALL, version: true, file: MODEL_FILES.combine6140, model: "YH6140 / YH7140", label: "YH6140",
   book: { parts: { "": "" }, also: { "YH6140/7140": "K" } },
-  units: [...headOf(YH6140), ...unitsOf(1)],
+  units: [...headOf(YH6140, YH7140), ...unitsOf(1)],
   others: [{ name: "예취 페달 · 배선, 반송체인 한 벌", figs: split("310 317 356 357") }, { name: "부대품 · 설명서", figs: split("349 350") }, { name: "명판", figs: split("351 352 K14 K15") }],
   // 커터 책은 제목이 모두 「커터」다: YH6115의 커터 책과 그림마다 부품번호를 견줘 차례가 같은 것을 보고 이름을 적었다
   names: Object.fromEntries("프레임 구동 저속축 고속축 변속축 스크레이퍼 본체커버 사이드커버 하부커버 상부커버 알람 취부 절환암 명판 안전명판".split(" ").map((n, i) => [`K${i + 1}`, n])),
-  specs: [seven("YH7140", `155 336 337 346 347 350 ${headAlt(YH6140)}`)],
+  specs: [seven("YH7140", `155 336 337 346 347 350 ${headAlt(YH6140, YH7140)}`)],
 };

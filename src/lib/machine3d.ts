@@ -1,4 +1,4 @@
-import { YH6115, YH6140 } from "./combine3d";
+import { YH6115, YH6140, YH7115, YH7140 } from "./combine3d";
 import { YH6115_ALL, YH6140_ALL } from "./combineWhole3d";
 import { figLabel, sheetName } from "./diagramBook";
 import { hrefOf, type Vec } from "./model3d";
@@ -21,8 +21,6 @@ export type Unit = {
   name: string;
   hint: string;
   figs: string[];
-  /** 같은 책에 같이 있는 다른 사양의 도면 (Machine.alt) */
-  alt?: string[];
   /** 한 도면을 두 묶음이 같이 쓸 때 이 묶음의 부품번호: 고르면 첫 번호를 도면에서 짚어 주고, 그 번호로 찾으면 이 묶음으로 간다 */
   parts?: string[];
   /** 겉을 덮고 있는 것: 「덮개 벗기기」에서 뺀다 */
@@ -48,6 +46,12 @@ export type Machine = {
   model: string;
   /** 화면에 보일 기종 */
   label: string;
+  /** 한 기종명(한 책)에 조수가 다른 기계가 둘일 때 이 기계를 고르는 주소 값(?m=). 없으면 model */
+  m?: string;
+  /** 6조 · 7조처럼 화면에 같이 적을 크기 */
+  size?: string;
+  /** 무엇을 보고 그렸는지: 실물 사진이 없는 것만 적는다 */
+  basis?: string;
   /** 어느 책인가: 같은 기종명에 그림 번호가 겹치는 책이 여러 권이라 가려야 한다. 이앙기는 책 번호(edition), 책 번호 없이 등록되어 제목의 번호도 틀린 VP60은 올린 시각과 쪽(sheets, vpBooks.ts), 책 번호가 없는 콤바인은 제목에 적힌 책 이름(part), 그 기종명에 책이 한 권뿐이면 all.
    *  parts는 한 기종명의 여러 책을 다 쓰는 것: 제목에 적힌 책 이름 → 그림 번호 앞에 붙일 글자(엔진 책 Fig.5 → E5, 책 이름이 없으면 ""). also는 기종명이 다르게 등록된 딸린 책 */
   book: { edition: string; sheets?: VpBook["sheets"]; /** 따로 올라 있는 엔진 책: 그 기종명과 올린 시각 */ engine?: { model: string; from: number; to: number } } | { part: string } | { all: true } | { parts: Record<string, string>; also?: Record<string, string> };
@@ -65,8 +69,6 @@ export type Machine = {
   rest: string;
   /** 기계의 한 부분만 그린 것이면 그 이름: 책의 나머지 도면은 「예취부 밖」이다 */
   only?: string;
-  /** Unit.alt의 사양 */
-  alt?: Spec;
   /** 한 책에 같이 든 사양마다 그 사양에만 쓰는 도면 (신모델 이앙기: 일반형 · G형 · 따로 다는 시비기) */
   /** 한 모형에 모델마다 다른 조각을 다 그려 두었으니, 이 책에 없는 조각은 화면에서 뺀다 (VP60 계열) */
   strict?: true;
@@ -266,7 +268,7 @@ export const [VP60DX, VP60SDX] = ["VP60DX", "VP60SDX"].map((m) => vpBook(m));
 /** 3D 화면마다 하나 */
 export const MACHINES: Machine[] = [YR8D, YR6D, VP60, YH6115_ALL, YH6115];
 /** 화면에서 고를 수 있는 모델까지 모두: 나온 순서대로. 같은 기종이면 전체가 예취부보다 먼저 */
-export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR08, YR6D, YR6DA, YR6DAG, YR06, VP60, VP60DX, VP60SDX, YH6115_ALL, YH6140_ALL, YH6115, YH6140];
+export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR08, YR6D, YR6DA, YR6DAG, YR06, VP60, VP60DX, VP60SDX, YH6115_ALL, YH6140_ALL, YH6115, YH7115, YH6140, YH7140];
 /** 한 화면에서 바꿔 가며 보는 모델들 */
 export const versionsOf = <T extends { id: string }>(m: { id: string }, all: readonly T[]): T[] => all.filter((x) => x.id === m.id);
 
@@ -284,7 +286,7 @@ export const unitOf = (m: Machine, key: string | null | undefined): Unit | null 
 export const unitsOf = (m: Machine, area: string): Unit[] => m.units.filter((x) => x.area === area);
 /** 이 그림이 있는 묶음. 두 묶음이 같이 쓰는 그림이면 부품번호로 가리고, 모르면 앞의 것 */
 export function unitOfFig(m: Machine, fig: string | null | undefined, codes: readonly (string | null | undefined)[] = []): Unit | null {
-  const on = fig ? m.units.filter((x) => x.figs.includes(fig) || x.alt?.includes(fig)) : [];
+  const on = fig ? m.units.filter((x) => x.figs.includes(fig)) : [];
   return on.find((x) => x.parts && codes.length > 0 && codes.every((c) => c && x.parts!.includes(c))) ?? on[0] ?? null;
 }
 /** 이 조각에 붙어 있는 다른 묶음의 조각들 (planterNear.ts: 모형에서 맞닿은 순서). 조각을 고르지 않았으면 묶음 전체에 붙어 있는 것 */
@@ -298,9 +300,11 @@ export function nearOf(m: Machine, unit: Unit | null | undefined, piece: string 
   }
   return out.slice(0, most);
 }
-/** 한 사양에만 쓰는 도면이면 그 사양 (7조, G형, 따로 다는 시비기 …) */
-export const specOf = (m: Machine, unit: Unit | null | undefined, fig: string | null | undefined): Spec | null =>
-  (fig && ((unit?.alt?.includes(fig) && m.alt) || m.specs?.find((s) => s.figs.includes(fig)))) || null;
+/** 이 그림이 이 기계에는 없고 같은 책의 조수가 다른 기계에만 있으면 그 기계 (예취부 6조 ↔ 7조) */
+export const otherOf = (m: Machine, fig: string | null | undefined): Machine | null =>
+  (fig && !m.units.some((x) => x.figs.includes(fig)) && ALL_MACHINES.find((x) => x !== m && x.id === m.id && x.model === m.model && x.units.some((u) => u.figs.includes(fig)))) || null;
+/** 한 사양에만 쓰는 도면이면 그 사양 (전체 3D의 7조, G형, 따로 다는 시비기 …) */
+export const specOf = (m: Machine, fig: string | null | undefined): Spec | null => (fig && m.specs?.find((s) => s.figs.includes(fig))) || null;
 
 /** 전체를 볼 때 속에 있는 것을 고르면 나머지를 흐리게 해서 자리를 보여 준다 (덮개를 벗겨 보고 있을 때는 그대로) */
 export const seeThrough = (m: Machine, bare: boolean, selected: string | null): boolean => !bare && !!unitOf(m, selected)?.inside;
@@ -362,9 +366,10 @@ export const closeUpOf = (m: Machine, area: string | null | undefined): Machine 
 /** 기계의 한 부분만 그린 모형이면 그 기계 전체 */
 export const wholeOf = (m: Machine): Machine | null => (m.only && ALL_MACHINES.find((x) => !x.only && x.model === m.model)) || null;
 
-/** 이 그림이 기계 어디인지 보여 주는 주소 */
+/** 이 그림이 기계 어디인지 보여 주는 주소. 7조에만 있는 그림이면 7조 모형으로 */
 export function machinePath(m: Machine, fig: string | null | undefined, code?: string | null): string | null {
-  const x = unitOfFig(m, fig, [code]);
+  const x = unitOfFig(m, fig, [code]), other = x ? null : otherOf(m, fig);
+  if (other) return machinePath(other, fig, code);
   return x ? hrefOf(m, { a: x.area, u: x.key, f: fig, p: code }) : null;
 }
 

@@ -10,9 +10,9 @@ export type Bounds = { min: Vec; max: Vec };
 export type Side = "L" | "R";
 
 /** 3D 화면의 주소: 같은 모형을 다른 부품책으로 보는 모델(version)은 ?m=모델을 붙인다. 빈 것은 뺀다 */
-export function hrefOf(x: { path: string; model: string; version?: boolean }, at: Record<string, string | null | undefined> = {}): string {
+export function hrefOf(x: { path: string; model: string; version?: boolean; m?: string }, at: Record<string, string | null | undefined> = {}): string {
   const q = new URLSearchParams();
-  for (const [k, v] of Object.entries({ m: x.version ? x.model : null, ...at })) if (v) q.set(k, v);
+  for (const [k, v] of Object.entries({ m: x.version ? x.m ?? x.model : null, ...at })) if (v) q.set(k, v);
   const s = q.toString();
   return s ? `${x.path}?${s}` : x.path;
 }

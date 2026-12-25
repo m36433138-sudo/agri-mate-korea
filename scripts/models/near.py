@@ -1,8 +1,9 @@
-"""전체 3D에서 서로 맞닿은 조각을 찾아 src/lib/planterNear.ts(이앙기) · vpNear.ts(VP60 계열) · combineNear.ts(콤바인 예취부) · combineWholeNear.ts(콤바인 전체)를 만든다 (「붙어 있는 부품의 도면」).
+"""전체 3D에서 서로 맞닿은 조각을 찾아 src/lib/planterNear.ts(이앙기) · vpNear.ts(VP60 계열) · combineNear.ts · combine7Near.ts(콤바인 예취부 6조 · 7조) · combineWholeNear.ts(콤바인 전체)를 만든다 (「붙어 있는 부품의 도면」).
 
 실행:  v/bin/python scripts/models/near.py <yr8d.py가 만든 줄이기 전 파일.glb> planter
         v/bin/python scripts/models/near.py <yr8d.py 6 vp가 만든 줄이기 전 파일.glb> vp
         v/bin/python scripts/models/near.py <yh6115.py가 만든 줄이기 전 파일.glb> combine
+        v/bin/python scripts/models/near.py <yh6115.py 7이 만든 줄이기 전 파일.glb> combine7
         v/bin/python scripts/models/near.py <combine.py가 만든 줄이기 전 파일.glb> combineWhole
 조각마다 겉면의 점을 고르게 뽑아, 다른 묶음의 조각과 LIMIT 안에 있는 점이 많은 차례로 적는다. 넓은 판이나 틀은 거의 모든 것에 닿으므로,
 닿은 넓이를 두 조각 가운데 작은 쪽의 겉넓이로 나눈 값을 같이 본다.
@@ -62,6 +63,6 @@ for a in cloud:
             got.append((hit * (hit / len(cloud[small])) ** 0.5, c))
     near[a] = [c for _, c in sorted(got, reverse=True)[:MOST]]
 lines = ",\n".join(f'  {k}: "{" ".join(v)}"' for k, v in sorted(near.items()) if v)
-what, says = sys.argv[2], {"planter": "이앙기 전체 3D에서 맞닿아 있는 조각들: 묶음_그림 번호(YR8D 책)", "vp": "VP60 계열 이앙기 전체 3D에서 맞닿아 있는 조각들: 묶음_조각 이름", "combine": "콤바인 예취부 3D에서 맞닿아 있는 묶음들: 묶음", "combineWhole": "콤바인 전체 3D에서 맞닿아 있는 조각들: 묶음_그림 번호(YH6115 책)"}[sys.argv[2]]
+what, says = sys.argv[2], {"planter": "이앙기 전체 3D에서 맞닿아 있는 조각들: 묶음_그림 번호(YR8D 책)", "vp": "VP60 계열 이앙기 전체 3D에서 맞닿아 있는 조각들: 묶음_조각 이름", "combine": "콤바인 예취부 3D에서 맞닿아 있는 묶음들: 묶음", "combine7": "콤바인 7조 예취부 3D에서 맞닿아 있는 묶음들: 묶음", "combineWhole": "콤바인 전체 3D에서 맞닿아 있는 조각들: 묶음_그림 번호(YH6115 책)"}[sys.argv[2]]
 open(f"src/lib/{what}Near.ts", "w").write(f"/** {says} → 많이 닿은 차례. scripts/models/near.py가 만든다 (손으로 고치지 않는다) */\nexport const {re.sub("(?=[A-Z])", "_", what).upper()}_NEAR: Record<string, string> = {{\n" + lines + ",\n};\n")
 print(len(near), "조각,", sum(map(len, near.values())), "짝, 이웃 없음:", [k for k, v in near.items() if not v])

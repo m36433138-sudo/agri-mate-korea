@@ -12,6 +12,7 @@ import shafts6 from "@/assets/models/shafts6.glb.gz?url";
 import vp60 from "@/assets/models/vp60.glb.gz?url";
 import yh6115 from "@/assets/models/yh6115.glb.gz?url";
 import yh6140 from "@/assets/models/yh6140.glb.gz?url";
+import yh7115 from "@/assets/models/yh7115.glb.gz?url";
 import yr06 from "@/assets/models/yr06.glb.gz?url";
 import yr08 from "@/assets/models/yr08.glb.gz?url";
 import yr6d from "@/assets/models/yr6d.glb.gz?url";
@@ -26,20 +27,22 @@ import shafts6Picture from "@/assets/models/shafts6.webp";
 import vp60Picture from "@/assets/models/vp60.webp";
 import yh6115Picture from "@/assets/models/yh6115.webp";
 import yh6140Picture from "@/assets/models/yh6140.webp";
+import yh7115Picture from "@/assets/models/yh7115.webp";
 import yr06Picture from "@/assets/models/yr06.webp";
 import yr08Picture from "@/assets/models/yr08.webp";
 import yr6dPicture from "@/assets/models/yr6d.webp";
 import yr8dPicture from "@/assets/models/yr8d.webp";
 
-export const MODEL_FILES = { yr8d, yr08, yr6d, yr06, vp60, combine6115, combine6140, yh6115, yh6140, axle, planting, planting6, shafts, shafts6 };
+export const MODEL_FILES = { yr8d, yr08, yr6d, yr06, vp60, combine6115, combine6140, yh6115, yh6140, yh7115, axle, planting, planting6, shafts, shafts6 };
 /** 모형을 받는 동안 그 자리에 보일 그림: 처음 화면을 그대로 찍은 것이라 모형이 뜨면 자연스럽게 바뀐다 (모형을 고치면 다시 찍는다) */
-export const MODEL_PICTURES: Record<string, string> = { [yr8d]: yr8dPicture, [yr08]: yr08Picture, [yr6d]: yr6dPicture, [yr06]: yr06Picture, [vp60]: vp60Picture, [combine6115]: combine6115Picture, [combine6140]: combine6140Picture, [yh6115]: yh6115Picture, [yh6140]: yh6140Picture, [axle]: axlePicture, [planting]: plantingPicture, [planting6]: planting6Picture, [shafts]: shaftsPicture, [shafts6]: shafts6Picture };
+export const MODEL_PICTURES: Record<string, string> = { [yr8d]: yr8dPicture, [yr08]: yr08Picture, [yr6d]: yr6dPicture, [yr06]: yr06Picture, [vp60]: vp60Picture, [combine6115]: combine6115Picture, [combine6140]: combine6140Picture, [yh6115]: yh6115Picture, [yh6140]: yh6140Picture, [yh7115]: yh7115Picture, [axle]: axlePicture, [planting]: plantingPicture, [planting6]: planting6Picture, [shafts]: shaftsPicture, [shafts6]: shafts6Picture };
 const AT: Record<string, string> = {
   "/diagrams/yr8d3d": yr8d, "/diagrams/axle3d": axle, "/diagrams/planting3d": planting, "/diagrams/shafts3d": shafts,
   "/diagrams/yr6d3d": yr6d, "/diagrams/yr6d-axle3d": axle, "/diagrams/yr6d-planting3d": planting6, "/diagrams/yr6d-shafts3d": shafts6,
   "/diagrams/vp60-3d": vp60, "/diagrams/yh6115-3d": combine6115, "/diagrams/yh6115-head3d": yh6115,
   // 고른 모델의 모형 파일이 따로 있는 것
   "/diagrams/yr8d3d?m=YR08": yr08, "/diagrams/yr6d3d?m=YR06": yr06, "/diagrams/yh6115-3d?m=YH6140 / YH7140": combine6140, "/diagrams/yh6115-head3d?m=YH6140 / YH7140": yh6140,
+  "/diagrams/yh6115-head3d?m=YH7115": yh7115, "/diagrams/yh6115-head3d?m=YH7140": yh7115,
 };
 
 async function gunzip(b: ArrayBuffer): Promise<ArrayBuffer> {
