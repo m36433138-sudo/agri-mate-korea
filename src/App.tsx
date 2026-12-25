@@ -148,12 +148,13 @@ const App = () => (
                         <Route path="/parts" element={<ProtectedRoute requiredPermission="view_parts"><PartsList /></ProtectedRoute>} />
                         <Route path="/part-sales" element={<ProtectedRoute requiredPermission="view_part_sales"><PartSalesPage /></ProtectedRoute>} />
                         <Route path="/diagrams" element={<ProtectedRoute requiredPermission="view_diagrams"><DiagramsPage /></ProtectedRoute>} />
-                        <Route path="/diagrams/yr8d3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Machine3dPage key="yr8d" model="YR8D" /></ProtectedRoute>} />
+                        <Route path="/diagrams/yr8d3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Machine3dPage key="yr8d" id="yr8d" /></ProtectedRoute>} />
                         <Route path="/diagrams/axle3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Model3dPage key="axle" id="axle" /></ProtectedRoute>} />
                         <Route path="/diagrams/planting3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Model3dPage key="planting" id="planting" /></ProtectedRoute>} />
                         <Route path="/diagrams/shafts3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Model3dPage key="shafts" id="shafts" /></ProtectedRoute>} />
-                        <Route path="/diagrams/yr6d3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Machine3dPage key="yr6d" model="YR6D" /></ProtectedRoute>} />
-                        <Route path="/diagrams/yh6115-head3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Machine3dPage key="yh6115" model="YH6115 / YH7115" /></ProtectedRoute>} />
+                        <Route path="/diagrams/yr6d3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Machine3dPage key="yr6d" id="yr6d" /></ProtectedRoute>} />
+                        <Route path="/diagrams/yh6115-3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Machine3dPage key="yh6115all" id="yh6115all" /></ProtectedRoute>} />
+                        <Route path="/diagrams/yh6115-head3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Machine3dPage key="yh6115" id="yh6115" /></ProtectedRoute>} />
                         <Route path="/diagrams/yr6d-axle3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Model3dPage key="axle6" id="axle6" /></ProtectedRoute>} />
                         <Route path="/diagrams/yr6d-planting3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Model3dPage key="planting6" id="planting6" /></ProtectedRoute>} />
                         <Route path="/diagrams/yr6d-shafts3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Model3dPage key="shafts6" id="shafts6" /></ProtectedRoute>} />

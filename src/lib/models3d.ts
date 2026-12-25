@@ -1,6 +1,5 @@
 import { AXLE } from "./axle3d";
-import { figLabel } from "./diagramBook";
-import { ALL_MACHINES, MACHINES, YR8D, inMachineBook, machineOf, machinePath, type Machine } from "./machine3d";
+import { ALL_MACHINES, MACHINES, YR8D, closeUpOf, figIn, machinePath, modelsOfBook, type Machine, type Unit } from "./machine3d";
 import { codeOf, hrefOf, partsOfGroup, type Model3d, type Side } from "./model3d";
 import { PLANTER_VERSIONS } from "./planterVersions3d";
 import { PLANTING } from "./planting3d";
@@ -49,10 +48,19 @@ export function modelPath(model: string | null | undefined, fig: string | null |
   return null;
 }
 
-/** 이 도면을 3D로 볼 자리: 자세한 모형이 있으면 그 부품으로, 없으면 기계 전체에서 그 부위로. 이앙기의 옛 엔진 책(책 번호 없음)은 엔진 자리로 간다 */
+/** 전체에서 고른 자리를 더 자세히 볼 주소: 하나씩 떼어 보는 모형이나, 그 부위만 따로 그린 모형(콤바인 예취부)의 같은 그림 */
+export function closerPath(m: Machine, unit: Unit, fig: string | null, code?: string | null): string | null {
+  const detail = detailsOf(m)[unit.key], close = closeUpOf(m, unit.area);
+  return modelPath(m.model, fig, code) ?? (detail ? hrefOf(detail) : close && (machinePath(close, fig, code) ?? hrefOf(close)));
+}
+
+/** 이 도면을 3D로 볼 자리: 자세한 모형이 있으면 그 부품으로, 없으면 기계 전체에서 그 부위로 (콤바인 예취부는 예취부 3D 먼저). 이앙기의 옛 엔진 책(책 번호 없음)은 엔진 자리로 간다 */
 export function placePath(d: { title: string; model_name: string | null; catalog_edition?: string | null }, code?: string | null): string | null {
-  const m = machineOf(d.model_name), no = figLabel(d.title, d.model_name).no;
-  if (!m) return null;
-  if (inMachineBook(m, d)) return modelPath(m.model, no, code) ?? machinePath(m, no, code);
-  return d.catalog_edition || !("edition" in m.book) ? null : hrefOf(m, { a: "engine", u: "engine" });
+  const name = (d.model_name ?? "").trim().toUpperCase(), all = ALL_MACHINES.filter((m) => modelsOfBook(m).includes(name));
+  for (const m of [...all.filter((x) => x.only), ...all.filter((x) => !x.only)]) {
+    const fig = figIn(m, d), path = fig && (modelPath(m.model, fig, code) ?? machinePath(m, fig, code));
+    if (path) return path;
+  }
+  const old = !d.catalog_edition && all.find((m) => "edition" in m.book);
+  return old ? hrefOf(old, { a: "engine", u: "engine" }) : null;
 }

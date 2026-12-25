@@ -1,0 +1,161 @@
+import { YH6115, YH6140 } from "./combine3d";
+import { COMBINE_WHOLE_NEAR } from "./combineWholeNear";
+import type { Area, Machine, Unit } from "./machine3d";
+import { MODEL_FILES } from "./modelFiles";
+
+/**
+ * 콤바인 전체 3D(YH6115 · YH6140)의 부위표. 모형은 scripts/models/combine.py, 쓰는 화면과 규칙은 이앙기 전체(machine3d.ts)와 같다.
+ * YH6115는 본체 · 엔진 · 커터 · 어태치먼트 네 권이 한 기종명으로 등록되어 있고 그림 번호가 겹친다. 본체는 번호 그대로, 나머지는 앞에 E · K · A를 붙여 가린다(machine3d.ts figIn).
+ * 예취부는 자세한 3D가 따로 있어서 여기서는 그 부위(커버, 분초판 …)를 한 묶음씩으로만 그리고, 누르면 예취부 3D로 이어진다.
+ */
+const AREAS: Area[] = [
+  { key: "head", name: "예취부", hint: "분초판, 픽업, 예취날, 반송 (자세한 3D가 따로 있어요)", tag: "hcover", dir: [-1, 0.5, 0.8] },
+  { key: "cab", name: "캐빈 · 에어컨", hint: "지붕, 유리, 문, 후사경, 에어컨", tag: "roof", dir: [-1, 0.5, -0.9], around: ["steering", "seat"] },
+  { key: "ctrl", name: "운전석 · 조작", hint: "핸들, 레버, 의자, 발판, 모니터", tag: "steering", dir: [-0.9, 0.8, 0.9], around: ["cabframe"] },
+  { key: "engine", name: "엔진 · 연료", hint: "엔진, 머플러, 에어클리너, 라디에이터, 연료탱크", tag: "enginecover", dir: [-0.5, 0.6, -1], around: ["chassis"], open: true },
+  { key: "hyd", name: "유압 · 배관", hint: "유압밸브, 펌프, 배관, 예취 상하실린더", tag: "headlift", dir: [-0.8, 1, 0.8], around: ["chassis", "hst", "counter"] },
+  { key: "mission", name: "미션 · H.S.T.", hint: "미션케이스와 속 기어, 차축케이스, H.S.T.", tag: "mission", dir: [-1, 0.6, 0.8], around: ["wheels"] },
+  { key: "track", name: "크롤러 · 섀시", hint: "크롤러, 스프로킷, 롤러, 트랙프레임, 스윙, 섀시", tag: "crawler", dir: [-0.7, 0.6, 1] },
+  { key: "counter", name: "카운터 · 벨트", hint: "카운터케이스, 탈곡 구동, 왼쪽 옆 벨트", tag: "sidebelts", dir: [-0.6, 0.5, 1], around: ["threshbody", "chassis"] },
+  { key: "thresh", name: "탈곡부", hint: "탈곡통, 처리드럼, 피드체인, 커버", tag: "feed", dir: [-0.5, 0.8, 1], open: true },
+  { key: "sort", name: "선별 · 풍구", hint: "요동선별, 풍구팬, 1번·2번 컨베이어, 흡인팬", tag: "suction", dir: [-0.4, 0.9, 1], around: ["threshbody"] },
+  { key: "straw", name: "짚 배출 · 커터", hint: "짚 배출 체인, 커터, 집속기", tag: "cutter", dir: [1, 0.7, 0.9] },
+  { key: "tank", name: "그레인탱크", hint: "곡물탱크, 고정, 커버", tag: "tankcover", dir: [0.4, 0.6, -1] },
+  { key: "auger", name: "배출 오거", hint: "하단 오거, 종오거, 오거 관, 배출구, 클러치", tag: "augerpipe", dir: [0.6, 0.7, 1] },
+  { key: "elec", name: "전장 · 주유장치", hint: "배터리, 배선, 컨트롤러, 자동 주유", tag: "battery", dir: [-0.8, 0.8, -0.6], around: ["chassis", "bodyframe"] },
+];
+
+const split = (s: string) => s.trim().split(/\s+/).filter(Boolean);
+/** 묶음마다 [YH6115 그림, YH6140 그림]: 조각을 같은 차례로 적는다. 빈칸이 조각, +는 같은 조각을 쓰는 사양 다른 도면, 「-」는 그 책에 없는 조각 */
+const FIGS: Record<string, [string, string]> = {};
+const u = (area: string, key: string, name: string, hint: string, a: string, b: string, more: Partial<Unit> = {}): Unit => { FIGS[key] = [a, b]; return { key, area, name, hint, figs: [], ...more }; };
+const COVER = { cover: true }, INSIDE = { inside: true };
+
+const UNITS: Unit[] = [
+  u("cab", "roof", "캐빈 지붕", "지붕 덮개와 안쪽 천장", "297 298", "293 294", COVER),
+  u("cab", "cabframe", "캐빈 몸체", "기둥과 바닥, 작업등, 방진고무", "299 308", "285+290+296 302"),
+  u("cab", "cabglass", "캐빈 유리창", "왼쪽 창, 뒤 창, 앞 유리", "301 302 303", "289 292 286"),
+  u("cab", "cabdoor", "캐빈 문", "문틀, 시일, 문유리, 잠금장치", "315 316 317 318", "288+355 - 287 -"),
+  u("cab", "cabtrim", "캐빈 의장 · 시일", "앞 아래 검은 커버, 시일, 스테레오, 스위치 대", "304 305 306 307 330 332", "298 299 300 301 319 321", INSIDE),
+  u("cab", "mirror", "후사경 · 워셔탱크", "양옆 후사경, 유리 닦는 물통", "296 300", "297 295"),
+  u("cab", "aircon", "에어컨", "지붕 속 에어컨, 호스, 덕트, 콤프레셔", "309 310 311 312 313 314 319 -", "303 304 - 305 - 306+307 309 308", INSIDE),
+
+  u("ctrl", "steering", "스티어링", "칼럼, 핸들, 핸들 아래 기어", "240 241+243 242+244", "243 244 245", INSIDE),
+  u("ctrl", "sidecol", "사이드칼럼", "의자 왼쪽 조작판과 스위치", "245+247 246+248", "246 247", INSIDE),
+  u("ctrl", "frontcol", "모니터 · 앞 칼럼", "핸들 앞 모니터와 덮개", "249", "248", INSIDE),
+  u("ctrl", "levers", "레버", "주변속, 부변속, 탈곡 클러치", "251 252 253 254", "250 251 252 253", INSIDE),
+  u("ctrl", "brake", "브레이크 페달", "페달과 당김줄", "250", "249", INSIDE),
+  u("ctrl", "seat", "의자", "의자와 의자 받침", "271 272", "266 267", INSIDE),
+  u("ctrl", "floor", "발판 · 바닥판", "바닥 고무판, 앞 덮개, 방진고무, 여는 장치, 발판", "265 266 267 268 269 270 273 274", "- 261 262 263 264 265 - 291"),
+
+  u("engine", "engine", "엔진", "블럭, 헤드, 오일섬프, 기어케이스, 풀리, 마운트", "1 2 3 E1 E2 E3 E4 E7 E9", "1 2 3 - - - - - -", { inside: true, inner: ["E7", "E9"] }),
+  u("engine", "engparts", "흡기 · 연료 · 시동 · 발전", "매니폴드, 터빈, 오일·냉각수, 분사펌프, 시동모터, 발전기, ECU", "E5 E6 E8 E10 E11 E12 E13 E14 E15 E16 E17 E18 E19 E20", "- - - - - - - - - - - - - -", INSIDE),
+  u("engine", "exhaust", "머플러 · 배기정화", "머플러, ATD유니트(DPF)", "10 E21", "10 -", INSIDE),
+  u("engine", "airclean", "에어클리너 · 인터쿨러", "에어클리너, 프리클리너, 인터쿨러", "7 8 9", "8 - 9", INSIDE),
+  u("engine", "radiator", "라디에이터 · 회전스크린", "라디에이터와 팬 통, 도는 망, 검불 흡입기", "11 12 13 -", "11+12 13 14 284"),
+  u("engine", "enginecover", "엔진실 커버", "오른쪽 둥근 커버와 속 덮개", "295+369", "283", COVER),
+  u("engine", "fuel", "연료탱크 · 요소수탱크", "연료탱크, 급유구와 호스, 요소수탱크", "4 5 6", "4 5 6+7", INSIDE),
+
+  u("hyd", "valve", "유압밸브 · 펌프", "여러 단으로 붙은 밸브와 펌프", "255+256", "254", INSIDE),
+  u("hyd", "hydpipe", "유압 배관", "카운터케이스 · H.S.T. · 실린더로 가는 호스, 오일쿨러, 필터", "257 258 259+261 260+262", "255 256 257 258", INSIDE),
+  u("hyd", "headlift", "예취 상하실린더 · 회동지점", "예취부를 드는 실린더와 돌아가는 받침", "263 264", "259 260"),
+
+  u("mission", "mission", "미션케이스", "케이스, 커버, 주차브레이크, 센서, 보조시프트, 배관", "210 203 209 211 228 229", "212 205 211 213 230 231", INSIDE),
+  u("mission", "missiongear", "미션 속 축 · 기어", "입력축, 주행·회전구동축, P.T.O.축, 유성기어, 감속", "213 214 215 216 217 218 219 220 221 222 223 224 225", "215 216 217 218 219 220 221 222+358 223 224 225 226 227", { inside: true, within: "mission" }),
+  u("mission", "axle", "차축케이스 · 스프로킷축", "좌우 차축케이스와 그 속의 축", "212 226", "214 228", { inside: true, inner: ["226"] }),
+  u("mission", "hst", "H.S.T.", "미션 뒤에 붙은 무단변속기", "227", "229", INSIDE),
+  u("mission", "drivebelt", "주행 구동벨트", "엔진에서 미션으로 가는 벨트와 텐션", "204", "206", INSIDE),
+
+  u("track", "crawler", "크롤러", "고무 크롤러", "289", "279"),
+  u("track", "wheels", "스프로킷 · 롤러", "스프로킷, 아이들러, 트랙롤러, 이퀄라이저, 캐리어롤러, 가이드", "287 283 284 285 288 286", "277 273 274 275 278 276"),
+  u("track", "trackframe", "트랙프레임", "롤러를 잡는 좌우 틀", "281+282", "272"),
+  u("track", "swing", "스윙(수평제어)", "기체를 올리고 내리는 암과 실린더", "290+292 291+293", "280 281", INSIDE),
+  u("track", "chassis", "섀시프레임", "기체 바닥 틀, 머드가이드, 미션 취부", "275+276 279 280", "268 270 271"),
+  u("track", "bodyframe", "바닥프레임(기둥)", "섀시에 세운 기둥과 가로대", "294", "282"),
+
+  u("counter", "counter", "카운터케이스", "케이스, 위 밸브, 취부", "231 230 239 368", "234 232 242 233", INSIDE),
+  u("counter", "countergear", "카운터케이스 속 축 · 기어", "클러치, 체인, 축, 풀리, 조작", "232 233 234 235 236 237 238", "235 236 237 238 239 240 241", { inside: true, within: "counter" }),
+  u("counter", "threshdrive", "탈곡 구동", "엔진에서 카운터케이스로 가는 벨트와 이음축", "205 206", "207 208", INSIDE),
+  u("counter", "sidebelts", "왼쪽 옆 벨트", "풍구, 1차·2차, 카운터, 스윙, 커터 벨트", "143 144 145 146 147 148 149 150", "145 146 147 148 149 150 151 152", INSIDE),
+
+  u("thresh", "threshbody", "탈곡 본체", "하부·상부본체, 출구, 뒤 틀, 받이망, 공급판", "130 131 132 133 134 135 136 129 140 141 142", "132 133 134 135 136 137 138 131 142 143 144"),
+  u("thresh", "threshleft", "탈곡실 왼쪽 틀", "피드체인 틀, 휠케이스", "137 138 139", "139 140 141"),
+  u("thresh", "drum", "탈곡통", "탈곡통과 축, 벨트, 구동케이스", "162 163 154 155 159", "164 165 156 157 161+354", INSIDE),
+  u("thresh", "drumcover", "탈곡실 커버", "위로 여는 커버, 앞 커버와 받침봉", "164 157 158", "166+167 159 160", COVER),
+  u("thresh", "leftcover", "왼쪽 옆 커버", "흰 커버와 빨간 아래 커버", "152+153 151", "154+155 153", COVER),
+  u("thresh", "process", "처리드럼", "처리드럼, 받이망, 축, 커버", "165 166 167 168", "168 169 170 171", INSIDE),
+  u("thresh", "feed", "피드체인 · 연결반송", "피드체인, 짚 고정, 연결반송, 탈곡 깊이조절", "190 191 192 193 194 128 127", "192 193 194 195 196 130 129"),
+
+  u("sort", "sieve", "요동선별", "요동선별 틀과 체, 축, 조작", "171 172 173 169 170 174", "174 176 175 172 173 177", INSIDE),
+  u("sort", "fan", "풍구팬 · 프리팬", "풍구팬, 프리팬, 2차 팬", "176 177 175 178", "179 - 178 180", INSIDE),
+  u("sort", "screw1", "1번 컨베이어 · 양곡", "알곡을 모아 탱크로 올리는 오거", "179 180 181 182", "181 182 183 184", INSIDE),
+  u("sort", "screw2", "2번 컨베이어 · 환원", "덜 털린 것을 다시 올리는 오거와 2번처리통", "183 184 185 186 187", "185 186 187 188 189", INSIDE),
+  u("sort", "suction", "흡인팬", "뒤쪽 가로 팬과 구동", "188 189 160", "190 191 162", INSIDE),
+
+  u("straw", "strawchain", "짚 배출 체인", "배출 체인, 이삭 끝, 잡이, 오픈", "195 196 197 202", "197 198 199 204", INSIDE),
+  u("straw", "strawtop", "짚 배출 덮개", "뒤 위쪽 빨간 덮개와 틀", "200 201", "202 203", COVER),
+  u("straw", "strawdrive", "짚 배출 구동 · 절환", "구동케이스, 벨트, 커터로 보낼지 정하는 판", "161 156 198 199", "163 158 200 201", INSIDE),
+  u("straw", "cutter", "커터", "커터 틀, 저속·고속 칼날 축, 스크레이퍼, 절환암", "K1 K3 K4 K5 K6 K13 365", "K1 K3 K4 K5 K6 K13 353"),
+  u("straw", "cuttercover", "커터 구동 · 커버", "커터 구동과 겉 커버", "K2 K7 K8 K9 K10 K11 K12", "K2 K7 K8 K9 K10 K11 K12"),
+  u("straw", "binder", "집속기(어태치먼트)", "따로 다는 것: 짚을 모아 떨구는 축과 가이드", "A1 A2 A3 A4 A5", "- - - - -"),
+
+  u("tank", "tank", "곡물탱크", "탱크, 고정, 요동바닥판", "345+347 349 350 354", "334+336 - 338 342"),
+  u("tank", "tankcover", "탱크 커버", "오른쪽 겉 커버와 뒤 커버", "346+348 353", "335+337 341", COVER),
+
+  u("auger", "lowauger", "하단 오거", "탱크 바닥의 오거와 뒤 연결 케이스", "336 337", "325 326", INSIDE),
+  u("auger", "upauger", "종오거", "곧게 선 오거와 틀, 돌리는 모터", "338 339 351", "327 328 339"),
+  u("auger", "augerjoint", "오거 연결케이스", "위에서 꺾이는 케이스, 속 기어, 드는 실린더", "340 341 342", "329 - 330"),
+  u("auger", "augerpipe", "오거 관 · 배출구", "긴 오거와 끝 배출구, 무선", "343 344 355 -", "331 333 343 332"),
+  u("auger", "augerrest", "오거 받침", "오거를 얹어 두는 받침", "352", "340"),
+  u("auger", "augerdrive", "오거 구동 · 클러치", "입력케이스, 벨트, 클러치", "333 334 335", "322 323 324", INSIDE),
+
+  u("elec", "battery", "배터리", "배터리와 케이블", "321", "311", INSIDE),
+  u("elec", "harness", "배선", "주행, 그레인탱크, 콤프레셔, 오거, 캐빈, 탈곡 배선", "322+323 324 325 326 327 329 370", "312 313 - 314+315 316 318 -", INSIDE),
+  u("elec", "control", "컨트롤러", "섀시의 컨트롤러 묶음, SA-R", "277+278 331", "269 320", INSIDE),
+  u("elec", "oiler", "자동 주유장치", "오일통과 펌프, 체인으로 가는 관", "356+358 357+359 360 371", "344+346 345+347 348 -", INSIDE),
+];
+
+/** 조각의 이름은 YH6115의 첫 그림 번호, YH6115에 없는 것은 b와 YH6140의 번호 (모형의 조각 이름과 같다) */
+export function pairPieces([a, b]: [string, string], col: 0 | 1): Pick<Unit, "figs" | "pieces"> {
+  const [x, y] = [split(a), split(b)];
+  const rows = x.map((g, i) => [g === "-" ? `b${y[i].split("+")[0]}` : g.split("+")[0], (col ? y[i] : g) === "-" ? [] : (col ? y[i] : g).split("+")] as const).filter(([, figs]) => figs.length);
+  return { figs: rows.flatMap(([, figs]) => figs), pieces: Object.fromEntries(rows) };
+}
+/** 적은 그대로 (시험에서 두 책의 조각 수가 같은지 본다) */
+export const WHOLE_FIGS: Readonly<Record<string, [string, string]>> = FIGS;
+
+const unitsOf = (col: 0 | 1): Unit[] => UNITS.map((x) => {
+  const own = pairPieces(FIGS[x.key], col);
+  return { ...x, ...own, ...(x.inner && { inner: x.inner.filter((p) => own.pieces![p]) }) };
+}).filter((x) => x.figs.length);
+/** 예취부 3D의 부위 하나 = 여기서는 묶음 하나 */
+const headOf = (m: Machine): Unit[] => m.areas.map((a) => {
+  const own = m.units.filter((x) => x.area === a.key);
+  return { key: `h${a.key}`, area: "head", name: a.name, hint: a.hint, figs: [...new Set(own.flatMap((x) => [...x.figs, ...(x.alt ?? [])]))], ...(own.every((x) => x.cover) && COVER), ...(own.every((x) => x.inside) && INSIDE) };
+});
+const seven = (model: string, figs: string) => ({ name: "7조", note: `7조(${model})에만 쓰는 도면이에요. 모형은 6조라 자리만 참고하세요.`, figs: split(figs) });
+const headAlt = (m: Machine) => [...new Set(m.units.flatMap((x) => x.alt ?? []))].join(" ");
+
+/** YH6115 · YH7115: 부품책 0CNP6-M05021 본체와 엔진 · 커터 · 어태치먼트 */
+export const YH6115_ALL: Machine = {
+  id: "yh6115all", path: "/diagrams/yh6115-3d", file: MODEL_FILES.combine6115, model: "YH6115 / YH7115", label: "YH6115",
+  book: { parts: { 본체: "", 엔진: "E", 커터: "K", 어태치먼트: "A" } },
+  title: "콤바인 전체", short: "콤바인 전체", dir: [-1, 0.45, 0.95], areas: AREAS, around: ["chassis", "trackframe"], near: COMBINE_WHOLE_NEAR, units: [...headOf(YH6115), ...unitsOf(0)],
+  others: [{ name: "예취 페달 · 배선, 반송체인 한 벌", figs: split("320 328 372 373") }, { name: "부대품 · 설명서", figs: split("361 362 A7") }, { name: "명판", figs: split("363 364 K14 K15 A6") }],
+  rest: "명판, 부대품, 반송체인",
+  specs: [
+    seven("YH7115", `153 276 347 348 358 359 362 ${headAlt(YH6115)}`),
+    { name: "피칭", note: "앞뒤로도 기울기를 맞추는 피칭(U.F.O.) 사양의 도면이에요. 기계에 이 장치가 있는지 보고 고르세요.", figs: split("243 244 247 248 256 261 262 278 282 292 293 323") },
+    { name: "피칭 없음", note: "피칭(U.F.O.)이 없는 사양의 도면이에요. 앞뒤 기울기까지 맞추는 기계면 「피칭」 도면을 보세요.", figs: split("241 242 245 246 255 259 260 277 281 290 291 322") },
+  ],
+};
+/** YH6140 · YH7140: 본체 책 한 권(제목에 책 이름 없음)과 커터 책 0CNP7-M01460(기종명이 「YH6140/7140」). 엔진 · 어태치먼트 책은 등록되어 있지 않다 */
+export const YH6140_ALL: Machine = {
+  ...YH6115_ALL, version: true, file: MODEL_FILES.combine6140, model: "YH6140 / YH7140", label: "YH6140",
+  book: { parts: { "": "" }, also: { "YH6140/7140": "K" } },
+  units: [...headOf(YH6140), ...unitsOf(1)],
+  others: [{ name: "예취 페달 · 배선, 반송체인 한 벌", figs: split("310 317 356 357") }, { name: "부대품 · 설명서", figs: split("349 350") }, { name: "명판", figs: split("351 352 K14 K15") }],
+  // 커터 책은 제목이 모두 「커터」다: YH6115의 커터 책과 그림마다 부품번호를 견줘 차례가 같은 것을 보고 이름을 적었다
+  names: Object.fromEntries("프레임 구동 저속축 고속축 변속축 스크레이퍼 본체커버 사이드커버 하부커버 상부커버 알람 취부 절환암 명판 안전명판".split(" ").map((n, i) => [`K${i + 1}`, n])),
+  specs: [seven("YH7140", `155 336 337 346 347 350 ${headAlt(YH6140)}`)],
+};
