@@ -1,4 +1,4 @@
-import "@testing-library/jest-dom";
+import "@testing-library/jest-dom/vitest";
 
 // 화면 없이 도는 시험(@vitest-environment node)에는 window 가 없다
 if (typeof window !== "undefined") Object.defineProperty(window, "matchMedia", {
