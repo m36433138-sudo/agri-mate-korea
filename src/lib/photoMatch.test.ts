@@ -160,6 +160,9 @@ describe("이름과 글", () => {
     const m = { status: "추정" as const, created_by_name: "직원A", confirmed_by_name: null, confirmed_at: null, created_at: "2026-12-22T23:30:00Z" };
     expect(markWho(m)).toBe("직원A 추정 · 12월 23일");
     expect(markWho({ ...m, status: "확인함", confirmed_by_name: "직원B", confirmed_at: "2026-12-24T01:00:00Z" })).toBe("직원B 확인 · 12월 24일");
+    // 사람 계정 없이 넣은 것은 AI가 맞춘 것. 직원이 확인하면 그 직원 이름으로 바뀐다
+    expect(markWho({ ...m, created_by: null, created_by_name: null })).toBe("AI 추정 · 12월 23일");
+    expect(markWho({ ...m, created_by: "u1", created_by_name: null })).toBe("직원 추정 · 12월 23일");
   });
   it("쌓은 정도", () => {
     expect(progressText({ total: 2235, matched: 37 })).toBe("부품 2,235가지 중 37가지 맞춤");
