@@ -76,14 +76,17 @@ export class MachineScene extends Stage {
     // 그 도면만의 조각이 모형에 없으면 묶음 전체를 색으로 보인다
     this.part = this.pieces.some((p) => p.unit === next.selected && p.part === next.piece) ? next.piece : null;
     // 케이스 속의 축이나 기어를 골랐으면 그 케이스가 비쳐 보이게
-    const inside = !!this.part && !!unitOf(this.machine, next.selected)?.inner?.includes(this.part);
-    const through = !next.area && seeThrough(this.machine, next.bare, next.selected), around = areaOf(this.machine, next.area)?.around;
+    const chosen = unitOf(this.machine, next.selected), inside = !!this.part && !!chosen?.inner?.includes(this.part);
+    // 부위 안에서 덮개 속의 것을 고르면 그 덮개가 비쳐 보이게. 덮개가 속을 다 가리는 부위(open)는 처음부터
+    const own = areaOf(this.machine, next.area), open = !!own?.open || !!chosen?.inside;
+    const through = !next.area && seeThrough(this.machine, next.bare, next.selected), around = own?.around;
     for (const p of this.pieces) {
       const u = unitOf(this.machine, p.unit);
       p.shown = next.area
-        ? u?.area === next.area ? "solid" : around?.includes(p.unit) ? "shell" : this.machine.around.includes(p.unit) ? "ghost" : null
+        ? u?.area === next.area ? (!u.cover || p.unit === next.selected ? "solid" : next.bare ? null : open ? "shell" : "solid") : around?.includes(p.unit) ? "shell" : this.machine.around.includes(p.unit) ? "ghost" : null
         : p.unit === next.selected ? "solid" : next.bare && u?.cover ? null : through ? "ghost" : "solid";
       if (inside && p.shown === "solid" && p.unit === next.selected && p.part !== this.part) p.shown = "shell";
+      if (next.area && p.shown === "solid" && p.unit === chosen?.within) p.shown = "shell";
       p.mesh.visible = !!p.shown;
       p.mesh.renderOrder = p.shown === "solid" ? 0 : 2;
       p.mesh.material = p.shown === "solid" && p.unit === next.selected ? (this.lit(p) ? this.kit.lit : this.kit.near) : p.shown === "solid" ? this.kit.paint : p.shown ? this.kit[p.shown] : this.kit.ghost;
@@ -154,8 +157,9 @@ export class MachineScene extends Stage {
 
   protected tapped(x: number, y: number, near: number) {
     const of = (shown: Piece["shown"]) => this.pieces.filter((p) => p.shown === shown).map((p) => p.mesh);
-    // 부위만 볼 때 흐리게 보이는 것은 자리를 알려 줄 뿐이라 누를 수 없다
-    const o = this.touch(x, y, near, this.view.area ? [of("solid")] : [of("solid"), of("ghost")]);
+    // 부위만 볼 때 흐리게 보이는 것은 자리를 알려 줄 뿐이라 누를 수 없다 (그 부위의 비쳐 보이는 덮개와 케이스는 된다)
+    const here = this.pieces.filter((p) => p.shown === "shell" && unitOf(this.machine, p.unit)?.area === this.view.area).map((p) => p.mesh);
+    const o = this.touch(x, y, near, this.view.area ? [of("solid"), here] : [of("solid"), of("ghost")]);
     const p = o && this.pieces.find((x) => x.mesh === o.object)!;
     this.to.pick(p ? p.unit : null, p?.part);
   }

@@ -1,12 +1,14 @@
 import { YH6115, YH6140 } from "./combine3d";
+import { YH6115_ALL, YH6140_ALL } from "./combineWhole3d";
+import { figLabel, sheetName } from "./diagramBook";
 import { hrefOf, type Vec } from "./model3d";
 import { MODEL_FILES } from "./modelFiles";
 import { PLANTER_BOOKS } from "./planterBooks";
 import { PLANTER_NEAR } from "./planterNear";
 
 /**
- * 기계 전체 3D(이앙기 YR8D · YR6D, 콤바인 예취부 YH6115 · YH6140)의 부위표: 부위(area) → 묶음(unit) → 부품책 도면(figs).
- * 두 이앙기는 부위와 묶음이 같고 그림 번호만 다르다. 이름 뒤에 글자가 더 붙은 모델(DA, DAG)은 같은 모형을 제 부품책으로 보는 것(version)이라 화면에서 모델을 골라 바꾼다. 콤바인 예취부의 표는 combine3d.ts에 있다. 모형(src/assets/models/yr8d.glb.gz · yr6d.glb.gz)은 겉모습만 있고, 부품 하나하나는 도면이나 자세한 모형(models3d.ts)에서 본다.
+ * 기계 전체 3D(이앙기 YR8D · YR6D, 콤바인 YH6115 · YH6140과 그 예취부)의 부위표: 부위(area) → 묶음(unit) → 부품책 도면(figs).
+ * 두 이앙기는 부위와 묶음이 같고 그림 번호만 다르다. 이름 뒤에 글자가 더 붙은 모델(DA, DAG)은 같은 모형을 제 부품책으로 보는 것(version)이라 화면에서 모델을 골라 바꾼다. 콤바인의 표는 combineWhole3d.ts(전체)와 combine3d.ts(예취부)에 있다. 모형(src/assets/models/yr8d.glb.gz · yr6d.glb.gz)은 겉모습만 있고, 부품 하나하나는 도면이나 자세한 모형(models3d.ts)에서 본다.
  * 부품책의 그림 번호는 모두 어느 한 묶음(또는 OTHER_FIGS)에 한 번씩만 들어간다: 어떤 도면이든 기계 어디인지 찾아갈 수 있어야 한다.
  * 이 파일은 three.js를 부르지 않아서 어느 화면에서나 써도 된다.
  */
@@ -29,8 +31,10 @@ export type Unit = {
   pieces?: Record<string, string[]>;
   /** 케이스 속에 든 조각 (축, 기어): 고르면 같은 묶음의 케이스가 비쳐 보인다 */
   inner?: string[];
+  /** 이것이 들어 있는 다른 묶음(케이스): 고르면 그 케이스가 비쳐 보인다 */
+  within?: string;
 };
-export type Area = { key: string; name: string; hint: string; /** 전체를 볼 때 이름표가 가리키는 묶음 */ tag: string; /** 이 부위만 볼 때의 방향 (카메라가 있는 쪽) */ dir: Vec; /** 이어지는 케이스들: 비쳐 보이되 무엇인지 알아보게 (AROUND보다 또렷하게) */ around?: string[] };
+export type Area = { key: string; name: string; hint: string; /** 전체를 볼 때 이름표가 가리키는 묶음 */ tag: string; /** 이 부위만 볼 때의 방향 (카메라가 있는 쪽) */ dir: Vec; /** 이어지는 케이스들: 비쳐 보이되 무엇인지 알아보게 (AROUND보다 또렷하게) */ around?: string[]; /** 덮개가 속을 다 가리는 부위: 부위에 들어가면 덮개가 비쳐 보인다 */ open?: boolean };
 
 /** 그 사양에만 쓰는 도면에 붙는 이름표와 설명 */
 export type Spec = { name: string; note: string };
@@ -42,8 +46,9 @@ export type Machine = {
   model: string;
   /** 화면에 보일 기종 */
   label: string;
-  /** 어느 책인가: 같은 기종명에 그림 번호가 겹치는 책이 여러 권이라 가려야 한다. 이앙기는 책 번호(edition), 책 번호가 없는 콤바인은 제목에 적힌 책 이름(part), 그 기종명에 책이 한 권뿐이면 all */
-  book: { edition: string } | { part: string } | { all: true };
+  /** 어느 책인가: 같은 기종명에 그림 번호가 겹치는 책이 여러 권이라 가려야 한다. 이앙기는 책 번호(edition), 책 번호가 없는 콤바인은 제목에 적힌 책 이름(part), 그 기종명에 책이 한 권뿐이면 all.
+   *  parts는 한 기종명의 여러 책을 다 쓰는 것: 제목에 적힌 책 이름 → 그림 번호 앞에 붙일 글자(엔진 책 Fig.5 → E5, 책 이름이 없으면 ""). also는 기종명이 다르게 등록된 딸린 책 */
+  book: { edition: string } | { part: string } | { all: true } | { parts: Record<string, string>; also?: Record<string, string> };
   title: string;
   short: string;
   /** 처음 보는 방향: 왼쪽 앞에서 */
@@ -64,6 +69,8 @@ export type Machine = {
   specs?: (Spec & { figs: string[] })[];
   /** 조각마다 맞닿아 있는 조각들 (빈칸으로 이은 이름) */
   near?: Record<string, string>;
+  /** 제목에 이름이 적혀 있지 않은 도면의 이름 */
+  names?: Record<string, string>;
   /** 같은 모형을 다른 부품책으로 보는 모델: 주소는 같고 ?m=모델이 붙는다 */
   version?: boolean;
 };
@@ -221,11 +228,11 @@ export const YR08: Machine = inBook(YR8D, "YR08", { version: true, file: MODEL_F
 export const YR06: Machine = inBook(YR6D, "YR06", { version: true, file: MODEL_FILES.yr06 });
 
 /** 3D 화면마다 하나 */
-export const MACHINES: Machine[] = [YR8D, YR6D, YH6115];
-/** 화면에서 고를 수 있는 모델까지 모두: 나온 순서대로 */
-export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR08, YR6D, YR6DA, YR6DAG, YR06, YH6115, YH6140];
+export const MACHINES: Machine[] = [YR8D, YR6D, YH6115_ALL, YH6115];
+/** 화면에서 고를 수 있는 모델까지 모두: 나온 순서대로. 같은 기종이면 전체가 예취부보다 먼저 */
+export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR08, YR6D, YR6DA, YR6DAG, YR06, YH6115_ALL, YH6140_ALL, YH6115, YH6140];
 /** 한 화면에서 바꿔 가며 보는 모델들 */
-export const versionsOf = <T extends { id: string }>(m: T, all: readonly T[]): T[] => all.filter((x) => x.id === m.id);
+export const versionsOf = <T extends { id: string }>(m: { id: string }, all: readonly T[]): T[] => all.filter((x) => x.id === m.id);
 
 /** 모형 조각 → 묶음 (rotor-3 → rotor, mission_24-2 → mission) */
 export const unitOfMesh = (mesh: string): string => mesh.replace(/-\d+$/, "").split("_")[0];
@@ -261,13 +268,42 @@ export const specOf = (m: Machine, unit: Unit | null | undefined, fig: string | 
 export const seeThrough = (m: Machine, bare: boolean, selected: string | null): boolean => !bare && !!unitOf(m, selected)?.inside;
 
 const nameOf = (model: string | null | undefined) => (model ?? "").trim().toUpperCase();
-/** 3D가 있는 기종이면 그 기계 */
+/** 3D가 있는 기종이면 그 기계 (전체가 있으면 전체) */
 export const machineOf = (model: string | null | undefined): Machine | null => ALL_MACHINES.find((m) => m.model === nameOf(model)) ?? null;
-/** 이 부품책의 도면인가 */
-export const inMachineBook = (m: Machine, d: { title: string; model_name?: string | null; catalog_edition?: string | null }): boolean =>
-  nameOf(d.model_name) === m.model && ("edition" in m.book ? !!d.catalog_edition?.startsWith(m.book.edition) : "all" in m.book || inPart(d.title, m.book.part));
+/** 이 기계의 책이 등록된 기종명들 (커터 책만 이름이 다른 것까지) */
+export const modelsOfBook = (m: Machine): string[] => [m.model, ...("parts" in m.book ? Object.keys(m.book.also ?? {}) : [])];
+type Titled = { title: string; model_name?: string | null; catalog_edition?: string | null };
 /** 「YH6115·YH7115 본체 Fig.57 수확프레임」은 본체 책의 도면 */
 export const inPart = (title: string, part: string): boolean => new RegExp(`(^|\\s)${part}\\s+Fig`, "i").test(title);
+/** 이 도면이 이 기계의 책에 든 것이면 부위표에 적은 그림 번호 (엔진 책 Fig.5 → E5), 아니면 null */
+export function figIn(m: Machine, d: Titled): string | null {
+  const { book } = m, name = nameOf(d.model_name), no = figLabel(d.title, d.model_name).no;
+  if (!no) return null;
+  if ("parts" in book) {
+    if (!/fig/i.test(d.title)) return null;   // 커터 책의 표지 · 목차 쪽
+    const pre = name === m.model ? Object.entries(book.parts).find(([part]) => !part || inPart(d.title, part))?.[1] : book.also?.[name];
+    return pre === undefined ? null : pre + no;
+  }
+  if (name !== m.model) return null;
+  return ("edition" in book ? d.catalog_edition?.startsWith(book.edition) : "all" in book || inPart(d.title, book.part)) ? no : null;
+}
+/** 이 부품책의 도면인가 */
+export const inMachineBook = (m: Machine, d: Titled): boolean => figIn(m, d) !== null;
+const BOOKS: Record<string, string> = { E: "엔진", K: "커터", A: "어태치먼트" };
+/** 화면에 적을 그림 번호: E5 → 「엔진 5」 */
+export const figText = (fig: string): string => (BOOKS[fig[0]] ? `${BOOKS[fig[0]]} ${fig.slice(1)}` : fig);
+/** 「Fig.130」, 「엔진 Fig.5」 */
+export const figName = (fig: string): string => (BOOKS[fig[0]] ? `${BOOKS[fig[0]]} Fig.${fig.slice(1)}` : `Fig.${fig}`);
+/** 화면에 적을 도면 이름: 모든 제목에 붙어 있는 책 이름을 뺀다 (「본체 하부본체」 → 「하부본체」). 제목에 이름이 없으면 Machine.names */
+export function titleIn(m: Machine, d: Titled): string {
+  const parts = "part" in m.book ? [m.book.part] : "parts" in m.book ? Object.keys(m.book.parts).filter(Boolean) : [];
+  return m.names?.[figIn(m, d) ?? ""] ?? parts.reduce((t, p) => t.replace(new RegExp(`^${p}\\s+`), ""), sheetName({ title: d.title, model_name: d.model_name ?? null })).replace(/^(\d) 조/, "$1조 ");
+}
+/** 이 부위만 따로 자세히 그린 모형 (콤바인 전체의 예취부 → 예취부 3D) */
+export const closeUpOf = (m: Machine, area: string | null | undefined): Machine | null =>
+  (!m.only && ALL_MACHINES.find((x) => x.only && x.model === m.model && x.only === areaOf(m, area)?.name)) || null;
+/** 기계의 한 부분만 그린 모형이면 그 기계 전체 */
+export const wholeOf = (m: Machine): Machine | null => (m.only && ALL_MACHINES.find((x) => !x.only && x.model === m.model)) || null;
 
 /** 이 그림이 기계 어디인지 보여 주는 주소 */
 export function machinePath(m: Machine, fig: string | null | undefined, code?: string | null): string | null {
@@ -286,7 +322,7 @@ export function placesOf(m: Machine, hits: { fig: string | null; codes: string[]
   }
   for (const p of by.values()) p.unit = unitOfFig(m, p.fig, p.codes);
   const at = (p: PartFound) => (p.unit ? m.units.indexOf(p.unit) : m.units.length);
-  return [...by.values()].sort((a, b) => at(a) - at(b) || Number(a.fig) - Number(b.fig));
+  return [...by.values()].sort((a, b) => at(a) - at(b) || a.fig.localeCompare(b.fig, "en", { numeric: true }));
 }
 
 export type ChipIn = { key: string; x: number; y: number; w: number; /** 위 줄에 놓을 것 */ up: boolean };

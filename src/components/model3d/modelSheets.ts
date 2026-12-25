@@ -3,23 +3,24 @@ import { useQuery } from "@tanstack/react-query";
 import { useDiagramImageUrl, useHotspots, type Diagram } from "@/hooks/useDiagrams";
 import { supabase } from "@/integrations/supabase/client";
 import { figLabel } from "@/lib/diagramBook";
-import { inPart } from "@/lib/machine3d";
+import { figIn, modelsOfBook, type Machine } from "@/lib/machine3d";
 
 type Sheets = { /** 그림 번호 → 도면 쪽들. 부품이 많은 그림은 같은 그림이 두 쪽에 나뉘어 있다 */ figs: Map<string, Diagram[]>; /** 책 번호 없이 따로 올라 있는 도면 (YR8D의 옛 엔진 책): 그림 번호가 본체 책과 겹쳐서 따로 둔다 */ loose: Diagram[] };
-/** 그 기종 부품책의 도면들. part는 한 기종명에 본체·엔진·커터 책이 같이 올라 있을 때 쓸 책 (그림 번호가 겹친다) */
-export function useModelSheets(model: string, part?: string) {
+/** 그 기종 부품책의 도면들. 콤바인은 한 기종명에 본체·엔진·커터 책이 같이 올라 있어 그림 번호가 겹치므로, 기계(machine)가 쓰는 책만 부위표의 번호로 모은다 */
+export function useModelSheets(model: string, machine?: Machine) {
+  const own = machine && ("part" in machine.book || "parts" in machine.book) ? machine : null;
   return useQuery({
-    queryKey: ["diagrams", "model3d", model, part ?? null],
+    queryKey: ["diagrams", "model3d", model, own?.id ?? null],
     staleTime: 30 * 60_000,
     queryFn: async (): Promise<Sheets> => {
       const { data, error } = await supabase.from("diagrams").select("id,title,model_name,image_path,kind,manufacturer,catalog_edition" as never)
-        .eq("kind", "diagram").eq("model_name", model).order("sort_order").order("id").limit(1000);
+        .eq("kind", "diagram").in("model_name", own ? modelsOfBook(own) : [model]).order("sort_order").order("id").limit(1000);
       if (error) throw error;
-      const rows = ((data ?? []) as unknown as Diagram[]).filter((d) => !part || inPart(d.title, part)), numbered = rows.some((d) => d.catalog_edition);
+      const rows = ((data ?? []) as unknown as Diagram[]), numbered = rows.some((d) => d.catalog_edition);
       const figs = new Map<string, Diagram[]>(), loose: Diagram[] = [];
       for (const d of rows) {
         if (numbered && !d.catalog_edition) { loose.push(d); continue; }
-        const no = figLabel(d.title, d.model_name).no;
+        const no = own ? figIn(own, d) : figLabel(d.title, d.model_name).no;
         if (no) figs.set(no, [...(figs.get(no) ?? []), d]);
       }
       return { figs, loose };
