@@ -3,7 +3,7 @@ import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { YH6115, YH6140 } from "./combine3d";
 import { WHOLE_FIGS, YH6115_ALL, YH6140_ALL } from "./combineWhole3d";
-import { ALL_MACHINES, MACHINES, YR06, YR08, YR6D, YR6DAG, YR8D, YR8DA, YR8DAG, areaOf, closeUpOf, figIn, figName, figText, inMachineBook, isLid, machinePath, placeChips, placesOf, seeThrough, specOf, titleIn, unitOf, wholeOf, unitOfFig, unitOfMesh, unitsOf, versionsOf, type Machine, nearOf, pieceOfFig, pieceOfMesh, piecesOf } from "./machine3d";
+import { ALL_MACHINES, MACHINES, VP60, VP60DX, VP60SDX, YR06, YR08, YR6D, YR6DAG, YR8D, YR8DA, YR8DAG, areaOf, closeUpOf, figIn, figName, figText, inMachineBook, isEngineSheet, isLid, modelsOfBook, machinePath, placeChips, placesOf, seeThrough, specOf, titleIn, unitOf, wholeOf, unitOfFig, unitOfMesh, unitsOf, versionsOf, type Machine, nearOf, pieceOfFig, pieceOfMesh, piecesOf } from "./machine3d";
 import { MENU_3D, MODELS_3D, closerPath, SHOWN_3D, detailsOf, model3dOf, modelPath, openPath, placePath, shown3dOf } from "./models3d";
 
 /** 모형 파일의 조각 이름 (GLB 머리말만 읽는다) */
@@ -16,14 +16,16 @@ const sorted = (a: Iterable<string>) => [...a].sort();
 
 const run = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 /** 부품책에서 이 기계에 들어가야 하는 그림 번호: 콤바인 예취부는 예취부의 것만 */
-const FIGS: Record<string, number[]> = { YR8D: run(1, 246), YR8DA: run(1, 251), YR8DAG: run(1, 250), YR08: run(1, 295), YR6D: run(1, 229), YR6DA: run(1, 211), YR6DAG: run(1, 209), YR06: run(1, 278), "YH6115 / YH7115": [...run(14, 126), 207, 208, 320, 328, 366, 367, 372, 373], "YH6140 / YH7140": [...run(15, 128), 209, 210, 310, 317, 356, 357] };
+const FIGS: Record<string, number[]> = { YR8D: run(1, 246), YR8DA: run(1, 251), YR8DAG: run(1, 250), YR08: run(1, 295), YR6D: run(1, 229), YR6DA: run(1, 211), YR6DAG: run(1, 209), YR06: run(1, 278), VP60: run(1, 232).filter((n) => n !== 177), VP60DX: run(1, 201).filter((n) => n !== 181), VP60SDX: run(1, 196).filter((n) => n !== 177), "YH6115 / YH7115": [...run(14, 126), 207, 208, 320, 328, 366, 367, 372, 373], "YH6140 / YH7140": [...run(15, 128), 209, 210, 310, 317, 356, 357] };
 /** 콤바인 전체는 여러 책을 다 쓴다: 본체 번호 그대로, 엔진 E · 커터 K · 어태치먼트 A */
 const whole = (m: Machine) => m.id === "yh6115all", named = (p: string, n: number) => run(1, n).map((i) => `${p}${i}`);
 const byNo = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true });
 const figsOf = (m: Machine): string[] => (m === YH6115_ALL ? [...named("", 373), ...named("E", 21), ...named("K", 15), ...named("A", 7)] : m === YH6140_ALL ? [...named("", 358), ...named("K", 15)] : FIGS[m.model].map(String)).sort(byNo);
 /** 조각 이름의 바탕이 되는 책 */
 const BASE: Record<string, Machine> = { yr8d: YR8D, yr6d: YR8D };
-const ROTORS: Record<string, number> = { yr8d: 4, yr6d: 3, yh6115: 0, yh6115all: 0 };
+/** VP60 계열: 한 모형에 세 모델의 조각을 다 그려 두고, 그 책에 없는 것은 화면이 뺀다 */
+const vp = (m: Machine) => m.id === "vp60";
+const ROTORS: Record<string, number> = { yr8d: 4, yr6d: 3, vp60: 3, yh6115: 0, yh6115all: 0 };
 
 /** 신모델: 겉모습이 달라 모형 파일이 따로다. 한 책에 일반형과 G형, 따로 다는 시비기가 같이 들어 있다 */
 const fresh = (m: Machine) => m === YR08 || m === YR06;
@@ -32,10 +34,10 @@ describe.each(ALL_MACHINES.map((m) => [m.label, m] as const))("기계 부위표 
   it("모형의 조각과 묶음이 하나도 어긋나지 않는다", () => {
     const drawn = sorted(new Set(meshes(m).map(unitOfMesh)));
     expect(drawn).toEqual(sorted(new Set(ALL_MACHINES.filter((v) => v.file === m.file).flatMap((v) => v.units.map((u) => u.key)))));
-    // 모형에 있는데 이 모델에는 없는 것은 자율주행 장치뿐이다
+    // 모형에 있는데 이 모델에는 없는 것은 자율주행 장치와 VP60의 와이어 레버뿐이다
     const auto = !!areaOf(m, "auto");
     expect(auto).toBe(m.model.endsWith("G") || fresh(m));
-    expect(drawn.filter((k) => !unitOf(m, k))).toEqual(auto || m.id.startsWith("yh") ? [] : ["antenna", "autobox"]);
+    expect(drawn.filter((k) => !unitOf(m, k))).toEqual(auto || m.id.startsWith("yh") || m === VP60 ? [] : vp(m) ? ["vlevers"] : ["antenna", "autobox"]);
     expect(meshes(m).filter((n) => /^rotor_102(-|$)/.test(n))).toHaveLength(ROTORS[m.id]);
   });
   it("도면마다 제 조각이 있다: 그림을 고르면 그 조각만 색으로 보인다", () => {
@@ -43,7 +45,7 @@ describe.each(ALL_MACHINES.map((m) => [m.label, m] as const))("기계 부위표 
     for (const u of m.units) {
       const pieces = Object.entries(u.pieces ?? {});
       // 도면이 여러 벌인 묶음은 도면마다 모형이 나뉘어 있어야 한다. 한 벌뿐이면 묶음 전체가 그 조각이다
-      if (Object.keys(unitOf(BASE[m.id] ?? m, u.key)?.pieces ?? {}).length > 1) expect(pieces.filter(([p]) => !drawn.has(`${u.key}_${p}`)).map(([p]) => `${u.key}_${p}`)).toEqual([]);
+      if (vp(m) ? !drawn.has(u.key) : Object.keys(unitOf(BASE[m.id] ?? m, u.key)?.pieces ?? {}).length > 1) expect(pieces.filter(([p]) => !drawn.has(`${u.key}_${p}`)).map(([p]) => `${u.key}_${p}`)).toEqual([]);
       const own = pieces.flatMap(([, f]) => f);
       expect(new Set(own).size).toBe(own.length);
       expect(own.filter((f) => !u.figs.includes(f))).toEqual([]);
@@ -51,7 +53,7 @@ describe.each(ALL_MACHINES.map((m) => [m.label, m] as const))("기계 부위표 
       expect((u.inner ?? []).filter((p) => !(unitOf(BASE[m.id] ?? m, u.key)!.pieces ?? {})[p])).toEqual([]);
     }
     // 모형의 조각 이름은 모두 바탕 책(YR8D, YH6115)의 그림이거나 이 책에만 있는 그림이다. 엔진 책이 없는 YH6140은 엔진 부품을 엔진 한 묶음으로 둔다
-    const books = [YR8D, YH6115_ALL, m];
+    const books = vp(m) ? [VP60, VP60DX, VP60SDX] : [YR8D, YH6115_ALL, m];
     expect([...drawn].filter((n) => pieceOfMesh(n) && !books.some((b) => unitOf(b, unitOfMesh(n))?.pieces?.[pieceOfMesh(n)!]) && !(m === YH6140_ALL && /^engine_E\d+$/.test(n)))).toEqual([]);
     expect(m.units.filter((u) => u.within && !unitOf(m, u.within))).toEqual([]);
   });
@@ -67,7 +69,7 @@ describe.each(ALL_MACHINES.map((m) => [m.label, m] as const))("기계 부위표 
   it("부품책의 그림은 모두 한 곳에만 있다", () => {
     // DA · DAG 책은 컨트롤러가 프레임 도면에 같이 있다: 그 도면은 프레임으로 간다
     const ctl = unitOf(m, "controller"), shared = !!ctl && ctl.figs.every((f) => unitOf(m, "frame")!.figs.includes(f));
-    if (ctl) expect(shared).toBe(!!m.version);
+    if (ctl) expect(shared).toBe(!!m.version && !vp(m));
     if (shared) expect(ctl!.figs.map((f) => unitOfFig(m, f)?.key)).toEqual(["frame"]);
     // 일자와 T자처럼 한 도면을 같이 쓰는 묶음은 부품번호로 가린다: 겹친 그림은 한 번만 센다
     const twins = m.units.filter((u) => u.parts), codes = twins.flatMap((u) => u.parts!);
@@ -79,7 +81,7 @@ describe.each(ALL_MACHINES.map((m) => [m.label, m] as const))("기계 부위표 
     expect(!!m.alt).toBe(m.units.some((u) => u.alt));
     // 사양별 도면은 이 책의 도면이고, 한 도면은 한 사양에만 있다
     const special = (m.specs ?? []).flatMap((s) => s.figs);
-    expect(!!m.specs).toBe(fresh(m) || whole(m));
+    expect(!!m.specs).toBe(fresh(m) || whole(m) || m === VP60);
     expect(new Set(special).size).toBe(special.length);
     expect(special.filter((f) => !figsOf(m).includes(f))).toEqual([]);
   });
@@ -104,11 +106,11 @@ describe.each(ALL_MACHINES.map((m) => [m.label, m] as const))("기계 부위표 
 describe("이앙기 전체 보기", () => {
   it("같은 것이 여럿이면 하나로 본다", () => expect(unitOfMesh("rotor-3")).toBe("rotor"));
   it("「3D로 찾기」에는 기종마다 기계 한 대가 먼저 나온다. ⋯ 메뉴에서는 자세한 모형을 한 벌만 보인다", () => {
-    expect(SHOWN_3D.map((m) => m.id)).toEqual(["yr8d", "axle", "planting", "shafts", "yr6d", "axle6", "planting6", "shafts6", "yh6115all", "yh6115"]);
-    expect(MENU_3D.map((m) => m.id)).toEqual(["yr8d", "yr6d", "yh6115all", "yh6115", "axle", "planting", "shafts"]);
+    expect(SHOWN_3D.map((m) => m.id)).toEqual(["yr8d", "axle", "planting", "shafts", "yr6d", "axle6", "planting6", "shafts6", "vp60", "yh6115all", "yh6115"]);
+    expect(MENU_3D.map((m) => m.id)).toEqual(["yr8d", "yr6d", "vp60", "yh6115all", "yh6115", "axle", "planting", "shafts"]);
   });
   it("같은 모형을 쓰는 모델은 나온 순서대로 고르고, 앞의 것이 바탕 모델이다", () => {
-    expect(MACHINES.map((m) => versionsOf(m, ALL_MACHINES).map((v) => v.model))).toEqual([["YR8D", "YR8DA", "YR8DAG", "YR08"], ["YR6D", "YR6DA", "YR6DAG", "YR06"], ["YH6115 / YH7115", "YH6140 / YH7140"], ["YH6115 / YH7115", "YH6140 / YH7140"]]);
+    expect(MACHINES.map((m) => versionsOf(m, ALL_MACHINES).map((v) => v.model))).toEqual([["YR8D", "YR8DA", "YR8DAG", "YR08"], ["YR6D", "YR6DA", "YR6DAG", "YR06"], ["VP60", "VP60DX", "VP60SDX"], ["YH6115 / YH7115", "YH6140 / YH7140"], ["YH6115 / YH7115", "YH6140 / YH7140"]]);
     for (const x of MODELS_3D.filter((m) => !m.version)) expect(versionsOf(x, MODELS_3D).map((v) => v.model)).toEqual([x.model, `${x.model}A`, `${x.model}AG`, x.model.replace(/(\d)D$/, "0$1")]);
   });
   it("목록에서 고른 모델의 책으로 연다. 그 모델 것이 없으면 바탕 모델이다", () => {
@@ -125,6 +127,8 @@ describe("이앙기 전체 보기", () => {
     expect(paths("YR08")).toEqual(["/diagrams/yr8d3d?m=YR08", "/diagrams/axle3d?m=YR08", "/diagrams/planting3d?m=YR08", "/diagrams/shafts3d?m=YR08"]);
     expect(paths("YR06")[0]).toBe("/diagrams/yr6d3d?m=YR06");
     expect(paths("YH6140 / YH7140", "YH6140/7140").map((x) => x.split("?")[0])).toEqual(["/diagrams/yh6115-3d", "/diagrams/yh6115-head3d"]);
+    expect(paths("VP60", "VP60DX", "VP60SDX")).toEqual(["/diagrams/vp60-3d"]);
+    expect(paths("VP60SDX")).toEqual(["/diagrams/vp60-3d?m=VP60SDX"]);
     expect(shown3dOf(["YR60D"])).toEqual([]);
   });
   it("신모델 도면의 「3D로 보기」는 신모델로 연다", () => {
@@ -234,6 +238,48 @@ describe("도면 → 3D 자리", () => {
     expect(modelPath("YR6D", "53", "1C7130-23150-2")).toBe("/diagrams/yr6d-shafts3d?side=L&g=54&p=54-1");
     expect(modelPath("YR6D", "66", "1C7230-27500")).toBe("/diagrams/yr6d-shafts3d?side=R&g=67&p=67-2");
     expect(modelPath("YR6D", "66", "1C7240-27500")).toBe("/diagrams/yr6d-shafts3d?side=R&g=67");
+  });
+});
+
+describe("VP60 계열: 책 번호가 없고 제목의 번호가 틀린 책", () => {
+  /** 그 책을 올린 동안의 어느 시각 + 쪽 */
+  const page = (m: Machine, no: number, title = `Fig 192 의 기체명판 (${m.model})`) => ({ title, model_name: m.model, catalog_edition: null, image_path: `pdf-import/${(m.book as { sheets: { from: number } }).sheets.from + no}-${no}-ab.webp` });
+  it("그림 번호를 제목이 아니라 PDF의 쪽으로 안다: 두 쪽으로 나뉜 그림도 같은 번호다", () => {
+    expect(figIn(VP60SDX, page(VP60SDX, 8, "Fig.1. 유압 (VP60SDX)"))).toBe("1");
+    expect(figIn(VP60SDX, page(VP60SDX, 211))).toBe("196");
+    expect([figIn(VP60DX, page(VP60DX, 8)), figIn(VP60DX, page(VP60DX, 216))]).toEqual(["1", "200"]);
+    expect([figIn(VP60, page(VP60, 9)), figIn(VP60, page(VP60, 10)), figIn(VP60, page(VP60, 256))]).toEqual(["1", "197", "228"]);
+    // 모든 쪽을 합치면 그 책의 그림이 빠짐없이 나온다
+    for (const m of [VP60, VP60DX, VP60SDX]) expect(sorted(new Set(run(1, 300).map((n) => figIn(m, page(m, n))).filter(Boolean) as string[]))).toEqual(sorted(figsOf(m)));
+  });
+  it("차례·색인 쪽과 다른 때 올린 것은 제목을 믿지 않는다", () => {
+    expect(figIn(VP60SDX, page(VP60SDX, 7))).toBeNull();
+    expect(figIn(VP60SDX, page(VP60SDX, 212, "VP60SDX p.212 (VP60SDX)"))).toBeNull();
+    expect(placePath(page(VP60SDX, 212, "Fig 192 은 (VP60SDX)"))).toBeNull();
+    expect(figIn(VP60SDX, { ...page(VP60SDX, 8), image_path: "photos/x.jpg" })).toBeNull();
+    expect(figIn(VP60DX, page(VP60SDX, 8))).toBeNull();
+  });
+  it("화면에는 책에서 읽은 이름을 적는다", () => {
+    for (const m of [VP60, VP60DX, VP60SDX]) expect(figsOf(m).filter((f) => !m.names?.[f])).toEqual([]);
+    expect(titleIn(VP60SDX, page(VP60SDX, 178))).toBe(VP60SDX.names![figIn(VP60SDX, page(VP60SDX, 178))!]);
+  });
+  it("도면 → 3D: 시비기 도면은 맞는 자리로, 엔진 책은 엔진으로 간다", () => {
+    const at = run(8, 211).find((n) => figIn(VP60SDX, page(VP60SDX, n)) === "167")!;
+    expect(placePath(page(VP60SDX, at))).toBe("/diagrams/vp60-3d?m=VP60SDX&a=fert&u=fdrive&f=167");
+    const engine = { title: "Fig 4 . (VP60SDX)", model_name: "VP60SDX", catalog_edition: null, image_path: "pdf-import/1794723710000-4-ab.webp" };
+    expect(figIn(VP60SDX, engine)).toBeNull();
+    expect([VP60, VP60DX, VP60SDX, YR8D].map((m) => isEngineSheet(m, engine))).toEqual([false, true, true, false]);
+    expect(placePath(engine)).toBe("/diagrams/vp60-3d?m=VP60SDX&a=engine&u=engine");
+    expect(modelsOfBook(VP60DX)).toEqual(["VP60DX", "VP60SDX"]);
+  });
+  it("VP60은 시비기와 본체의 일련번호마다 도면이 다르다", () => {
+    expect(["224", "56", "229", "192"].map((f) => specOf(VP60, unitOfFig(VP60, f), f)?.name)).toEqual(["FH00511~", "~H00784", "H00785~", undefined]);
+  });
+  it("밸브와 유니트클러치는 모델마다 다르다", () => {
+    expect(unitOf(VP60, "valve")!.figs).toContain("9");
+    expect(unitOf(VP60, "clutch")!.pieces).toHaveProperty("v143");
+    expect(unitOf(VP60SDX, "clutch")!.pieces).toHaveProperty("163");
+    expect([VP60, VP60DX, VP60SDX].map((m) => !!unitOf(m, "vlevers"))).toEqual([true, false, false]);
   });
 });
 
