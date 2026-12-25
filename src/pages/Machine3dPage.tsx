@@ -13,7 +13,7 @@ import type { MachineView } from "@/components/model3d/MachineScene";
 import type { ModelHandle } from "@/components/model3d/ModelCanvas";
 import { useModelSheets } from "@/components/model3d/modelSheets";
 import type { Diagram } from "@/hooks/useDiagrams";
-import { ALL_MACHINES, areaOf, closeUpOf, figName, figText, inMachineBook, modelsOfBook, nearOf, pieceOfFig, placesOf, specOf, titleIn, unitOf, unitsOf, versionsOf, wholeOf, type PartFound } from "@/lib/machine3d";
+import { ALL_MACHINES, areaOf, closeUpOf, figName, figText, inMachineBook, machinePath, modelsOfBook, nearOf, otherOf, pieceOfFig, placesOf, specOf, titleIn, unitOf, unitOfFig, unitsOf, versionsOf, wholeOf, type PartFound } from "@/lib/machine3d";
 import { RelatedSheets, type RelatedSheet } from "@/components/model3d/RelatedSheets";
 import { hrefOf } from "@/lib/model3d";
 import { closerPath, detailsOf } from "@/lib/models3d";
@@ -30,7 +30,7 @@ const NO_SHEETS: Diagram[] = [];
 export default function Machine3dPage({ id }: { id: string }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const versions = versionsOf({ id }, ALL_MACHINES), base = versions[0], machine = versions.find((v) => v.model === params.get("m")) ?? base;
+  const versions = versionsOf({ id }, ALL_MACHINES), base = versions[0], machine = versions.find((v) => (v.m ?? v.model) === params.get("m")) ?? base;
   const details = detailsOf(machine), book = useMemo(() => modelsOfBook(machine), [machine]), whole = wholeOf(machine);
   const unit = unitOf(machine, params.get("u"));
   // 부위 안을 볼 때는 고른 묶음이 든 부위로 (묶음을 다른 부위로 옮기기 전에 남긴 주소도 열리게)
@@ -67,7 +67,7 @@ export default function Machine3dPage({ id }: { id: string }) {
   // 그 묶음의 도면들: 등록된 것만, 엔진은 옛 엔진 책까지
   const own = useMemo(() => {
     const out = new Map<string, Diagram[]>();
-    for (const f of [...(unit?.figs ?? []), ...(unit?.alt ?? [])]) { const s = data?.figs.get(f); if (s) out.set(f, s); }
+    for (const f of unit?.figs ?? []) { const s = data?.figs.get(f); if (s) out.set(f, s); }
     if (unit?.key === "engine") data?.loose.forEach((d, i) => out.set(`e${i + 1}`, [d]));
     return out;
   }, [unit, data]);
@@ -77,7 +77,7 @@ export default function Machine3dPage({ id }: { id: string }) {
   const sheetTitle = (d: Diagram) => titleIn(machine, d);
   const nameOf = (f: string) => { const d = own.get(f)?.[0]; return d && !f.startsWith("e") ? sheetTitle(d) : ""; };
   /** 한 사양(7조, G형, 따로 다는 시비기)에만 쓰는 도면이면 그 사양 */
-  const spec = specOf(machine, unit, fig);
+  const spec = specOf(machine, fig);
   const finer = unit && closerPath(machine, unit, fig, code);
   const close = closeUpOf(machine, unit?.area ?? area?.key);
   // 이 부위에 하나씩 떼어 보는 모형이 있으면 묶음을 고르기 전에도 바로 간다
@@ -92,6 +92,8 @@ export default function Machine3dPage({ id }: { id: string }) {
   }, [machine, hits, data]);
   const show = (p: PartFound) => {
     const one = p.codes.length === 1 && p.n === 1 ? p.codes[0] : null;
+    const other = !p.unit && machinePath(machine, p.fig, one);   // 6조에서 7조 부품을 찾았으면 7조 모형으로
+    if (other) { setTerm(""); navigate(other); return; }
     if (!p.unit) { const d = data?.figs.get(p.fig)?.[0]; if (d) openDiagram(d.id, one ?? undefined); return; }
     setTerm("");
     go({ a: p.unit.area, u: p.unit.key, f: p.fig, p: one });
@@ -100,10 +102,10 @@ export default function Machine3dPage({ id }: { id: string }) {
   const piece = pieceOfFig(unit, asked);
   const view = useMemo<MachineView>(() => ({ area: area?.key ?? null, selected: unit?.key ?? null, piece, bare, apart }), [area?.key, unit?.key, piece, bare, apart]);
   // 같이 볼 도면: 이 자리의 것 먼저, 그다음 3D에서 붙어 있는 부품의 것
-  const same: RelatedSheet[] = unit ? [...own].map(([f, [sheet]]) => ({ key: f, sheet, no: f.startsWith("e") ? labelOf(f) : figText(f), name: nameOf(f), spec: specOf(machine, unit, f)?.name, on: f === fig, open: () => go({ f, p: null }, true) })) : [];
+  const same: RelatedSheet[] = unit ? [...own].map(([f, [sheet]]) => ({ key: f, sheet, no: f.startsWith("e") ? labelOf(f) : figText(f), name: nameOf(f), spec: specOf(machine, f)?.name, on: f === fig, open: () => go({ f, p: null }, true) })) : [];
   const beside: RelatedSheet[] = nearOf(machine, unit, piece).flatMap(({ unit: u, fig: f }) => {
     const sheet = data?.figs.get(f)?.[0];
-    return sheet ? [{ key: `${u.key}-${f}`, sheet, no: figText(f), name: sheetTitle(sheet), place: u.name, spec: specOf(machine, u, f)?.name, open: () => { go({ a: area ? u.area : null, u: u.key, f, p: null }, true); } }] : [];
+    return sheet ? [{ key: `${u.key}-${f}`, sheet, no: figText(f), name: sheetTitle(sheet), place: u.name, spec: specOf(machine, f)?.name, open: () => { go({ a: area ? u.area : null, u: u.key, f, p: null }, true); } }] : [];
   });
   // 이 부위에 덮개와 그 속의 것이 같이 있을 때만
   const inArea = area ? unitsOf(machine, area.key) : null, covered = !inArea || (inArea.some((u) => u.cover) && inArea.some((u) => !u.cover));
@@ -118,9 +120,9 @@ export default function Machine3dPage({ id }: { id: string }) {
 
       {versions.length > 1 && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <Segmented label="모델" value={machine.model} onChange={choose} options={versions.map((v) => ({ value: v.model, label: v.label }))} />
+          <Segmented label="모델" value={machine.m ?? machine.model} onChange={choose} options={versions.map((v) => ({ value: v.m ?? v.model, label: v.label }))} />
           {whole && <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => navigate(hrefOf(whole, keep))}><Boxes className="h-4 w-4" /> {whole.short} 보기</Button>}
-          <p className="text-xs text-muted-foreground">{machine.model.split(" / ").join(" · ")} 부품책으로 봐요{machine.file !== base.file && "edition" in machine.book ? " · 신모델 모습" : ""}{machine.areas.length > base.areas.length ? " · 자율주행 장치 포함" : ""}</p>
+          <p className="text-xs text-muted-foreground">{machine.size && <b className="font-semibold text-foreground">{machine.size} · </b>}{machine.model.split(" / ").join(" · ")} 부품책으로 봐요{machine.file !== base.file && "edition" in machine.book ? " · 신모델 모습" : ""}{machine.areas.length > base.areas.length ? " · 자율주행 장치 포함" : ""}</p>
         </div>
       )}
 
@@ -131,8 +133,8 @@ export default function Machine3dPage({ id }: { id: string }) {
             {places.map((p) => (
               <button key={p.fig} type="button" role="option" aria-selected={false} onClick={() => show(p)} className={cn(row, "border-b last:border-b-0")}>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold">{p.unit ? `${areaOf(machine, p.unit.area)!.name} › ${p.unit.name}` : machine.only && !machine.others.some((o) => o.figs.includes(p.fig)) ? `${machine.only} 밖의 도면` : "자리가 없는 도면"}</span>
-                  <span className="block truncate text-xs text-muted-foreground">{figName(p.fig)} {specOf(machine, p.unit, p.fig) && <b className="font-semibold text-foreground">{specOf(machine, p.unit, p.fig)!.name} </b>}{sheetTitle(data!.figs.get(p.fig)![0])} · <span className="font-mono">{p.codes[0]}</span>{p.n > 1 && ` 외 ${p.n - 1}개`}</span>
+                  <span className="block truncate text-sm font-semibold">{p.unit ? `${areaOf(machine, p.unit.area)!.name} › ${p.unit.name}` : otherOf(machine, p.fig) ? `${otherOf(machine, p.fig)!.size} ${otherOf(machine, p.fig)!.label} › ${unitOfFig(otherOf(machine, p.fig)!, p.fig, p.codes)!.name}` : machine.only && !machine.others.some((o) => o.figs.includes(p.fig)) ? `${machine.only} 밖의 도면` : "자리가 없는 도면"}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{figName(p.fig)} {specOf(machine, p.fig) && <b className="font-semibold text-foreground">{specOf(machine, p.fig)!.name} </b>}{sheetTitle(data!.figs.get(p.fig)![0])} · <span className="font-mono">{p.codes[0]}</span>{p.n > 1 && ` 외 ${p.n - 1}개`}</span>
                 </span>
                 <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
               </button>
@@ -229,7 +231,7 @@ export default function Machine3dPage({ id }: { id: string }) {
             </section>
           )}
           <p className="text-xs leading-relaxed text-muted-foreground">
-            {machine.label} 부품책과 실제 기계 사진, 카탈로그를 보고 비율대로 그린 모형이에요. 어디에 무엇이 있는지 보는 용도라 실제 크기와는 달라요. 주문은 꼭 부품번호로 하세요.
+            {machine.basis ?? `${machine.label} 부품책과 실제 기계 사진, 카탈로그를 보고 비율대로`} 그린 모형이에요. 어디에 무엇이 있는지 보는 용도라 실제 크기와는 달라요. 주문은 꼭 부품번호로 하세요.
           </p>
         </div>
       </div>
