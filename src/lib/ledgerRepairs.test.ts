@@ -7,7 +7,7 @@ const L = (o: Partial<LedgerLine>): LedgerLine => ({ source_key: "k", customer_i
 const day = [
   L({ source_key: "new:mj:261125000300", item_code: "000796", item_name: "A-36", spec: "25122-003600", unit_price: 12500, total_amount: 12500 }),
   L({ source_key: "new:mj:261125001500", item_code: "000377", item_name: "하우스, 슬랫 피더", spec: "1E9111-27690", quantity: 2, unit_price: 40000, total_amount: 80000 }),
-  L({ source_key: "new:mj:261125001600", item_name: "공임비(이동진", unit_price: 60000, total_amount: 60000 }),
+  L({ source_key: "new:mj:261125001600", item_name: "공임비(직원라", unit_price: 60000, total_amount: 60000 }),
   L({ source_key: "new:mj:261125001700", item_name: "사장님 서비스", unit_price: -35000, total_amount: -35000 }),
 ];
 
@@ -15,22 +15,22 @@ describe("원장 줄 나누기", () => {
   it("공임·출장 / 부품 / 할인 / 기타 / 기계", () => {
     expect(lineKind(day[0])).toBe("part");
     expect(lineKind(day[2])).toBe("labor");
-    expect(lineKind(L({ item_name: "출장비", spec: "유호상" }))).toBe("labor");
+    expect(lineKind(L({ item_name: "출장비", spec: "직원다" }))).toBe("labor");
     expect(lineKind(day[3])).toBe("discount");
     expect(lineKind(L({ item_name: "택배비", total_amount: 5000 }))).toBe("other");
     expect(lineKind(L({ item_code: "009", item_name: "YT5113A", unit_price: 48_000_000, total_amount: 48_000_000 }))).toBe("machine");
   });
   it("기사 이름: 괄호 안(닫는 괄호 없어도)과 규격 칸", () => {
-    expect(techniciansOf([L({ item_name: "공임비(이동진,이재현" })])).toEqual(["이동진", "이재현"]);
-    expect(techniciansOf([L({ item_name: "출장비", spec: "유호상,마성수" }), L({ item_name: "공임비", spec: "유호상" })])).toEqual(["유호상", "마성수"]);
-    expect(techniciansOf([L({ item_name: "A-36", item_code: "1", spec: "김영일" })])).toEqual([]);
+    expect(techniciansOf([L({ item_name: "공임비(직원라,직원마" })])).toEqual(["직원라", "직원마"]);
+    expect(techniciansOf([L({ item_name: "출장비", spec: "직원다,직원나" }), L({ item_name: "공임비", spec: "직원다" })])).toEqual(["직원다", "직원나"]);
+    expect(techniciansOf([L({ item_name: "A-36", item_code: "1", spec: "직원가" })])).toEqual([]);
   });
 });
 
 describe("고객·날짜 묶음 → 수리", () => {
   const [g] = groupLedger(day);
   it("한 고객 하루치가 수리 하나", () => {
-    expect(g).toMatchObject({ key: "mj:new:c1:2026-11-25", isRepair: true, laborCost: 60000, total: 117500, technicians: ["이동진"] });
+    expect(g).toMatchObject({ key: "mj:new:c1:2026-11-25", isRepair: true, laborCost: 60000, total: 117500, technicians: ["직원라"] });
     expect(repairContent(g)).toBe("공임비 / 부품: A-36, 하우스, 슬랫 피더 ×2");
     expect(repairNotes(g)).toBe("천년경영 원장에서 가져옴 · 사장님 서비스 -35,000원");
     expect(repairPartsOf(g)).toEqual([

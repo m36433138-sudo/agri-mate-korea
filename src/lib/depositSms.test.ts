@@ -18,8 +18,8 @@ describe("입금 문자 읽기", () => {
     expect(parseDepositSms(`[Web발신]\n${NH}`, NOW)?.depositorName).toBe("손님최");
   });
   it("수협 문자 형식도 읽는다", () => {
-    const p = parseDepositSms("[수협]11/19 09:05\n입금 1,250,000원\n김창용\n잔액 3,000,000원", NOW)!;
-    expect(p).toMatchObject({ bank: "수협", amount: 1250000, depositorName: "김창용", depositedAt: "2026-11-19T09:05:00+09:00" });
+    const p = parseDepositSms("[수협]11/19 09:05\n입금 1,250,000원\n고객나\n잔액 3,000,000원", NOW)!;
+    expect(p).toMatchObject({ bank: "수협", amount: 1250000, depositorName: "고객나", depositedAt: "2026-11-19T09:05:00+09:00" });
   });
   it("출금 문자는 무시한다", () => {
     expect(parseDepositSms("농협 출금50,000원\n11/20 11:26 301-****-1052-31 잔액1,000원", NOW)).toBeNull();
@@ -83,8 +83,8 @@ describe("미수금 후보 추천", () => {
   const list = [
     recv("a1", "c1", "손님최", 400000, "2026-10-01"),
     recv("a2", "c1", "손님최", 210000, "2026-11-01"),
-    recv("b1", "c2", "(도암)김창용", 610000, "2026-11-10"),
-    recv("d1", "c3", "박말순", 90000, "2026-11-05"),
+    recv("b1", "c2", "(도암)고객나", 610000, "2026-11-10"),
+    recv("d1", "c3", "고객다", 90000, "2026-11-05"),
   ];
   it("이름이 같고 미수금 합계와 금액이 맞으면 그 고객이 1순위, 두 건 모두 채운다", () => {
     const [top] = suggestMatches({ amount: 610000, depositorName: "손님최" }, list);
@@ -97,7 +97,7 @@ describe("미수금 후보 추천", () => {
     expect(c.find((x) => x.customerId === "c2")?.score).toBe(25);
   });
   it("지역 괄호가 붙은 고객 이름도 같은 사람으로 본다", () => {
-    expect(normalizePersonName("(도암)김창용")).toBe("김창용");
+    expect(normalizePersonName("(도암)고객나")).toBe("고객나");
   });
   it("미수금보다 많이 들어오면 남는 금액을 따로 알려준다", () => {
     const r = allocateDeposit(700000, list.filter((x) => x.customer_id === "c1"));
@@ -145,15 +145,15 @@ describe("pickSmsText (전달 앱마다 다른 본문 칸)", () => {
     expect(pickSmsText({ from: "x" }, broken)).toBe(sms);
   });
   it("한글 SMS Forwarder 앱이 붙이는 「보낸사람」 줄은 입금자명으로 읽지 않는다", () => {
-    const fwd = "보낸사람 : 15882100()\n농협 입금1원\n11/24 10:38 301-****-9230-21 마준혁\n잔액112,741,834원";
+    const fwd = "보낸사람 : 15882100()\n농협 입금1원\n11/24 10:38 301-****-9230-21 고객가\n잔액112,741,834원";
     const p = parseDepositSms(fwd, new Date("2026-11-24T01:40:00Z"));
-    expect(p?.depositorName).toBe("마준혁");
+    expect(p?.depositorName).toBe("고객가");
     expect(p?.amount).toBe(1);
     expect(p?.balance).toBe(112741834);
     expect(pickSmsText({ text: fwd })).toBe(fwd);
   });
   it("전달 앱 기록을 여러 건 붙여넣으면 「보낸사람」 줄마다 나눈다", () => {
-    const two = "보낸사람 : 15882100()\n농협 입금1원\n11/24 10:38 301-****-9230-21 마준혁\n잔액5원\n보낸사람 : 15882100()\n농협 입금2원\n11/24 10:39 301-****-9230-21 홍길동\n잔액7원";
-    expect(splitSmsBatch(two).map((t) => parseDepositSms(t, new Date("2026-11-24T02:00:00Z"))?.depositorName)).toEqual(["마준혁", "홍길동"]);
+    const two = "보낸사람 : 15882100()\n농협 입금1원\n11/24 10:38 301-****-9230-21 고객가\n잔액5원\n보낸사람 : 15882100()\n농협 입금2원\n11/24 10:39 301-****-9230-21 홍길동\n잔액7원";
+    expect(splitSmsBatch(two).map((t) => parseDepositSms(t, new Date("2026-11-24T02:00:00Z"))?.depositorName)).toEqual(["고객가", "홍길동"]);
   });
 });

@@ -2,12 +2,12 @@ import { describe, it, expect } from "vitest";
 import { buildOnsiteValues, parseOnsiteRows } from "./onsiteSheet";
 
 const header = ["분류 ", "업무 분류", "우선순위", "요구 날짜  ", "손님 ", "전화번호", "Column 15", "주소", "에러  혹은 요구사항 ", "기계", "기계 품목", "출장기사", "완료날짜"];
-const row = ["50시간 A/S", "강진", "한가할 때", "내년에", "김정균", "010-9261-3103", "", "대구면 백사1길 72", "엔진오일", "트랙터", "YT470", "이재현", ""];
+const row = ["50시간 A/S", "강진", "한가할 때", "내년에", "고객가", "010-5555-6666", "", "대구면 예시1길 12", "엔진오일", "트랙터", "YT470", "직원마", ""];
 
 describe("출장 탭", () => {
   it("reads customer, phone, request and machine from the 출장 columns", () => {
     const { rows } = parseOnsiteRows([header, row]);
-    expect(rows[0]).toMatchObject({ 진행사항: "50시간 A/S", 지점: "강진", 손님성함: "김정균", 전화번호: "010-9261-3103", 내역: "엔진오일", 기계: "트랙터", 품목: "YT470", 출장기사: "이재현", _rowIndex: 2 });
+    expect(rows[0]).toMatchObject({ 진행사항: "50시간 A/S", 지점: "강진", 손님성함: "고객가", 전화번호: "010-5555-6666", 내역: "엔진오일", 기계: "트랙터", 품목: "YT470", 출장기사: "직원마", _rowIndex: 2 });
   });
   it("editing keeps priority and request date untouched", () => {
     const { layout } = parseOnsiteRows([header, row]);

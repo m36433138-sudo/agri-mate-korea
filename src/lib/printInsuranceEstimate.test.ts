@@ -24,14 +24,14 @@ describe("견적서 HTML", () => {
   ];
   const html = insuranceEstimateHtml(items, {
     customerName: "김영수", insuranceCompany: "NH농협손해보험", docNumber: "INS-261123-01",
-    company: { company_name: "주식회사 광문", ceo_name: "안정미", business_number: "415-81-53203", stamp_url: "data:image/png;base64,AAA" },
+    company: { company_name: "주식회사 광문", ceo_name: "대표가", business_number: "123-45-67891", stamp_url: "data:image/png;base64,AAA" },
     diagrams: [{ id: "d1", title: "주행 체인", model: "YH7140", imageUrl: "https://x/img.jpg", marks: [{ no: 1, x: 10, y: 20, w: 5, h: 3 }] }],
     printedAt: new Date(2026, 10, 23),
   });
   it("선택한 사업장·대표 (인)·도장·한글 금액이 들어간다", () => {
     expect(html).toContain("주식회사 광문");
-    expect(html).toContain("415-81-53203");
-    expect(html).toContain('안정미<em>(인)<img src="data:image/png;base64,AAA" alt="직인"></em>');
+    expect(html).toContain("123-45-67891");
+    expect(html).toContain('대표가<em>(인)<img src="data:image/png;base64,AAA" alt="직인"></em>');
     expect(html).toContain("일금 일십오만구천팔백일십삼원정");
     expect(html).toContain("YANMAR");
     expect(html).toContain("2026.12.23까지");

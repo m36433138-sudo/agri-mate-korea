@@ -4,7 +4,7 @@ import { findSheetRow, parseLooseDate, sheetClassOf, sheetRowToVisit, statusFrom
 import { geocodeQueries, nearestOrder, navLinks } from "./onsiteRoute";
 
 const header = ["분류 ", "업무 분류", "우선순위", "요구 날짜  ", "손님 ", "전화번호", "Column 15", "주소", "에러  혹은 요구사항 ", "기계", "기계 품목", "출장기사", "완료날짜"];
-const row = ["50시간 A/S", "강진", "한가할 때", "내년에", "김정균", "010-9261-3103", "메모", "대구면 백사1길 72", "엔진오일", "트랙터", "YT470", "이재현", ""];
+const row = ["50시간 A/S", "강진", "한가할 때", "내년에", "고객가", "010-5555-6666", "메모", "대구면 예시1길 12", "엔진오일", "트랙터", "YT470", "직원마", ""];
 
 describe("시트 「분류」 ↔ 상태", () => {
   it("분류 칸의 상태와 종류를 나눈다", () => {
@@ -32,7 +32,7 @@ describe("시트 줄 ↔ 앱 기록", () => {
   it("우선순위·요구 날짜까지 읽는다", () => {
     expect(sheetRowToVisit(rows[0])).toMatchObject({
       sheet_row: 2, status: "대기", category: "50시간 A/S", branch: "강진", priority: "한가할 때", requested: "내년에",
-      customer_name: "김정균", address: "대구면 백사1길 72", technician: "이재현", completed_on: null,
+      customer_name: "고객가", address: "대구면 예시1길 12", technician: "직원마", completed_on: null,
     });
   });
   it("완료로 바꿔 백업해도 시트에만 있는 칸(Column 15)은 그대로", () => {
@@ -45,12 +45,12 @@ describe("시트 줄 ↔ 앱 기록", () => {
   });
   it("누가 시트에서 줄을 지워 번호가 밀려도 이름+전화로 다시 찾는다", () => {
     const moved = parseOnsiteRows([header, ["출장", "장흥", "", "", "다른분", "010-1111-2222"], row]).rows;
-    const hit = findSheetRow(moved, { sheet_row: 2, customer_name: "김정균", phone: "01092613103" });
+    const hit = findSheetRow(moved, { sheet_row: 2, customer_name: "고객가", phone: "01055556666" });
     expect(hit?._rowIndex).toBe(3);
     expect(findSheetRow(moved, { sheet_row: 2, customer_name: "없는분", phone: null })).toBeUndefined();
   });
   it("이름을 고친 뒤에도 예전 이름으로 원래 줄을 찾는다", () => {
-    expect(findSheetRow(rows, { sheet_row: 2, customer_name: "김정균 님", phone: null }, "김정균")?._rowIndex).toBe(2);
+    expect(findSheetRow(rows, { sheet_row: 2, customer_name: "고객가 님", phone: null }, "고객가")?._rowIndex).toBe(2);
   });
   it("완료날짜 칸 위치를 머리글로 찾는다", () => {
     expect(onsiteLayout(header)).toMatchObject({ priority: 2, requested: 3, completed: 12 });
@@ -59,8 +59,8 @@ describe("시트 줄 ↔ 앱 기록", () => {
 
 describe("길찾기", () => {
   it("시·군이 없는 주소는 지점의 군을 붙이고 점점 넓혀 찾는다", () => {
-    expect(geocodeQueries("대구면 백사1길 72", "강진")).toEqual([
-      "전라남도 강진군 대구면 백사1길 72", "전라남도 강진군 대구면 백사1길", "전라남도 강진군 대구면",
+    expect(geocodeQueries("대구면 예시1길 12", "강진")).toEqual([
+      "전라남도 강진군 대구면 예시1길 12", "전라남도 강진군 대구면 예시1길", "전라남도 강진군 대구면",
     ]);
     expect(geocodeQueries("전남 보성군 회천면 율포리 123-4", "장흥")[0]).toBe("전남 보성군 회천면 율포리 123-4");
     expect(geocodeQueries("", "장흥")).toEqual([]);
@@ -73,7 +73,7 @@ describe("길찾기", () => {
     expect(order.map((o) => (o.stop as { id: string }).id)).toEqual(["near", "far"]);
   });
   it("좌표가 없으면 주소 검색 링크", () => {
-    expect(navLinks({ customer_name: "김정균", address: "대구면 백사1길 72", lat: null, lng: null }).kakao).toContain("/link/search/");
-    expect(navLinks({ customer_name: "김정균", address: null, lat: 34.6, lng: 126.7 }).kakao).toBe("https://map.kakao.com/link/to/%EA%B9%80%EC%A0%95%EA%B7%A0,34.6,126.7");
+    expect(navLinks({ customer_name: "고객가", address: "대구면 예시1길 12", lat: null, lng: null }).kakao).toContain("/link/search/");
+    expect(navLinks({ customer_name: "고객가", address: null, lat: 34.6, lng: 126.7 }).kakao).toBe("https://map.kakao.com/link/to/%EA%B3%A0%EA%B0%9D%EA%B0%80,34.6,126.7");
   });
 });

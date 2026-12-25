@@ -3,9 +3,9 @@ import { repairDocNumber, repairToStatement, type RepairForStatement } from "./r
 import { statementHtml } from "./printPartSale";
 
 const base: RepairForStatement = {
-  id: "ab12cd34-0000", repair_date: "2026-11-25", repair_content: "유압 호스 교체", technician: "김영일",
+  id: "ab12cd34-0000", repair_date: "2026-11-25", repair_content: "유압 호스 교체", technician: "직원가",
   labor_cost: 50000, total_cost: 140000, notes: null,
-  machine: { model_name: "YT5113A", serial_number: "TJB14104" }, customer: { name: "김정균", phone: "010-1111-2222", address: "강진군" },
+  machine: { model_name: "YT5113A", serial_number: "TJB14104" }, customer: { name: "고객가", phone: "010-1111-2222", address: "강진군" },
   parts: [{ part_number: "1E8420-55430", part_name: "유압호스", quantity: 2, unit_price: 45000 }],
 };
 
@@ -13,7 +13,7 @@ describe("수리 거래명세서", () => {
   it("부품 + 공임 줄, 미수금 없으면 완납", () => {
     const d = repairToStatement(base);
     expect(repairDocNumber(base)).toBe("RP-261125-AB12");
-    expect(d.lines.map((l) => [l.name, l.amount])).toEqual([["유압호스", 90000], ["공임 (김영일)", 50000]]);
+    expect(d.lines.map((l) => [l.name, l.amount])).toEqual([["유압호스", 90000], ["공임 (직원가)", 50000]]);
     expect(d).toMatchObject({ subtotal: 140000, total: 140000, paid: 140000, payLabel: "완납" });
     expect(d.notes).toContain("YT5113A (TJB14104)");
   });

@@ -10,7 +10,7 @@ import { pushReach, unreachableNames } from "@/lib/pushNudge";
 
 /**
  * 담당자 고르기: 직원·관리자 누구나(팀별로 묶어 보여 줌) + 목록에 없는 이름 직접 입력.
- * multiple 이면 여러 명을 「김영일, 마성수」로 저장한다.
+ * multiple 이면 여러 명을 「직원가, 직원나」로 저장한다.
  * pushHint: 고른 사람에게 휴대폰 알림이 가는 칸이면, 알림을 안 켠 사람에게 🔕 를 붙이고 아래에 알려 준다.
  */
 export function StaffPicker({ value, onChange, multiple = false, placeholder = "담당자 선택", className, pushHint = false }: {

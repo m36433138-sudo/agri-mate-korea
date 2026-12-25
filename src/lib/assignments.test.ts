@@ -4,18 +4,18 @@ import { splitNames } from "@/hooks/useTechnicians";
 
 describe("담당자 칸", () => {
   it("쉼표·가운뎃점·슬래시로 여러 명", () => {
-    expect(splitNames("김영일, 마성수")).toEqual(["김영일", "마성수"]);
-    expect(splitNames("김영일·이재현/유호상")).toEqual(["김영일", "이재현", "유호상"]);
+    expect(splitNames("직원가, 직원나")).toEqual(["직원가", "직원나"]);
+    expect(splitNames("직원가·직원마/직원다")).toEqual(["직원가", "직원마", "직원다"]);
     expect(splitNames("")).toEqual([]);
   });
   it("새로 들어온 사람만 알린다", () => {
-    expect(newlyAssigned("김영일, 마성수", "김영일")).toEqual(["마성수"]);
-    expect(newlyAssigned("김영일", "김영일")).toEqual([]);
-    expect(newlyAssigned("안정미", null)).toEqual(["안정미"]);
+    expect(newlyAssigned("직원가, 직원나", "직원가")).toEqual(["직원나"]);
+    expect(newlyAssigned("직원가", "직원가")).toEqual([]);
+    expect(newlyAssigned("대표가", null)).toEqual(["대표가"]);
   });
   it("내 이름이 정확히 들어 있을 때만 내 것", () => {
-    expect(isMine("김영일, 마성수", "마성수")).toBe(true);
-    expect(isMine("김영일", "김영")).toBe(false);
-    expect(isMine("김영일", null)).toBe(false);
+    expect(isMine("직원가, 직원나", "직원나")).toBe(true);
+    expect(isMine("직원가", "김영")).toBe(false);
+    expect(isMine("직원가", null)).toBe(false);
   });
 });

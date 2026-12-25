@@ -4,7 +4,7 @@ import { canMoveToOnsite, onsiteDefaultsFromRow, pickCustomerByPhone } from "./o
 
 const row = (o: Partial<SheetRow>): SheetRow => ({
   status_label: "입고대기", 손님성명: "윤정호", 기계: "트랙터", 품목: "YT488", 전화번호: "010-4444-5555", 주소: "장흥군 부산면", 위치: "",
-  수리기사: "마성수", 손님요구사항: "유압 리프트 반응 느림", 제조번호: "YT488-1101", 입고일: "", 수리시작일: "", 수리완료일: "", 수리관료일: "",
+  수리기사: "직원나", 손님요구사항: "유압 리프트 반응 느림", 제조번호: "YT488-1101", 입고일: "", 수리시작일: "", 수리완료일: "", 수리관료일: "",
   출고일: "", 연락여부: "", 연락사항: "", 전체완료: "", 비고: "", 입력자: "", _branch: "장흥", _rowIndex: 12, _doneCol: "P", ...o,
 });
 
@@ -12,7 +12,7 @@ describe("작업현황판 → 방문수리", () => {
   it("손님·기계·기사·주소를 옮기고, 요구사항·위치·조달 메모·비고를 요청 내용에 모은다", () => {
     const d = onsiteDefaultsFromRow(row({ 위치: "마을회관 앞 논", 비고: "오전에만 집에 계심" }), ["유압 실린더 씰킷", " ", "필터"]);
     expect(d).toMatchObject({ category: "출장", branch: "장흥", customer_name: "윤정호", phone: "010-4444-5555", address: "장흥군 부산면",
-      machine: "트랙터", model: "YT488", serial: "YT488-1101", technician: "마성수", customer_id: null });
+      machine: "트랙터", model: "YT488", serial: "YT488-1101", technician: "직원나", customer_id: null });
     expect(d.detail).toBe("유압 리프트 반응 느림 · 위치: 마을회관 앞 논 · 필요 부품: 유압 실린더 씰킷, 필터 · 비고: 오전에만 집에 계심");
   });
 

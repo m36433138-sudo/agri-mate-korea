@@ -37,8 +37,8 @@ describe("천년경영 미수 맞추기", () => {
   it("미리보기: 옮겨 적은 미수금을 합치면 두 번 세던 돈이 천년경영 잔액 − 그 뒤 입금이 된다", () => {
     const balances = new Map([["c1", 10662000], ["c2", 74028300], ["c3", -500000]]);
     const merging = [rec({ id: "m1", amount: 10662000, paid_amount: 7000000, payments: [{ amount: 7000000, paid_date: "2026-11-30" }] })];
-    const rows = previewSync(balances, [], merging, "2026-11-26", new Map([["c1", "이용남"]]));
-    expect(rows.find((r) => r.customer_id === "c1")).toMatchObject({ name: "이용남", before: 3662000, after: 3662000 });
+    const rows = previewSync(balances, [], merging, "2026-11-26", new Map([["c1", "고객가"]]));
+    expect(rows.find((r) => r.customer_id === "c1")).toMatchObject({ name: "고객가", before: 3662000, after: 3662000 });
     expect(rows.find((r) => r.customer_id === "c2")).toMatchObject({ before: 0, after: 74028300 });
     expect(rows.find((r) => r.customer_id === "c3")).toBeUndefined(); // 선수금만 있고 앱 건 없음
     const again = previewSync(new Map([["c1", 3662000]]), [{ id: "l1", customer_id: "c1", amount: 10662000, paid_amount: 7000000, is_paid: false, payments: [{ amount: 7000000, paid_date: "2026-11-30" }] }], [], "2026-11-30", new Map());

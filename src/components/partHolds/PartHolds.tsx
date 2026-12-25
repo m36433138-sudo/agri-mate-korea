@@ -291,7 +291,7 @@ function PartHoldDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
 
           <div className="space-y-2">
             <Label>어디 뒀는지</Label>
-            <Input value={spot} onChange={(e) => setSpot(e.target.value)} placeholder="예: 정비동 입구 선반 2칸, 김영일 작업대 옆 박스" />
+            <Input value={spot} onChange={(e) => setSpot(e.target.value)} placeholder="예: 정비동 입구 선반 2칸, 직원가 작업대 옆 박스" />
             <div className="flex flex-wrap gap-2">
               {previews.map((u, k) => (
                 <div key={u} className="relative h-20 w-20 rounded-xl overflow-hidden border">

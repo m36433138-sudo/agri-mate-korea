@@ -27,7 +27,7 @@ export interface MatchCandidate {
   outstandingTotal: number;
 }
 
-/** 「(도암)김창용」, 「김창용님」, 「김 창용」 → 「김창용」 */
+/** 「(도암)고객나」, 「고객나님」, 「고 객나」 → 「고객나」 */
 export function normalizePersonName(v: string | null | undefined): string {
   return (v ?? "")
     .replace(/[(（][^)）]*[)）]/g, "")

@@ -14,9 +14,9 @@ describe("repairTrend", () => {
 
   it("sums sales split into labor and parts per month, ignoring rows outside the range", () => {
     const t = buildRepairTrend([
-      { repair_date: "2026-11-02", labor_cost: 80000, total_cost: 455000, technician: "김영일" },
+      { repair_date: "2026-11-02", labor_cost: 80000, total_cost: 455000, technician: "직원가" },
       { repair_date: "2026-11-20", labor_cost: 0, total_cost: 200000, technician: null },
-      { repair_date: "2026-10-05", labor_cost: 60000, total_cost: 145000, technician: "마성수" },
+      { repair_date: "2026-10-05", labor_cost: 60000, total_cost: 145000, technician: "직원나" },
       { repair_date: "2024-01-01", labor_cost: 1, total_cost: 999999, technician: "x" },
       { repair_date: null, labor_cost: 1, total_cost: 1, technician: "x" },
     ], today);
@@ -25,7 +25,7 @@ describe("repairTrend", () => {
     expect(t.months[10]).toMatchObject({ total: 145000, count: 1 });
     expect(t.thisMonth).toEqual({ total: 655000, count: 2 });
     expect(t.countChange).toBe(100);
-    expect(t.technicians).toEqual([{ name: "김영일", count: 1 }, { name: "미지정", count: 1 }]);
+    expect(t.technicians).toEqual([{ name: "미지정", count: 1 }, { name: "직원가", count: 1 }]);
   });
 
   it("compares this month with the same days of last month", () => {

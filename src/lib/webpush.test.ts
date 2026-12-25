@@ -34,7 +34,7 @@ describe("web push 암호화·서명", () => {
     const ua = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]) as CryptoKeyPair;
     const auth = crypto.getRandomValues(new Uint8Array(16));
     const sub = { p256dh: b64urlEncode(new Uint8Array(await crypto.subtle.exportKey("raw", ua.publicKey))), auth: b64urlEncode(auth) };
-    const msg = JSON.stringify({ title: "방문수리 배정", body: "김정균 · 트랙터 YT470 엔진오일", url: "/onsite-repairs" });
+    const msg = JSON.stringify({ title: "방문수리 배정", body: "고객가 · 트랙터 YT470 엔진오일", url: "/onsite-repairs" });
     const body = await encryptPayload(enc.encode(msg), sub);
     expect(body.slice(16, 20)).toEqual(new Uint8Array([0, 0, 16, 0]));
     expect(await decrypt(body, ua, auth)).toBe(msg);
