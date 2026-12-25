@@ -15,6 +15,8 @@ export type PhotoMark = {
   callout_no: string | null;
   status: MarkStatus;
   note: string | null;
+  /** 맞춘 사람의 계정. 비어 있으면(null) AI가 사진을 보고 맞춰 넣은 것이다 */
+  created_by?: string | null;
   created_by_name: string | null;
   confirmed_by_name: string | null;
   confirmed_at: string | null;
@@ -288,11 +290,11 @@ const day = (iso: string) => {
   const d = new Date(new Date(iso).getTime() + 9 * 3600_000);
   return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`;
 };
-/** 「직원A 확인 · 12월 23일」 / 「직원A 추정 · 12월 23일」 */
-export function markWho(m: Pick<PhotoMark, "status" | "created_by_name" | "confirmed_by_name" | "confirmed_at" | "created_at">): string {
+/** 「직원A 확인 · 12월 23일」 / 「직원A 추정 · 12월 23일」 / 「AI 추정 · 12월 23일」 */
+export function markWho(m: Pick<PhotoMark, "status" | "created_by" | "created_by_name" | "confirmed_by_name" | "confirmed_at" | "created_at">): string {
   return m.status === "확인함"
     ? `${m.confirmed_by_name ?? "직원"} 확인${m.confirmed_at ? ` · ${day(m.confirmed_at)}` : ""}`
-    : `${m.created_by_name ?? "직원"} 추정 · ${day(m.created_at)}`;
+    : `${m.created_by_name ?? (m.created_by === null ? "AI" : "직원")} 추정 · ${day(m.created_at)}`;
 }
 
 /** 「부품 2,235가지 중 37가지 맞춤」 */
