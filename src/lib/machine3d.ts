@@ -50,8 +50,6 @@ export type Machine = {
   m?: string;
   /** 6조 · 7조처럼 화면에 같이 적을 크기 */
   size?: string;
-  /** 무엇을 보고 그렸는지: 실물 사진이 없는 것만 적는다 */
-  basis?: string;
   /** 어느 책인가: 같은 기종명에 그림 번호가 겹치는 책이 여러 권이라 가려야 한다. 이앙기는 책 번호(edition), 책 번호 없이 등록되어 제목의 번호도 틀린 VP60은 올린 시각과 쪽(sheets, vpBooks.ts), 책 번호가 없는 콤바인은 제목에 적힌 책 이름(part), 그 기종명에 책이 한 권뿐이면 all.
    *  parts는 한 기종명의 여러 책을 다 쓰는 것: 제목에 적힌 책 이름 → 그림 번호 앞에 붙일 글자(엔진 책 Fig.5 → E5, 책 이름이 없으면 ""). also는 기종명이 다르게 등록된 딸린 책 */
   book: { edition: string; sheets?: VpBook["sheets"]; /** 따로 올라 있는 엔진 책: 그 기종명과 올린 시각 */ engine?: { model: string; from: number; to: number } } | { part: string } | { all: true } | { parts: Record<string, string>; also?: Record<string, string> };

@@ -122,10 +122,10 @@ export const YH6115: Machine = {
   others: others("320 328", "372"),
   rest: "페달, 배선, 반송체인", only: "예취부",
 };
-/** YH7115 (7조): 같은 책의 7조 그림. 분초판 8개 · 픽업케이스 7개 · 스타휠 7개이고 T자의 왼쪽 팔이 길다. 실물 사진 없이 부품책 그림으로 그렸다 */
+/** YH7115 (7조): 같은 책의 7조 그림. 분초판 8개 · 픽업케이스 7개 · 스타휠 7개이고 T자의 왼쪽 팔이 길다. 부품책의 7조 그림과 실물 사진으로 그렸다 */
 export const YH7115: Machine = {
   ...YH6115, version: true, m: "YH7115", label: "YH7115", size: "7조", file: MODEL_FILES.yh7115, near: COMBINE7_NEAR, areas: star("스타휠 7개, 끌어모음프레임"), units: sevenOf(UNITS, BOTH.YH6115),
-  others: others("320 328", "373"), basis: "부품책의 7조 그림을 보고, 6조 실물과 견줘 비율대로",
+  others: others("320 328", "373"),
 };
 
 /**
