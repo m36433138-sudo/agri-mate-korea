@@ -764,31 +764,66 @@ def fin(points, o, ez, eu, t, color):
     return join(*out)
 
 
-def paddles(z0, z1):
-    """네모 축에 끼우는 노란 날: 가지 여섯에 톱니 네 개짜리 판."""
-    m = max(1, round((z1 - z0) / 99))
-    w, out, ez = (z1 - z0) / m, [], np.array([0, 0, 1.0])
-    comb_ = [(-0.48, 0), (0.48, 0), (0.48, 0.62)] + [q for k in (3, 2, 1, 0) for q in ((-0.48 + (k + 0.86) * 0.24, 0.97), (-0.48 + (k + 0.5) * 0.24, 1.1), (-0.48 + (k + 0.14) * 0.24, 0.97), (-0.48 + k * 0.24, 0.72))]
-    for i in range(m):
-        z = z0 + (i + 0.5) * w
-        out.append(rbox(-21, 21, -21, 21, z - w * 0.3, z + w * 0.3, 1, YELLOW))
+def slab(points, o, ez, eu, th, color, rim=True):
+    """ez·eu 평면에 그린 납작한 조각(가운데에서 모든 꼭짓점이 보이는 모양)에 두께를 준다."""
+    q = np.asarray(points, float)
+    en, out, c = np.cross(ez, eu), [], q.mean(0)
+    at = lambda a, b, s: o + ez * a + eu * b + en * s * th / 2
+    area = sum(q[i][0] * q[(i + 1) % len(q)][1] - q[(i + 1) % len(q)][0] * q[i][1] for i in range(len(q)))
+    if area < 0: q = q[::-1]
+    for s in (1, -1):
+        v = np.array([at(*c, s), *[at(a, b, s) for a, b in q]])
+        k = np.array([(0, m + 1, (m + 1) % len(q) + 1) for m in range(len(q))])
+        out.append(Raw(v, np.tile(en * s, (len(v), 1)), color, k if s > 0 else k[:, ::-1]))
+    if rim:
+        v, n, k = [], [], []
+        for m in range(len(q)):
+            a, b = q[m], q[(m + 1) % len(q)]
+            e = b - a
+            no = ez * e[1] - eu * e[0]
+            no = no / (np.linalg.norm(no) or 1)
+            r = len(v)
+            v += [at(*a, -1), at(*b, -1), at(*b, 1), at(*a, 1)]; n += [no] * 4; k += [(r, r + 1, r + 2), (r, r + 2, r + 3)]
+        out.append(Raw(np.array(v), np.array(n), color, np.array(k)))
+    return join(*out)
+
+
+def paddles(z0, count):
+    """네모 축에 끼우는 노란 로터(지름 120, 너비 50) 여러 개. 조각마다 가지 여섯이 바깥으로 갈수록 벌어져 톱니 날이 되고, 날은 옆 조각과 줄지어 이어진다 (Fig.113, 실물 사진)."""
+    web = [(-9, 12), (-5.5, 19), (-5.5, 27), (-9, 34), (-16, 39), (-24.6, 41.5), (-24.6, 46), (24.6, 46), (24.6, 41.5), (16, 39), (9, 34), (5.5, 27), (5.5, 19), (9, 12)]
+    comb_ = [(-24.6, -2), (24.6, -2)] + [q for k in (2, 1, 0) for q in ((-24.6 + (k + 1) * 16.4, 9), (-24.6 + (k + 0.76) * 16.4, 16), (-24.6 + (k + 0.4) * 16.4, 17.5), (-24.6 + (k + 0.12) * 16.4, 13))] + [(-24.6, 9)]
+    out, ez = [], np.array([0, 0, 1.0])
+    for i in range(count):
+        z = z0 + (i + 0.5) * 50
+        out.append(rbox(-14.5, 14.5, -14.5, 14.5, z - 22, z + 22, 1, YELLOW))
         for k in range(6):
-            a = math.radians(60 * k + 20 * i)
+            a = math.radians(60 * k + 15)
             d, t = np.array([math.cos(a), math.sin(a), 0]), np.array([-math.sin(a), math.cos(a), 0])
-            out.append(bar(d * 17 + (0, 0, z), d * 60 + (0, 0, z), 26, 7, YELLOW, t))
-            u = d * 0.74 + t * 0.67
-            out.append(fin([(x * w, y * 36) for x, y in comb_], d * 54 - t * 12 + (0, 0, z), ez, u, 5, YELLOW))
+            out += [slab(web, np.array([0, 0, z]), ez, d, 5, YELLOW), slab(comb_, d * 44 + (0, 0, z), ez, d * 0.9 + t * 0.436, 5, YELLOW)]
     return join(*out)
 
 
 LX, LY, SW = 1812.0, 112.0, 9.5      # 가운데 자리와, 양쪽이 뒤로 젖혀진 각도
-RL = (1150 - D) / math.cos(math.radians(SW))
-side = join(paddles(96, RL * 0.47), paddles(RL * 0.55, RL), block(-13, 13, -13, 13, 60, RL + 6, BLACK), spin([(0, 0), (24, 0), (24, 5), (0, 5)], BLACK, (0, 0, 84), n=18),
-            spin([(20, -24), (46, -24), (46, 24), (20, 24), (20, -24)], IRON, (0, 0, RL * 0.51), n=24), polyz([(-26, 30), (-34, 96), (34, 96), (26, 30)], RL * 0.51 - 14, RL * 0.51 + 14, IRON, 5), bar((0, 90, RL * 0.51), (30, 330, RL * 0.51), 12, 46, FRAME, (1, 0, 0)),
-            polyz([(-66, 104), (-40, 118), (62, 118), (92, 92), (88, 86), (58, 111), (-38, 111), (-62, 98)], 60, RL, (0.46, 0.46, 0.44)), rbox(-12, 22, 118, 134, 70, RL * 0.8, 3, BLACK)).turn((0, 1, 0), SW)
+IN, OUT = (10, 4) if VP else (7, 7) if SIX else (10, 10)      # 한쪽에 끼우는 로터 개수: 베어링 안쪽, 바깥쪽 (부품표: 8조 39개, 6조 27개, VP60SDX 28개)
+RB = 90 + IN * 50 + 28                                         # 베어링(암)이 있는 자리
+RL = RB + 28 + OUT * 50
+
+
+def rotors(near):
+    """한쪽 로터. 8조와 6조는 한쪽만 가운데에 한 개를 덜 끼우고 그 자리에 칼라를 둔다."""
+    skip = 0 if near or VP else 1
+    return join(paddles(90 + skip * 50, IN - skip), paddles(RB + 28, OUT), *([drum(24, 92, 138, BLACK, n=20)] if skip else []), block(-12, 12, -12, 12, 60, RL + 5, BLACK), spin([(0, 0), (24, 0), (24, 5), (0, 5)], BLACK, (0, 0, 84), n=18),
+                spin([(20, -24), (44, -24), (46, -20), (46, 20), (44, 24), (20, 24), (20, -24)], IRON, (0, 0, RB), n=26), bar((6, 40, RB), (16, 120, RB), 16, 30, IRON, (1, 0, 0)), bar((12, 96, RB), (30, 330, RB), 12, 34, FRAME, (1, 0, 0)),
+                # 로터 바로 뒤에 나란히 붙는 판(메인프레임). 위에서 보면 노란 로터가 앞으로 드러난다
+                polyz([(40, 78), (44, 90), (78, 88), (112, 52), (112, 40), (106, 40), (106, 50), (75, 81), (50, 83), (46, 74)], 62, RL, BLACK), rbox(0, 60, 84, 92, RB - 26, RB + 26, 3, BLACK),
+                *[hexbolt((58, 90, RB + s * 16), (0, 1, 0), 7, 6) for s in (-1, 1)]).turn((0, 1, 0), SW)
+
+
 bev = [rbox(-58, 58, -44, 46, -56, 56, 16, CASE), both(spin([(0, 56), (36, 56), (36, 62), (29, 68), (29, 84), (0, 84)], CASE, n=24), *[hexbolt((40 * math.cos(a), 34 * math.sin(a), 50), (0, 0, 1), 7, 16) for a in (0.9, 2.3, 3.9, 5.4)]), spin([(0, 40), (30, 40), (26, 66), (20, 66), (20, 58), (0, 58)], CASE, (0, 6, 0), (-1, 0.35, 0), 22), drum(11, 50, 92, STEEL, (0, 6, 0), (-1, 0.35, 0), 14),
-       polyz([(-70, 46), (-70, 54), (96, 118), (100, 110), (-20, 46)], -92, 92, FRAME), *[hexbolt((x, 54 + (x + 70) * 0.38, z), (0, 1, 0), 9, 9) for x, z in ((-30, -34), (-30, 34), (24, 0))]]
-put("levelrotor", join(both(side), *bev).move(LX, LY, 0), both(tube([(1840, 442, 560), (1880, 600, 560), (1806, 806, 540)], 12, FRAME, 60, 10)), fig=113)
+       polyz([(-24, 46), (-24, 54), (4, 54), (46, 92), (92, 92), (92, 84), (50, 84), (10, 46)], -58, 58, FRAME), *[hexbolt((x, y, z), (0, 1, 0), 9, 8) for x, y, z in ((-10, 54, -34), (-10, 54, 34), (68, 92, 0))]]
+s_, c_ = math.sin(math.radians(SW)), math.cos(math.radians(SW))
+PX_, PZ_ = LX + 30 * c_ + RB * s_, RB * c_ - 30 * s_      # 암의 위 끝: 두 암을 잇는 가로 파이프(37번)가 지난다
+put("levelrotor", join(rotors(True), rotors(False).flip(), *bev).move(LX, LY, 0), tube([(PX_, LY + 330, -PZ_ - 24), (PX_, LY + 330, PZ_ + 24)], 10, FRAME, 1, 12), both(drum(9, PZ_ - 26, PZ_ + 26, STEEL, (PX_, LY + 330, 0), n=12), tube([(PX_, LY + 338, PZ_ - 40), (1880, 600, PZ_ - 40), (1806, 806, min(PZ_ - 40, 540))], 12, FRAME, 60, 10)), fig=113)
 E0, E1 = np.array([1290.0, 520.0, 60]), np.array([LX - 86, LY + 38, 0])
 at_ = lambda t: line3(E0, E1, t)
 put("levelrotor", ujoint(E0, E1 - E0), sweep([at_(0.05), at_(0.95)], 13, STEEL, 12), hose([at_(0.10), at_(0.27), at_(0.45)], 25, BLACK, 17, 14, 18), sweep([at_(0.45), at_(0.66)], 18, BLACK, 14), hose([at_(0.64), at_(0.70), at_(0.76)], 38, BLACK, 15, 16, 10), hose([at_(0.76), at_(0.82), at_(0.87)], 42, BLACK, 15, 16, 10),
