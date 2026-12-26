@@ -34,12 +34,12 @@ const countPill = "ml-1.5 inline-block min-w-[18px] rounded-full bg-primary/15 p
  * 첫 값이 「안 거름」이고, 다른 값을 고르면 파랗게 보인다.
  */
 export function FilterPick<T extends string>({
-  value, onChange, options, label, className,
-}: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode }[]; label: string; className?: string }) {
+  value, onChange, options, label, className, many,
+}: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode }[]; label: string; className?: string; /** 고를 것이 많아 넓은 화면에서도 목록으로 */ many?: boolean }) {
   return (
     <>
-      <div className={cn("hidden md:block", className)}><Segmented<T> label={label} value={value} onChange={onChange} options={options} /></div>
-      <div className="min-w-0 md:hidden">
+      {!many && <div className={cn("hidden md:block", className)}><Segmented<T> label={label} value={value} onChange={onChange} options={options} /></div>}
+      <div className={cn("min-w-0", !many && "md:hidden")}>
         <Select value={value} onValueChange={(v) => onChange(v as T)}>
           <SelectTrigger aria-label={label} className={cn("h-11 w-full min-w-0 gap-1 rounded-xl bg-card px-3 text-[13px] font-medium [&>span]:truncate", value !== options[0]?.value && "border-primary text-primary")}><SelectValue /></SelectTrigger>
           <SelectContent>{options.map((o) => <SelectItem key={o.value} value={o.value} className="min-h-10">{o.label}</SelectItem>)}</SelectContent>

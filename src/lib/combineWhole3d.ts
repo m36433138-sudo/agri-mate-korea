@@ -1,4 +1,5 @@
-import { BASIS_SMALL, YH470, YH5101, YH570, YH6115, YH6140, YH7115, YH7140, specsIn } from "./combine3d";
+import { AW6114, AW7114, BASIS_AW, BASIS_SMALL, YH470, YH5101, YH570, YH6115, YH6140, YH7115, YH7140, specsIn } from "./combine3d";
+import { ONLY_6, ONLY_7, WHOLE_6114 } from "./combineAw";
 import { COMBINE_SMALL_NEAR } from "./combineSmallNear";
 import { NAMES_470, PAGES_470, SPECS_470, SPECS_5101, WHOLE_470, WHOLE_5101, WHOLE_570 } from "./combineSmall";
 import { COMBINE_WHOLE_NEAR } from "./combineWholeNear";
@@ -6,7 +7,7 @@ import type { Area, Machine, Unit } from "./machine3d";
 import { MODEL_FILES } from "./modelFiles";
 
 /**
- * 콤바인 전체 3D(6조 YH6115 · YH6140, 5조 YH5101 · YH570, 4조 YH470)의 부위표. 모형은 scripts/models/combine.py, 쓰는 화면과 규칙은 이앙기 전체(machine3d.ts)와 같다.
+ * 콤바인 전체 3D(6조 YH6115 · YH6140, 5조 YH5101 · YH570, 4조 YH470, 앞선 계열 AW6114)의 부위표. 모형은 scripts/models/combine.py, 쓰는 화면과 규칙은 이앙기 전체(machine3d.ts)와 같다.
  * YH6115는 본체 · 엔진 · 커터 · 어태치먼트 네 권이 한 기종명으로 등록되어 있고 그림 번호가 겹친다. 본체는 번호 그대로, 나머지는 앞에 E · K · A를 붙여 가린다(machine3d.ts figIn).
  * 예취부는 자세한 3D가 따로 있어서 여기서는 그 부위(커버, 분초판 …)를 한 묶음씩으로만 그리고, 누르면 예취부 3D로 이어진다.
  */
@@ -97,7 +98,7 @@ const UNITS: Unit[] = [
   u("straw", "strawchain", "짚 배출 체인", "배출 체인, 이삭 끝, 잡이, 오픈", "195 196 197 202", "197 198 199 204", INSIDE),
   u("straw", "strawtop", "짚 배출 덮개", "뒤 위쪽 빨간 덮개와 틀", "200 201", "202 203", COVER),
   u("straw", "strawdrive", "짚 배출 구동 · 절환", "구동케이스, 벨트, 커터로 보낼지 정하는 판", "161 156 198 199", "163 158 200 201", INSIDE),
-  u("straw", "cutter", "커터", "커터 틀, 저속·고속 칼날 축, 스크레이퍼, 절환암", "K1 K3 K4 K5 K6 K13 365", "K1 K3 K4 K5 K6 K13 353"),
+  u("straw", "cutter", "커터", "커터 틀, 저속·고속 칼날 축, 스크레이퍼, 절환암", "K1 K3 K4 K5 K6 K13 365", "K1 K3 K4 K5 K6 K13 353", { within: "cuttercover" }),
   u("straw", "cuttercover", "커터 구동 · 커버", "커터 구동과 겉 커버", "K2 K7 K8 K9 K10 K11 K12", "K2 K7 K8 K9 K10 K11 K12"),
   u("straw", "binder", "집속기(어태치먼트)", "따로 다는 것: 짚을 모아 떨구는 축과 가이드", "A1 A2 A3 A4 A5", "- - - - -"),
 
@@ -199,3 +200,17 @@ export const YH5101_ALL: Machine = smallWhole(YH5101, WHOLE_5101, { ...WORDS_SMA
 const BOOK_470 = { names: NAMES_470, pages: PAGES_470 };
 export const YH570_ALL: Machine = smallWhole(YH570, WHOLE_570, WORDS_SMALL, SPECS_470, { ...BOOK_470, file: MODEL_FILES.combine570, others: smallOthers("319 327 396", "364", "365 366 K14 K15") });
 export const YH470_ALL: Machine = smallWhole(YH470, WHOLE_470, WORDS_SMALL, SPECS_470, { ...BOOK_470, file: MODEL_FILES.combine470, others: smallOthers("319 327 395", "363", "365 366 K14 K15") });
+
+/** AW6114 · AW7114: YH6115보다 앞선 계열. 배치와 도면의 차례가 거의 같고, 요소수 장치와 어태치먼트가 없는 대신 커터 밑에 짚을 펴 뿌리는 확산장치(커터 책 Fig.15~18)가 있다 */
+const WORDS_AW: Record<string, Partial<Unit>> = {
+  exhaust: { name: "머플러", hint: "엔진 옆 머플러와 관" }, fuel: { name: "연료탱크", hint: "연료탱크, 급유구와 호스" }, cutter: { name: "커터 · 확산장치", hint: "칼날 축, 밑에서 짚을 펴 뿌리는 나사" },
+  roof: { hint: "지붕과 앞의 검은 챙, 전조등 네 개, 속 천장" }, mirror: { hint: "양옆 거울, 유리 닦는 물통" },
+};
+export const AW6114_ALL: Machine = {
+  ...YH6115_ALL, version: true, m: "AW6114", file: MODEL_FILES.combineaw, model: AW6114.model, label: "AW6114", basis: BASIS_AW, book: AW6114.book,
+  areas: AREAS.map((a) => (a.key === "straw" ? { ...a, hint: "짚 배출 체인, 커터, 확산장치" } : a)), units: [...headOf(AW6114, AW7114), ...smallUnits(WHOLE_6114, WORDS_AW)],
+  // 이 기계에만 있는 확산장치는 커터 틀과 덮개에 맞닿아 있다
+  near: { ...COMBINE_WHOLE_NEAR, cutter_wK15: "cutter_wK17 cutter_wK16 cuttercover_K9", cutter_wK16: "cutter_wK17 cuttercover_wK18 cutter_wK15 cuttercover_K9", cutter_wK17: "cutter_wK16 cutter_wK15 cutter_K1 cuttercover_wK18", cuttercover_wK18: "cutter_wK16 cutter_wK17 cuttercover_K9" },
+  others: smallOthers("314 321", "348 349 361", "350 351 352 353 354 K14 K19"), rest: "명판, 부대품",
+  specs: [seven("AW7114", `${ONLY_7} ${headAlt(AW6114, AW7114)}`), { name: "6조", note: "6조(AW6114)에만 쓰는 도면이에요. 7조(AW7114)면 「7조」 표시가 붙은 도면을 보세요.", figs: split(`${ONLY_6} ${headAlt(AW7114, AW6114)}`) }],
+};
