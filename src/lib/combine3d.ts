@@ -4,11 +4,14 @@ import { COMBINE4_NEAR } from "./combine4Near";
 import { COMBINE5_NEAR } from "./combine5Near";
 import { COMBINE7_NEAR } from "./combine7Near";
 import { COMBINE_NEAR } from "./combineNear";
+import { COMBINE465_NEAR } from "./combine465Near";
+import { COMBINE573_NEAR } from "./combine573Near";
+import { HEAD_465, HEAD_473, HEAD_573, SPECS_473, SPECS_573 } from "./combineOld";
 import { HEAD_470, HEAD_5101, HEAD_570, NAMES_470, PAGES_470, SPECS_470, SPECS_5101 } from "./combineSmall";
 import { MODEL_FILES } from "./modelFiles";
 
 /**
- * 콤바인 예취부 3D(6조 YH6115 · YH6140, 7조 YH7115 · YH7140, 5조 YH5101 · YH570, 4조 YH470, 앞선 계열 6조 AW6114 · 7조 AW7114)의 부위표. 모형은 scripts/models/yh6115.py, 쓰는 화면과 규칙은 이앙기 전체(machine3d.ts)와 같다.
+ * 콤바인 예취부 3D(6조 YH6115 · YH6140, 7조 YH7115 · YH7140, 5조 YH5101 · YH570, 4조 YH470, 앞선 계열 6조 AW6114 · 7조 AW7114 · 5조 AW573 · 4조 AW465 · AW473)의 부위표. 모형은 scripts/models/yh6115.py, 쓰는 화면과 규칙은 이앙기 전체(machine3d.ts)와 같다.
  * 부품책은 6조와 7조가 한 권이다(YH6115 · YH7115 본체 0CNP6-M05021). 표의 수량 칸을 보고 6조에 쓰이는 그림은 figs, 7조에만 쓰이는 그림은 alt에 적고,
  * alt가 있는 묶음에서 두 기종이 같이 쓰는 그림은 BOTH에 적는다. 화면은 이것을 6조(sixOf)와 7조(sevenOf)로 나눠 따로 고르게 한다.
  * 예취부 그림(14~126 · 207 · 208 · 320 · 328 · 366 · 367 · 372 · 373)은 모두 6조나 7조의 한 묶음(또는 others)에 들어간다.
@@ -216,3 +219,33 @@ export const AW7114: Machine = {
   ...AW6114, m: "AW7114", label: "AW7114", size: "7조", file: MODEL_FILES.aw7114, near: COMBINE7_NEAR, areas: awAreas("스타휠 7개, 끌어모음프레임"),
   units: sevenOf(UNITS_6114, BOTH_6114).map((x) => ({ ...x, ...WORDS_7114[x.key] })),
 };
+
+/** AW573 (5조) · AW465 (4조) · AW473 (4조): AW6114와 같은 계열의 작은 기종. 도면을 크게 묶어 그려 묶음이 적고(끌어모음 틀은 스타휠에, 인기 구동케이스는 인기횡축에), 일자와 T자는 YH 계열과 다른 부품이다 */
+const WORDS_573: Record<string, Partial<Unit>> = {
+  topcover: { hint: "맨 앞 위 빨간 띠와 뒤쪽 검은 덮개" }, sidecover: { hint: "양옆을 통째로 덮는 세모난 커버" }, sideguide: { name: "옆 봉", hint: "옆으로 벼를 밀어내는 긴 봉(보조분초간)" },
+  pickl: { hint: "왼쪽에서 첫째와 셋째" }, pickr: { hint: "왼쪽에서 둘째와 다섯째" }, pickc: { hint: "왼쪽에서 넷째" }, pickshaft: { hint: "맨 위를 가로지르는 관과 축, 픽업케이스로 내려가는 케이스" },
+  frame: { hint: "가로대와 앞으로 뻗은 관 여섯 개" }, topframe: { hint: "위 가로대에서 투입케이스로 내려오는 관, 덮개 밑 전조등" }, knifel: { name: "예취날", hint: "좌우 날, 받침, 누름쇠" },
+  input: { hint: "뒤쪽 풀리로 힘이 들어오는 케이스, 상부·보조반송으로 올라가는 축" }, icase: { hint: "투입케이스와 T자를 잇는 관, 도면 4번", parts: ["1E9560-11250"] },
+  tcase: { hint: "일자 앞에서 좌우로 갈라짐, 도면 5번", parts: ["1E9560-11260"] }, lowdrive: { hint: "가운데 하부반송과 스타휠을 돌리는 케이스와 축" }, belt: { hint: "본체에서 투입케이스로 오는 벨트, 텐션, 자동 클러치" },
+  starl: { hint: "맨 왼쪽 스타휠, 위의 끌어모음벨트와 틀" }, starcl: { hint: "둘째, 셋째 스타휠, 위의 끌어모음벨트와 틀" }, starcr: { hint: "넷째 스타휠, 위의 끌어모음벨트와 틀" }, starr: { hint: "맨 오른쪽 스타휠, 위의 끌어모음벨트와 틀" },
+  vert: { hint: "뒤로 넘기는 체인, 잡이, 센서" }, aux: { hint: "체인케이스와 센서" }, auxframe: { hint: "보조반송 위의 틀과 봉" },
+};
+const WORDS_465: Record<string, Partial<Unit>> = {
+  ...WORDS_573, pickr: { hint: "왼쪽에서 둘째와 맨 오른쪽" }, frame: { hint: "가로대와 앞으로 뻗은 관 다섯 개" }, crankl: { name: "날 구동", hint: "날을 좌우로 움직이는 암" },
+  icase: { hint: "투입케이스와 T자를 잇는 관, 도면 4번", parts: ["1E9330-11251"] }, tcase: { name: "T자 (목)", hint: "일자와 하단케이스를 잇는 짧은 목, 도면 2번", parts: ["1E9060-11041"] },
+  lcase: { name: "하단케이스", hint: "T자 앞에서 좌우로 길게 뻗은 관" }, starcl: { name: "스타휠 (가운데)", hint: "둘째, 셋째 스타휠, 위의 끌어모음벨트와 틀" },
+  starr: { hint: "맨 오른쪽 스타휠(책 제목은 「스타휠(좌)」), 위의 끌어모음벨트와 틀" },
+};
+const WORDS_473: Record<string, Partial<Unit>> = {
+  ...WORDS_465, icase: { hint: "투입케이스와 T자를 잇는 관, 도면 5번", parts: ["1E9330-11251"] }, tcase: { ...WORDS_465.tcase, hint: "일자와 하단케이스를 잇는 짧은 목, 도면 3번" }, starr: { hint: "맨 오른쪽 스타휠, 위의 끌어모음벨트와 틀" },
+};
+/** 실물 사진이 없는 계열이라 겉모습은 AW6114 모형을 따랐다 */
+export const BASIS_OLD = "부품책과 같은 계열 AW6114의 모습(일본 AG6114R 보도 사진), YH6115의 실물 사진을";
+const oldHead = (label: string, size: string, units: Unit[], specs: typeof SPECS_573, pedal: string, more: Partial<Machine>): Machine => ({
+  ...AW6114, m: label, label, size, units, around: AW6114.around.filter((k) => units.some((x) => x.key === k)), basis: BASIS_OLD, model: "AW465 / AW573", specs: specsIn(units, specs), others: [{ name: "페달 · 배선", figs: split(pedal) }],
+  areas: awAreas(`스타휠 ${size[0]}개, 끌어모음벨트와 틀`).map((a) => (a.key === "cutter" ? { ...a, hint: "날, 날 구동" } : a.key === "divider" ? { ...a, hint: "앞 끝 분초판, 옆 봉" } : a.key === "pick" ? { ...a, tag: "pickl" } : a)), ...more,
+});
+export const AW573: Machine = oldHead("AW573", "5조", small(HEAD_573, WORDS_573), SPECS_573, "292", { file: MODEL_FILES.aw573, near: COMBINE573_NEAR });
+export const AW465: Machine = oldHead("AW465", "4조", small(HEAD_465, WORDS_465), SPECS_573, "292", { file: MODEL_FILES.aw465, near: COMBINE465_NEAR });
+/** AW473: 부품책 0CNP6-M00490. 예취부의 배치와 부품이 AW465와 거의 같아 모형을 같이 쓴다 */
+export const AW473: Machine = oldHead("AW473", "4조", small(HEAD_473, WORDS_473), SPECS_473, "248 249", { m: undefined, model: "AW473", file: MODEL_FILES.aw465, near: COMBINE465_NEAR });

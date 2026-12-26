@@ -172,7 +172,7 @@ export const WORK_GUIDES: WorkGuide[] = [
     say: "부품번호 도면 위치 로케이션 재고 어디 있어요 단가 가격 품번 조회 예취부 일자 T자",
     need: ["view_diagrams", "view_parts"],
     starts: [{ label: "부품 도면에서 찾기", to: "/diagrams", need: ["view_diagrams"] }, { label: "번호·위치로 찾기", to: "/parts", need: ["view_parts"] }, { label: "이앙기 3D에서 찾기 (8조 YR8D·YR08)", to: "/diagrams/yr8d3d", need: ["view_diagrams"] }, { label: "이앙기 3D에서 찾기 (6조 YR6D·YR06)", to: "/diagrams/yr6d3d", need: ["view_diagrams"] }, { label: "이앙기 3D에서 찾기 (VP60 계열·YR60D)", to: "/diagrams/vp60-3d", need: ["view_diagrams"] }, { label: "이앙기 3D에서 찾기 (VP80DX)", to: "/diagrams/vp80-3d", need: ["view_diagrams"] }, { label: "콤바인 3D에서 찾기 (YH 6·5·4조)", to: "/diagrams/yh6115-3d", need: ["view_diagrams"] }, { label: "콤바인 3D에서 찾기 (YH1150)", to: "/diagrams/yh1150-3d", need: ["view_diagrams"] }],
-    steps: ["번호를 모르면 「부품 도면」에서 기종을 고르고 그림에서 부품을 눌러요. 이앙기(YR8D·YR6D, 뒤에 A·AG가 붙은 모델, 신모델 YR08·YR06, VP60 계열, YR60D, VP80DX)와 콤바인(YH6115·YH6140·YH5101·YH570·YH470·AW6114·AW7114·YH1150)은 3D에서 부위를 눌러 그 도면으로 갈 수 있어요. 모델은 3D 위쪽에서 골라요. 부품이 뭉쳐 있어 누르기 어려우면 3D 아래 「분해한 모습」을 눌러요", "번호를 알면 「부품관리」 검색칸에 적어요. 「Q1-4」처럼 위치를 적으면 그 칸 부품이 나와요", "장흥·강진에 몇 개 있고 어느 칸인지 확인해요"],
+    steps: ["번호를 모르면 「부품 도면」에서 기종을 고르고 그림에서 부품을 눌러요. 이앙기(YR8D·YR6D, 뒤에 A·AG가 붙은 모델, 신모델 YR08·YR06, VP60 계열, YR60D, VP80DX)와 콤바인(YH6115·YH6140·YH5101·YH570·YH470·AW6114·AW7114·AW573·AW465·AW473·YH1150)은 3D에서 부위를 눌러 그 도면으로 갈 수 있어요. 모델은 3D 위쪽에서 골라요. 부품이 뭉쳐 있어 누르기 어려우면 3D 아래 「분해한 모습」을 눌러요", "번호를 알면 「부품관리」 검색칸에 적어요. 「Q1-4」처럼 위치를 적으면 그 칸 부품이 나와요", "장흥·강진에 몇 개 있고 어느 칸인지 확인해요"],
     auto: ["보기만 하는 거라 재고는 안 바뀌어요"],
     next: ["part-sell"], screens: [],
   },
