@@ -8,9 +8,9 @@ import { YH1150_NEAR } from "./yh1150Near";
  * 본체 책에서 등록된 것은 9, 12, 18–130, 152–168, 198, 203, 208, 224–244번뿐이다. 미션 · 크롤러 · 유압 · 전장 · 캐빈 유리는 도면이 없어 모양만 있다 (figs가 빈 묶음).
  */
 const AREAS: Area[] = [
-  { key: "reel", name: "릴", hint: "릴 거미, 타인, 릴 암, 릴 체인과 변속 벨트", tag: "reel", dir: [-1, 0.5, 0.8], around: ["headframe"] },
-  { key: "header", name: "예취대 · 오거", hint: "예취날, 디바이더, 플랫폼 오거, 핑거, 구동축", tag: "headcover", dir: [-1, 0.7, 0.7], open: true },
-  { key: "feeder", name: "피더하우스", hint: "피더 체인, 드럼, 좌우 기울기(U.F.O.)", tag: "feedhouse", dir: [-0.8, 0.6, 0.9], around: ["headframe", "lowerbody"] },
+  { key: "reel", name: "릴", hint: "릴 거미, 타인, 릴 암, 릴 체인과 변속 벨트", tag: "reel", dir: [-0.75, 0.5, -1], around: ["headframe"] },
+  { key: "header", name: "예취대 · 오거", hint: "예취날, 디바이더, 플랫폼 오거, 핑거, 구동축", tag: "headcover", dir: [-0.8, 0.6, -1], open: true },
+  { key: "feeder", name: "피더하우스", hint: "피더 체인, 드럼, 좌우 기울기(U.F.O.)", tag: "feedhouse", dir: [-0.5, 0.45, -1], around: ["headframe", "lowerbody"] },
   { key: "cab", name: "캐빈 · 조작부", hint: "핸들, 레버, 사이드칼럼, 조작 로드, 문, 오디오", tag: "cabroof", dir: [-0.9, 0.5, -1], open: true },
   { key: "thresh", name: "탈곡통", hint: "로터, 콘케이브(그물망), 위 덮개, 베벨케이스와 벨트", tag: "drumcover", dir: [-0.6, 0.8, 1], around: ["lowerbody"], open: true },
   { key: "sort", name: "선별 · 풍구", hint: "요동선별, 스윙암, 풍구, 2번 팬, 프리팬", tag: "fan", dir: [-0.5, 0.9, 1], around: ["lowerbody"] },
@@ -19,7 +19,7 @@ const AREAS: Area[] = [
   { key: "tank", name: "곡물탱크", hint: "탱크, 창과 센서, 고정 고리, 아래 덮개", tag: "tank", dir: [-0.6, 0.5, -1] },
   { key: "auger", name: "배출 오거", hint: "하부 오거, 종오거, 횡오거, 배출구, 오거 클러치", tag: "hauger", dir: [0.8, 0.6, -0.8], around: ["chassis"] },
   { key: "engine", name: "엔진", hint: "엔진, 터빈, ATD, 에어클리너, 라디에이터", tag: "enginecover", dir: [1, 0.45, 0.6], around: ["chassis"], open: true },
-  { key: "spread", name: "초퍼 · 스프레더", hint: "짚 써는 날, 고정날, 확산커버, 구동 벨트", tag: "spreader", dir: [1, 0.6, 0.9] },
+  { key: "spread", name: "초퍼 · 스프레더", hint: "짚 써는 날, 고정날, 확산커버, 구동 벨트", tag: "spreader", dir: [0.9, 0.4, -1] },
   { key: "track", name: "크롤러 · 미션", hint: "크롤러, 롤러, 차대, 미션 (등록된 도면 없음)", tag: "crawler", dir: [-0.8, 0.3, 1] },
 ];
 
@@ -35,25 +35,25 @@ const UNITS: Unit[] = [
   u("reel", "reel", "릴", "가운데 축, 디스크, 거미, 타인(러그바), 플레이트, 슬라이드", "21 22 23 24 25 26"),
   u("reel", "reelarm", "릴 암", "릴을 올리고 앞뒤로 미는 양옆 팔", "27 33"),
   u("reel", "reeldrive", "릴 구동 체인", "카운터축과 릴 체인, 텐션 (오른쪽 빨간 커버 속)", "28 29", INSIDE),
-  u("reel", "reelshift", "릴 변속", "변속 풀리와 벨트, 변속 암, 변속 모터", "30 31 32", INSIDE),
-  u("reel", "reelcover", "릴 커버", "오른쪽 빨간 커버, 풀리 · 카운터 커버", "47 45 46", COVER),
+  u("reel", "reelshift", "릴 변속", "변속 풀리와 벨트, 변속 암, 변속 모터 (예취대 뒤, 피더 오른쪽)", "30 31 32", INSIDE),
+  u("reel", "reelcover", "릴 커버", "오른쪽 빨간 커버, 예취대 뒤 변속 풀리 커버, 카운터 커버", "47 45 46", COVER),
 
   u("header", "headframe", "수확프레임", "예취대 틀, 옆판, 밑 슬레드", "34 35"),
   u("header", "floor", "바닥판", "오거 밑 판, 스트리퍼, 전방플레이트", "36 37"),
   u("header", "knife", "예취날", "수확에지(손가락)와 날", "41"),
-  u("header", "knifedrive", "예취날 구동", "풀리와 벨트, 드라이브케이스와 암 (좌우 자리는 확인 전이에요)", "40 38 39", INSIDE),
+  u("header", "knifedrive", "예취날 구동", "오른쪽 빨간 커버 속 벨트, 드라이브케이스와 암", "40 38 39", INSIDE),
   u("header", "divider", "디바이더", "왼쪽, 오른쪽, 옆 디바이더", "42 43 44"),
   u("header", "paug", "플랫폼 오거", "벼를 가운데로 모으는 오거, 핑거 구멍 커버", "52 53"),
   u("header", "finger", "끌어모음 핑거", "오거 속 핑거, 지지, 조절, 크롭가이드", "54 55 56 57"),
   u("header", "augdrive", "오거 구동 · 안전클러치", "오거 체인과 넘치면 헛도는 클러치", "50 51", INSIDE),
-  u("header", "headshaft", "예취대 구동축", "P.F. 구동축, 릴구동축, 도킹샤프트, 수확리버스", "18 19 20 71"),
+  u("header", "headshaft", "예취대 구동축", "예취대 뒤를 지나는 P.F. 구동축과 릴구동축, 피더와 잇는 도킹샤프트", "18 19 20"),
   u("header", "headpipe", "플랫폼 배관", "예취대로 가는 유압 호스", "72"),
   u("header", "headcover", "예취대 옆 커버", "왼쪽 · 오른쪽 빨간 커버", "48 49", COVER),
 
   u("feeder", "feedhouse", "피더하우스", "예취대와 본체를 잇는 통, 바닥과 위 판", "68 66"),
   u("feeder", "feedchain", "피더 체인 · 드럼", "컨베이어체인과 슬랫, 앞 드럼, 텐션 스프링", "65 64 67", { inside: true, within: "feedhouse" }),
-  u("feeder", "feeddrive", "피더 구동", "뒤 구동축, 풀리와 스프로켓, 텐션", "58 59 60", INSIDE),
-  u("feeder", "feedcover", "피더 체인커버", "왼쪽 구동부 덮개", "63", COVER),
+  u("feeder", "feeddrive", "피더 구동", "뒤 구동축, 오른쪽 풀리와 체인, 텐션, 왼쪽 리버스 기어", "58 59 60 71", INSIDE),
+  u("feeder", "feedcover", "피더 체인커버", "오른쪽 구동부 덮개", "63", COVER),
   u("feeder", "rolling", "회동(U.F.O.)", "예취대를 좌우로 기울이는 메탈, 롤러가이드, 프레임", "61 62 69 70"),
 
   u("cab", "cabroof", "캐빈 천장", "지붕, 안쪽 천장, 와이퍼 스위치, 실내등", "198", COVER),
@@ -128,6 +128,7 @@ export const YH1150: Machine = {
   title: "보통형 콤바인 전체", short: "콤바인 전체", dir: [-1, 0.4, 0.95], areas: AREAS, around: ["chassis", "trackframe"], near: YH1150_NEAR, units: UNITS,
   others: [{ name: "스프레더 명판 · 부대품", figs: split("S11 S12 S13") }],
   rest: "명판, 부대품",
-  specs: [{ name: "F430262 이전", note: "기대번호 F430262 이전 기계에만 쓰는 도면이에요. 기계 명판의 번호를 먼저 보세요.", figs: ["38", "39"] }],
+  specs: [{ name: "F430262 이전", note: "기대번호 F430262 이전 기계에만 쓰는 도면이에요. 기계 명판의 번호를 먼저 보세요.", figs: ["38", "39"] },
+    { name: "F430195 이전", note: "기대번호 F430195 이전 기계에만 쓰는 도면이에요. F430196 뒤로는 부품이 달라요 (바뀐 도면은 아직 등록되지 않았어요).", figs: ["73", "74", "75", "76", "77", "78", "79", "80", "115", "117", "119"] }],
   unlisted: "이 자리의 부품책 쪽은 아직 등록되어 있지 않아요. 모양과 자리만 봐 주세요.",
 };
