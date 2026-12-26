@@ -8,7 +8,7 @@ import { Copy, RefreshCw, Send, Loader2, CheckCircle2, Smartphone } from "lucide
 import { QRCodeSVG } from "qrcode.react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
-import { phoneState } from "@/lib/depositPhone";
+import { isAppTest, phoneState } from "@/lib/depositPhone";
 
 type InboxRow = { id: string; received_at: string; result: string; raw_text: string | null; content_type: string | null; body_keys: string | null };
 
@@ -18,11 +18,14 @@ const RESULT: Record<string, { label: string; tone: string; hint?: string }> = {
   no_account: { label: "모르는 통장 출금", tone: "bg-slate-500/15 text-slate-700 dark:text-slate-300", hint: "등록한 회사 통장이 아니라서 저장하지 않았어요. 회사 통장이면 통장·자금 → 「통장 설정」에서 등록해 주세요" },
   duplicate: { label: "이미 받음", tone: "bg-slate-500/15 text-slate-700 dark:text-slate-300", hint: "같은 문자가 두 번 와서 한 번만 저장했어요" },
   not_deposit: { label: "입금 문자 아님", tone: "bg-amber-500/15 text-amber-700 dark:text-amber-300", hint: "「입금」과 금액을 못 찾았어요. 내용이 문자 본문 그대로인지 확인하세요" },
-  empty: { label: "내용 없음", tone: "bg-red-500/15 text-red-700 dark:text-red-300", hint: "본문이 비어 왔어요. 전달 앱을 POST · JSON으로 두고 보낼 내용에 문자 본문 변수(예: {\"text\":\"{msg}\"})를 넣어 주세요" },
+  empty: { label: "내용 없음", tone: "bg-red-500/15 text-red-700 dark:text-red-300", hint: "본문이 비어 왔어요. 전달 앱의 보낼 내용에 문자 본문 자리(SMS to URL Forwarder는 %text%)가 그대로 있는지 보고, 보내는 방법은 POST로 두세요" },
   unauthorized: { label: "주소 틀림", tone: "bg-red-500/15 text-red-700 dark:text-red-300", hint: "예전 주소(키)로 왔어요. 휴대폰 앱에 지금 주소를 다시 넣어 주세요" },
   test: { label: "연결 시험", tone: "bg-sky-500/15 text-sky-700 dark:text-sky-300" },
   error: { label: "저장 실패", tone: "bg-red-500/15 text-red-700 dark:text-red-300" },
 };
+/** 전달 앱의 Test 단추로 온 줄은 「입금 문자 아님」 대신 이렇게 보인다 */
+const APP_TEST = { label: "앱 시험 도착", tone: "bg-sky-500/15 text-sky-700 dark:text-sky-300", hint: "주소가 맞아요. 이제 진짜 입금·출금 문자가 오면 저장돼요" };
+const F_DROID_APP = "https://f-droid.org/packages/tech.bogomolov.incomingsmsgateway/";
 const when = (iso: string) => new Date(iso).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
 const BASE = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/deposit-sms`;
@@ -91,9 +94,9 @@ export function DepositSetupDialog({ open, onOpenChange }: { open: boolean; onOp
       <DialogContent className="max-w-lg max-h-[92vh] overflow-y-auto overflow-x-hidden">
         <DialogHeader>
           <DialogTitle>입금 문자 자동 받기 설정</DialogTitle>
-          <DialogDescription>입금 문자가 오는 휴대폰에서 한 번만 설정하면, 문자가 올 때마다 확인 대기 목록에 자동으로 떠요.</DialogDescription>
+          <DialogDescription>입출금 문자가 오는 휴대폰에서 한 번만 설정하면, 입금은 「입금 확인 대기」에, 출금은 통장·자금의 「출금 정리」에 자동으로 떠요.</DialogDescription>
         </DialogHeader>
-        <div className="space-y-4 text-sm">
+        <div className="min-w-0 space-y-4 text-sm">
           <PhoneStatus inbox={inbox} loading={inboxLoading} />
           <div className="space-y-1.5">
             <p className="font-medium">1. 받는 주소 (남에게 알려주지 마세요)</p>
@@ -113,18 +116,23 @@ export function DepositSetupDialog({ open, onOpenChange }: { open: boolean; onOp
           <div className="space-y-1.5">
             <p className="font-medium">2. 휴대폰 설정 (안드로이드, 한 번만)</p>
             <ol className="list-decimal pl-5 space-y-1.5 text-muted-foreground">
-              <li>Play 스토어에서 <b className="text-foreground">「SMS 자동전달」</b>(만든 곳 제로직)을 설치하고 문자 읽기를 허용해요.</li>
-              <li>전달 규칙(필터)을 하나 만들고 <b className="text-foreground">받는 사람에 「URL」</b>을 골라 위 주소를 붙여넣어요. 요청 종류는 <b className="text-foreground">POST</b>, Body는 <b className="text-foreground">JSON</b>으로 두고 내용은 <code>{'{"text":"{msg}"}'}</code> 한 줄이면 돼요. GET으로 두면 문자 내용 없이 주소만 와서 저장되지 않아요.</li>
-              <li>보내는 번호는 농협 문자 번호(보통 <code>15882100</code>)로 정해요. 비워 두어도 입금·출금 문자가 아니면 저장하지 않아요.</li>
-              <li><b className="text-foreground">돈 안 내고 쓰기</b>: 앱 메뉴 <b className="text-foreground">「광고 보고 무료」</b>에서 광고를 보고 이용 시간을 채워요. 시간이 다 되면 알림 없이 멈추니, 남은 시간을 가끔 봐 주세요.</li>
-              <li><b className="text-foreground">배터리 제한 풀기</b>: 휴대폰 설정 → 애플리케이션 → SMS 자동전달 → 배터리 → 「제한 없음」. 안 풀면 몇 시간 늦게 보내거나 안 보내요.</li>
-              <li>다른 전달 앱도 괜찮아요. 방법은 POST(웹훅), 보낼 내용에 문자 본문(<code>%text%</code>, <code>{"{msg}"}</code> 등)이 들어가면 돼요.</li>
+              <li>휴대폰 인터넷으로 <a href="https://f-droid.org" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline">f-droid.org</a>에 들어가 무료 앱 스토어 <b className="text-foreground">F-Droid</b>를 설치해요. 다른 사이트에서는 받지 마세요.</li>
+              <li>F-Droid에서 <a href={F_DROID_APP} target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline">「SMS to URL Forwarder」</a>를 찾아 설치하고, 열었을 때 문자(SMS)를 허용해요. 요금도 광고도 없어요. 앱 글자는 영어예요.</li>
+              <li>앱에서 <b className="text-foreground">+</b>를 누르고 두 칸만 채워요.
+                <ul className="mt-1 list-disc space-y-1 pl-4">
+                  <li><b className="text-foreground">Sender</b>: 농협 문자 번호 <code>15882100</code>. <code>*</code>로 두면 인증번호 같은 다른 문자까지 넘어오니 쓰지 마세요.</li>
+                  <li><b className="text-foreground">Webhook URL</b>: 위 1번 주소를 붙여넣기. 나머지는 그대로 두세요.</li>
+                </ul>
+              </li>
+              <li>같은 화면에서 <b className="text-foreground">Test</b>를 눌러 아래 「최근 받은 기록」에 「앱 시험 도착」이 뜨는지 보고, <b className="text-foreground">Add</b>를 눌러 저장해요.</li>
+              <li><b className="text-foreground">배터리 제한 풀기</b>: 휴대폰 설정 → 애플리케이션 → Sms Forwarder → 배터리 → 「제한 없음」. 안 풀면 늦게 보내거나 멈춰요.</li>
+              <li>설치할 때 켠 「출처를 알 수 없는 앱 설치」는 다시 꺼 두고, 예전에 쓰던 「SMS 자동전달」은 지워도 돼요.</li>
             </ol>
-            <p className="text-xs text-muted-foreground"><b className="text-foreground">아이폰</b>: 단축어 → 자동화 → 「메시지」(내용에 「입금」 포함) → 「URL의 콘텐츠 가져오기」 방법 POST, 주소 붙여넣기, 본문 JSON에 <code>text</code> = 메시지 내용.</p>
+            <p className="text-xs text-muted-foreground"><b className="text-foreground">아이폰</b>: 단축어 → 자동화 → 「메시지」(내용에 「농협」 포함) → 「URL의 콘텐츠 가져오기」 방법 POST, 주소 붙여넣기, 본문 JSON에 <code>text</code> = 메시지 내용.</p>
           </div>
           <div className="space-y-1.5">
             <p className="font-medium">3. 확인</p>
-            <p className="text-muted-foreground">다음 입금 문자가 오면 30초 안에 「입금 확인 대기」에 떠요. 맨 위 상태가 「휴대폰 연결됨」으로 바뀌면 끝이에요. 안 뜨면 아래 「최근 받은 기록」을 보세요.</p>
+            <p className="text-muted-foreground">다음 입금·출금 문자가 왔을 때 맨 위가 「휴대폰 연결됨」으로 바뀌면 끝이에요. 안 바뀌면 아래 「최근 받은 기록」을 보세요. 빠진 문자가 있어도 통장·자금에 농협 엑셀을 올리면 채워지고, 겹친 것은 하나로 합쳐져요.</p>
           </div>
           <div className="space-y-2 min-w-0">
             <div className="flex items-center justify-between gap-2">
@@ -141,15 +149,15 @@ export function DepositSetupDialog({ open, onOpenChange }: { open: boolean; onOp
             ) : (
               <ul className="divide-y rounded-lg border">
                 {inbox.map((r) => {
-                  const m = RESULT[r.result] ?? { label: r.result, tone: "bg-muted" };
+                  const m = isAppTest(r) ? APP_TEST : RESULT[r.result] ?? { label: r.result, tone: "bg-muted" };
                   return (
                     <li key={r.id} className="p-2.5 space-y-1 min-w-0">
                       <div className="flex items-center gap-2 text-xs">
-                        <span className={cn("rounded-full px-2 py-0.5 font-medium", m.tone)}>{m.label}</span>
-                        <span className="text-muted-foreground">{when(r.received_at)}</span>
-                        {r.body_keys && r.body_keys !== "string" && <span className="ml-auto text-[10px] text-muted-foreground truncate">칸: {r.body_keys}</span>}
+                        <span className={cn("shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 font-medium", m.tone)}>{m.label}</span>
+                        <span className="shrink-0 whitespace-nowrap text-muted-foreground">{when(r.received_at)}</span>
+                        {r.body_keys && r.body_keys !== "string" && <span className="ml-auto min-w-0 text-[10px] text-muted-foreground truncate">칸: {r.body_keys}</span>}
                       </div>
-                      {r.raw_text && <p className="text-xs whitespace-pre-wrap break-all line-clamp-3">{r.raw_text}</p>}
+                      {r.raw_text && !isAppTest(r) && <p className="text-xs whitespace-pre-wrap break-all line-clamp-3">{r.raw_text}</p>}
                       {m.hint && r.result !== "saved" && <p className="text-[11px] text-muted-foreground">{m.hint}</p>}
                     </li>
                   );
@@ -177,16 +185,24 @@ function PhoneStatus({ inbox, loading }: { inbox: InboxRow[]; loading: boolean }
     return (
       <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
         <Smartphone className="h-4 w-4 mt-0.5 shrink-0 text-amber-600 dark:text-amber-300" />
-        <p><b>아직 휴대폰에서 받은 문자가 없어요.</b> 아래 1~3번대로 입금 문자가 오는 휴대폰을 설정해 주세요.</p>
+        <p><b>아직 휴대폰에서 받은 문자가 없어요.</b> 아래 1~3번대로 입출금 문자가 오는 휴대폰을 설정해 주세요.</p>
       </div>
     );
   }
   const last = st.last;
+  if (st.kind === "tested") {
+    return (
+      <div className="flex items-start gap-2 rounded-lg border border-sky-500/40 bg-sky-500/10 p-3 text-xs">
+        <Smartphone className="h-4 w-4 mt-0.5 shrink-0 text-sky-600 dark:text-sky-300" />
+        <p><b>앱 시험이 도착했어요</b> ({when(last.received_at)}). 주소는 맞아요. 이제 입금이나 출금 문자가 한 번 오면 「휴대폰 연결됨」으로 바뀌어요.</p>
+      </div>
+    );
+  }
   if (st.kind === "quiet") {
     return (
       <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
         <Smartphone className="h-4 w-4 mt-0.5 shrink-0 text-amber-600 dark:text-amber-300" />
-        <p><b>{st.days}일째 휴대폰에서 문자가 안 왔어요</b> (마지막 {when(last.received_at)}). 전달 앱을 열어 무료 이용 시간이 끝났는지 보고, 「광고 보고 무료」에서 시간을 채워 주세요. 시간이 남아 있으면 배터리 제한을 확인하세요.</p>
+        <p><b>{st.days}일째 휴대폰에서 문자가 안 왔어요</b> (마지막 {when(last.received_at)}). 전달 앱이 멈췄을 수 있어요. 앱을 한 번 열고 배터리를 「제한 없음」으로 두세요. 「SMS 자동전달」을 쓰고 있다면 무료 이용 시간이 끝난 거예요. 아래 2번의 무료 앱으로 바꿔 주세요.</p>
       </div>
     );
   }
@@ -194,7 +210,7 @@ function PhoneStatus({ inbox, loading }: { inbox: InboxRow[]; loading: boolean }
     return (
       <div className="flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs">
         <Smartphone className="h-4 w-4 mt-0.5 shrink-0 text-red-600 dark:text-red-300" />
-        <p><b>휴대폰과 연결은 됐지만 문자 내용이 비어 와요</b> ({when(last.received_at)}). 전달 앱을 POST · JSON으로 바꾸고 내용을 <code>{'{"text":"{msg}"}'}</code>로 넣어 주세요.</p>
+        <p><b>휴대폰과 연결은 됐지만 문자 내용이 비어 와요</b> ({when(last.received_at)}). 전달 앱에서 보낼 내용(Json Payload Template)에 <code>%text%</code>가 그대로 있는지 확인해 주세요.</p>
       </div>
     );
   }
