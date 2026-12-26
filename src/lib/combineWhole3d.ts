@@ -1,5 +1,7 @@
-import { AW6114, AW7114, BASIS_AW, BASIS_SMALL, YH470, YH5101, YH570, YH6115, YH6140, YH7115, YH7140, specsIn } from "./combine3d";
+import { AW465, AW473, AW573, AW6114, AW7114, BASIS_AW, BASIS_OLD, BASIS_SMALL, YH470, YH5101, YH570, YH6115, YH6140, YH7115, YH7140, specsIn } from "./combine3d";
 import { ONLY_6, ONLY_7, WHOLE_6114 } from "./combineAw";
+import { SPECS_473, SPECS_573, WHOLE_465, WHOLE_473, WHOLE_573 } from "./combineOld";
+import { COMBINE_OLD_NEAR } from "./combineOldNear";
 import { COMBINE_SMALL_NEAR } from "./combineSmallNear";
 import { NAMES_470, PAGES_470, SPECS_470, SPECS_5101, WHOLE_470, WHOLE_5101, WHOLE_570 } from "./combineSmall";
 import { COMBINE_WHOLE_NEAR } from "./combineWholeNear";
@@ -7,7 +9,7 @@ import type { Area, Machine, Unit } from "./machine3d";
 import { MODEL_FILES } from "./modelFiles";
 
 /**
- * 콤바인 전체 3D(6조 YH6115 · YH6140, 5조 YH5101 · YH570, 4조 YH470, 앞선 계열 AW6114)의 부위표. 모형은 scripts/models/combine.py, 쓰는 화면과 규칙은 이앙기 전체(machine3d.ts)와 같다.
+ * 콤바인 전체 3D(6조 YH6115 · YH6140, 5조 YH5101 · YH570, 4조 YH470, 앞선 계열 AW6114 · AW573 · AW465 · AW473)의 부위표. 모형은 scripts/models/combine.py, 쓰는 화면과 규칙은 이앙기 전체(machine3d.ts)와 같다.
  * YH6115는 본체 · 엔진 · 커터 · 어태치먼트 네 권이 한 기종명으로 등록되어 있고 그림 번호가 겹친다. 본체는 번호 그대로, 나머지는 앞에 E · K · A를 붙여 가린다(machine3d.ts figIn).
  * 예취부는 자세한 3D가 따로 있어서 여기서는 그 부위(커버, 분초판 …)를 한 묶음씩으로만 그리고, 누르면 예취부 3D로 이어진다.
  */
@@ -170,7 +172,7 @@ function smallPieces(key: string, own: string): Pick<Unit, "figs" | "pieces"> {
     const [figs, name] = g.split(":").reverse();
     return figs === "-" ? [] : [[name ?? base[i].split("+")[0], figs.split("+")]];
   });
-  return { figs: rows.flatMap(([, figs]) => figs), pieces: Object.fromEntries(rows) };
+  return { figs: [...new Set(rows.flatMap(([, figs]) => figs))], pieces: Object.fromEntries(rows) };   // AW473의 연결케이스 · 주유장치는 한 도면이 두 조각이다
 }
 /** 어느 조각이 누구의 것인지 세어 보는 시험용: 칸 수가 6조의 칸 수와 같아야 한다 */
 export const smallCounts = (column: Readonly<Record<string, string>>): [string, number, number][] =>
@@ -192,8 +194,8 @@ function smallWhole(head: Machine, column: Readonly<Record<string, string>>, wor
     book: { parts: { 엔진: "E", 커터: "K", "": "" }, also: { "YH470 / YH570 / YH5101": "K" } }, ...more,
   };
 }
-const smallOthers = (head: string, kit: string, plates: string): Machine["others"] => [
-  { name: "예취 페달 · 배선, 반송체인 한 벌", figs: split(head) }, { name: "부대품", figs: split(kit) }, { name: "명판", figs: split(plates) }];
+const smallOthers = (head: string, kit: string, plates: string, chain = ", 반송체인 한 벌"): Machine["others"] => [
+  { name: `예취 페달 · 배선${chain}`, figs: split(head) }, { name: "부대품", figs: split(kit) }, { name: "명판", figs: split(plates) }];
 /** YH5101 (5조): 본체 · 엔진 한 권과, 세 기종이 같이 쓰는 커터 책 */
 export const YH5101_ALL: Machine = smallWhole(YH5101, WHOLE_5101, { ...WORDS_SMALL, fuel: {}, airclean: {} }, SPECS_5101, { file: MODEL_FILES.combine5101, others: smallOthers("267 275 353", "306", "307 308 K14 K15") });
 /** YH570 (5조) · YH470 (4조): 한 책의 두 기종. 예취부와 주유장치, 탈곡깊이조절만 다르고 나머지는 같은 도면이다 */
@@ -206,11 +208,32 @@ const WORDS_AW: Record<string, Partial<Unit>> = {
   exhaust: { name: "머플러", hint: "엔진 옆 머플러와 관" }, fuel: { name: "연료탱크", hint: "연료탱크, 급유구와 호스" }, cutter: { name: "커터 · 확산장치", hint: "칼날 축, 밑에서 짚을 펴 뿌리는 나사" },
   roof: { hint: "지붕과 앞의 검은 챙, 전조등 네 개, 속 천장" }, mirror: { hint: "양옆 거울, 유리 닦는 물통" },
 };
+/** AW 계열에만 있는 확산장치는 커터 틀과 덮개에 맞닿아 있다 */
+const SPREADER_NEAR = { cutter_wK15: "cutter_wK17 cutter_wK16 cuttercover_K9", cutter_wK16: "cutter_wK17 cuttercover_wK18 cutter_wK15 cuttercover_K9", cutter_wK17: "cutter_wK16 cutter_wK15 cutter_K1 cuttercover_wK18", cuttercover_wK18: "cutter_wK16 cutter_wK17 cuttercover_K9" };
 export const AW6114_ALL: Machine = {
   ...YH6115_ALL, version: true, m: "AW6114", file: MODEL_FILES.combineaw, model: AW6114.model, label: "AW6114", basis: BASIS_AW, book: AW6114.book,
   areas: AREAS.map((a) => (a.key === "straw" ? { ...a, hint: "짚 배출 체인, 커터, 확산장치" } : a)), units: [...headOf(AW6114, AW7114), ...smallUnits(WHOLE_6114, WORDS_AW)],
-  // 이 기계에만 있는 확산장치는 커터 틀과 덮개에 맞닿아 있다
-  near: { ...COMBINE_WHOLE_NEAR, cutter_wK15: "cutter_wK17 cutter_wK16 cuttercover_K9", cutter_wK16: "cutter_wK17 cuttercover_wK18 cutter_wK15 cuttercover_K9", cutter_wK17: "cutter_wK16 cutter_wK15 cutter_K1 cuttercover_wK18", cuttercover_wK18: "cutter_wK16 cutter_wK17 cuttercover_K9" },
+  near: { ...COMBINE_WHOLE_NEAR, ...SPREADER_NEAR },
   others: smallOthers("314 321", "348 349 361", "350 351 352 353 354 K14 K19"), rest: "명판, 부대품",
   specs: [seven("AW7114", `${ONLY_7} ${headAlt(AW6114, AW7114)}`), { name: "6조", note: "6조(AW6114)에만 쓰는 도면이에요. 7조(AW7114)면 「7조」 표시가 붙은 도면을 보세요.", figs: split(`${ONLY_6} ${headAlt(AW7114, AW6114)}`) }],
 };
+
+/** AW573 (5조) · AW465 (4조) · AW473 (4조): 카운터케이스 대신 두 쪽짜리 탈곡입력케이스가 있고, 나머지 배치는 YH570 · YH470과 거의 같다. 커터 밑에는 AW6114처럼 확산장치가 있다 */
+const WORDS_OLD: Record<string, Partial<Unit>> = {
+  ...WORDS_SMALL, roof: { hint: "지붕과 앞의 검은 챙, 전조등 두 개, 속 천장" }, cabframe: { hint: "기둥과 문턱, 의자 뒤 칼럼" }, cabdoor: { hint: "문틀, 문유리, 잠금장치" }, cabtrim: { hint: "앞 아래 검은 커버, 시일, 스테레오, 뒤 칸막이" },
+  mirror: { name: "후사경", hint: "양옆 거울" }, aircon: { hint: "지붕 속 에어컨, 덕트, 콤프레셔" }, steering: { hint: "칼럼, 핸들, 미션으로 내려가는 막대" }, seat: { hint: "의자와 받침" },
+  levers: { hint: "주변속, 부변속, 탈곡 클러치, 짚 절환" }, floor: { hint: "바닥 고무판, 앞 덮개, 방진고무, 발판" }, engparts: { hint: "매니폴드, 터빈, 오일·냉각수, 분사펌프, 유압펌프, 시동모터, 발전기, ECU" },
+  exhaust: { name: "머플러", hint: "엔진 옆 머플러와 관" }, airclean: { name: "에어클리너", hint: "에어클리너와 프리클리너" }, valve: { name: "유압밸브", hint: "여러 단으로 붙은 밸브, 탈곡클러치 실린더" }, hydpipe: { hint: "H.S.T. · 탈곡클러치 · 곡물탱크 쪽 호스" },
+  missiongear: { hint: "입력축, 카운터축, 회전축, P.T.O.축, 유성기어, 스티어링브레이크" }, chassis: { hint: "기체 바닥 틀, 미션 취부" }, bodyframe: { name: "엔진실프레임", hint: "엔진을 둘러싼 틀, 미션 뒤 기둥" },
+  counter: { name: "탈곡입력케이스", hint: "엔진 벨트를 받아 탈곡통과 1차 벨트로 보내는 케이스" }, threshdrive: { hint: "엔진에서 탈곡입력케이스로 가는 벨트와 클러치" }, sidebelts: { hint: "풍구, 1차·2차, 카운터, 스윙, 흡입 벨트" },
+  feed: { name: "피드체인", hint: "피드체인, 짚 고정, 피드체인케이스, 탈곡 깊이조절" }, sieve: { hint: "요동선별 틀과 체, 축, 조작" }, fan: { hint: "풍구팬, 2차 팬" }, strawchain: { hint: "배출 체인, 이삭 끝, 잡이" }, strawtop: { hint: "뒤 위쪽 빨간 덮개" },
+  strawdrive: { name: "짚 배출 구동", hint: "구동케이스와 벨트" }, cutter: { name: "커터 · 확산장치", hint: "칼날 축, 밑에서 짚을 펴 뿌리는 나사" }, tank: { hint: "탱크, 고정, 스윙플레이트" }, tankcover: { hint: "오른쪽 겉 커버" },
+  augerpipe: { hint: "긴 오거와 끝 배출구" }, augerdrive: { hint: "입력케이스, 붓기 벨트, 클러치" }, harness: { name: "배선 · 등", hint: "배선하네스, 작업등 · 방향지시등, 경음기, 와이퍼" }, control: { hint: "섀시와 사이드칼럼의 컨트롤러" },
+};
+const oldWhole = (head: Machine, column: Readonly<Record<string, string>>, specs: typeof SPECS_573, more: Pick<Machine, "file" | "others">): Machine => ({
+  ...smallWhole(head, column, WORDS_OLD, specs, more), basis: BASIS_OLD, near: { ...COMBINE_OLD_NEAR, ...SPREADER_NEAR }, rest: "명판, 부대품", book: { parts: { 엔진: "E", 커터: "K", "": "" }, also: { "AW465 / AW473 / AW573": "K" } },
+  areas: AREAS.map((a) => (a.key === "straw" ? { ...a, hint: "짚 배출 체인, 커터, 확산장치" } : a.key === "counter" ? { ...a, name: "탈곡 입력 · 벨트", hint: "탈곡입력케이스, 탈곡 구동, 왼쪽 옆 벨트" } : a)),
+});
+export const AW573_ALL: Machine = oldWhole(AW573, WHOLE_573, SPECS_573, { file: MODEL_FILES.combine573, others: smallOthers("292", "356", "348 349 350 351 353 354 K16 K17", "") });
+export const AW465_ALL: Machine = oldWhole(AW465, WHOLE_465, SPECS_573, { file: MODEL_FILES.combine465, others: smallOthers("292", "355", "345 346 347 351 352 354 K16 K17", "") });
+export const AW473_ALL: Machine = oldWhole(AW473, WHOLE_473, SPECS_473, { file: MODEL_FILES.combine465, others: smallOthers("248 249", "296", "287 288 289 290 291 292 293 294 295 K16 K17", "") });

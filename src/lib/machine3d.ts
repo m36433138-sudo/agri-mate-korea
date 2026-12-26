@@ -1,5 +1,5 @@
-import { AW6114, AW7114, YH470, YH5101, YH570, YH6115, YH6140, YH7115, YH7140 } from "./combine3d";
-import { AW6114_ALL, YH470_ALL, YH5101_ALL, YH570_ALL, YH6115_ALL, YH6140_ALL } from "./combineWhole3d";
+import { AW465, AW473, AW573, AW6114, AW7114, YH470, YH5101, YH570, YH6115, YH6140, YH7115, YH7140 } from "./combine3d";
+import { AW465_ALL, AW473_ALL, AW573_ALL, AW6114_ALL, YH470_ALL, YH5101_ALL, YH570_ALL, YH6115_ALL, YH6140_ALL } from "./combineWhole3d";
 import { figLabel, sheetName } from "./diagramBook";
 import { hrefOf, type Vec } from "./model3d";
 import { MODEL_FILES } from "./modelFiles";
@@ -287,7 +287,7 @@ export const VP80DX: Machine = vpBook("VP80DX", { id: "vp80", path: "/diagrams/v
 /** 3D 화면마다 하나 */
 export const MACHINES: Machine[] = [YR8D, YR6D, VP60, VP80DX, YH6115_ALL, YH6115, YH1150];
 /** 화면에서 고를 수 있는 모델까지 모두: 나온 순서대로. 같은 기종이면 전체가 예취부보다 먼저 */
-export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR08, YR6D, YR6DA, YR6DAG, YR06, VP60, VP60DX, VP60SDX, YR60D, VP80DX, YH6115_ALL, YH6140_ALL, YH5101_ALL, YH570_ALL, YH470_ALL, AW6114_ALL, YH6115, YH7115, YH6140, YH7140, YH5101, YH570, YH470, AW6114, AW7114, YH1150];
+export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR08, YR6D, YR6DA, YR6DAG, YR06, VP60, VP60DX, VP60SDX, YR60D, VP80DX, YH6115_ALL, YH6140_ALL, YH5101_ALL, YH570_ALL, YH470_ALL, AW6114_ALL, AW573_ALL, AW465_ALL, AW473_ALL, YH6115, YH7115, YH6140, YH7140, YH5101, YH570, YH470, AW6114, AW7114, AW573, AW465, AW473, YH1150];
 /** 한 화면에서 바꿔 가며 보는 모델들 */
 export const versionsOf = <T extends { id: string }>(m: { id: string }, all: readonly T[]): T[] => all.filter((x) => x.id === m.id);
 
