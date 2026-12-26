@@ -17,6 +17,14 @@ describe("입금 문자 휴대폰 상태", () => {
     expect(phoneState([row("2026-12-26T08:59:00+09:00", "test"), row("2026-11-25T17:11:00+09:00", "saved")], now)).toMatchObject({ kind: "quiet", days: 30 });
     expect(phoneState([row("2026-12-15T16:49:00+09:00", "empty")], now).kind).toBe("quiet");
   });
+  it("앱의 Test만 온 것은 연결됨이 아니라 tested, 진짜 문자가 오면 ok", () => {
+    const tried = { ...row("2026-12-26T08:50:00+09:00", "not_deposit"), raw_text: "test message" };
+    expect(phoneState([tried], now).kind).toBe("tested");
+    expect(phoneState([tried, row("2026-11-25T17:11:00+09:00", "saved")], now).kind).toBe("tested");
+    expect(phoneState([row("2026-12-26T08:55:00+09:00", "saved_out"), tried], now).kind).toBe("ok");
+    expect(phoneState([tried, row("2026-12-25T08:00:00+09:00", "saved")], now)).toMatchObject({ kind: "ok", days: 1 });
+    expect(phoneState([{ ...tried, received_at: "2026-12-10T08:50:00+09:00" }], now).kind).toBe("none");
+  });
   it("최근 것이 내용 없이 왔으면 empty", () => {
     expect(phoneState([row("2026-12-26T08:00:00+09:00", "empty"), row("2026-12-25T08:00:00+09:00", "saved")], now).kind).toBe("empty");
   });
