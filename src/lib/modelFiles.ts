@@ -17,6 +17,9 @@ import vp80 from "@/assets/models/vp80.glb.gz?url";
 import yr60 from "@/assets/models/yr60.glb.gz?url";
 import yh1150 from "@/assets/models/yh1150.glb.gz?url";
 import yh470 from "@/assets/models/yh470.glb.gz?url";
+import aw6114 from "@/assets/models/aw6114.glb.gz?url";
+import aw7114 from "@/assets/models/aw7114.glb.gz?url";
+import combineaw from "@/assets/models/combineaw.glb.gz?url";
 import yh5101 from "@/assets/models/yh5101.glb.gz?url";
 import yh6115 from "@/assets/models/yh6115.glb.gz?url";
 import yh6140 from "@/assets/models/yh6140.glb.gz?url";
@@ -40,6 +43,9 @@ import vp80Picture from "@/assets/models/vp80.webp";
 import yr60Picture from "@/assets/models/yr60.webp";
 import yh1150Picture from "@/assets/models/yh1150.webp";
 import yh470Picture from "@/assets/models/yh470.webp";
+import aw6114Picture from "@/assets/models/aw6114.webp";
+import aw7114Picture from "@/assets/models/aw7114.webp";
+import combineawPicture from "@/assets/models/combineaw.webp";
 import yh5101Picture from "@/assets/models/yh5101.webp";
 import yh6115Picture from "@/assets/models/yh6115.webp";
 import yh6140Picture from "@/assets/models/yh6140.webp";
@@ -49,9 +55,9 @@ import yr08Picture from "@/assets/models/yr08.webp";
 import yr6dPicture from "@/assets/models/yr6d.webp";
 import yr8dPicture from "@/assets/models/yr8d.webp";
 
-export const MODEL_FILES = { yr8d, yr08, yr6d, yr06, vp60, yr60, vp80, combine6115, combine6140, combine5101, combine570, combine470, yh6115, yh6140, yh7115, yh5101, yh470, yh1150, axle, planting, planting6, shafts, shafts6 };
+export const MODEL_FILES = { yr8d, yr08, yr6d, yr06, vp60, yr60, vp80, combine6115, combine6140, combine5101, combine570, combine470, yh6115, yh6140, yh7115, yh5101, yh470, aw6114, aw7114, combineaw, yh1150, axle, planting, planting6, shafts, shafts6 };
 /** 모형을 받는 동안 그 자리에 보일 그림: 처음 화면을 그대로 찍은 것이라 모형이 뜨면 자연스럽게 바뀐다 (모형을 고치면 다시 찍는다) */
-export const MODEL_PICTURES: Record<string, string> = { [yr8d]: yr8dPicture, [yr08]: yr08Picture, [yr6d]: yr6dPicture, [yr06]: yr06Picture, [vp60]: vp60Picture, [yr60]: yr60Picture, [vp80]: vp80Picture, [combine6115]: combine6115Picture, [combine6140]: combine6140Picture, [combine5101]: combine5101Picture, [combine570]: combine570Picture, [combine470]: combine470Picture, [yh5101]: yh5101Picture, [yh470]: yh470Picture, [yh6115]: yh6115Picture, [yh6140]: yh6140Picture, [yh1150]: yh1150Picture, [yh7115]: yh7115Picture, [axle]: axlePicture, [planting]: plantingPicture, [planting6]: planting6Picture, [shafts]: shaftsPicture, [shafts6]: shafts6Picture };
+export const MODEL_PICTURES: Record<string, string> = { [yr8d]: yr8dPicture, [yr08]: yr08Picture, [yr6d]: yr6dPicture, [yr06]: yr06Picture, [vp60]: vp60Picture, [yr60]: yr60Picture, [vp80]: vp80Picture, [combine6115]: combine6115Picture, [combine6140]: combine6140Picture, [combine5101]: combine5101Picture, [combine570]: combine570Picture, [combine470]: combine470Picture, [yh5101]: yh5101Picture, [yh470]: yh470Picture, [aw6114]: aw6114Picture, [aw7114]: aw7114Picture, [combineaw]: combineawPicture, [yh6115]: yh6115Picture, [yh6140]: yh6140Picture, [yh1150]: yh1150Picture, [yh7115]: yh7115Picture, [axle]: axlePicture, [planting]: plantingPicture, [planting6]: planting6Picture, [shafts]: shaftsPicture, [shafts6]: shafts6Picture };
 const AT: Record<string, string> = {
   "/diagrams/yr8d3d": yr8d, "/diagrams/axle3d": axle, "/diagrams/planting3d": planting, "/diagrams/shafts3d": shafts,
   "/diagrams/yr6d3d": yr6d, "/diagrams/yr6d-axle3d": axle, "/diagrams/yr6d-planting3d": planting6, "/diagrams/yr6d-shafts3d": shafts6,
@@ -59,6 +65,7 @@ const AT: Record<string, string> = {
   // 고른 모델의 모형 파일이 따로 있는 것
   "/diagrams/yr8d3d?m=YR08": yr08, "/diagrams/yr6d3d?m=YR06": yr06, "/diagrams/yh6115-3d?m=YH6140 / YH7140": combine6140, "/diagrams/yh6115-head3d?m=YH6140 / YH7140": yh6140,
   "/diagrams/yh6115-head3d?m=YH7115": yh7115, "/diagrams/yh6115-head3d?m=YH7140": yh7115, "/diagrams/yh6115-head3d?m=YH5101": yh5101, "/diagrams/yh6115-head3d?m=YH570": yh5101, "/diagrams/yh6115-head3d?m=YH470": yh470,
+  "/diagrams/yh6115-3d?m=AW6114": combineaw, "/diagrams/yh6115-head3d?m=AW6114": aw6114, "/diagrams/yh6115-head3d?m=AW7114": aw7114,
   "/diagrams/yh6115-3d?m=YH5101": combine5101, "/diagrams/yh6115-3d?m=YH570": combine570, "/diagrams/yh6115-3d?m=YH470": combine470,
 };
 

@@ -1,4 +1,5 @@
 import type { Area, Machine, Unit } from "./machine3d";
+import { BOTH_6114, HEAD_6114 } from "./combineAw";
 import { COMBINE4_NEAR } from "./combine4Near";
 import { COMBINE5_NEAR } from "./combine5Near";
 import { COMBINE7_NEAR } from "./combine7Near";
@@ -7,7 +8,7 @@ import { HEAD_470, HEAD_5101, HEAD_570, NAMES_470, PAGES_470, SPECS_470, SPECS_5
 import { MODEL_FILES } from "./modelFiles";
 
 /**
- * 콤바인 예취부 3D(6조 YH6115 · YH6140, 7조 YH7115 · YH7140, 5조 YH5101 · YH570, 4조 YH470)의 부위표. 모형은 scripts/models/yh6115.py, 쓰는 화면과 규칙은 이앙기 전체(machine3d.ts)와 같다.
+ * 콤바인 예취부 3D(6조 YH6115 · YH6140, 7조 YH7115 · YH7140, 5조 YH5101 · YH570, 4조 YH470, 앞선 계열 6조 AW6114 · 7조 AW7114)의 부위표. 모형은 scripts/models/yh6115.py, 쓰는 화면과 규칙은 이앙기 전체(machine3d.ts)와 같다.
  * 부품책은 6조와 7조가 한 권이다(YH6115 · YH7115 본체 0CNP6-M05021). 표의 수량 칸을 보고 6조에 쓰이는 그림은 figs, 7조에만 쓰이는 그림은 alt에 적고,
  * alt가 있는 묶음에서 두 기종이 같이 쓰는 그림은 BOTH에 적는다. 화면은 이것을 6조(sixOf)와 7조(sevenOf)로 나눠 따로 고르게 한다.
  * 예취부 그림(14~126 · 207 · 208 · 320 · 328 · 366 · 367 · 372 · 373)은 모두 6조나 7조의 한 묶음(또는 others)에 들어간다.
@@ -154,10 +155,11 @@ const WORDS_6140: Record<string, Partial<Unit>> = {
   icase: { hint: "투입케이스와 T자를 잇는 관, 도면 1번" },
   tcase: { hint: "일자 앞에서 좌우로 갈라짐, 도면 2번", parts: ["1E6E10-11210"] },
 };
-const UNITS_6140: Row[] = UNITS.flatMap((x): Row[] => {
-  const f = FIGS_6140[x.key];
-  return f ? [{ ...x, ...WORDS_6140[x.key], figs: split(f[0]), alt: f[1]?.split(" ") }] : [];
+const rowsOf = (figs: Readonly<Record<string, [string, string?]>>, words: Record<string, Partial<Unit>>): Row[] => UNITS.flatMap((x): Row[] => {
+  const f = figs[x.key];
+  return f ? [{ ...x, ...words[x.key], figs: split(f[0]), alt: f[1]?.split(" ") }] : [];
 });
+const UNITS_6140 = rowsOf(FIGS_6140, WORDS_6140);
 /** 배치는 YH6115와 같고 T자와 커버, 그림 번호가 다르다. 모형 파일은 같은 스크립트(6140)로 따로 만든다 */
 export const YH6140: Machine = {
   ...YH6115, version: true, file: MODEL_FILES.yh6140, model: "YH6140 / YH7140", label: "YH6140", book: { all: true },
@@ -193,3 +195,24 @@ export const YH5101: Machine = smallHead("5조", COMBINE5_NEAR, small(HEAD_5101,
 const BOOK_470 = { model: "YH470 / YH570", names: NAMES_470, pages: PAGES_470 };
 export const YH570: Machine = smallHead("5조", COMBINE5_NEAR, small(HEAD_570, WORDS_5), SPECS_470, { ...BOOK_470, m: "YH570", file: MODEL_FILES.yh5101, label: "YH570", others: others("319 327", "396") });
 export const YH470: Machine = smallHead("4조", COMBINE4_NEAR, small(HEAD_470, WORDS_4), SPECS_470, { ...BOOK_470, m: "YH470", file: MODEL_FILES.yh470, label: "YH470", others: others("319 327", "395") });
+
+/** AW6114 (6조) · AW7114 (7조): YH6115 · YH7115보다 앞선 계열로, 배치는 같고 덮개와 옆 커버, 등이 다르다. 한 책(0CNP5-M77403)이고 둥근 옆 등, 레이크인케이스, 연결반송 가이드는 도면이 없다 */
+const WORDS_6114: Record<string, Partial<Unit>> = {
+  topcover: { hint: "맨 앞 위 빨간 띠와 뒤쪽 검은 덮개" }, sidecover: { hint: "양옆을 통째로 덮는 세모난 커버와 작은 옆 등" }, topframe: { hint: "위 가로대에서 투입케이스로 내려오는 관, 양옆 헤드램프" },
+  sideguide: { name: "옆 봉", hint: "양옆으로 벼를 밀어내는 긴 봉과 레버" }, icase: { parts: ["1E6A80-11201", "1E6A80-11200"] }, tcase: { parts: ["1E6A80-11210"] },
+  rakedrive: { hint: "T자 앞 구멍에서 위로, 옆으로 체인을 건 케이스" },
+};
+const WORDS_7114: Record<string, Partial<Unit>> = {
+  tcase: { parts: ["1E6A86-11212", "1E6A86-11211"] }, lowdrive: { hint: "T자 뒤 구멍에서 위로, 앞쪽 상부반송까지 올라가는 축" }, upr: { hint: "앞뒤 두 벌로 나뉜 케이스, 체인과 이, 롤러" }, guider: { hint: "앞뒤 두 장으로 된 이삭 쪽 판" },
+};
+const UNITS_6114 = rowsOf(HEAD_6114, WORDS_6114);
+export const BASIS_AW = "부품책과 같은 계열인 일본 AG6114R의 보도 사진, YH6115의 실물 사진을";
+const awAreas = (hint: string): Area[] => star(hint).map((a) => (a.key === "cover" ? { ...a, name: "커버", hint: "위 커버, 방진커버, 옆 커버" } : a.key === "divider" ? { ...a, hint: "앞 끝 분초판, 오른쪽 분초판, 옆 봉" } : a));
+export const AW6114: Machine = {
+  ...YH6115, version: true, m: "AW6114", file: MODEL_FILES.aw6114, model: "AW6114 / AW7114", label: "AW6114", basis: BASIS_AW, book: { parts: { 엔진: "E", 커터: "K", "": "" } },
+  areas: awAreas("스타휠 6개, 끌어모음프레임"), units: sixOf(UNITS_6114), others: [{ name: "페달 · 배선", figs: split("314 321") }], rest: "페달, 배선",
+};
+export const AW7114: Machine = {
+  ...AW6114, m: "AW7114", label: "AW7114", size: "7조", file: MODEL_FILES.aw7114, near: COMBINE7_NEAR, areas: awAreas("스타휠 7개, 끌어모음프레임"),
+  units: sevenOf(UNITS_6114, BOTH_6114).map((x) => ({ ...x, ...WORDS_7114[x.key] })),
+};
