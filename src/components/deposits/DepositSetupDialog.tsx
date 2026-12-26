@@ -109,7 +109,7 @@ export function DepositSetupDialog({ open, onOpenChange }: { open: boolean; onOp
                 <div className="rounded-md bg-background p-2 shrink-0" aria-label="받는 주소 QR 코드">
                   <QRCodeSVG value={url} size={116} level="M" bgColor="transparent" fgColor="currentColor" className="text-foreground" />
                 </div>
-                <p className="text-xs text-muted-foreground">컴퓨터에서 이 화면을 띄우고, 입금 문자가 오는 휴대폰 카메라로 찍으면 주소가 휴대폰으로 옮겨져요. 길게 눌러 복사한 뒤 전달 앱에 붙여넣으세요.</p>
+                <p className="text-xs text-muted-foreground">문자가 오는 휴대폰에서 이 화면을 열었으면 위 복사 버튼을 누르세요. 컴퓨터라면 그 휴대폰 카메라로 QR을 찍어 주소를 복사하세요.</p>
               </div>
             )}
           </div>
@@ -121,11 +121,11 @@ export function DepositSetupDialog({ open, onOpenChange }: { open: boolean; onOp
               <li>앱에서 <b className="text-foreground">+</b>를 누르고 두 칸만 채워요.
                 <ul className="mt-1 list-disc space-y-1 pl-4">
                   <li><b className="text-foreground">Sender</b>: 농협 문자 번호 <code>15882100</code>. <code>*</code>로 두면 인증번호 같은 다른 문자까지 넘어오니 쓰지 마세요.</li>
-                  <li><b className="text-foreground">Webhook URL</b>: 위 1번 주소를 붙여넣기. 나머지는 그대로 두세요.</li>
+                  <li><b className="text-foreground">Webhook URL</b>: 위 1번 주소를 붙여넣기(<code>deposit-sms?token=</code>이 들어 있어야 해요. 전산 화면 주소가 아니에요). 나머지는 그대로 두세요.</li>
                 </ul>
               </li>
-              <li>같은 화면에서 <b className="text-foreground">Test</b>를 눌러 아래 「최근 받은 기록」에 「앱 시험 도착」이 뜨는지 보고, <b className="text-foreground">Add</b>를 눌러 저장해요.</li>
-              <li><b className="text-foreground">배터리 제한 풀기</b>: 휴대폰 설정 → 애플리케이션 → Sms Forwarder → 배터리 → 「제한 없음」. 안 풀면 늦게 보내거나 멈춰요.</li>
+              <li>같은 화면에서 <b className="text-foreground">Test</b>를 눌러 아래 「최근 받은 기록」에 「앱 시험 도착」이 뜨는지 보고, <b className="text-foreground">Add</b>를 눌러 저장해요. 앱에 success가 떠도 기록에 없으면 주소가 다른 거예요.</li>
+              <li><b className="text-foreground">배터리 제한 풀기</b>: 휴대폰 설정 → 애플리케이션 → Sms Forwarder → 배터리 → 「제한 없음」. 안 풀면 늦게 보내거나 멈춰요. 같은 화면의 권한에서 SMS가 「허용」인지도 보세요.</li>
               <li>설치할 때 켠 「출처를 알 수 없는 앱 설치」는 다시 꺼 두고, 예전에 쓰던 「SMS 자동전달」은 지워도 돼요.</li>
             </ol>
             <p className="text-xs text-muted-foreground"><b className="text-foreground">아이폰</b>: 단축어 → 자동화 → 「메시지」(내용에 「농협」 포함) → 「URL의 콘텐츠 가져오기」 방법 POST, 주소 붙여넣기, 본문 JSON에 <code>text</code> = 메시지 내용.</p>
