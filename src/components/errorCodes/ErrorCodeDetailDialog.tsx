@@ -10,6 +10,7 @@ import type { ErrorCodeLogRow } from "./types";
 import { ResolutionLines } from "./ResolutionLines";
 import { RecordFeedback, useRecordFeedback } from "./RecordFeedback";
 import { recordDate, recordMachine, recordTech } from "@/lib/errorCodeRecords";
+import { CodeParts } from "@/components/serviceNotes/CodeParts";
 
 type Props = {
   entry: CatalogEntry | null;
@@ -84,6 +85,8 @@ export default function ErrorCodeDetailDialog({ entry, siblings, records, onOpen
                 </div>
               )}
             </section>
+
+            {!!entry.part_codes?.length && <CodeParts key={entry.id} codes={entry.part_codes} />}
 
             <section className="space-y-2 border-t pt-4">
               <div className="flex items-center gap-2">

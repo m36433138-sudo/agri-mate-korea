@@ -25,6 +25,8 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isRevisionCallout } from "@/lib/partCodes";
 import { placePath } from "@/lib/models3d";
+import { placesOfSheet } from "@/lib/servicePlaces";
+import ServiceNotes from "@/components/serviceNotes/ServiceNotes";
 import { useUserRole } from "@/hooks/useUserRole";
 
 type Rect = { x: number; y: number; w: number; h: number };
@@ -323,6 +325,8 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
   const photoRows = usePartPhotos(isPhoto ? [] : uniqueCodes.map((h) => h.part_code));
   const photosOf = useMemo(() => partPhotos(photoRows, diagram.model_name), [photoRows, diagram.model_name]);
   const [photoOf, setPhotoOf] = useState<string | null>(null);
+  // 정비 자료(배선·유압·주의점)를 찾을 자리: 콤바인은 3D 표에서 이 도면이 있는 묶음, 다른 기종은 부품번호로만
+  const notePlace = useMemo(() => (isPhoto ? null : placesOfSheet(diagram)), [isPhoto, diagram]);
   const numOf = (h: DiagramHotspot) => { const n = parseInt(calloutOf.get(h.part_code) ?? "", 10); return Number.isNaN(n) ? 9999 : n; };
   const pictured = photosOf.size ? uniqueCodes.filter((h) => photosOf.has(photoKey(h.part_code))).sort((a, b) => numOf(a) - numOf(b)) : [];
   // 실물 사진이 있는 번호는 둘레에 테두리 (번호를 가리지 않게)
@@ -585,6 +589,8 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
         </section>
       )}
 
+      {notePlace && !editing && !onPickParts && <ServiceNotes key={diagram.id} {...notePlace} codes={uniqueCodes.map((h) => h.part_code)} calloutOf={calloutOf} />}
+
       {/* 연결된 도면 목록 */}
       {links.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
@@ -728,6 +734,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
         open={!!selected}
         onOpenChange={(v) => !v && setSelected(null)}
         modelName={diagram.model_name}
+        notePlace={notePlace}
         diagramUrl={(isPhoto && !selected?.rect ? markSheetUrl : imageUrl) ?? null}
         diagramTitle={isPhoto && !selected?.rect ? markSheet?.title : diagram.title}
         highlight={selected?.rect ?? markRect}
