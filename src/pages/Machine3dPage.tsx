@@ -125,7 +125,7 @@ export default function Machine3dPage({ id }: { id: string }) {
             ? <FilterPick label="모델" className="min-w-[9.5rem]" value={machine.m ?? machine.model} onChange={choose} options={versions.map((v) => ({ value: v.m ?? v.model, label: <>{v.label}<span className="md:hidden">{v.size && ` · ${v.size}`}</span></> }))} />
             : <Segmented label="모델" value={machine.m ?? machine.model} onChange={choose} options={versions.map((v) => ({ value: v.m ?? v.model, label: v.label }))} />}
           {whole && <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => navigate(hrefOf(whole, keep))}><Boxes className="h-4 w-4" /> {whole.short} 보기</Button>}
-          <p className="text-xs text-muted-foreground">{machine.size && <b className={cn("font-semibold text-foreground", versions.length > 4 && "hidden md:inline")}>{machine.size} · </b>}{machine.model.split(" / ").join(" · ")} 부품책으로 봐요{machine.file !== base.file && "edition" in machine.book ? " · 신모델 모습" : ""}{machine.areas.length > base.areas.length ? " · 자율주행 장치 포함" : ""}</p>
+          <p className="text-xs text-muted-foreground">{machine.size && <b className={cn("font-semibold text-foreground", versions.length > 4 && "hidden md:inline")}>{machine.size} · </b>}{machine.model.split(" / ").join(" · ")} 부품책으로 봐요{machine.look ? ` · ${machine.look}` : ""}{machine.areas.length > base.areas.length ? " · 자율주행 장치 포함" : ""}</p>
         </div>
       )}
 

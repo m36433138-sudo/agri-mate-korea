@@ -1,6 +1,6 @@
-"""이앙기 한 대 전체 3D 모형을 만든다: 8조(YR8D, src/assets/models/yr8d.glb.gz)와 6조(YR6D, yr6d.glb.gz), 신모델(yr08 · yr06), VP60 계열(vp60).
+"""이앙기 한 대 전체 3D 모형을 만든다: 8조(YR8D, src/assets/models/yr8d.glb.gz)와 6조(YR6D, yr6d.glb.gz), 신모델(yr08 · yr06), VP60 계열(vp60), VP80DX(vp80), YR60D(yr60).
 
-실행:  v/bin/python scripts/models/yr8d.py <나올 파일.glb> [6] [new | vp]   (v는 front_axle.py 머리말의 가상환경. 6을 주면 YR6D, 6 vp를 주면 VP60)
+실행:  v/bin/python scripts/models/yr8d.py <나올 파일.glb> [6] [new | vp]   (v는 front_axle.py 머리말의 가상환경. 6을 주면 YR6D, 6 vp를 주면 VP60, 6 vp yr60은 YR60D, vp만 주면 VP80DX)
         다시 고쳐 뽑을 때는 MODEL_CACHE=<빈 폴더>를 주면 앞차축·식부부를 나누는 40초를 건너뛴다.
 줄이기: npx @gltf-transform/cli weld a.glb b.glb  →  simplify b.glb c.glb --ratio 0 --error 0.0008  →  meshopt c.glb yr8d.glb  →  gzip -9n -c yr8d.glb > src/assets/models/yr8d.glb.gz
         (simplify는 색을 모르므로 색만 다른 겹친 면은 뭉개진다: 줄무늬는 높이도 다르게 만든다)
@@ -15,6 +15,8 @@
 - 같은 모형을 DA · DAG 모델도 쓴다. 자율주행(DAG) 모델에만 있는 안테나·아치(antenna)와 자동 스위치·공구박스(autobox)도 들어 있고, 다른 모델을 볼 때는 화면이 그리지 않는다.
 - VP60 · VP60DX · VP60SDX는 겉모습이 거의 같아 한 벌을 같이 쓴다 (부품책 0CNP5-M71002 · M53501 · M75102, VP60SDX 실물 사진 20장). YR6D와 다른 것만 VP로 갈라 그린다: 흰 본네트에 빨간 띠와 빨간 옆 커버(Fig.70), 둥근 흰 발판(72),
   진홍색 예비묘판, 나무색 묘탑재대, 바퀴 힘으로 도는 시비기(160~184). 그림 조각 이름은 YR8D 책의 번호를 그대로 쓰고, YR에 없는 조각은 v와 VP60SDX(레버는 VP60) 책의 번호를 쓴다. 고른 모델의 책에 없는 조각은 화면이 그리지 않는다.
+- YR60D(부품책 0CNP6-M05240)는 이름만 YR이고 미션, 레버, 시비기가 VP60과 같은 부품이다. 본네트와 발판, 정지로터는 YR6D의 것이라 겉은 YR6D로 그린다(Y60). 실물 사진은 아직 없다.
+- VP80DX(부품책 0CNP5-M58003)는 VP60DX의 8조라 앞몸통은 같고 식부부와 옆 발판, 비료통은 YR8D의 8조 것을 쓴다. 실물 사진은 아직 없다. 이 기계에만 있는 것(VP8): 의자 뒤 좁은 발판 두 줄(Fig.76 · 77), 뒤를 두르는 보조파이프(80), 비료통을 드는 가스스프링(211), 블로워지지대(213).
 - 색은 새 기계처럼: 흰 본네트에 빨간 띠, 검은 프레임, 노란 정지로터.
 
 좌표: x 뒤, y 위, z 왼쪽. 원점은 앞바퀴 축 바로 아래 땅.
@@ -41,15 +43,21 @@ MAT, ALU, WINE = (0.23, 0.24, 0.26), (0.80, 0.81, 0.79), (0.47, 0.13, 0.23)
 
 SIX = S.N == 6
 NEW = "new" in sys.argv[2:]                          # 신모델(YR06 · YR08)의 겉모습
-VP = "vp" in sys.argv[2:]                            # VP60 · VP60DX · VP60SDX
+VP = "vp" in sys.argv[2:]                            # VP60 · VP60DX · VP60SDX · VP80DX
+VP8 = VP and not SIX                                 # VP80DX
+Y60 = "yr60" in sys.argv[2:]                         # YR60D: 속은 VP60, 겉은 YR6D
+LOOK = VP and not Y60                                # 겉모습이 VP60 계열인가 (본네트, 조작패널, 발판, 묘탑재대 색)
 if NEW:
     RED = (0.60, 0.045, 0.12)
-if VP:
+if LOOK:
     RED = (0.70, 0.06, 0.13)
-TRAY = (0.50, 0.045, 0.13) if VP else RED            # 예비묘판
+TRAY = (0.50, 0.045, 0.13) if LOOK else RED            # 예비묘판
 # VP60 책은 YR 책보다 그림이 덜 나뉘어 있다: YR의 조각을 어느 조각에 합칠지, 무엇을 그리지 않을지
 JOIN_VP = {"column_238": 86, "column_239": 86, "rear_53": 52, "mission_24": 23, "controller_227": 19, "table_131": 140, "table_138": 140, "rail_158": 156, "pframe_160": 159, "floats_124": 123, "blower_182": 183, "furrow_200": 199}
 SKIP_VP = {"antenna", "autobox", "pedals_90", "shift_96", "levelrotor_116", "pickup_128", "pump_7", "fframe_195", "fhoses_204", "hopper_206", "meter_187", "meter_188", "meter_189", "meter_190", "meter_191", "meter_192"}
+if VP8:       # 8조는 묘탑재대가 좌우로 나뉘어 YR8D처럼 그림이 따로 있다
+    JOIN_VP = {k: v for k, v in JOIN_VP.items() if not k.startswith("table")}
+    SKIP_VP = SKIP_VP - {"hopper_206"} | {"table_165"}
 D = (8 - S.N) * 150.0                                # 6조는 식부부의 한쪽이 이만큼 좁다
 LANES = [-S.N / 2 + i for i in range(S.N + 1)]        # 묘탑재대 칸막이 자리 (칸 너비의 배수)
 ROW = [150.0 * (2 * i + 1 - S.N) for i in range(S.N)][::-1]      # 줄마다 가운데 (왼쪽부터)
@@ -171,7 +179,7 @@ if NEW:      # 신모델: 앞이 낮고 뒤로 갈수록 높아지는 둥근 코
     LEVEL = [(735, 735, -640, 250), (772, 774, -676, 262), (816, 824, -692, 266), (862, 880, -690, 266), (906, 938, -674, 263), (948, 990, -644, 257), (988, 1036, -600, 248), (1026, 1074, -546, 237), (1062, 1104, -484, 224), (1094, 1128, -420, 209),
              (1122, 1146, -358, 193), (1144, 1158, -304, 176)]
     CAP = [(1156, 1164, -268, 120), (1160, 1166, -244, 2)]
-if VP:       # 코가 높고 위로 갈수록 뒤로 눕는 본네트 (Fig.70, 앞에서 본 사진)
+if LOOK:       # 코가 높고 위로 갈수록 뒤로 눕는 본네트 (Fig.70, 앞에서 본 사진)
     LEVEL = [(735, 735, -650, 256), (772, 774, -676, 262), (816, 828, -690, 264), (860, 884, -690, 262), (904, 940, -676, 257), (948, 992, -650, 249), (990, 1040, -612, 239), (1030, 1082, -562, 227), (1066, 1112, -504, 212), (1098, 1134, -440, 196),
              (1124, 1148, -376, 178), (1142, 1156, -318, 160)]
     CAP = [(1152, 1160, -278, 112), (1156, 1162, -250, 2)]
@@ -213,10 +221,10 @@ def decal(color, low, high, up=2.4, center=False):
     (x0, y0), (x1, y1) = zip(*low), zip(*high)
     end, out = max(x0[-1], x1[-1]), []
     half = (-end, 0 if center else -x0[0])      # 신모델 · VP60: 한쪽만 만들어 뒤집는다 (양쪽을 따로 만들면 왼쪽에 잔 윤곽선이 생긴다)
-    for lo, hi in [half] if NEW or VP else [(-end, end)] if center else [(x0[0], end), half]:
-        cols = np.linspace(lo, hi, 41 if center and not (NEW or VP) else 25)
+    for lo, hi in [half] if NEW or LOOK else [(-end, end)] if center else [(x0[0], end), half]:
+        cols = np.linspace(lo, hi, 41 if center and not (NEW or LOOK) else 25)
         out.append(surf([[at((1 - k) * np.interp(abs(a), x0, y0) + k * np.interp(abs(a), x1, y1), a) for a in cols] for k in np.linspace(0, 1, 9)], lambda i, j: color))
-    return both(*out) if NEW or VP else join(out)
+    return both(*out) if NEW or LOOK else join(out)
 
 
 if NEW:      # 빨간 코, 양옆의 짙은 판과 헤드램프, 그 뒤를 감싸는 흰 테와 검은 바람구멍 (YR06 · YR08 부품책 Fig.79 · 80, 실물 사진)
@@ -227,7 +235,7 @@ if NEW:      # 빨간 코, 양옆의 짙은 판과 헤드램프, 그 뒤를 감�
         decal(LAMP, [(17, 2.0), (23, 1.9), (36, 3.7), (47, 6.4)], [(17, 2.2), (21, 4.1), (30, 6.0), (40, 7.0), (47, 6.6)], 8.5),
         decal(WHITE, [(41, 1.3), (46, 0.6), (54, 0.02), (89.5, 0.02)], [(41, 1.4), (44, 2.6), (53, 4.7), (62, 6.1), (74, 7.0), (89.5, 7.1)], 9),
         decal(BLACK, [(54, 1.9), (64, 0.85), (86, 0.8)], [(54, 2.05), (62, 3.9), (72, 5.4), (86, 5.9)], 12))
-elif VP:      # 흰 바탕에 빨간 띠(뒤 위에서 앞 아래로 휘어 내려온다), 그 아래 바람구멍, 앞 위에 헤드램프. 옆 커버는 빨갛고 조작패널 밑까지 둥글게 감싼다 (Fig.70의 2 · 6 · 8 · 9)
+elif LOOK:      # 흰 바탕에 빨간 띠(뒤 위에서 앞 아래로 휘어 내려온다), 그 아래 바람구멍, 앞 위에 헤드램프. 옆 커버는 빨갛고 조작패널 밑까지 둥글게 감싼다 (Fig.70의 2 · 6 · 8 · 9)
     slits = [decal(GLASS, [(a, t + 0.02), (b, t)], [(a, t + 0.14), (b, t + 0.15)], 3.2) for t, a, b in ((0.55, 44, 66), (0.85, 40, 67), (1.15, 37, 68), (1.45, 35, 68), (1.75, 34, 69), (2.05, 34, 69), (2.35, 35, 69), (2.65, 37, 68))]
     cowl = []
     for y, xr, w in ((722, -20, 204), (770, -8, 210), (840, 14, 222), (910, 38, 236), (980, 60, 249), (1040, 74, 257), (1082, 80, 260)):
@@ -256,7 +264,7 @@ plan = [(-205, -196), (-205, 196), (-150, 246), (-20, 262), (52, 236), (92, 176)
 tray = S.soft(S.soft(S.plate(plan, 0, 62), "|Y", 26), ">Y", 14)
 SKIN = RED if NEW else WHITE      # 신모델은 조작패널 둘레가 본네트와 이어지는 빨간색
 panel = [cad(tray, SKIN, 1.2, 0.5), polyy([(x * 0.80 - 8, z * 0.80) for x, z in plan], 60, 66, BLACK, 20), polyy([(x * 0.7 - 6, z * 0.98) for x, z in plan], -58, 2, BLACK if NEW else WHITE, 24)]
-if VP:      # 앞쪽이 솟아 운전석을 보는 큰 화면, 왼쪽 앞에 컵 자리 (위에서 본 사진, Fig.71)
+if LOOK:      # 앞쪽이 솟아 운전석을 보는 큰 화면, 왼쪽 앞에 컵 자리 (위에서 본 사진, Fig.71)
     panel = [panel[0], polyy([(-60, -208), (-60, 208), (30, 214), (66, 170), (76, 0), (66, -170), (30, -214)], 60, 65, BLACK, 18), panel[2], polyz([(-206, 40), (-196, 104), (-170, 122), (-146, 120), (-62, 66), (-62, 40)], -128, 128, WHITE, 8),
              bar((-140, 119, 0), (-72, 75, 0), 4, 206, GLASS, (0.54, 0.84, 0)), bar((-122, 111, 0), (-100, 97, 0), 5, 120, (0.42, 0.47, 0.45), (0.54, 0.84, 0)), drum(40, 58, 65, WHITE, (-128, 0, 178), (0, 1, 0), 24, 2), drum(31, 64, 66.5, DARK, (-128, 0, 178), (0, 1, 0), 22)]
 else:
@@ -274,7 +282,7 @@ put("wheel", ringed(188, 14, BLACK, HUB, AX, 40, 10), spin([(0, -52), (44, -52),
 put("wheel", tube([HUB - AX * 470, HUB - AX * 40], 11, STEEL, 0), spin([(0, -300), (17, -300), (17, -250), (0, -250)], STEEL, HUB, AX, 16), *[drum(5, -24, 24, GOLD, HUB - AX * k, (0, 0, 1), 10) for k in (290, 262)], fig=85)
 
 lv = np.array([-52.0, 1212, 286])
-IN = -58 if VP else 0      # VP60은 주변속레버가 조작패널 안에서 올라온다
+IN = -58 if LOOK else 0      # VP60은 주변속레버가 조작패널 안에서 올라온다
 put("levers", join(tube([(-70, 900, 262), (-52, 1200, 286)], 8, STEEL, 0), spin([(0, -20), (17, -16), (21, 0), (17, 17), (0, 21)], ORANGE, lv, (0, 1, 0), 16, True), block(-100, -40, 860, 912, 232, 268, FRAME, 4), drum(12, 226, 282, STEEL, (-70, 886, 0), n=14),
     tube([(-70, 870, 258), (-80, 620, 250), (120, 600, 200)], 6, STEEL, 30, 8), *[drum(10, 244, 266, STEEL, c, n=10) for c in ((-70, 870, 0), (-80, 622, 0))]).move(0, 0, IN), fig=92)
 put("levers", tube([(-40, 1100, -250), (10, 1196, -290)], 6, STEEL, 0), rbox(-2, 26, 1186, 1220, -304, -280, 6, ORANGE), polyz([(-60, 1070), (-60, 1112), (-24, 1120), (-20, 1070)], -258, -250, STEEL, 5), tube([(-44, 1090, -246), (-120, 1040, -200), (-240, 960, -120), (-300, 900, -60)], 4, BLACK, 60, 6), fig=97)
@@ -297,8 +305,8 @@ deck += [block(-40 + 53 * k, -34 + 53 * k, 726, 731, 96, 460, IRON) for k in ran
 deck += [polyz([(340, 706), (352, 706), (404, 858), (392, 858)], 0, 482, WHITE), polyy([(392, 0), (392, 482), (860, 482), (888, 440), (888, 0)], 852, 868, WHITE, 6), polyz([(340, 706), (404, 862), (888, 862), (888, 806), (720, 790), (520, 700)], 474, 484, WHITE),
          polyy([(520, 270), (520, 462), (850, 462), (850, 270)], 867, 871, MAT, 6)]
 deck += [block(530 + 53 * k, 536 + 53 * k, 870, 874, 276, 456, IRON) for k in range(6)]
-if NEW or VP:      # 앞은 본네트를 감싸는 흰 발판, 발 놓는 자리는 빨간 매트와 격자 (Fig.84 · 85), 옆면에 빨간 무늬. VP60은 매트가 붉은 갈색이고 옆 무늬가 없다 (Fig.72)
-    MATS, SEAM = ((0.44, 0.20, 0.16), (0.32, 0.13, 0.10)) if VP else (RED, (0.45, 0.03, 0.09))
+if NEW or LOOK:      # 앞은 본네트를 감싸는 흰 발판, 발 놓는 자리는 빨간 매트와 격자 (Fig.84 · 85), 옆면에 빨간 무늬. VP60은 매트가 붉은 갈색이고 옆 무늬가 없다 (Fig.72)
+    MATS, SEAM = ((0.44, 0.20, 0.16), (0.32, 0.13, 0.10)) if LOOK else (RED, (0.45, 0.03, 0.09))
     nose = [(-800, 0), (-812, 60), (-812, 210), (-800, 300), (-770, 420), (-728, 482), (-66, 482), (-66, 282), (-420, 278), (-580, 260), (-668, 180), (-700, 80), (-704, 0)]
     deck = [polyy(nose, 706, 730, WHITE, 10), polyy([(-800, 0), (-812, 60), (-812, 210), (-800, 300), (-770, 420), (-728, 482), (-660, 482), (-700, 400), (-744, 280), (-752, 0)], 640, 712, WHITE, 12)]
     deck += [*[block(-822, -806, 640, 716, z - 15, z + 15, BLACK, 3) for z in (0, 256)], tube([(-822, 700, 256), (-850, 690, 256), (-850, 650, 256), (-816, 640, 256)], 8, BLACK, 20, 8)]
@@ -307,13 +315,16 @@ if NEW or VP:      # 앞은 본네트를 감싸는 흰 발판, 발 놓는 자리
     deck += [bar((x, 728, 312 + max(0, (x + 52) * 0.4)), (min(x + 96, 176), 728, 466 - max(0, x + 96 - 176) * 1.4), 10, 5, WHITE) for x in range(-52, 150, 34)] + [bar((-52, 728, z), (176, 728, z), 9, 5, WHITE) for z in (366, 412)]
     deck += [block(-40 + 53 * k, -34 + 53 * k, 728, 731, 96, 280 if k < 2 else 324, SEAM) for k in range(7)]
     deck += [polyz([(340, 706), (352, 706), (404, 858), (392, 858)], 0, 482, WHITE), polyy([(392, 0), (392, 482), (860, 482), (888, 440), (888, 0)], 852, 868, WHITE, 6), polyz([(340, 706), (404, 862), (888, 862), (888, 806), (720, 790), (520, 700)], 474, 484, WHITE),
-             *([] if VP else [polyz([(420, 772), (436, 822), (520, 846), (700, 852), (590, 822), (520, 770), (500, 728)], 483, 487, RED)]), *[block(640 + 40 * k, 660 + 40 * k, 867, 870, 330, 440, BLACK, 0) for k in range(5)]]
-if VP:       # 코 앞을 가로지르는 검은 범퍼봉
+             *([] if LOOK else [polyz([(420, 772), (436, 822), (520, 846), (700, 852), (590, 822), (520, 770), (500, 728)], 483, 487, RED)]), *[block(640 + 40 * k, 660 + 40 * k, 867, 870, 330, 440, BLACK, 0) for k in range(5)]]
+if LOOK:       # 코 앞을 가로지르는 검은 범퍼봉
     deck.append(tube([(-838, 640, 0), (-838, 640, 250), (-812, 636, 372), (-760, 634, 430)], 15, BLACK, 70, 12))
 dk = both(*deck).move(0, 18, 0)
 put("deck", part(dk, lambda c: c[:, 0] < 352), fig=74)
 put("deck", polyy([(-66, -76), (-66, 76), (352, 76), (352, -76)], 724, 760, WHITE, 8), *[block(-40 + 53 * k, -34 + 53 * k, 760, 763, -62, 62, IRON) for k in range(7)], fig=74 if VP else 75)
-if VP:       # 의자 뒤 맨 끝을 가로지르는 좁은 발판 (Fig.73, 시비기가 없는 사양)
+if VP8:      # 의자 뒤에 앞뒤로 나란한 좁은 발판 두 줄. 뒤엣것은 시비기가 없는 사양
+    for x0_, f_ in ((896, 75), (968, 76)):
+        put("deck", rbox(x0_, x0_ + 68, 860, 880, -482, 482, 6, WHITE), *[block(x0_ + 14 + 22 * i, x0_ + 24 + 22 * i, 879, 883, z - 11, z + 11, GREY) for i in range(2) for z in range(-440, 441, 40)], *[drum(7, 880, 886, STEEL, (x0_ + 34, 0, z), (0, 1, 0), 6) for z in (-400, 0, 400)], fig=f_)
+elif VP:     # 의자 뒤 맨 끝을 가로지르는 좁은 발판 (Fig.73, 시비기가 없는 사양)
     put("deck", rbox(900, 976, 862, 882, -482, 482, 6, WHITE), *[block(918 + 20 * i, 926 + 20 * i, 881, 885, z - 13, z + 13, GREY) for i in range(2) for z in range(-420, 421, 60)], both(polyz([(900, 800), (900, 864), (930, 864), (912, 800)], 440, 446, WHITE)), fig=76)
 put("deck", part(dk, lambda c: c[:, 0] >= 352), fig=74 if VP else 76)      # 미션 뚜껑(757)이 가운데 판 밑으로 들어간다
 
@@ -357,11 +368,16 @@ if SIX:      # 작은 디딤대(Fig.75)와 잡고 오르는 손잡이(Fig.76): �
         tread = tread.cut(hole((x, 410, 533), 14, (0, 1, 0), 40))
     foot = [cad(tread, WHITE, 1, 0.6), tube([(600, 700, 500), (600, 1040, 506), (700, 1112, 506), (826, 1060, 506), (838, 860, 500), (800, 740, 494)], 14, WHITE, 90, 12)]
 put("sidestep", *foot, at=[put_at(), put_at(mirror=True)], fig=79 if SIX else 77)
-if SIX:
+bolts_ = [hexbolt((x, y, ZR1 - 14), (0, 0, 1), 8, 24) for x, y in ((UP + 24, 740), (UP + 240, HIGH + 20))]
+if VP8:      # 손잡이는 발판과 한 그림(Fig.79). 보조파이프(80)는 손잡이 뒤에서 나와 발판 뒤를 두르는 난간이고, 가운데에서 둘로 갈린다
+    put("sidestep", *step, *rail_, *bolts_, at=[put_at(), put_at(mirror=True)], fig=78)
+    fence = [tube([(UP + 240, 1000, ZR1), (842, 1006, ZR1 - 8), (846, 1008, 560), (846, 1008, 16)], 14, WHITE, 70, 12), tube([(846, 1000, 500), (846, 884, 500), (846, 884, 16)], 11, WHITE, 24, 10), block(838, 854, 884, 1014, 8, 22, WHITE, 2), rbox(832, 860, 862, 886, 484, 516, 4, WHITE), rbox(832, 860, 862, 886, 200, 232, 4, WHITE)]
+    put("sidestep", both(*fence), *[bar((846, y, -20), (846, y, 20), 20, 20, STEEL) for y in (910, 990)], fig=79)
+elif SIX:
     put("sidestep", *step, at=[put_at(), put_at(mirror=True)], fig=77)
 else:
     put("sidestep", *step, at=[put_at(), put_at(mirror=True)], fig=78)
-    put("sidestep", *rail_, *[hexbolt((x, y, ZR1 - 14), (0, 0, 1), 8, 24) for x, y in ((UP + 24, 740), (UP + 240, HIGH + 20))], at=[put_at(), put_at(mirror=True)], fig=79)
+    put("sidestep", *rail_, *bolts_, at=[put_at(), put_at(mirror=True)], fig=79)
 
 ZL, ZR = 336, -292        # 앞쪽 큰 틀 두 줄: 왼쪽은 벨트 바깥, 오른쪽은 라디에이터 바깥
 front = [bar((-820, 686, z), (222, 686, z), 50, 50, FRAME) for z in (ZL, ZR)]
@@ -435,7 +451,7 @@ else:
     put("autobox", *rack, *iso, *tools)
 
 put("mirror", tube([(-700, 1420, -520), (-742, 1440, -560), (-750, 1760, -590)], 8, BLACK, 40, 8), rbox(-772, -748, 1690, 1850, -660, -540, 12, BLACK, "|X"), block(-746, -744, 1700, 1840, -650, -550, LAMP))
-put("cmarker", tube([(-826, 700, 60), (-838, 760, 60), (-930, 1330, 60)], 7, BLACK, 60, 8), spin([(0, -6), (9, 0), (15, 40), (13, 190), (0, 204)], BLACK if NEW or VP else YELLOW, (-930, 1322, 60), (-0.16, 1, 0), 14))
+put("cmarker", tube([(-826, 700, 60), (-838, 760, 60), (-930, 1330, 60)], 7, BLACK, 60, 8), spin([(0, -6), (9, 0), (15, 40), (13, 190), (0, 204)], BLACK if NEW or LOOK else YELLOW, (-930, 1322, 60), (-0.16, 1, 0), 14))
 put("smarker", both(tube([(-700, 900, 520), (-716, 902, 620), (-742, 902, 1010)], 9, BLACK, 40, 8), tube([(-742, 906, 1006), (-742, 470, 1006)], 5, YELLOW, 0, 8), spin([(0, -22), (15, -16), (22, 0), (15, 16), (0, 22)], YELLOW, (-742, 456, 1006), (0, 1, 0), 14, True), block(-720, -680, 880, 924, 512, 540, FRAME, 4)))
 
 # ══ 엔진 · 냉각 ════════════════════════════════════════════════════
@@ -614,7 +630,7 @@ for i, reach in enumerate((507 - 215, 507 - 163)):
     p = gearcase.p.copy()
     p[:, 2] += np.interp(p[:, 2], [-400, -205, -94, 400], [231 - reach, 231 - reach, 0, 0])
     put("front", skin(join(Raw(p, gearcase.n, gearcase.c, gearcase.t), knuckle, *post)), at=[leg[i]], fig=(47, 48)[i])
-disc = [spin([(0, 0), (60, 0), (66, 4), (226, 8), (232, 4), (232, 0), (0, -2)], WHITE if NEW else (0.93, 0.80, 0.16) if SIX else DISC, (0, AXLE_Y, 133), (0, 0, 1), 36)] + [drum(9, 8, 11, BLACK, (150 * math.cos(a), AXLE_Y + 150 * math.sin(a), 130), n=12) for a in np.radians([90, 210, 330])]
+disc = [spin([(0, 0), (60, 0), (66, 4), (226, 8), (232, 4), (232, 0), (0, -2)], WHITE if NEW else (0.93, 0.80, 0.16) if SIX or VP else DISC, (0, AXLE_Y, 133), (0, 0, 1), 36)] + [drum(9, 8, 11, BLACK, (150 * math.cos(a), AXLE_Y + 150 * math.sin(a), 130), n=12) for a in np.radians([90, 210, 330])]
 put("fwheel", fine("front_axle", ["63-1"], 1.6, 0.68).move(0, LIFT - 111, 0), at=leg, fig=63)
 put("fwheel", join(disc).move(0, LIFT - 111, 0), at=leg, fig=232)
 
@@ -738,7 +754,7 @@ sh = fine("planting", ["w-shafts"], 1.4, 0.6).move(PX, PY, 0)
 put("pshafts", sh, *[hose([(PX - 272, PY, s * a), (PX - 272, PY, s * (a + b) / 2), (PX - 272, PY, s * b)], 27, BLACK, 18, 14, 16) for s in (1, -1) for a, b in (((150, 300), (330, 480)) if SIX else ((92, 208), (470, 730)))], fig=107)
 
 # 플로트 (Fig.122 · 123), 각관에서 플로트를 잡는 귀 (Fig.124), 심는 깊이를 맞추는 축 (Fig.125)
-fl = fine("planting", ["w-floats"], 1.4, 0.6, (0.88, 0.89, 0.88) if NEW else None).move(PX, PY + 4, 0)
+fl = fine("planting", ["w-floats"], 1.4, 0.6, (0.88, 0.89, 0.88) if NEW or VP8 else None).move(PX, PY + 4, 0)
 FZ = (0, 560, 640) if SIX else (0, 560, 640, 1010)
 ear = lambda x, y, z: join(polyz([(x - 26, y), (x - 20, y + 62), (x + 20, y + 62), (x + 26, y), (x, y - 14)], z - 26, z - 21, STEEL, 4), polyz([(x - 26, y), (x - 20, y + 62), (x + 20, y + 62), (x + 26, y), (x, y - 14)], z + 21, z + 26, STEEL, 4), drum(7, z - 32, z + 32, STEEL, (x, y + 8, 0), n=10))
 put("floats", part(fl, lambda c: np.abs(c[:, 2]) < 260), bar((2250, 92, 0), (2330, 128, 0), 44, 12, STEEL), drum(9, -40, 40, STEEL, (2250, 100, 0), n=10), fig=122)
@@ -804,14 +820,14 @@ def paddles(z0, count):
 
 
 LX, LY, SW = 1812.0, 112.0, 9.5      # 가운데 자리와, 양쪽이 뒤로 젖혀진 각도
-IN, OUT = (10, 4) if VP else (7, 7) if SIX else (10, 10)      # 한쪽에 끼우는 로터 개수: 베어링 안쪽, 바깥쪽 (부품표: 8조 39개, 6조 27개, VP60SDX 28개)
+IN, OUT = (10, 9) if VP8 else (10, 4) if LOOK else (7, 7) if SIX else (10, 10)      # 한쪽에 끼우는 로터 개수: 베어링 안쪽, 바깥쪽 (부품표: 8조 39개, 6조 27개, VP60SDX 28개, VP80DX 38개)
 RB = 90 + IN * 50 + 28                                         # 베어링(암)이 있는 자리
 RL = RB + 28 + OUT * 50
 
 
 def rotors(near):
     """한쪽 로터. 8조와 6조는 한쪽만 가운데에 한 개를 덜 끼우고 그 자리에 칼라를 둔다."""
-    skip = 0 if near or VP else 1
+    skip = 0 if near or LOOK else 1
     return join(paddles(90 + skip * 50, IN - skip), paddles(RB + 28, OUT), *([drum(24, 92, 138, BLACK, n=20)] if skip else []), block(-12, 12, -12, 12, 60, RL + 5, BLACK), spin([(0, 0), (24, 0), (24, 5), (0, 5)], BLACK, (0, 0, 84), n=18),
                 spin([(20, -24), (44, -24), (46, -20), (46, 20), (44, 24), (20, 24), (20, -24)], IRON, (0, 0, RB), n=26), bar((6, 40, RB), (16, 120, RB), 16, 30, IRON, (1, 0, 0)), bar((12, 96, RB), (30, 330, RB), 12, 34, FRAME, (1, 0, 0)),
                 # 로터 바로 뒤에 나란히 붙는 판(메인프레임). 위에서 보면 노란 로터가 앞으로 드러난다
@@ -883,7 +899,7 @@ def tline(a, b, off, z, step=70):
 
 
 LEN, HALF = 1385.0, S.N / 2 * PITCH
-SLIDE, GROOVE = ((0.84, 0.77, 0.63), (0.66, 0.58, 0.45)) if NEW or VP else (WHITE, (0.50, 0.53, 0.55))      # 신모델의 묘탑재대는 나무색
+SLIDE, GROOVE = ((0.84, 0.77, 0.63), (0.66, 0.58, 0.45)) if NEW or LOOK else (WHITE, (0.50, 0.53, 0.55))      # 신모델의 묘탑재대는 나무색
 # 8조는 오른쪽 여섯 칸과 접히는 왼쪽 두 칸이 따로다 (Fig.131 · 141). 6조는 한 판이고, 도면도 한 벌이라 조각 이름을 하나씩만 쓴다.
 SPLIT = 2 * PITCH
 SIDES = [(-HALF, HALF, dict(plate=131, whole=140, shaft=134, bearing=144, belt=145, clutch=137, rod=133, hold=148, fix=138))] if SIX else [
@@ -1051,7 +1067,10 @@ for z in HZ:
     low.append(join(spin([(0, 1118), (30, 1118), (58, 1150), (58, 1160), (0, 1160)], BLACK, (960, 0, z), (0, 1, 0), 20), drum(27, 1070, 1120, BLACK, (985, 0, z), (0, 1, 0), 16, 4), drum(21, 0, 80, BLACK, (1010, 1096, z), (1, -0.1, 0), 14, 3)))
 lid = [rbox(796, 1114, 1518, 1544, s_ * (504 - DH / 2) - 500 + DH / 2, s_ * (504 - DH / 2) + 500 - DH / 2, 9, DARK) for s_ in (1, -1)] + [block(1112, 1124, 1500, 1530, s_ * (504 - DH / 2) - 60, s_ * (504 - DH / 2) + 60, BLACK, 2) for s_ in (1, -1)]
 put("hopper", join(*hp, *lid).move(MX, 0, 0), fig=205)
-put("hopper", both(join(tube([(800, 1240, 300), (800, 1420, 300)], 10, STEEL, 0, 12), drum(15, 1236, 1262, IRON, (800, 0, 300), (0, 1, 0), 12), drum(13, 1410, 1430, BLACK, (800, 0, 300), (0, 1, 0), 12))), fig=206)
+if VP8:      # 비료통을 들어 올릴 때 받쳐 주는 가스스프링 하나 (Fig.211)
+    put("hopper", tube([(1010, 1010, 250), (1010, 1130, 250)], 11, BLACK, 0, 14), tube([(1010, 1130, 250), (1010, 1204, 250)], 6, STEEL, 0, 12), rbox(1000, 1020, 996, 1016, 240, 260, 3, STEEL), rbox(1000, 1020, 1198, 1222, 240, 260, 3, STEEL), block(994, 1001, 956, 1008, 206, 294, FRAME, 3), fig=206)
+else:
+    put("hopper", both(join(tube([(800, 1240, 300), (800, 1420, 300)], 10, STEEL, 0, 12), drum(15, 1236, 1262, IRON, (800, 0, 300), (0, 1, 0), 12), drum(13, 1410, 1430, BLACK, (800, 0, 300), (0, 1, 0), 12))), fig=206)
 put("hopper", both(polyz([(1156, 1070), (1162, 1230), (1120, 1252), (1114, 1246), (1154, 1224), (1148, 1070)], 20, 880 - DH, WHITE)), fig=207)
 put("hopper", *[join(drum(11, 0, 26, BLACK, (1098, 1290, z), (1, 0, 0), 12, 2), tube([(1124, 1290, z), (1150, 1276, z), (1150, 1240, z)], 4, BLACK, 14, 6)) for z in HZ], fig=181)
 put("meter", join(*low).move(MX, 0, 0), fig=186)
@@ -1111,6 +1130,9 @@ if VP:
     put("meter", *plate_, fig="v170")
     put("meter", *spring_, fig="v178")
     put("meter", *dial_, fig="v183")
+if VP8:      # 블로워지지대: 왼쪽 옆 발판 뒤 끝에 볼트로 붙는 세로판 (Fig.213)
+    put("blower", block(XE + 48, XE + 56, HIGH - 96, HIGH + 58, SZ - 20, SZ + 20, WHITE, 3), *[hexbolt((XE + 56, HIGH + k, SZ), (1, 0, 0), 7, 8) for k in (-6, 40)], fig="v213")
+if VP and SIX:
     # VP60(레버로 움직이는 모델)에만 있는 것: 뒤 프레임의 컨트롤밸브(VP60 책 Fig.9), 식부레버(93)와 그 연결(94), 오토리턴 와이어(97), 유압감도 레버(98), 마커조작(99), 예비묘대 기둥의 유니트클러치 손잡이(96)와 와이어(143)
     VX, VY, VZ = 938.0, 800.0, 120.0
     put("valve", rbox(VX - 46, VX + 46, VY - 44, VY + 44, VZ - 40, VZ + 40, 6, CASE), drum(20, 46, 118, DARK, (VX, VY + 14, VZ), (0, 0, 1), 18, 3), drum(16, -86, -40, STEEL, (VX, VY + 14, VZ), (0, 0, 1), 16, 3), drum(12, 40, 92, STEEL, (VX, VY - 20, VZ), (0, 0, 1), 6), drum(13, 44, 66, STEEL, (VX - 20, VY, VZ), (0, 1, 0), 6), drum(13, 44, 62, STEEL, (VX + 20, VY, VZ), (0, 1, 0), 6),
