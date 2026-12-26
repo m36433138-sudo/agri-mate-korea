@@ -5,7 +5,7 @@
 export type PhoneRow = { received_at: string; result: string; raw_text?: string | null };
 
 /** 휴대폰이 보낸 것으로 보는 결과 (관리 화면의 「연결 시험」과 틀린 주소는 뺀다) */
-const FROM_PHONE = ["saved", "saved_out", "no_account", "duplicate", "not_deposit", "empty"];
+const FROM_PHONE = ["saved", "saved_out", "no_account", "duplicate", "not_deposit", "empty", "excluded"];
 
 /** 「SMS to URL Forwarder」의 Test 단추가 보내는 글. 주소가 맞다는 뜻일 뿐, 은행 문자를 넘겨 준 것은 아니다 */
 export const isAppTest = (r: PhoneRow) => r.result === "not_deposit" && r.raw_text?.trim() === "test message";

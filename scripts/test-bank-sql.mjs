@@ -1,4 +1,4 @@
-// 통장·자금 SQL(0107 + 0110 + 0111) 회귀 시험. 내 컴퓨터의 임시 Postgres(PGlite, 메모리)에서만 돌고 운영 DB에는 닿지 않는다.
+// 통장·자금 SQL(0107 + 0110 + 0111 + 0132) 회귀 시험. 내 컴퓨터의 임시 Postgres(PGlite, 메모리)에서만 돌고 운영 DB에는 닿지 않는다.
 //   npm install --prefix /tmp/pglite @electric-sql/pglite@0.6.3
 //   npx vitest run src/lib/bankSql.test.ts     (또는 node scripts/test-bank-sql.mjs)
 // PGlite 를 다른 곳에 깔았으면 PGLITE_DIR 로 알려 준다. 깔지 않았으면 vitest 는 이 시험만 건너뛴다.
@@ -77,6 +77,8 @@ await db.exec(sqlFile("0107_bank_accounts_and_transactions.sql"));
 await db.exec(sqlFile("0110_bank_gap_same_day.sql"));
 await db.exec(sqlFile("0111_bank_review_fixes.sql"));
 await db.exec(sqlFile("0111_bank_review_fixes.sql")); // 두 번 돌려도 같다
+await db.exec(sqlFile("0132_excluded_bank_accounts.sql"));
+await db.exec(sqlFile("0132_excluded_bank_accounts.sql")); // 두 번 돌려도 같다
 await db.exec(`
 INSERT INTO perms VALUES ('${ADMIN}', 'admin'), ('${MANAGER}', 'manage_bank'), ('${VIEWER}', 'view_bank'), ('${RECV}', 'manage_receivables'), ('${RESIGNED}', 'manage_bank');
 INSERT INTO resigned VALUES ('${RESIGNED}');
@@ -348,6 +350,41 @@ await scenario("권한", async () => {
   eq("정리 권한이면 된다", await one("SELECT match_type FROM bank_transactions WHERE id = $1", [t]), "vendor");
   await db.exec("SET LOCAL ROLE anon");
   await refuses("로그인하지 않으면 통장 이름도", /permission denied/, () => db.query("SELECT _bank_account_label($1)", [a]));
+});
+
+// ── 받지 않을 통장 (0132) ──
+await scenario("받지 않을 통장", async () => {
+  const mine = "302-****-3333-44", add = (v) => one("SELECT add_excluded_bank_account($1)", [v]);
+  const log = async (result, text) => { await as(null); const r = (await db.query("INSERT INTO deposit_sms_inbox (result, raw_text) VALUES ($1, $2) RETURNING result, raw_text", [result, text])).rows[0]; await as(ADMIN); return [r.result, r.raw_text]; };
+  await account();
+  eq("빼기 전에는 모르는 통장", (await sms({ account_hint: mine })).result, "no_account");
+  await db.query("INSERT INTO bank_deposits (bank, depositor_name, amount, deposited_at, raw_text, dedupe_key) VALUES ('농협', '고객가', 1000, '2026-12-10T10:00:00+09:00', $1, 'k1'), ('농협', '고객나', 2000, '2026-12-10T10:00:00+09:00', '농협 입금2,000원 301-****-9999-88 고객나', 'k2')", [`농협 입금1,000원 ${mine} 고객가`]);
+  await db.query("INSERT INTO deposit_sms_inbox (result, raw_text) VALUES ('saved', $1)", [`농협 입금1,000원 ${mine} 고객가 잔액5,000원`]);
+  eq("문자를 통째로 붙여넣어도 번호만", await add(`농협 입금1,000원\n12/20 11:26 302-0000-3333-44 고객가 잔액5,000원`), mine);
+  eq("입금도 출금도 받지 않는다", [(await sms({ account_hint: mine })).result, (await sms({ account_hint: mine, direction: "out" })).result], ["excluded", "excluded"]);
+  eq("회사 통장은 그대로", (await sms()).result, "inserted");
+  eq("모르는 다른 통장도 그대로", (await sms({ account_hint: "301-****-9999-88" })).result, "no_account");
+  eq("기다리던 입금만 처리됨으로", (await db.query("SELECT status FROM bank_deposits WHERE dedupe_key IN ('k1', 'k2') ORDER BY dedupe_key")).rows.map((r) => r.status), ["ignored", "pending"]);
+  eq("남아 있던 기록 내용도 비운다", (await db.query("SELECT result, raw_text FROM deposit_sms_inbox")).rows.map((r) => [r.result, r.raw_text]), [["excluded", null]]);
+  eq("새 기록도 결과만 남는다", await log("duplicate", `농협 출금1,000원\n12/20 11:26 ${mine} 고객가 잔액5,000원`), ["excluded", null]);
+  eq("회사 통장 기록은 남는다", await log("duplicate", `농협 입금1,000원 ${HINT_A} 고객가`), ["duplicate", `농협 입금1,000원 ${HINT_A} 고객가`]);
+  eq("인증번호는 가린다", await log("not_deposit", "[농협] 인증번호 123456 을 입력하세요"), ["not_deposit", "[농협] 인증번호 ****** 을 입력하세요"]);
+  eq("앱 시험 글은 그대로", await log("not_deposit", "test message"), ["not_deposit", "test message"]);
+  await refuses("같은 통장 두 번", /이미 넣은/, () => add(mine));
+  await refuses("회사 통장은 뺄 수 없다", /회사 통장으로 등록/, () => add(HINT_A));
+  await refuses("끝자리만은 안 된다", /그대로 적어/, () => add("3333-44"));
+  await refuses("전체 번호는 저장되지 않는다", /check constraint/, () => db.query("INSERT INTO bank_excluded_accounts (account_number_masked) VALUES ('302-0000-3333-44')"));
+  await db.exec("SET LOCAL ROLE authenticated");
+  eq("관리자는 본다", await n("bank_excluded_accounts"), 1);
+  await refuses("표에 바로 쓰기", /permission denied/, () => db.query("DELETE FROM bank_excluded_accounts"));
+  await as(MANAGER);
+  eq("다른 직원에게는 안 보인다", await n("bank_excluded_accounts"), 0);
+  await refuses("넣기는 관리자만", /관리자만/, () => add("302-****-5555-66"));
+  await refuses("빼기도 관리자만", /관리자만/, () => db.query("SELECT remove_excluded_bank_account(gen_random_uuid())"));
+  await as(ADMIN);
+  await db.query("SELECT remove_excluded_bank_account((SELECT id FROM bank_excluded_accounts))");
+  await db.exec("RESET ROLE");
+  eq("목록에서 빼면 예전처럼", (await sms({ account_hint: mine, amount: 7 })).result, "no_account");
 });
 
 await db.close();
