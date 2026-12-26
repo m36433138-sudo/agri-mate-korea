@@ -1,10 +1,13 @@
 import type { Area, Machine, Unit } from "./machine3d";
+import { COMBINE4_NEAR } from "./combine4Near";
+import { COMBINE5_NEAR } from "./combine5Near";
 import { COMBINE7_NEAR } from "./combine7Near";
 import { COMBINE_NEAR } from "./combineNear";
+import { HEAD_470, HEAD_5101, HEAD_570, NAMES_470, PAGES_470, SPECS_470, SPECS_5101 } from "./combineSmall";
 import { MODEL_FILES } from "./modelFiles";
 
 /**
- * 콤바인 예취부 3D(6조 YH6115 · YH6140, 7조 YH7115 · YH7140)의 부위표. 모형은 scripts/models/yh6115.py, 쓰는 화면과 규칙은 이앙기 전체(machine3d.ts)와 같다.
+ * 콤바인 예취부 3D(6조 YH6115 · YH6140, 7조 YH7115 · YH7140, 5조 YH5101 · YH570, 4조 YH470)의 부위표. 모형은 scripts/models/yh6115.py, 쓰는 화면과 규칙은 이앙기 전체(machine3d.ts)와 같다.
  * 부품책은 6조와 7조가 한 권이다(YH6115 · YH7115 본체 0CNP6-M05021). 표의 수량 칸을 보고 6조에 쓰이는 그림은 figs, 7조에만 쓰이는 그림은 alt에 적고,
  * alt가 있는 묶음에서 두 기종이 같이 쓰는 그림은 BOTH에 적는다. 화면은 이것을 6조(sixOf)와 7조(sevenOf)로 나눠 따로 고르게 한다.
  * 예취부 그림(14~126 · 207 · 208 · 320 · 328 · 366 · 367 · 372 · 373)은 모두 6조나 7조의 한 묶음(또는 others)에 들어간다.
@@ -162,3 +165,31 @@ export const YH6140: Machine = {
 };
 /** YH7140 (7조): YH7115와 T자까지 같은 부품이고 배치도 같아서 모형 파일을 같이 쓴다. 그림 번호만 다르다 */
 export const YH7140: Machine = { ...YH7115, m: "YH7140", model: YH6140.model, label: "YH7140", book: YH6140.book, units: sevenOf(UNITS_6140, BOTH.YH6140).map((x) => (x.key === "tcase" ? { ...x, hint: WORDS_6140.tcase.hint! } : x)), others: others("310 317", "357") };
+
+/** 5조 · 4조: 배치는 6조와 같고 줄 수가 적다. 날 도면이 하나뿐이라 좌우 날을 한 묶음으로 둔다 */
+const WORDS_5: Record<string, Partial<Unit>> = {
+  topcover: { hint: "맨 위 빨간 커버와 뒤쪽 검은 덮개" }, pickc: { hint: "가운데 세 개" }, frame: { hint: "가로대와 앞으로 뻗은 관 여섯 개" }, knifel: { name: "예취날", hint: "좌우 날, 받침, 누름쇠" },
+  sideguide: { name: "옆 봉 레버", hint: "왼쪽 긴 봉을 접고 펴는 레버와 연결대" }, icase: { hint: "투입케이스와 T자를 잇는 관, 도면 2번", parts: ["1E6B90-11200"] }, tcase: { hint: "일자 앞에서 좌우로 갈라짐, 도면 3번", parts: ["1E6C00-11210"] },
+  starcr: { name: "스타휠 (가운데 오른쪽)", hint: "넷째" }, framecl: { hint: "둘째, 셋째 스타휠을 잡는 틀" }, framecr: { hint: "넷째 스타휠을 잡는 틀" }, rakedrive: { hint: "T자 앞 구멍에서 위로" },
+};
+const WORDS_4: Record<string, Partial<Unit>> = {
+  ...WORDS_5, pickc: { hint: "가운데 두 개" }, frame: { hint: "가로대와 앞으로 뻗은 관 다섯 개" }, tcase: { ...WORDS_5.tcase, parts: ["1E6B90-11210"] },
+  starcl: { name: "스타휠 (가운데)", hint: "둘째, 셋째" }, framecl: { name: "끌어모음프레임 (가운데)", hint: "둘째, 셋째 스타휠을 잡는 틀" },
+};
+const small = (figs: Readonly<Record<string, string>>, words: Record<string, Partial<Unit>>): Unit[] =>
+  sixOf(UNITS).flatMap((x) => (figs[x.key] ? [{ ...x, ...words[x.key], figs: split(figs[x.key]) }] : []));
+/** 5조 · 4조는 아직 실물 사진이 없다 */
+export const BASIS_SMALL = "부품책과 카탈로그, 같은 계열인 YH6115의 실물 사진을";
+/** 그 기계의 묶음에 있는 그림만 남긴 사양 */
+export const specsIn = (units: Unit[], specs: { name: string; note: string; figs: string }[]): NonNullable<Machine["specs"]> =>
+  specs.map((s) => ({ ...s, figs: split(s.figs).filter((f) => units.some((x) => x.figs.includes(f))) })).filter((s) => s.figs.length);
+const smallHead = (size: string, near: Machine["near"], units: Unit[], specs: typeof SPECS_470, more: Pick<Machine, "file" | "model" | "label" | "others"> & Partial<Machine>): Machine => ({
+  ...YH6115, version: true, size, near, units, basis: BASIS_SMALL, book: { parts: { 엔진: "E", "": "" } }, specs: specsIn(units, specs),
+  areas: star(`스타휠 ${size[0]}개, 끌어모음프레임`).map((a) => (a.key === "cutter" ? { ...a, hint: "날, 날 구동" } : a.key === "divider" ? { ...a, hint: "앞 끝 분초판, 오른쪽 분초판, 옆 봉 레버" } : a)), ...more,
+});
+/** YH5101 (5조): 부품책 0CNP6-M07371 */
+export const YH5101: Machine = smallHead("5조", COMBINE5_NEAR, small(HEAD_5101, WORDS_5), SPECS_5101, { file: MODEL_FILES.yh5101, model: "YH5101", label: "YH5101", others: others("267 275", "353") });
+/** YH570 (5조) · YH470 (4조): 한 책(0CNP6-M03672)이다. YH570의 예취부는 YH5101과 부품이 거의 같아 모형을 같이 쓴다 */
+const BOOK_470 = { model: "YH470 / YH570", names: NAMES_470, pages: PAGES_470 };
+export const YH570: Machine = smallHead("5조", COMBINE5_NEAR, small(HEAD_570, WORDS_5), SPECS_470, { ...BOOK_470, m: "YH570", file: MODEL_FILES.yh5101, label: "YH570", others: others("319 327", "396") });
+export const YH470: Machine = smallHead("4조", COMBINE4_NEAR, small(HEAD_470, WORDS_4), SPECS_470, { ...BOOK_470, m: "YH470", file: MODEL_FILES.yh470, label: "YH470", others: others("319 327", "395") });

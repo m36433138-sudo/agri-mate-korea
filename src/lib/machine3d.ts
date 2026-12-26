@@ -1,5 +1,5 @@
-import { YH6115, YH6140, YH7115, YH7140 } from "./combine3d";
-import { YH6115_ALL, YH6140_ALL } from "./combineWhole3d";
+import { YH470, YH5101, YH570, YH6115, YH6140, YH7115, YH7140 } from "./combine3d";
+import { YH470_ALL, YH5101_ALL, YH570_ALL, YH6115_ALL, YH6140_ALL } from "./combineWhole3d";
 import { figLabel, sheetName } from "./diagramBook";
 import { hrefOf, type Vec } from "./model3d";
 import { MODEL_FILES } from "./modelFiles";
@@ -77,6 +77,10 @@ export type Machine = {
   near?: Record<string, string>;
   /** 제목에 이름이 적혀 있지 않은 도면의 이름 */
   names?: Record<string, string>;
+  /** 제목에 다른 번호가 적혀 등록된 도면: 그림 파일 → 책에 인쇄된 번호 */
+  pages?: Record<string, string>;
+  /** 무엇을 보고 그렸는지: 적지 않으면 「부품책과 실제 기계 사진, 카탈로그를」 */
+  basis?: string;
   /** 등록된 도면이 없는 묶음을 골랐을 때의 설명 */
   unlisted?: string;
   /** 같은 모형을 다른 부품책으로 보는 모델: 주소는 같고 ?m=모델이 붙는다 */
@@ -270,7 +274,7 @@ export const [VP60DX, VP60SDX] = ["VP60DX", "VP60SDX"].map((m) => vpBook(m));
 /** 3D 화면마다 하나 */
 export const MACHINES: Machine[] = [YR8D, YR6D, VP60, YH6115_ALL, YH6115, YH1150];
 /** 화면에서 고를 수 있는 모델까지 모두: 나온 순서대로. 같은 기종이면 전체가 예취부보다 먼저 */
-export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR08, YR6D, YR6DA, YR6DAG, YR06, VP60, VP60DX, VP60SDX, YH6115_ALL, YH6140_ALL, YH6115, YH7115, YH6140, YH7140, YH1150];
+export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR08, YR6D, YR6DA, YR6DAG, YR06, VP60, VP60DX, VP60SDX, YH6115_ALL, YH6140_ALL, YH5101_ALL, YH570_ALL, YH470_ALL, YH6115, YH7115, YH6140, YH7140, YH5101, YH570, YH470, YH1150];
 /** 한 화면에서 바꿔 가며 보는 모델들 */
 export const versionsOf = <T extends { id: string }>(m: { id: string }, all: readonly T[]): T[] => all.filter((x) => x.id === m.id);
 
@@ -341,6 +345,7 @@ export function figIn(m: Machine, d: Titled): string | null {
     const up = uploadOf(d.image_path);
     if (up && during(up[0], book.sheets)) return figsByPage(book.sheets.figs)[up[1] - book.sheets.first] ?? null;
   }
+  if (name === m.model && m.pages?.[d.image_path ?? ""]) return m.pages[d.image_path!];
   if (!no) return null;
   if ("parts" in book) {
     if (!/fig/i.test(d.title)) return null;   // 커터 책의 표지 · 목차 쪽
@@ -360,13 +365,15 @@ export const figName = (fig: string): string => (BOOKS[fig[0]] ? `${BOOKS[fig[0]
 /** 화면에 적을 도면 이름: 모든 제목에 붙어 있는 책 이름을 뺀다 (「본체 하부본체」 → 「하부본체」). 제목에 이름이 없으면 Machine.names */
 export function titleIn(m: Machine, d: Titled): string {
   const parts = "part" in m.book ? [m.book.part] : "parts" in m.book ? Object.keys(m.book.parts).filter(Boolean) : [];
-  return m.names?.[figIn(m, d) ?? ""] ?? parts.reduce((t, p) => t.replace(new RegExp(`^${p}\\s+`), ""), sheetName({ title: d.title, model_name: d.model_name ?? null })).replace(/^(\d) 조/, "$1조 ");
+  return m.names?.[figIn(m, d) ?? ""] ?? parts.reduce((t, p) => t.replace(new RegExp(`^${p}\\s+`), ""), sheetName({ title: d.title, model_name: d.model_name ?? null })).replace(/^(\d) (?:조|(?=드라이브))/, "$1조 ");
 }
+/** 한 책에 기종이 둘이면(YH570 · YH470) 같은 기종의 것, 없으면 그 책의 첫 모형 */
+const twin = (m: Machine, all: Machine[]): Machine | undefined => all.find((x) => x.m === m.m) ?? all[0];
 /** 이 부위만 따로 자세히 그린 모형 (콤바인 전체의 예취부 → 예취부 3D) */
 export const closeUpOf = (m: Machine, area: string | null | undefined): Machine | null =>
-  (!m.only && ALL_MACHINES.find((x) => x.only && x.model === m.model && x.only === areaOf(m, area)?.name)) || null;
+  (!m.only && twin(m, ALL_MACHINES.filter((x) => x.only && x.model === m.model && x.only === areaOf(m, area)?.name))) || null;
 /** 기계의 한 부분만 그린 모형이면 그 기계 전체 */
-export const wholeOf = (m: Machine): Machine | null => (m.only && ALL_MACHINES.find((x) => !x.only && x.model === m.model)) || null;
+export const wholeOf = (m: Machine): Machine | null => (m.only && twin(m, ALL_MACHINES.filter((x) => !x.only && x.model === m.model))) || null;
 
 /** 이 그림이 기계 어디인지 보여 주는 주소. 7조에만 있는 그림이면 7조 모형으로 */
 export function machinePath(m: Machine, fig: string | null | undefined, code?: string | null): string | null {

@@ -1,6 +1,6 @@
-"""콤바인 예취부 전체 3D 모형을 만든다 (6조 YH6115 · YH6140, 7조 YH7115 · YH7140, src/assets/models/yh6115.glb.gz · yh6140.glb.gz · yh7115.glb.gz).
+"""콤바인 예취부 전체 3D 모형을 만든다 (6조 YH6115 · YH6140, 7조 YH7115 · YH7140, 5조 YH5101 · YH570, 4조 YH470, src/assets/models/yh6115.glb.gz · yh6140 · yh7115 · yh5101 · yh470).
 
-실행:  v/bin/python scripts/models/yh6115.py <나올 파일.glb> [6140 | 7]   (v는 front_axle.py 머리말의 가상환경. 뒤에 6140을 붙이면 YH6140, 7을 붙이면 7조)
+실행:  v/bin/python scripts/models/yh6115.py <나올 파일.glb> [6140 | 7 | 5101 | 470]   (v는 front_axle.py 머리말의 가상환경. 뒤에 6140을 붙이면 YH6140, 7은 7조, 5101은 5조, 470은 4조)
 줄이기: yr8d.py 머리말과 같다.
 
 근거
@@ -13,6 +13,9 @@
 - 7조(YH7115 · YH7140, 두 기종의 T자가 같은 부품이라 모형도 하나)는 부품책의 7조 그림(29 · 33 · 43 · 52 · 58 · 66 · 70 · 74~77 · 79 · 81 · 83 · 85 · 86 · 90~94 · 99~114)과 두 기종의 실물 사진(떼어 낸 T자 6장, 앞모습, 픽업을 떼어 낸 속, 예취 프레임)으로 그렸다.
   6조와 같은 비율로 놓고 재면 T자 목을 기준으로 왼쪽으로 190, 오른쪽으로 65 넓다. 분초판 8개(큰 것 1·3·5·6·8) → 픽업케이스 7개(좌우 짝 둘, 혼자 하나, 짝 하나),
   좌우 케이스 · 투입케이스 · 일자는 6조와 같은 부품이라 모양은 그대로 두고 자리만 옮긴다(aside). 끌어모음 구동은 체인케이스 대신 곧은 기둥이다.
+- 5조(YH5101 책 0CNP6-M07371 Fig.15~83 · 164 · 165, YH570은 부품이 거의 같아 모형도 하나)와 4조(YH470, 책 0CNP6-M03672의 수량 칸 A · C)는 사진이 없어 부품책 그림만 보고 그렸다. 두 책의 부품번호가 6조 · 7조 책과 66~74% 같다.
+  5조는 횡축(Fig.33)의 케이스 차례가 7조의 오른쪽 다섯 줄과 같고, 4조는 6조에서 한 벌이 빠졌다. T자는 양 끝 테두리의 귀가 셋이고 5조만 위 구멍이 하나 더 있으며, 일자는 각진 관에 팔이 둘 달렸다.
+  4조에는 끌어모음 구동과 가운데 하부 · 상부반송이 없다.
 - 분초판은 6조 · 7조 사진의 잎 모양 껍데기 그대로다. 픽업 덮개의 회색 걸쇠판은 몇 장에만 있다(LATCHED).
 - 구동: 뒤쪽 투입케이스(18)에서 일자·T자(19)를 지나 앞으로 내려와, T자 앞에서 왼쪽(20)·오른쪽(24)으로 갈라진다.
 
@@ -28,15 +31,26 @@ import numpy as np
 from kit import CASE, CHAIN, GREY, PLATE, IRON, DARK, STEEL, BLADE, TINE, RUBBER, GOLD, LAMP, AMBER, RED, REDD, WHITE, BLACK, FRAME, around, disc, flange, gon, hexbolt, loop, pill, sheet, slab, sprocket
 from soup import *  # noqa: F403
 
-NEW, SEVEN = "6140" in sys.argv[2:], "7" in sys.argv[2:]
+OPT = set(sys.argv[2:])
+NEW, SEVEN = "6140" in OPT, "7" in OPT
+R5, R4 = bool(OPT & {"5", "5101", "570"}), bool(OPT & {"4", "470"})      # 5조(YH5101 · YH570), 4조(YH470)
+SLIM = R5 or R4
 LATCH = (0.68, 0.70, 0.71)
 
 # 7조가 6조보다 넓은 만큼 (왼쪽, 오른쪽). T자(Fig.29)를 6조 것(Fig.19)과 같은 비율로 놓고 쟀다: 목을 기준으로 왼쪽 팔이 훨씬 길다
-WL, WR = (190.0, 65.0) if SEVEN else (0.0, 0.0)
+WL, WR = (190.0, 65.0) if SEVEN else (-145.0, -224.0) if R5 else (-192.0, -430.0) if R4 else (0.0, 0.0)
 if SEVEN:                                              # 분초간 8개: 큰 것 1·3·5·6·8, 작은 것 2·4·7. 큰 것 5와 6 사이가 혼자 있는 한 줄
     TUBES, BIG, SMALL = [1165.0, 853.0, 541.0, 229.0, -83.0, -417.0, -729.0, -1041.0], (0, 2, 4, 5, 7), (1, 3, 6)
     CASES = {"pickl": [1060], "pickr": [-936], "pickc": [641, 441, 17, -183, -517]}
     GAPS, ONE = [853.0, 229.0, -729.0], -250.0         # 두 줄씩 들어오는 골 셋, 한 줄 자리의 스타휠
+elif R5:                                               # 5조: 7조의 오른쪽 다섯 줄과 같은 차례(횡축 Fig.33의 케이스 34 · 35 · 34 · 34 · 35). 큰 것 1·3·4·6, 작은 것 2·5
+    TUBES, BIG, SMALL = [831.0, 519.0, 207.0, -127.0, -439.0, -751.0], (0, 2, 3, 5), (1, 4)
+    CASES = {"pickl": [725], "pickr": [-646], "pickc": [307, 107, -227]}
+    GAPS, ONE = [519.0, -439.0], 40.0
+elif R4:                                               # 4조: 6조에서 한 벌이 빠진 모양. 횡축 관 셋이 모두 5조의 긴 관(1E9570-13021)이라 줄 사이가 조금 넓다
+    TUBES, BIG, SMALL = [783.0, 451.0, 119.0, -213.0, -545.0], (0, 2, 4), (1, 3)
+    CASES = {"pickl": [678], "pickr": [-440], "pickc": [219, 19]}
+    GAPS = [451.0, -213.0]
 else:
     PITCH = 325.0
     TUBES, BIG, SMALL = [PITCH * (3 - i) for i in range(7)], (0, 2, 4, 6), (1, 3, 5)   # 분초간 1~7 (왼쪽부터)
@@ -62,7 +76,7 @@ wide = lambda s: WL if s > 0 else WR                    # s쪽(+면 왼쪽)이 6
 
 def aside(s, *rs):
     """6조 자리에 그린 것을 7조에서는 s쪽 밖으로 옮긴다 (좌우 케이스처럼 모양이 같은 것)."""
-    return [join(*rs).move(0, 0, wide(s) * (1 if s > 0 else -1))] if SEVEN else list(rs)
+    return [join(*rs).move(0, 0, wide(s) * (1 if s > 0 else -1))] if SEVEN or SLIM else list(rs)
 
 
 def lean(*rs):
@@ -105,13 +119,13 @@ for i, z in enumerate(TUBES):
     fr.append(slab([(-300, YF - 4), (-210, YF + 20), (-150, YF - 28)], z - 4, z + 4, FRAME, "z"))
     if i in BIG:                                      # 픽업케이스를 받치는 T자 받침
         x = -545
-        side = ({0: (-150, 20), 5: (-150, 20), 7: (-20, 150)} if SEVEN else {0: (-150, 20), 6: (-20, 150)}).get(i, (-165, 165))
+        side = ({0: (-150, 20), 5: (-150, 20), 7: (-20, 150)} if SEVEN else {0: (-150, 20), 3: (-150, 20), 5: (-20, 150)} if R5 else {0: (-150, 20), 4: (-20, 150)} if R4 else {0: (-150, 20), 6: (-20, 150)}).get(i, (-165, 165))
         fr += [disc(17, YF, YF + 100, FRAME, (x, 0, z), n=12), bar((x, YF + 112, z + side[0]), (x, YF + 112, z + side[1]), 52, 40, FRAME)]
         fr += [bar((x, YF + 40, z), (x, YF + 98, z + s * 90), 10, 26, FRAME, (1, 0, 0)) for s in (-1, 1) if side[0] < s * 60 < side[1]]
         fr += [hexbolt((x - 6, YF + 132, z + k), (0, 1, 0), 9, 8) for k in (side[0] + 26, side[1] - 26)]
     else:                                             # 작은 분초판 받침과 벼를 세우는 막대
         fr += [bar((-640, YF, z), (-640, YF + 70, z), 26, 8, FRAME, (0, 0, 1)), sweep([(-560, YF + 14, z), (-500, YF + 210, z)], 6, FRAME, 8)]
-    if i in ((2, 4, 5) if SEVEN else (2, 4)):                                   # 끌어모음프레임이 붙는 판
+    if i in ((2, 4, 5) if SEVEN else (2, 3) if R5 else (2,) if R4 else (2, 4)):                                   # 끌어모음프레임이 붙는 판
         fr.append(slab([(-250, YF + 6), (-250, YF + 120), (-205, YF + 165), (-160, YF + 120), (-140, YF + 40)], z - 5, z + 5, FRAME, "z"))
 for s in (1, -1):
     z = s * (985 + wide(s))
@@ -143,7 +157,8 @@ small = lambda z: join(nose(z, (-1035, 44), -650, 235, 40), *fin(z, (-1035, 44),
 slot = lambda z: bar((-752, 247, z), (-694, 300, z), 24, 9, BLACK)      # 큰 분초판 뒤쪽의 긴 구멍
 wire = lambda z: [sweep(curve([(-690, 150, z), (-600, 330, z + s * 20), (-430, 470, z + s * 46), (-250, 520, z + s * 60)], 14), 5, STEEL, 7) for s in (1, -1)]
 # 7조: 한 줄 자리 오른쪽 분초간에 세모 판과 벼를 미는 막대 (Fig.66의 10 · 12)
-one = [slab([(-690, YF + 26), (-600, YF + 200), (-545, YF + 60)], TUBES[5] + 34, TUBES[5] + 40, FRAME, "z"), sweep(curve([(-600, YF + 120, TUBES[5] + 40), (-470, YF + 170, TUBES[5] + 96), (-300, YF + 150, TUBES[5] + 74)], 12), 5, STEEL, 7)] if SEVEN else []
+LONE = TUBES[5] if SEVEN else TUBES[3]                   # 한 줄 자리의 오른쪽 분초간
+one = [slab([(-690, YF + 26), (-600, YF + 200), (-545, YF + 60)], LONE + 34, LONE + 40, FRAME, "z"), sweep(curve([(-600, YF + 120, LONE + 40), (-470, YF + 170, LONE + 96), (-300, YF + 150, LONE + 74)], 12), 5, STEEL, 7)] if SEVEN or R5 else []
 put("divider", *[big(TUBES[i]) for i in BIG[:-1]], *[slot(TUBES[i]) for i in BIG[:-1]], *[small(TUBES[i]) for i in SMALL], *[w for i in SMALL for w in wire(TUBES[i])],
     *[bar((-690, YF, TUBES[i]), (-640, YF, TUBES[i]), 34, 60, FRAME) for i in BIG[:-1]], *one)
 put("rdivider", big(TUBES[-1]), slot(TUBES[-1]), bar((-700, YF, TUBES[-1]), (-560, YF + 6, TUBES[-1]), 56, 60, FRAME), slab([(-560, YF + 40), (-520, YF + 120), (-430, YF + 92), (-250, YF + 60), (-250, YF + 20)], -1010 - WR, -1002 - WR, FRAME, "z"))
@@ -165,12 +180,12 @@ def cover(z, inner):
     return out
 
 
-LATCHED = (1060, 641, 17, -517) if SEVEN else (870, 425, -225)       # 회색 걸쇠판이 있는 덮개 (실물 사진: 앞에서 보아 7조는 2·4·6·7, 6조는 3·5·6번째)
-INNER = {1060: -1, 641: 1, 441: -1, 17: 1, -183: -1, -517: -1, -936: 1} if SEVEN else {870: -1, 425: 1, 225: -1, -225: 1, -425: -1, -870: 1}
+LATCHED = (1060, 641, 17, -517) if SEVEN else (725, 307, -227) if R5 else (678, 219) if R4 else (870, 425, -225)       # 회색 걸쇠판이 있는 덮개 (실물 사진: 앞에서 보아 7조는 2·4·6·7, 6조는 3·5·6번째)
+INNER = {1060: -1, 641: 1, 441: -1, 17: 1, -183: -1, -517: -1, -936: 1} if SEVEN else {725: -1, 307: 1, 107: -1, -227: -1, -646: 1} if R5 else {678: -1, 219: 1, 19: -1, -440: 1} if R4 else {870: -1, 425: 1, 225: -1, -225: 1, -425: -1, -870: 1}
 for key, zs in CASES.items():
     for z in zs:
         # 한 줄 자리의 오른쪽 벽: 다음 케이스 왼쪽에 붙는 빨간 판과 고무 (Fig.52의 7 · 13)
-        wall = [lean(block(150, 860, -46, 20, z + 99, z + 105, RED), slab(pill((190, z + 128), (846, z + 128), 25, 25, 8), 18, 25, RED), block(170, 840, -30, 14, z + 105, z + 111, RUBBER))] if z == -517 else []
+        wall = [lean(block(150, 860, -46, 20, z + 99, z + 105, RED), slab(pill((190, z + 128), (846, z + 128), 25, 25, 8), 18, 25, RED), block(170, 840, -30, 14, z + 105, z + 111, RUBBER))] if z == (-227 if R5 else -517) else []
         put(key, *cover(z, INNER[z]), *wall)
 ch = []
 for z, s in INNER.items():
@@ -251,9 +266,9 @@ def knife(z0, z1, n=15):
     return out
 
 
-MID = 62.0 if SEVEN else 0.0                             # 좌우 날이 만나는 자리 (7조 날은 6조보다 길다)
-put("knifel", *knife(MID + 4, 975 + WL, 17 if SEVEN else 15))
-put("knifer", *knife(-975 - WR, MID - 4, 17 if SEVEN else 15))
+MID, TEETH = (62.0, 17) if SEVEN else (40.0, 12) if R5 else (119.0, 10) if R4 else (0.0, 15)                             # 좌우 날이 만나는 자리 (7조 날은 6조보다 길다)
+put("knifel", *knife(MID + 4, 975 + WL, TEETH))
+put("knifel" if SLIM else "knifer", *knife(-975 - WR, MID - 4, TEETH))   # 5조 · 4조 책은 날이 한 도면이다
 for unit, s in (("crankl", 1), ("crankr", -1)):
     z = s * 880
     put(unit, *aside(s, disc(34, 300, 352, IRON, (30, 0, s * 740), n=20, c=3), slab(pill((30, s * 740), (-20, s * 610), 38, 24), 306, 330, IRON), slab(pill((30, s * 740), (140, s * 700), 38, 24), 312, 336, IRON), disc(24, 200, 330, STEEL, (-20, 0, s * 610), n=14),
@@ -276,7 +291,7 @@ def turret(at_, axis_, r, h, color, bolts=8, R=None):
 
 ZT, UI = 180.0, 880.0                                  # 목 · 일자의 가운데(왼쪽으로 치우침), 투입케이스까지
 # 일자·T자의 비율은 도면(Fig.19)과 실물 사진 14장으로 쟀다: 위쪽 큰 구멍 테를 1로 보면 두 구멍 사이 2.9, 뒤 구멍에서 이음면 0.7, 일자 2.7, 목 굵기 0.45.
-UO = 124.0                                             # 7조 T자의 앞 구멍 (뒤 구멍에서 240 앞)
+UO = 68.0 if R5 else 124.0                                             # 7조 T자의 앞 구멍 (뒤 구멍에서 240 앞)
 ZB, UL, UJ, UE = ZT + 24, 364.0, 456.0, UI - 88          # 앞 통의 가운데(목보다 왼쪽), 뒤 구멍, T자와 일자의 이음면, 일자 끝
 cyl = lambda r, at, axis, h: cq.Workplane(obj=cq.Solid.makeCylinder(r, h, cq.Vector(*at), cq.Vector(*axis)))
 box = lambda x0, x1, y0, y1, z0, z1: cq.Workplane("XY").box(x1 - x0, y1 - y0, z1 - z0, centered=False).translate((x0, y0, z0))
@@ -335,6 +350,9 @@ if SEVEN:                                              # 7조 T자 (실물 사�
     BOLT2 = [(65, a) for a in (-46, -17, 14, 44, 61, 89, 178, -134, -112)]
     FRONT = [(a, R) for R, a in BOLT1] + [(24, 59), (-19, 61), (-154, 50)]
     REAR = [(a, R) for R, a in BOLT2]
+
+
+TR, TL = (135.0, 313.0) if R5 else (142.0, 260.0)        # 5조 · 4조 T자 가로통의 오른쪽 · 왼쪽 끝 (6조는 86 · 316)
 
 
 def case_t():
@@ -420,6 +438,52 @@ def case_t7():
     return w
 
 
+def case_t5():
+    """5조 T자 (YH5101 Fig.19의 3번): 왼쪽으로 긴 둥근 가로통과 귀가 셋인 양 끝 플랜지, 목이 시작되는 자리의 위 구멍, 뒤에 큰 구멍과 네모 플랜지. 도면의 비율로 쟀다."""
+    a, b, tri = TR, TL, [(-50, 34), (50, 34), (0, -60)]
+    w = cyl(47, (0, 0, a + 4), (0, 0, 1), b - a - 8).union(eared((0, 0, b), (0, 0, -1), (1, 0, 0), 50, tri, 15, 15)).union(eared((0, 0, a), (0, 0, 1), (1, 0, 0), 50, tri, 15, 15))
+    w = w.union(round_u([(10, 47), (60, 44), (UO + 90, 36), (UL - 130, 35), (UL - 40, 44)], ZT))
+    w = w.union(cyl(56, (UO, -38, ZT), (0, 1, 0), 86).faces("<Y").edges().fillet(16)).union(plate((UO, 0, ZT), FRONT, 12, 46, 12))
+    w = w.union(box(UO + 60, UL - 50, -8, 41, ZT - 5, ZT + 5))                                      # 목 등에 선 살
+    w = w.union(cyl(62, (UL, -44, ZT), (0, 1, 0), 88).faces("<Y").edges().fillet(24)).union(plate((UL, 0, ZT), REAR, 13, 40, 12))
+    w = w.union(cyl(49, (UL, 0, ZT), (1, 0, 0), UJ - UL)).union(eared((UJ, 0, ZT), (-1, 0, 0), (0, 0, 1), 52, FOUR, 15, 14, 52))
+    for x in (UL - 104, UL - 70):                         # 목 옆 아래의 볼트 턱 둘
+        w = w.union(cyl(10, (x, -26, ZT + 24), (0, 0, 1), 26))
+    w = w.cut(cyl(47, (UO, -26, ZT), (0, 1, 0), 90)).cut(cyl(53, (UL, -30, ZT), (0, 1, 0), 90)).cut(cyl(36, (0, 0, a - 10), (0, 0, 1), b - a + 20)).cut(cyl(26, (0, 0, ZT), (1, 0, 0), UJ - 10)).cut(cyl(36, (UL + 40, 0, ZT), (1, 0, 0), 80))
+    for at, corners, y in (((UO, ZT), FRONT, 46), ((UL, ZT), REAR, 40)):
+        for q, R in corners[:5] if y == 46 else corners:
+            w = w.cut(cyl(4.6, (at[0] + R * math.cos(math.radians(q)), y - 2, at[1] + R * math.sin(math.radians(q))), (0, 1, 0), 20))
+    return w
+
+
+def case_t4():
+    """4조 T자 (YH470 Fig.24의 3번): 위 구멍이 없고, 짧은 가로통이 목에서 각지게 벌어진다. 뒤는 5조와 같다."""
+    a, b, trap = TR, TL, [(-46, 40), (40, 52), (46, -44), (-46, -44)]
+    flat = lambda ps, y0, y1: cq.Workplane("XZ").polyline(ps).close().extrude(-(y1 - y0)).translate((0, y0, 0))
+    w = cyl(46, (0, 0, a + 4), (0, 0, 1), b - a - 8).union(eared((0, 0, b), (0, 0, -1), (1, 0, 0), 50, trap, 15, 15, 46)).union(eared((0, 0, a), (0, 0, 1), (1, 0, 0), 50, trap, 15, 15, 46))
+    w = w.union(flat([(-40, a + 6), (54, a + 6), (128, ZT - 40), (128, ZT + 40), (60, b - 6), (-40, b - 6)], -42, 44).faces(">Y or <Y").edges().fillet(10))
+    w = w.union(round_u([(60, 44), (130, 39), (UL - 140, 36), (UL - 110, 36), (UL - 40, 44)], ZT)).union(box(140, UL - 50, -8, 42, ZT - 5, ZT + 5))
+    w = w.union(cyl(62, (UL, -44, ZT), (0, 1, 0), 88).faces("<Y").edges().fillet(24)).union(plate((UL, 0, ZT), REAR, 13, 40, 12))
+    w = w.union(cyl(49, (UL, 0, ZT), (1, 0, 0), UJ - UL)).union(eared((UJ, 0, ZT), (-1, 0, 0), (0, 0, 1), 52, FOUR, 15, 14, 52))
+    for x in (UL - 104, UL - 70):
+        w = w.union(cyl(10, (x, -26, ZT + 24), (0, 0, 1), 26))
+    w = w.cut(cyl(53, (UL, -30, ZT), (0, 1, 0), 90)).cut(cyl(36, (0, 0, a - 10), (0, 0, 1), b - a + 20)).cut(cyl(26, (0, 0, ZT), (1, 0, 0), UJ - 10)).cut(cyl(36, (UL + 40, 0, ZT), (1, 0, 0), 80))
+    for q, R in REAR:
+        w = w.cut(cyl(4.6, (UL + R * math.cos(math.radians(q)), 38, ZT + R * math.sin(math.radians(q))), (0, 1, 0), 20))
+    return w
+
+
+def case_i5():
+    """4조 · 5조 일자 (2번축케이스A 1E6B90-11200): 여섯 모 관, 양 끝은 귀가 넷인 네모 플랜지, 위에 옆으로 뻗은 두 팔."""
+    w = cq.Workplane("YZ").polygon(6, 80).extrude(UE - UJ - 8).translate((UJ + 4, 0, ZT))
+    w = w.union(cyl(43, (UJ + 6, 0, ZT), (1, 0, 0), 40)).union(cyl(43, (UE - 46, 0, ZT), (1, 0, 0), 40))
+    w = w.union(eared((UJ, 0, ZT), (1, 0, 0), (0, 0, 1), 50, FOUR, 15, 14, 50)).union(eared((UE, 0, ZT), (-1, 0, 0), (0, 0, 1), 50, FOUR, 15, 14, 50)).union(cyl(36, (UE - 2, 0, ZT), (1, 0, 0), 7))
+    for x, z0, z1 in ((UJ + 118, ZT - 70, ZT + 8), (UJ + 96, ZT - 8, ZT + 66)):     # 엇갈려 뻗은 두 팔
+        w = w.union(box(x - 13, x + 13, 28, 42, z0, z1)).union(cyl(14, (x, 26, z0 if z0 < ZT - 20 else z1), (0, 1, 0), 24))
+    w = w.union(box(UJ + 168, UJ + 192, 28, 46, ZT - 26, ZT + 6)).union(box(UE - 128, UE - 40, -6, 6, ZT + 34, ZT + 50))
+    return w.cut(cyl(29, (UJ - 5, 0, ZT), (1, 0, 0), UE - UJ + 20))
+
+
 def case_i():
     """일자 (Fig.19의 3번): 곧은 관, 양 끝에 귀가 다섯인 플랜지. 왼쪽 옆구리의 볼트 자리 둘은 T자 쪽, 세운 살은 투입 쪽."""
     w = round_u([(UJ + 2, 45), (UJ + 34, 38), (UJ + 80, 35), (UE - 90, 35), (UE - 34, 39), (UE - 2, 47)], ZT)
@@ -435,11 +499,11 @@ def case_i():
     return w
 
 
-joint = [hexbolt((x + s * 14, y, ZT + z), (s, 0, 0), 9, 9) for x, s in ((UJ, 1), (UE, -1)) for z, y in FIVE]
+joint = [hexbolt((x + s * 14, y, ZT + z), (s, 0, 0), 9, 9) for x, s in ((UJ, 1), (UE, -1)) for z, y in (FOUR if SLIM else FIVE)]
 RG = [(UL - 60, -58), (UL + 95, -58), (UL + 95, -98), (UL + 50, -168), (UL - 20, -168), (UL - 70, -108)]
-put("icase", deck(solid(case_i(), DARK, 0.6, 0.35), *joint))
+put("icase", deck(solid(case_i5() if SLIM else case_i(), DARK, 0.6, 0.35), *joint))
 cap = [deck(disc(34, 0, 6, RUBBER, (-64, -7, ZT), (1, 0, 0), 30, 1.5))] if SEVEN else []      # 7조 T자 앞의 둥근 고무 마개
-put("tcase", deck(solid(case_t7() if SEVEN else case_t(), IRON, 0.6, 0.35)), *cap, deck(slab(RG, ZT - 62, ZT - 54, FRAME, "z"), slab(RG, ZT + 54, ZT + 62, FRAME, "z"), block(UL - 40, UL + 85, -78, -66, ZT - 62, ZT + 62, FRAME), disc(16, ZT - 86, ZT + 86, STEEL, (UL + 15, -138, 0), (0, 0, 1), 14), disc(14, ZT - 86, ZT + 70, STEEL, (UL - 25, -90, 0), (0, 0, 1), 14)))
+put("tcase", deck(solid(case_t7() if SEVEN else case_t5() if R5 else case_t4() if R4 else case_t(), IRON, 0.6, 0.35)), *cap, deck(slab(RG, ZT - 62, ZT - 54, FRAME, "z"), slab(RG, ZT + 54, ZT + 62, FRAME, "z"), block(UL - 40, UL + 85, -78, -66, ZT - 62, ZT + 62, FRAME), disc(16, ZT - 86, ZT + 86, STEEL, (UL + 15, -138, 0), (0, 0, 1), 14), disc(14, ZT - 86, ZT + 70, STEEL, (UL - 25, -90, 0), (0, 0, 1), 14)))
 
 XI = Q(UI, 0)
 I = lambda dx, dy, z: (XI[0] + dx, XI[1] + dy, z)
@@ -453,12 +517,13 @@ inp += [spin([(150, -34), (162, -34), (150, -20), (150, -14), (162, 0), (150, 14
 inp += [bar(I(28 * math.cos(t), 28 * math.sin(t), ZP), I(144 * math.cos(t), 144 * math.sin(t), ZP), 34, 20, DARK, (0, 0, 1)) for t in (math.pi / 2, math.pi * 7 / 6, math.pi * 11 / 6)]
 put("input", *inp)
 
+LT, RT = (TL + 2 - WL, TR - 2 + WR) if SLIM else (ZB + 112, ZB - 118)      # 좌우 케이스가 T자와 만나는 자리 (aside로 옮기기 전)
 for unit, s in (("lcase", 1), ("rcase", -1)):
     w = [disc(60, 820, 940, IRON, (0, 0, 0), (0, 0, s), 26, 8), turret((0, 0, s * 880), (0, 1, 0), 56, 74, IRON, 0), disc(56, -78, -40, IRON, (0, 0, s * 880), (0, 1, 0), 22, 5), disc(50, 940, 956, IRON, (0, 0, 0), (0, 0, s), 20), disc(16, 70, 104, STEEL, (0, 0, s * 880), n=12)]
     if s > 0:                                           # 왼쪽: 기둥이 서는 구멍까지 한 덩어리
-        w += [disc(52, ZB + 112, 830, IRON, (0, 0, 0), (0, 0, 1), 24), flange((0, 0, ZB + 118), (0, 0, 1), 124, 15, IRON), turret((14, 10, 745), (0.0, 1, 0), 58, 66, IRON, 6), *[slab([(-60, -40), (0, 58), (56, -40)], k - 4, k + 4, IRON, "z") for k in (450, 530, 610)]]
+        w += [disc(52, LT, 830, IRON, (0, 0, 0), (0, 0, 1), 24), flange((0, 0, LT + 6), (0, 0, 1), 124, 15, IRON), turret((14, 10, 745), (0.0, 1, 0), 58, 66, IRON, 6), *[slab([(-60, -40), (0, 58), (56, -40)], k - 4, k + 4, IRON, "z") for k in ((560, 630) if SLIM else (450, 530, 610))]]
     else:                                               # 오른쪽: 긴 관과 케이스가 나뉜다
-        w += [flange((0, 0, ZB - 118), (0, 0, -1), 124, 15, IRON), sweep([(0, 0, ZB - 122), (0, 0, ZB - 210), (0, 0, -560)], [58, 44, 44], IRON, 22), disc(64, 556, 584, IRON, (0, 0, 0), (0, 0, s), 6), disc(50, 584, 830, IRON, (0, 0, 0), (0, 0, s), 22), *[slab([(-56, -36), (0, 56), (52, -36)], k - 4, k + 4, IRON, "z") for k in (-690, -790)]]
+        w += [flange((0, 0, RT), (0, 0, -1), 124, 15, IRON), sweep([(0, 0, RT - 4), (0, 0, RT - 92), (0, 0, -560)], [58, 44, 44], IRON, 22), disc(64, 556, 584, IRON, (0, 0, 0), (0, 0, s), 6), disc(50, 584, 830, IRON, (0, 0, 0), (0, 0, s), 22), *[slab([(-56, -36), (0, 56), (52, -36)], k - 4, k + 4, IRON, "z") for k in (-690, -790)]]
     # 앞으로 뻗은 T자 받침과 기둥 셋 (프레임에 볼트로 붙는다)
     w += [slab([(10, s * 690), (-60, s * 640), (-172, s * 600), (-172, s * 780), (-60, s * 770), (10, s * 790)], 44, 72, IRON)]
     w += [spin([(26, 66), (17, 128), (0, 128)], IRON, (x, 0, s * z), (0, 1, 0), 16) for x, z in ((-150, 622), (-150, 758), (-70, 742))]
@@ -486,6 +551,11 @@ ZS = 48.0
 if SEVEN:                                               # 7조는 체인케이스 없이 곧은 기둥 하나 (Fig.33): 아래 하부반송, 위로 가운데 상부반송까지 돌린다
     put("rakedrive", deck(solid(plate((UO, 0, ZT), FRONT, 11, 58, 11), IRON), spin([(58, 69), (52, 84), (34, 98), (31, 104), (31, 172), (40, 176), (42, 204), (0, 204)], IRON, (UO, 0, ZT), (0, 1, 0), 26), slab(pill((UO, ZT), (UO + 62, ZT + 30), 40, 17), 182, 194, IRON), slab(pill((UO, ZT), (UO - 52, ZT + 40), 40, 17), 182, 194, IRON), disc(15, 204, 268, STEEL, (UO, 0, ZT), n=12),
         sprocket(56, 18, IRON, (UO, 228, ZT), 8, hub=24), *[hexbolt((UO + R * math.cos(math.radians(q)), 69, ZT + R * math.sin(math.radians(q))), (0, 1, 0), 8, 8) for R, q in BOLT1]))
+elif R5:                                                # 5조도 곧은 기둥 (YH5101 Fig.21): 아래 스프로켓이 가운데 하부반송, 위 축이 가운데 상부반송
+    put("rakedrive", deck(solid(plate((UO, 0, ZT), FRONT, 12, 58, 11), IRON), spin([(60, 69), (56, 82), (35, 98), (31, 104), (31, 176), (39, 180), (40, 206), (0, 206)], IRON, (UO, 0, ZT), (0, 1, 0), 26), slab(pill((UO, ZT), (UO + 50, ZT - 34), 38, 15), 184, 195, IRON), disc(15, 204, 268, STEEL, (UO, 0, ZT), n=12),
+        sprocket(56, 18, IRON, (UO, 228, ZT), 8, hub=24), *[hexbolt((UO + R * math.cos(math.radians(q)), 69, ZT + R * math.sin(math.radians(q))), (0, 1, 0), 8, 8) for q, R in FRONT]))
+elif R4:                                                # 4조는 가운데 반송이 없어서 이 구동도 없다
+    pass
 else:
     put("rakedrive", deck(disc(68, 58, 84, CASE, (-6, 0, ZB + 38), n=26), slab(pill((-6, ZB + 38), (-8, ZS), 78, 56, 12), 84, 132, CASE), slab(pill((-6, ZB + 38), (-8, ZS), 86, 64, 12), 102, 112, CASE), disc(36, 132, 176, CASE, (-8, 0, ZS), n=18), disc(15, 176, 236, STEEL, (-8, 0, ZS), n=12), disc(34, 132, 146, CASE, (-6, 0, ZB + 38), n=16)))
 # 기둥 옆으로 (Fig.26): 왼쪽 하부·상반송
@@ -510,32 +580,45 @@ def star(z, out_, turn=None):
 
 d = 140.0
 put("starl", star(GAPS[0] + d, 1))
-put("starcl", star(GAPS[0] - d, -1), star(GAPS[1] + d, 1))
-put("starcr", star(GAPS[1] - d, -1), *([star(ONE, 1, 0)] if SEVEN else []), star(GAPS[2] + d, 1))
-put("starr", star(GAPS[2] - d, -1))
+if R5:                                                  # 가운데 왼쪽 도면(Fig.56)에 둘째와 셋째(혼자 도는 것), 가운데 오른쪽(Fig.57)에 넷째
+    put("starcl", star(GAPS[0] - d, -1), star(ONE, 1, 0))
+    put("starcr", star(GAPS[1] + d, 1))
+elif R4:                                                # 가운데 둘이 한 도면(Fig.86)
+    put("starcl", star(GAPS[0] - d, -1), star(GAPS[1] + d, 1))
+else:
+    put("starcl", star(GAPS[0] - d, -1), star(GAPS[1] + d, 1))
+    put("starcr", star(GAPS[1] - d, -1), *([star(ONE, 1, 0)] if SEVEN else []), star(GAPS[2] + d, 1))
+put("starr", star(GAPS[-1] - d, -1))
 hub = lambda z: [deck(disc(58, HS + 34, HS + 64, FRAME, (US, 0, z), n=22), disc(80, HS + 34, HS + 42, FRAME, (US, 0, z), n=24))]
 D = lambda u, n, z: tuple(Q(u, n, z))
-if not NEW and not SEVEN:                                 # YH6140 책과 7조에는 이 케이스가 없다
+if not NEW and not SEVEN and not SLIM:                                 # YH6140 책과 7조에는 이 케이스가 없다
     put("rakecase", deck(slab(pill((US, 140), (-8, ZS), 92, 60, 12), HS + 34, HS + 66, CASE), slab(pill((US, 140), (-8, ZS), 100, 68, 12), HS + 46, HS + 54, CASE), disc(40, HS + 60, HS + 90, CASE, (-8, 0, ZS), n=18)))
 RZ = -960.0 - WR
-put("framer", *hub(GAPS[2] - d), tube([D(US, HS + 46, -790 - WR), D(US + 120, HS + 60, -700 - WR), D(300, HS + 60, 60)], 17, FRAME, 80, 12), slab([(0, 0), (150, 0), (170, 90), (60, 130), (-20, 70)], 0, 8, FRAME).move(0, 0, 0).turn((0, 0, 1), SLOPE).move(*(Q(230, HS + 40, 60))),
+put("framer", *hub(GAPS[-1] - d), tube([D(US, HS + 46, -790 - WR), D(US + 120, HS + 60, -700 - WR), D(300, HS + 60, 60)], 17, FRAME, 80, 12), slab([(0, 0), (150, 0), (170, 90), (60, 130), (-20, 70)], 0, 8, FRAME).move(0, 0, 0).turn((0, 0, 1), SLOPE).move(*(Q(230, HS + 40, 60))),
     tube([(axis[0] + 6, axis[1] - 30, RZ), (axis[0] + 6, 720, RZ), (axis[0] - 20, 560, RZ), (20, 250, -984 - WR)], 19, FRAME, 60, 12), slab([(axis[0] - 50, axis[1] - 70), (axis[0] - 50, axis[1] + 60), (axis[0] + 60, axis[1] + 60), (axis[0] + 60, axis[1] - 70)], RZ - 12, RZ - 4, FRAME, "z"), tube([(axis[0] - 4, 620, RZ), (-60, 470, RZ + 40), D(US, HS + 50, -800 - WR)], 14, FRAME, 50, 10))
-put("framel", *hub(GAPS[0] + d), tube([(-190, YF + 80, 960 + WL), D(US + 10, HS + 46, 850 + WL), D(US + 160, HS + 56, 760 + WL), D(200, HS + 60, 560 + WL / 2), D(330, HS + 66, 440)], 17, FRAME, 70, 12), slab([(-60, -70), (100, -60), (130, 40), (40, 90), (-70, 50)], 0, 8, FRAME).turn((0, 0, 1), SLOPE).move(*Q(330, HS + 40, 400)), bar(D(40, 60, 690 + WL), D(300, HS + 40, 450), 28, 12, FRAME))
+put("framel", *hub(GAPS[0] + d), tube([(-190, YF + 80, 960 + WL), D(US + 10, HS + 46, 850 + WL), D(US + 160, HS + 56, 760 + WL), D(200, HS + 60, 560 + WL / 2), D(330, HS + 66, 440 if not SLIM else 400)], 17, FRAME, 70, 12), slab([(-60, -70), (100, -60), (130, 40), (40, 90), (-70, 50)], 0, 8, FRAME).turn((0, 0, 1), SLOPE).move(*Q(330, HS + 40, 400)), bar(D(40, 60, 690 + WL), D(300, HS + 40, 450), 28, 12, FRAME))
 RAIL = (axis[0] + 66, axis[1] - 14)
-if SEVEN:
-    T3, T5, T6 = TUBES[2], TUBES[4], TUBES[5]
+if SEVEN or SLIM:
+    T3, T5, T6 = (TUBES[2], TUBES[4], TUBES[5]) if SEVEN else (TUBES[2], TUBES[2], TUBES[3])
     seat = lambda z, zt: bar((-196, YF + 112, zt), D(US + 60, HS + 44, z + (24 if zt > z else -24)), 34, 34, FRAME)     # 분초간에서 스타휠 자리로
     foot = lambda z: slab([(-70, -90), (90, -80), (110, 70), (-60, 90)], 0, 8, FRAME).turn((0, 0, 1), SLOPE).move(*Q(US + 120, HS + 44, z))
     def post(z, zr, bend):
         """위 가로대에서 내려와 받침에 서는 굽은 관 (Fig.83의 1, Fig.86의 1)."""
         return [tube([(RAIL[0] + 16, RAIL[1] - 26, zr), (RAIL[0] + 110, RAIL[1] - 66, zr + bend), (RAIL[0] + 66, 850, z), D(US + 120, HS + 50, z)], 22, FRAME, 80, 14), bar((RAIL[0] + 12, RAIL[1] - 14, zr - 34), (RAIL[0] + 12, RAIL[1] - 14, zr + 34), 8, 66, FRAME), *[bar((RAIL[0] + 40, y, z - 30), (RAIL[0] + 40, y, z + 2), 30, 7, FRAME) for y in (720, 790)]]
-    put("framecl", *hub(GAPS[0] - d), *hub(GAPS[1] + d), seat(GAPS[0] - d, T3), seat(GAPS[1] + d, T3), foot(T3), *post(T3, T3 + 60, -20))
-    # 가운데 (Fig.85): 기둥(Fig.33)에 얹히는 판, 축이 지나는 통, 좌우 스타휠 자리로 가는 팔, 위 가로대에 매다는 관
-    rim = [(UO + 86 * math.cos(q), ZT + 86 * math.sin(q)) for q in np.linspace(-1.9, 1.9, 9)]
-    put("framecr", *hub(GAPS[1] - d), *hub(ONE), deck(slab(rim + [(UO - 120, ZT + 40), (UO - 150, ZT - 70), (UO - 40, ZT - 110)], 206, 213, FRAME), disc(46, 262, 372, FRAME, (UO, 0, ZT), n=20), slab(rim + [(UO - 70, ZT + 60), (UO - 90, ZT - 60)], 256, 263, FRAME), slab([(UO - 62, ZT - 50), (UO + 66, ZT - 50), (UO + 66, ZT + 50), (UO - 62, ZT + 50)], 372, 380, FRAME)),
-        seat(GAPS[1] - d, T5), seat(ONE, T5), tube([D(US + 70, HS + 44, GAPS[1] - d), D(US + 230, HS + 46, GAPS[1] - d + 30), D(UO - 60, 212, ZT)], 16, FRAME, 60, 12), tube([D(US + 70, HS + 44, ONE), D(US + 240, HS + 46, ONE + 60), D(UO - 90, 212, ZT - 60)], 16, FRAME, 60, 12), deck(slab([(-60, -250), (110, -230), (120, -60), (30, -40), (-70, -120)], HS + 62, HS + 68, FRAME)),
-        tube([(RAIL[0] + 16, RAIL[1] - 26, 100), (RAIL[0] + 80, RAIL[1] - 70, 92), D(UO + 20, 540, 14), D(UO - 24, 392, 8), D(UO, 330, ZT - 40)], 22, FRAME, 70, 14), bar((RAIL[0] + 12, RAIL[1] - 14, 60), (RAIL[0] + 12, RAIL[1] - 14, 140), 8, 66, FRAME))
-    put("framecr", *hub(GAPS[2] + d), seat(GAPS[2] + d, T6), foot(T6), *post(T6 + 10, T6 - 60, 20))
+    if SEVEN:
+        put("framecl", *hub(GAPS[0] - d), *hub(GAPS[1] + d), seat(GAPS[0] - d, T3), seat(GAPS[1] + d, T3), foot(T3), *post(T3, T3 + 60, -20))
+    if not R4:
+        mid, zm = ("framecr", GAPS[1] - d) if SEVEN else ("framecl", GAPS[0] - d)
+        # 가운데 (Fig.85): 기둥(Fig.33)에 얹히는 판, 축이 지나는 통, 좌우 스타휠 자리로 가는 팔, 위 가로대에 매다는 관
+        rim = [(UO + 86 * math.cos(q), ZT + 86 * math.sin(q)) for q in np.linspace(-1.9, 1.9, 9)]
+        put(mid, *hub(zm), *hub(ONE), deck(slab(rim + [(UO - 120, ZT + 40), (UO - 150, ZT - 70), (UO - 40, ZT - 110)], 206, 213, FRAME), disc(46, 262, 372, FRAME, (UO, 0, ZT), n=20), slab(rim + [(UO - 70, ZT + 60), (UO - 90, ZT - 60)], 256, 263, FRAME), slab([(UO - 62, ZT - 50), (UO + 66, ZT - 50), (UO + 66, ZT + 50), (UO - 62, ZT + 50)], 372, 380, FRAME)),
+            seat(zm, T5), seat(ONE, T5), tube([D(US + 70, HS + 44, zm), D(US + 230, HS + 46, zm + 30), D(UO - 60, 212, ZT)], 16, FRAME, 60, 12), tube([D(US + 70, HS + 44, ONE), D(US + 240, HS + 46, ONE + 60), D(UO - 90, 212, ZT - 60)], 16, FRAME, 60, 12), deck(slab([(-60, -250), (110, -230), (120, -60), (30, -40), (-70, -120)], HS + 62, HS + 68, FRAME)),
+            tube([(RAIL[0] + 16, RAIL[1] - 26, 100), (RAIL[0] + 80, RAIL[1] - 70, 92), D(UO + 20, 540, 14), D(UO - 24, 392, 8), D(UO, 330, ZT - 40)], 22, FRAME, 70, 14), bar((RAIL[0] + 12, RAIL[1] - 14, 60), (RAIL[0] + 12, RAIL[1] - 14, 140), 8, 66, FRAME))
+        put("framecr", *hub(GAPS[-1] + d), seat(GAPS[-1] + d, T6), foot(T6), *post(T6 + 10, T6 - 60, 20))
+    else:                                               # 4조 (YH470 Fig.93): 가운데 분초간 받침에서 위 가로대까지 비스듬히 올라가는 관 하나와 두 스타휠의 팔
+        zl, zr = GAPS[0] - d, GAPS[1] + d
+        put("framecl", *hub(zl), *hub(zr), seat(zl, T3), seat(zr, T3), foot(T3), tube([D(US + 60, HS + 40, T3), (RAIL[0] + 40, RAIL[1] - 60, T3)], 22, FRAME, 60, 14), bar((RAIL[0] + 12, RAIL[1] - 22, T3 - 40), (RAIL[0] + 60, RAIL[1] - 70, T3 - 40), 60, 8, FRAME), bar((RAIL[0] + 12, RAIL[1] - 14, T3 - 60), (RAIL[0] + 12, RAIL[1] - 14, T3 + 60), 8, 66, FRAME),
+            tube([D(US + 90, HS + 44, T3 + 60), D(US + 240, HS + 40, T3 + 50), D(US + 240, HS + 40, T3 - 50), D(US + 90, HS + 44, T3 - 60)], 10, FRAME, 60, 10), deck(slab([(US + 90, T3 - 70), (US + 190, T3 - 90), (US + 200, T3 - 20), (US + 100, T3 - 10)], HS + 50, HS + 56, FRAME)))
 else:
     put("framecl", *hub(GAPS[0] - d), tube([(-200, YF + 120, 325), D(US + 60, HS + 50, 400), D(US, HS + 50, 510)], 16, FRAME, 50, 12), bar((-196, YF + 110, 325), D(US + 90, HS + 40, 210), 34, 34, FRAME), tube([(RAIL[0] + 20, RAIL[1] - 26, 330), (RAIL[0] + 120, RAIL[1] - 60, 320), D(330, 400, 330), D(330, HS + 60, 330)], 22, FRAME, 80, 14), slab([(-40, -100), (120, -90), (170, 20), (90, 90), (-50, 60)], 0, 8, FRAME).turn((0, 0, 1), SLOPE).move(*Q(230, HS + 28, 310)))
     put("framecr", *hub(GAPS[1] - d), *hub(GAPS[2] + d), bar((-196, YF + 116, -325), D(US + 60, HS + 46, -200), 34, 34, FRAME), bar((-196, YF + 116, -325), D(US + 60, HS + 46, -450), 34, 34, FRAME), tube([(RAIL[0] + 20, RAIL[1] - 26, -470), (RAIL[0] + 110, RAIL[1] - 80, -430), (RAIL[0] + 60, 820, -330), D(US + 120, HS + 60, -325)], 21, FRAME, 80, 14), slab([(-60, -80), (80, -70), (90, 70), (-60, 80)], 0, 8, FRAME).turn((0, 0, 1), SLOPE).move(*Q(US + 110, HS + 46, -325)))
@@ -555,6 +638,12 @@ if SEVEN:                                               # 7조는 체인 넷: �
     put("lowl", low([(US, GAPS[0] + d), (100, 740), (UL - 70, 410)]), roll(UL - 60, 410), roll(300, 462), roll(120, 700), rod_([(-190, HL + 6, 830), (100, HL + 6, 600), (330, HL + 6, 340)], 10), deck(slab([(-60, 890), (-50, 910), (260, 560), (250, 540)], HL + 24, HL + 28, PLATE)))
     put("lowc", low([(US, GAPS[1] - d), (-60, 130), (UO, ZT)], 34), roll(0, 110), roll(-60, 170), rod_([(-190, HL + 6, 230), (0, HL + 6, 250), (240, HL + 6, 270)], 10))
     put("lowc", low([(US, ONE), (-90, -230), (60, -170)], 34), roll(60, -170), roll(-40, -150), rod_([(-190, HL + 6, -340), (20, HL + 6, -300), (150, HL + 6, -150)], 10))
+elif SLIM:                                              # 5조는 체인 셋, 4조는 좌우 둘. 왼쪽 것은 왼쪽 반송 구동(leftlow)의 스프로켓을 돈다
+    zr, zl = (-235, 452) if R5 else (-95, 405)
+    put("lowr", low([(US, GAPS[-1] - d), (60, zr), (UL - 40, ZT - 10)]), roll(60, zr), roll(200, zr * 0.36), roll(330, 60), roll(UL + 60, ZT - 70), rod_([(-150, HL + 6, zr - 180), (40, HL + 6, zr - 60), (300, HL + 6, -40)], 10), deck(slab([(90, zr), (110, zr - 10), (330, 20), (310, 40)], HL + 24, HL + 28, PLATE)))
+    put("lowl", low([(US, GAPS[0] + d), (120, zl), (UL - 70, 330)]), roll(UL - 60, 330), roll(300, 372), rod_([(-190, HL + 6, GAPS[0] + 20), (100, HL + 6, zl - 100), (330, HL + 6, 290)], 10), deck(slab([(-60, zl + 100), (-50, zl + 120), (260, 440), (250, 420)], HL + 24, HL + 28, PLATE)))
+    if R5:
+        put("lowc", low([(US, ONE), (-100, 120), (UO, ZT)], 34), roll(-30, 96), roll(-90, 176), rod_([(-190, HL + 6, 150), (0, HL + 6, 230), (200, HL + 6, 262)], 10))
 else:
     put("lowr", low([(US, -790), (60, -330), (UL - 40, ZT - 10)]), roll(60, -330), roll(200, -120), roll(330, 40), roll(UL + 60, ZT - 70), rod_([(-150, HL + 6, -860 + 300), (40, HL + 6, -440 + 40), (300, HL + 6, -70)], 10), deck(slab([(90, -330), (110, -340), (330, 0), (310, 20)], HL + 24, HL + 28, PLATE)))
     put("lowl", low([(US, 790), (120, 590), (UL - 70, 400)]), roll(UL - 60, 400), roll(300, 452), rod_([(-190, HL + 6, 640), (100, HL + 6, 480), (330, HL + 6, 330)], 10), deck(slab([(-60, 720), (-50, 740), (260, 540), (250, 520)], HL + 24, HL + 28, PLATE)))
@@ -592,30 +681,36 @@ def upper(path, side, r=62, tall=46, every=132, long=150):
 
 
 UPR, UPL, UPC = [(-150, 520, -800 - WR), (230, 440, -350), (UA, 376, ZA)], [(-150, 520, 800 + WL), (560, 430, 455)], [(-150, 452, 168), (UO, 430, ZT)] if SEVEN else [(-90, 470, 60), (330, 430, 200)]
+if SLIM:
+    UPR, UPL, UPC = [(-150, 520, -800 - WR), (230, 440, -205 if R5 else -70), (UA, 376, ZA)], [(-150, 520, 800 + WL), (560, 430, 330 if R5 else 300)], [(-150, 452, 132), (UO, 430, ZT)] if R5 else [(-90, 470, T3), (330, 430, 180)]
 put("upr", *upper(UPR, 1))
 put("upl", *upper(UPL, -1))
-if SEVEN:
+if SEVEN or R5:
+    ZQ = UPC[0][2]
     # 가운데 왼쪽: 앞은 둥글고 뒤가 넓은 케이스와 이가 달린 체인 (Fig.108 · 110), T자 앞 구멍의 기둥에서 올라온 축이 돌린다. 자리와 꼴은 실물 사진대로
     def lid(r):
         k = 86 - r
-        return [(-150 + r * math.cos(q), 168 + r * math.sin(q)) for q in np.linspace(math.pi / 2, math.pi * 1.5, 11)] + [(60, 54 + k), (170, 40 + k), (206 - k, 78), (206 - k, 236), (170, 276 - k), (20, 272 - k)]
-    put("upc", *upper(UPC, -1, 70), deck(disc(17, 268, 452, STEEL, (UO, 0, ZT), n=14), slab(lid(86), 428, 456, PLATE), slab(lid(70), 456, 464, PLATE), disc(12, 464, 472, STEEL, (UO, 0, ZT), n=8), disc(12, 464, 472, STEEL, (-150, 0, 168), n=8)))
+        return [(-150 + r * math.cos(q), ZQ + r * math.sin(q)) for q in np.linspace(math.pi / 2, math.pi * 1.5, 11)] + [(UO - 64, 54 + k), (UO + 46, 40 + k), (UO + 82 - k, 78), (UO + 82 - k, 236), (UO + 46, 276 - k), (UO - 104, 272 - k)]
+    put("upc", *upper(UPC, -1, 70), deck(disc(17, 268, 452, STEEL, (UO, 0, ZT), n=14), slab(lid(86), 428, 456, PLATE), slab(lid(70), 456, 464, PLATE), disc(12, 464, 472, STEEL, (UO, 0, ZT), n=8), disc(12, 464, 472, STEEL, (-150, 0, ZQ), n=8)))
+if SEVEN:
     # 가운데 오른쪽: 스타휠 축에서 작은 체인으로 도는 손가락 넷짜리 바퀴 (Fig.106 · 109)
     ZF, UF, NF = ONE + 58, US + 150, 372.0
     house = [(UF + 116 * math.cos(q), ZF + 116 * math.sin(q)) for q in np.linspace(-1.75, 1.75, 11)] + [(UF - 40, ZF + 134), (UF - 92, ZF + 128), (UF - 92, ZF - 70), (UF - 40, ZF - 112)]
     fingers = [sweep([D(UF + r0 * math.cos(q), NF + 34, ZF + r0 * math.sin(q)) for r0, q in ((48, a), (110, a - 0.12), (196, a - 0.34))], [17, 14, 6], TINE, 8) for a in (0.5, 0.5 + math.pi / 2, 0.5 + math.pi, 0.5 + math.pi * 1.5)]
     put("upc", deck(disc(20, HS + 126, NF - 60, STEEL, (US, 0, ONE), n=14), slab(pill((US, ONE), (UF, ZF), 58, 74, 11), NF - 62, NF - 22, PLATE), slab(pill((US, ONE), (UF, ZF), 66, 82, 11), NF - 46, NF - 38, PLATE), disc(40, NF - 22, NF - 6, PLATE, (US, 0, ONE), n=18), slab(house, NF - 20, NF - 12, PLATE), slab(house, NF + 78, NF + 84, PLATE), disc(34, NF - 12, NF + 78, GREY, (UF, 0, ZF), n=18), ringed(60, 8, GREY, (UF, NF + 34, ZF), (0, 1, 0), 26, 8), disc(28, NF + 84, NF + 98, STEEL, (UF, 0, ZF), n=16), *[disc(9, NF - 12, NF + 78, STEEL, (UF + 84 * math.cos(q), 0, ZF + 84 * math.sin(q)), n=8) for q in (-1.3, 0.2, 1.3)]), *fingers)
-else:
+elif not SLIM:
     put("upc", *upper(UPC, -1, 74), deck(disc(34, HS + 90, 440, CASE, (-8, 0, ZS), n=18), disc(52, HS + 90, HS + 104, CASE, (-8, 0, ZS), n=18)))
 
 
 ur = [Q(*q) for q in UPR]
 ul = [Q(*q) for q in UPL]
 k = np.array((0, 34, 0))
-put("guider", sheet([ur[0] + k + (0, 0, -40), ur[1] + k + (0, 0, -60), (330, 1010, -520), (axis[0] - 10, 1040, -880 - WR)], PLATE), sheet([ur[1] + k + (0, 0, -60), ur[2] + k + (10, 0, -90), (700, 1090, 40), (330, 1010, -520)], PLATE))
-put("guidel", sheet([ul[0] + k + (0, 0, 40), ul[1] + k + (0, 0, 60), (480, 1010, 640), (axis[0], 1000, 860 + WL)], PLATE), sheet([ul[1] + k + (0, 0, 60), ul[1] + k + (190, 40, 40), (680, 1000, 560), (480, 1010, 640)], PLATE))
+ZG = -300 if R5 else -150 if R4 else -520
+ZL = 520 if R5 else 480 if R4 else 640
+put("guider", sheet([ur[0] + k + (0, 0, -40), ur[1] + k + (0, 0, -60), (330, 1010, ZG), (axis[0] - 10, 1040, -880 - WR)], PLATE), sheet([ur[1] + k + (0, 0, -60), ur[2] + k + (10, 0, -90), (700, 1090, 40), (330, 1010, ZG)], PLATE))
+put("guidel", sheet([ul[0] + k + (0, 0, 40), ul[1] + k + (0, 0, 60), (480, 1010, ZL), (axis[0], 1000, 860 + WL)], PLATE), sheet([ul[1] + k + (0, 0, 60), ul[1] + k + (190, 40, 40), (680, 1000, 560 if not SLIM else 440), (480, 1010, ZL)], PLATE))
 uc = [Q(*q) for q in UPC]
-gr = [tube([(-520, 330, z + dz), (-330, 600, z + dz * 0.6), uc[1] + (-60, 90, 0)], 8, STEEL, 90, 8) for z, dz in (((TUBES[1], -30), (TUBES[2], 30), (TUBES[4], -30), (TUBES[5], 40)) if SEVEN else ((325, 30), (-325, -30), (-325, 40)))]
+gr = [tube([(-520, 330, z + dz), (-330, 600, z + dz * 0.6), uc[1] + (-60, 90, 0)], 8, STEEL, 90, 8) for z, dz in (((TUBES[1], -30), (TUBES[2], 30), (TUBES[4], -30), (TUBES[5], 40)) if SEVEN else ((TUBES[1], -30), (TUBES[2], 30), (TUBES[3], 40)) if R5 else ((TUBES[2], -30), (TUBES[2], 40)) if R4 else ((325, 30), (-325, -30), (-325, 40)))]
 put("guidec", *gr, tube([(RAIL[0] + 40, RAIL[1] - 60, -200), (RAIL[0] + 240, 1020, -140), (RAIL[0] + 260, 900, 120), uc[1] + (0, 60, 20)], 8, STEEL, 60, 8))
 put("holdguide", tube([ul[1] + (20, 50, -40), ul[1] + (170, 40, -30), (900, 900, 560), (1080, 800, 640)], 9, STEEL, 60, 8), tube([ul[1] + (30, -10, -50), ul[1] + (150, -60, -20), (850, 700, 520), (1040, 620, 640)], 9, STEEL, 60, 8), tube([Q(330, HS + 130, 430), Q(380, HS + 170, 470), (560, 600, 470), (580, 470, 470)], 9, STEEL, 50, 8))
 
@@ -642,17 +737,21 @@ for s in (1, -1):
 aux.append(sheet([a0 + up * 30 + sd * 60, a0 + up * 230 + sd * 70, a1 + up * 190 + sd * 70, a1 + up * 30 + sd * 60], PLATE))
 put("aux", *aux)
 ZC += WL
-put("auxframe", bar((XC + 40, 780, ZC - 60), (XC + 40, 780, ZC + 60), 8, 90, FRAME), tube([(XC + 40, 770, ZC), (XC + 170, 740, ZC - 10), (530, 790, 560), (810, 815, 400)], 23, FRAME, 90, 14), bar((810, 815, 460), (810, 815, 250), 60, 60, FRAME), bar((810, 805, 400), (970, 785, 400), 44, 44, FRAME), slab([(780, 655), (860, 655), (840, 795), (780, 795)], 392, 402, FRAME, "z"),
+ZX = 560 if not SLIM else ZC - 60
+put("auxframe", bar((XC + 40, 780, ZC - 60), (XC + 40, 780, ZC + 60), 8, 90, FRAME), tube([(XC + 40, 770, ZC), (XC + 170, 740, ZC - 10), (530, 790, ZX), (810, 815, 400)], 23, FRAME, 90, 14), bar((810, 815, 460), (810, 815, 250), 60, 60, FRAME), bar((810, 805, 400), (970, 785, 400), 44, 44, FRAME), slab([(780, 655), (860, 655), (840, 795), (780, 795)], 392, 402, FRAME, "z"),
     tube([(810, 845, 300), (838, 970, 290), (790, 1085, 200), (660, 1120, 60), (600, 1120, -40)], 19, FRAME, 90, 12), slab([(700, 1000), (800, 960), (810, 1050), (720, 1090)], 196, 206, FRAME, "z"), slab([(-50, -40), (50, -40), (40, 50), (-40, 50)], 0, 6, FRAME).move(920, 865, 330), *[sweep([(x + 40, 861, 330), (x + 70, 715, 322)], [8, 3], BLACK, 7) for x in (860, 900)])
 put("link", tube([(970, 795, 400), (1040, 805, 420), (1120, 770, 480), (1420, 740, 560)], 11, STEEL, 80, 10), slab([(900, 370), (1000, 380), (1000, 450), (900, 440)], 759, 767, FRAME), hose([(940, 775, 410), (940, 875, 410)], 13, GOLD, 9, 10, 5), tube([(910, 767, 400), (860, 767, 440), (860, 705, 440)], 7, STEEL, 20, 8))
 
 # ══ 가운데 프레임 (Fig.69)과 인기변속 (Fig.46) ═══════════════════════════════
 ZM = -95.0
-put("topframe", bar((RAIL[0], RAIL[1], 800 + WL), (RAIL[0], RAIL[1], -800 - WR), 14, 74, FRAME), bar((RAIL[0] + 22, RAIL[1] + 34, 800 + WL), (RAIL[0] + 22, RAIL[1] + 34, -800 - WR), 44, 8, FRAME), *[bar((RAIL[0] - 6, RAIL[1], z), (RAIL[0] - 34, RAIL[1], z), 60, 60, FRAME) for z in ((840, 541, 220, -83, -350, -720) if SEVEN else (650, 325, 0, -325, -650))],
+put("topframe", bar((RAIL[0], RAIL[1], 800 + WL), (RAIL[0], RAIL[1], -800 - WR), 14, 74, FRAME), bar((RAIL[0] + 22, RAIL[1] + 34, 800 + WL), (RAIL[0] + 22, RAIL[1] + 34, -800 - WR), 44, 8, FRAME), *[bar((RAIL[0] - 6, RAIL[1], z), (RAIL[0] - 34, RAIL[1], z), 60, 60, FRAME) for z in ((840, 541, 220, -83, -350, -720) if SEVEN else (519, 207, -60, -439) if R5 else (451, 119, -213) if R4 else (650, 325, 0, -325, -650))],
     tube([(RAIL[0] + 10, RAIL[1], ZM), (520, RAIL[1] + 26, ZM), (XI[0] - 30, 960, ZM), (XI[0], XI[1] + 90, ZM)], 38, FRAME, 150, 18), *[bar((RAIL[0] + 12, RAIL[1], ZM + s * 240), (RAIL[0] + 230, RAIL[1] + 6, ZM + s * 30), 44, 30, FRAME) for s in (1, -1)],
     block(XI[0] - 86, XI[0] + 86, XI[1] + 78, XI[1] + 92, ZM - 110, ZM + 110, FRAME), *[slab([(XI[0] - 80, XI[1] + 90), (XI[0] + 80, XI[1] + 90), (XI[0] + 34, XI[1] + 230), (XI[0] - 34, XI[1] + 230)], ZM + s * 40 - 4, ZM + s * 40 + 4, FRAME, "z") for s in (1, -1)])
 put("pickspeed", tube([(axis[0] + 40, axis[1] + 40, 1000 + WL), (axis[0] + 40, axis[1] + 190, 1000 + WL), (axis[0] + 40, axis[1] + 240, 960 + WL)], 13, FRAME, 40, 10), disc(17, 0, 60, RUBBER, (axis[0] + 40, axis[1] + 180, 1000 + WL), n=12), slab([(axis[0] + 10, axis[1] - 90), (axis[0] + 90, axis[1] - 90), (axis[0] + 90, axis[1] + 70), (axis[0] + 10, axis[1] + 70)], 1016 + WL, 1024 + WL, FRAME, "z"),
     tube([(axis[0] + 60, axis[1] - 60, 1010 + WL), (axis[0] + 230, 1080, 930 + WL), (640, 930, 520), (740, 830, 440)], 15, FRAME, 90, 10), sweep([(axis[0] + 90, axis[1] + 6, 960 + WL), (axis[0] + 130, axis[1] + 34, 260)], 7, STEEL, 8), slab([(axis[0] + 90, 200), (axis[0] + 160, 300), (axis[0] + 210, 210)], axis[1] + 30, axis[1] + 36, FRAME), sweep([(axis[0] + 200, axis[1] + 40, 215), (620, 1160, 90)], 7, STEEL, 8), tube([(620, 1130, 80), (640, 1230, 80), (610, 1370, 80)], 8, FRAME, 40, 8), disc(16, 0, 84, RUBBER, (612, 1350, 80), (-0.2, 1, 0), 12, 4))
+if SLIM:                                               # 보조분초간: 인기변속 옆의 레버로 왼쪽 긴 봉을 접고 편다
+    LX, LY, LZ_ = axis[0] + 90, axis[1] + 20, 1040 + WL
+    put("sideguide", tube([(LX, LY, LZ_), (LX, LY + 130, LZ_), (LX + 20, LY + 190, LZ_ - 40)], 11, FRAME, 40, 10), disc(15, 0, 50, RUBBER, (LX + 20, LY + 180, LZ_ - 40), n=12), slab([(LX - 24, LY - 60), (LX + 24, LY - 60), (LX + 24, LY + 30), (LX - 24, LY + 30)], LZ_ - 14, LZ_ - 8, FRAME, "z"), sweep([(LX, LY - 50, LZ_), (110, 260, LZ_)], 9, STEEL, 8))
 
 # ══ 예취 구동 벨트 (Fig.207 · 208) ═════════════════════════════════════════
 c0, c1 = np.array(I(0, 0, ZP)), np.array([XI[0] + 350, XI[1] - 275, ZP])
