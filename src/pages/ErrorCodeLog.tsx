@@ -25,6 +25,7 @@ import { ResolutionLines } from "@/components/errorCodes/ResolutionLines";
 import { RecordFeedback, useRecordFeedback } from "@/components/errorCodes/RecordFeedback";
 import { SELECT_ERROR_RECORDS, recordDate, recordMachine, recordMachineText, recordTech } from "@/lib/errorCodeRecords";
 import { todayKst } from "@/lib/kstDate";
+import { useOpenParam } from "@/hooks/useOpenParam";
 
 type Row = ErrorCodeLogRow;
 
@@ -47,7 +48,7 @@ export default function ErrorCodeLog() {
       fetchAllRows<CatalogEntry>((from, to) =>
         supabase
           .from("error_code_catalog" as any)
-          .select("id, code, machine_types, series, controller, part, symptom, cause, remedy, recovery, source, source_url, sort_order")
+          .select("id, code, machine_types, series, controller, part, symptom, cause, remedy, recovery, source, source_url, sort_order, part_codes")
           .order("sort_order")
           .range(from, to) as any,
       ),
@@ -64,6 +65,9 @@ export default function ErrorCodeLog() {
           .range(from, to) as any,
       ),
   });
+
+  // 부품 상세의 「이 부품 에러코드」에서 온 주소 (?code=자료 id)
+  useOpenParam("code", catalog.length > 0, (id) => setDetail(catalog.find((c) => c.id === id) ?? null));
 
   const lookup = useMemo(() => buildRecordIndex(rows), [rows]);
   const recordCount = useCallback((e: CatalogEntry) => lookup(e.code).length, [lookup]);

@@ -20,7 +20,7 @@ export function useErrorCodeCatalog(enabled = true) {
       fetchAllRows<CatalogEntry>((from, to) =>
         supabase
           .from("error_code_catalog" as any)
-          .select("id, code, machine_types, series, controller, part, symptom, cause, remedy, recovery, source, source_url, sort_order")
+          .select("id, code, machine_types, series, controller, part, symptom, cause, remedy, recovery, source, source_url, sort_order, part_codes")
           .order("sort_order")
           .range(from, to) as any,
       ),

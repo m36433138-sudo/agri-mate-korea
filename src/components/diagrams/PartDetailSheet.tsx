@@ -23,6 +23,9 @@ import { LocationPhotos } from "@/components/partReceipts/LocationPhotos";
 import { PartPhotoDialog, PartPhotoStrip } from "./PartPhotos";
 import { usePartPhotos } from "./photoMarkData";
 import { partPhotos, photoKey } from "@/lib/photoMatch";
+import ServiceNotes from "@/components/serviceNotes/ServiceNotes";
+import { PartErrorCodes } from "@/components/serviceNotes/PartErrorCodes";
+import { modelsIn } from "@/lib/serviceNotes";
 
 const db = supabase as any;
 
@@ -41,6 +44,8 @@ type Props = {
   currentDiagramId?: string;
   /** 보고 있는 도면·사진의 기종: 같은 기종에서 찍은 실물 사진을 먼저 보여 준다 */
   modelName?: string | null;
+  /** 보고 있는 도면이 기계의 어느 자리인가: 그 자리의 정비 자료도 같이 보여 준다 */
+  notePlace?: { places: string[]; models: string[] } | null;
   onOpenDiagram?: (diagramId: string) => void;
 };
 
@@ -56,7 +61,7 @@ type UsageRow = {
 
 const won = (n: number | null | undefined) => (n == null ? "—" : `${n.toLocaleString("ko-KR")}원`);
 
-export default function PartDetailSheet({ partCode, partName, quantityNote, catalogRows, onSelectRow, deere, open, onOpenChange, diagramUrl, diagramTitle, highlight, currentDiagramId, modelName, onOpenDiagram }: Props) {
+export default function PartDetailSheet({ partCode, partName, quantityNote, catalogRows, onSelectRow, deere, open, onOpenChange, diagramUrl, diagramTitle, highlight, currentDiagramId, modelName, notePlace, onOpenDiagram }: Props) {
   const [tipsOpen, setTipsOpen] = useState(false);
   const [zoomUrl, setZoomUrl] = useState<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
@@ -261,6 +266,13 @@ export default function PartDetailSheet({ partCode, partName, quantityNote, cata
             <SimilarPartList similar={similar} />
           </section>
 
+
+          {open && partCode && (
+            <div className="mt-4 space-y-3">
+              <ServiceNotes key={partCode} places={notePlace?.places} models={notePlace?.models ?? modelsIn(modelName)} codes={[partCode]} name={partName} first={4} />
+              <PartErrorCodes code={partCode} />
+            </div>
+          )}
 
           {/* 적재 위치 사진 (직원끼리 공유) */}
           {partCode && (

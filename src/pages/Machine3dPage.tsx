@@ -17,6 +17,8 @@ import { ALL_MACHINES, areaOf, closeUpOf, figName, figText, inMachineBook, machi
 import { RelatedSheets, type RelatedSheet } from "@/components/model3d/RelatedSheets";
 import { hrefOf } from "@/lib/model3d";
 import { closerPath, detailsOf } from "@/lib/models3d";
+import { placesOfFigs } from "@/lib/servicePlaces";
+import ServiceNotes from "@/components/serviceNotes/ServiceNotes";
 import { cn } from "@/lib/utils";
 
 const NO_SHEETS: Diagram[] = [];
@@ -73,6 +75,8 @@ export default function Machine3dPage({ id }: { id: string }) {
   }, [unit, data]);
   const fig = asked && own.has(asked) ? asked : own.keys().next().value ?? null;
   const code = params.get("p");
+  // 정비 자료: 묶음을 고르면 그 묶음 전체, 도면까지 고르면 그 도면 자리의 것 먼저
+  const notePlace = useMemo(() => placesOfFigs(machine, asked && unit?.figs.includes(asked) ? [asked] : unit?.figs ?? []), [machine, asked, unit]);
   const labelOf = (f: string) => (f.startsWith("e") ? `엔진 책 ${f.slice(1)}` : figName(f));
   const sheetTitle = (d: Diagram) => titleIn(machine, d);
   const nameOf = (f: string) => { const d = own.get(f)?.[0]; return d && !f.startsWith("e") ? sheetTitle(d) : ""; };
@@ -234,13 +238,14 @@ export default function Machine3dPage({ id }: { id: string }) {
               )}
             </section>
           )}
+          {unit && <ServiceNotes key={`${machine.label}-${unit.key}`} {...notePlace} codes={code ? [code] : undefined} title={`${unit.name} 정비 자료`} />}
           <p className="text-xs leading-relaxed text-muted-foreground">
             {machine.label} {machine.basis ?? "부품책과 실제 기계 사진, 카탈로그를"} 보고 비율대로 그린 모형이에요. 어디에 무엇이 있는지 보는 용도라 실제 크기와는 달라요. 주문은 꼭 부품번호로 하세요.
           </p>
         </div>
       </div>
 
-      <PartDetailSheet open={detail && !!code} onOpenChange={setDetail} partCode={code} partName={picked} modelName={machine.model}
+      <PartDetailSheet open={detail && !!code} onOpenChange={setDetail} partCode={code} partName={picked} modelName={machine.model} notePlace={notePlace}
         currentDiagramId={fig ? own.get(fig)?.[0]?.id : undefined} onOpenDiagram={(id) => openDiagram(id, code ?? undefined)} />
     </div>
   );

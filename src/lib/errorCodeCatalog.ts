@@ -14,6 +14,8 @@ export type CatalogEntry = {
   source: string;
   source_url: string | null;
   sort_order: number;
+  /** 이 코드가 가리키는 센서·스위치·컨트롤러의 부품번호 (도면·재고·정상값으로 이어진다) */
+  part_codes?: string[] | null;
 };
 
 export const MACHINE_TYPES = ["이앙기", "트랙터", "콤바인"] as const;
@@ -51,6 +53,7 @@ export function catalogHaystack(entry: CatalogEntry): string {
     entry.symptom,
     entry.cause,
     entry.remedy,
+    ...(entry.part_codes ?? []),
   ]
     .filter(Boolean)
     .join(" ")
