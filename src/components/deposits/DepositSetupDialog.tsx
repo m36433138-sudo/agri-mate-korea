@@ -8,6 +8,7 @@ import { Copy, RefreshCw, Send, Loader2, CheckCircle2, Smartphone } from "lucide
 import { QRCodeSVG } from "qrcode.react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { phoneState } from "@/lib/depositPhone";
 
 type InboxRow = { id: string; received_at: string; result: string; raw_text: string | null; content_type: string | null; body_keys: string | null };
 
@@ -112,12 +113,12 @@ export function DepositSetupDialog({ open, onOpenChange }: { open: boolean; onOp
           <div className="space-y-1.5">
             <p className="font-medium">2. 휴대폰 설정 (안드로이드, 한 번만)</p>
             <ol className="list-decimal pl-5 space-y-1.5 text-muted-foreground">
-              <li>Play 스토어에서 <b className="text-foreground">「SMS to URL Forwarder」</b>를 설치하고 문자 읽기 권한을 허용해요.</li>
-              <li>「+」로 규칙을 하나 만들어요. <b className="text-foreground">Sender(보내는 사람)</b>에 농협 문자 번호(보통 <code>15882100</code>)를 넣어요. 번호를 모르면 <code>*</code>로 두어도 돼요 — 입금 문자가 아니면 저장하지 않아요.</li>
-              <li><b className="text-foreground">Webhook URL</b>에 위 주소를 붙여넣어요. 아래쪽 JSON 내용은 <b className="text-foreground">고치지 말고 그대로</b> 두고 저장해요.</li>
-              <li><b className="text-foreground">배터리 최적화 끄기</b>: 설정 → 애플리케이션 → SMS to URL Forwarder → 배터리 → 「제한 없음」. 안 끄면 몇 시간 늦게 보내거나 안 보내요.</li>
-              <li><b className="text-foreground">한글 「SMS Forwarder」(문자 자동 전달) 앱</b>을 쓰면: 받는 사람 URL 설정에서 요청 종류 <b className="text-foreground">POST</b>, Body는 <b className="text-foreground">JSON</b>을 고르고 내용을 <code>{'{"text":"{msg}"}'}</code> 한 줄로 바꿔요. GET이나 x-www-form-urlencoded로 두면 문자 내용 없이 주소만 와서 저장되지 않아요. 받는 사람 URL은 하나만 두세요.</li>
-              <li>다른 전달 앱도 괜찮아요: 방법은 POST(웹훅), 보낼 내용에 문자 본문(<code>%text%</code>, <code>{"{msg}"}</code> 등)이 들어가면 돼요.</li>
+              <li>Play 스토어에서 <b className="text-foreground">「SMS 자동전달」</b>(만든 곳 제로직)을 설치하고 문자 읽기를 허용해요.</li>
+              <li>전달 규칙(필터)을 하나 만들고 <b className="text-foreground">받는 사람에 「URL」</b>을 골라 위 주소를 붙여넣어요. 요청 종류는 <b className="text-foreground">POST</b>, Body는 <b className="text-foreground">JSON</b>으로 두고 내용은 <code>{'{"text":"{msg}"}'}</code> 한 줄이면 돼요. GET으로 두면 문자 내용 없이 주소만 와서 저장되지 않아요.</li>
+              <li>보내는 번호는 농협 문자 번호(보통 <code>15882100</code>)로 정해요. 비워 두어도 입금·출금 문자가 아니면 저장하지 않아요.</li>
+              <li><b className="text-foreground">돈 안 내고 쓰기</b>: 앱 메뉴 <b className="text-foreground">「광고 보고 무료」</b>에서 광고를 보고 이용 시간을 채워요. 시간이 다 되면 알림 없이 멈추니, 남은 시간을 가끔 봐 주세요.</li>
+              <li><b className="text-foreground">배터리 제한 풀기</b>: 휴대폰 설정 → 애플리케이션 → SMS 자동전달 → 배터리 → 「제한 없음」. 안 풀면 몇 시간 늦게 보내거나 안 보내요.</li>
+              <li>다른 전달 앱도 괜찮아요. 방법은 POST(웹훅), 보낼 내용에 문자 본문(<code>%text%</code>, <code>{"{msg}"}</code> 등)이 들어가면 돼요.</li>
             </ol>
             <p className="text-xs text-muted-foreground"><b className="text-foreground">아이폰</b>: 단축어 → 자동화 → 「메시지」(내용에 「입금」 포함) → 「URL의 콘텐츠 가져오기」 방법 POST, 주소 붙여넣기, 본문 JSON에 <code>text</code> = 메시지 내용.</p>
           </div>
@@ -168,11 +169,11 @@ export function DepositSetupDialog({ open, onOpenChange }: { open: boolean; onOp
   );
 }
 
-/** 휴대폰에서 실제로 받은 적이 있는지 한눈에 (관리 화면의 「연결 시험」·틀린 주소는 제외) */
+/** 휴대폰이 지금도 문자를 보내고 있는지 한눈에 (판단은 lib/depositPhone) */
 function PhoneStatus({ inbox, loading }: { inbox: InboxRow[]; loading: boolean }) {
   if (loading) return null;
-  const last = inbox.find((r) => ["saved", "saved_out", "no_account", "duplicate", "not_deposit", "empty"].includes(r.result));
-  if (!last) {
+  const st = phoneState(inbox);
+  if (st.kind === "none") {
     return (
       <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
         <Smartphone className="h-4 w-4 mt-0.5 shrink-0 text-amber-600 dark:text-amber-300" />
@@ -180,7 +181,16 @@ function PhoneStatus({ inbox, loading }: { inbox: InboxRow[]; loading: boolean }
       </div>
     );
   }
-  if (last.result === "empty") {
+  const last = st.last;
+  if (st.kind === "quiet") {
+    return (
+      <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
+        <Smartphone className="h-4 w-4 mt-0.5 shrink-0 text-amber-600 dark:text-amber-300" />
+        <p><b>{st.days}일째 휴대폰에서 문자가 안 왔어요</b> (마지막 {when(last.received_at)}). 전달 앱을 열어 무료 이용 시간이 끝났는지 보고, 「광고 보고 무료」에서 시간을 채워 주세요. 시간이 남아 있으면 배터리 제한을 확인하세요.</p>
+      </div>
+    );
+  }
+  if (st.kind === "empty") {
     return (
       <div className="flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs">
         <Smartphone className="h-4 w-4 mt-0.5 shrink-0 text-red-600 dark:text-red-300" />
