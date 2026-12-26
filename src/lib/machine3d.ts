@@ -7,6 +7,7 @@ import { PLANTER_BOOKS } from "./planterBooks";
 import { PLANTER_NEAR } from "./planterNear";
 import { VP_BOOKS, type VpBook } from "./vpBooks";
 import { VP_NEAR } from "./vpNear";
+import { VP8_NEAR } from "./vp8Near";
 import { YH1150 } from "./yh1150";
 
 /**
@@ -79,6 +80,8 @@ export type Machine = {
   names?: Record<string, string>;
   /** 제목에 다른 번호가 적혀 등록된 도면: 그림 파일 → 책에 인쇄된 번호 */
   pages?: Record<string, string>;
+  /** 바탕 모델과 겉모습이 다를 때 책 이름 옆에 적는 말 */
+  look?: string;
   /** 무엇을 보고 그렸는지: 적지 않으면 「부품책과 실제 기계 사진, 카탈로그를」 */
   basis?: string;
   /** 등록된 도면이 없는 묶음을 골랐을 때의 설명 */
@@ -242,8 +245,8 @@ function inBook(base: Machine, model: string, more: Partial<Machine> = { version
 export const YR6D: Machine = inBook(YR8D, "YR6D", { id: "yr6d", path: "/diagrams/yr6d3d", file: MODEL_FILES.yr6d });
 export const [YR8DA, YR8DAG] = ["YR8DA", "YR8DAG"].map((m) => inBook(YR8D, m));
 export const [YR6DA, YR6DAG] = ["YR6DA", "YR6DAG"].map((m) => inBook(YR6D, m));
-export const YR08: Machine = inBook(YR8D, "YR08", { version: true, file: MODEL_FILES.yr08 });
-export const YR06: Machine = inBook(YR6D, "YR06", { version: true, file: MODEL_FILES.yr06 });
+export const YR08: Machine = inBook(YR8D, "YR08", { version: true, file: MODEL_FILES.yr08, look: "신모델 모습" });
+export const YR06: Machine = inBook(YR6D, "YR06", { version: true, file: MODEL_FILES.yr06, look: "신모델 모습" });
 
 /** VP60 계열에만 있는 묶음과, 그것을 놓을 자리(앞의 묶음) */
 const VP_ONLY: Record<string, Unit> = {
@@ -251,30 +254,40 @@ const VP_ONLY: Record<string, Unit> = {
   meter: u("fert", "fdrive", "시비기 구동", "P.T.O.에서 올라오는 축, 마찰구동, 시비량 조정, 클러치", "", INSIDE),
 };
 const WORDS_VP: Record<string, Partial<Unit>> = {
-  ...WORDS_6, deck: { hint: "발판과 맨 뒤 데크" }, column: { hint: "스티어링칼럼" }, pump: { hint: "펌프와 배관" }, trays: { hint: "예비묘판과 틀, 묘취판보관대" }, mission: { hint: "케이스, 축과 기어(속은 자리만), 브레이크, 변속 조작" },
+  column: { hint: "스티어링칼럼" }, pump: { hint: "펌프와 배관" }, trays: { hint: "예비묘판과 틀, 묘취판보관대" }, mission: { hint: "케이스, 축과 기어(속은 자리만), 브레이크, 변속 조작" },
   meter: { hint: "롤케이스, 접시롤, 조정지클러치, 미량조절", within: "hopper" }, hopper: { hint: "비료통, 보호커버, 비료 센서" }, blower: { hint: "블로워, 시비기 전장품" }, fframe: { hint: "프레임, 보조프레임" }, fhoses: { hint: "호스와 부츠, 호스가이드" },
   rail: { hint: "묘탑재대가 미끄러지는 레일" }, levelrotor: { hint: "로터, 구동축, 와이어" }, controller: { hint: "컨트롤유니트" }, relay: { hint: "배선, 릴레이, 커플러, 턴스위치" },
 };
-/** VP60은 레버와 와이어로 움직여서 밸브와 유니트클러치가 다르다 */
+const WORDS_VP6: Record<string, Partial<Unit>> = { ...WORDS_VP, ...WORDS_6, deck: { hint: "발판과 맨 뒤 데크" } };
+const WORDS_VP8: Record<string, Partial<Unit>> = {
+  ...WORDS_VP, sidestep: { hint: "디딤판, 손잡이가 달린 옆 발판, 뒤를 두르는 보조파이프" }, hopper: { hint: "비료통, 가스스프링, 보호커버, 비료 센서" }, blower: { hint: "블로워와 지지대, 시비기 전장품" }, table: { hint: "오른쪽·왼쪽 묘탑재대, 종이송캠, 묘대고정" },
+};
+/** VP60과 YR60D는 레버와 와이어로 움직여서 밸브와 유니트클러치가 다르다 */
 const WORDS_VP60: Record<string, Partial<Unit>> = {
   valve: { name: "컨트롤밸브 · 플로디바이더", hint: "뒤 프레임의 컨트롤밸브, 미션 위의 플로디바이더" }, clutch: { hint: "예비묘대 옆 손잡이에서 오는 와이어" }, fwheel: { hint: "전륜" },
 };
+/** 「YR6D,8D,VP60SDX,VP60DX 엔진」 책: VP60SDX로 한 번, VP80DX로 한 번 등록되어 있다 */
+const VP_ENGINE = { model: "VP60SDX", from: 1794723707897, to: 1794723718756 }, VP80_ENGINE = { model: "VP80DX", from: 1794723730928, to: 1794723743213 };
+const ENGINE_OF: Record<string, typeof VP_ENGINE> = { VP60DX: VP_ENGINE, VP60SDX: VP_ENGINE, VP80DX: VP80_ENGINE };
 /** VP60 · VP60DX · VP60SDX: 겉모습이 거의 같아 모형 하나를 같이 쓰고, 그 책에 없는 조각은 화면이 그리지 않는다 */
-function vpBook(model: string, more: Partial<Machine> = { version: true }): Machine {
-  const book = VP_BOOKS[model], words = { ...WORDS_VP, ...(model === "VP60" && WORDS_VP60) };
+function vpBook(model: string, more: Partial<Machine> = { version: true }, words = WORDS_VP6): Machine {
+  const book = VP_BOOKS[model], engine = ENGINE_OF[model];
   const units = UNITS_8.flatMap((x) => (VP_ONLY[x.key] ? [x, VP_ONLY[x.key]] : [x])).flatMap((x) => (book.figs[x.key] ? [{ ...x, ...words[x.key], ...piecesOf(BASE_FIGS[x.key], book.figs[x.key]) }] : []));
   return { ...YR8D, id: "vp60", path: "/diagrams/vp60-3d", file: MODEL_FILES.vp60, near: VP_NEAR, strict: true, model, label: model, units, names: book.names, others: others(...book.others),
-    book: { edition: book.edition, sheets: book.sheets, ...(model !== "VP60" && { engine: VP_ENGINE }) }, ...(book.specs && { specs: book.specs.map((s) => ({ ...s, figs: s.figs.split(" ") })) }), ...more };
+    book: { edition: book.edition, sheets: book.sheets, ...(engine && { engine }) }, ...(book.specs && { specs: book.specs.map((s) => ({ ...s, figs: s.figs.split(" ") })) }), ...more };
 }
-/** 「YR6D,8D,VP60SDX,VP60DX 엔진」 책: VP60SDX로 등록되어 있다 */
-const VP_ENGINE = { model: "VP60SDX", from: 1794723707897, to: 1794723718756 };
-export const VP60: Machine = vpBook("VP60", {});
+const LEVERS = { ...WORDS_VP6, ...WORDS_VP60 };
+export const VP60: Machine = vpBook("VP60", {}, LEVERS);
 export const [VP60DX, VP60SDX] = ["VP60DX", "VP60SDX"].map((m) => vpBook(m));
+/** 이름은 YR이지만 미션, 레버, 시비기가 VP60과 같은 부품이고 본네트와 발판은 YR6D의 것이다 (책 0CNP6-M05240). 그래서 겉만 다른 모형을 따로 쓴다 */
+export const YR60D: Machine = vpBook("YR60D", { version: true, file: MODEL_FILES.yr60, look: "겉은 YR6D, 속은 VP60", basis: "부품책과 같은 부품을 쓰는 VP60 · YR6D의 사진을" }, LEVERS);
+/** VP60DX의 8조. 앞몸통은 같고 식부부, 옆 발판, 비료통이 8조 것이다 (책 0CNP5-M58003) */
+export const VP80DX: Machine = vpBook("VP80DX", { id: "vp80", path: "/diagrams/vp80-3d", file: MODEL_FILES.vp80, near: VP8_NEAR, basis: "부품책과 6조인 VP60SDX의 사진을" }, WORDS_VP8);
 
 /** 3D 화면마다 하나 */
-export const MACHINES: Machine[] = [YR8D, YR6D, VP60, YH6115_ALL, YH6115, YH1150];
+export const MACHINES: Machine[] = [YR8D, YR6D, VP60, VP80DX, YH6115_ALL, YH6115, YH1150];
 /** 화면에서 고를 수 있는 모델까지 모두: 나온 순서대로. 같은 기종이면 전체가 예취부보다 먼저 */
-export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR08, YR6D, YR6DA, YR6DAG, YR06, VP60, VP60DX, VP60SDX, YH6115_ALL, YH6140_ALL, YH5101_ALL, YH570_ALL, YH470_ALL, YH6115, YH7115, YH6140, YH7140, YH5101, YH570, YH470, YH1150];
+export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR08, YR6D, YR6DA, YR6DAG, YR06, VP60, VP60DX, VP60SDX, YR60D, VP80DX, YH6115_ALL, YH6140_ALL, YH5101_ALL, YH570_ALL, YH470_ALL, YH6115, YH7115, YH6140, YH7140, YH5101, YH570, YH470, YH1150];
 /** 한 화면에서 바꿔 가며 보는 모델들 */
 export const versionsOf = <T extends { id: string }>(m: { id: string }, all: readonly T[]): T[] => all.filter((x) => x.id === m.id);
 
