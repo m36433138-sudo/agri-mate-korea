@@ -25,7 +25,7 @@ export function DepositPasteDialog({ open, onOpenChange }: { open: boolean; onOp
     mutationFn: async () => {
       // 등록한 회사 통장 문자면 통장 원장에도 같이 넣는다. 통장을 못 찾은 문자는 예전처럼 입금 확인에만
       // 계좌번호는 통장을 찾는 데만 쓰고(hint), 저장하는 원문은 여기서 가려서 보낸다
-      let known = 0, before = 0;
+      let known = 0, before = 0, skipped = 0;
       const rest: typeof valid = [];
       for (const it of valid) {
         const hint = accountHintOf(it.raw);
@@ -35,8 +35,9 @@ export function DepositPasteDialog({ open, onOpenChange }: { open: boolean; onOp
         } }) : { data: null, error: null };
         if (error || !data || data.result === "no_account") rest.push(it);
         else if (data.result === "inserted") { if (data.pre_switch) before++; else known++; }
+        else if (data.result === "excluded") skipped++;
       }
-      if (rest.length === 0) return { added: known, before, total: valid.length };
+      if (rest.length === 0) return { added: known, before, skipped, total: valid.length };
       const rows = rest.map(({ raw, parsed }) => ({
         source: "paste", bank: parsed!.bank, depositor_name: parsed!.depositorName, amount: parsed!.amount,
         deposited_at: parsed!.depositedAt, balance: parsed!.balance, raw_text: maskAccountNumbers(raw), dedupe_key: parsed!.dedupeKey,
@@ -46,15 +47,16 @@ export function DepositPasteDialog({ open, onOpenChange }: { open: boolean; onOp
       if (error) throw error;
       // 장부 전환일 전 입금은 DB가 대기에 두지 않고 「처리됨」으로 넣는다
       const saved = (data ?? []) as { status: string }[], waiting = saved.filter((r) => r.status === "pending").length;
-      return { added: known + waiting, before: before + saved.length - waiting, total: valid.length };
+      return { added: known + waiting, before: before + saved.length - waiting, skipped, total: valid.length };
     },
-    onSuccess: ({ added, before, total }) => {
+    onSuccess: ({ added, before, skipped, total }) => {
       ["bank-deposits", "bank-accounts", "bank-tx"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
-      const seen = total - added - before;
+      const seen = total - added - before - skipped;
       toast({
-        title: added > 0 || before === 0 ? `입금 ${added}건을 확인 대기에 올렸어요` : "새로 확인할 입금은 없어요",
+        title: added > 0 || (before === 0 && skipped === 0) ? `입금 ${added}건을 확인 대기에 올렸어요` : "새로 확인할 입금은 없어요",
         description: [
           before > 0 && `${before}건은 장부 전환일 전 입금이라 승인하지 않고 「처리됨」에 넣었어요.`,
+          skipped > 0 && `${skipped}건은 받지 않기로 한 통장이라 저장하지 않았어요.`,
           seen > 0 && `${seen}건은 이미 들어와 있던 문자예요.`,
         ].filter(Boolean).join(" ") || undefined,
       });

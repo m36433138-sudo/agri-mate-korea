@@ -25,6 +25,9 @@ describe("입금 문자 휴대폰 상태", () => {
     expect(phoneState([tried, row("2026-12-25T08:00:00+09:00", "saved")], now)).toMatchObject({ kind: "ok", days: 1 });
     expect(phoneState([{ ...tried, received_at: "2026-12-10T08:50:00+09:00" }], now).kind).toBe("none");
   });
+  it("받지 않는 통장 문자도 휴대폰이 살아 있다는 뜻이다", () => {
+    expect(phoneState([row("2026-12-26T08:50:00+09:00", "excluded")], now).kind).toBe("ok");
+  });
   it("최근 것이 내용 없이 왔으면 empty", () => {
     expect(phoneState([row("2026-12-26T08:00:00+09:00", "empty"), row("2026-12-25T08:00:00+09:00", "saved")], now).kind).toBe("empty");
   });

@@ -9,6 +9,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { isAppTest, phoneState } from "@/lib/depositPhone";
+import { ExcludedAccounts } from "./ExcludedAccounts";
 
 type InboxRow = { id: string; received_at: string; result: string; raw_text: string | null; content_type: string | null; body_keys: string | null };
 
@@ -16,6 +17,7 @@ const RESULT: Record<string, { label: string; tone: string; hint?: string }> = {
   saved: { label: "저장됨", tone: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
   saved_out: { label: "출금 저장됨", tone: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300", hint: "통장·자금의 「출금 정리」에 올라갔어요" },
   no_account: { label: "모르는 통장 출금", tone: "bg-slate-500/15 text-slate-700 dark:text-slate-300", hint: "등록한 회사 통장이 아니라서 저장하지 않았어요. 회사 통장이면 통장·자금 → 「통장 설정」에서 등록해 주세요" },
+  excluded: { label: "받지 않는 통장", tone: "bg-slate-500/15 text-slate-700 dark:text-slate-300", hint: "「개인 통장 빼기」에 넣은 통장이라 저장하지 않았어요. 내용도 남기지 않아요" },
   duplicate: { label: "이미 받음", tone: "bg-slate-500/15 text-slate-700 dark:text-slate-300", hint: "같은 문자가 두 번 와서 한 번만 저장했어요" },
   not_deposit: { label: "입금 문자 아님", tone: "bg-amber-500/15 text-amber-700 dark:text-amber-300", hint: "「입금」과 금액을 못 찾았어요. 내용이 문자 본문 그대로인지 확인하세요" },
   empty: { label: "내용 없음", tone: "bg-red-500/15 text-red-700 dark:text-red-300", hint: "본문이 비어 왔어요. 전달 앱의 보낼 내용에 문자 본문 자리(SMS to URL Forwarder는 %text%)가 그대로 있는지 보고, 보내는 방법은 POST로 두세요" },
@@ -134,6 +136,7 @@ export function DepositSetupDialog({ open, onOpenChange }: { open: boolean; onOp
             <p className="font-medium">3. 확인</p>
             <p className="text-muted-foreground">다음 입금·출금 문자가 왔을 때 맨 위가 「휴대폰 연결됨」으로 바뀌면 끝이에요. 안 바뀌면 아래 「최근 받은 기록」을 보세요. 빠진 문자가 있어도 통장·자금에 농협 엑셀을 올리면 채워지고, 겹친 것은 하나로 합쳐져요.</p>
           </div>
+          <ExcludedAccounts open={open} />
           <div className="space-y-2 min-w-0">
             <div className="flex items-center justify-between gap-2">
               <p className="font-medium">최근 받은 기록</p>

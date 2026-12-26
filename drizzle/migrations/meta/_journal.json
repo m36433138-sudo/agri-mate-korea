@@ -925,6 +925,13 @@
       "when": 1798080261942,
       "tag": "0131_trade_in_links",
       "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1798286215738,
+      "tag": "0132_excluded_bank_accounts",
+      "breakpoints": true
     }
   ]
 }
