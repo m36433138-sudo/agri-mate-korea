@@ -9,6 +9,7 @@ import { VP_BOOKS, type VpBook } from "./vpBooks";
 import { VP_NEAR } from "./vpNear";
 import { VP8_NEAR } from "./vp8Near";
 import { YH1150 } from "./yh1150";
+import { YH700M } from "./yh700m";
 
 /**
  * 기계 전체 3D(이앙기 YR8D · YR6D · VP60, 콤바인 YH6115 · YH6140과 그 예취부)의 부위표: 부위(area) → 묶음(unit) → 부품책 도면(figs).
@@ -285,9 +286,9 @@ export const YR60D: Machine = vpBook("YR60D", { version: true, file: MODEL_FILES
 export const VP80DX: Machine = vpBook("VP80DX", { id: "vp80", path: "/diagrams/vp80-3d", file: MODEL_FILES.vp80, near: VP8_NEAR, basis: "부품책과 6조인 VP60SDX의 사진을" }, WORDS_VP8);
 
 /** 3D 화면마다 하나 */
-export const MACHINES: Machine[] = [YR8D, YR6D, VP60, VP80DX, YH6115_ALL, YH6115, YH1150];
+export const MACHINES: Machine[] = [YR8D, YR6D, VP60, VP80DX, YH6115_ALL, YH6115, YH1150, YH700M];
 /** 화면에서 고를 수 있는 모델까지 모두: 나온 순서대로. 같은 기종이면 전체가 예취부보다 먼저 */
-export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR08, YR6D, YR6DA, YR6DAG, YR06, VP60, VP60DX, VP60SDX, YR60D, VP80DX, YH6115_ALL, YH6140_ALL, YH5101_ALL, YH570_ALL, YH470_ALL, AW6114_ALL, AW573_ALL, AW465_ALL, AW473_ALL, YH6115, YH7115, YH6140, YH7140, YH5101, YH570, YH470, AW6114, AW7114, AW573, AW465, AW473, YH1150];
+export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR08, YR6D, YR6DA, YR6DAG, YR06, VP60, VP60DX, VP60SDX, YR60D, VP80DX, YH6115_ALL, YH6140_ALL, YH5101_ALL, YH570_ALL, YH470_ALL, AW6114_ALL, AW573_ALL, AW465_ALL, AW473_ALL, YH6115, YH7115, YH6140, YH7140, YH5101, YH570, YH470, AW6114, AW7114, AW573, AW465, AW473, YH1150, YH700M];
 /** 한 화면에서 바꿔 가며 보는 모델들 */
 export const versionsOf = <T extends { id: string }>(m: { id: string }, all: readonly T[]): T[] => all.filter((x) => x.id === m.id);
 
