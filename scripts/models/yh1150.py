@@ -445,23 +445,12 @@ put("spreaddrive", *across((ZL + ZR) / 2, block(5290, 5370, 1090, 1130, ZR - 40,
 put("spreaddrive", *[bar((5060, y, z), (Q0 + 10, y, z), 60, 40, FRAME) for y in (900, 1290) for z in (ZR + 30, ZL - 20)], bar((5070, 880, ZR + 30), (5070, 1310, ZR + 30), 40, 50, FRAME), bar((5070, 880, ZL - 20), (5070, 1310, ZL - 20), 40, 50, FRAME), side(pill((5080, 1290), (5160, 1350), 22, 14), ZL + 6, ZL + 14, RED), hose([(5090, 1300, ZR + 4), (5090, 1200, ZR + 4)], 13, STEEL, 10, 8, 8), fig="S9")
 
 # ══ 크롤러 · 차대 (등록된 도면이 없는 곳) ═══════════════════════════════════════════
-TC, TW = 690.0, 520.0                                  # 크롤러 가운데 · 너비
-FS, RI = (1990.0, 340.0, 196.0), (4330.0, 296.0, 178.0)
-RXs = [2230, 2470, 2710, 2930, 3220, 3450, 3730, 3960]
-RY = 146.0
-path_ = convex([(FS[0] + (FS[2] + 26) * cos(t), FS[1] + (FS[2] + 26) * sin(t)) for t in np.arange(40) * pi / 20] + [(RI[0] + (RI[2] + 26) * cos(t), RI[1] + (RI[2] + 26) * sin(t)) for t in np.arange(40) * pi / 20] + [(2190, 32), (4020, 32)])
-P_ = smooth([(x, y) for x, y in path_], 108)
-trk = []
-for a, b in zip(P_, np.vstack([P_[1:], P_[:1]])):
-    m = (a + b) / 2
-    d = (b - a) / np.linalg.norm(b - a)
-    n = np.array((d[1], -d[0]))
-    trk += [bar((*a, TC), (*b, TC), TW, 24, RUBBER, (*n, 0)), bar((*(m + n * 34), TC - TW / 2 + 6), (*(m + n * 34), TC + TW / 2 - 6), 34, 46, RUBBER, (*n, 0)), bar((*(m - n * 26), TC - 26), (*(m - n * 26), TC + 26), 30, 34, RUBBER, (*n, 0))]
-put("crawler", both(*trk))
-whl = [sprocket(FS[2], 60, IRON, (FS[0], FS[1], TC), 11, (0, 0, 1), 74), roller(RI[0], RI[1], RI[2], TC - 110, TC + 110, IRON, 28), *[roller(x, RY, 100, TC - 108, TC + 108) for x in RXs], *[roller(x, 446, 56, TC - 70, TC + 70, IRON, 18) for x in (2700, 3480)]]
-whl += [side([((RXs[a] - 40), RY + 18), (RXs[a] - 30, RY - 26), (RXs[b] + 30, RY - 26), (RXs[b] + 40, RY + 18), ((RXs[a] + RXs[b]) / 2 + 50, RY + 104), ((RXs[a] + RXs[b]) / 2 - 50, RY + 104)], TC - 30, TC + 30, FRAME) for a, b in ((0, 1), (2, 3), (4, 5), (6, 7))]
-put("wheels", both(*whl))
-put("trackframe", both(bar((2200, 330, TC), (4120, 330, TC), 110, 130, FRAME), side([(2060, 372), (2110, 290), (2240, 260), (2340, 270), (2340, 396), (2180, 430)], TC - 40, TC + 40, FRAME), *[bar((x, 400, 300), (x, 400, TC - 40), 90, 90, FRAME) for x in (2350, 3150, 3950)], *[block(x - 60, x + 60, 440, 560, 270, 370, FRAME, 10) for x in (2350, 3950)]))
+# 바퀴 수와 간격은 양옆에서 찍은 실물 사진에서 봤다: 한쪽에 트랙롤러 6, 이퀄라이저 1(앞에서 셋째 뒤), 윗롤러 2. 책의 이 쪽은 등록되어 있지 않다.
+T = [2040 + 1.06 * v for v in (0, 186, 421, 1131, 1386, 1622)]
+TR = tracks((1990, 340, 125), (4330, 300, 130), T, [(2040 + 1.06 * 782, 1.06 * 144)], 690, 520, 58, 90, 84, [2880, 3640], [(T[0] - 60, T[2] + 70, [(T[0] + T[1]) / 2, (T[1] + T[2]) / 2]), (T[3] - 60, T[5] + 76, [(T[3] + T[4]) / 2, (T[4] + T[5]) / 2])], {"hump": (2350, 3650)}, 60, up=24, spokes=5)
+put("crawler", both(*TR["crawler"]))
+put("wheels", both(*[g for n in ("sprocket", "idler", "rollers", "equalizers", "carriers", "guides") for g in TR[n]]))
+put("trackframe", both(*TR["frame"], *[bar((x, 400, 300), (x, 400, 690 - 190), 90, 90, FRAME) for x in (2350, 3150, 3650)], *[block(x - 60, x + 60, 440, 560, 270, 370, FRAME, 10) for x in (2350, 3650)]))
 put("chassis", *[bar((2060, 530, z), (5040, 530, z), 80, 70, FRAME) for z in (-990, -330, 330, 930)], *[bar((x, 530, -1030), (x, 530, 960), 80, 70, FRAME) for x in (2080, 2880, 3560, 4400, 5030)], bar((1440, 640, -980), (1440, 640, -100), 70, 70, FRAME), *[bar((1440, 640, z), (2080, 540, z), 70, 70, FRAME) for z in (-960, -330)], cylinder((1840, 420, 440), (1330, 420, 440), 48, BLACK), block(1800, 2060, 420, 560, 380, 500, FRAME, 10))
 
 # ══ YH6115에서 옮겨 오는 것: 엔진 · 캐빈 · 미션 ═══════════════════════════════════════

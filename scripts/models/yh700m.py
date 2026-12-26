@@ -469,10 +469,13 @@ put("hst", *[ringed(46, 4, RUBBER, (1640 + dx, 690 + dy, -98), (0, 0, 1), 20, 6)
 put("drivebelt", *C("drivebelt_204", d=(800, 0, -20)), fig="126")
 put("threshbelt", pulley(1990, 930, 92, -214, -140, IRON, 4), belt([(1990, 930, 90), (*FN, 122)], -40, 56, 13), pulley(1990, 930, 90, -74, -8, IRON, 4), side(pill((2090, 1040), (2020, 1110), 26, 18), -20, -10, FRAME), *[bar((*a, -40), (*b, -40), 70, 7, FRAME, (0, 0, 1)) for a, b in zip(arc(*FN, 150, -60, 60, 7), arc(*FN, 150, -60, 60, 7)[1:])], fig="127")
 WD = (740, 0, 0)
-put("crawler", *C("crawler_289", d=WD), fig="166")
-for a, b in ((165, "287"), (161, "283"), (162, "284"), (163, "288"), (164, "286")):
-    put("wheels", *C(f"wheels_{b}", d=WD), *(C("wheels_285", d=WD) if a == 162 else ()), fig=str(a))
-put("trackframe", *C("trackframe_281", d=WD), fig="160")
+# 크롤러: 책 Fig.160 · 162 · 163 · 164 · 166 (한쪽에 트랙롤러 6, 이퀄라이저 없음, 윗롤러 1, 가이드 2, 500×90×54, 아이들러 275)
+T = [1890 + 0.95 * v for v in (0, 202, 510, 885, 1176, 1406)]
+TR = tracks((1740, 372, 125), (T[-1] + 356, 300, 128), T, [], 575, 500, 54, 82, 0, [2770], [(T[0] - 60, T[2] + 64, [(T[0] + T[1]) / 2, (T[1] + T[2]) / 2]), (T[3] - 60, T[5] + 70, [(T[3] + T[4]) / 2, (T[4] + T[5]) / 2])], {"hump": (2175, 3225 - 60)}, 62, spokes=5)
+put("crawler", both(*TR["crawler"]), fig="166")
+for a, b in ((165, "sprocket"), (161, "idler"), (162, "rollers"), (163, "carriers"), (164, "guides")):
+    put("wheels", both(*TR[b]), fig=str(a))
+put("trackframe", both(*TR["frame"]), fig="160")
 put("swing", *C("swing_290", d=WD), fig="167")
 put("swing", *C("swing_291", d=WD), fig="168")
 put("chassis", *C("chassis_275", x=[(444, 1190), (3494, 4300)]), fig="158")

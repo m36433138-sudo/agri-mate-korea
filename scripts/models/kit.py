@@ -345,3 +345,94 @@ def plugs(path, k, r=9, color=WIRE, size=17):
     q = curve(path, 40)
     at = q[np.linspace(3, len(q) - 4, k).astype(int)]
     return [sweep(q, r, color, 8), *[g for i, p in enumerate(at) for g in (sweep([p, p + (0, 34 * (1 if i % 2 else -1), 20)], r * 0.5, color, 6), block(*[v for c, h in zip(p + (0, 44 * (1 if i % 2 else -1), 24), (size, size * 0.7, size * 0.8)) for v in (c - h, c + h)], GREY if i % 3 else TINE, 3))]]
+
+
+def tracks(S, I, T, E, z, width, links, rT, rE, carriers, guides, frame, rC=60.0, teeth=8, up=0.0, spokes=0, low=54.0):
+    """크롤러 한 벌: 왼쪽 것을 조각 이름별로 돌려준다 (crawler sprocket idler rollers equalizers carriers guides frame).
+
+    바퀴 수와 순서는 부품책의 트랙롤러 · 이퀄라이저 그림과 수량 칸, 자리는 트랙프레임 그림과 실물 옆모습에서 잰 비율이다.
+    S 스프로킷 · I 아이들러 (x, y, 반지름), T 트랙롤러 x들, E 이퀄라이저 [(지점 x, 축까지 거리)], z 크롤러 가운데, links 크롤러 링크 수,
+    carriers 윗롤러 x들, guides 크롤러가이드 [(앞, 뒤, [볼트 자리])], frame {hump: 스윙이 붙는 x들, tube: 아이들러가 드나드는 각관 (앞, 뒤)},
+    up 이퀄라이저 지점이 축보다 높은 만큼(삼각 암), spokes 아이들러 살 수(0이면 한 덩이 바퀴), low 크롤러 안쪽 바닥 높이.
+    """
+    RY, EY = low + rT, low + rE
+    top = lambda x: S[1] + S[2] + (I[1] + I[2] - S[1] - S[2]) * (x - S[0]) / (I[0] - S[0])
+    ring = lambda x, y, r: [(x + r * math.cos(a), y + r * math.sin(a)) for a in np.arange(48) * math.pi / 24]
+    c = np.asarray(convex([q for w in (S, I, (T[0], RY, rT), (T[-1], RY, rT)) for q in ring(*w)]), float)
+    size = np.linalg.norm(np.diff(np.vstack([c, c[:1]]), axis=0), axis=1).sum()
+    P = smooth(c, size / (2 * links))
+    mid, out = P.mean(0), {}
+    belt = []
+    for i, a in enumerate(P):
+        b = P[(i + 1) % len(P)]
+        d = (b - a) / np.linalg.norm(b - a)
+        n = np.array((-d[1], d[0]))
+        n = n if n @ (a - mid) > 0 else -n
+        at = lambda q, k, s, dz: np.array((*(q + n * k + d * s), z + dz))
+        belt.append(bar(at(a, 14, 0, 0), at(b, 14, 0, 0), width, 26, RUBBER, (*n, 0)))
+        if i % 2:
+            continue
+        m, s = (a + b) / 2, 1 if i % 4 else -1
+        belt += [bar(at(m, 46, -19, s * (width / 4 + 4)), at(m, 46, 19, s * (width / 4 + 4)), width / 2 - 8, 40, RUBBER, (*n, 0)), bar(at(m, 30, -16, 0), at(m, 30, 16, 0), width, 16, RUBBER, (*n, 0))]
+        belt += [bar(at(m, -12, -17, k * 40), at(m, -12, 17, k * 40), 26, 30, RUBBER, (*n, 0)) for k in (-1, 1)]
+    out["crawler"] = belt
+
+    t = [(S[2] * q * math.cos(a), S[2] * q * math.sin(a)) for i in range(teeth) for a, q in ((2 * math.pi * (i + k) / teeth, f) for k, f in ((-0.34, 0.76), (-0.15, 1.0), (0.15, 1.0), (0.34, 0.76)))]
+    out["sprocket"] = [side([(S[0] + x, S[1] + y) for x, y in t], z - 17, z + 17, IRON), drum(S[2] * 0.62, z - 26, z + 26, DARK, (*S[:2], 0), n=28, c=5), drum(S[2] * 0.4, z - 66, z + 40, DARK, (*S[:2], 0), n=22, c=5), drum(S[2] * 0.24, z + 40, z + 72, STEEL, (*S[:2], 0), n=6)]
+    out["sprocket"] += [nut(S[0] + S[2] * 0.52 * math.cos(a), S[1] + S[2] * 0.52 * math.sin(a), z + 26, 1, 7, STEEL) for a in np.arange(12) * math.pi / 6]
+
+    r, at = I[2], (I[0], I[1], 0)
+    if spokes:
+        w = [spin([(r, z - 25), (r, z + 25), (r * 0.82, z + 25), (r * 0.82, z - 25), (r, z - 25)], IRON, at, n=34), drum(r * 0.32, z - 34, z + 34, IRON, at, n=22, c=4)]
+        for a in np.arange(spokes) * 2 * math.pi / spokes + 0.3:
+            u = np.array((math.cos(a), math.sin(a), 0))
+            w.append(bar(np.array((*I[:2], z)) + u * r * 0.26, np.array((*I[:2], z)) + u * r * 0.85, 26, r * 0.2, IRON, (0, 0, 1)))
+        w += [drum(24, z - 60, z + 60, STEEL, at, n=14)]
+        for k in (-1, 1):                              # 아이들러 축을 잡고 프레임으로 들어가는 둥근 봉 둘
+            w += [drum(15, T[-1] - 60, I[0] + 14, STEEL, (0, I[1], z + k * 52), (1, 0, 0), 14), side(pill((I[0] - 34, I[1]), (I[0] + 6, I[1]), 26, 24), z + k * 40, z + k * 64, FRAME), nut(*I[:2], z + k * 64, k, 14, STEEL)]
+        w += [drum(9, T[-1] - 40, I[0] - r - 6, STEEL, (0, I[1], z), (1, 0, 0), 10), nut_x(I[0] - r - 26, I[1], z), block(I[0] - r - 20, I[0] - r - 6, I[1] - 18, I[1] + 18, z - 62, z + 62, FRAME, 2)]
+    else:
+        w = [spin([(0, z - 32), (r * 0.36, z - 32), (r * 0.48, z - 18), (r * 0.74, z - 18), (r * 0.8, z - 36), (r, z - 36), (r, z + 36), (r * 0.8, z + 36), (r * 0.74, z + 18), (r * 0.48, z + 18), (r * 0.36, z + 32), (0, z + 32)], IRON, at, n=30)]
+        for k in (-1, 1):
+            w += [drum(r * 0.42, min(z + k * 32, z + k * 46), max(z + k * 32, z + k * 46), DARK, at, n=22, c=3), side(pill((I[0] - 150, I[1]), (I[0] + 4, I[1]), 38, 26), z + k * 46, z + k * 60, FRAME), nut(*I[:2], z + k * 60, k, 14, STEEL)]
+        w += [bar((T[-1] - 120, I[1], z), (I[0] - 104, I[1], z), 78, 70, FRAME), drum(10, T[-1] - 330, I[0] - 110, STEEL, (0, I[1] - 6, z + 66), (1, 0, 0), 10), nut_x(T[-1] - 326, I[1] - 6, z + 66), nut_x(T[-1] + 14, I[1] - 6, z + 66)]
+    out["idler"] = w
+
+    shaft = lambda x, y: drum(15, z - 214, z - 84, STEEL, (x, y, 0), n=12)
+    out["rollers"] = [g for x in T for g in (roller(x, RY, rT, z - 92, z + 92, IRON, 24), shaft(x, RY))]
+    eq = []
+    for n, (x, h) in enumerate(E):
+        py, ax = EY + 6 + up, (x - h, x + h)
+        for q in ax:
+            eq += [roller(q, EY, rE, z - 90, z + 90, IRON, 24), hexbolt((q, EY, z + 90), (0, 0, 1), 14, 14, STEEL), drum(rE * 0.56, z - 42, z + 42, FRAME, (q, EY, 0), n=20, c=4)]
+        hull = convex(ring(ax[0], EY, rE * 0.5) + ring(ax[1], EY, rE * 0.5) + ring(x, py, 40))
+        eq += [side(hull, z + k - 7, z + k + 7, FRAME) for k in (-26, 26)] if up else [side(hull, z - 26, z + 26, FRAME)]
+        eq += [drum(38, z - 50, z + 50, FRAME, (x, py, 0), n=22, c=4), drum(26, z + 50, z + 60, IRON, (x, py, 0), n=20, c=3), hexbolt((x, py, z + 60), (0, 0, 1), 13, 12, STEEL), drum(20, z - 214, z - 50, STEEL, (x, py, 0), n=14)]
+        a, b = ax[0] - 24, ax[1] + 24                  # 이퀄라이저에 볼트로 붙은 크롤러가이드
+        eq += [side([(a, low + 42), (a + 46, low + 8), (b - 46, low + 8), (b, low + 42), (b - 16, low + 52), (b - 60, low + 28), (a + 60, low + 28), (a + 16, low + 52)], z - 14, z + 14, BLACK), side([(x - 34, low + 24), (x + 34, low + 24), (x + 22, EY), (x - 22, EY)], z - 12, z + 12, BLACK)]
+    out["equalizers"] = eq
+
+    out["carriers"] = [g for x in carriers for g in (roller(x, top(x) - rC - 1, rC, z - 76, z + 76, IRON, 20), bar((x, top(x) - rC - 1, 290), (x, top(x) - rC - 1, z - 70), 38, 38, FRAME))]
+    out["guides"] = [g for a, b, pins in guides for g in (
+        side([(a, low + 52), (a + 60, low + 8), (b - 60, low + 8), (b, low + 52), (b - 16, low + 62), (b - 74, low + 32), (a + 74, low + 32), (a + 16, low + 62)], z - 14, z + 14, BLACK),
+        *[k for p in pins for k in (bar((p, low + 24, z), (p, RY + 70, z), 26, 32, BLACK, (0, 0, 1)), drum(24, z - 20, z + 20, BLACK, (p, RY + 74, 0), n=16), hexbolt((p, RY + 74, z + 20), (0, 0, 1), 12, 11, STEEL))])]
+
+    a, b, h0 = T[0] - 70, T[-1] + 70, z - 162
+    fr = [side([(a, RY + 26), (a, RY + 122), (a + 24, RY + 134), (b, RY + 134), (b, RY + 26), (b - 30, RY - 6), (a + 30, RY - 6)], h0 - 44, h0 + 44, FRAME)]
+    fr += [disc(34, h0 - 50, z - 104, FRAME, (x, RY, 0), (0, 0, 1), 18) for x in T] + [disc(36, h0 - 50, z - 98, FRAME, (x, EY + 6 + up, 0), (0, 0, 1), 18) for x, _ in E]
+    fr += [disc(19, h0, z - 18, FRAME, (p, RY + 74, 0), (0, 0, 1), 12) for _, _, pins in guides for p in pins]
+    for x in frame.get("hump", ()):
+        fr += [side([(x - 130, RY + 120), (x - 52, RY + 258), (x + 52, RY + 258), (x + 130, RY + 120)], h0 + k - 4, h0 + k + 4, FRAME) for k in (-42, 42)] + [disc(32, h0 - 56, h0 + 54, STEEL, (x, RY + 214, 0), (0, 0, 1), 18)]
+    if "tube" in frame:
+        p, q = frame["tube"]
+        fr += [bar((p, I[1], z), (q, I[1], z), 104, 96, FRAME), bar((q, I[1], z), (q + 2, I[1], z), 82, 74, BLACK)] + [bar((x, I[1] - 20, h0), (x, I[1] - 20, z - 48), 20, 110, FRAME) for x in (p + 40, q - 60)]
+    elif spokes:                                       # 아이들러 봉이 드나드는 관 둘과 깊은 뒤 판
+        fr += [g for k in (-52, 52) for g in (disc(25, T[-1] - 150, T[-1] + 60, FRAME, (0, I[1], z + k), (1, 0, 0), 16),)] + [bar((x, I[1], h0), (x, I[1], z + 80), 16, 84, FRAME) for x in (T[-1] - 120, T[-1] + 40)]
+        fr += [side([(T[-1] - 330, RY + 120), (T[-1] - 250, I[1] + 62), (T[-1] + 60, I[1] + 62), (T[-1] + 72, RY + 20), (T[-1] - 40, RY)], h0 + 40, h0 + 48, FRAME)]
+    out["frame"] = fr
+    return out
+
+
+def nut_x(x, y, z, r=17, h=16):
+    """앞뒤로 놓인 봉에 끼운 너트."""
+    return hexbolt((x, y, z), (1, 0, 0), r, h, STEEL)

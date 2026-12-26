@@ -154,41 +154,34 @@ put("mirror", mir((210, 1990, R0 - 210), 1), sheet([(226, 1845, R0 - 292), (226,
 put("mirror", block(560, 760, 730, 900, -300, -120, TINE, 20), disc(34, 900, 926, DARK, (610, 0, -210), n=14), hose([(700, 890, -150), (720, 960, -60), (640, 1010, -40)], 6, RUBBER, 12, 6, 16), fig="300")
 
 # ══ 크롤러 · 섀시 ═════════════════════════════════════════════════════
-TZ, TW = 575.0, 500.0                                  # 크롤러 가운데 · 너비
-FS, RI = (1000.0, 372.0, 186.0), (2830.0, 292.0, 172.0)   # 스프로킷(앞), 아이들러(뒤)
-RX = [1190, 1390, 1650, 1850, 2050, 2250, 2480, 2660]  # 트랙롤러 8개 (둘씩 이퀄라이저에)
-RY = 142.0
-track = smooth(convex([(FS[0] + FS[2] * math.cos(a), FS[1] + FS[2] * math.sin(a)) for a in np.linspace(0, 6.28, 40)] + [(RI[0] + RI[2] * math.cos(a), RI[1] + RI[2] * math.sin(a)) for a in np.linspace(0, 6.28, 40)]
-                           + [(RX[0] + 90 * math.cos(a), RY + 90 * math.sin(a)) for a in np.linspace(3.2, 4.8, 9)] + [(RX[-1] + 90 * math.cos(a), RY + 90 * math.sin(a)) for a in np.linspace(4.6, 6.2, 9)]), 92)
-tr = []
-mid = track.mean(0)
-for i, a in enumerate(track):
-    b = track[(i + 1) % len(track)]
-    d = (b - a) / np.linalg.norm(b - a)
-    n = np.array((-d[1], d[0]))
-    n = n if n @ (a - mid) > 0 else -n
-    up = (*n, 0)
-    p, q = np.array((*(a + n * 14), TZ)), np.array((*(b + n * 14), TZ))
-    tr.append(bar(p, q, TW, 26, RUBBER, up))
-    m = (p + q) / 2
-    tr += [bar(m + np.array((*n, 0)) * 32 - np.array((*d, 0)) * 17 + (0, 0, s * TW / 4 + s * 4), m + np.array((*n, 0)) * 32 + np.array((*d, 0)) * 17 + (0, 0, s * TW / 4 + s * 4), TW / 2 - 8, 40, RUBBER, up) for s in ((1,) if i % 2 else (-1,))]
-    tr.append(bar(m + np.array((*n, 0)) * 26 - np.array((*d, 0)) * 14, m + np.array((*n, 0)) * 26 + np.array((*d, 0)) * 14, TW, 22, RUBBER, up))
-    tr += [bar(m - np.array((*n, 0)) * 26 - np.array((*d, 0)) * 16 + (0, 0, s * 40), m - np.array((*n, 0)) * 26 + np.array((*d, 0)) * 16 + (0, 0, s * 40), 26, 30, RUBBER, up) for s in (-1, 1)]
-put("crawler", both(*tr), fig="289")
-
-teeth = [(q * math.cos(a), q * math.sin(a)) for i in range(11) for a, q in ((2 * math.pi * (i + k) / 11, FS[2] * f) for k, f in ((-0.34, 0.8), (-0.16, 0.99), (0.16, 0.99), (0.34, 0.8)))]
-sp = [side([(FS[0] + x, FS[1] + y) for x, y in teeth], TZ - 17, TZ + 17, IRON), drum(92, TZ - 40, TZ + 34, DARK, (*FS[:2], 0), n=24, c=8), drum(46, TZ + 34, TZ + 74, STEEL, (*FS[:2], 0), n=6)]
-sp += [nut(FS[0] + 72 * math.cos(a), FS[1] + 72 * math.sin(a), TZ + 34, 1, 11) for a in np.arange(8) * math.pi / 4]
-put("wheels", both(*sp), fig="287")
-
-
-put("wheels", both(roller(RI[0], RI[1], RI[2], TZ - 105, TZ + 105, IRON, 28), *[bar((RI[0], RI[1], TZ + s * 128), (2480, 330, TZ + s * 128), 16, 90, FRAME) for s in (-1, 1)], bar((2470, 330, TZ), (2700, 312, TZ), 90, 80, FRAME), drum(24, TZ - 140, TZ + 140, STEEL, (*RI[:2], 0), n=12)), fig="283")
-put("wheels", both(*[roller(x, RY, 88, TZ - 100, TZ + 100) for x in (RX[0], RX[-1])]), fig="284")
-put("wheels", both(*[roller(x, RY, 88, TZ - 100, TZ + 100) for x in RX[1:-1]], *[g for a, b in ((1, 2), (3, 4), (5, 6)) for g in (side([(RX[a] - 40, RY + 18), (RX[a] - 30, RY - 26), (RX[b] + 30, RY - 26), (RX[b] + 40, RY + 18), ((RX[a] + RX[b]) / 2 + 50, RY + 96), ((RX[a] + RX[b]) / 2 - 50, RY + 96)], TZ - 30, TZ + 30, FRAME), drum(26, TZ - 60, TZ + 60, STEEL, ((RX[a] + RX[b]) / 2, RY + 66, 0), n=12))]), fig="285")
-put("wheels", both(*[roller(x, 420, 58, TZ - 70, TZ + 70, IRON, 18) for x in (1560, 2230)], *[bar((x, 420, 300), (x, 420, TZ - 60), 40, 40, FRAME) for x in (1560, 2230)]), fig="288")
-put("wheels", both(*[side([(x - 190 * s, 262), (x - 150 * s, 206), (x + 60 * s, 214), (x + 160 * s, 262), (x + 120 * s, 286), (x - 120 * s, 292)], TZ - 26, TZ + 26, BLACK) for x, s in ((1330, 1), (2560, -1))]), fig="286")
-put("trackframe", both(bar((1150, 300, TZ), (2530, 300, TZ), 110, 130, FRAME), side([(1060, 372), (1080, 300), (1200, 236), (1330, 240), (1330, 366), (1180, 420)], TZ - 40, TZ + 40, FRAME), bar((2400, 330, TZ), (2560, 330, TZ), 130, 116, DARK), *[disc(34, TZ - 70, TZ + 70, STEEL, (x, 262, 0), (0, 0, 1), 14) for x in (1520, 1950, 2365)],
-                       *[bar((x, 340, 330), (x, 340, TZ - 40), 90, 60, FRAME) for x in (1300, 2350)]), fig="281")
+# 바퀴 수와 크롤러(폭×피치×링크)는 책의 트랙롤러 · 이퀄라이저 · 크롤러 그림에서 읽었다. 한쪽 기준:
+#   YH6115 · AW6114  트랙롤러 4 · 이퀄라이저 2 · 550×90×58   YH6140  트랙롤러 5 · 이퀄라이저 2 · 가이드 3 · 600×90×61
+#   YH5101 · YH570 · YH470  트랙롤러 5 · 이퀄라이저 1 · 550(YH470은 500)×90×53   AW573 · AW465  트랙롤러 5 · 이퀄라이저 1 · 500 · 450×90×52, 스프로킷 7날
+# 바퀴 간격은 트랙프레임 그림(축 구멍)과 YH7140 · YH7115를 옆에서 찍은 사진에서 잰 비율이다.
+KX, KZ_ = (0.93, 0.955) if SMALL else (1, 1)             # 5조 · 4조는 맨 끝에서 본체를 앞뒤 · 좌우로 줄인다
+HUMP = [372 + (x - 372) * KX for x in (1435, 2485)]     # 스윙 암이 붙는 자리
+if SMALL:
+    T0, k = 1096.0, 0.93
+    TX, (EC_, EH), up = ([0, 204, 850, 1134, 1338], (487, 112), 86) if OLD else ([0, 205, 847, 1142, 1335], (565, 112), 74)
+    T = [T0 + k * v for v in TX]
+    TR = tracks((372 + 628 * KX, 372, 118), (T[-1] + 340, 300, 121), T, [(T0 + k * EC_, k * EH)], 549, {"470": 500, "573": 500, "465": 450}.get(SMALL, 550), 52 if OLD else 53, 79, 70, [T0 + k * 690],
+                [(T[0] - 60, T[1] + 122, [(T[0] + T[1]) / 2, T[1] + 98]), (T[2] - 60, T[4] + 70, [T[2] + 104, (T[3] + T[4]) / 2])], {"hump": HUMP}, 60, 7 if OLD else 8, up, 5)
+    TR = {n: [Raw((r.p - (372, 0, 0)) / (KX, 1, KZ_) + (372, 0, 0), r.n * (KX, 1, KZ_), r.c, r.t) for r in rs] for n, rs in TR.items()}   # 줄인 뒤에 바퀴가 둥글게
+else:
+    T0, k = 1150.0, 0.91
+    T = [T0 + k * v for v in ([0, 225, 1352, 1741, 1966] if NEW else [0, 230, 1650, 1878])]
+    GD = [(T[0] - 60, T[1] + 128, [(T[0] + T[1]) / 2, T[1] + 106]), (T[2] - 150, T[2] + 196, [T[2] - 104, T[2] + 108]), (T[3] - 150, T[4] + 62, [T[3] - 104, (T[3] + T[4]) / 2])] if NEW else [
+        (T[0] - 60, T[1] + 128, [(T[0] + T[1]) / 2, T[1] + 106]), (T[2] - 170, T[3] + 62, [T[2] - 110, (T[2] + T[3]) / 2])]
+    TR = tracks((1000, 372, 125), (T[-1] + 108, 330, 95), T, [(T0 + k * x, k * h) for x, h in ([(612, 112), (1015, 112)] if NEW else [(619, 160), (1123, 160)])], *((600, 600, 61) if NEW else (575, 550, 58)), 82, 73,
+                [T0 + k * x for x in ((500, 1145) if NEW else (460, 1042))], GD, {"hump": HUMP, "tube": (T[-1] - 470, T[-1] + 22)}, 61)
+put("crawler", both(*TR["crawler"]), fig="289")
+put("wheels", both(*TR["sprocket"]), fig="287")
+put("wheels", both(*TR["idler"]), fig="283")
+put("wheels", both(*TR["rollers"]), fig="284")
+put("wheels", both(*TR["equalizers"]), fig="285")
+put("wheels", both(*TR["carriers"]), fig="288")
+put("wheels", both(*TR["guides"]), fig="286")
+put("trackframe", both(*TR["frame"]), fig="281")
 arm = lambda x, s: join(disc(48, 255, 360, FRAME, (x, 470, 0), (0, 0, 1), 18), side([(x - 30, 430), (x + 30, 510), (x + 150 * s, 420), (x + 160 * s, 340), (x + 110 * s, 330)], 280, 330, FRAME), drum(24, -200, 300, STEEL, (x, 470, 0), n=14))
 put("swing", both(arm(1300, 1), arm(2350, 1), *[side([(x - 34, 480), (x + 34, 480), (x + 24, 640), (x - 24, 640)], 196, 226, IRON) for x in (1300, 2350)]), fig="290")
 
@@ -705,8 +698,7 @@ if SMALL:
     put("chassis", *[block(x0, x1, y, y + 32, z0, z1, IRON, 6) for x0, x1, z0, z1 in ((1500, 1740, -480, -290), (3180, 3410, 420, 700)) for y in (646, 682)], *[disc(12, 714, 730, STEEL, (x, 0, z), n=6) for x, z in ((1540, -390), (1700, -390), (3220, 560), (3370, 560))], fig="c229")
     put("control", side([(1180, 1440), (1330, 1440), (1330, 1500), (1180, 1530)], -900, -892, FRAME), block(1180, 1330, 1432, 1440, -900, -800, FRAME), *[block(x, x + 8, 1080, 1330, -1010, -830, PLATE, 3) for x in (1276, 1316)], *[disc(9, 0, 40, RUBBER, (1284, y, z), (1, 0, 0), 10) for y in (1110, 1300) for z in (-985, -855)], fig="c228")
     put("harness", *plugs([(570, 880, -430), (600, 850, -560), (640, 850, -700), (700, 860, -780)], 6, 8), *plugs([(800, 900, -440), (820, 960, -200), (900, 980, 60), (1180, 700, 240)], 4, 9), fig="c277")
-    KX, KZ_ = 0.93, 0.955                                # 본체를 캐빈 앞을 붙잡고 앞뒤로, 가운데를 붙잡고 좌우로 줄인다
-    for name, r in mesh.items():
+    for name, r in mesh.items():                         # 본체를 캐빈 앞을 붙잡고 앞뒤로, 가운데를 붙잡고 좌우로 줄인다
         if name.split("-")[0].split("_")[0] not in HEAD:
             r.p = (r.p - (372, 0, 0)) * (KX, 1, KZ_) + (372, 0, 0)
             r.n = r.n / (KX, 1, KZ_)
