@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Box, Boxes, ChevronRight, Layers, Loader2, RotateCcw, Tag, Ungroup, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { PageHeader, SearchField, Segmented } from "@/components/page/PageParts";
+import { FilterPick, PageHeader, SearchField, Segmented } from "@/components/page/PageParts";
 import PartDetailSheet from "@/components/diagrams/PartDetailSheet";
 import { useBookPartSearch } from "@/components/diagrams/photoMarkData";
 import { BookSheet } from "@/components/model3d/BookSheet";
@@ -24,7 +24,7 @@ const NO_SHEETS: Diagram[] = [];
 /**
  * 기계 전체 3D (시험: 이앙기 YR8D · YR6D 한 대, 콤바인 YH6115 · YH6140 한 대와 그 예취부가 같이 쓴다): 전체 → 부위 → 묶음을 고르면 그 자리의 부품책 도면이 나온다. 앞차축·식부부는 하나씩 떼어 보는 모형으로 이어진다.
  * 이앙기는 여러 모델(YR8D · YR8DA · YR8DAG · YR08)을 한 화면에서 본다: 위에서 고른 모델의 부품책으로 그림 번호와 도면이 바뀌고, 신모델(YR08 · YR06)은 모형도 바뀐다.
- * 콤바인도 YH6115와 YH6140을 같은 자리에서 고른다: 배치가 같고 그림 번호와 겉 커버, 예취부 T자가 다르다. 전체에서 예취부를 고르면 예취부 3D로 이어진다.
+ * 콤바인도 YH6115 · YH6140 · YH5101 · YH570 · YH470을 같은 자리에서 고른다: 배치가 같고 그림 번호와 줄 수, 크기, 겉 커버, 예취부 T자가 다르다. 전체에서 예취부를 고르면 예취부 3D로 이어진다.
  * 보는 자리는 주소에 남긴다 (?m=모델&a=부위&u=묶음&f=그림 번호&p=부품번호): 휴대폰 뒤로가기는 한 단계 위로.
  */
 export default function Machine3dPage({ id }: { id: string }) {
@@ -120,9 +120,12 @@ export default function Machine3dPage({ id }: { id: string }) {
 
       {versions.length > 1 && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <Segmented label="모델" value={machine.m ?? machine.model} onChange={choose} options={versions.map((v) => ({ value: v.m ?? v.model, label: v.label }))} />
+          {/* 모델이 많으면 휴대폰에서는 고르는 칸 하나로: 옆으로 밀면 고른 것이 안 보인다 */}
+          {versions.length > 4
+            ? <FilterPick label="모델" className="min-w-[9.5rem]" value={machine.m ?? machine.model} onChange={choose} options={versions.map((v) => ({ value: v.m ?? v.model, label: <>{v.label}<span className="md:hidden">{v.size && ` · ${v.size}`}</span></> }))} />
+            : <Segmented label="모델" value={machine.m ?? machine.model} onChange={choose} options={versions.map((v) => ({ value: v.m ?? v.model, label: v.label }))} />}
           {whole && <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => navigate(hrefOf(whole, keep))}><Boxes className="h-4 w-4" /> {whole.short} 보기</Button>}
-          <p className="text-xs text-muted-foreground">{machine.size && <b className="font-semibold text-foreground">{machine.size} · </b>}{machine.model.split(" / ").join(" · ")} 부품책으로 봐요{machine.file !== base.file && "edition" in machine.book ? " · 신모델 모습" : ""}{machine.areas.length > base.areas.length ? " · 자율주행 장치 포함" : ""}</p>
+          <p className="text-xs text-muted-foreground">{machine.size && <b className={cn("font-semibold text-foreground", versions.length > 4 && "hidden md:inline")}>{machine.size} · </b>}{machine.model.split(" / ").join(" · ")} 부품책으로 봐요{machine.file !== base.file && "edition" in machine.book ? " · 신모델 모습" : ""}{machine.areas.length > base.areas.length ? " · 자율주행 장치 포함" : ""}</p>
         </div>
       )}
 
@@ -232,7 +235,7 @@ export default function Machine3dPage({ id }: { id: string }) {
             </section>
           )}
           <p className="text-xs leading-relaxed text-muted-foreground">
-            {machine.label} 부품책과 실제 기계 사진, 카탈로그를 보고 비율대로 그린 모형이에요. 어디에 무엇이 있는지 보는 용도라 실제 크기와는 달라요. 주문은 꼭 부품번호로 하세요.
+            {machine.label} {machine.basis ?? "부품책과 실제 기계 사진, 카탈로그를"} 보고 비율대로 그린 모형이에요. 어디에 무엇이 있는지 보는 용도라 실제 크기와는 달라요. 주문은 꼭 부품번호로 하세요.
           </p>
         </div>
       </div>

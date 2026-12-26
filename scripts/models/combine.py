@@ -1,6 +1,6 @@
-"""콤바인 전체 3D 모형을 만든다 (YH6115 · YH6140, src/assets/models/combine6115.glb.gz · combine6140.glb.gz).
+"""콤바인 전체 3D 모형을 만든다 (6조 YH6115 · YH6140, 5조 YH5101 · YH570, 4조 YH470, src/assets/models/combine6115.glb.gz · combine6140 · combine5101 · combine570 · combine470).
 
-실행:  v/bin/python scripts/models/combine.py <나올 파일.glb> [6140]   (v는 front_axle.py 머리말의 가상환경. 뒤에 6140을 붙이면 YH6140)
+실행:  v/bin/python scripts/models/combine.py <나올 파일.glb> [6140 | 5101 | 570 | 470]   (v는 front_axle.py 머리말의 가상환경. 뒤에 붙이지 않으면 YH6115)
 줄이기: yr8d.py 머리말과 같다.
 
 근거
@@ -8,10 +8,12 @@
 - 겉모습과 자리는 옆에서 찍은 실물 사진에서 재고(전장 · 전폭 · 전고와 크롤러 크기는 얀마가 밝힌 제원), 속은 분해된 기계 사진과 여러 부품이 같이 나오는 그림을 보고
   비율로 맞췄다. 실물을 잰 값이 아니므로 치수를 찾는 데 쓰면 안 된다.
 - YH6140은 예취부 말고는 배치가 같다(부품번호로 두 책을 견줬다). 다른 것은 겉 커버뿐: 탱크 커버가 온통 희고 아래가 회색 경사판, 엔진실 커버에 위쪽 망이 하나 더 있다.
+- YH5101(책 0CNP6-M07371)과 YH570 · YH470(책 0CNP6-M03672)은 본체의 그림이 YH6115와 하나씩 짝이 맞고 겉 커버 모양도 같다. 크기만 작아서(얀마가 밝힌 전장 4,550 · 전폭 2,000~2,100) 예취부 말고는
+  앞뒤와 좌우를 줄여 쓰고, 그 책에 없는 조각은 빼고(NONE) 그 책에만 있는 조각은 맨 끝에서 그린다. 예취부는 5조 · 4조 모형이다.
 - 예취부는 자세한 모형(yh6115.py)을 부위마다 하나로 묶고 바깥에서 보이는 면만 남긴 것이다.
 
 좌표: x 뒤, y 위, z 왼쪽 (yh6115.py와 같은 원점). 왼쪽에 탈곡부, 오른쪽에 캐빈 · 엔진 · 그레인탱크가 있다.
-이름: 묶음_그림 번호. 그림 번호는 YH6115의 첫 번호이고 엔진 · 커터 · 어태치먼트는 앞에 E · K · A, YH6115에 없는 것은 b와 YH6140 번호 (src/lib/combineWhole3d.ts와 같아야 한다).
+이름: 묶음_그림 번호. 그림 번호는 YH6115의 첫 번호이고 엔진 · 커터 · 어태치먼트는 앞에 E · K · A, YH6115에 없는 것은 b와 YH6140 번호, 두 책에 다 없는 것은 c와 YH5101 번호 (src/lib/combineWhole3d.ts와 같아야 한다).
 """
 import math
 import os
@@ -25,13 +27,16 @@ import yh6115 as head
 from kit import *  # noqa: F403
 
 NEW = "6140" in sys.argv[2:]
+SMALL = next((k for k in ("5101", "570", "470") if k in sys.argv[2:]), "")
+# 그 책에 도면이 없는 조각: 풍구 벨트, 카운터케이스(10), 프리팬 · 풍구팬(1). YH570 · YH470은 요소수탱크와 인터쿨러가 없고 엔진 책에 터빈 · 오일파이프 · DCU가 따로 나오지 않는다
+NONE = {"143", "144", "368", "175", "177"} | ({"6", "9", "E8", "E11", "E19", "127"} if SMALL in ("570", "470") else set()) if SMALL else set()
 
 mesh, nodes, made = {}, [], {}
 
 
 def put(unit, *raws, fig=None):
     unit = "engine" if NEW and unit == "engparts" else unit   # YH6140은 엔진 책이 등록되어 있지 않아 엔진 한 묶음으로 둔다
-    if NEW and unit == "binder":   # 어태치먼트 책도 없다
+    if (NEW or SMALL) and unit == "binder" or fig in NONE:   # 어태치먼트 책도 없다
         return
     name = f"{unit}_{fig}" if fig else unit
     made[name] = made.get(name, 0) + 1
@@ -51,7 +56,7 @@ HEAD = {
 
 def bundle():
     """예취부 묶음들. 보이는 면을 고르는 데 오래 걸려서 MODEL_CACHE에 한 번 적어 두고 다시 쓴다."""
-    memo = os.path.join(os.environ.get("MODEL_CACHE", ""), f"combine-head{'6140' if NEW else ''}.pkl")
+    memo = os.path.join(os.environ.get("MODEL_CACHE", ""), f"combine-head{'6140' if NEW else SMALL}.pkl")
     if os.environ.get("MODEL_CACHE") and os.path.exists(memo):
         return pickle.load(open(memo, "rb"))
     out = {}
@@ -345,8 +350,9 @@ put("screw2", conveyor(2560, 790, 60, 86, 920), *trough(2560, 790, 72), fig="183
 put("screw2", screw((WX, 850, VZ), (WX, 1500, VZ), 46, 96, STEEL, 15, 12), disc(60, 1500, 1512, IRON, (WX, 0, VZ), n=18), fig="184")
 put("screw2", block(2520, 2664, 716, 850, VZ - 60, 54, CASE, 22), side([(2540, 740), (2640, 740), (2640, 830), (2540, 830)], VZ - 74, VZ - 60, FRAME), disc(50, 696, 718, CASE, (WX, 0, VZ), n=18), flange((WX, 856, VZ), (0, 1, 0), 140, 12, CASE, (1, 0, 0)), fig="185")
 put("screw2", disc(20, 1290, 1640, STEEL, (2726, 0, VZ - 14), n=12), disc(66, 1600, 1612, IRON, (2726, 0, VZ - 14), n=20), *[bar((2726, y, VZ - 14), (2726 + 74 * math.cos(t), y, VZ - 14 + 74 * math.sin(t)), 30, 12, IRON) for y, t in zip(np.linspace(1340, 1560, 6), np.arange(6) * 1.05)], fig="186")
+CAP2 = [block(2570, 2790, 1660, 1730, VZ - 70, VZ + 50, BLACK, 12), *[disc(30, 1636, 1660, IRON, (x, 0, VZ), n=16) for x in (WX, 2726)]]   # 2번처리통 위의 구동 덮개
 dbl = lambda k: [(WX + (q[0]) * k, VZ + q[1] * k) for q in pill((0, 0), (126, -14), 64, 88)]
-put("screw2", sweep([(WX, 870, VZ), (WX, 1290, VZ)], 56, WHITE, 22), loft([[(x, y, z) for x, z in dbl(1)] for y in (1290, 1620)], WHITE), loft([[(x, y, z) for x, z in dbl(1.08)] for y in (1620, 1634)], WHITE), block(2570, 2790, 1660, 1730, VZ - 70, VZ + 50, BLACK, 12), *[disc(30, 1636, 1660, IRON, (x, 0, VZ), n=16) for x in (WX, 2726)], fig="187")
+put("screw2", sweep([(WX, 870, VZ), (WX, 1290, VZ)], 56, WHITE, 22), loft([[(x, y, z) for x, z in dbl(1)] for y in (1290, 1620)], WHITE), loft([[(x, y, z) for x, z in dbl(1.08)] for y in (1620, 1634)], WHITE), *([] if SMALL else CAP2), fig="187")
 SX, SY = 2960.0, 1290.0
 put("suction", *blade(SX, SY, 118, 34, 100, 760, 24, STEEL, 0.6), *[z2(SX, SY, 128, z, z + 6, STEEL, 30) for z in (100, 320, 540, 754)], z2(SX, SY, 18, 40, 900, STEEL, 12), fig="189")
 put("suction", side(gon((SX, SY), 190, 10), 76, 84, BODY), side(gon((SX, SY), 190, 10), 776, 784, BODY), *[sheet([(SX + 180 * math.cos(a), SY + 180 * math.sin(a), 84), (SX + 180 * math.cos(b), SY + 180 * math.sin(b), 84), (SX + 180 * math.cos(b), SY + 180 * math.sin(b), 776), (SX + 180 * math.cos(a), SY + 180 * math.sin(a), 776)], BODY) for a, b in zip(np.linspace(0.4, 2.9, 8), np.linspace(0.4, 2.9, 8)[1:])], fig="188")
@@ -631,6 +637,26 @@ for z in (-650, -220, 220, 650):
 put("oiler", *oil, fig="357")
 put("oiler", tube([(1300, 1330, 990), (1500, 1300, 990), (2300, 1410, 990), (3200, 1590, 990)], 6, STEEL, 60, 8), *[g for x in (1700, 2300, 2900) for g in (sweep([(x, FY(x) - 90, 988), (x, FY(x) - 30, 960)], 5, STEEL, 6), block(x - 14, x + 14, FY(x) - 104, FY(x) - 78, 978, 1000, BRASS, 3))], fig="360")
 put("oiler", disc(34, 700, 780, BLACK, (420, 0, -900), n=16, c=6), disc(38, 690, 702, STEEL, (420, 0, -900), n=16), block(370, 380, 660, 820, -960, -840, FRAME), hose([(420, 690, -900), (380, 640, -900), (320, 660, -900)], 8, RUBBER, 12, 8, 10), fig="371")
+
+# ══ YH5101 · YH570 · YH470 ═══════════════════════════════════════════════
+if SMALL:
+    put("threshbody", *[bar((*a, z), (*b, z), 50, 34, BODY, (0, 0, 1)) for a, b in (((1262, 1222), (1700, 1222)),) for z in (ZL - 44, ZR + 40)], bar((1262, 1222, ZR + 40), (1262, 1222, ZL - 44), 50, 34, BODY, (1, 0, 0)), sheet([(1262, 1244, ZR + 30), (1262, 1244, ZL - 34), (1500, 1244, ZL - 34), (1500, 1244, ZR + 30)], BODY, 5),
+        *[side(q, ZL + 1, ZL + 6, PLATE) for q in ([(1300, 690), (1420, 690), (1420, 770), (1300, 770)], [(1740, 690), (1860, 690), (1860, 880), (1760, 850)])], bar((2420, 664, ZR - 14), (3340, 664, ZR - 14), 50, 12, PLATE), fig="c88")
+    put("threshbody", ringed(172, 16, BODY, (SX, SY, 64), (0, 0, 1), 34, 6), *[bar((*a, 64), (*b, 64), 40, 8, BODY, (0, 0, 1)) for a, b in (((SX - 200, SY - 190), (SX + 200, SY - 190)), ((SX + 200, SY - 190), (SX + 200, SY + 180)), ((SX + 200, SY + 180), (SX - 120, SY + 200)), ((SX - 120, SY + 200), (SX - 200, SY + 60)), ((SX - 200, SY + 60), (SX - 200, SY - 190)))],
+        sheet([(2720, 1500, 300), (2720, 1500, 520), (3160, 1530, 520), (3160, 1530, 300)], BODY, 5), sweep([(2560, 1480, 540), (2720, 1500, 560), (3000, 1520, 560)], 9, STEEL, 6), *[tube([(x, 640, 985), (x + 20, 610, 985), (x + 220, 606, 975)], 11, RUBBER, 24, 8) for x in (1720, 2060)], fig="c89")
+    flap = [(1400, 940), (1620, 1010), (1640, 960), (1470, 800)]
+    put("fan", *[side(flap, z, z + 5, STEEL) for z in (ZL + 16, ZR - 24)], *[bar((1400, 700, z), (1400, 1060, z), 12, 40, FRAME, (0, 0, 1)) for z in (ZL + 26, ZR - 32)], *[z2(1400, y, 9, ZR - 40, ZL + 30, STEEL, 10) for y in (930, 760)], bar((1620, 1000, ZL + 24), (1640, 1180, ZL + 24), 10, 26, FRAME), hose([(1640, 1180, ZL + 24), (1650, 1262, ZL + 20)], 13, STEEL, 11, 8, 10),
+        sweep([(1400, 760, ZL + 34), (1500, 690, ZL + 40), (1800, 680, ZL + 40), (2380, 900, ZL + 44), (2440, 1040, ZL + 40)], 6, WIRE, 8), fig="c134")
+    put("screw2", *CAP2, sprocket(52, 9, GREY, (WX, 1650, VZ), 14, (0, 1, 0), 16), sprocket(40, 9, GREY, (2726, 1650, VZ), 11, (0, 1, 0), 14), loop(pill((WX, VZ), (2726, VZ), 52, 40), 1650, 14, 6, 10, CHAIN), fig="c144")
+    put("chassis", *[block(x0, x1, y, y + 32, z0, z1, IRON, 6) for x0, x1, z0, z1 in ((1500, 1740, -480, -290), (3180, 3410, 420, 700)) for y in (646, 682)], *[disc(12, 714, 730, STEEL, (x, 0, z), n=6) for x, z in ((1540, -390), (1700, -390), (3220, 560), (3370, 560))], fig="c229")
+    put("control", side([(1180, 1440), (1330, 1440), (1330, 1500), (1180, 1530)], -900, -892, FRAME), block(1180, 1330, 1432, 1440, -900, -800, FRAME), *[block(x, x + 8, 1080, 1330, -1010, -830, PLATE, 3) for x in (1276, 1316)], *[disc(9, 0, 40, RUBBER, (1284, y, z), (1, 0, 0), 10) for y in (1110, 1300) for z in (-985, -855)], fig="c228")
+    put("harness", *plugs([(570, 880, -430), (600, 850, -560), (640, 850, -700), (700, 860, -780)], 6, 8), *plugs([(800, 900, -440), (820, 960, -200), (900, 980, 60), (1180, 700, 240)], 4, 9), fig="c277")
+    KX, KZ_ = 0.93, 0.955                                # 본체를 캐빈 앞을 붙잡고 앞뒤로, 가운데를 붙잡고 좌우로 줄인다
+    for name, r in mesh.items():
+        if name.split("-")[0].split("_")[0] not in HEAD:
+            r.p = (r.p - (372, 0, 0)) * (KX, 1, KZ_) + (372, 0, 0)
+            r.n = r.n / (KX, 1, KZ_)
+            r.n = r.n / np.maximum(np.linalg.norm(r.n, axis=1, keepdims=True), 1e-9)
 
 if __name__ == "__main__":
     export(sys.argv[1], mesh, nodes)

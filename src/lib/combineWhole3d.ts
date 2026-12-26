@@ -1,10 +1,12 @@
-import { YH6115, YH6140, YH7115, YH7140 } from "./combine3d";
+import { BASIS_SMALL, YH470, YH5101, YH570, YH6115, YH6140, YH7115, YH7140, specsIn } from "./combine3d";
+import { COMBINE_SMALL_NEAR } from "./combineSmallNear";
+import { NAMES_470, PAGES_470, SPECS_470, SPECS_5101, WHOLE_470, WHOLE_5101, WHOLE_570 } from "./combineSmall";
 import { COMBINE_WHOLE_NEAR } from "./combineWholeNear";
 import type { Area, Machine, Unit } from "./machine3d";
 import { MODEL_FILES } from "./modelFiles";
 
 /**
- * 콤바인 전체 3D(YH6115 · YH6140)의 부위표. 모형은 scripts/models/combine.py, 쓰는 화면과 규칙은 이앙기 전체(machine3d.ts)와 같다.
+ * 콤바인 전체 3D(6조 YH6115 · YH6140, 5조 YH5101 · YH570, 4조 YH470)의 부위표. 모형은 scripts/models/combine.py, 쓰는 화면과 규칙은 이앙기 전체(machine3d.ts)와 같다.
  * YH6115는 본체 · 엔진 · 커터 · 어태치먼트 네 권이 한 기종명으로 등록되어 있고 그림 번호가 겹친다. 본체는 번호 그대로, 나머지는 앞에 E · K · A를 붙여 가린다(machine3d.ts figIn).
  * 예취부는 자세한 3D가 따로 있어서 여기서는 그 부위(커버, 분초판 …)를 한 묶음씩으로만 그리고, 누르면 예취부 3D로 이어진다.
  */
@@ -139,7 +141,7 @@ const headAlt = (m: Machine, seven: Machine) => [...new Set(seven.units.flatMap(
 
 /** YH6115 · YH7115: 부품책 0CNP6-M05021 본체와 엔진 · 커터 · 어태치먼트 */
 export const YH6115_ALL: Machine = {
-  id: "yh6115all", path: "/diagrams/yh6115-3d", file: MODEL_FILES.combine6115, model: "YH6115 / YH7115", label: "YH6115",
+  id: "yh6115all", path: "/diagrams/yh6115-3d", file: MODEL_FILES.combine6115, model: "YH6115 / YH7115", label: "YH6115", size: "6조",
   book: { parts: { 본체: "", 엔진: "E", 커터: "K", 어태치먼트: "A" } },
   title: "콤바인 전체", short: "콤바인 전체", dir: [-1, 0.45, 0.95], areas: AREAS, around: ["chassis", "trackframe"], near: COMBINE_WHOLE_NEAR, units: [...headOf(YH6115, YH7115), ...unitsOf(0)],
   others: [{ name: "예취 페달 · 배선, 반송체인 한 벌", figs: split("320 328 372 373") }, { name: "부대품 · 설명서", figs: split("361 362 A7") }, { name: "명판", figs: split("363 364 K14 K15 A6") }],
@@ -160,3 +162,40 @@ export const YH6140_ALL: Machine = {
   names: Object.fromEntries("프레임 구동 저속축 고속축 변속축 스크레이퍼 본체커버 사이드커버 하부커버 상부커버 알람 취부 절환암 명판 안전명판".split(" ").map((n, i) => [`K${i + 1}`, n])),
   specs: [seven("YH7140", `155 336 337 346 347 350 ${headAlt(YH6140, YH7140)}`)],
 };
+
+/** 5조 · 4조 기종의 조각: YH6115 칸과 같은 차례로 적힌 그림 번호와, 그 기종에만 있는 조각(「c88:88」) */
+function smallPieces(key: string, own: string): Pick<Unit, "figs" | "pieces"> {
+  const base = split(FIGS[key][0]), rows = split(own).flatMap((g, i): [string, string[]][] => {
+    const [figs, name] = g.split(":").reverse();
+    return figs === "-" ? [] : [[name ?? base[i].split("+")[0], figs.split("+")]];
+  });
+  return { figs: rows.flatMap(([, figs]) => figs), pieces: Object.fromEntries(rows) };
+}
+/** 어느 조각이 누구의 것인지 세어 보는 시험용: 칸 수가 6조의 칸 수와 같아야 한다 */
+export const smallCounts = (column: Readonly<Record<string, string>>): [string, number, number][] =>
+  Object.entries(column).map(([key, own]) => [key, split(own).filter((g) => !g.includes(":")).length, split(FIGS[key][0]).length]);
+const WORDS_SMALL: Record<string, Partial<Unit>> = {
+  threshbody: { hint: "하부바디프레임, 상부본체, 출구, 뒤 틀, 받이망, 공급판" }, fan: { hint: "풍구팬, 2차 팬, 셔터" }, sidebelts: { hint: "1차·2차, 카운터, 스윙, 커터 벨트" }, chassis: { hint: "기체 바닥 틀, 머드가이드, 미션 취부, 웨이트" },
+  control: { hint: "섀시의 컨트롤러 묶음, SA-R" }, screw2: { hint: "덜 털린 것을 다시 올리는 오거와 2번처리통" }, fuel: { name: "연료탱크", hint: "연료탱크, 급유구와 호스" }, airclean: { name: "에어클리너", hint: "에어클리너와 흡기 관" },
+};
+const smallUnits = (column: Readonly<Record<string, string>>, words: Record<string, Partial<Unit>>): Unit[] => UNITS.flatMap((x) => {
+  if (!column[x.key]) return [];
+  const own = smallPieces(x.key, column[x.key]);
+  return [{ ...x, ...words[x.key], ...own, ...(x.inner && { inner: x.inner.filter((p) => own.pieces![p]) }) }];
+});
+function smallWhole(head: Machine, column: Readonly<Record<string, string>>, words: Record<string, Partial<Unit>>, specs: typeof SPECS_470, more: Pick<Machine, "file" | "others"> & Partial<Machine>): Machine {
+  const units = [...headOf(head, head), ...smallUnits(column, words)];
+  return {
+    ...YH6115_ALL, version: true, model: head.model, m: head.m, label: head.label, size: head.size, basis: BASIS_SMALL, near: COMBINE_SMALL_NEAR, units, specs: specsIn(units, specs),
+    areas: AREAS.map((a) => (a.key === "straw" ? { ...a, hint: "짚 배출 체인, 커터" } : a)),
+    book: { parts: { 엔진: "E", 커터: "K", "": "" }, also: { "YH470 / YH570 / YH5101": "K" } }, ...more,
+  };
+}
+const smallOthers = (head: string, kit: string, plates: string): Machine["others"] => [
+  { name: "예취 페달 · 배선, 반송체인 한 벌", figs: split(head) }, { name: "부대품", figs: split(kit) }, { name: "명판", figs: split(plates) }];
+/** YH5101 (5조): 본체 · 엔진 한 권과, 세 기종이 같이 쓰는 커터 책 */
+export const YH5101_ALL: Machine = smallWhole(YH5101, WHOLE_5101, { ...WORDS_SMALL, fuel: {}, airclean: {} }, SPECS_5101, { file: MODEL_FILES.combine5101, others: smallOthers("267 275 353", "306", "307 308 K14 K15") });
+/** YH570 (5조) · YH470 (4조): 한 책의 두 기종. 예취부와 주유장치, 탈곡깊이조절만 다르고 나머지는 같은 도면이다 */
+const BOOK_470 = { names: NAMES_470, pages: PAGES_470 };
+export const YH570_ALL: Machine = smallWhole(YH570, WHOLE_570, WORDS_SMALL, SPECS_470, { ...BOOK_470, file: MODEL_FILES.combine570, others: smallOthers("319 327 396", "364", "365 366 K14 K15") });
+export const YH470_ALL: Machine = smallWhole(YH470, WHOLE_470, WORDS_SMALL, SPECS_470, { ...BOOK_470, file: MODEL_FILES.combine470, others: smallOthers("319 327 395", "363", "365 366 K14 K15") });

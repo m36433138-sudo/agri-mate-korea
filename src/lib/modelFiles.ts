@@ -2,6 +2,9 @@
  * 3D 모형 파일. 이름에 내용의 지문이 붙는 묶음 파일로 내보내 기기에 오래 저장되게 한다 (public에 두면 열 때마다 새로 받는다).
  * 서버가 .glb를 줄여 보내지 않아 gzip으로 줄여 두고 여기서 푼다. three를 부르지 않으므로 어디서나 불러도 된다.
  */
+import combine470 from "@/assets/models/combine470.glb.gz?url";
+import combine5101 from "@/assets/models/combine5101.glb.gz?url";
+import combine570 from "@/assets/models/combine570.glb.gz?url";
 import combine6115 from "@/assets/models/combine6115.glb.gz?url";
 import combine6140 from "@/assets/models/combine6140.glb.gz?url";
 import axle from "@/assets/models/front-axle.glb.gz?url";
@@ -11,6 +14,8 @@ import shafts from "@/assets/models/shafts.glb.gz?url";
 import shafts6 from "@/assets/models/shafts6.glb.gz?url";
 import vp60 from "@/assets/models/vp60.glb.gz?url";
 import yh1150 from "@/assets/models/yh1150.glb.gz?url";
+import yh470 from "@/assets/models/yh470.glb.gz?url";
+import yh5101 from "@/assets/models/yh5101.glb.gz?url";
 import yh6115 from "@/assets/models/yh6115.glb.gz?url";
 import yh6140 from "@/assets/models/yh6140.glb.gz?url";
 import yh7115 from "@/assets/models/yh7115.glb.gz?url";
@@ -18,6 +23,9 @@ import yr06 from "@/assets/models/yr06.glb.gz?url";
 import yr08 from "@/assets/models/yr08.glb.gz?url";
 import yr6d from "@/assets/models/yr6d.glb.gz?url";
 import yr8d from "@/assets/models/yr8d.glb.gz?url";
+import combine470Picture from "@/assets/models/combine470.webp";
+import combine5101Picture from "@/assets/models/combine5101.webp";
+import combine570Picture from "@/assets/models/combine570.webp";
 import combine6115Picture from "@/assets/models/combine6115.webp";
 import combine6140Picture from "@/assets/models/combine6140.webp";
 import axlePicture from "@/assets/models/front-axle.webp";
@@ -27,6 +35,8 @@ import shaftsPicture from "@/assets/models/shafts.webp";
 import shafts6Picture from "@/assets/models/shafts6.webp";
 import vp60Picture from "@/assets/models/vp60.webp";
 import yh1150Picture from "@/assets/models/yh1150.webp";
+import yh470Picture from "@/assets/models/yh470.webp";
+import yh5101Picture from "@/assets/models/yh5101.webp";
 import yh6115Picture from "@/assets/models/yh6115.webp";
 import yh6140Picture from "@/assets/models/yh6140.webp";
 import yh7115Picture from "@/assets/models/yh7115.webp";
@@ -35,16 +45,17 @@ import yr08Picture from "@/assets/models/yr08.webp";
 import yr6dPicture from "@/assets/models/yr6d.webp";
 import yr8dPicture from "@/assets/models/yr8d.webp";
 
-export const MODEL_FILES = { yr8d, yr08, yr6d, yr06, vp60, combine6115, combine6140, yh6115, yh6140, yh7115, yh1150, axle, planting, planting6, shafts, shafts6 };
+export const MODEL_FILES = { yr8d, yr08, yr6d, yr06, vp60, combine6115, combine6140, combine5101, combine570, combine470, yh6115, yh6140, yh7115, yh5101, yh470, yh1150, axle, planting, planting6, shafts, shafts6 };
 /** 모형을 받는 동안 그 자리에 보일 그림: 처음 화면을 그대로 찍은 것이라 모형이 뜨면 자연스럽게 바뀐다 (모형을 고치면 다시 찍는다) */
-export const MODEL_PICTURES: Record<string, string> = { [yr8d]: yr8dPicture, [yr08]: yr08Picture, [yr6d]: yr6dPicture, [yr06]: yr06Picture, [vp60]: vp60Picture, [combine6115]: combine6115Picture, [combine6140]: combine6140Picture, [yh6115]: yh6115Picture, [yh6140]: yh6140Picture, [yh1150]: yh1150Picture, [yh7115]: yh7115Picture, [axle]: axlePicture, [planting]: plantingPicture, [planting6]: planting6Picture, [shafts]: shaftsPicture, [shafts6]: shafts6Picture };
+export const MODEL_PICTURES: Record<string, string> = { [yr8d]: yr8dPicture, [yr08]: yr08Picture, [yr6d]: yr6dPicture, [yr06]: yr06Picture, [vp60]: vp60Picture, [combine6115]: combine6115Picture, [combine6140]: combine6140Picture, [combine5101]: combine5101Picture, [combine570]: combine570Picture, [combine470]: combine470Picture, [yh5101]: yh5101Picture, [yh470]: yh470Picture, [yh6115]: yh6115Picture, [yh6140]: yh6140Picture, [yh1150]: yh1150Picture, [yh7115]: yh7115Picture, [axle]: axlePicture, [planting]: plantingPicture, [planting6]: planting6Picture, [shafts]: shaftsPicture, [shafts6]: shafts6Picture };
 const AT: Record<string, string> = {
   "/diagrams/yr8d3d": yr8d, "/diagrams/axle3d": axle, "/diagrams/planting3d": planting, "/diagrams/shafts3d": shafts,
   "/diagrams/yr6d3d": yr6d, "/diagrams/yr6d-axle3d": axle, "/diagrams/yr6d-planting3d": planting6, "/diagrams/yr6d-shafts3d": shafts6,
   "/diagrams/vp60-3d": vp60, "/diagrams/yh6115-3d": combine6115, "/diagrams/yh6115-head3d": yh6115, "/diagrams/yh1150-3d": yh1150,
   // 고른 모델의 모형 파일이 따로 있는 것
   "/diagrams/yr8d3d?m=YR08": yr08, "/diagrams/yr6d3d?m=YR06": yr06, "/diagrams/yh6115-3d?m=YH6140 / YH7140": combine6140, "/diagrams/yh6115-head3d?m=YH6140 / YH7140": yh6140,
-  "/diagrams/yh6115-head3d?m=YH7115": yh7115, "/diagrams/yh6115-head3d?m=YH7140": yh7115,
+  "/diagrams/yh6115-head3d?m=YH7115": yh7115, "/diagrams/yh6115-head3d?m=YH7140": yh7115, "/diagrams/yh6115-head3d?m=YH5101": yh5101, "/diagrams/yh6115-head3d?m=YH570": yh5101, "/diagrams/yh6115-head3d?m=YH470": yh470,
+  "/diagrams/yh6115-3d?m=YH5101": combine5101, "/diagrams/yh6115-3d?m=YH570": combine570, "/diagrams/yh6115-3d?m=YH470": combine470,
 };
 
 async function gunzip(b: ArrayBuffer): Promise<ArrayBuffer> {
