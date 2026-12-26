@@ -7,6 +7,7 @@ import { PLANTER_BOOKS } from "./planterBooks";
 import { PLANTER_NEAR } from "./planterNear";
 import { VP_BOOKS, type VpBook } from "./vpBooks";
 import { VP_NEAR } from "./vpNear";
+import { YH1150 } from "./yh1150";
 
 /**
  * 기계 전체 3D(이앙기 YR8D · YR6D · VP60, 콤바인 YH6115 · YH6140과 그 예취부)의 부위표: 부위(area) → 묶음(unit) → 부품책 도면(figs).
@@ -20,6 +21,7 @@ export type Unit = {
   area: string;
   name: string;
   hint: string;
+  /** 비어 있으면 등록된 도면이 없어 모양만 있는 묶음 (Machine.unlisted) */
   figs: string[];
   /** 한 도면을 두 묶음이 같이 쓸 때 이 묶음의 부품번호: 고르면 첫 번호를 도면에서 짚어 주고, 그 번호로 찾으면 이 묶음으로 간다 */
   parts?: string[];
@@ -75,6 +77,8 @@ export type Machine = {
   near?: Record<string, string>;
   /** 제목에 이름이 적혀 있지 않은 도면의 이름 */
   names?: Record<string, string>;
+  /** 등록된 도면이 없는 묶음을 골랐을 때의 설명 */
+  unlisted?: string;
   /** 같은 모형을 다른 부품책으로 보는 모델: 주소는 같고 ?m=모델이 붙는다 */
   version?: boolean;
 };
@@ -264,9 +268,9 @@ export const VP60: Machine = vpBook("VP60", {});
 export const [VP60DX, VP60SDX] = ["VP60DX", "VP60SDX"].map((m) => vpBook(m));
 
 /** 3D 화면마다 하나 */
-export const MACHINES: Machine[] = [YR8D, YR6D, VP60, YH6115_ALL, YH6115];
+export const MACHINES: Machine[] = [YR8D, YR6D, VP60, YH6115_ALL, YH6115, YH1150];
 /** 화면에서 고를 수 있는 모델까지 모두: 나온 순서대로. 같은 기종이면 전체가 예취부보다 먼저 */
-export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR08, YR6D, YR6DA, YR6DAG, YR06, VP60, VP60DX, VP60SDX, YH6115_ALL, YH6140_ALL, YH6115, YH7115, YH6140, YH7140];
+export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR08, YR6D, YR6DA, YR6DAG, YR06, VP60, VP60DX, VP60SDX, YH6115_ALL, YH6140_ALL, YH6115, YH7115, YH6140, YH7140, YH1150];
 /** 한 화면에서 바꿔 가며 보는 모델들 */
 export const versionsOf = <T extends { id: string }>(m: { id: string }, all: readonly T[]): T[] => all.filter((x) => x.id === m.id);
 
@@ -348,7 +352,7 @@ export function figIn(m: Machine, d: Titled): string | null {
 }
 /** 이 부품책의 도면인가 */
 export const inMachineBook = (m: Machine, d: Titled): boolean => figIn(m, d) !== null;
-const BOOKS: Record<string, string> = { E: "엔진", K: "커터", A: "어태치먼트" };
+const BOOKS: Record<string, string> = { E: "엔진", K: "커터", A: "어태치먼트", S: "스프레더" };
 /** 화면에 적을 그림 번호: E5 → 「엔진 5」 */
 export const figText = (fig: string): string => (BOOKS[fig[0]] ? `${BOOKS[fig[0]]} ${fig.slice(1)}` : fig);
 /** 「Fig.130」, 「엔진 Fig.5」 */

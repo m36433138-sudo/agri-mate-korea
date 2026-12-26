@@ -22,17 +22,11 @@ import cadquery as cq
 import numpy as np
 
 import yh6115 as head
-from soup import *  # noqa: F403
-from yh6115 import around, disc, flange, gon, hexbolt, loop, pill, ribs, sheet, slab, sprocket
+from kit import *  # noqa: F403
 
 NEW = "6140" in sys.argv[2:]
-RED, REDD, WHITE, BLACK, FRAME = head.RED, head.REDD, head.WHITE, head.BLACK, head.FRAME
-CASE, IRON, DARK, STEEL, BLADE = head.CASE, head.IRON, head.DARK, head.STEEL, head.BLADE
-TINE, RUBBER, GOLD, LAMP, AMBER, CHAIN, GREY, PLATE = head.TINE, head.RUBBER, head.GOLD, head.LAMP, head.AMBER, head.CHAIN, head.GREY, head.PLATE
-GLASS, MESHC, BODY, YELLOW, BLUE = (0.20, 0.27, 0.31), (0.33, 0.31, 0.28), (0.21, 0.225, 0.255), (0.88, 0.66, 0.12), (0.16, 0.30, 0.58)
-WIRE, BRASS, HOT, SILVER = (0.16, 0.16, 0.17), (0.78, 0.62, 0.30), (0.62, 0.52, 0.42), (0.80, 0.82, 0.84)
 
-mesh, nodes, made, bar_ = {}, [], {}, bar
+mesh, nodes, made = {}, [], {}
 
 
 def put(unit, *raws, fig=None):
@@ -47,133 +41,12 @@ def put(unit, *raws, fig=None):
     nodes.append((name, name, None))
 
 
-def bar(a, b, w, h, color, up=(0, 1, 0)):
-    """각관. up이 길이 방향과 나란하면 다른 쪽을 위로 본다."""
-    d = np.asarray(b, float) - np.asarray(a, float)
-    if np.linalg.norm(np.cross(d / np.linalg.norm(d), up)) < 0.05:
-        up = (1, 0, 0) if abs(d[0]) < np.linalg.norm(d) * 0.7 else (0, 1, 0)
-    return bar_(a, b, w, h, color, up)
-
-
-def side(points, z0, z1, color):
-    """옆에서 본 윤곽 (x, y)을 z0..z1 두께로."""
-    return slab(points, min(z0, z1), max(z0, z1), color, "z")
-
-
-def flat(points, y0, y1, color):
-    """위에서 본 윤곽 (x, z)을 y0..y1 두께로."""
-    return slab(points, y0, y1, color)
-
-
-def front(points, x0, x1, color):
-    """앞에서 본 윤곽 (z, y)을 x0..x1 두께로."""
-    r = slab(points, 0, x1 - x0, color, "z")           # (z, y, x) → (x, y, z)
-    return Raw(r.p[:, ::-1] + (x0, 0, 0), r.n[:, ::-1], r.c, r.t[:, ::-1])
-
-
-def loft(rows, color, caps=True):
-    """닫힌 단면들을 이은 모양. 단면마다 점 수가 같아야 한다. 바깥이 앞면이 되게 스스로 고친다."""
-    g = np.array([[*r, r[0]] for r in rows], float)
-    s = surf(g, lambda i, j: color)
-    mid = np.array([np.mean(r, axis=0) for r in rows]).mean(0)
-    a = s.p[s.t]
-    vol = np.einsum("ij,ij->i", np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]), a.mean(1) - mid).sum()
-    if vol < 0:
-        s = Raw(s.p, -s.n, s.c, s.t[:, ::-1])
-    out = [s]
-    if caps:
-        for r, other in ((rows[0], rows[1]), (rows[-1], rows[-2])):
-            p = np.asarray(r, float)
-            n = np.cross(p[1] - p[0], p[2] - p[0]) + 1e-9
-            for i in range(2, len(p) - 1):
-                n = n + np.cross(p[i] - p[0], p[i + 1] - p[0])
-            n /= np.linalg.norm(n)
-            if n @ (p.mean(0) - np.mean(other, axis=0)) < 0:
-                p, n = p[::-1], -n
-            out.append(Raw(p, np.tile(n, (len(p), 1)), color, [(0, i, i + 1) for i in range(1, len(p) - 1)]))
-    return join(out)
-
-
-def belt(wheels, z, w=16, t=10, color=RUBBER, n=12):
-    """바퀴들(x, y, 반지름)을 감은 벨트: 바깥 껍질."""
-    pts = [(x + (r + t / 2) * math.cos(a), y + (r + t / 2) * math.sin(a)) for x, y, r in wheels for a in np.arange(n * 2) * math.pi / n]
-    h = convex(pts)
-    return join([bar((*a, z), (*b, z), w, t, color, np.cross((0, 0, 1), (*(np.asarray(b) - a), 0))) for a, b in zip(h, h[1:] + h[:1])])
-
-
-def convex(points):
-    p = sorted(set((round(x, 2), round(y, 2)) for x, y in points))
-    half = []
-    for row in (p, p[::-1]):
-        h = []
-        for q in row:
-            while len(h) > 1 and (h[-1][0] - h[-2][0]) * (q[1] - h[-2][1]) - (h[-1][1] - h[-2][1]) * (q[0] - h[-2][0]) <= 0:
-                h.pop()
-            h.append(q)
-        half += h[:-1]
-    return half
-
-
-def pulley(x, y, r, z0, z1, color=IRON, grooves=1, hub=None, n=26, axis=(0, 0, 1), at=None):
-    """벨트 풀리: 홈이 있는 바퀴와 허브."""
-    w = (z1 - z0) / grooves
-    prof = [(0, z0 + w * 0.12), (r * 0.8, z0 + w * 0.12), (r * 0.82, z0)]
-    for i in range(grooves):
-        a = z0 + w * i
-        prof += [(r, a), (r, a + w * 0.12), (r * 0.9, a + w * 0.5), (r, a + w * 0.88)]
-    prof += [(r, z1), (r * 0.82, z1), (r * 0.8, z1 - w * 0.12), (0, z1 - w * 0.12)]
-    c = (x, y, 0) if at is None else at
-    h = hub or max(16, r * 0.24)
-    return join(spin(prof, color, c, axis, n), drum(h, z0 - 6, z1 + 8, STEEL, c, axis, 14))
-
-
-def vloop(points, z, pitch, w, h, color, **k):
-    """옆에서 본 길 (x, y)을 도는 체인."""
-    return loop([(x, y) for x, y in points], -z, pitch, w, h, color, **k).turn((1, 0, 0), -90)
-
-
-def screw(a, b, r, pitch, color, core=None, n=14, t=3):
-    """오거: 축과 나사 날개."""
-    a, b = np.asarray(a, float), np.asarray(b, float)
-    ln = np.linalg.norm(b - a)
-    d = (b - a) / ln
-    u = np.cross(d, (0, 1, 0) if abs(d[1]) < 0.9 else (1, 0, 0)); u /= np.linalg.norm(u)
-    v = np.cross(d, u)
-    k = max(8, int(ln / pitch * n))
-    core = core or r * 0.28
-    th = np.arange(k + 1) * 2 * math.pi / n
-    s = np.linspace(0, ln, k + 1)
-    ring = np.cos(th)[:, None] * u + np.sin(th)[:, None] * v
-    inner, outer = a + d * s[:, None] + ring * core * 0.9, a + d * s[:, None] + ring * r
-    g = np.stack([inner, outer], 1)
-    f = surf(g, lambda i, j: color)
-    back = Raw(f.p + d * t, -f.n, f.c, f.t[:, ::-1])
-    return join(sweep([a, b], core, STEEL, 10), f, back)
-
-
-def shell(points, z0, z1, color, t=4):
-    """옆에서 본 꺾인 선 (x, y)을 z0..z1로 민 얇은 판 (덮개, 홈통)."""
-    return join([sheet([(*a, z0), (*b, z0), (*b, z1), (*a, z1)], color, t) for a, b in zip(points, points[1:])])
-
-
-def nut(x, y, z, s=1, r=9, color=GOLD):
-    return hexbolt((x, y, z), (0, 0, s), r, 8, color)
-
-
 # ══ 예취부: 자세한 모형을 부위마다 하나로 ══════════════════════════════════
 HEAD = {
     "hcover": "topcover sidecover lamps sidebox", "hdivider": "divider rdivider sideguide", "hpick": "pickl pickc pickr pickchain pickshaft pickcase pickspeed",
     "hframe": "frame topframe", "hcutter": "knifel knifer crankl crankr", "hdrive": "input icase tcase lcase rcase column leftlow lowdrive vertdrive rakedrive auxdrive",
     "hstar": "starl starcl starcr starr framel framecl framecr framer rakecase", "hlow": "lowr lowc lowl lowguide", "hupper": "upr upc upl guider guidec guidel holdguide", "htail": "vert vertguide aux auxframe link",
 }
-
-
-def keep(r, ok):
-    """가운데가 ok인 삼각형만."""
-    t = r.t[ok(r.p[r.t].mean(1))]
-    used = np.unique(t)
-    at = np.zeros(len(r.p), int); at[used] = np.arange(len(used))
-    return Raw(r.p[used], r.n[used], r.c[used], at[t])
 
 
 def bundle():
@@ -265,7 +138,7 @@ TZ, TW = 575.0, 500.0                                  # 크롤러 가운데 · 
 FS, RI = (1000.0, 372.0, 186.0), (2830.0, 292.0, 172.0)   # 스프로킷(앞), 아이들러(뒤)
 RX = [1190, 1390, 1650, 1850, 2050, 2250, 2480, 2660]  # 트랙롤러 8개 (둘씩 이퀄라이저에)
 RY = 142.0
-track = head.smooth(convex([(FS[0] + FS[2] * math.cos(a), FS[1] + FS[2] * math.sin(a)) for a in np.linspace(0, 6.28, 40)] + [(RI[0] + RI[2] * math.cos(a), RI[1] + RI[2] * math.sin(a)) for a in np.linspace(0, 6.28, 40)]
+track = smooth(convex([(FS[0] + FS[2] * math.cos(a), FS[1] + FS[2] * math.sin(a)) for a in np.linspace(0, 6.28, 40)] + [(RI[0] + RI[2] * math.cos(a), RI[1] + RI[2] * math.sin(a)) for a in np.linspace(0, 6.28, 40)]
                            + [(RX[0] + 90 * math.cos(a), RY + 90 * math.sin(a)) for a in np.linspace(3.2, 4.8, 9)] + [(RX[-1] + 90 * math.cos(a), RY + 90 * math.sin(a)) for a in np.linspace(4.6, 6.2, 9)]), 92)
 tr = []
 mid = track.mean(0)
@@ -289,13 +162,6 @@ sp += [nut(FS[0] + 72 * math.cos(a), FS[1] + 72 * math.sin(a), TZ + 34, 1, 11) f
 put("wheels", both(*sp), fig="287")
 
 
-def roller(x, y, r, z0, z1, color=IRON, n=22):
-    """가운데가 파인 바퀴 한 쌍."""
-    m, w = (z0 + z1) / 2, (z1 - z0) * 0.26
-    c = (x, y, 0)
-    return join(spin([(0, z0 + 16), (r * 0.45, z0 + 16), (r * 0.72, z0 + 6), (r * 0.86, z0), (r, z0), (r, z0 + w), (r * 0.5, z0 + w + 14), (r * 0.5, z1 - w - 14), (r, z1 - w), (r, z1), (r * 0.86, z1), (r * 0.72, z1 - 6), (r * 0.45, z1 - 16), (0, z1 - 16)], color, c, n=n), drum(r * 0.3, z1 - 16, z1 + 6, STEEL, c, n=12))
-
-
 put("wheels", both(roller(RI[0], RI[1], RI[2], TZ - 105, TZ + 105, IRON, 28), *[bar((RI[0], RI[1], TZ + s * 128), (2480, 330, TZ + s * 128), 16, 90, FRAME) for s in (-1, 1)], bar((2470, 330, TZ), (2700, 312, TZ), 90, 80, FRAME), drum(24, TZ - 140, TZ + 140, STEEL, (*RI[:2], 0), n=12)), fig="283")
 put("wheels", both(*[roller(x, RY, 88, TZ - 100, TZ + 100) for x in (RX[0], RX[-1])]), fig="284")
 put("wheels", both(*[roller(x, RY, 88, TZ - 100, TZ + 100) for x in RX[1:-1]], *[g for a, b in ((1, 2), (3, 4), (5, 6)) for g in (side([(RX[a] - 40, RY + 18), (RX[a] - 30, RY - 26), (RX[b] + 30, RY - 26), (RX[b] + 40, RY + 18), ((RX[a] + RX[b]) / 2 + 50, RY + 96), ((RX[a] + RX[b]) / 2 - 50, RY + 96)], TZ - 30, TZ + 30, FRAME), drum(26, TZ - 60, TZ + 60, STEEL, ((RX[a] + RX[b]) / 2, RY + 66, 0), n=12))]), fig="285")
@@ -305,15 +171,6 @@ put("trackframe", both(bar((1150, 300, TZ), (2530, 300, TZ), 110, 130, FRAME), s
                        *[bar((x, 340, 330), (x, 340, TZ - 40), 90, 60, FRAME) for x in (1300, 2350)]), fig="281")
 arm = lambda x, s: join(disc(48, 255, 360, FRAME, (x, 470, 0), (0, 0, 1), 18), side([(x - 30, 430), (x + 30, 510), (x + 150 * s, 420), (x + 160 * s, 340), (x + 110 * s, 330)], 280, 330, FRAME), drum(24, -200, 300, STEEL, (x, 470, 0), n=14))
 put("swing", both(arm(1300, 1), arm(2350, 1), *[side([(x - 34, 480), (x + 34, 480), (x + 24, 640), (x - 24, 640)], 196, 226, IRON) for x in (1300, 2350)]), fig="290")
-
-
-def cylinder(a, b, r, color=BLACK, rod=0.42, k=0.6):
-    """유압 실린더: 통과 봉, 양 끝 고리."""
-    a, b = np.asarray(a, float), np.asarray(b, float)
-    d = (b - a) / np.linalg.norm(b - a)
-    m = a + (b - a) * k
-    s = np.cross(d, (0, 1, 0) if abs(d[1]) < 0.9 else (0, 0, 1)); s /= np.linalg.norm(s)
-    return join(sweep([a + d * r * 0.6, m], r, color, 16), sweep([m - d * 14, m], r * 1.14, color, 16), sweep([m, b - d * r * 0.6], r * rod, SILVER, 12), *[drum(r * 0.72, -r * 0.7, r * 0.7, color, p, s, 14) for p in (a, b)], sweep([a + d * r * 1.6 + s * r, a + d * r * 1.6 + s * r * 1.7], r * 0.3, BRASS, 8))
 
 
 put("swing", both(cylinder((1330, 610, 211), (1700, 600, 211), 36), cylinder((2380, 610, 211), (2750, 600, 211), 36), *[block(x - 30, x + 30, 560, 640, 180, 244, FRAME) for x in (1730, 2780)]), fig="291")
@@ -336,40 +193,6 @@ if NEW:
     EC = [(1840, 640), (1840, 1930), (1290, 1930), (1190, 1720), (1040, 1430), (930, 1180), (905, 1000), (980, 760), (1100, 660), (1240, 640)]
 else:
     EC = [(1800, 650), (1800, 1440), (1735, 1500), (1500, 1712), (1270, 1720), (1140, 1690), (1030, 1590), (950, 1430), (880, 1200), (846, 1040), (846, 716)]
-
-
-def rim(points, z, h, color, top=0.0):
-    """겉 커버: 윤곽을 안으로 조금 들인 볼록한 판 (바깥이 오른쪽)."""
-    p = np.asarray(points, float); c = p.mean(0)
-    k = lambda f: [(*(c + (q - c) * f), 0) for q in p]
-    rows = [[(x, y, z + dz) for x, y, _ in k(f)] for f, dz in ((1, h), (1, h * 0.3), (0.975, 0))]
-    return loft(rows, color, False), rows[-1]
-
-
-def disc_hole(points, z, c, r, color, n=40):
-    """바깥 윤곽과 둥근 구멍 사이를 채운 판 (오른쪽을 본다)."""
-    p = [np.asarray(q[:2], float) for q in points]
-    ring = []
-    for i in range(n):                                 # 각도마다 바깥 윤곽과 만나는 곳
-        a = 2 * math.pi * i / n
-        d = np.array((math.cos(a), math.sin(a)))
-        best = None
-        for u, v in zip(p, p[1:] + p[:1]):
-            m = np.array([d, u - v]).T
-            if abs(np.linalg.det(m)) < 1e-9:
-                continue
-            t, s = np.linalg.solve(m, u - c)
-            if t > 0 and -1e-6 <= s <= 1 + 1e-6:
-                best = max(best or 0, t)
-        ring.append((c + d * r, c + d * best))
-    for q in p:                                        # 모서리가 잘리지 않게
-        a = math.atan2(*(q - c)[::-1]) % (2 * math.pi)
-        ring.append((c + (q - c) / np.linalg.norm(q - c) * r, q))
-    ring.sort(key=lambda x: math.atan2(*(x[0] - c)[::-1]) % (2 * math.pi))
-    out = []
-    for (a, b), (e, f) in zip(ring, ring[1:] + ring[:1]):
-        out.append(sheet([(*a, z), (*b, z), (*f, z), (*e, z)], color, 5))
-    return join(out)
 
 
 ec, edge = rim(EC, -1100, 34, WHITE)
@@ -532,15 +355,6 @@ put("suction", z2(SX, SY, 92, 790, 850, CASE, 26, 10), z2(SX, SY, 52, 850, 886, 
 # ══ 짚 배출 · 커터 ═══════════════════════════════════════════════════════
 sa, sb = np.array((2640.0, 1740.0, 800.0)), np.array((3560.0, 1890.0, 340.0))   # 짚 배출 체인의 앞 · 뒤 끝
 ta, tb = np.array((2700.0, 1840.0, 200.0)), np.array((3520.0, 1900.0, 130.0))   # 이삭 끝 쪽
-
-
-def run(a, b, r, y, lug, color, pitch=48):
-    """두 자리 사이를 비스듬히 도는 배출 체인."""
-    ln = np.linalg.norm((b - a)[[0, 2]])
-    c = loop(around([(0, 0), (ln, 0)], r), 0, pitch, 12, 24, color, lug, 1, color)
-    d = b - a
-    c = c.turn((0, 0, 1), math.degrees(math.atan2(d[1], ln)))
-    return c.turn((0, 1, 0), -math.degrees(math.atan2(d[2], d[0]))).move(*(a + (0, y, 0)))
 
 
 put("strawchain", run(sa, sb, 52, 0, 46, CHAIN), bar(sa, sb, 60, 26, PLATE), disc(50, -10, 10, GREY, sa, n=16), disc(50, -10, 10, GREY, sb, n=16), bar(sa + (40, 34, 0), sb + (-40, 34, 0), 90, 8, FRAME), fig="195")
@@ -799,13 +613,6 @@ put("augerdrive", side([(1390, 690), (1450, 690), (1450, 1010), (1400, 1010)], -
 
 # ══ 전장 · 주유장치 ═══════════════════════════════════════════════════════
 put("battery", block(600, 850, 650, 850, -990, -830, BLACK, 8), block(596, 854, 850, 880, -994, -826, DARK, 6), *[disc(13, 880, 900, STEEL, (x, 0, -860), n=12) for x in (640, 810)], bar((590, 896, -910), (860, 896, -910), 30, 10, FRAME), *[tube([(x, 900, -860), (x, 940, -860), (x + 60, 960, -760), (EX - 230, EY - 40, -520)], 9, c, 40, 8) for x, c in ((640, WIRE), (810, (0.6, 0.1, 0.1)))], block(560, 880, 640, 652, -1000, -820, FRAME), fig="321")
-
-
-def plugs(path, k, r=9, color=WIRE, size=17):
-    """배선 묶음: 길을 따라 커넥터가 달린 전선."""
-    q = curve(path, 40)
-    at = q[np.linspace(3, len(q) - 4, k).astype(int)]
-    return [sweep(q, r, color, 8), *[g for i, p in enumerate(at) for g in (sweep([p, p + (0, 34 * (1 if i % 2 else -1), 20)], r * 0.5, color, 6), block(*[v for c, h in zip(p + (0, 44 * (1 if i % 2 else -1), 24), (size, size * 0.7, size * 0.8)) for v in (c - h, c + h)], GREY if i % 3 else TINE, 3))]]
 
 
 put("harness", *plugs([(560, 990, -900), (620, 960, -500), (700, 960, -100), (780, 940, 240), (1180, 660, 330), (2000, 668, 240), (3300, 668, 220)], 14, 13), fig="322")

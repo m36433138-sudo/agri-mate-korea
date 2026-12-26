@@ -25,14 +25,11 @@ import sys
 import cadquery as cq
 import numpy as np
 
+from kit import CASE, CHAIN, GREY, PLATE, IRON, DARK, STEEL, BLADE, TINE, RUBBER, GOLD, LAMP, AMBER, RED, REDD, WHITE, BLACK, FRAME, around, disc, flange, gon, hexbolt, loop, pill, sheet, slab, sprocket
 from soup import *  # noqa: F403
 
 NEW, SEVEN = "6140" in sys.argv[2:], "7" in sys.argv[2:]
-RED, REDD, WHITE, BLACK, FRAME = (0.60, 0.035, 0.10), (0.48, 0.03, 0.08), (0.90, 0.905, 0.90), (0.125, 0.13, 0.145), (0.175, 0.185, 0.21)
-CASE, IRON, DARK, STEEL, BLADE = (0.62, 0.65, 0.67), (0.36, 0.39, 0.43), (0.24, 0.26, 0.29), (0.70, 0.72, 0.75), (0.78, 0.80, 0.82)
 LATCH = (0.68, 0.70, 0.71)
-TINE, RUBBER, GOLD, LAMP, AMBER = (0.86, 0.86, 0.82), (0.10, 0.105, 0.12), (0.80, 0.70, 0.42), (0.86, 0.90, 0.95), (0.95, 0.52, 0.10)
-CHAIN, GREY, PLATE = (0.42, 0.40, 0.36), (0.52, 0.55, 0.58), (0.30, 0.32, 0.35)
 
 # 7조가 6조보다 넓은 만큼 (왼쪽, 오른쪽). T자(Fig.29)를 6조 것(Fig.19)과 같은 비율로 놓고 쟀다: 목을 기준으로 왼쪽 팔이 훨씬 길다
 WL, WR = (190.0, 65.0) if SEVEN else (0.0, 0.0)
@@ -88,80 +85,6 @@ def Q(u, n, z=0.0):
     return np.array([BORE[0] + u * math.cos(a) - n * math.sin(a), BORE[1] + u * math.sin(a) + n * math.cos(a), z])
 
 
-def slab(points, a, b, color, axis="y"):
-    """윤곽을 a..b 두께로 민 판. axis가 y면 (x, z) 윤곽, z면 (x, y) 윤곽. 오목해도 된다."""
-    p = np.asarray(points, float)
-    if np.sum(p[:, 0] * np.roll(p[:, 1], -1) - np.roll(p[:, 0], -1) * p[:, 1]) < 0:
-        p = p[::-1]
-    tri, left = [], list(range(len(p)))
-    cross = lambda i, j, k: (p[j][0] - p[i][0]) * (p[k][1] - p[i][1]) - (p[j][1] - p[i][1]) * (p[k][0] - p[i][0])
-    while len(left) > 3:
-        for m in range(len(left)):
-            i, j, k = left[m - 1], left[m], left[(m + 1) % len(left)]
-            if cross(i, j, k) > 1e-9 and not any(cross(i, j, q) >= 0 and cross(j, k, q) >= 0 and cross(k, i, q) >= 0 for q in left if q not in (i, j, k)):
-                tri.append((i, j, k)); left.pop(m); break
-        else:
-            left.pop()
-    tri.append(tuple(left))
-    at = (lambda q, t: np.array([q[0], t, q[1]])) if axis == "y" else (lambda q, t: np.array([q[0], q[1], t]))
-    up = np.array((0, 1, 0) if axis == "y" else (0, 0, 1), float)
-    lo, hi = np.array([at(q, a) for q in p]), np.array([at(q, b) for q in p])
-    def face(pts, n, t):
-        t = [x if np.cross(pts[x[1]] - pts[x[0]], pts[x[2]] - pts[x[0]]) @ n > 0 else x[::-1] for x in t]
-        return Raw(pts, np.tile(n, (len(pts), 1)), color, t)
-    out = [face(hi, up, tri), face(lo, -up, tri)]
-    for i in range(len(p)):
-        j = (i + 1) % len(p)
-        e = np.array([lo[i], lo[j], hi[j], hi[i]])
-        d = p[j] - p[i]
-        n = at((d[1], -d[0]), 0.0)
-        n = n / np.linalg.norm(n)
-        out.append(face(e, n, [(0, 1, 2), (0, 2, 3)]))
-    return join(out)
-
-
-def pill(a, b, ra, rb, n=10):
-    """두 원을 감싼 윤곽 (체인케이스, 벨트 덮개)."""
-    a, b = np.asarray(a, float), np.asarray(b, float)
-    t = math.atan2(*(b - a)[::-1])
-    h = math.acos((ra - rb) / np.linalg.norm(b - a))
-    arc = lambda c, r, s, e: [(c[0] + r * math.cos(x), c[1] + r * math.sin(x)) for x in np.linspace(s, e, n)]
-    return arc(a, ra, t + h, t + 2 * math.pi - h) + arc(b, rb, t - h, t + h)
-
-
-def gon(c, r, n, start=0.0):
-    return [(c[0] + r * math.cos(start + 2 * math.pi * i / n), c[1] + r * math.sin(start + 2 * math.pi * i / n)) for i in range(n)]
-
-
-def disc(r, a, b, color, at, axis=(0, 1, 0), n=20, c=0.0):
-    return drum(r, a, b, color, at, axis, n, c)
-
-
-def hexbolt(at, axis, r=9, h=9, color=GOLD):
-    return drum(r, 0, h, color, at, axis, 6)
-
-
-def ribs(at, r, length, axis, k, color, w=7):
-    """주물 관의 테."""
-    a = np.asarray(axis, float) / np.linalg.norm(axis)
-    return [disc(r + 5, -w / 2, w / 2, color, np.asarray(at, float) + a * length * (i + 0.5) / k, a, 18) for i in range(k)]
-
-
-def flange(at, axis, size, t, color, up=(0, 1, 0), bolts=True):
-    """네 귀가 있는 네모 플랜지."""
-    a = np.asarray(axis, float) / np.linalg.norm(axis)
-    at = np.asarray(at, float)
-    s = np.cross(a, up); s /= np.linalg.norm(s); v = np.cross(s, a)
-    out = [bar(at - a * t / 2, at + a * t / 2, size, size * 0.72, color, up), bar(at - a * t / 2, at + a * t / 2, size * 0.72, size, color, up)]
-    for i in (-1, 1):
-        for j in (-1, 1):
-            p = at + (s * i + v * j) * size * 0.39
-            out.append(disc(size * 0.125, -t / 2 - 1, t / 2 + 1, color, p, a, 12))
-            if bolts:
-                out.append(hexbolt(p + a * (t / 2 + 1), a, 8, 8))
-    return join(out)
-
-
 def wheel_star(r, tip, t, color, teeth=12):
     """스타휠: 날이 한쪽으로 살짝 굽은 고무 바퀴 (가운데는 뚫려 허브가 보인다)."""
     pts = []
@@ -171,67 +94,6 @@ def wheel_star(r, tip, t, color, teeth=12):
         for k, q in ((-0.36, r), (-0.16, r + (tip - r) * 0.55), (0.02, tip), (0.16, tip - 4), (0.22, r + (tip - r) * 0.5), (0.36, r)):
             pts.append((q * math.cos(a + s * k), q * math.sin(a + s * k)))
     return slab(pts, 0, t, color)
-
-
-def sprocket(r, t, color, at, teeth, axis=(0, 1, 0), hub=0.0):
-    pts = []
-    for i in range(teeth):
-        a, s = 2 * math.pi * i / teeth, 2 * math.pi / teeth
-        for k, q in ((-0.3, r * 0.84), (-0.12, r), (0.12, r), (0.3, r * 0.84)):
-            pts.append((q * math.cos(a + s * k), q * math.sin(a + s * k)))
-    w = slab(pts, -t / 2, t / 2, color)
-    if hub:
-        w = join(w, disc(hub, -t, t, color, (0, 0, 0), n=14))
-    a = np.asarray(axis, float) / np.linalg.norm(axis)
-    d = np.cross((0, 1, 0), a)
-    if np.linalg.norm(d) > 1e-6:
-        w = w.turn(d, math.degrees(math.acos(max(-1, min(1, a[1])))))
-    return w.move(*at)
-
-
-def smooth(points, k):
-    """닫힌 길을 k 간격으로 고르게."""
-    p = np.asarray(points, float)
-    p = np.vstack([p, p[:1]])
-    s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
-    m = max(6, int(round(s[-1] / k)))
-    at = np.arange(m) * s[-1] / m
-    return np.stack([np.interp(at, s, p[:, i]) for i in range(p.shape[1])], 1)
-
-
-def loop(points, y, pitch, w, h, color, lug=0.0, every=2, lugc=None, side=1):
-    """(x, z) 닫힌 길을 도는 체인. lug면 바깥쪽으로 삼각 돌기 (하부반송 체인)."""
-    q = smooth(points, pitch)
-    c = q.mean(0)
-    area = np.sum(q[:, 0] * np.roll(q[:, 1], -1) - np.roll(q[:, 0], -1) * q[:, 1])
-    out = []
-    for i in range(len(q)):
-        a, b = q[i], q[(i + 1) % len(q)]
-        d = (b - a) / np.linalg.norm(b - a)
-        n = np.array([d[1], -d[0]]) * (1 if area > 0 else -1) * side
-        a3, b3 = np.array([a[0] + d[0] * 2, y, a[1] + d[1] * 2]), np.array([b[0] - d[0] * 2, y, b[1] - d[1] * 2])
-        out.append(bar(a3, b3, w, h, color))
-        if lug and i % every == 0:
-            m = (a + b) / 2
-            base, tip = m + n * w * 0.4, m + n * (w * 0.5 + lug)
-            out.append(slab([base - d * pitch * 0.42, base + d * pitch * 0.42, tip], y - h * 0.42, y + h * 0.42, lugc or color))
-    return join(out)
-
-
-def around(path, r):
-    """길 양쪽을 감싼 윤곽: 체인이 도는 자리 (양 끝은 둥글게)."""
-    p = [np.asarray(q, float) for q in path]
-    left, right = [], []
-    for i, q in enumerate(p):
-        d = (p[min(i + 1, len(p) - 1)] - p[max(i - 1, 0)])
-        d = d / np.linalg.norm(d)
-        n = np.array([-d[1], d[0]])
-        left.append(q + n * r); right.append(q - n * r)
-    def cap(c, d):
-        t = math.atan2(d[1], d[0])
-        return [c + r * np.array([math.cos(t + x), math.sin(t + x)]) for x in np.linspace(-math.pi / 2, math.pi / 2, 7)[1:-1]]
-    d0, d1 = p[0] - p[1], p[-1] - p[-2]
-    return right + cap(p[-1], d1) + left[::-1] + cap(p[0], d0)
 
 
 # ══ 예취 프레임 (Fig.57): 가로대, 분초간 7개, 픽업 받침, 옆판 ══════════════════
@@ -745,17 +607,6 @@ if SEVEN:
     put("upc", deck(disc(20, HS + 126, NF - 60, STEEL, (US, 0, ONE), n=14), slab(pill((US, ONE), (UF, ZF), 58, 74, 11), NF - 62, NF - 22, PLATE), slab(pill((US, ONE), (UF, ZF), 66, 82, 11), NF - 46, NF - 38, PLATE), disc(40, NF - 22, NF - 6, PLATE, (US, 0, ONE), n=18), slab(house, NF - 20, NF - 12, PLATE), slab(house, NF + 78, NF + 84, PLATE), disc(34, NF - 12, NF + 78, GREY, (UF, 0, ZF), n=18), ringed(60, 8, GREY, (UF, NF + 34, ZF), (0, 1, 0), 26, 8), disc(28, NF + 84, NF + 98, STEEL, (UF, 0, ZF), n=16), *[disc(9, NF - 12, NF + 78, STEEL, (UF + 84 * math.cos(q), 0, ZF + 84 * math.sin(q)), n=8) for q in (-1.3, 0.2, 1.3)]), *fingers)
 else:
     put("upc", *upper(UPC, -1, 74), deck(disc(34, HS + 90, 440, CASE, (-8, 0, ZS), n=18), disc(52, HS + 90, HS + 104, CASE, (-8, 0, ZS), n=18)))
-
-
-def sheet(points, color, t=4):
-    """얇은 판 하나 (네모나 세모, 양면)."""
-    p = np.asarray(points, float)
-    n = np.cross(p[1] - p[0], p[2] - p[0]); n /= np.linalg.norm(n)
-    out = []
-    for s in (1, -1):
-        tri = [(0, i, i + 1) for i in range(1, len(p) - 1)]
-        out.append(Raw(p + n * s * t / 2, np.tile(n * s, (len(p), 1)), color, tri if s > 0 else [x[::-1] for x in tri]))
-    return join(out)
 
 
 ur = [Q(*q) for q in UPR]

@@ -189,6 +189,7 @@ export default function Machine3dPage({ id }: { id: string }) {
         <div className="space-y-4">
           {spec && <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">{spec.note}</p>}
           {unit ? (
+            !unit.figs.length ? <p className="rounded-xl border bg-card px-3 py-4 text-sm text-muted-foreground">{machine.unlisted}</p> :
             <BookSheet key={fig ?? "none"} label={labelOf(fig ?? unit.figs[0])} name={fig ? nameOf(fig) : ""} sheets={(fig && own.get(fig)) || NO_SHEETS} loading={isLoading} missing="등록된 도면을 찾지 못했어요"
               code={code} onOpen={openDiagram}
               onSpot={(h, name) => { setPicked(name); go({ f: fig, p: h.part_code }, true); setDetail(true); }} />
@@ -201,7 +202,7 @@ export default function Machine3dPage({ id }: { id: string }) {
                   <li key={u.key}>
                     <button type="button" onClick={() => { pick(u.key); canvas.current?.focus(u.key); }} className={row}>
                       <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{u.name}</span><span className="block truncate text-xs text-muted-foreground">{u.hint}</span></span>
-                      <span className="shrink-0 text-xs text-muted-foreground">{figName(u.figs[0])}{u.figs.length > 1 && ` 외 ${u.figs.length - 1}장`}</span>
+                      <span className="shrink-0 text-xs text-muted-foreground">{u.figs.length ? figName(u.figs[0]) : "도면 없음"}{u.figs.length > 1 && ` 외 ${u.figs.length - 1}장`}</span>
                     </button>
                   </li>
                 )) : machine.areas.map((a) => (
