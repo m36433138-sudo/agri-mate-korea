@@ -36,6 +36,8 @@ const FIGS: Record<string, [string, string]> = {};
 const u = (area: string, key: string, name: string, hint: string, a: string, b: string, more: Partial<Unit> = {}): Unit => { FIGS[key] = [a, b]; return { key, area, name, hint, figs: [], ...more }; };
 const COVER = { cover: true }, INSIDE = { inside: true };
 
+/** 발통의 바퀴 수 (한쪽): 책의 트랙롤러 · 이퀄라이저 · 캐리어롤러 · 크롤러가이드 도면의 수량 칸을 둘로 나눈 것 */
+const ROLLERS = (track: number, eq: number, carrier: number, guide: number) => `한쪽에 트랙롤러 ${track} · 이퀄라이저 ${eq} · 캐리어롤러 ${carrier} · 가이드 ${guide}, 스프로킷과 아이들러`;
 const UNITS: Unit[] = [
   u("cab", "roof", "캐빈 지붕", "지붕 덮개와 안쪽 천장", "297 298", "293 294", COVER),
   u("cab", "cabframe", "캐빈 몸체", "기둥과 바닥, 작업등, 방진고무", "299 308", "285+290+296 302"),
@@ -72,7 +74,7 @@ const UNITS: Unit[] = [
   u("mission", "drivebelt", "주행 구동벨트", "엔진에서 미션으로 가는 벨트와 텐션", "204", "206", INSIDE),
 
   u("track", "crawler", "크롤러", "고무 크롤러", "289", "279"),
-  u("track", "wheels", "스프로킷 · 롤러", "스프로킷, 아이들러, 트랙롤러, 이퀄라이저, 캐리어롤러, 가이드", "287 283 284 285 288 286", "277 273 274 275 278 276"),
+  u("track", "wheels", "스프로킷 · 롤러", ROLLERS(4, 2, 2, 2), "287 283 284 285 288 286", "277 273 274 275 278 276"),
   u("track", "trackframe", "트랙프레임", "롤러를 잡는 좌우 틀", "281+282", "272"),
   u("track", "swing", "스윙(수평제어)", "기체를 올리고 내리는 암과 실린더", "290+292 291+293", "280 281", INSIDE),
   u("track", "chassis", "섀시프레임", "기체 바닥 틀, 머드가이드, 미션 취부", "275+276 279 280", "268 270 271"),
@@ -159,7 +161,7 @@ export const YH6115_ALL: Machine = {
 export const YH6140_ALL: Machine = {
   ...YH6115_ALL, version: true, file: MODEL_FILES.combine6140, model: "YH6140 / YH7140", label: "YH6140",
   book: { parts: { "": "" }, also: { "YH6140/7140": "K" } },
-  units: [...headOf(YH6140, YH7140), ...unitsOf(1)],
+  units: [...headOf(YH6140, YH7140), ...unitsOf(1).map((x) => (x.key === "wheels" ? { ...x, hint: ROLLERS(5, 2, 2, 3) } : x))],
   others: [{ name: "예취 페달 · 배선, 반송체인 한 벌", figs: split("310 317 356 357") }, { name: "부대품 · 설명서", figs: split("349 350") }, { name: "명판", figs: split("351 352 K14 K15") }],
   // 커터 책은 제목이 모두 「커터」다: YH6115의 커터 책과 그림마다 부품번호를 견줘 차례가 같은 것을 보고 이름을 적었다
   names: Object.fromEntries("프레임 구동 저속축 고속축 변속축 스크레이퍼 본체커버 사이드커버 하부커버 상부커버 알람 취부 절환암 명판 안전명판".split(" ").map((n, i) => [`K${i + 1}`, n])),
@@ -178,6 +180,7 @@ function smallPieces(key: string, own: string): Pick<Unit, "figs" | "pieces"> {
 export const smallCounts = (column: Readonly<Record<string, string>>): [string, number, number][] =>
   Object.entries(column).map(([key, own]) => [key, split(own).filter((g) => !g.includes(":")).length, split(FIGS[key][0]).length]);
 const WORDS_SMALL: Record<string, Partial<Unit>> = {
+  wheels: { hint: ROLLERS(5, 1, 1, 2) },
   threshbody: { hint: "하부바디프레임, 상부본체, 출구, 뒤 틀, 받이망, 공급판" }, fan: { hint: "풍구팬, 2차 팬, 셔터" }, sidebelts: { hint: "1차·2차, 카운터, 스윙, 커터 벨트" }, chassis: { hint: "기체 바닥 틀, 머드가이드, 미션 취부, 웨이트" },
   control: { hint: "섀시의 컨트롤러 묶음, SA-R" }, screw2: { hint: "덜 털린 것을 다시 올리는 오거와 2번처리통" }, fuel: { name: "연료탱크", hint: "연료탱크, 급유구와 호스" }, airclean: { name: "에어클리너", hint: "에어클리너와 흡기 관" },
 };

@@ -116,7 +116,7 @@ const UNITS: Unit[] = [
   u("spread", "spreaddrive", "스프레더 구동", "텐셔너, 벨트와 풀리, 회전센서, 붙이는 틀", "S2 S3 S8 S9"),
 
   u("track", "crawler", "크롤러", "고무 크롤러", ""),
-  u("track", "wheels", "스프로켓 · 롤러", "앞 스프로켓, 아이들러, 트랙롤러 8개", ""),
+  u("track", "wheels", "스프로켓 · 롤러", "앞 스프로켓, 아이들러, 윗롤러 · 한쪽에 트랙롤러 6개, 이퀄라이저 1개 (사진에서 센 수)", ""),
   u("track", "trackframe", "트랙프레임", "롤러가 달린 틀", ""),
   u("track", "chassis", "차대", "기계 전체를 받치는 틀", ""),
   u("track", "mission", "미션 · H.S.T.", "변속기와 무단변속기", "", INSIDE),
