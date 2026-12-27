@@ -30,6 +30,7 @@ export type ServiceNote = {
 export const NOTE_BOOKS: Record<string, { name: string; models: string; file: RegExp }> = {
   yh6115: { name: "YH6115·YH7115 기술매뉴얼", models: "YH6115·YH7115", file: /6115(?!.*사용)(.*(service|기술|매뉴얼))/i },
   yh470: { name: "YH460·470·570·590 기술매뉴얼", models: "YH470·YH570", file: /YH\s?(?:460|470|570|590)(?!.*사용)(.*(service|기술|매뉴얼))/i },
+  aw6114: { name: "AW6114·AW7114 기술설명서", models: "AW6114·AW7114", file: /AW\s?(?:6114|7114)(?!.*사용)(.*(service|기술|매뉴얼))/i },
   yh6140: { name: "YH6140·YH7140 기술자료집", models: "YH6140·YH7140", file: /6140(?!.*사용)(.*(service|기술|자료))/i },
   yt490: { name: "YT490·5101·5113 기술 다이제스트", models: "YT490·YT5101·YT5113", file: /YT\s?(?:490|5101|5113)(?!\s*A)(?!.*사용)(.*(service|기술|다이제스트|매뉴얼))/i },
   yt490a: { name: "YT490A·5101A·5113A 전기·유압 자료집", models: "YT490A·YT5101A·YT5113A", file: /YT\s?(?:490|5101|5113)A(?!.*(사용|service))/i },

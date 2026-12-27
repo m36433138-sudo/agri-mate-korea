@@ -64,6 +64,8 @@ describe("정비 자료의 책과 자리", () => {
     // YH470 콤바인 책과 YT470 트랙터 책은 번호가 같아도 다른 책이다
     const c470 = [doc("yt470 463 - 기술 다이제스트.pdf"), doc("YH470 YH570 사용설명서.pdf"), doc("YH460 YH470 YH570 YH590_SERVICE MANUAL.pdf"), doc("YH5101A_SERVICE MANUAL.pdf"), doc("YH5101 기술매뉴얼.pdf")];
     expect([docOfBook("yh470", c470)?.id, docOfBook("yh6115", c470), docOfBook("yt490", c470)]).toEqual(["YH460 YH470 YH570 YH590_SERVICE MANUAL.pdf", null, null]);
+    const aw = [doc("aw6114 7114 - 사용설명서.pdf"), doc("yh6115 7115 - 기술 설명서.pdf"), doc("aw6114 7114 - 기술 설명서.pdf")];
+    expect([docOfBook("aw6114", aw)?.id, docOfBook("yh6115", aw)?.id]).toEqual(["aw6114 7114 - 기술 설명서.pdf", "yh6115 7115 - 기술 설명서.pdf"]);
     // 트랙터: 다이제스트와 A 모델 자료집은 다른 책이다
     const yt = [doc("yt490,5101,5113- 사용 설명서.pdf"), doc("YT490A YT5101A YT5113A_SERVICE MANUAL.pdf"), doc("YT5113A_1.pdf"), doc("yt490,5101,5113- 기술 다이제스트 .pdf")];
     expect([docOfBook("yt490", yt)?.id, docOfBook("yt490a", yt)?.id]).toEqual(["yt490,5101,5113- 기술 다이제스트 .pdf", "YT5113A_1.pdf"]);
