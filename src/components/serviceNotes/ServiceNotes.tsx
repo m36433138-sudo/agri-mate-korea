@@ -6,9 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useLibrary } from "@/components/knowledge/knowledgeData";
+import { SearchField } from "@/components/page/PageParts";
 import { useUserRole } from "@/hooks/useUserRole";
 import { bookLink } from "@/lib/knowledge";
-import { NOTE_BOOKS, bodyLines, bookName, docOfBook, kindCounts, notesFor, type NoteKind, type NoteSpot, type ShownNote } from "@/lib/serviceNotes";
+import { NOTE_BOOKS, bodyLines, bookName, docOfBook, findNotes, kindCounts, markWords, notesFor, noteTitle, type NoteKind, type NoteSpot, type ShownNote } from "@/lib/serviceNotes";
 import { cn } from "@/lib/utils";
 import { useFixNote, useServiceNotes } from "./serviceNoteData";
 
@@ -21,6 +22,8 @@ const TONE: Record<NoteKind, string> = {
   분해: "bg-slate-500/15 text-slate-700 dark:text-slate-300",
 };
 const NOTHING: string[] = [];
+/** 이보다 많으면 찾기 칸이 나온다 (배선 도면에는 수십 개가 붙는다) */
+const MANY = 10;
 
 type Props = NoteSpot & {
   /** 도면의 번호 (부품번호 → 그림 속 번호) */
@@ -34,6 +37,7 @@ type Props = NoteSpot & {
 /**
  * 정비 자료: 이 도면·이 부품에서 배선, 유압, 주의할 점, 정상값을 바로 본다. 제목을 누르면 펼쳐진다.
  * 가까운 것(그 부품번호 → 부품 이름 → 그 도면 자리 → 그 부위)부터 나오고, 없으면 아무것도 그리지 않는다.
+ * 많으면 선 색이나 선 번호로 찾는다.
  */
 export default function ServiceNotes({ places = NOTHING, codes = NOTHING, models = NOTHING, name, calloutOf, title = "정비 자료", first = 5, className }: Props) {
   const { notes } = useServiceNotes(places, codes);
@@ -42,9 +46,12 @@ export default function ServiceNotes({ places = NOTHING, codes = NOTHING, models
   const [kind, setKind] = useState<NoteKind | null>(null);
   const [more, setMore] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
+  const [find, setFind] = useState("");
   if (!all.length) return null;
   const on = kinds.some((k) => k.kind === kind) ? kind : null;
-  const list = on ? all.filter((n) => n.kind === on) : all, shown = more ? list : list.slice(0, first);
+  const picked = on ? all.filter((n) => n.kind === on) : all, finding = all.length >= MANY && !!find.trim();
+  const list = finding ? findNotes(picked, find) : picked.map((note) => ({ note, line: null })), max = finding ? MANY : first;
+  const shown = more ? list : list.slice(0, max);
   return (
     <section className={cn("rounded-xl border bg-card", className)} aria-label={title}>
       <h3 className="flex flex-wrap items-center gap-x-2 px-3 pt-2.5 text-sm font-semibold">
@@ -61,24 +68,27 @@ export default function ServiceNotes({ places = NOTHING, codes = NOTHING, models
           ))}
         </div>
       )}
+      {all.length >= MANY && <SearchField className="mx-3 mt-2" value={find} onChange={(v) => { setFind(v); setMore(false); }} placeholder="선 색 · 선 번호 · 이름 (예: 빨강/흰)" />}
+      {finding && !list.length && <p className="px-3 py-4 text-center text-sm text-muted-foreground">찾은 자료가 없어요. 선 색은 「빨강/흰」처럼 바탕색부터 적어 보세요.</p>}
       <ul className="mt-1 divide-y">
-        {shown.map((n) => <NoteRow key={n.id} n={n} no={n.code ? calloutOf?.get(n.code) : undefined} open={open === n.id} onToggle={() => setOpen(open === n.id ? null : n.id)} />)}
+        {shown.map(({ note: n, line }) => <NoteRow key={n.id} n={n} line={line} find={find} no={n.code ? calloutOf?.get(n.code) : undefined} open={open === n.id} onToggle={() => setOpen(open === n.id ? null : n.id)} />)}
       </ul>
-      {list.length > first && (
-        <button type="button" className="h-11 w-full border-t text-sm font-medium text-primary" onClick={() => setMore((v) => !v)}>{more ? "접기" : `${list.length - first}개 더 보기`}</button>
+      {list.length > max && (
+        <button type="button" className="h-11 w-full border-t text-sm font-medium text-primary" onClick={() => setMore((v) => !v)}>{more ? "접기" : `${list.length - max}개 더 보기`}</button>
       )}
     </section>
   );
 }
 
-function NoteRow({ n, no, open, onToggle }: { n: ShownNote; no?: string; open: boolean; onToggle: () => void }) {
+function NoteRow({ n, line, find, no, open, onToggle }: { n: ShownNote; /** 찾은 말이 있는 줄 */ line: string | null; find: string; no?: string; open: boolean; onToggle: () => void }) {
   return (
     <li>
       <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-[2.75rem] w-full items-center gap-2 px-3 py-2 text-left hover:bg-muted/50">
         <span className={cn("shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold", TONE[n.kind])}>{n.kind}</span>
         <span className="min-w-0 flex-1 text-sm font-medium leading-snug [overflow-wrap:anywhere]">
-          {no && <span className="mr-1 tabular-nums text-primary">{no}번</span>}{n.title}
+          {no && <span className="mr-1 tabular-nums text-primary">{no}번</span>}{noteTitle(n)}
           {n.from && <span className="ml-1.5 whitespace-nowrap text-[11px] font-normal text-muted-foreground">{n.from} 책 기준</span>}
+          {line && !open && <span className="mt-0.5 block text-[13px] font-normal text-muted-foreground">{markWords(line, find).map((w, i) => w.hit ? <b key={i} className="font-semibold text-foreground">{w.text}</b> : w.text)}</span>}
         </span>
         <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
       </button>
