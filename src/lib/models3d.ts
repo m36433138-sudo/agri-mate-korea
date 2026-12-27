@@ -1,4 +1,5 @@
 import { AXLE } from "./axle3d";
+import { jd3dPath, jdGroupOf } from "./jdSections";
 import { ALL_MACHINES, MACHINES, YR8D, closeUpOf, figIn, isEngineSheet, machinePath, modelsOfBook, type Machine, type Unit } from "./machine3d";
 import { codeOf, hrefOf, partsOfGroup, type Model3d, type Side } from "./model3d";
 import { PLANTER_VERSIONS } from "./planterVersions3d";
@@ -62,5 +63,8 @@ export function placePath(d: { title: string; model_name: string | null; catalog
     if (path) return path;
   }
   const old = all.find((m) => m.model === name && isEngineSheet(m, d));
-  return old ? hrefOf(old, { a: "engine", u: "engine" }) : null;
+  if (old) return hrefOf(old, { a: "engine", u: "engine" });
+  // 존디어 책은 쪽으로 나눈 묶음의 자리로
+  const sheet = { ...d, catalog_edition: d.catalog_edition ?? null, image_path: d.image_path ?? "" }, jd = jdGroupOf(sheet);
+  return jd ? jd3dPath(sheet, jd.key) : null;
 }

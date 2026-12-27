@@ -36,6 +36,8 @@ import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { useOpenParam } from "@/hooks/useOpenParam";
 import { warm3d } from "@/components/model3d/lazy3d";
 import { MENU_3D, openPath, shown3dOf } from "@/lib/models3d";
+import { JdBoard } from "@/components/diagrams/JdBoard";
+import { jd3dPath, jdBoard, jdGroupOf, jdPlace, sectionOfKey } from "@/lib/jdSections";
 import { cn } from "@/lib/utils";
 
 const PhotoMatchDialog = lazyWithRetry(() => import("@/components/diagrams/PhotoMatchDialog"));
@@ -57,8 +59,10 @@ async function compressImage(file: File, withThumb: boolean): Promise<{ blob: Bl
   return { blob, thumb };
 }
 
-function DiagramCard({ diagram, bookNo, match, thumb, marks, onClick, onDelete }: {
+function DiagramCard({ diagram, bookNo, place, match, thumb, marks, onClick, onDelete }: {
   diagram: Diagram;
+  /** 검색에서 나온 존디어 도면: 어느 부위의 것인지 */
+  place?: string;
   /** 같은 모델의 책이 여러 권일 때만 책 번호를 보인다 */
   bookNo: boolean;
   /** 사진에 표시한 부품 수 [전체, 확인함] */
@@ -91,6 +95,7 @@ function DiagramCard({ diagram, bookNo, match, thumb, marks, onClick, onDelete }
           {diagram.model_name && (
             <p className="text-[10px] sm:text-xs text-muted-foreground truncate">{diagram.model_name}</p>
           )}
+          {place && <p className="text-[10px] sm:text-xs text-muted-foreground truncate">{place}</p>}
           {marks && (
             <p className="text-[10px] sm:text-xs text-primary truncate">부품 {marks[0]}개{marks[1] > 0 ? ` · 확인 ${marks[1]}` : ""}</p>
           )}
@@ -123,6 +128,8 @@ function DiagramCard({ diagram, bookNo, match, thumb, marks, onClick, onDelete }
 }
 
 const PAGE_SIZE = 60;
+/** 존디어 도면의 부위: 「뒤차축 · 브레이크 › 디퍼렌셜」 */
+const placeOf = (d: Diagram) => { const g = jdGroupOf(d); return g ? `${sectionOfKey(g.key)!.name} › ${g.name}` : undefined; };
 
 /** 탭·기종·검색어를 이 창에서 기억해 다른 메뉴에 다녀와도 그대로 */
 function useSessionState<T>(key: string, init: T) {
@@ -197,11 +204,23 @@ export default function DiagramsPage() {
     () => searchDiagrams(books, term, partHits, { kind: kindTab, model: "전체", category, brand }),
     [books, term, partHits, kindTab, category, brand],
   );
-  const results = useMemo(() => !serial.trim() ? matches : matches.filter(({ diagram: d }) => serialInRange(serial, d)), [matches, serial]);
+  // 존디어 책은 한 권이 1,400~1,900장이고 이름이 영어라, 부위 그림(엔진, 미션 …)에서 골라 들어간다. 자리는 주소(?sec=)에 남겨 뒤로가기가 한 단계 위로
+  const sec = params.get("sec"), looking = !!term.trim() || !!serial.trim();
+  const board = useMemo(() => (kindTab === "diagram" && series?.brand === "존디어" ? jdBoard(books) : null), [kindTab, series, books]);
+  const place = useMemo(() => (board && !looking ? jdPlace(board, sec) : null), [board, looking, sec]);
+  const goSec = (next: string | null, replace = false) => {
+    const q = new URLSearchParams(params);
+    if (next) q.set("sec", next); else q.delete("sec");
+    setParams(q, { replace, state: { direct: false } });
+  };
+  const results = useMemo(() => {
+    if (place) { const own = new Set(place.sheets?.map((d) => d.id)); return matches.filter(({ diagram: d }) => own.has(d.id)); }
+    return !serial.trim() ? matches : matches.filter(({ diagram: d }) => serialInRange(serial, d));
+  }, [matches, serial, place]);
   const hasRanges = useMemo(() => kindTab === "diagram" && books.some((d) => !!d.serial_start && (brand === "전체" || brandOf(d.manufacturer) === brand)), [books, brand, kindTab]);
   // 도면이 수천 장이라 한 번에 다 그리면 핸드폰이 멈춘다 → 60장씩 보여주고 내려가면 더 그린다
   const [shown, setShown] = useSessionState("diagrams.shown", PAGE_SIZE);
-  const filterKey = `${term}|${kindTab}|${seriesKey}|${choiceKey}|${category}|${brand}|${serial}`;
+  const filterKey = `${term}|${kindTab}|${seriesKey}|${choiceKey}|${category}|${brand}|${serial}|${place ? sec : ""}`;
   const prevFilter = useRef(filterKey);
   useEffect(() => {
     if (prevFilter.current !== filterKey) { prevFilter.current = filterKey; setShown(PAGE_SIZE); }
@@ -220,6 +239,14 @@ export default function DiagramsPage() {
     io.observe(el);
     return () => io.disconnect();
   }, [shown, results.length]);
+
+  // 부위를 골라 들어가면 그 판의 처음부터 보이게 (아래쪽 그림을 눌렀으면 화면이 내려가 있다)
+  const boardRef = useRef<HTMLDivElement | null>(null), lastSec = useRef(sec);
+  useEffect(() => {
+    if (lastSec.current === sec) return;
+    lastSec.current = sec;
+    if (boardRef.current && boardRef.current.getBoundingClientRect().top < 60) boardRef.current.scrollIntoView({ block: "start" });
+  }, [sec]);
 
   const openDiagram = (d: Diagram, code?: string) => {
     listScroll.current = readScroll();
@@ -445,7 +472,8 @@ export default function DiagramsPage() {
           canManage && kindTab === "diagram" && { label: "실물 사진 올리기", icon: ImagePlus, onSelect: () => setPhotosOpen(true) },
           { label: "라벨 사진 등록", icon: Tag, onSelect: () => setLabelOpen(true) },
           isAdmin && { label: "PDF 자동 등록", icon: FileUp, onSelect: () => setPdfOpen(true) },
-          ...(models3d.length ? models3d : MENU_3D).map((m) => ({ label: `${m.title} 3D (${m.label ?? m.model})`, icon: Box, onSelect: () => navigate(openPath(m, choice?.model)) })),
+          ...(series?.brand === "존디어" ? [] : models3d.length ? models3d : MENU_3D).map((m) => ({ label: `${m.title} 3D (${m.label ?? m.model})`, icon: Box, onSelect: () => navigate(openPath(m, choice?.model)) })),
+          ...(series && series.brand !== "존디어" ? [] : [{ label: "트랙터 3D (존디어)", icon: Box, onSelect: () => navigate(jd3dPath(series ? books[0] : undefined, sec)) }]),
           { label: "얀마 책 목록", icon: Library, onSelect: () => setShelfOpen(true) },
           isAdmin && { label: "저장 공간", icon: HardDrive, onSelect: () => setStorageOpen(true) },
           canDelete && { label: "도면 휴지통", icon: ArchiveRestore, onSelect: () => setTrashOpen(true) },
@@ -497,6 +525,15 @@ export default function DiagramsPage() {
       {kindTab === "diagram" && <CatalogTools serial={serial} onSerial={setSerial} hasRanges={hasRanges}
         deere={brand === "존디어" || series?.brand === "존디어"} />}
 
+      {kindTab === "diagram" && brand === "존디어" && !series && !term.trim() && (
+        <p className="mb-3 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2.5 text-sm">기종을 고르면 엔진 · 미션 · 뒤차축처럼 <b>부위 그림</b>으로 찾을 수 있어요.</p>
+      )}
+      {board && place && (
+        <div ref={boardRef} className="mb-3 scroll-mt-20">
+          <JdBoard board={board} place={place} onGo={goSec} wide on3d={() => navigate(jd3dPath(books[0], sec))} />
+        </div>
+      )}
+
       {isLoading ? (
         <div className="grid grid-cols-3 lg:grid-cols-4 gap-1.5 sm:gap-3">
           {[1, 2, 3].map((i) => <Skeleton key={i} className="aspect-[3/4] rounded-xl" />)}
@@ -505,7 +542,7 @@ export default function DiagramsPage() {
         <p className="text-sm text-muted-foreground border rounded-xl p-8 text-center flex items-center justify-center gap-2">
           <Loader2 className="h-4 w-4 animate-spin" /> 부품번호를 찾는 중…
         </p>
-      ) : results.length === 0 ? (
+      ) : place && !place.sheets ? null : results.length === 0 ? (
         <p className="text-sm text-muted-foreground border rounded-xl p-8 text-center">
           {serial.trim() ? "일치하는 도면집이 없어요. 제조번호와 검색 조건을 확인해 주세요." : term.trim()
             ? `「${term.trim()}」에 해당하는 도면이 없습니다. 부품번호는 하이픈을 빼고 적어도 찾습니다.`
@@ -522,6 +559,7 @@ export default function DiagramsPage() {
               key={r.diagram.id}
               diagram={r.diagram}
               bookNo={bookNo(r.diagram)}
+              place={looking ? placeOf(r.diagram) : undefined}
               thumb={thumbOf(r.diagram.image_path)}
               marks={r.diagram.kind === "photo" ? counts?.photos[r.diagram.id] : undefined}
               match={r.partCount > 0 ? { codes: r.partCodes, count: r.partCount } : undefined}

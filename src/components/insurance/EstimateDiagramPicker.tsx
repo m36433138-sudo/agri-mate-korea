@@ -3,6 +3,8 @@ import { ModelUsagePanel } from "@/components/diagrams/ModelUsagePanel";
 import { serialInRange } from "@/lib/diagramCatalog";
 import { buildSeries, findModel, inBookOrder, inSeries, severalBooks } from "@/lib/diagramSeries";
 import { CatalogInfo, CatalogTools, SeriesModels } from "@/components/diagrams/CatalogTools";
+import { JdBoard } from "@/components/diagrams/JdBoard";
+import { jdBoard, jdPlace } from "@/lib/jdSections";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -86,7 +88,11 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
   // 엔진 책만 있는 기종(YR6D)은 이름이 맞아도 본체 도면이 없으니 같은 계열 책을 권한다
   const chipSheets = machineChip ? chipCount.get(machineChip) ?? 0 : 0;
   const partial = near.exact && chipSheets < 60 && near.near.some(c => (chipCount.get(c) ?? 0) >= 150);
-  const choose = (key: string | null, choiceOf = "") => { setPickKey(key); setChoiceKey(choiceOf); setSerial(""); setShown(PAGE); setTerm(""); };
+  // 존디어 책은 부위 그림(엔진, 미션 …)에서 골라 들어간다. 부품 도면 화면과 같은 방식이고, 여기서는 창 안이라 자리를 주소에 남기지 않는다
+  const [sec, setSec] = useState<string | null>(null);
+  const board = useMemo(() => (picked?.brand === "존디어" ? jdBoard(books) : null), [picked, books]);
+  const place = useMemo(() => (board && !term.trim() && !serial.trim() ? jdPlace(board, sec) : null), [board, term, serial, sec]);
+  const choose = (key: string | null, choiceOf = "") => { if (key !== pickKey) setSec(null); setPickKey(key); setChoiceKey(choiceOf); setSerial(""); setShown(PAGE); setTerm(""); };
   const autoPicked = useRef(false);
   useEffect(() => {
     if (!open) { autoPicked.current = false; return; }
@@ -100,10 +106,10 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
   const { hits, pending: searching } = useDiagramPartSearch(term);
   const list = useMemo(() => {
     if (pickKey === null && !term.trim()) return [];
-    return searchDiagrams(books, term, hits, { kind: "diagram", model: "전체", brand, category: picked ? "전체" : category })
+    return searchDiagrams(place ? place.sheets ?? [] : books, term, hits, { kind: "diagram", model: "전체", brand, category: picked ? "전체" : category })
       .filter(({diagram: d}) => !serial.trim() || serialInRange(serial, d));
-  }, [books, term, hits, pickKey, picked, brand, category, serial]);
-  useEffect(() => { setShown(PAGE); }, [term]);
+  }, [books, place, term, hits, pickKey, picked, brand, category, serial]);
+  useEffect(() => { setShown(PAGE); }, [term, sec]);
   const thumbPaths = useMemo(() => open ? list.slice(0, shown).map((h) => h.diagram.image_path) : [], [open, list, shown]);
   const thumbOf = useDiagramThumbUrls(thumbPaths);
 
@@ -267,7 +273,9 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
               </div>
             )}
 
-            {(pickKey !== null || term.trim()) && (
+            {board && place && <JdBoard board={board} place={place} wide onGo={(k) => { setSec(k); scrollRef.current?.scrollTo({ top: 0 }); }} />}
+
+            {(pickKey !== null || term.trim()) && !(place && !place.sheets) && (
               list.length === 0 ? (
                 <p className="py-8 text-center text-sm text-muted-foreground">{searching ? "찾는 중…" : "찾는 도면이 없어요."}</p>
               ) : (

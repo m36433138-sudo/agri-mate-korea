@@ -57,6 +57,7 @@ const ReceivablesPage = lazy(() => import("@/pages/ReceivablesPage"));
 const DiagramsPage = lazy(() => import("@/pages/DiagramsPage"));
 // 3D는 화면 코드·그리는 코드·모형 파일을 같이 받는다 (차례로 받으면 그만큼 늦게 뜬다)
 const Model3dPage = lazy(() => { warm3d(window.location.pathname + window.location.search); return import("@/pages/Model3dPage"); });
+const Jd3dPage = lazy(() => { warm3d(window.location.pathname); return import("@/pages/Jd3dPage"); });
 const Machine3dPage = lazy(() => { warm3d(window.location.pathname + window.location.search); return import("@/pages/Machine3dPage"); });
 const ExpensesPage = lazy(() => import("@/pages/ExpensesPage"));
 const PurchasesPage = lazy(() => import("@/pages/PurchasesPage"));
@@ -160,6 +161,7 @@ const App = () => (
                         <Route path="/diagrams/yh700m-3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Machine3dPage key="yh700m" id="yh700m" /></ProtectedRoute>} />
                         <Route path="/diagrams/srf6000-3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Machine3dPage key="srf6000" id="srf6000" /></ProtectedRoute>} />
                         <Route path="/diagrams/yt490-3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Machine3dPage key="yt490" id="yt490" /></ProtectedRoute>} />
+                        <Route path="/diagrams/jd6m-3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Jd3dPage /></ProtectedRoute>} />
                         <Route path="/diagrams/ym359-3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Machine3dPage key="ym359" id="ym359" /></ProtectedRoute>} />
                         <Route path="/diagrams/wlz6100-3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Machine3dPage key="wlz6100" id="wlz6100" /></ProtectedRoute>} />
                         <Route path="/diagrams/yh6115-3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Machine3dPage key="yh6115all" id="yh6115all" /></ProtectedRoute>} />

@@ -1,5 +1,6 @@
 import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { JD6M } from "./jd6m";
 import { ALL_MACHINES } from "./machine3d";
 import { dropModel, fetchModel, MODEL_FILES, MODEL_PICTURES, modelFileAt, unpackModel } from "./modelFiles";
 import { hrefOf } from "./model3d";
@@ -26,11 +27,11 @@ describe("3D 모형 파일", () => {
     expect([text(a), a === b, n]).toEqual(["glTF", true, 2]);
   });
   it("화면 주소마다 그 모델의 모형을 미리 받는다", () => {
-    for (const m of [...ALL_MACHINES, ...MODELS_3D]) expect(modelFileAt(hrefOf(m, { a: "front" }))).toBe(m.file);
+    for (const m of [...ALL_MACHINES, JD6M, ...MODELS_3D]) expect(modelFileAt(hrefOf(m, { a: "front" }))).toBe(m.file);
     expect(modelFileAt("/diagrams")).toBeUndefined();
   });
   it("모든 모형이 줄여 둔 파일을 쓴다", () => {
-    expect([...new Set([...ALL_MACHINES, ...MODELS_3D].map((m) => m.file))].sort()).toEqual(Object.values(MODEL_FILES).sort());
+    expect([...new Set([...ALL_MACHINES, JD6M, ...MODELS_3D].map((m) => m.file))].sort()).toEqual(Object.values(MODEL_FILES).sort());
     for (const f of Object.values(MODEL_FILES)) { expect(f).toMatch(/\.glb\.gz$/); expect(MODEL_PICTURES[f]).toMatch(/\.webp$/); }
   });
 });
