@@ -4,10 +4,11 @@ import { SheetTapView } from "@/components/diagrams/SheetTapView";
 import type { Diagram, DiagramHotspot } from "@/hooks/useDiagrams";
 import { sheetName } from "@/lib/diagramBook";
 import { spotNo } from "@/lib/sheetTap";
+import { cn } from "@/lib/utils";
 import { useSheetSpots } from "./modelSheets";
 
 /** 3D 옆(아래)의 부품책 도면 한 장: 고른 부품의 번호를 가운데에 보이고, 번호를 누르면 알려 준다 */
-export function BookSheet({ label, name, sheets, loading, missing, code, no, onSpot, onOpen }: {
+export function BookSheet({ label, name, sheets, loading, missing, code, no, own, onSpot, onOpen }: {
   /** 「Fig.47」 */
   label: string;
   /** 도면 이름 (없으면 제목에서) */
@@ -20,6 +21,8 @@ export function BookSheet({ label, name, sheets, loading, missing, code, no, onS
   code: string | null;
   /** 같은 부품번호가 두 번 나올 때 가릴 그림 번호 */
   no?: string | null;
+  /** 여러 자리가 나눠 쓰는 도면에서 이 자리의 것: 번호에 테를 두르고, 도면 아래에 이름으로 늘어놓는다 */
+  own?: { name: string; codes: string[] } | null;
   onSpot: (h: DiagramHotspot, name: string | null) => void;
   onOpen: (diagramId: string, code?: string) => void;
 }) {
@@ -27,6 +30,8 @@ export function BookSheet({ label, name, sheets, loading, missing, code, no, onS
   const mine = (h: DiagramHotspot) => !!code && h.part_code === code && !h.target_diagram_id && (!no || !h.callout_no || h.callout_no === no);
   const at = hotspots.find((h) => h.callout_no && mine(h)) ?? null;
   const nameOf = (h: DiagramHotspot) => h.part_name || names.get(h.part_code) || null;
+  // 부품번호는 기종마다 달라도 그림 번호와 이름이 같으면 한 번만
+  const list = own ? [...new Map(own.codes.flatMap((c) => { const all = hotspots.filter((h) => h.part_code === c && !h.target_diagram_id), at = all.filter((h) => h.callout_no); return (at.length ? at : all.slice(0, 1)).map((h) => [`${spotNo(h) ?? h.part_code} ${nameOf(h)}`, h] as const); }).reverse()).values()].reverse() : [];
 
   return (
     <section aria-label={`도면 ${label}`} className="space-y-2">
@@ -36,13 +41,27 @@ export function BookSheet({ label, name, sheets, loading, missing, code, no, onS
       </header>
       {sheet ? (
         <SheetTapView src={url} failed={isError} title={sheet.title} photo={false} hotspots={hotspots} at={at}
-          tone={(h) => (mine(h) ? { on: "selected" } : {})}
+          tone={(h) => (mine(h) ? { on: "selected" } : own?.codes.includes(h.part_code) ? { ring: "z-10 bg-amber-400/30 ring-2 ring-amber-500" } : {})}
           linkTitle={(h) => h.part_name || "연결된"} nameOf={nameOf} noOf={spotNo}
           onPick={(h) => { if (h.target_diagram_id) onOpen(h.target_diagram_id); else onSpot(h, nameOf(h)); }} />
       ) : (
         <p className="flex h-32 items-center justify-center gap-2 rounded-xl border bg-card text-sm text-muted-foreground">
           {loading ? <><Loader2 className="h-4 w-4 animate-spin" /> 도면을 찾고 있어요</> : missing}
         </p>
+      )}
+      {own && list.length > 0 && (
+        <div>
+          <h3 className="mb-1.5 text-xs font-medium text-muted-foreground">이 도면에서 {own.name}의 부품 {list.length}가지</h3>
+          <ul className="flex flex-wrap gap-1.5">
+            {list.map((h) => (
+              <li key={h.id} className="max-w-full">
+                <button type="button" onClick={() => onSpot(h, nameOf(h))} className={cn("flex h-9 max-w-full items-center gap-1.5 rounded-lg border px-2.5 text-xs hover:bg-muted", mine(h) && "border-primary bg-primary/10 font-semibold")}>
+                  <b className="shrink-0 tabular-nums">{spotNo(h) ?? "·"}</b> <span className="truncate">{nameOf(h) ?? h.part_code}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   );

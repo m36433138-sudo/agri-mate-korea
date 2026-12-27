@@ -13,7 +13,7 @@ import type { MachineView } from "@/components/model3d/MachineScene";
 import type { ModelHandle } from "@/components/model3d/ModelCanvas";
 import { useModelSheets } from "@/components/model3d/modelSheets";
 import type { Diagram } from "@/hooks/useDiagrams";
-import { ALL_MACHINES, areaOf, closeUpOf, figName, figText, inMachineBook, machinePath, nearOf, otherOf, pieceOfFig, placesOf, sheetModelsOf, specOf, titleIn, unitOf, unitOfFig, unitsOf, versionsOf, wholeOf, type PartFound } from "@/lib/machine3d";
+import { ALL_MACHINES, areaOf, closeUpOf, figName, figText, inMachineBook, machinePath, nearOf, otherOf, pieceOfFig, placesOf, shareOf, sheetModelsOf, specOf, titleIn, unitOf, unitOfFig, unitsOf, versionsOf, wholeOf, type PartFound } from "@/lib/machine3d";
 import { RelatedSheets, type RelatedSheet } from "@/components/model3d/RelatedSheets";
 import { hrefOf } from "@/lib/model3d";
 import { closerPath, detailsOf } from "@/lib/models3d";
@@ -62,7 +62,7 @@ export default function Machine3dPage({ id }: { id: string }) {
     if (apart && !area) { const to = unitOf(machine, key); if (to) enter(to.area); return; }
     const next = unitOf(machine, key), f = (piece && next?.pieces?.[piece]?.[0]) || null, same = key === (unit?.key ?? null) && f === asked;
     if (same && area) return;
-    go({ u: same ? null : key, f: same ? null : f, p: same || f ? null : next?.parts?.[0] ?? null }, true);
+    go({ u: same ? null : key, f: same ? null : f, p: same ? null : next?.parts?.[0] ?? null }, true);
   };
   const openDiagram = (id: string, code?: string) => navigate(`/diagrams?d=${id}${code ? `&p=${encodeURIComponent(code)}` : ""}`);
 
@@ -82,6 +82,7 @@ export default function Machine3dPage({ id }: { id: string }) {
   const nameOf = (f: string) => { const d = own.get(f)?.[0]; return d && !f.startsWith("e") ? sheetTitle(d) : ""; };
   /** 한 사양(7조, G형, 따로 다는 시비기)에만 쓰는 도면이면 그 사양 */
   const spec = specOf(machine, fig);
+  const shared = useMemo(() => shareOf(machine, unit, fig), [machine, unit, fig]);
   const finer = unit && closerPath(machine, unit, fig, code);
   const close = closeUpOf(machine, unit?.area ?? area?.key);
   // 이 부위에 하나씩 떼어 보는 모형이 있으면 묶음을 고르기 전에도 바로 간다
@@ -106,10 +107,10 @@ export default function Machine3dPage({ id }: { id: string }) {
   const piece = pieceOfFig(unit, asked);
   const view = useMemo<MachineView>(() => ({ area: area?.key ?? null, selected: unit?.key ?? null, piece, bare, apart }), [area?.key, unit?.key, piece, bare, apart]);
   // 같이 볼 도면: 이 자리의 것 먼저, 그다음 3D에서 붙어 있는 부품의 것
-  const same: RelatedSheet[] = unit ? [...own].map(([f, [sheet]]) => ({ key: f, sheet, no: f.startsWith("e") ? labelOf(f) : figText(f), name: nameOf(f), spec: specOf(machine, f)?.name, on: f === fig, open: () => go({ f, p: null }, true) })) : [];
+  const same: RelatedSheet[] = unit ? [...own].map(([f, [sheet]]) => ({ key: f, sheet, no: f.startsWith("e") ? labelOf(f) : figText(f), name: nameOf(f), spec: specOf(machine, f)?.name, on: f === fig, open: () => go({ f, p: unit.parts?.[0] ?? null }, true) })) : [];
   const beside: RelatedSheet[] = nearOf(machine, unit, piece).flatMap(({ unit: u, fig: f }) => {
     const sheet = data?.figs.get(f)?.[0];
-    return sheet ? [{ key: `${u.key}-${f}`, sheet, no: figText(f), name: sheetTitle(sheet), place: u.name, spec: specOf(machine, f)?.name, open: () => { go({ a: area ? u.area : null, u: u.key, f, p: null }, true); } }] : [];
+    return sheet ? [{ key: `${u.key}-${f}`, sheet, no: figText(f), name: sheetTitle(sheet), place: u.name, spec: specOf(machine, f)?.name, open: () => { go({ a: area ? u.area : null, u: u.key, f, p: u.parts?.[0] ?? null }, true); } }] : [];
   });
   // 이 부위에 덮개와 그 속의 것이 같이 있을 때만
   const inArea = area ? unitsOf(machine, area.key) : null, covered = !inArea || (inArea.some((u) => u.cover) && inArea.some((u) => !u.cover));
@@ -138,7 +139,7 @@ export default function Machine3dPage({ id }: { id: string }) {
         {searching && (
           <div className="absolute inset-x-0 top-12 max-h-[55svh] overflow-y-auto rounded-xl border bg-popover shadow-lg" role="listbox" aria-label="찾은 자리">
             {places.map((p) => (
-              <button key={p.fig} type="button" role="option" aria-selected={false} onClick={() => show(p)} className={cn(row, "border-b last:border-b-0")}>
+              <button key={`${p.unit?.key}-${p.fig}`} type="button" role="option" aria-selected={false} onClick={() => show(p)} className={cn(row, "border-b last:border-b-0")}>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold">{p.unit ? `${areaOf(machine, p.unit.area)!.name} › ${p.unit.name}` : otherOf(machine, p.fig) ? `${otherOf(machine, p.fig)!.size} ${otherOf(machine, p.fig)!.label} › ${unitOfFig(otherOf(machine, p.fig)!, p.fig, p.codes)!.name}` : machine.only && !machine.others.some((o) => o.figs.includes(p.fig)) ? `${machine.only} 밖의 도면` : "자리가 없는 도면"}</span>
                   <span className="block truncate text-xs text-muted-foreground">{figName(p.fig)} {specOf(machine, p.fig) && <b className="font-semibold text-foreground">{specOf(machine, p.fig)!.name} </b>}{sheetTitle(data!.figs.get(p.fig)![0])} · <span className="font-mono">{p.codes[0]}</span>{p.n > 1 && ` 외 ${p.n - 1}개`}</span>
@@ -198,7 +199,7 @@ export default function Machine3dPage({ id }: { id: string }) {
           {unit ? (
             !unit.figs.length ? <p className="rounded-xl border bg-card px-3 py-4 text-sm text-muted-foreground">{machine.unlisted}</p> :
             <BookSheet key={fig ?? "none"} label={labelOf(fig ?? unit.figs[0])} name={fig ? nameOf(fig) : ""} sheets={(fig && own.get(fig)) || NO_SHEETS} loading={isLoading} missing="등록된 도면을 찾지 못했어요"
-              code={code} onOpen={openDiagram}
+              code={code} own={shared && { name: unit.name, codes: shared }} onOpen={openDiagram}
               onSpot={(h, name) => { setPicked(name); go({ f: fig, p: h.part_code }, true); setDetail(true); }} />
           ) : (
             <section aria-label="볼 곳">
@@ -221,7 +222,7 @@ export default function Machine3dPage({ id }: { id: string }) {
                   </li>
                 ))}
               </ul>
-              {!area && (
+              {!area && machine.others.length > 0 && (
                 <details className="mt-3 rounded-xl border bg-card text-sm">
                   <summary className="cursor-pointer px-3 py-3 font-medium">자리가 없는 도면 ({machine.rest})</summary>
                   <div className="space-y-3 px-3 pb-3">
