@@ -7356,6 +7356,7 @@ export type Database = {
           title: string
           updated_at: string
           updated_by_name: string | null
+          views: Json | null
         }
         ComputedFields: never
         Insert: {
@@ -7376,6 +7377,7 @@ export type Database = {
           title: string
           updated_at?: string
           updated_by_name?: string | null
+          views?: Json | null
         }
         Update: {
           also?: string[]
@@ -7395,6 +7397,7 @@ export type Database = {
           title?: string
           updated_at?: string
           updated_by_name?: string | null
+          views?: Json | null
         }
         Relationships: []
       }
