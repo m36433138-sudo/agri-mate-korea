@@ -9,6 +9,7 @@ import type { ModelHandle } from "@/components/model3d/ModelCanvas";
 import { PictureBoard } from "@/components/model3d/PictureBoard";
 import { FilterChips, FilterPick, PageHeader } from "@/components/page/PageParts";
 import { Badge } from "@/components/ui/badge";
+import { viewer } from "@/components/model3d/viewerStyles";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDiagrams, type Diagram } from "@/hooks/useDiagrams";
@@ -71,8 +72,8 @@ export default function Jd3dPage() {
   const back = () => { const q = new URLSearchParams(); const at = part ? `${unit!.key}_${part.part.key}` : unit?.key ?? area?.key; if (at) q.set("sec", at); navigate(`/diagrams${q.size ? `?${q}` : ""}`); };
 
   return (
-    <div className="space-y-4">
-      <PageHeader title={<span className="flex items-center gap-2"><Button variant="ghost" size="icon" className="-ml-2 h-9 w-9" aria-label="부품 도면으로" onClick={back}><ArrowLeft className="h-5 w-5" /></Button>트랙터 3D <Badge variant="secondary" className="shrink-0">존디어 시험</Badge></span>}
+    <div className="space-y-2.5 sm:space-y-3">
+      <PageHeader title={<span className="flex items-center gap-2"><Button variant="ghost" size="icon" className="h-9 w-9 shrink-0 rounded-xl border bg-card shadow-sm" aria-label="부품 도면으로" onClick={back}><ArrowLeft className="h-5 w-5" /></Button>트랙터 3D <Badge variant="secondary" className="shrink-0 border-primary/20 bg-primary/10 text-primary">존디어 시험</Badge></span>}
         sub={alone ? "부품을 누르면 그 부품의 도면만 나와요." : area ? "이름표나 부품을 누르면 그 묶음이 부품으로 벌어져요." : apart ? "벌어진 부위를 누르면 그 부위만 다시 분해돼요." : "이름표를 누르면 그 부위만 보여 줘요."} />
 
       {books.length > 1 && book && (
@@ -82,35 +83,37 @@ export default function Jd3dPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start">
+      <div className={viewer.grid}>
         <div className="space-y-3 lg:sticky lg:top-20">
-          <div className="relative overflow-hidden rounded-xl border bg-gradient-to-b from-slate-100 to-slate-300 dark:from-slate-600 dark:to-slate-800">
+          <div className={viewer.surface}>
             {isLoading && !board ? <div className={cn("relative", size)}><ModelWait file={area ? undefined : JD6M.file} /></div> : (
               <Suspense fallback={<div className={cn("relative", size)}><ModelWait file={area ? undefined : JD6M.file} /></div>}>
                 <MachineCanvas machine={machine} className={size} view={view} names={names} onPick={pick} onArea={enter} handle={canvas} note={alone && !apart ? part?.part.name ?? null : null} />
               </Suspense>
             )}
-            <nav aria-label="보는 자리" className={cn("absolute left-2 top-2 flex items-center gap-0.5 rounded-lg bg-card/90 px-1 text-xs font-medium shadow-sm", covered && !apart ? "max-w-[calc(100%-9.5rem)]" : "max-w-[calc(100%-6.5rem)]")}>
-              <button type="button" disabled={!area} onClick={() => go({ a: null, u: null, p: null, x: null })} className={cn("h-9 shrink-0 rounded px-2", area ? "text-primary" : "font-bold")}>전체</button>
-              {area && <><ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" /><button type="button" disabled={!alone} onClick={() => go({ u: null, p: null, x: null })} className={cn("h-9 min-w-0 truncate rounded px-1.5", alone ? "text-primary" : "font-bold")}>{area.name}</button></>}
-              {alone && <><ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" /><span className="min-w-0 truncate px-1.5 py-2 font-bold">{unit!.name}</span></>}
-            </nav>
-            <div className="absolute right-2 top-2 flex gap-1.5">
-              {covered && !apart && <Button type="button" size="sm" variant={bare ? "default" : "secondary"} className="h-9 gap-1.5 px-2.5 shadow-sm" aria-pressed={bare} aria-label="덮개 벗기기" onClick={() => setBare((v) => !v)}><Layers className="h-4 w-4" /> <span className={cn(area && "hidden sm:inline")}>덮개 벗기기</span></Button>}
-              <Button type="button" size="icon" variant={names ? "secondary" : "default"} className="h-9 w-9 shadow-sm" aria-pressed={!names} aria-label={names ? "이름표 숨기기" : "이름표 보이기"} title={names ? "이름표 숨기기" : "이름표 보이기"} onClick={() => setNames((v) => !v)}><Tag className="h-4 w-4" /></Button>
-              <Button type="button" size="icon" variant="secondary" className="h-9 w-9 shadow-sm" aria-label="처음 각도로" title="처음 각도로" onClick={() => canvas.current?.home()}><RotateCcw className="h-4 w-4" /></Button>
+            <div className={viewer.toolbar}>
+              <nav aria-label="보는 자리" className={viewer.path}>
+                <button type="button" disabled={!area} onClick={() => go({ a: null, u: null, p: null, x: null })} className={cn("h-9 shrink-0 rounded px-2", area ? "text-primary" : "font-bold")}>전체</button>
+                {area && <><ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" /><button type="button" disabled={!alone} onClick={() => go({ u: null, p: null, x: null })} className={cn("h-9 min-w-0 truncate rounded px-1.5", alone ? "text-primary" : "font-bold")}>{area.name}</button></>}
+                {alone && <><ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" /><span className="min-w-0 truncate px-1.5 py-2 font-bold">{unit!.name}</span></>}
+              </nav>
+              <div className={viewer.tools}>
+                {covered && !apart && <Button type="button" size="sm" variant={bare ? "default" : "ghost"} className="h-9 gap-1.5 px-2.5 rounded-lg" aria-pressed={bare} aria-label="덮개 벗기기" title="덮개 벗기기" onClick={() => setBare((v) => !v)}><Layers className="h-4 w-4" /> <span className={cn(area && "hidden sm:inline")}>덮개 벗기기</span></Button>}
+                <Button type="button" size="icon" variant={names ? "ghost" : "default"} className="h-9 w-9 rounded-lg" aria-pressed={!names} aria-label={names ? "이름표 숨기기" : "이름표 보이기"} title={names ? "이름표 숨기기" : "이름표 보이기"} onClick={() => setNames((v) => !v)}><Tag className="h-4 w-4" /></Button>
+                <Button type="button" size="icon" variant="ghost" className="h-9 w-9 rounded-lg" aria-label="처음 각도로" title="처음 각도로" onClick={() => canvas.current?.home()}><RotateCcw className="h-4 w-4" /></Button>
+              </div>
             </div>
-            <div className="relative grid grid-cols-2 border-t bg-card" role="group" aria-label="보는 모습">
+            <div className="relative grid grid-cols-2 gap-1 border-t bg-card p-1.5" role="group" aria-label="보는 모습">
               {([[false, "조립한 모습", Box], [true, "분해한 모습", Ungroup]] as const).map(([on, text, Icon]) => (
                 <button key={text} type="button" aria-pressed={apart === on} onClick={() => go({ x: alone ? (on ? null : "0") : on ? "1" : null }, true)}
-                  className={cn("flex h-11 items-center justify-center gap-1.5 text-sm font-semibold", apart === on ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}>
+                  className={viewer.mode}>
                   <Icon className="h-4 w-4" /> {text}
                 </button>
               ))}
             </div>
           </div>
           {unit && (
-            <div className="flex items-start gap-2 rounded-xl border bg-card p-3" aria-live="polite">
+            <div className="flex items-start gap-2 rounded-xl border border-primary/30 bg-card p-3 shadow-sm" aria-live="polite">
               <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{part?.part.name ?? unit.name}</p><p className="text-xs text-muted-foreground">{part ? `${area!.name} › ${unit.name}` : groupOfKey(unit.key)?.hint}</p></div>
               {!area && <Button type="button" size="sm" variant="outline" className="h-9 shrink-0" onClick={() => go({ a: unit.area, u: unit.key, p: null, x: null })}>{Object.keys(unit.labels ?? {}).length > 1 ? "부품 나눠 보기" : "이 부위만 보기"}</Button>}
               {(!alone || part) && <Button type="button" variant="ghost" size="icon" className="-mr-1 h-9 w-9 shrink-0" aria-label="고른 것 풀기" onClick={() => go(part ? { p: null } : { u: null }, true)}><X className="h-4 w-4" /></Button>}
