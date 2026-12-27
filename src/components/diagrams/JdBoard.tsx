@@ -23,12 +23,14 @@ export function JdBoard({ board, place, onGo, on3d, wide, className }: {
 }) {
   const { section, group, groups, part, parts } = place, many = parts.length > 1, grid = cn(wide && "sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6");
   const crumb = "h-9 rounded px-1.5 text-sm";
+  // 묶음이 하나뿐인 부위는 묶음 이름을 건너뛰므로, 부품을 골랐을 때 부위 이름이 그 묶음 전체로 돌아가는 길이다
+  const up = !!group && (groups.length > 1 || (many && !!part));
   return (
     <section aria-label="부위로 찾기" className={cn("space-y-2", className)}>
       <div className="flex items-center gap-2">
         <nav aria-label="보는 부위" className="-ml-1.5 flex min-w-0 flex-1 flex-wrap items-center">
           <button type="button" disabled={!section} onClick={() => onGo(null)} className={cn(crumb, section ? "font-medium text-primary" : "font-semibold")}>{section ? "전체 부위" : "부위를 고르세요"}</button>
-          {section && <><ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /><button type="button" disabled={!group || groups.length < 2} onClick={() => onGo(section.key)} className={cn(crumb, group && groups.length > 1 ? "font-medium text-primary" : "font-semibold")}>{section.name}</button></>}
+          {section && <><ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /><button type="button" disabled={!up} onClick={() => onGo(section.key)} className={cn(crumb, up ? "font-medium text-primary" : "font-semibold")}>{section.name}</button></>}
           {section && group && many && groups.length > 1 && <><ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /><button type="button" disabled={!part} onClick={() => onGo(group.key)} className={cn(crumb, part ? "font-medium text-primary" : "font-semibold")}>{group.name}</button></>}
         </nav>
         {on3d && <Button type="button" variant="outline" size="sm" className="h-9 shrink-0 gap-1.5" onClick={on3d}><Box className="h-4 w-4" /> 3D</Button>}
