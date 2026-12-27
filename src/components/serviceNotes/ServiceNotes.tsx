@@ -9,7 +9,7 @@ import { useLibrary } from "@/components/knowledge/knowledgeData";
 import { SearchField } from "@/components/page/PageParts";
 import { useUserRole } from "@/hooks/useUserRole";
 import { bookLink } from "@/lib/knowledge";
-import { NOTE_BOOKS, bodyLines, bookName, docOfBook, findNotes, kindCounts, markWords, notesFor, noteTitle, type NoteKind, type NoteSpot, type ShownNote } from "@/lib/serviceNotes";
+import { NOTE_BOOKS, bodyLines, bookName, docOfBook, findNotes, kindCounts, splitHits, notesFor, noteTitle, type NoteKind, type NoteSpot, type ShownNote } from "@/lib/serviceNotes";
 import { cn } from "@/lib/utils";
 import { useFixNote, useServiceNotes } from "./serviceNoteData";
 
@@ -88,7 +88,7 @@ function NoteRow({ n, line, find, no, open, onToggle }: { n: ShownNote; /** 찾�
         <span className="min-w-0 flex-1 text-sm font-medium leading-snug [overflow-wrap:anywhere]">
           {no && <span className="mr-1 tabular-nums text-primary">{no}번</span>}{noteTitle(n)}
           {n.from && <span className="ml-1.5 whitespace-nowrap text-[11px] font-normal text-muted-foreground">{n.from} 책 기준</span>}
-          {line && !open && <span className="mt-0.5 block text-[13px] font-normal text-muted-foreground">{markWords(line, find).map((w, i) => w.hit ? <b key={i} className="font-semibold text-foreground">{w.text}</b> : w.text)}</span>}
+          {line && !open && <span className="mt-0.5 block text-[13px] font-normal text-muted-foreground">{splitHits(line, find).map((w, i) => w.hit ? <b key={i} className="font-semibold text-foreground">{w.text}</b> : w.text)}</span>}
         </span>
         <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
       </button>

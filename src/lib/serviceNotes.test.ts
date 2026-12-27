@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ALL_MACHINES } from "./machine3d";
 import type { BookDoc } from "./knowledge";
-import { bodyLines, docOfBook, findNotes, kindCounts, markWords, modelsIn, nameKey, noteTitle, noteCodes, notesFor, type ServiceNote } from "./serviceNotes";
+import { bodyLines, docOfBook, findNotes, kindCounts, splitHits, modelsIn, nameKey, noteTitle, noteCodes, notesFor, type ServiceNote } from "./serviceNotes";
 import { placesOfFigs, placesOfSheet } from "./servicePlaces";
 
 const note = (over: Partial<ServiceNote>): ServiceNote => ({
@@ -126,11 +126,11 @@ describe("정비 자료의 책과 자리", () => {
   });
 
   it("찾은 말만 굵게, 제목 끝의 모델 이름은 뺀다", () => {
-    expect(markWords("모터 노랑(A01) · 빨강/흰(A02)", "a02 빨강/흰")).toEqual([
+    expect(splitHits("모터 노랑(A01) · 빨강/흰(A02)", "a02 빨강/흰")).toEqual([
       { text: "모터 노랑(A01) · ", hit: false }, { text: "빨강/흰", hit: true }, { text: "(", hit: false }, { text: "A02", hit: true }, { text: ")", hit: false },
     ]);
-    expect(markWords("가 (나)", "(")).toEqual([{ text: "가 ", hit: false }, { text: "(", hit: true }, { text: "나)", hit: false }]);
-    expect(markWords("가나", " ")).toEqual([{ text: "가나", hit: false }]);
+    expect(splitHits("가 (나)", "(")).toEqual([{ text: "가 ", hit: false }, { text: "(", hit: true }, { text: "나)", hit: false }]);
+    expect(splitHits("가나", " ")).toEqual([{ text: "가나", hit: false }]);
     expect(noteTitle({ title: "풍구모터 (YH6140 · YH7140)", models: ["YH6140", "YH7140"] })).toBe("풍구모터");
     expect(noteTitle({ title: "풍구모터 (앞)", models: ["YH6140", "YH7140"] })).toBe("풍구모터 (앞)");
   });

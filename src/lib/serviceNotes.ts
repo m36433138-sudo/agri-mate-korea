@@ -1,5 +1,5 @@
 import { canonicalModelName } from "./diagramModelGroup";
-import type { BookDoc } from "./knowledge";
+import { markWords, type BookDoc } from "./knowledge";
 import { normCode, splitVariant } from "./partCodes";
 
 /**
@@ -117,10 +117,14 @@ export function findNotes<T extends Pick<ServiceNote, "title" | "body" | "part_c
 }
 
 /** 줄에서 찾은 낱말만 따로 나눈다 (화면에서 굵게) */
-export function markWords(line: string, query: string): { text: string; hit: boolean }[] {
-  const words = plain(query).split(/\s+/).filter(Boolean).sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  if (!words.length) return [{ text: line, hit: false }];
-  return line.split(new RegExp(`(${words.join("|")})`, "i")).map((text, i) => ({ text, hit: i % 2 === 1 })).filter((x) => x.text);
+export function splitHits(line: string, query: string): { text: string; hit: boolean }[] {
+  const out: { text: string; hit: boolean }[] = [];
+  let last = 0;
+  for (const [a, b] of markWords(line, plain(query))) {
+    out.push({ text: line.slice(last, a), hit: false }, { text: line.slice(a, b), hit: true });
+    last = b;
+  }
+  return [...out, { text: line.slice(last), hit: false }].filter((x) => x.text);
 }
 
 /** 화면에 보일 제목: 같은 제목이 겹치지 않게 끝에 붙여 둔 모델 이름은 뺀다 (어느 책인지는 따로 적힌다) */
