@@ -4,7 +4,7 @@ import { normCode, splitVariant } from "./partCodes";
 
 /**
  * 정비 자료(service_notes): 기술매뉴얼에서 짧게 옮긴 배선·유압·주의점·점검값.
- * 부품번호(part_codes)와 전체 3D의 자리(places: 묶음 'wheels' 또는 묶음:조각 'wheels:284')에 붙어 있다. 콤바인은 YH6115, 트랙터는 YT490 표의 자리 이름이다.
+ * 부품번호(part_codes)와 전체 3D의 자리(places: 묶음 'wheels' 또는 묶음:조각 'wheels:284')에 붙어 있다. 콤바인은 YH6115(YH470·YH570도), 트랙터는 YT490 표의 자리 이름이다.
  * 내용은 DB에만 있다. 여기는 어느 것을 어디에 보여 줄지만 정한다. 도면 → 자리는 servicePlaces.ts (3D 표가 필요해 따로 둔다).
  */
 export const NOTE_KINDS = ["주의", "점검", "유압", "배선", "조임", "분해"] as const;
@@ -29,9 +29,10 @@ export type ServiceNote = {
 /** 어느 책인가. file = 지식베이스에 올린 책을 알아보는 이름 (올리면 저절로 「책 N쪽」 단추가 생긴다) */
 export const NOTE_BOOKS: Record<string, { name: string; models: string; file: RegExp }> = {
   yh6115: { name: "YH6115·YH7115 기술매뉴얼", models: "YH6115·YH7115", file: /6115(?!.*사용)(.*(service|기술|매뉴얼))/i },
+  yh470: { name: "YH460·470·570·590 기술매뉴얼", models: "YH470·YH570", file: /YH\s?(?:460|470|570|590)(?!.*사용)(.*(service|기술|매뉴얼))/i },
   yh6140: { name: "YH6140·YH7140 기술자료집", models: "YH6140·YH7140", file: /6140(?!.*사용)(.*(service|기술|자료))/i },
-  yt490: { name: "YT490·5101·5113 기술 다이제스트", models: "YT490·YT5101·YT5113", file: /(?:490|5101|5113)(?!\s*A)(?!.*사용)(.*(service|기술|다이제스트|매뉴얼))/i },
-  yt490a: { name: "YT490A·5101A·5113A 전기·유압 자료집", models: "YT490A·YT5101A·YT5113A", file: /(?:490|5101|5113)A(?!.*(사용|service))/i },
+  yt490: { name: "YT490·5101·5113 기술 다이제스트", models: "YT490·YT5101·YT5113", file: /YT\s?(?:490|5101|5113)(?!\s*A)(?!.*사용)(.*(service|기술|다이제스트|매뉴얼))/i },
+  yt490a: { name: "YT490A·5101A·5113A 전기·유압 자료집", models: "YT490A·YT5101A·YT5113A", file: /YT\s?(?:490|5101|5113)A(?!.*(사용|service))/i },
 };
 export const bookName = (book: string): string => NOTE_BOOKS[book]?.name ?? book;
 
@@ -69,9 +70,13 @@ export function nameKey(name: string | null | undefined): string | null {
   return key.length >= 3 && !COMMON.test(key) ? key : null;
 }
 
-/** 이 자리에 보여 줄 자료를 가까운 것부터. 자리로 찾은 것은 배치가 같은 모델에만, 부품번호로 찾은 것은 어느 기종에서든 */
+/**
+ * 이 자리에 보여 줄 자료를 가까운 것부터. 자리로 찾은 것은 배치가 같은 모델에만, 부품번호로 찾은 것은 어느 기종에서든.
+ * 도면 전체를 볼 때(번호 여러 개)는 이 기계의 책이 먼저, 부품 하나를 볼 때는 어느 책이든 그 부품 이야기가 먼저다.
+ */
 export function notesFor(notes: readonly ServiceNote[], spot: NoteSpot): ShownNote[] {
   const codes = new Set(noteCodes(spot.codes ?? [])), places = new Set(spot.places ?? []), models = spot.models ?? [];
+  const onePart = !!spot.name || codes.size === 1 || spot.codes?.length === 1;
   const word = nameKey(spot.name), hits = (list: readonly string[]) => list.some((m) => models.includes(m));
   return notes.flatMap((n): ShownNote[] => {
     const code = n.part_codes.find((c) => codes.has(c)) ?? null, own = !models.length || hits(n.models);
@@ -79,7 +84,10 @@ export function notesFor(notes: readonly ServiceNote[], spot: NoteSpot): ShownNo
     if (!code && !at.length) return [];
     const why: NoteWhy = code ? "part" : word && flat(`${n.title}${n.body}`).includes(word) ? "named" : at.some((p) => p.includes(":")) ? "piece" : "unit";
     return [{ ...n, why, code, from: own ? null : NOTE_BOOKS[n.book]?.models ?? n.models.join("·") }];
-  }).sort((a, b) => WHY.indexOf(a.why) - WHY.indexOf(b.why) || Number(!!a.from) - Number(!!b.from) || a.sort - b.sort);
+  }).sort((a, b) => {
+    const why = WHY.indexOf(a.why) - WHY.indexOf(b.why), own = Number(!!a.from) - Number(!!b.from);
+    return (onePart ? why || own : own || why) || a.sort - b.sort;
+  });
 }
 
 /** 갈래마다 몇 개인지 (있는 갈래만, 정해진 차례로) */
