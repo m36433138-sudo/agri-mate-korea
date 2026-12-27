@@ -790,6 +790,31 @@ export type Database = {
           },
         ]
       }
+      bank_excluded_accounts: {
+        Row: {
+          account_number_masked: string
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          id: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_number_masked: string
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          id?: string
+        }
+        Update: {
+          account_number_masked?: string
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          id?: string
+        }
+        Relationships: []
+      }
       bank_sync_runs: {
         Row: {
           ambiguous: number
@@ -2449,6 +2474,7 @@ export type Database = {
           id: string
           machine_types: string[]
           part: string | null
+          part_codes: string[]
           recovery: string | null
           remedy: string | null
           series: string
@@ -2467,6 +2493,7 @@ export type Database = {
           id?: string
           machine_types?: string[]
           part?: string | null
+          part_codes?: string[]
           recovery?: string | null
           remedy?: string | null
           series: string
@@ -2484,6 +2511,7 @@ export type Database = {
           id?: string
           machine_types?: string[]
           part?: string | null
+          part_codes?: string[]
           recovery?: string | null
           remedy?: string | null
           series?: string
@@ -7309,6 +7337,67 @@ export type Database = {
           },
         ]
       }
+      service_notes: {
+        Row: {
+          also: string[]
+          body: string
+          book: string
+          created_at: string
+          hidden_at: string | null
+          id: string
+          kind: string
+          models: string[]
+          page_label: string | null
+          page_no: number | null
+          part_codes: string[]
+          places: string[]
+          sort: number
+          source_key: string
+          title: string
+          updated_at: string
+          updated_by_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          also?: string[]
+          body?: string
+          book: string
+          created_at?: string
+          hidden_at?: string | null
+          id?: string
+          kind: string
+          models?: string[]
+          page_label?: string | null
+          page_no?: number | null
+          part_codes?: string[]
+          places?: string[]
+          sort?: number
+          source_key: string
+          title: string
+          updated_at?: string
+          updated_by_name?: string | null
+        }
+        Update: {
+          also?: string[]
+          body?: string
+          book?: string
+          created_at?: string
+          hidden_at?: string | null
+          id?: string
+          kind?: string
+          models?: string[]
+          page_label?: string | null
+          page_no?: number | null
+          part_codes?: string[]
+          places?: string[]
+          sort?: number
+          source_key?: string
+          title?: string
+          updated_at?: string
+          updated_by_name?: string | null
+        }
+        Relationships: []
+      }
       sheet_assignments: {
         Row: {
           assigned_at: string
@@ -8678,6 +8767,7 @@ export type Database = {
         Args: { p_account: string; p_id: string; p_kind: string }
         Returns: boolean
       }
+      _bank_is_excluded: { Args: { p_hint: string }; Returns: boolean }
       _bank_learn_alias: {
         Args: {
           p_customer: string
@@ -9129,6 +9219,7 @@ export type Database = {
         }
         Returns: Json
       }
+      add_excluded_bank_account: { Args: { p_number: string }; Returns: string }
       add_loan_event: { Args: { p: Json }; Returns: string }
       add_machine_unit: { Args: { p: Json }; Returns: Json }
       ai_claim: { Args: { p_feature: string; p_user: string }; Returns: Json }
@@ -9803,6 +9894,10 @@ export type Database = {
           _user_agent?: string
         }
         Returns: string
+      }
+      remove_excluded_bank_account: {
+        Args: { p_id: string }
+        Returns: undefined
       }
       replace_insurance_estimate_items: {
         Args: { _items: Json; _repair_id: string }
