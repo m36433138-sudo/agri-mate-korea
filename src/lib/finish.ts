@@ -14,15 +14,18 @@ const GLASS: Finish = { rough: 0.06, metal: 0.1, grain: 0, dull: 0 };
 /** 고무로 된 것: 바퀴의 검은 부분, 크롤러, 벨트, 호스 */
 const SOFT = /^((ch-)?[fr]wheel|crawler|belt|sidebelts|drivebelt|63|fhoses|harness|tyre|curtain|hose)$/;
 const CLEAR = /^(cabglass|cabdoor|mirror|cb-glass)$/;
+/** 유리가 든 조각: 투명하게 그려 캐빈 속 좌석과 핸들이 보인다 (거울은 비치기만 한다) */
+export const isPane = (mesh: string) => /^(cabglass|cabdoor|cb-glass)([_-]|$)/.test(mesh);
 
 /** 모형의 색(0~1, 화면에 보이는 값)과 조각 이름으로 재질을 가린다. 모형 파일에는 색만 있고, 색은 scripts/models가 재질마다 정해 둔 것을 쓴다 */
 export function finishOf(r: number, g: number, b: number, mesh: string): Finish {
   const hi = Math.max(r, g, b), lo = Math.min(r, g, b), vivid = hi ? (hi - lo) / hi : 0;
   const unit = mesh.split("_")[0].replace(/-\d+$/, "");
-  if (CLEAR.test(unit) && hi < 0.96 && b >= r) return GLASS;
+  if (CLEAR.test(unit) && hi < 0.96 && b >= r && (vivid > 0.25 || hi > 0.4)) return GLASS;   // 문틀의 검은 칠은 유리가 아니다
   if (hi < 0.26) return SOFT.test(unit) || hi < 0.1 ? RUBBER : hi < 0.235 ? COAT : DARK;
   if (vivid > 0.62) return PAINT;
   const warm = r >= g && g >= b;
+  if (warm && vivid > 0.4 && hi > 0.7 && hi < 0.795 && /^[fr]wheel$/.test(unit)) return PAINT;   // 트랙터의 누런 휠
   if (hi >= 0.795) return vivid > 0.4 && warm && hi < 0.815 ? STEEL : vivid > 0.3 ? PAINT : hi >= 0.87 ? PAINT : PLASTIC;
   if (hi < 0.42) return DARK;
   if (vivid > 0.2) return warm ? STEEL : hi < 0.55 ? IRON : PAINT;

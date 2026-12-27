@@ -1,4 +1,5 @@
 import { Box3, LineSegments, Matrix4, Mesh, Spherical, Vector3 } from "three";
+import { isPane } from "@/lib/finish";
 import { areaOf, isLid, pieceOfMesh, seeThrough, unitOf, unitOfMesh, unitsOf, type Machine } from "@/lib/machine3d";
 import type { Bounds, Vec } from "@/lib/model3d";
 import { explode, hullOf, rimsOf, type Part, type Pt } from "@/lib/spread";
@@ -10,6 +11,8 @@ type Piece = {
   unit: string; part: string | null; mesh: Mesh; lines: LineSegments | null; box: Bounds; /** 이름표가 가리킬 겉면의 한 점 */ tip: Vec; shown: "solid" | "shell" | "ghost" | null;
   /** 속을 가리는 덮개 (이름이 _lid로 끝나는 조각): 속과 같은 도면이지만 따로 움직인다 */
   lid: boolean;
+  /** 유리가 든 조각: 속이 비친다 */
+  clear: boolean;
   /** 모형 파일에 적힌 제자리 */
   base: Matrix4;
   /** 겉을 대신하는 점들 (m). 분해할 때 처음 만든다 */
@@ -100,12 +103,14 @@ export class MachineScene extends Stage {
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(f.matrix);
       this.scene.add(mesh);
-      pieces.push({ unit, part, lid: isLid(f.name), mesh, lines: null, box: f.box, tip: tipOf(mesh, f.box), shown: "solid", base: f.matrix, rims: null, off: new Vector3(), from: new Vector3(), to: new Vector3() });
+      pieces.push({ unit, part, lid: isLid(f.name), clear: isPane(f.name), mesh, lines: null, box: f.box, tip: tipOf(mesh, f.box), shown: "solid", base: f.matrix, rims: null, off: new Vector3(), from: new Vector3(), to: new Vector3() });
     }
     this.resize();
     this.pieces = pieces;
     this.show(this.view, false, true);
   }
+
+  protected used() { return this.machine.units.some((u) => isPane(u.key)) ? [...super.used(), this.kit.pane] : super.used(); }
 
   show(next: MachineView, animate = true, first = false) {
     const was = this.view;
@@ -131,8 +136,8 @@ export class MachineScene extends Stage {
       if (next.area && !next.apart && p.shown === "solid" && p.unit === chosen?.within) p.shown = "shell";
       if (p.lid && !next.apart && p.shown === "solid") p.shown = next.bare ? null : p.unit === next.selected && (!this.part || p.part === this.part) ? "shell" : "solid";
       p.mesh.visible = !!p.shown;
-      p.mesh.renderOrder = p.shown === "solid" ? 0 : 2;
-      p.mesh.material = p.shown === "solid" && p.unit === next.selected ? (this.lit(p) ? this.kit.lit : this.kit.near) : p.shown === "solid" ? this.kit.solid : p.shown ? this.kit[p.shown] : this.kit.ghost;
+      p.mesh.renderOrder = p.shown === "solid" ? (p.clear ? 1 : 0) : 2;
+      p.mesh.material = p.shown === "solid" && p.unit === next.selected ? (this.lit(p) ? this.kit.lit : this.kit.near) : p.shown === "solid" ? (p.clear ? this.kit.pane : this.kit.solid) : p.shown ? this.kit[p.shown] : this.kit.ghost;
       if (p.lines) this.dress(p);
     }
     if (first || was.area !== next.area || was.apart !== next.apart) {

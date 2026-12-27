@@ -116,11 +116,13 @@ export abstract class Stage {
   /** 처음 보던 각도로 */
   abstract home(): void;
 
+  /** 이 화면이 처음부터 쓸 재질 */
+  protected used() { return [this.kit.solid, this.kit.near, this.kit.lit]; }
   /** 모형을 받는 동안 재질 프로그램을 미리 준비한다: 받은 다음에 하면 그동안 화면이 멈춘다 */
   private async warm() {
     const g = new BufferGeometry();
     for (const [name, size] of [["position", 3], ["normal", 3], ["color", 3], ["finish", 4]] as const) g.setAttribute(name, new BufferAttribute(new Float32Array(size * 3), size));
-    const own = [this.kit.solid, this.kit.near, this.kit.lit].map((m) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; return o; });
+    const own = this.used().map((m) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; return o; });
     this.scene.add(...own);
     const { renderer, shade } = this.engine, wait = renderer.compileAsync(this.scene, this.camera);
     shade.warm();

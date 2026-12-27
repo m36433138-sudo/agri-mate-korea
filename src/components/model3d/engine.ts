@@ -20,6 +20,8 @@ const FILL = { vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, 
 const newKit = (shared: Shared) => ({
   /** 쇠, 칠, 고무, 플라스틱을 저마다의 빛깔로 (look.ts) */
   solid: real(new MeshStandardMaterial({ ...FILL }), shared),
+  /** 유리가 든 조각: 속이 비친다. 깊이는 적어 두어 앞뒤 유리가 겹쳐 뿌옇게 되지 않게 */
+  pane: real(new MeshStandardMaterial({ ...FILL, transparent: true }), shared, true, true),
   ghost: new MeshStandardMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.8, transparent: true, opacity: 0.14, depthWrite: false }),
   lit: real(new MeshStandardMaterial({ ...FILL, vertexColors: false, color: new Color("#f59e0b"), emissive: new Color("#b45309"), emissiveIntensity: 0.35, metalness: 0.2, roughness: 0.5 }), shared, false),
   /** 고른 조각과 같은 묶음의 나머지 */
