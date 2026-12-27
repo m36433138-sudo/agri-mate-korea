@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ALL_MACHINES } from "./machine3d";
 import type { BookDoc } from "./knowledge";
-import { NOTE_BOOKS, bodyLines, bookOfModels, docOfBook, findNotes, kindCounts, splitHits, modelsIn, nameKey, noteTitle, noteCodes, notesFor, type ServiceNote } from "./serviceNotes";
+import { NOTE_BOOKS, bodyLines, bookOfModels, booksWith, mainBook, docOfBook, findNotes, kindCounts, splitHits, modelsIn, nameKey, noteTitle, noteCodes, notesFor, type ServiceNote } from "./serviceNotes";
 import { areasOfNotes, inArea, placesOfFigs, placesOfSheet, sheetIndex, sheetsOfNote } from "./servicePlaces";
 
 const note = (over: Partial<ServiceNote>): ServiceNote => ({
@@ -103,6 +103,17 @@ describe("정비 자료의 책과 자리", () => {
     const of = (name: string) => bookOfModels([name]);
     expect(["YH6115 / YH7115", "YH6140/7140", "YH470 / YH570", "AW6114 / AW7114", "YT490 / YT5101 / YT5113", "YT490AR / YT5101AR / YT5113AR", "YH5101", "YR8D"].map(of))
       .toEqual(["yh6115", "yh6140", "yh470", "aw6114", "yt490", "yt490a", null, null]);
+  });
+
+  it("사용설명서는 같은 기계의 본책과 한 묶음이다", () => {
+    expect(booksWith("yh6140")).toEqual(["yh6140", "yh6140u"]);
+    expect(booksWith("yh6115")).toEqual(["yh6115"]);
+    expect(["yh6140u", "yh6140", "yt490"].map(mainBook)).toEqual(["yh6140", "yh6140", "yt490"]);
+    // 딸린 책은 있는 본책을 가리키고, 두 책의 파일 이름이 서로 섞이지 않는다
+    for (const b of Object.values(NOTE_BOOKS)) if (b.of) expect(NOTE_BOOKS[b.of].of).toBeUndefined();
+    const hit = (name: string) => Object.keys(NOTE_BOOKS).filter((b) => NOTE_BOOKS[b].file.test(name));
+    expect(hit("yh6140,7140-사용설명서")).toEqual(["yh6140u"]);
+    expect(hit("yh6140_7140-기술자료집")).toEqual(["yh6140"]);
   });
 
   it("「배선·정비」 탭: 자료를 부위로 나누고 그 자리의 도면을 찾는다", () => {

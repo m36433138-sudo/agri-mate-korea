@@ -5,7 +5,7 @@
 export type ErrorRow = { code: string; series: string; controller: string | null; part: string | null; symptom: string | null; cause: string | null; remedy: string | null; recovery: string | null; part_codes: string[] | null };
 export type NoteRow = { id: string; book: string; page_label: string | null; kind: string; title: string; body: string; models: string[]; also: string[]; part_codes: string[] };
 
-const BOOKS: Record<string, string> = { yh6115: "YH6115·YH7115 기술매뉴얼", yh6140: "YH6140·YH7140 기술자료집", yh470: "YH460·470·570·590 기술매뉴얼", aw6114: "AW6114·AW7114 기술설명서", yt490: "YT490·YT5101·YT5113 기술 다이제스트", yt490a: "YT490A·YT5101A·YT5113A 전기·유압 자료집" };
+const BOOKS: Record<string, string> = { yh6115: "YH6115·YH7115 기술매뉴얼", yh6140: "YH6140·YH7140 기술자료집", yh6140u: "YH6140·YH7140 사용설명서", yh470: "YH460·470·570·590 기술매뉴얼", aw6114: "AW6114·AW7114 기술설명서", yt490: "YT490·YT5101·YT5113 기술 다이제스트", yt490a: "YT490A·YT5101A·YT5113A 전기·유압 자료집" };
 const uniq = <T>(list: T[]): T[] => [...new Set(list)];
 
 /** 질문 속 에러코드를 찾을 글자틀 (SQL like). 「84 04610」 → 「84 04610%」, 「04610」 → 「__ 04610%」, 엔진 코드의 앞 0은 뗀다 */

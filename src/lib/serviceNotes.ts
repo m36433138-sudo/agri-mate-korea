@@ -26,21 +26,29 @@ export type ServiceNote = {
   updated_by_name: string | null;
 };
 
-/** 어느 책인가. file = 지식베이스에 올린 책을 알아보는 이름 (올리면 저절로 「책 N쪽」 단추가 생긴다) */
-export const NOTE_BOOKS: Record<string, { name: string; models: string; file: RegExp }> = {
+/**
+ * 어느 책인가. file = 지식베이스에 올린 책을 알아보는 이름 (올리면 저절로 「책 N쪽」 단추가 생긴다).
+ * of = 같은 기계의 딸린 책(사용설명서): 「배선·정비」 탭에서는 본책과 한 목록으로 나온다.
+ */
+export const NOTE_BOOKS: Record<string, { name: string; models: string; file: RegExp; of?: string }> = {
   yh6115: { name: "YH6115·YH7115 기술매뉴얼", models: "YH6115·YH7115", file: /6115(?!.*사용)(.*(service|기술|매뉴얼))/i },
   yh470: { name: "YH460·470·570·590 기술매뉴얼", models: "YH470·YH570", file: /YH\s?(?:460|470|570|590)(?!.*사용)(.*(service|기술|매뉴얼))/i },
   aw6114: { name: "AW6114·AW7114 기술설명서", models: "AW6114·AW7114", file: /AW\s?(?:6114|7114)(?!.*사용)(.*(service|기술|매뉴얼))/i },
   yh6140: { name: "YH6140·YH7140 기술자료집", models: "YH6140·YH7140", file: /6140(?!.*사용)(.*(service|기술|자료))/i },
+  yh6140u: { name: "YH6140·YH7140 사용설명서", models: "YH6140·YH7140", file: /6140.*사용/i, of: "yh6140" },
   yt490: { name: "YT490·5101·5113 기술 다이제스트", models: "YT490·YT5101·YT5113", file: /YT\s?(?:490|5101|5113)(?!\s*A)(?!.*사용)(.*(service|기술|다이제스트|매뉴얼))/i },
   yt490a: { name: "YT490A·5101A·5113A 전기·유압 자료집", models: "YT490A·YT5101A·YT5113A", file: /YT\s?(?:490|5101|5113)A(?!.*(사용|service))/i },
 };
 export const bookName = (book: string): string => NOTE_BOOKS[book]?.name ?? book;
+/** 탭에서 고르는 책: 딸린 책이면 그 본책 */
+export const mainBook = (book: string): string => NOTE_BOOKS[book]?.of ?? book;
+/** 본책과 그 딸린 책들 */
+export const booksWith = (book: string): string[] => [book, ...Object.keys(NOTE_BOOKS).filter((b) => NOTE_BOOKS[b].of === book)];
 
 /** 이 기종들(「AW6114 / AW7114」처럼 묶인 이름도)을 다루는 정비 책. AR 트랙터는 A 모델 책을 본다 */
 export function bookOfModels(models: readonly string[]): string | null {
   const asked = new Set(models.flatMap(modelsIn).map((m) => m.replace(/^(YT\d+A)R$/, "$1")));
-  return Object.keys(NOTE_BOOKS).find((b) => NOTE_BOOKS[b].models.split("·").some((m) => asked.has(m))) ?? null;
+  return Object.keys(NOTE_BOOKS).find((b) => !NOTE_BOOKS[b].of && NOTE_BOOKS[b].models.split("·").some((m) => asked.has(m))) ?? null;
 }
 
 /** 지식베이스에 올라와 있는 그 책 (다 올라온 것만) */

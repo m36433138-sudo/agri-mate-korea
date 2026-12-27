@@ -29,7 +29,7 @@ export default function InventoryDiagrams({ code, onClose }: { code: string; onC
                 <p className="text-sm font-semibold">{diagram.model_name} · {diagram.title}</p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {partCodes.map(part => (
-                    <Link key={part} className="rounded-lg bg-primary/10 px-3 py-2.5 font-mono text-sm font-semibold text-primary"
+                    <Link key={part} onClick={onClose} className="rounded-lg bg-primary/10 px-3 py-2.5 font-mono text-sm font-semibold text-primary"
                       to={`/diagrams?${new URLSearchParams({ d: diagram.id, p: part })}`}>
                       {part}
                     </Link>

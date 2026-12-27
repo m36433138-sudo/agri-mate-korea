@@ -8,8 +8,9 @@ import type { Diagram } from "@/hooks/useDiagrams";
 import { useUserRole } from "@/hooks/useUserRole";
 import { figLabel, sheetName } from "@/lib/diagramBook";
 import { bookLink } from "@/lib/knowledge";
-import { NOTE_BOOKS, docOfBook, findNotes, kindCounts, modelsIn, type NoteKind, type ServiceNote, type ShownNote } from "@/lib/serviceNotes";
+import { NOTE_BOOKS, booksWith, docOfBook, findNotes, kindCounts, modelsIn, type NoteKind, type ServiceNote, type ShownNote } from "@/lib/serviceNotes";
 import { areasOfNotes, inArea, sheetIndex, sheetsOfNote } from "@/lib/servicePlaces";
+import { PartButtons } from "./CodeParts";
 import { NoteRow } from "./ServiceNotes";
 import { useBookNotes } from "./serviceNoteData";
 
@@ -25,7 +26,7 @@ type Props = { book: string; onBook: (book: string) => void; diagrams: readonly 
 export default function NoteBoard({ book, onBook, diagrams, onOpen }: Props) {
   return (
     <div className="space-y-3">
-      <FilterChips wrap label="기종" value={book} onChange={onBook} options={Object.entries(NOTE_BOOKS).map(([value, b]) => ({ value, label: b.models }))} />
+      <FilterChips wrap label="기종" value={book} onChange={onBook} options={Object.entries(NOTE_BOOKS).filter(([, b]) => !b.of).map(([value, b]) => ({ value, label: b.models }))} />
       <BookNotes key={book} book={book} diagrams={diagrams} onOpen={onOpen} />
     </div>
   );
@@ -66,6 +67,7 @@ function BookNotes({ book, diagrams, onOpen }: Omit<Props, "onBook">) {
           {list.slice(0, shown).map(({ note, line }) => (
             <NoteRow key={note.id} n={asShown(note)} line={line} find={find} plain={kind !== "전체"} open={open === note.id} onToggle={() => setOpen(open === note.id ? null : note.id)}>
               <SheetLinks sheets={index ? sheetsOfNote(note, index) : []} codes={note.part_codes} onOpen={onOpen} />
+              {note.part_codes.length > 0 && <PartButtons codes={note.part_codes} className="border-t bg-muted/30 px-3 py-3" />}
             </NoteRow>
           ))}
         </ul>
@@ -103,12 +105,12 @@ function SheetLinks({ sheets, codes, onOpen }: { sheets: Diagram[]; codes: strin
 /** 어느 책에서 옮겼는지. 책이 지식베이스에 있으면 원래 회로도 쪽을 볼 수 있다 */
 function BookLine({ book }: { book: string }) {
   const { data: docs } = useLibrary(), canUpload = useUserRole().hasPermission("manage_knowledge");
-  const doc = docOfBook(book, docs);
+  const books = booksWith(book), have = books.flatMap((b) => docOfBook(b, docs) ?? []);
   return (
     <p className="text-xs leading-relaxed text-muted-foreground">
-      얀마 「{NOTE_BOOKS[book].name}」의 배선도 · 회로도 · 점검표를 글로 옮긴 거예요. 색은 「바탕/줄」 차례예요.{" "}
-      {doc ? <Link to={bookLink(doc.id, 1)} className="inline-flex items-center gap-1 font-medium text-primary"><BookOpen className="h-3.5 w-3.5" /> 책 열기</Link>
-        : canUpload && docs && <>회로도 그림까지 보려면 이 책 PDF를 <Link to="/knowledge" className="font-medium text-primary underline-offset-2 hover:underline">지식베이스</Link>에 올려 주세요. 자료마다 「책 보기」 단추가 생겨요.</>}
+      얀마 {books.map((b) => `「${NOTE_BOOKS[b].name}」`).join(" · ")}의 배선도 · 회로도 · 점검표를 글로 옮긴 거예요. 색은 「바탕/줄」 차례예요.{" "}
+      {have.map((doc) => <Link key={doc.id} to={bookLink(doc.id, 1)} className="mr-2 inline-flex items-center gap-1 font-medium text-primary"><BookOpen className="h-3.5 w-3.5" /> {have.length > 1 ? doc.title : "책"} 열기</Link>)}
+      {!have.length && canUpload && docs && <>회로도 그림까지 보려면 이 책 PDF를 <Link to="/knowledge" className="font-medium text-primary underline-offset-2 hover:underline">지식베이스</Link>에 올려 주세요. 자료마다 「책 보기」 단추가 생겨요.</>}
     </p>
   );
 }

@@ -37,7 +37,7 @@ import { useOpenParam } from "@/hooks/useOpenParam";
 import { warm3d } from "@/components/model3d/lazy3d";
 import { MENU_3D, openPath, shown3dOf } from "@/lib/models3d";
 import { JdBoard } from "@/components/diagrams/JdBoard";
-import { NOTE_BOOKS, bookOfModels } from "@/lib/serviceNotes";
+import { NOTE_BOOKS, bookOfModels, mainBook } from "@/lib/serviceNotes";
 import { jd3dPath, jdBoard, jdGroupOf, jdPlace, sectionOfKey } from "@/lib/jdSections";
 import { cn } from "@/lib/utils";
 
@@ -197,7 +197,7 @@ export default function DiagramsPage() {
   useEffect(() => { if (first3d) warm3d(first3d); }, [first3d]);
   /** 고른 기종의 정비 책 (없으면 「배선·정비」 카드를 안 보인다) */
   const seriesBook = kindTab === "diagram" && series ? bookOfModels(series.models) : null;
-  const openNotes = (book: string | null) => { if (book && NOTE_BOOKS[book]) setNoteBook(book); setKindTab("notes"); };
+  const openNotes = (book: string | null) => { if (book && NOTE_BOOKS[book]) setNoteBook(mainBook(book)); setKindTab("notes"); };
   const choice = (series && series.choices.length > 1 && series.choices.find((c) => c.key === choiceKey)) || null;
   /** 사진 올리기·사진으로 찾기 창에 미리 골라 줄 기종 */
   const oneModel = choice?.model ?? (series?.models.length === 1 ? series.models[0] : "전체");
@@ -496,7 +496,7 @@ export default function DiagramsPage() {
 
       {onNotes ? (
         <Suspense fallback={<Skeleton className="h-64 rounded-xl" />}>
-          <NoteBoard book={NOTE_BOOKS[noteBook] ? noteBook : "yh6115"} onBook={setNoteBook} diagrams={diagrams} onOpen={openDiagram} />
+          <NoteBoard book={NOTE_BOOKS[noteBook] ? mainBook(noteBook) : "yh6115"} onBook={setNoteBook} diagrams={diagrams} onOpen={openDiagram} />
         </Suspense>
       ) : <>
       <SearchField className="mb-3" value={term} onChange={setTerm} placeholder="부품번호 · 도면 번호 · 기종 · 도면명 (예: 129978-01331, 341, 예취부)" />

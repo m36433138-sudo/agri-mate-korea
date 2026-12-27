@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { noteCodes, type ServiceNote } from "@/lib/serviceNotes";
+import { booksWith, noteCodes, type ServiceNote } from "@/lib/serviceNotes";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- 자동으로 만든 타입에 이 표가 없다
 const db = supabase as any;
@@ -30,12 +30,12 @@ export function useServiceNotes(places: readonly string[], codes: readonly strin
   return { notes: data, isLoading };
 }
 
-/** 책 한 권에서 옮긴 정비 자료 전부 (「배선·정비」 탭) */
+/** 책 한 권(딸린 사용설명서까지)에서 옮긴 정비 자료 전부 (「배선·정비」 탭) */
 export function useBookNotes(book: string | null) {
   const { data = NONE, isLoading, isError } = useQuery<ServiceNote[]>({
     queryKey: [KEY, "book", book], enabled: !!book, staleTime: 30 * 60_000,
     queryFn: async ({ signal }) => {
-      const { data, error } = await db.from("service_notes").select(COLUMNS).is("hidden_at", null).eq("book", book).order("sort").order("id").limit(1000).abortSignal(signal);
+      const { data, error } = await db.from("service_notes").select(COLUMNS).is("hidden_at", null).in("book", booksWith(book!)).order("sort").order("id").limit(1000).abortSignal(signal);
       if (error) throw error;
       return data as ServiceNote[];
     },
