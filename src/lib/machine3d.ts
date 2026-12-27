@@ -56,7 +56,7 @@ export type Machine = {
   size?: string;
   /** 어느 책인가: 같은 기종명에 그림 번호가 겹치는 책이 여러 권이라 가려야 한다. 이앙기는 책 번호(edition), 책 번호 없이 등록되어 제목의 번호도 틀린 VP60은 올린 시각과 쪽(sheets, vpBooks.ts), 책 번호가 없는 콤바인은 제목에 적힌 책 이름(part), 그 기종명에 책이 한 권뿐이면 all.
    *  parts는 한 기종명의 여러 책을 다 쓰는 것: 제목에 적힌 책 이름 → 그림 번호 앞에 붙일 글자(엔진 책 Fig.5 → E5, 책 이름이 없으면 ""). also는 기종명이 다르게 등록된 딸린 책 */
-  book: { edition: string; sheets?: VpBook["sheets"]; /** 따로 올라 있는 엔진 책: 그 기종명과 올린 시각 */ engine?: { model: string; from: number; to: number } } | { part: string } | { all: true } | { parts: Record<string, string>; also?: Record<string, string> };
+  book: { edition: string; sheets?: VpBook["sheets"]; /** 따로 올라 있는 엔진 책: 그 기종명과 올린 시각 */ engine?: { model: string; from: number; to: number } } | { part: string } | { all: true } | { parts: Record<string, string>; also?: Record<string, string>; /** 이 기종의 엔진 책이 없어 빌려 보는 다른 기계의 책: 그 기종명에서 제목에 part가 적힌 도면만, 번호 앞에 pre. 빌린 도면에서 이 기계로 이어지지는 않는다 */ guest?: { model: string; part: string; pre: string } };
   title: string;
   short: string;
   /** 처음 보는 방향: 왼쪽 앞에서 */
@@ -332,8 +332,10 @@ export const seeThrough = (m: Machine, bare: boolean, selected: string | null): 
 const nameOf = (model: string | null | undefined) => (model ?? "").trim().toUpperCase();
 /** 3D가 있는 기종이면 그 기계 (전체가 있으면 전체) */
 export const machineOf = (model: string | null | undefined): Machine | null => ALL_MACHINES.find((m) => m.model === nameOf(model)) ?? null;
-/** 이 기계의 책이 등록된 기종명들 (커터 책만 이름이 다른 것까지) */
+/** 이 기계의 책이 등록된 기종명들 (커터 책만 이름이 다른 것까지). 빌려 보는 책은 빼고 */
 export const modelsOfBook = (m: Machine): string[] => [...new Set([m.model, ...("parts" in m.book ? Object.keys(m.book.also ?? {}) : "edition" in m.book && m.book.engine ? [m.book.engine.model] : [])])];
+/** 화면이 도면을 읽어 올 기종명들: 제 책과 빌려 보는 책 */
+export const sheetModelsOf = (m: Machine): string[] => [...modelsOfBook(m), ...("parts" in m.book && m.book.guest ? [m.book.guest.model] : [])];
 type Titled = { title: string; model_name?: string | null; catalog_edition?: string | null; image_path?: string | null };
 /** PDF 자동 등록이 붙인 이름 「pdf-import/<올린 시각>-<쪽>-…」 */
 const uploadOf = (path: string | null | undefined): [at: number, page: number] | null => { const x = /^pdf-import\/(\d+)-(\d+)-/.exec(path ?? ""); return x && [Number(x[1]), Number(x[2])]; };
@@ -363,6 +365,8 @@ export function figIn(m: Machine, d: Titled): string | null {
   if (!no) return null;
   if ("parts" in book) {
     if (!/fig/i.test(d.title)) return null;   // 커터 책의 표지 · 목차 쪽
+    const { guest } = book;
+    if (guest && name === guest.model) return inPart(d.title, guest.part) ? guest.pre + no : null;
     const pre = name === m.model ? Object.entries(book.parts).find(([part]) => !part || inPart(d.title, part))?.[1] : book.also?.[name];
     return pre === undefined ? null : pre + no;
   }
@@ -371,14 +375,14 @@ export function figIn(m: Machine, d: Titled): string | null {
 }
 /** 이 부품책의 도면인가 */
 export const inMachineBook = (m: Machine, d: Titled): boolean => figIn(m, d) !== null;
-const BOOKS: Record<string, string> = { E: "엔진", K: "커터", A: "어태치먼트", S: "스프레더" };
-/** 화면에 적을 그림 번호: E5 → 「엔진 5」 */
-export const figText = (fig: string): string => (BOOKS[fig[0]] ? `${BOOKS[fig[0]]} ${fig.slice(1)}` : fig);
+const BOOKS: Record<string, string> = { E: "엔진", K: "커터", A: "어태치먼트", S: "스프레더", T: "트랙터 엔진" };
+/** 좁은 칸에 적을 그림 번호: E5 → 「엔진 5」. 빌려 보는 트랙터 책은 옆에 「트랙터」 표시(specOf)가 붙으므로 「엔진 18」 */
+export const figText = (fig: string): string => (BOOKS[fig[0]] ? `${fig[0] === "T" ? "엔진" : BOOKS[fig[0]]} ${fig.slice(1)}` : fig);
 /** 「Fig.130」, 「엔진 Fig.5」 */
 export const figName = (fig: string): string => (BOOKS[fig[0]] ? `${BOOKS[fig[0]]} Fig.${fig.slice(1)}` : `Fig.${fig}`);
 /** 화면에 적을 도면 이름: 모든 제목에 붙어 있는 책 이름을 뺀다 (「본체 하부본체」 → 「하부본체」). 제목에 이름이 없으면 Machine.names */
 export function titleIn(m: Machine, d: Titled): string {
-  const parts = "part" in m.book ? [m.book.part] : "parts" in m.book ? Object.keys(m.book.parts).filter(Boolean) : [];
+  const parts = "part" in m.book ? [m.book.part] : "parts" in m.book ? [...Object.keys(m.book.parts), m.book.guest?.part ?? ""].filter(Boolean) : [];
   return m.names?.[figIn(m, d) ?? ""] ?? parts.reduce((t, p) => t.replace(new RegExp(`^${p}\\s+`), ""), sheetName({ title: d.title, model_name: d.model_name ?? null })).replace(/^(\d) (?:조|(?=드라이브))/, "$1조 ");
 }
 /** 한 책에 기종이 둘이면(YH570 · YH470) 같은 기종의 것, 없으면 그 책의 첫 모형 */

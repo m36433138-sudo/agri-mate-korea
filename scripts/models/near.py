@@ -5,6 +5,7 @@
         v/bin/python scripts/models/near.py <yh6115.py가 만든 줄이기 전 파일.glb> combine
         v/bin/python scripts/models/near.py <yh6115.py 7이 만든 줄이기 전 파일.glb> combine7
         v/bin/python scripts/models/near.py <combine.py가 만든 줄이기 전 파일.glb> combineWhole
+        v/bin/python scripts/models/near.py <combine.py 6140이 만든 줄이기 전 파일.glb> combineEngine
         v/bin/python scripts/models/near.py <yh1150.py가 만든 줄이기 전 파일.glb> yh1150
         v/bin/python scripts/models/near.py <yh700m.py가 만든 줄이기 전 파일.glb> yh700m
 조각마다 겉면의 점을 고르게 뽑아, 다른 묶음의 조각과 LIMIT 안에 있는 점이 많은 차례로 적는다. 넓은 판이나 틀은 거의 모든 것에 닿으므로,
@@ -66,7 +67,9 @@ for a in cloud:
         if hit >= 3:
             got.append((hit * (hit / len(cloud[small])) ** 0.5, c))
     near[a] = [c for _, c in sorted(got, reverse=True)[:MOST]]
+if sys.argv[2] == "combineEngine":          # YH6140의 엔진만 (나머지는 YH6115와 같다)
+    near = {k: v for k, v in near.items() if k.split("_")[0] in ("engine", "engparts", "exhaust")}
 lines = ",\n".join(f'  {k}: "{" ".join(v)}"' for k, v in sorted(near.items()) if v)
-what, says = sys.argv[2], {"yh1150": "보통형 콤바인 YH1150 전체 3D에서 맞닿아 있는 조각들: 묶음_그림 번호 (엔진 책은 E, 스프레더 책은 S)", "yh700m": "범용 콤바인 YH700M 전체 3D에서 맞닿아 있는 조각들: 묶음_그림 번호 (엔진 책은 E)", "planter": "이앙기 전체 3D에서 맞닿아 있는 조각들: 묶음_그림 번호(YR8D 책)", "vp": "VP60 계열 이앙기 전체 3D에서 맞닿아 있는 조각들: 묶음_조각 이름", "vp8": "VP80DX 이앙기 전체 3D에서 맞닿아 있는 조각들: 묶음_조각 이름", "combine": "콤바인 예취부 3D에서 맞닿아 있는 묶음들: 묶음", "combine7": "콤바인 7조 예취부 3D에서 맞닿아 있는 묶음들: 묶음", "combine5": "콤바인 5조 예취부 3D에서 맞닿아 있는 묶음들: 묶음", "combine4": "콤바인 4조 예취부 3D에서 맞닿아 있는 묶음들: 묶음", "combine573": "콤바인 AW573(5조) 예취부 3D에서 맞닿아 있는 묶음들: 묶음", "combine465": "콤바인 AW465 · AW473(4조) 예취부 3D에서 맞닿아 있는 묶음들: 묶음", "combineOld": "콤바인 AW573 · AW465 · AW473 전체 3D에서 맞닿아 있는 조각들: 묶음_그림 번호(YH6115 책, v는 AW573 책, wK는 커터 책)", "combineSmall": "5조 · 4조 콤바인(YH5101 · YH570 · YH470) 전체 3D에서 맞닿아 있는 조각들: 묶음_그림 번호(YH6115 책, c는 YH5101 책)", "combineWhole": "콤바인 전체 3D에서 맞닿아 있는 조각들: 묶음_그림 번호(YH6115 책)"}[sys.argv[2]]
+what, says = sys.argv[2], {"yh1150": "보통형 콤바인 YH1150 전체 3D에서 맞닿아 있는 조각들: 묶음_그림 번호 (엔진 책은 E, 스프레더 책은 S)", "yh700m": "범용 콤바인 YH700M 전체 3D에서 맞닿아 있는 조각들: 묶음_그림 번호 (엔진 책은 E)", "planter": "이앙기 전체 3D에서 맞닿아 있는 조각들: 묶음_그림 번호(YR8D 책)", "vp": "VP60 계열 이앙기 전체 3D에서 맞닿아 있는 조각들: 묶음_조각 이름", "vp8": "VP80DX 이앙기 전체 3D에서 맞닿아 있는 조각들: 묶음_조각 이름", "combine": "콤바인 예취부 3D에서 맞닿아 있는 묶음들: 묶음", "combine7": "콤바인 7조 예취부 3D에서 맞닿아 있는 묶음들: 묶음", "combine5": "콤바인 5조 예취부 3D에서 맞닿아 있는 묶음들: 묶음", "combine4": "콤바인 4조 예취부 3D에서 맞닿아 있는 묶음들: 묶음", "combine573": "콤바인 AW573(5조) 예취부 3D에서 맞닿아 있는 묶음들: 묶음", "combine465": "콤바인 AW465 · AW473(4조) 예취부 3D에서 맞닿아 있는 묶음들: 묶음", "combineOld": "콤바인 AW573 · AW465 · AW473 전체 3D에서 맞닿아 있는 조각들: 묶음_그림 번호(YH6115 책, v는 AW573 책, wK는 커터 책)", "combineSmall": "5조 · 4조 콤바인(YH5101 · YH570 · YH470) 전체 3D에서 맞닿아 있는 조각들: 묶음_그림 번호(YH6115 책, c는 YH5101 책)", "combineEngine": "콤바인 YH6140 전체 3D의 엔진에서 맞닿아 있는 조각들: 묶음_그림 번호(YH6115 책, bT는 트랙터 YT6135 · YT6145 엔진 책)", "combineWhole": "콤바인 전체 3D에서 맞닿아 있는 조각들: 묶음_그림 번호(YH6115 책)"}[sys.argv[2]]
 open(f"src/lib/{what}Near.ts", "w").write(f"/** {says} → 많이 닿은 차례. scripts/models/near.py가 만든다 (손으로 고치지 않는다) */\nexport const {re.sub("(?=[A-Z])", "_", what).upper()}_NEAR: Record<string, string> = {{\n" + lines + ",\n};\n")
 print(len(near), "조각,", sum(map(len, near.values())), "짝, 이웃 없음:", [k for k, v in near.items() if not v])

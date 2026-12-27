@@ -6,7 +6,7 @@ import { BOTH_6114, HEAD_6114, ONLY_6, ONLY_7, WHOLE_6114 } from "./combineAw";
 import { WHOLE_465, WHOLE_473, WHOLE_573 } from "./combineOld";
 import { NAMES_470, PAGES_470, WHOLE_470, WHOLE_5101, WHOLE_570 } from "./combineSmall";
 import { AW465_ALL, AW473_ALL, AW573_ALL, AW6114_ALL, WHOLE_FIGS, YH470_ALL, YH5101_ALL, YH570_ALL, YH6115_ALL, YH6140_ALL, smallCounts } from "./combineWhole3d";
-import { ALL_MACHINES, MACHINES, VP60, VP60DX, VP60SDX, VP80DX, YR60D, YR06, YR08, YR6D, YR6DAG, YR8D, YR8DA, YR8DAG, areaOf, closeUpOf, figIn, figName, figText, inMachineBook, isEngineSheet, isLid, modelsOfBook, machinePath, placeChips, splitChips, placesOf, seeThrough, specOf, titleIn, unitOf, wholeOf, unitOfFig, unitOfMesh, unitsOf, versionsOf, type Machine, nearOf, otherOf, pieceOfFig, pieceOfMesh, piecesOf } from "./machine3d";
+import { ALL_MACHINES, MACHINES, VP60, VP60DX, VP60SDX, VP80DX, YR60D, YR06, YR08, YR6D, YR6DAG, YR8D, YR8DA, YR8DAG, areaOf, closeUpOf, figIn, figName, figText, inMachineBook, isEngineSheet, isLid, modelsOfBook, machinePath, placeChips, splitChips, placesOf, seeThrough, specOf, titleIn, unitOf, wholeOf, unitOfFig, unitOfMesh, unitsOf, versionsOf, type Machine, nearOf, otherOf, pieceOfFig, pieceOfMesh, piecesOf, sheetModelsOf } from "./machine3d";
 import { isMachineAt } from "./modelFiles";
 import { YH1150 } from "./yh1150";
 import { YH700M } from "./yh700m";
@@ -37,7 +37,7 @@ const WHOLE_SMALL: Record<string, string[]> = { YH5101: [...named("", 353).filte
 /** 한 책에 두 기종이 있어서 둘을 합쳐야 책의 그림이 다 나오는 것 */
 const paired = (m: Machine) => /^(YH470|AW465) /.test(m.model) || (head(m) && /^(YH6140|AW6114)/.test(m.model));
 const small = (m: Machine) => /^(YH5101|YH470|AW4)/.test(m.model), old = (m: Machine) => m.model.startsWith("AW");
-const figsOf = (m: Machine): string[] => (whole(m) && (small(m) || old(m)) ? [...WHOLE_SMALL[m.model]].sort(byNo) : m === YH1150 ? [...YH1150_FIGS].sort(byNo) : m === YH700M ? [...named("", 224), ...named("E", 18)].sort(byNo) : m === YH6115_ALL ? [...named("", 373), ...named("E", 21), ...named("K", 15), ...named("A", 7)] : m === YH6140_ALL ? [...named("", 358), ...named("K", 15)] : m === YH6115 ? FIGS[m.model].filter((f) => !ONLY.seven.includes(f)).map(String) : m === YH7115 ? FIGS[m.model].filter((f) => !ONLY.six.includes(f)).map(String) : FIGS[m.model].map(String)).sort(byNo);
+const figsOf = (m: Machine): string[] => (whole(m) && (small(m) || old(m)) ? [...WHOLE_SMALL[m.model]].sort(byNo) : m === YH1150 ? [...YH1150_FIGS].sort(byNo) : m === YH700M ? [...named("", 224), ...named("E", 18)].sort(byNo) : m === YH6115_ALL ? [...named("", 373), ...named("E", 21), ...named("K", 15), ...named("A", 7)] : m === YH6140_ALL ? [...named("", 358), ...named("K", 15), ...named("T", 36)] : m === YH6115 ? FIGS[m.model].filter((f) => !ONLY.seven.includes(f)).map(String) : m === YH7115 ? FIGS[m.model].filter((f) => !ONLY.six.includes(f)).map(String) : FIGS[m.model].map(String)).sort(byNo);
 /** 조각 이름의 바탕이 되는 책 */
 const BASE: Record<string, Machine> = { yr8d: YR8D, yr6d: YR8D };
 /** VP60 계열과 그 8조: VP60 · DX · SDX는 한 모형에 세 모델의 조각을 다 그려 두고, 그 책에 없는 것은 화면이 뺀다 */
@@ -351,7 +351,18 @@ describe("VP60 계열: 책 번호가 없고 제목의 번호가 틀린 책", () 
 describe("콤바인 전체 보기", () => {
   it("두 책의 조각을 같은 차례로 적는다", () => {
     const n = (s: string) => s.trim().split(/\s+/).length;
-    expect(Object.entries(WHOLE_FIGS).filter(([, [a, b]]) => n(a) !== n(b))).toEqual([]);
+    // 엔진은 빌려 보는 트랙터 책이 더 잘게 나뉘어 있다
+    expect(Object.entries(WHOLE_FIGS).filter(([, [a, b]]) => n(a) !== n(b)).map(([k, [a, b]]) => [k, n(b) - n(a), /(^| )T\d/.test(b)])).toEqual([["engine", 8, true], ["engparts", 10, true]]);
+  });
+  it("YH6140의 엔진은 트랙터 YT6135의 엔진 책을 빌려 본다: 트랙터 도면에서 콤바인으로 이어지지는 않는다", () => {
+    const t = (title: string) => ({ title: `YT6135 / YT6145 ${title}`, model_name: "YT6135 / YT6145", catalog_edition: null }), egr = t("엔진 Fig.18. EGR 밸브");
+    expect([egr, t("엔진 Fig.20. ATD 유닛 (2)"), t("Fig.18. 전장품"), t("앞모습")].map((d) => figIn(YH6140_ALL, d))).toEqual(["T18", "T20", null, null]);
+    expect([titleIn(YH6140_ALL, egr), figName("T18"), figText("T18")]).toEqual(["EGR 밸브", "트랙터 엔진 Fig.18", "엔진 18"]);
+    expect([unitOfFig(YH6140_ALL, "T18"), unitOfFig(YH6140_ALL, "T9"), unitOfFig(YH6140_ALL, "T20")].map((u) => u?.key)).toEqual(["engparts", "engine", "exhaust"]);
+    expect([specOf(YH6140_ALL, "T18")?.name, specOf(YH6140_ALL, "1")]).toEqual(["트랙터", null]);
+    // 같은 부분은 YH6115의 조각 이름을 써서 정비 자료의 자리가 맞고, YH6115에 없는 것은 제 이름을 쓴다
+    expect([pieceOfFig(unitOf(YH6140_ALL, "engine"), "T3"), pieceOfFig(unitOf(YH6140_ALL, "engine"), "T10")]).toEqual(["E3", "bT10"]);
+    expect([placePath(egr), modelsOfBook(YH6140_ALL).includes(egr.model_name), sheetModelsOf(YH6140_ALL).includes(egr.model_name), sheetModelsOf(YH6115_ALL)]).toEqual([null, false, true, ["YH6115 / YH7115"]]);
   });
   it("예취부는 예취부 3D로 이어지고, 예취부 3D에서는 전체로 돌아온다", () => {
     expect([closeUpOf(YH6115_ALL, "head"), closeUpOf(YH6140_ALL, "head"), closeUpOf(YH6115_ALL, "engine"), closeUpOf(YR8D, "front"), wholeOf(YH6140), wholeOf(YH6140_ALL)]).toEqual([YH6115, YH6140, null, null, YH6140_ALL, null]);

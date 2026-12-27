@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useDiagramImageUrl, useHotspots, type Diagram } from "@/hooks/useDiagrams";
 import { supabase } from "@/integrations/supabase/client";
 import { figLabel } from "@/lib/diagramBook";
-import { figIn, isEngineSheet, modelsOfBook, type Machine } from "@/lib/machine3d";
+import { figIn, isEngineSheet, sheetModelsOf, type Machine } from "@/lib/machine3d";
 
 type Sheets = { /** 그림 번호 → 도면 쪽들. 부품이 많은 그림은 같은 그림이 두 쪽에 나뉘어 있다 */ figs: Map<string, Diagram[]>; /** 책 번호 없이 따로 올라 있는 도면 (YR8D의 옛 엔진 책): 그림 번호가 본체 책과 겹쳐서 따로 둔다 */ loose: Diagram[] };
 /** 그 기종 부품책의 도면들. 콤바인은 한 기종명에 본체·엔진·커터 책이 같이 올라 있어 그림 번호가 겹치고, VP60은 제목의 번호가 틀린 것이 있으므로, 기계(machine)가 쓰는 책만 부위표의 번호로 모은다 */
@@ -14,7 +14,7 @@ export function useModelSheets(model: string, machine?: Machine) {
     staleTime: 30 * 60_000,
     queryFn: async (): Promise<Sheets> => {
       const { data, error } = await supabase.from("diagrams").select("id,title,model_name,image_path,kind,manufacturer,catalog_edition" as never)
-        .eq("kind", "diagram").in("model_name", own ? modelsOfBook(own) : [model]).order("sort_order").order("id").limit(1000);
+        .eq("kind", "diagram").in("model_name", own ? sheetModelsOf(own) : [model]).order("sort_order").order("id").limit(1000);
       if (error) throw error;
       const rows = ((data ?? []) as unknown as Diagram[]), numbered = rows.some((d) => d.catalog_edition);
       const figs = new Map<string, Diagram[]>(), loose: Diagram[] = [];
