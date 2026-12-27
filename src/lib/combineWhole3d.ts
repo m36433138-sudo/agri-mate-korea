@@ -1,6 +1,7 @@
 import { AW465, AW473, AW573, AW6114, AW7114, BASIS_AW, BASIS_OLD, BASIS_SMALL, YH470, YH5101, YH570, YH6115, YH6140, YH7115, YH7140, specsIn } from "./combine3d";
 import { ONLY_6, ONLY_7, WHOLE_6114 } from "./combineAw";
 import { SPECS_473, SPECS_573, WHOLE_465, WHOLE_473, WHOLE_573 } from "./combineOld";
+import { COMBINE_ENGINE_NEAR } from "./combineEngineNear";
 import { COMBINE_OLD_NEAR } from "./combineOldNear";
 import { COMBINE_SMALL_NEAR } from "./combineSmallNear";
 import { NAMES_470, PAGES_470, SPECS_470, SPECS_5101, WHOLE_470, WHOLE_5101, WHOLE_570 } from "./combineSmall";
@@ -31,7 +32,7 @@ const AREAS: Area[] = [
 ];
 
 const split = (s: string) => s.trim().split(/\s+/).filter(Boolean);
-/** 묶음마다 [YH6115 그림, YH6140 그림]: 조각을 같은 차례로 적는다. 빈칸이 조각, +는 같은 조각을 쓰는 사양 다른 도면, 「-」는 그 책에 없는 조각 */
+/** 묶음마다 [YH6115 그림, YH6140 그림]: 조각을 같은 차례로 적는다. 빈칸이 조각, +는 같은 조각을 쓰는 사양 다른 도면, 「-」는 그 책에 없는 조각. YH6140 칸이 더 길면 남는 것은 YH6140에만 있는 조각 */
 const FIGS: Record<string, [string, string]> = {};
 const u = (area: string, key: string, name: string, hint: string, a: string, b: string, more: Partial<Unit> = {}): Unit => { FIGS[key] = [a, b]; return { key, area, name, hint, figs: [], ...more }; };
 const COVER = { cover: true }, INSIDE = { inside: true };
@@ -55,9 +56,9 @@ const UNITS: Unit[] = [
   u("ctrl", "seat", "의자", "의자와 의자 받침", "271 272", "266 267", INSIDE),
   u("ctrl", "floor", "발판 · 바닥판", "바닥 고무판, 앞 덮개, 방진고무, 여는 장치, 발판", "265 266 267 268 269 270 273 274", "- 261 262 263 264 265 - 291"),
 
-  u("engine", "engine", "엔진", "블럭, 헤드, 오일섬프, 기어케이스, 풀리, 마운트", "1 2 3 E1 E2 E3 E4 E7 E9", "1 2 3 - - - - - -", { inside: true, inner: ["E7", "E9"] }),
-  u("engine", "engparts", "흡기 · 연료 · 시동 · 발전", "매니폴드, 터빈, 오일·냉각수, 분사펌프, 시동모터, 발전기, ECU", "E5 E6 E8 E10 E11 E12 E13 E14 E15 E16 E17 E18 E19 E20", "- - - - - - - - - - - - - -", INSIDE),
-  u("engine", "exhaust", "머플러 · 배기정화", "머플러, ATD유니트(DPF)", "10 E21", "10 -", INSIDE),
+  u("engine", "engine", "엔진", "블럭, 헤드, 오일섬프, 기어케이스, 풀리, 마운트", "1 2 3 E1 E2 E3 E4 E7 E9", "1 2 3 T1 - T3 T11 T6 T9 T2 T4 T5 T7 T8 T10 T12 T13", { inside: true, inner: ["E7", "E9", "bT5", "bT7", "bT8", "bT10", "bT12"] }),
+  u("engine", "engparts", "흡기 · 연료 · 시동 · 발전", "매니폴드, 터빈, 오일·냉각수, 분사펌프, 시동모터, 발전기, ECU", "E5 E6 E8 E10 E11 E12 E13 E14 E15 E16 E17 E18 E19 E20", "T18 T15 T19 T22 - T23 T25 T27 - T29 T30 T34 T35 T32 T14 T16 T17 T21 T24 T26 T28 T31 T33 T36", INSIDE),
+  u("engine", "exhaust", "머플러 · 배기정화", "머플러, ATD유니트(DPF)", "10 E21", "10 T20", INSIDE),
   u("engine", "airclean", "에어클리너 · 인터쿨러", "에어클리너, 프리클리너, 인터쿨러", "7 8 9", "8 - 9", INSIDE),
   u("engine", "radiator", "라디에이터 · 회전스크린", "라디에이터와 팬 통, 도는 망, 검불 흡입기", "11 12 13 -", "11+12 13 14 284"),
   u("engine", "enginecover", "엔진실 커버", "오른쪽 둥근 커버와 속 덮개", "295+369", "283", COVER),
@@ -125,7 +126,7 @@ const UNITS: Unit[] = [
 /** 조각의 이름은 YH6115의 첫 그림 번호, YH6115에 없는 것은 b와 YH6140의 번호 (모형의 조각 이름과 같다) */
 export function pairPieces([a, b]: [string, string], col: 0 | 1): Pick<Unit, "figs" | "pieces"> {
   const [x, y] = [split(a), split(b)];
-  const rows = x.map((g, i) => [g === "-" ? `b${y[i].split("+")[0]}` : g.split("+")[0], (col ? y[i] : g) === "-" ? [] : (col ? y[i] : g).split("+")] as const).filter(([, figs]) => figs.length);
+  const rows = y.map((h, i) => { const g = x[i] ?? "-", own = col ? h : g; return [g === "-" ? `b${h.split("+")[0]}` : g.split("+")[0], own === "-" ? [] : own.split("+")] as const; }).filter(([, figs]) => figs.length);
   return { figs: rows.flatMap(([, figs]) => figs), pieces: Object.fromEntries(rows) };
 }
 /** 적은 그대로 (시험에서 두 책의 조각 수가 같은지 본다) */
@@ -158,14 +159,21 @@ export const YH6115_ALL: Machine = {
   ],
 };
 /** YH6140 · YH7140: 본체 책 한 권(제목에 책 이름 없음)과 커터 책 0CNP7-M01460(기종명이 「YH6140/7140」). 엔진 · 어태치먼트 책은 등록되어 있지 않다 */
+/** 엔진 책이 등록되어 있지 않은 YH6140 · YH7140은 같은 4TN101FDT 엔진을 쓰는 트랙터 YT6135 · YT6145의 엔진 책을 빌려 본다. 다른 것은 설명서의 소모품 표와 트랙터 책의 부품번호를 견줘 확인한 것만 적는다 */
+const TRACTOR_ENGINE = { name: "트랙터", note: "트랙터 YT6135·YT6145 엔진 책의 도면이에요. 이 콤바인과 같은 계열 엔진(4TN101FDT)이라 빌려서 보여 드려요. 팬벨트와 유수분리기 필터는 콤바인과 번호가 다르고, ECU처럼 기계에 맞춰 나오는 부품도 다를 수 있어요. 주문하기 전에 실물의 부품번호를 꼭 확인하세요.", figs: Array.from({ length: 36 }, (_, i) => `T${i + 1}`) };
+const WORDS_6140: Record<string, Partial<Unit>> = {
+  wheels: { hint: ROLLERS(5, 2, 2, 3) },
+  engine: { hint: "블럭, 헤드, 플라이휠, 크랭크축, 피스톤, 밸런서, 풀리, 마운트" }, engparts: { hint: "매니폴드, 터빈, EGR, 스로틀, 팬벨트, 공통레일, 시동모터, 발전기, ECU" },
+};
 export const YH6140_ALL: Machine = {
   ...YH6115_ALL, version: true, file: MODEL_FILES.combine6140, model: "YH6140 / YH7140", label: "YH6140",
-  book: { parts: { "": "" }, also: { "YH6140/7140": "K" } },
-  units: [...headOf(YH6140, YH7140), ...unitsOf(1).map((x) => (x.key === "wheels" ? { ...x, hint: ROLLERS(5, 2, 2, 3) } : x))],
+  book: { parts: { "": "" }, also: { "YH6140/7140": "K" }, guest: { model: "YT6135 / YT6145", part: "엔진", pre: "T" } }, near: { ...COMBINE_WHOLE_NEAR, ...COMBINE_ENGINE_NEAR },
+  areas: AREAS.map((a) => (a.key === "engine" ? { ...a, dir: [-1, 0.65, 0.35] } : a)),   // 라디에이터 뒤에 숨지 않게 배기 쪽에서 본다
+  units: [...headOf(YH6140, YH7140), ...unitsOf(1).map((x) => ({ ...x, ...WORDS_6140[x.key] }))],
   others: [{ name: "예취 페달 · 배선, 반송체인 한 벌", figs: split("310 317 356 357") }, { name: "부대품 · 설명서", figs: split("349 350") }, { name: "명판", figs: split("351 352 K14 K15") }],
   // 커터 책은 제목이 모두 「커터」다: YH6115의 커터 책과 그림마다 부품번호를 견줘 차례가 같은 것을 보고 이름을 적었다
   names: Object.fromEntries("프레임 구동 저속축 고속축 변속축 스크레이퍼 본체커버 사이드커버 하부커버 상부커버 알람 취부 절환암 명판 안전명판".split(" ").map((n, i) => [`K${i + 1}`, n])),
-  specs: [seven("YH7140", `155 336 337 346 347 350 ${headAlt(YH6140, YH7140)}`)],
+  specs: [TRACTOR_ENGINE, seven("YH7140", `155 336 337 346 347 350 ${headAlt(YH6140, YH7140)}`)],
 };
 
 /** 5조 · 4조 기종의 조각: YH6115 칸과 같은 차례로 적힌 그림 번호와, 그 기종에만 있는 조각(「c88:88」) */

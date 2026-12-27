@@ -13,7 +13,7 @@ import type { MachineView } from "@/components/model3d/MachineScene";
 import type { ModelHandle } from "@/components/model3d/ModelCanvas";
 import { useModelSheets } from "@/components/model3d/modelSheets";
 import type { Diagram } from "@/hooks/useDiagrams";
-import { ALL_MACHINES, areaOf, closeUpOf, figName, figText, inMachineBook, machinePath, modelsOfBook, nearOf, otherOf, pieceOfFig, placesOf, specOf, titleIn, unitOf, unitOfFig, unitsOf, versionsOf, wholeOf, type PartFound } from "@/lib/machine3d";
+import { ALL_MACHINES, areaOf, closeUpOf, figName, figText, inMachineBook, machinePath, nearOf, otherOf, pieceOfFig, placesOf, sheetModelsOf, specOf, titleIn, unitOf, unitOfFig, unitsOf, versionsOf, wholeOf, type PartFound } from "@/lib/machine3d";
 import { RelatedSheets, type RelatedSheet } from "@/components/model3d/RelatedSheets";
 import { hrefOf } from "@/lib/model3d";
 import { closerPath, detailsOf } from "@/lib/models3d";
@@ -33,7 +33,7 @@ export default function Machine3dPage({ id }: { id: string }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const versions = versionsOf({ id }, ALL_MACHINES), base = versions[0], machine = versions.find((v) => (v.m ?? v.model) === params.get("m")) ?? base;
-  const details = detailsOf(machine), book = useMemo(() => modelsOfBook(machine), [machine]), whole = wholeOf(machine);
+  const details = detailsOf(machine), book = useMemo(() => sheetModelsOf(machine), [machine]), whole = wholeOf(machine);
   const unit = unitOf(machine, params.get("u"));
   // 부위 안을 볼 때는 고른 묶음이 든 부위로 (묶음을 다른 부위로 옮기기 전에 남긴 주소도 열리게)
   const area = params.get("a") ? areaOf(machine, unit?.area ?? params.get("a")) : null;
