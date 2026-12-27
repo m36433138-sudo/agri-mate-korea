@@ -4,7 +4,8 @@ import { serialInRange } from "@/lib/diagramCatalog";
 import { buildSeries, findModel, inBookOrder, inSeries, severalBooks } from "@/lib/diagramSeries";
 import { CatalogInfo, CatalogTools, SeriesModels } from "@/components/diagrams/CatalogTools";
 import { JdBoard } from "@/components/diagrams/JdBoard";
-import { jdBoard, jdPlace } from "@/lib/jdSections";
+import { jdPlace, jdSheetName } from "@/lib/jdParts";
+import { jdBoard } from "@/lib/jdSections";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -287,7 +288,7 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
                         className="rounded-xl overflow-hidden border bg-card text-left hover:border-primary transition-colors">
                         <DiagramThumb diagram={h.diagram} thumb={thumbOf(h.diagram.image_path)} />
                         <div className="p-2">
-                          <p className="text-xs font-medium line-clamp-2 min-h-8" title={h.diagram.title}>{h.diagram.title}</p>
+                          <p className="text-xs font-medium line-clamp-2 min-h-8" title={h.diagram.title}>{jdSheetName(h.diagram) ?? h.diagram.title}</p>
                           <CatalogInfo book={h.diagram} plain={!bookNo(h.diagram)} />
                           {(!choice || term.trim()) && h.diagram.model_name && <p className="text-[10px] text-muted-foreground truncate">{h.diagram.model_name}</p>}
                           {h.partCodes.length > 0 && <p className="text-[10px] text-primary truncate">{h.partCodes.slice(0, 2).join(", ")}{h.partCodes.length > 2 ? ` 외 ${h.partCodes.length - 2}` : ""}</p>}

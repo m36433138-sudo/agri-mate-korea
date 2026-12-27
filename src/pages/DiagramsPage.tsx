@@ -38,7 +38,8 @@ import { warm3d } from "@/components/model3d/lazy3d";
 import { MENU_3D, openPath, shown3dOf } from "@/lib/models3d";
 import { JdBoard } from "@/components/diagrams/JdBoard";
 import { NOTE_BOOKS, bookOfModels, mainBook } from "@/lib/serviceNotes";
-import { jd3dPath, jdBoard, jdGroupOf, jdPlace, sectionOfKey } from "@/lib/jdSections";
+import { jdPlace, jdPlaceText, jdSheetName } from "@/lib/jdParts";
+import { jd3dPath, jdBoard } from "@/lib/jdSections";
 import { cn } from "@/lib/utils";
 
 const NoteBoard = lazyWithRetry(() => import("@/components/serviceNotes/NoteBoard"));
@@ -93,7 +94,7 @@ function DiagramCard({ diagram, bookNo, place, match, thumb, marks, onClick, onD
         )}
         <div className="px-1.5 py-1 sm:p-3">
           {diagram.kind === "diagram" && <CatalogInfo book={diagram} plain={!bookNo} />}
-          <p className="font-medium sm:font-semibold line-clamp-2 sm:min-h-10 text-[11px] leading-tight sm:text-sm" title={diagram.title}>{diagram.title}</p>
+          <p className="font-medium sm:font-semibold line-clamp-2 sm:min-h-10 text-[11px] leading-tight sm:text-sm" title={diagram.title}>{jdSheetName(diagram) ?? diagram.title}</p>
           {diagram.model_name && (
             <p className="text-[10px] sm:text-xs text-muted-foreground truncate">{diagram.model_name}</p>
           )}
@@ -130,8 +131,6 @@ function DiagramCard({ diagram, bookNo, place, match, thumb, marks, onClick, onD
 }
 
 const PAGE_SIZE = 60;
-/** 존디어 도면의 부위: 「뒤차축 · 브레이크 › 디퍼렌셜」 */
-const placeOf = (d: Diagram) => { const g = jdGroupOf(d); return g ? `${sectionOfKey(g.key)!.name} › ${g.name}` : undefined; };
 
 /** 탭·기종·검색어를 이 창에서 기억해 다른 메뉴에 다녀와도 그대로 */
 function useSessionState<T>(key: string, init: T) {
@@ -583,7 +582,7 @@ export default function DiagramsPage() {
               key={r.diagram.id}
               diagram={r.diagram}
               bookNo={bookNo(r.diagram)}
-              place={looking ? placeOf(r.diagram) : undefined}
+              place={looking ? jdPlaceText(r.diagram) : undefined}
               thumb={thumbOf(r.diagram.image_path)}
               marks={r.diagram.kind === "photo" ? counts?.photos[r.diagram.id] : undefined}
               match={r.partCount > 0 ? { codes: r.partCodes, count: r.partCount } : undefined}

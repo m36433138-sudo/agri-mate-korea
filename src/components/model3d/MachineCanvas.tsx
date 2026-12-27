@@ -1,6 +1,6 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { cn } from "@/lib/utils";
-import { placeChips, splitChips, unitsOf, type Machine } from "@/lib/machine3d";
+import { placeChips, splitChips, unitOf, unitsOf, type Machine } from "@/lib/machine3d";
 import { CanvasState, type LoadState } from "./CanvasState";
 import { whenPainted } from "./engine";
 import { MachineScene, type MachineView } from "./MachineScene";
@@ -9,7 +9,7 @@ import { TOP } from "./Stage";
 
 type Tag = { id: string; text: string; title: string; unit: string; go: () => void };
 
-/** 기계 전체 3D 칸: 전체에서는 부위 이름표, 부위 안에서는 묶음 이름표를 위아래에 놓는다 */
+/** 기계 전체 3D 칸: 전체에서는 부위 이름표, 부위 안에서는 묶음 이름표를 위아래에 놓는다. 묶음만 벌려 볼 때는 부품 이름표가 부품마다 붙는다 (조립한 모습에서는 부품이 겹쳐 이름표를 달지 않는다) */
 export function MachineCanvas({ machine, view, names, note, onPick, onArea, handle, className }: {
   machine: Machine;
   view: MachineView;
@@ -17,7 +17,7 @@ export function MachineCanvas({ machine, view, names, note, onPick, onArea, hand
   names: boolean;
   /** 고른 조각 위에 적을 이름 (그림 번호와 도면 이름) */
   note?: string | null;
-  /** piece는 3D에서 누른 조각 (이름표를 누르면 없다) */
+  /** piece는 3D에서 누른 조각 (묶음 이름표를 누르면 없다) */
   onPick: (unit: string | null, piece?: string | null) => void;
   onArea: (area: string) => void;
   handle: Ref<ModelHandle>;
@@ -30,9 +30,12 @@ export function MachineCanvas({ machine, view, names, note, onPick, onArea, hand
   const now = useRef({ view, onPick, onArea });
   now.current = { view, onPick, onArea };
 
-  const tags = useMemo<Tag[]>(() => (view.area
+  const alone = view.alone ? unitOf(machine, view.selected) : null;
+  const tags = useMemo<Tag[]>(() => (alone
+    ? (view.apart ? Object.entries(alone.labels ?? {}) : []).map(([key, name]) => ({ id: key, text: name, title: `${name} 도면 보기`, unit: alone.key, go: () => now.current.onPick(alone.key, key) }))
+    : view.area
     ? unitsOf(machine, view.area).map((u) => ({ id: u.key, text: u.name, title: `${u.name} 도면 보기`, unit: u.key, go: () => now.current.onPick(u.key) }))
-    : machine.areas.filter((a) => !a.extra || view.apart).map((a) => ({ id: a.key, text: a.name, title: `${a.name} 부위만 보기`, unit: a.tag, go: () => now.current.onArea(a.key) }))), [machine, view.area, view.apart]);
+    : machine.areas.filter((a) => !a.extra || view.apart).map((a) => ({ id: a.key, text: a.name, title: `${a.name} 부위만 보기`, unit: a.tag, go: () => now.current.onArea(a.key) }))), [machine, view.area, view.apart, alone]);
 
   const chips = useRef(new Map<string, HTMLButtonElement>()), rods = useRef(new Map<string, SVGLineElement>());
   /** 이름표를 위에 둘지 아래에 둘지: 돌리는 동안 오르내리지 않게, 보는 부위가 바뀔 때만 정한다 */
@@ -95,7 +98,7 @@ export function MachineCanvas({ machine, view, names, note, onPick, onArea, hand
   useEffect(() => { scene.current?.draw(); }, [tags, state, names, note]);
   useImperativeHandle(handle, () => ({ home: () => scene.current?.home(), focus: (k, piece) => scene.current?.focus(k, piece) }), []);
 
-  const chosen = view.area ? view.selected : null;
+  const chosen = alone ? view.piece : view.area ? view.selected : null;
   return (
     <div className={cn("relative select-none overflow-hidden", className)} role="group" aria-label={`${machine.label} ${machine.title} 3D 모형`}>
       <div ref={host} className="absolute inset-0" />

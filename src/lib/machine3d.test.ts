@@ -6,7 +6,7 @@ import { BOTH_6114, HEAD_6114, ONLY_6, ONLY_7, WHOLE_6114 } from "./combineAw";
 import { WHOLE_465, WHOLE_473, WHOLE_573 } from "./combineOld";
 import { NAMES_470, PAGES_470, WHOLE_470, WHOLE_5101, WHOLE_570 } from "./combineSmall";
 import { AW465_ALL, AW473_ALL, AW573_ALL, AW6114_ALL, WHOLE_FIGS, YH470_ALL, YH5101_ALL, YH570_ALL, YH6115_ALL, YH6140_ALL, smallCounts } from "./combineWhole3d";
-import { ALL_MACHINES, MACHINES, VP60, VP60DX, VP60SDX, VP80DX, YR60D, YR06, YR08, YR6D, YR6DAG, YR8D, YR8DA, YR8DAG, areaOf, closeUpOf, figIn, figName, figText, inMachineBook, isEngineSheet, leadOf, isLid, modelsOfBook, machinePath, placeChips, splitChips, placesOf, seeThrough, shareOf, specOf, titleIn, unitOf, wholeOf, unitOfFig, unitOfMesh, unitsOf, versionsOf, type Machine, nearOf, otherOf, pieceOfFig, pieceOfMesh, piecesOf, sheetModelsOf } from "./machine3d";
+import { ALL_MACHINES, MACHINES, VP60, VP60DX, VP60SDX, VP80DX, YR60D, YR06, YR08, YR6D, YR6DAG, YR8D, YR8DA, YR8DAG, areaOf, closeUpOf, figIn, figName, figText, inMachineBook, isEngineSheet, leadOf, isInner, isLid, isOwn, isTwin, modelsOfBook, machinePath, placeChips, splitChips, placesOf, seeThrough, shareOf, specOf, titleIn, unitOf, wholeOf, unitOfFig, unitOfMesh, unitsOf, versionsOf, type Machine, nearOf, otherOf, pieceOfFig, pieceOfMesh, piecesOf, sheetModelsOf } from "./machine3d";
 import { isMachineAt } from "./modelFiles";
 import { YH1150 } from "./yh1150";
 import { YH700M } from "./yh700m";
@@ -577,6 +577,8 @@ describe("조각 적는 법", () => {
     expect([unitOfMesh("mission_24-2"), pieceOfMesh("mission_24-2"), pieceOfMesh("rotor-3")]).toEqual(["mission", "24", null]);
     // 덮개는 속과 같은 도면이다
     expect([unitOfMesh("clutch_163_lid"), pieceOfMesh("clutch_163_lid"), isLid("clutch_163_lid"), isLid("clutch_163")]).toEqual(["clutch", "163", true, false]);
+    // 꼬리표가 여럿이어도 (존디어)
+    expect(["ch-glass_lock_lid_r-2", "ra-axle_axle_r", "e-kit_piston_own", "e-gear_lift_in-2", "hy-scv_rock"].map((n) => [isLid(n), isTwin(n), isOwn(n), isInner(n)])).toEqual([[true, true, false, false], [false, true, false, false], [false, false, true, false], [false, false, false, true], [false, false, false, false]]);
     // 앞 히치(118)를 고르면 아래 링크와 위 링크의 도면이 같이 나온다
     expect(nearOf(YR8D, unitOf(YR8D, "hitch"), "118").map((x) => x.fig)).toEqual(expect.arrayContaining(["70", "71"]));
   });

@@ -101,7 +101,8 @@ export const JD_GROUPS: JdGroup[] = G(`
   ov-index | 차례 · 찾아보기 | 책 차례, 번호 찾아보기
 `);
 const GROUP = new Map(JD_GROUPS.map((g) => [g.key, g]));
-export const groupOfKey = (key: string | null | undefined) => (key ? GROUP.get(key) ?? null : null);
+/** 묶음 (ra-diff). 부품까지 적힌 자리(ra-diff_gear)도 된다 */
+export const groupOfKey = (key: string | null | undefined) => (key ? GROUP.get(key.split("_")[0]) ?? null : null);
 export const sectionOfKey = (key: string | null | undefined) => { const s = key?.split("-")[0]; return JD_SECTIONS.find((x) => x.key === s) ?? null; };
 
 /** 엔진 옵션 번호의 앞 두 자리 (「5110 Cylinder Head」의 51): 존디어 엔진은 어느 책에서나 이 번호로 부위를 나눈다 */
@@ -138,12 +139,14 @@ export const jdBookNo = (d: Sheet) => {
   const m = (d.model_name ?? "").trim().toUpperCase();
   return m === "JD4045" ? m : m.startsWith("5200 /") ? "PC2332" : "";   // 책 번호 없이 등록된 두 권
 };
-/** 이 책을 3D로 볼 주소. sec는 보던 자리(ra, ra-diff) */
+/** 이 책을 3D로 볼 주소. sec는 보던 자리(ra, ra-diff, ra-diff_gear) */
 export const jd3dPath = (d: Sheet | undefined, sec?: string | null) => {
   const q = new URLSearchParams(), no = d ? jdBookNo(d) : "", s = sectionOfKey(sec);
   if (no) q.set("m", no);
   if (s) q.set("a", s.key);
-  if (s && groupOfKey(sec) && sec !== s.key) q.set("u", sec!);
+  const [group, part] = (sec ?? "").split("_");
+  if (s && groupOfKey(group) && group !== s.key) q.set("u", group);
+  if (q.has("u") && part && part !== "rest") q.set("p", part);
   const text = q.toString();
   return `/diagrams/jd6m-3d${text ? `?${text}` : ""}`;
 };
@@ -180,15 +183,6 @@ export function jdBoard<T extends Sheet>(sheets: T[]): JdBoard<T> | null {
   }
   if (!by.size) return null;
   return { rest, sections: JD_SECTIONS.map((section) => ({ section, groups: JD_GROUPS.filter((g) => g.section === section.key && by.has(g.key)).map((group) => ({ group, sheets: by.get(group.key)! })) })).filter((s) => s.groups.length > 0) };
-}
-
-export type JdPlace<T extends Sheet = Diagram> = { section: JdSection | null; group: JdGroup | null; /** 이 자리의 묶음들 (부위를 고르기 전에는 없다) */ groups: { group: JdGroup; sheets: T[] }[]; /** 묶음까지 골랐을 때만: 볼 도면 */ sheets: T[] | null };
-/** 주소에 남긴 자리(sec=ra, ra-diff)를 이 책에서 찾는다. 묶음이 하나뿐인 부위는 바로 도면으로, 이 책에 없는 자리는 한 단계 위로 */
-export function jdPlace<T extends Sheet>(board: JdBoard<T>, sec: string | null | undefined): JdPlace<T> {
-  const own = board.sections.find((s) => s.section.key === sectionOfKey(sec)?.key);
-  if (!own) return { section: null, group: null, groups: [], sheets: null };
-  const at = own.groups.find((g) => g.group.key === sec) ?? (own.groups.length === 1 ? own.groups[0] : null);
-  return { section: own.section, group: at?.group ?? null, groups: own.groups, sheets: at?.sheets ?? null };
 }
 
 /** 등록된 존디어 책들: 번호와 화면에 적을 이름. 같은 기종의 책이 두 권이면(6140M) 책 번호까지 */
