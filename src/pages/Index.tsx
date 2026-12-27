@@ -155,7 +155,10 @@ function UpdatesBanner() {
   return (
     <Link to="/updates" className="flex items-center gap-3 rounded-3xl border border-primary/30 bg-primary/5 px-5 py-3.5 hover:bg-primary/10 transition-colors">
       <Megaphone className="h-5 w-5 text-primary shrink-0" />
-      <span className="flex-1 min-w-0 text-sm"><b>새 업데이트 {n}개</b> <span className="text-muted-foreground truncate">· {data[0]?.title}</span></span>
+      <span className="flex min-w-0 flex-1 flex-col text-sm sm:flex-row sm:gap-1.5">
+        <b className="shrink-0">새 업데이트 {n}개</b>
+        <span className="truncate text-muted-foreground"><span className="hidden sm:inline">· </span>{data[0]?.title}</span>
+      </span>
       <span className="text-sm text-primary font-semibold shrink-0">보기 ›</span>
     </Link>
   );
