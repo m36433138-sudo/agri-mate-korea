@@ -98,3 +98,30 @@ export const kindCounts = (notes: readonly { kind: NoteKind }[]): { kind: NoteKi
 /** 「※」로 시작하는 줄은 책에 없는, 우리가 덧붙인 말이다. 화면에서 다르게 보이도록 줄마다 나눈다 */
 export const bodyLines = (body: string): { text: string; ours: boolean }[] =>
   body.split("\n").map((l) => l.trimEnd()).filter(Boolean).map((l) => ({ text: l.replace(/^※\s*/, ""), ours: l.startsWith("※") }));
+
+const plain = (s: string) => s.toLowerCase().replace(/\s*([/·~-])\s*/g, "$1");
+
+/**
+ * 자료가 많은 도면(배선)에서 찾기: 띄어 쓴 낱말이 모두 든 자료만. 선 색(「주황/빨강」), 선 번호(「F45」), 부품 이름 아무거나.
+ * line = 낱말이 한 줄에 다 있는 첫 줄. 제목에 다 있는 것, 한 줄에 다 있는 것, 여기저기 흩어진 것 차례로 나온다.
+ */
+export function findNotes<T extends Pick<ServiceNote, "title" | "body" | "part_codes">>(notes: readonly T[], query: string): { note: T; line: string | null }[] {
+  const words = plain(query).split(/\s+/).filter(Boolean), has = (s: string) => words.every((w) => s.includes(w));
+  if (!words.length) return [];
+  const hits = notes.flatMap((note) => {
+    if (!has(plain([note.title, note.body, ...note.part_codes].join("\n")))) return [];
+    const line = bodyLines(note.body).find((l) => has(plain(l.text)))?.text.replace(/^[·\s]+/, "") ?? null;
+    return [{ note, line, far: has(plain(note.title)) ? 0 : line ? 1 : 2 }];
+  });
+  return hits.sort((a, b) => a.far - b.far).map(({ note, line }) => ({ note, line }));
+}
+
+/** 줄에서 찾은 낱말만 따로 나눈다 (화면에서 굵게) */
+export function markWords(line: string, query: string): { text: string; hit: boolean }[] {
+  const words = plain(query).split(/\s+/).filter(Boolean).sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (!words.length) return [{ text: line, hit: false }];
+  return line.split(new RegExp(`(${words.join("|")})`, "i")).map((text, i) => ({ text, hit: i % 2 === 1 })).filter((x) => x.text);
+}
+
+/** 화면에 보일 제목: 같은 제목이 겹치지 않게 끝에 붙여 둔 모델 이름은 뺀다 (어느 책인지는 따로 적힌다) */
+export const noteTitle = (n: Pick<ServiceNote, "title" | "models">): string => n.title.replace(` (${n.models.join(" · ")})`, "");

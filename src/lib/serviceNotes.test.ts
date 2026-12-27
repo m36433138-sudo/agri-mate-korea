@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ALL_MACHINES } from "./machine3d";
 import type { BookDoc } from "./knowledge";
-import { bodyLines, docOfBook, kindCounts, modelsIn, nameKey, noteCodes, notesFor, type ServiceNote } from "./serviceNotes";
+import { bodyLines, docOfBook, findNotes, kindCounts, markWords, modelsIn, nameKey, noteTitle, noteCodes, notesFor, type ServiceNote } from "./serviceNotes";
 import { placesOfFigs, placesOfSheet } from "./servicePlaces";
 
 const note = (over: Partial<ServiceNote>): ServiceNote => ({
@@ -104,5 +104,34 @@ describe("정비 자료의 책과 자리", () => {
     const fig = head.units.find((u) => whole.units.some((w) => w.figs.includes(u.figs[0])))!.figs[0];
     expect(placesOfFigs(head, [fig])).toEqual(placesOfFigs(whole, [fig]));
     expect(placesOfFigs(head, [fig]).places.length).toBeGreaterThan(0);
+  });
+
+  it("선 색이나 선 번호로 찾으면 그 줄이 같이 나온다", () => {
+    const n = (title: string, body: string, part_codes: string[] = []) => ({ title, body, part_codes });
+    const list = [
+      n("가나모터 선 색", "· 모터 노랑(A01) · 빨강/흰(A02)\n※ 커플러는 두 개예요."),
+      n("다라센서 선 색", "· 5V 빨강(B01)\n· 신호 흰(B02)", ["1A2345-67890"]),
+      n("마바퓨즈", "· 가나모터 15A 빨강 / 흰(A02)"),
+    ];
+    const got = (q: string) => findNotes(list, q).map((x) => [x.note.title, x.line]);
+    expect(got("빨강/흰")).toEqual([["가나모터 선 색", "모터 노랑(A01) · 빨강/흰(A02)"], ["마바퓨즈", "가나모터 15A 빨강 / 흰(A02)"]]);
+    expect(got("a02 노랑")).toEqual([["가나모터 선 색", "모터 노랑(A01) · 빨강/흰(A02)"]]);
+    // 한 줄에 다 있는 자료가 먼저, 여러 줄에 흩어진 자료는 뒤에
+    expect(got("가나모터").map((x) => x[0])).toEqual(["가나모터 선 색", "마바퓨즈"]);
+    expect(findNotes([list[2], list[0]], "가나모터").map((x) => x.note.title)).toEqual(["가나모터 선 색", "마바퓨즈"]);
+    expect(got("흰 빨강").map((x) => x[1])).toEqual(["모터 노랑(A01) · 빨강/흰(A02)", "가나모터 15A 빨강 / 흰(A02)", null]);
+    expect(got("커플러")).toEqual([["가나모터 선 색", "커플러는 두 개예요."]]);
+    expect(got("1a2345")).toEqual([["다라센서 선 색", null]]);
+    expect([got(""), got("  "), got("없는말")]).toEqual([[], [], []]);
+  });
+
+  it("찾은 말만 굵게, 제목 끝의 모델 이름은 뺀다", () => {
+    expect(markWords("모터 노랑(A01) · 빨강/흰(A02)", "a02 빨강/흰")).toEqual([
+      { text: "모터 노랑(A01) · ", hit: false }, { text: "빨강/흰", hit: true }, { text: "(", hit: false }, { text: "A02", hit: true }, { text: ")", hit: false },
+    ]);
+    expect(markWords("가 (나)", "(")).toEqual([{ text: "가 ", hit: false }, { text: "(", hit: true }, { text: "나)", hit: false }]);
+    expect(markWords("가나", " ")).toEqual([{ text: "가나", hit: false }]);
+    expect(noteTitle({ title: "풍구모터 (YH6140 · YH7140)", models: ["YH6140", "YH7140"] })).toBe("풍구모터");
+    expect(noteTitle({ title: "풍구모터 (앞)", models: ["YH6140", "YH7140"] })).toBe("풍구모터 (앞)");
   });
 });
