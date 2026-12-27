@@ -28,9 +28,9 @@ mir = lambda *rs: [Raw(r.p * (1, 1, -1), r.n * (1, 1, -1), r.c, r.t[:, ::-1]) fo
 
 # ── 바퀴 ──
 YELLOW = (0.80, 0.73, 0.47)                # 휠: YT490보다 누런 크림색
-mesh["ftyre"] = join(*tyre(430, 250, 216, 15, 38), *wheel(430, 214, 250, -10, 62, 6, YELLOW))
+mesh["ftyre"] = join(*tyre(430, 250, 216, 15, 38), *wheel(430, 214, 250, -10, 62, 6, CREAM))
 mesh["fhub"] = join(zd(48, 6, 40, COAT, 0, 0, 22, 6), zd(34, 40, 56, COAT, 0, 0, 18, 4), *bolts(circle((0, 0, 14), 70, 6, "z", 0.3), (0, 0, 1), 10, 14, SILVER), *[zd(6, -34, 26, STEEL, x, y, 8) for x, y, _ in circle((0, 0, 0), 70, 6, "z", 0.3)])
-mesh["rtyre"] = join(*tyre(650, 350, 372, 18, 48), *wheel(650, 366, 350, 16, 92, 8, YELLOW))
+mesh["rtyre"] = join(*tyre(650, 350, 372, 18, 48), *wheel(650, 366, 350, 16, 92, 8, CREAM))
 mesh["rhub"] = join(zd(66, 6, 44, COAT, 0, 0, 26, 6), zd(42, 44, 62, COAT, 0, 0, 20, 5), *[zd(8, -30, 40, STEEL, x, y, 8) for x, y, _ in circle((0, 0, 0), 103, 8, "z", 0.39)], *bolts(circle((0, 0, 34), 103, 8, "z", 0.39), (0, 0, 1), 12, 13, SILVER))
 for name, shape, x, y, z in (("fwheel_34", "ftyre", 0, FY, TF), ("fwheel_36", "fhub", 0, FY, TF), ("rwheel_104", "rtyre", RX, RY, TR), ("rwheel_106", "rhub", RX, RY, TR)):
     for mirror in (False, True):

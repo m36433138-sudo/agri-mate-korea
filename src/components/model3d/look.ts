@@ -38,8 +38,11 @@ float noise3(vec3 x) {
 }
 `;
 
-/** 쇠·칠·고무가 저마다 다르게 빛나고, 틈새는 어둡고 모서리는 닳아 밝아 보이게 한다. finish가 false이면 한 가지 색으로 칠하는 재질(고른 부품)이라 틈새만 어둡게 */
-export function real(m: MeshStandardMaterial, shared: Shared, finish = true) {
+/**
+ * 쇠·칠·고무가 저마다 다르게 빛나고, 틈새는 어둡고 모서리는 닳아 밝아 보이게 한다. finish가 false이면 한 가지 색으로 칠하는 재질(고른 부품)이라 틈새만 어둡게.
+ * clear이면 유리 부분만 속이 비친다: 바로 보면 맑고, 비스듬히 보면 하늘이 비쳐 흐리다.
+ */
+export function real(m: MeshStandardMaterial, shared: Shared, finish = true, clear = false) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared);
     s.vertexShader = s.vertexShader
@@ -85,7 +88,12 @@ export function real(m: MeshStandardMaterial, shared: Shared, finish = true) {
           float sky = pane * (0.16 + 0.2 * smoothstep(-0.7, 0.9, vSpot.y - 1.6) + 0.13 * streak);
           reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, reflectedLight.indirectSpecular * sky, pane);
         }` : ""}`);
+    if (clear) s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", /* glsl */`
+        float slant = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5);
+        outgoingLight = mix(outgoingLight, vec3(0.36, 0.45, 0.53), pane * clamp(0.25 + slant, 0.0, 0.8));
+        diffuseColor.a = mix(1.0, clamp(0.24 + 0.45 * slant, 0.0, 0.7), pane);
+        #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => (finish ? "real" : "real-flat");
+  m.customProgramCacheKey = () => (clear ? "real-clear" : finish ? "real" : "real-flat");
   return m;
 }

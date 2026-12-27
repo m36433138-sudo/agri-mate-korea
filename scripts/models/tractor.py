@@ -9,7 +9,7 @@ import numpy as np
 
 from kit import *  # noqa: F403
 
-TRED, COAT, CAP, CREAM, CLOTH = (0.66, 0.04, 0.085), (0.15, 0.155, 0.17), (0.13, 0.135, 0.15), (0.82, 0.765, 0.55), (0.215, 0.22, 0.235)   # CAP(검은 플라스틱)이 이보다 어두우면 화면이 고무로 알고 흙먼지를 입힌다
+TRED, COAT, CAP, CREAM, CLOTH = (0.66, 0.04, 0.085), (0.15, 0.155, 0.17), (0.13, 0.135, 0.15), (0.75, 0.685, 0.43), (0.215, 0.22, 0.235)   # CAP(검은 플라스틱)이 이보다 어두우면 화면이 고무로 알고 흙먼지를 입힌다
 LOAD, ORANGE, GEAR = (0.84, 0.30, 0.17), (0.88, 0.42, 0.08), (0.50, 0.53, 0.56)
 
 
@@ -148,8 +148,8 @@ def hull(rows, paint):
     mid = g.mean(1)[:, None]
     if ((np.cross(np.gradient(g, axis=1), np.gradient(g, axis=0))) * (g - mid)).sum() < 0:
         s = Raw(s.p, -s.n, s.c, s.t[:, ::-1])
-    back = Raw(s.p - s.n * 5, -s.n, np.tile((0.12, 0.12, 0.13), (len(s.p), 1)), s.t[:, ::-1])
-    return join(s, back)
+    dark = np.where(np.abs(s.c - GLASS).max(1)[:, None] < 1e-6, s.c, (0.12, 0.12, 0.13))     # 유리는 안에서 봐도 유리
+    return join(s, Raw(s.p - s.n * 5, -s.n, dark, s.t[:, ::-1]))
 
 
 def tyre(R, W, r0, lugs, lug, color=CAP):
@@ -166,8 +166,8 @@ def tyre(R, W, r0, lugs, lug, color=CAP):
             z = s * (-0.05 * h + 1.02 * h * t)
             q = a + 0.42 * (1 - t) ** 1.25 * (560 / R)
             top = R - max(0, t - 0.8) * 5 * 26
-            low = b - 14 - max(0, t - 0.62) * 80
-            w0, w1 = (0.040 + 0.012 * t) * 560 / R * 1.05, (0.027 + 0.010 * t) * 560 / R * 1.05
+            low = b - 14 - max(0, t - 0.62) * 230          # 옆으로 넘어와 어깨까지 덮는다
+            w0, w1 = (0.044 + 0.014 * t) * 560 / R * 1.05, (0.031 + 0.013 * t) * 560 / R * 1.05
             rows.append([(rr * cos(q + w), rr * sin(q + w), z) for rr, w in ((low, w0), (top, w1), (top, -w1), (low, -w0))])
         out.append(loft(rows, color))
     return out
