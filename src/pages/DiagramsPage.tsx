@@ -15,7 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useDiagrams, useDiagramImageUrl, useDiagramPartSearch, useDiagramsById, useDiagramThumbUrls, isBundledDiagramImage, DIAGRAM_BUCKET, type Diagram } from "@/hooks/useDiagrams";
 import DiagramViewer from "@/components/diagrams/DiagramViewer";
 import { FastThumb, SlowThumb } from "@/components/diagrams/DiagramThumb";
-import { Box, Camera, FileUp, ImagePlus, Library, Loader2, Plus, Sparkles, Tag, Trash2 } from "lucide-react";
+import { Box, Cable, Camera, ChevronRight, FileUp, ImagePlus, Library, Loader2, Plus, Sparkles, Tag, Trash2 } from "lucide-react";
 import { useUserRole } from "@/hooks/useUserRole";
 import { brandOf, modelsOf, DIAGRAM_BRANDS, DIAGRAM_CATEGORIES, type DiagramCategory } from "@/lib/diagramModelGroup";
 import { searchDiagrams } from "@/lib/diagramSearch";
@@ -37,9 +37,11 @@ import { useOpenParam } from "@/hooks/useOpenParam";
 import { warm3d } from "@/components/model3d/lazy3d";
 import { MENU_3D, openPath, shown3dOf } from "@/lib/models3d";
 import { JdBoard } from "@/components/diagrams/JdBoard";
+import { NOTE_BOOKS, bookOfModels } from "@/lib/serviceNotes";
 import { jd3dPath, jdBoard, jdGroupOf, jdPlace, sectionOfKey } from "@/lib/jdSections";
 import { cn } from "@/lib/utils";
 
+const NoteBoard = lazyWithRetry(() => import("@/components/serviceNotes/NoteBoard"));
 const PhotoMatchDialog = lazyWithRetry(() => import("@/components/diagrams/PhotoMatchDialog"));
 const PhotoUploadDialog = lazyWithRetry(() => import("@/components/diagrams/PhotoUploadDialog"));
 
@@ -168,7 +170,10 @@ export default function DiagramsPage() {
   const initialPart = params.get("p");
   const checkedParam = params.get("check");
   const listScroll = useRef<number[] | null>(null);
-  const [kindTab, setKindTab] = useSessionState<"photo" | "diagram">("diagrams.kind", "photo");
+  // 「배선·정비」 탭은 도면 목록 대신 정비 자료를 보여 준다. 도면 쪽 고르기(기종 …)는 그대로 남아 있다
+  const [tab, setKindTab] = useSessionState<"photo" | "diagram" | "notes">("diagrams.kind", "photo");
+  const kindTab = tab === "photo" ? "photo" : "diagram", onNotes = tab === "notes";
+  const [noteBook, setNoteBook] = useSessionState("diagrams.noteBook", "");
   const [seriesKey, setSeriesKey] = useSessionState("diagrams.series", "전체");
   const [choiceKey, setChoiceKey] = useSessionState("diagrams.choice", "");
   const [category, setCategory] = useSessionState<DiagramCategory | "전체">("diagrams.category", "전체");
@@ -190,6 +195,9 @@ export default function DiagramsPage() {
   // 「3D로 찾기」가 보이면 첫 모형을 미리 받아 둔다: 누르면 바로 뜨게
   const first3d = models3d[0] && openPath(models3d[0]);
   useEffect(() => { if (first3d) warm3d(first3d); }, [first3d]);
+  /** 고른 기종의 정비 책 (없으면 「배선·정비」 카드를 안 보인다) */
+  const seriesBook = kindTab === "diagram" && series ? bookOfModels(series.models) : null;
+  const openNotes = (book: string | null) => { if (book && NOTE_BOOKS[book]) setNoteBook(book); setKindTab("notes"); };
   const choice = (series && series.choices.length > 1 && series.choices.find((c) => c.key === choiceKey)) || null;
   /** 사진 올리기·사진으로 찾기 창에 미리 골라 줄 기종 */
   const oneModel = choice?.model ?? (series?.models.length === 1 ? series.models[0] : "전체");
@@ -358,6 +366,8 @@ export default function DiagramsPage() {
   // 업무 길잡이 「시작」: /diagrams?addphoto=1
   useOpenParam("addphoto", canManage, () => { setKindTab("photo"); setPhotosOpen(true); });
   useOpenParam("photos", true, () => setKindTab("photo"));
+  // 업무 길잡이 「배선·회로를 찾아요」: /diagrams?notes=yh6140 (책을 모르면 1)
+  useOpenParam("notes", true, openNotes);
   const photosUp = (ids: string[]) => {
     qc.invalidateQueries({ queryKey: ["diagrams"] });
     if (!ids.length) return;
@@ -458,7 +468,7 @@ export default function DiagramsPage() {
           <Sparkles className="h-4 w-4" /> 사진으로 찾기
         </Button>
         <CartButton className="h-11 rounded-xl bg-card" />
-        {canManage && (kindTab === "photo" ? (
+        {canManage && !onNotes && (kindTab === "photo" ? (
           <Button className="h-11 rounded-xl sm:px-5" onClick={() => setPhotosOpen(true)}>
             <ImagePlus className="h-4 w-4" /> 사진 올리기
           </Button>
@@ -480,9 +490,15 @@ export default function DiagramsPage() {
         ]} />
       </>} />
 
-      <SectionTabs<"photo" | "diagram"> className="mb-4" label="도면 종류" value={kindTab} onChange={(v) => { setKindTab(v); setBrand("전체"); pickCategory("전체"); }}
-        options={[{ value: "diagram", label: "부품 도면" }, { value: "photo", label: "기계 사진" }]} />
+      <SectionTabs<"photo" | "diagram" | "notes"> className="mb-4" label="도면 종류" value={tab}
+        onChange={(v) => { if (v === "notes") { openNotes(seriesBook); return; } setKindTab(v); if (!onNotes || v !== kindTab) { setBrand("전체"); pickCategory("전체"); } }}
+        options={[{ value: "diagram", label: "부품 도면" }, { value: "notes", label: "배선·정비" }, { value: "photo", label: "기계 사진" }]} />
 
+      {onNotes ? (
+        <Suspense fallback={<Skeleton className="h-64 rounded-xl" />}>
+          <NoteBoard book={NOTE_BOOKS[noteBook] ? noteBook : "yh6115"} onBook={setNoteBook} diagrams={diagrams} onOpen={openDiagram} />
+        </Suspense>
+      ) : <>
       <SearchField className="mb-3" value={term} onChange={setTerm} placeholder="부품번호 · 도면 번호 · 기종 · 도면명 (예: 129978-01331, 341, 예취부)" />
 
       {term.trim() && (
@@ -516,6 +532,14 @@ export default function DiagramsPage() {
             {models3d.map((m, i) => <Button key={m.id} type="button" variant={i ? "outline" : "default"} className={cn("h-11 flex-1", !i && "min-w-full sm:min-w-0")} onClick={() => navigate(openPath(m, choice?.model))}>{m.short}</Button>)}
           </div>
         </div>
+      )}
+
+      {seriesBook && !term.trim() && (
+        <button type="button" onClick={() => openNotes(seriesBook)} className="mb-3 flex min-h-[3.25rem] w-full items-center gap-2.5 rounded-xl border bg-card px-4 py-2.5 text-left hover:border-primary/60">
+          <Cable className="h-5 w-5 shrink-0 text-primary" />
+          <span className="min-w-0 flex-1 text-sm font-semibold">배선·정비 자료 <span className="font-normal text-muted-foreground">선 색·퓨즈·유압·점검값</span></span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+        </button>
       )}
 
       {kindTab === "photo" && counts && counts.parts > 0 && (
@@ -570,6 +594,8 @@ export default function DiagramsPage() {
           {shown < results.length && <div ref={moreRef} className="col-span-full h-10" aria-hidden />}
         </div>
       )}
+
+      </>}
 
       {/* 도면 등록 다이얼로그 */}
       <Dialog open={uploadOpen} onOpenChange={setUploadOpen}>

@@ -1,5 +1,5 @@
 import { canonicalModelName } from "./diagramModelGroup";
-import type { BookDoc } from "./knowledge";
+import { markWords, type BookDoc } from "./knowledge";
 import { normCode, splitVariant } from "./partCodes";
 
 /**
@@ -36,6 +36,12 @@ export const NOTE_BOOKS: Record<string, { name: string; models: string; file: Re
   yt490a: { name: "YT490A·5101A·5113A 전기·유압 자료집", models: "YT490A·YT5101A·YT5113A", file: /YT\s?(?:490|5101|5113)A(?!.*(사용|service))/i },
 };
 export const bookName = (book: string): string => NOTE_BOOKS[book]?.name ?? book;
+
+/** 이 기종들(「AW6114 / AW7114」처럼 묶인 이름도)을 다루는 정비 책. AR 트랙터는 A 모델 책을 본다 */
+export function bookOfModels(models: readonly string[]): string | null {
+  const asked = new Set(models.flatMap(modelsIn).map((m) => m.replace(/^(YT\d+A)R$/, "$1")));
+  return Object.keys(NOTE_BOOKS).find((b) => NOTE_BOOKS[b].models.split("·").some((m) => asked.has(m))) ?? null;
+}
 
 /** 지식베이스에 올라와 있는 그 책 (다 올라온 것만) */
 export const docOfBook = (book: string, docs: readonly BookDoc[] | undefined): BookDoc | null =>
@@ -117,10 +123,14 @@ export function findNotes<T extends Pick<ServiceNote, "title" | "body" | "part_c
 }
 
 /** 줄에서 찾은 낱말만 따로 나눈다 (화면에서 굵게) */
-export function markWords(line: string, query: string): { text: string; hit: boolean }[] {
-  const words = plain(query).split(/\s+/).filter(Boolean).sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  if (!words.length) return [{ text: line, hit: false }];
-  return line.split(new RegExp(`(${words.join("|")})`, "i")).map((text, i) => ({ text, hit: i % 2 === 1 })).filter((x) => x.text);
+export function splitHits(line: string, query: string): { text: string; hit: boolean }[] {
+  const out: { text: string; hit: boolean }[] = [];
+  let last = 0;
+  for (const [a, b] of markWords(line, plain(query))) {
+    out.push({ text: line.slice(last, a), hit: false }, { text: line.slice(a, b), hit: true });
+    last = b;
+  }
+  return [...out, { text: line.slice(last), hit: false }].filter((x) => x.text);
 }
 
 /** 화면에 보일 제목: 같은 제목이 겹치지 않게 끝에 붙여 둔 모델 이름은 뺀다 (어느 책인지는 따로 적힌다) */

@@ -26,7 +26,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isRevisionCallout } from "@/lib/partCodes";
 import { placePath } from "@/lib/models3d";
 import { placesOfSheet } from "@/lib/servicePlaces";
-import ServiceNotes from "@/components/serviceNotes/ServiceNotes";
+import ServiceNotes, { NotesJump } from "@/components/serviceNotes/ServiceNotes";
 import { useUserRole } from "@/hooks/useUserRole";
 
 type Rect = { x: number; y: number; w: number; h: number };
@@ -326,6 +326,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
   const photosOf = useMemo(() => partPhotos(photoRows, diagram.model_name), [photoRows, diagram.model_name]);
   const [photoOf, setPhotoOf] = useState<string | null>(null);
   // 정비 자료(배선·유압·주의점)를 찾을 자리: 콤바인은 3D 표에서 이 도면이 있는 묶음, 다른 기종은 부품번호로만
+  const noteCodeList = uniqueCodes.map((h) => h.part_code);
   const notePlace = useMemo(() => (isPhoto ? null : placesOfSheet(diagram)), [isPhoto, diagram]);
   const numOf = (h: DiagramHotspot) => { const n = parseInt(calloutOf.get(h.part_code) ?? "", 10); return Number.isNaN(n) ? 9999 : n; };
   const pictured = photosOf.size ? uniqueCodes.filter((h) => photosOf.has(photoKey(h.part_code))).sort((a, b) => numOf(a) - numOf(b)) : [];
@@ -352,7 +353,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
   const model3d = onModel && !isPhoto && !editing ? placePath(diagram, selected?.code ?? initialPartCode) : null;
 
   return (
-    <div ref={rootRef} className="space-y-3">
+    <div ref={rootRef} data-diagram className="space-y-3">
       {/* 상단 바 */}
       <div className="flex items-center gap-2 flex-wrap">
         <Button variant="ghost" size="sm" onClick={onBack} className="gap-1.5">
@@ -411,6 +412,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
         {model3d && (
           <Button variant="outline" size="sm" className="gap-1.5 shrink-0" onClick={() => onModel!(model3d)}><Box className="h-4 w-4" /> 3D로 보기</Button>
         )}
+        {notePlace && !editing && !onPickParts && <NotesJump {...notePlace} codes={noteCodeList} />}
         {isPhoto && onMatch && !editing && (
           <Button size="sm" className="ml-auto gap-1.5 shrink-0" onClick={onMatch}><Crosshair className="h-4 w-4" /> 도면과 맞추기</Button>
         )}
@@ -589,7 +591,7 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
         </section>
       )}
 
-      {notePlace && !editing && !onPickParts && <ServiceNotes key={diagram.id} {...notePlace} codes={uniqueCodes.map((h) => h.part_code)} calloutOf={calloutOf} />}
+      {notePlace && !editing && !onPickParts && <ServiceNotes key={diagram.id} {...notePlace} codes={noteCodeList} calloutOf={calloutOf} />}
 
       {/* 연결된 도면 목록 */}
       {links.length > 0 && (

@@ -177,6 +177,16 @@ export const WORK_GUIDES: WorkGuide[] = [
     next: ["part-sell"], screens: [],
   },
   {
+    id: "wiring", group: "part", title: "배선 · 회로를 찾아요", hint: "선 색, 퓨즈·릴레이, 유압밸브, 점검값을 봐요",
+    say: "배선도 회로도 전기 배선 선 색 색깔 퓨즈 릴레이 센서 커넥터 솔레노이드 유압 밸브 코일 저항값 점검값 정비 자료 기술매뉴얼 조임 토크",
+    need: ["view_diagrams"],
+    starts: [{ label: "콤바인 배선 찾기", to: "/diagrams?notes=yh6115", need: ["view_diagrams"] }, { label: "트랙터 배선 찾기 (YT490·5101·5113)", to: "/diagrams?notes=yt490a", need: ["view_diagrams"] }, { label: "에러코드로 찾기", to: "/error-codes", need: ["view_error_codes"] }],
+    steps: ["「부품 도면」의 「배선·정비」에서 기종을 골라요", "선 색(「빨강/흰」처럼 바탕색부터), 선 번호(「F45」), 부품 이름을 적거나 부위를 골라요", "줄을 누르면 내용이 펼쳐지고, 아래 도면 이름을 누르면 그 부품 도면으로 가요"],
+    auto: ["부품 도면을 열어도 위쪽 「정비 자료」 단추에 그 자리의 배선·주의점이 모여 있어요"],
+    careful: "다른 기종은 선 색이 다를 수 있어요. 기종을 꼭 맞게 고르세요.",
+    next: ["part-find"], screens: [],
+  },
+  {
     id: "photo-match", group: "part", title: "실물 사진을 도면과 맞춰요", hint: "사진의 부품이 도면의 몇 번인지 쌓아 둬요",
     say: "사진 도면 맞추기 매칭 실물 사진 올리기 부품 사진 어느 부분 데이터 쌓기 분해 사진",
     need: ["manage_diagrams"],

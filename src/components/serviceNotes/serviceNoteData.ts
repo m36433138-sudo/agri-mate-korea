@@ -30,6 +30,19 @@ export function useServiceNotes(places: readonly string[], codes: readonly strin
   return { notes: data, isLoading };
 }
 
+/** 책 한 권에서 옮긴 정비 자료 전부 (「배선·정비」 탭) */
+export function useBookNotes(book: string | null) {
+  const { data = NONE, isLoading, isError } = useQuery<ServiceNote[]>({
+    queryKey: [KEY, "book", book], enabled: !!book, staleTime: 30 * 60_000,
+    queryFn: async ({ signal }) => {
+      const { data, error } = await db.from("service_notes").select(COLUMNS).is("hidden_at", null).eq("book", book).order("sort").order("id").limit(1000).abortSignal(signal);
+      if (error) throw error;
+      return data as ServiceNote[];
+    },
+  });
+  return { notes: data, isLoading, isError };
+}
+
 /** 잘못 옮긴 것을 고치거나 화면에서 뺀다 (도면 관리 권한) */
 export function useFixNote() {
   const qc = useQueryClient();
