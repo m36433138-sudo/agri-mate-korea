@@ -1,6 +1,7 @@
 import { Suspense, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Boxes, ChevronRight, Eye, FileImage, RotateCcw, Tractor, X } from "lucide-react";
+import { viewer } from "@/components/model3d/viewerStyles";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
@@ -75,8 +76,8 @@ export default function Model3dPage({ id }: { id: string }) {
   const row = "flex min-h-[3.25rem] w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted/60 active:bg-muted";
 
   return (
-    <div className="space-y-4">
-      <PageHeader title={<span className="flex items-center gap-2"><Button variant="ghost" size="icon" className="-ml-2 h-9 w-9" aria-label="부품 도면으로" onClick={() => navigate("/diagrams")}><ArrowLeft className="h-5 w-5" /></Button>{m.title} 3D <Badge variant="secondary" className="shrink-0">{m.model} 시험</Badge></span>}
+    <div className="space-y-2.5 sm:space-y-3">
+      <PageHeader title={<span className="flex items-center gap-2 max-sm:text-lg"><Button variant="ghost" size="icon" className="h-9 w-9 shrink-0 rounded-xl border bg-card shadow-sm" aria-label="부품 도면으로" onClick={() => navigate("/diagrams")}><ArrowLeft className="h-5 w-5" /></Button>{m.title} 3D <Badge variant="secondary" className="shrink-0 border-primary/20 bg-primary/10 text-primary">{m.model} 시험</Badge></span>}
         sub={!side ? m.whole.hint : "끌면 돌아가고, 두 손가락(마우스 휠)으로 키워요."} />
 
       {versions.length > 1 && (
@@ -86,26 +87,28 @@ export default function Model3dPage({ id }: { id: string }) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start">
+      <div className={viewer.grid}>
         <div className="space-y-3 lg:sticky lg:top-20">
-          <div className="relative overflow-hidden rounded-xl border bg-gradient-to-b from-slate-100 to-slate-300 dark:from-slate-600 dark:to-slate-800">
+          <div className={viewer.surface}>
             <Suspense fallback={<div className={cn("relative", size)}><ModelWait file={side ? undefined : m.file} /></div>}>
               <ModelCanvas key={m.id} model={m} className={size} view={view} onPick={pick} handle={canvas}
                 onSide={(s) => go({ side: s, group: null, part: null })} onGroup={(g) => openGroup(g)} onPart={(k) => openPart(partOfKey(m, k)!)} />
             </Suspense>
-            <nav aria-label="보는 자리" className={cn("absolute left-2 top-2 flex flex-wrap items-center gap-0.5 rounded-lg bg-card/90 px-1 text-xs font-medium shadow-sm", spec ? "max-w-[calc(100%-3.75rem)]" : "max-w-[calc(100%-6.5rem)]")}>
-              {home && <><button type="button" title="이앙기 전체에서 보기" aria-label="이앙기 전체에서 보기" onClick={() => navigate(hrefOf(machine, { a: home.area, u: home.key }))} className="flex h-9 items-center gap-1.5 rounded px-2 text-primary"><Tractor className="h-4 w-4" /><span className="hidden sm:inline">이앙기</span></button><ChevronRight className="h-3 w-3 text-muted-foreground" /></>}
-              <button type="button" disabled={!side} onClick={() => go({ side: null, group: null, part: null })} className={cn("h-9 rounded px-2", side ? "text-primary" : "font-bold")}>전체</button>
-              {side && <><ChevronRight className="h-3 w-3 text-muted-foreground" /><button type="button" disabled={!spec} onClick={() => go({ group: null, part: null })} className={cn("h-9 rounded px-2", spec ? "text-primary" : "font-bold")}>{spec ? <><span className="sm:hidden">{SIDE_NAME[side]}</span><span className="hidden sm:inline">{sideName(m, side)}</span></> : sideName(m, side)}</button></>}
-              {spec && <><ChevronRight className="h-3 w-3 text-muted-foreground" /><span className="px-2 py-2 font-bold">{spec.name}</span></>}
-            </nav>
-            <div className="absolute right-2 top-2 flex gap-1.5">
-              {side && !spec && <Button type="button" size="sm" variant={xray ? "default" : "secondary"} className="h-9 gap-1.5 shadow-sm" aria-pressed={xray} onClick={() => setXray((v) => !v)}><Eye className="h-4 w-4" /><span className="sr-only min-[380px]:not-sr-only">속 보기</span></Button>}
-              <Button type="button" size="icon" variant="secondary" className="h-9 w-9 shadow-sm" aria-label="처음 각도로" title="처음 각도로" onClick={() => canvas.current?.home()}><RotateCcw className="h-4 w-4" /></Button>
+            <div className={viewer.toolbar}>
+              <nav aria-label="보는 자리" className={viewer.path}>
+                {home && <><button type="button" title="이앙기 전체에서 보기" aria-label="이앙기 전체에서 보기" onClick={() => navigate(hrefOf(machine, { a: home.area, u: home.key }))} className="flex h-9 items-center gap-1.5 rounded px-2 text-primary"><Tractor className="h-4 w-4" /><span className="hidden sm:inline">이앙기</span></button><ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" /></>}
+                <button type="button" disabled={!side} onClick={() => go({ side: null, group: null, part: null })} className={cn("h-9 shrink-0 rounded px-2", side ? "text-primary" : "font-bold")}>전체</button>
+                {side && <><ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" /><button type="button" disabled={!spec} onClick={() => go({ group: null, part: null })} className={cn("h-9 min-w-0 truncate rounded px-1.5", spec ? "text-primary" : "font-bold")}>{spec ? <><span className="sm:hidden">{SIDE_NAME[side]}</span><span className="hidden sm:inline">{sideName(m, side)}</span></> : sideName(m, side)}</button></>}
+                {spec && <><ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" /><span className="min-w-0 truncate px-1.5 py-2 font-bold">{spec.name}</span></>}
+              </nav>
+              <div className={viewer.tools}>
+                {side && !spec && <Button type="button" size="sm" variant={xray ? "default" : "ghost"} className="h-9 gap-1.5 rounded-lg" aria-pressed={xray} onClick={() => setXray((v) => !v)}><Eye className="h-4 w-4" /><span className="sr-only min-[380px]:not-sr-only">속 보기</span></Button>}
+                <Button type="button" size="icon" variant="ghost" className="h-9 w-9 rounded-lg" aria-label="처음 각도로" title="처음 각도로" onClick={() => canvas.current?.home()}><RotateCcw className="h-4 w-4" /></Button>
+              </div>
             </div>
           </div>
           {zone && (
-            <div className="rounded-xl border bg-card p-3" aria-live="polite">
+            <div className="rounded-xl border border-primary/30 bg-card p-3 shadow-sm" aria-live="polite">
               <div className="flex items-start gap-2">
                 <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{zone.name}</p><p className="text-xs text-muted-foreground">{zone.hint} · 여기는 아직 도면으로 봐요.</p></div>
                 <Button type="button" variant="ghost" size="icon" className="-mr-1 -mt-1 h-9 w-9 shrink-0" aria-label="고른 것 풀기" onClick={() => go({ part: null }, true)}><X className="h-4 w-4" /></Button>
@@ -117,7 +120,7 @@ export default function Model3dPage({ id }: { id: string }) {
             </div>
           )}
           {side && (
-            <div className="min-h-[6.75rem] rounded-xl border bg-card p-3" aria-live="polite">
+            <div className="min-h-[6.75rem] rounded-xl border border-primary/30 bg-card p-3 shadow-sm" aria-live="polite">
               {part ? (
                 <>
                   <div className="flex items-start gap-2.5">
