@@ -24,6 +24,8 @@ export type ServiceNote = {
   part_codes: string[];
   sort: number;
   updated_by_name: string | null;
+  /** 책 쪽 그림에서 보여 줄 자리들 (noteText.ts NoteView). 정하지 않았으면 null */
+  views?: unknown;
 };
 
 /**

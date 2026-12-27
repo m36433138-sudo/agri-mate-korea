@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ALL_MACHINES } from "./machine3d";
 import type { BookDoc } from "./knowledge";
 import { NOTE_BOOKS, bodyLines, bookOfModels, booksWith, mainBook, docOfBook, findNotes, kindCounts, splitHits, modelsIn, nameKey, noteTitle, noteCodes, notesFor, type ServiceNote } from "./serviceNotes";
-import { areasOfNotes, inArea, placesOfFigs, placesOfSheet, sheetIndex, sheetsOfNote } from "./servicePlaces";
+import { areasOfNotes, boardMachine, byUnit, inArea, placesOfFigs, placesOfSheet, sheetIndex, sheetsOfNote } from "./servicePlaces";
 
 const note = (over: Partial<ServiceNote>): ServiceNote => ({
   id: over.title ?? "가", book: "yh6115", page_label: "1-1", page_no: 3, kind: "점검", title: "가", body: "", places: [], models: ["YH6115", "YH7115"], also: ["YH6140", "YH7140"], part_codes: [], sort: 0, updated_by_name: null, ...over,
@@ -129,6 +129,18 @@ describe("정비 자료의 책과 자리", () => {
       expect(inArea(book, { places: [key] }, list[0].area.key)).toBe(true);
       expect(inArea(book, { places: ["없는자리"] }, list[0].area.key)).toBe(false);
     }
+  });
+
+  it("「배선·정비」 탭: 부위 안에서는 묶음마다 모으고, 여러 묶음에 걸친 자료는 한 번만", () => {
+    const notes = [{ n: 1, places: ["sensor"] }, { n: 2, places: ["valve:255", "sensor"] }, { n: 3, places: ["valve"] }], of = (x: { places: string[] }) => x.places;
+    const no = (x: { places: string[] }) => notes.findIndex((n) => n === x) + 1;
+    const areas = areasOfNotes("yh6115", notes).map((x) => x.area);
+    const seen = areas.flatMap((a) => byUnit("yh6115", a.key, notes, of).flatMap((g) => g.items.map((x) => `${a.key}:${no(x)}`)));
+    expect(new Set(seen).size).toBe(seen.length);
+    for (const a of areas) expect(byUnit("yh6115", a.key, notes, of).every((g) => g.name && g.items.length)).toBe(true);
+    expect(boardMachine("yh6140").model).toContain("YH6140");
+    expect(boardMachine("yh6140u")).toBe(boardMachine("yh6140"));
+    expect(boardMachine("yt490a").id).toBe(boardMachine("yt490").id);
   });
 
   it("예취부 3D에서 고른 그림도 전체의 자리로 이어진다", () => {

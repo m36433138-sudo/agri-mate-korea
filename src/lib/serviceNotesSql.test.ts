@@ -1,4 +1,4 @@
-/** 0133_service_notes.sql 을 임시 Postgres(PGlite)에서 돌려 보는 시험 (.pgtmp 에 받아 두었을 때만) */
+/** 0133_service_notes.sql 과 0134_service_note_views.sql 을 임시 Postgres(PGlite)에서 돌려 보는 시험 (.pgtmp 에 받아 두었을 때만) */
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -19,7 +19,7 @@ CREATE FUNCTION public.audit_row() RETURNS trigger LANGUAGE plpgsql SECURITY DEF
 CREATE TABLE public.error_code_catalog (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), series text, code text);
 INSERT INTO public.error_code_catalog (series, code) VALUES ('기종가', '84 04610.**');`;
 
-describe.skipIf(!existsSync(LIB))("0133 정비 자료 SQL (임시 Postgres)", () => {
+describe.skipIf(!existsSync(LIB))("0133 · 0134 정비 자료 SQL (임시 Postgres)", () => {
   type Row = Record<string, unknown>;
   let q: <T = Row>(sql: string, p?: unknown[]) => Promise<T[]>;
   const as = async (uid: string | null) => {
@@ -37,7 +37,7 @@ describe.skipIf(!existsSync(LIB))("0133 정비 자료 SQL (임시 Postgres)", ()
     const { PGlite } = await import(/* @vite-ignore */ pathToFileURL(LIB).href);
     const db = new PGlite();
     await db.exec(BASE);
-    await db.exec(readFileSync("drizzle/migrations/0133_service_notes.sql", "utf8"));
+    for (const f of ["0133_service_notes", "0134_service_note_views"]) await db.exec(readFileSync(`drizzle/migrations/${f}.sql`, "utf8"));
     q = async (sql, p) => (await db.query(sql, p)).rows;
   });
 
@@ -66,6 +66,17 @@ describe.skipIf(!existsSync(LIB))("0133 정비 자료 SQL (임시 Postgres)", ()
     expect(b.hidden_at).not.toBeNull();
     await as(null);
     expect(await q("SELECT table_name, action FROM public.audit_log")).toEqual([{ table_name: "service_notes", action: "UPDATE" }]);
+  });
+
+  it("보여 줄 그림 자리는 목록으로만 적고, 글을 고쳐도 그대로 남는다", async () => {
+    await as(null);
+    const views = [{ p: 3, n: "회로도", b: [10, 20, 30, 40], s: [{ t: "J24", b: [12, 22, 3, 1] }] }];
+    const { id: one } = await add({ views: JSON.stringify(views) });
+    for (const bad of ["{}", "[]", "3", JSON.stringify(Array(9).fill(views[0])), JSON.stringify([{ p: 3, n: "가".repeat(12000) }])]) await expect(add({ views: bad })).rejects.toThrow(/service_notes_views_check/);
+    await as(SENIOR);
+    expect((await q("UPDATE public.service_notes SET body = '고침', views = NULL WHERE id = $1 RETURNING body, views", [one]))[0]).toEqual({ body: "고침", views });
+    await as(null);
+    expect((await q("UPDATE public.service_notes SET views = NULL WHERE id = $1 RETURNING views, updated_by_name", [one]))[0]).toEqual({ views: null, updated_by_name: "직원C" });
   });
 
   it("직원만 본다", async () => {

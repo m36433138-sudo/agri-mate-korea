@@ -19,7 +19,7 @@ export type Frame = (ratio: number, width: number) => { height: number; home: Bo
  * 위에 얹는 표시(children)는 % 자리에 놓으면 되고, 확대해도 표시 크기는 그대로다.
  * frame을 주면 글이 있는 화면 속의 칸이 된다: 높이와 첫 화면을 정하고, 그림이 위아래로 더 움직일 데가 없으면 화면이 넘어간다.
  */
-export function ZoomPane({ src, failed, alt, focus, onTap, children, className, aim, keepSize, frame }: {
+export function ZoomPane({ src, failed, alt, focus, onTap, children, className, aim, keepSize, frame, turn }: {
   src: string | null | undefined;
   failed?: boolean;
   alt: string;
@@ -37,6 +37,8 @@ export function ZoomPane({ src, failed, alt, focus, onTap, children, className, 
   /** 칸 크기가 바뀌어도 그림은 보던 크기 그대로 (칸만 작은 창이 된다) */
   keepSize?: boolean;
   frame?: Frame;
+  /** 옆으로 누운 그림을 시계 방향으로 세워 보인다. 자리(%)는 모두 세운 그림의 것 */
+  turn?: 90;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<Size>({ w: 0, h: 0 });
@@ -193,8 +195,9 @@ export function ZoomPane({ src, failed, alt, focus, onTap, children, className, 
       className={cn("relative select-none overflow-hidden bg-muted/40", stuck ? "touch-pan-y" : "touch-none", frame && !framed && "min-h-[50svh]", aim ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing", className)}>
       {src && !bad && (
         <div className="absolute left-0 top-0 will-change-transform" style={ready ? { width: fit.w * view.s, height: fit.h * view.s, transform: `translate(${view.x}px, ${view.y}px)` } : { visibility: "hidden" }}>
-          <img src={src} alt={alt} draggable={false} className="pointer-events-none block h-full w-full"
-            onLoad={(e) => setRatio(e.currentTarget.naturalWidth / Math.max(1, e.currentTarget.naturalHeight))} onError={() => setBad(true)} />
+          <img src={src} alt={alt} draggable={false} className={cn("pointer-events-none", turn ? "absolute left-1/2 top-1/2 max-w-none -translate-x-1/2 -translate-y-1/2 rotate-90" : "block h-full w-full")}
+            style={turn ? { width: fit.h * view.s, height: fit.w * view.s } : undefined}
+            onLoad={(e) => { const w = Math.max(1, e.currentTarget.naturalWidth), h = Math.max(1, e.currentTarget.naturalHeight); setRatio(turn ? h / w : w / h); }} onError={() => setBad(true)} />
           {ready && children}
         </div>
       )}
