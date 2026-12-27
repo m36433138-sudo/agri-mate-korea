@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { BookOpen, ChevronLeft, ChevronRight, List } from "lucide-react";
 import { useLibrary, useSignedPaths } from "@/components/knowledge/knowledgeData";
 import { PictureBoard } from "@/components/model3d/PictureBoard";
@@ -62,14 +62,16 @@ export default function NoteBoard({ book, onBook, diagrams, onOpen }: Props) {
 
 function BookNotes({ book, diagrams, onOpen }: Omit<Props, "onBook">) {
   const { notes, isLoading, isError } = useBookNotes(book);
-  const [params, setParams] = useSearchParams(), wide = useWide();
+  const [params, setParams] = useSearchParams(), wide = useWide(), navigate = useNavigate();
+  /** 목록에서 연 자료면 닫을 때 뒤로 한 번 (뒤로가기를 두 번 눌러야 하는 일이 없게) */
+  const fromList = !!(useLocation().state as { list?: boolean } | null)?.list;
   const [find, setFind] = useState(""), [kind, setKind] = useState<NoteKind | "전체">("전체"), [shown, setShown] = useState(STEP);
   const areas = useMemo(() => areasOfNotes(book, notes), [book, notes]);
   const area = areas.find((a) => a.area.key === params.get("na"))?.area ?? null, looking = !!find.trim();
-  const go = (set: { na?: string | null; n?: string | null }, replace = false) => {
+  const go = (set: { na?: string | null; n?: string | null }, replace = false, list = false) => {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(set)) if (v) next.set(k, v); else next.delete(k);
-    setParams(next, { replace, state: { direct: false } });
+    setParams(next, { replace, state: { direct: false, list } });
   };
   const reset = () => setShown(STEP);
   // 부위를 바꾸면 갈래는 처음부터
@@ -107,7 +109,7 @@ function BookNotes({ book, diagrams, onOpen }: Omit<Props, "onBook">) {
   if (isError) return <p className="rounded-xl border p-8 text-center text-sm text-muted-foreground">정비 자료를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p>;
 
   const machine = boardMachine(book), at = current ? list.findIndex((x) => x.note.id === current.id) : -1;
-  const step = (by: number) => { const n = list[at + by]?.note; return at >= 0 && n ? () => go({ n: n.id }, true) : undefined; };
+  const step = (by: number) => { const n = list[at + by]?.note; return at >= 0 && n ? () => go({ n: n.id }, true, fromList) : undefined; };
   const detail = current && (
     <>
       <NoteDetail key={current.id} n={asShown(current)} />
@@ -148,7 +150,7 @@ function BookNotes({ book, diagrams, onOpen }: Omit<Props, "onBook">) {
                         {g.name && <h3 className="mb-1 px-1 text-[13px] font-semibold text-muted-foreground">{g.name}</h3>}
                         <ul className="divide-y overflow-hidden rounded-xl border bg-card">
                           {rows.map(({ note, line }) => (
-                            <Row key={note.id} n={note} line={line} find={find} tag={on === "전체"} thumb={thumbs(note)} on={wide && current?.id === note.id} onOpen={() => go({ n: note.id }, wide)} />
+                            <Row key={note.id} n={note} line={line} find={find} tag={on === "전체"} thumb={thumbs(note)} on={wide && current?.id === note.id} onOpen={() => go({ n: note.id }, wide, !wide)} />
                           ))}
                         </ul>
                       </section>
@@ -169,7 +171,7 @@ function BookNotes({ book, diagrams, onOpen }: Omit<Props, "onBook">) {
       </div>
       <BookLine book={book} />
       {!wide && picked && !sheetOpen && (
-        <NoteDialog n={picked} onClose={() => go({ n: null }, true)} prev={step(-1)} next={step(1)}>{detail}</NoteDialog>
+        <NoteDialog n={picked} onClose={() => (fromList ? navigate(-1) : go({ n: null }, true))} prev={step(-1)} next={step(1)}>{detail}</NoteDialog>
       )}
     </>
   );
