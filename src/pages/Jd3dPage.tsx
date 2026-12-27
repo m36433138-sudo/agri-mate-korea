@@ -145,7 +145,7 @@ export default function Jd3dPage() {
                 <PictureBoard label="부위" onPick={enter} items={board.sections.map(({ section: s }) => ({ key: s.key, code: s.code, name: s.name, hint: s.hint, picture: jdPicture(s.key) }))} />
               </section>
             )}
-          <p className="break-keep text-xs leading-relaxed text-muted-foreground">6M의 겉모습과 부품책의 묶음 · 부품 이름을 보고 비율대로 그린 모형이에요. 기종마다 생김새가 조금씩 다르고 실제 크기와도 달라요. 주문은 꼭 부품번호로 하세요.</p>
+          <p className="break-keep text-xs leading-relaxed text-muted-foreground">6M의 겉모습, 부품책의 묶음 · 부품 이름, 공개된 부품 사진을 보고 비율대로 그린 모형이에요. 기종마다 생김새가 조금씩 다르고 실제 크기와도 달라요. 주문은 꼭 부품번호로 하세요.</p>
         </div>
       </div>
     </div>
