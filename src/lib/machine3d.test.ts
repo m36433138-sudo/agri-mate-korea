@@ -13,6 +13,7 @@ import { YH700M } from "./yh700m";
 import { SRF6000 } from "./srf6000";
 import { WLZ6100 } from "./wlz6100";
 import { YT488, YT490, YT5113AR } from "./yt490";
+import { YM359 } from "./ym359";
 import { MENU_3D, MODELS_3D, closerPath, SHOWN_3D, detailsOf, model3dOf, modelPath, openPath, placePath, shown3dOf } from "./models3d";
 
 /** 모형 파일의 조각 이름 (GLB 머리말만 읽는다) */
@@ -44,12 +45,12 @@ const small = (m: Machine) => /^(YH5101|YH470|AW4)/.test(m.model), old = (m: Mac
 const split = (m: Machine) => m.units.every((u) => u.parts);
 /** 트랙터: YT490 책 350장, AR 책 364장, YT488 책 271장 가운데 도면이 등록된 것과 엔진 책 24장 */
 const TRACTOR: Record<string, string[]> = { [YT490.model]: spread("1-112 114-144 146 148-150 152 157-160 162-262 264-350").map(String), [YT5113AR.model]: spread("1-241 243-364").map(String), YT488: spread("1-193 195-271").map(String) };
-const figsOf = (m: Machine): string[] => (m.id === "yt490" ? [...TRACTOR[m.model], ...named("E", 24)].sort(byNo) : m === SRF6000 ? named("", 7) : m === WLZ6100 ? named("", 28) : whole(m) && (small(m) || old(m)) ? [...WHOLE_SMALL[m.model]].sort(byNo) : m === YH1150 ? [...YH1150_FIGS].sort(byNo) : m === YH700M ? [...named("", 224), ...named("E", 18)].sort(byNo) : m === YH6115_ALL ? [...named("", 373), ...named("E", 21), ...named("K", 15), ...named("A", 7)] : m === YH6140_ALL ? [...named("", 358), ...named("K", 15), ...named("T", 36)] : m === YH6115 ? FIGS[m.model].filter((f) => !ONLY.seven.includes(f)).map(String) : m === YH7115 ? FIGS[m.model].filter((f) => !ONLY.six.includes(f)).map(String) : FIGS[m.model].map(String)).sort(byNo);
+const figsOf = (m: Machine): string[] => (m.id === "yt490" ? [...TRACTOR[m.model], ...named("E", 24)].sort(byNo) : m === YM359 ? [...named("", 235), ...named("E", 19)].sort(byNo) : m === SRF6000 ? named("", 7) : m === WLZ6100 ? named("", 28) : whole(m) && (small(m) || old(m)) ? [...WHOLE_SMALL[m.model]].sort(byNo) : m === YH1150 ? [...YH1150_FIGS].sort(byNo) : m === YH700M ? [...named("", 224), ...named("E", 18)].sort(byNo) : m === YH6115_ALL ? [...named("", 373), ...named("E", 21), ...named("K", 15), ...named("A", 7)] : m === YH6140_ALL ? [...named("", 358), ...named("K", 15), ...named("T", 36)] : m === YH6115 ? FIGS[m.model].filter((f) => !ONLY.seven.includes(f)).map(String) : m === YH7115 ? FIGS[m.model].filter((f) => !ONLY.six.includes(f)).map(String) : FIGS[m.model].map(String)).sort(byNo);
 /** 조각 이름의 바탕이 되는 책 */
 const BASE: Record<string, Machine> = { yr8d: YR8D, yr6d: YR8D };
 /** VP60 계열과 그 8조: VP60 · DX · SDX는 한 모형에 세 모델의 조각을 다 그려 두고, 그 책에 없는 것은 화면이 뺀다 */
 const vp = (m: Machine) => m.id === "vp60" || m === VP80DX;
-const ROTORS: Record<string, number> = { yr8d: 4, yr6d: 3, vp60: 3, vp80: 4, yh6115: 0, yh6115all: 0, yh1150: 0, yh700m: 0, yt490: 0, srf6000: 0, wlz6100: 0 };
+const ROTORS: Record<string, number> = { yr8d: 4, yr6d: 3, vp60: 3, vp80: 4, yh6115: 0, yh6115all: 0, yh1150: 0, yh700m: 0, yt490: 0, ym359: 0, srf6000: 0, wlz6100: 0 };
 
 /** 트랙터 한 모형에는 세 책의 조각이 다 있다: 그 책에 도면이 하나도 없는 묶음은 화면에서 빠진다 */
 const NOT_IN: Record<string, string[]> = { [YT490.label]: ["assist", "reverser"], [YT5113AR.label]: ["reverser"], YT488: ["assist", "crawler", "daxle", "dframe", "dstep", "ihmt"] };
@@ -64,7 +65,7 @@ describe.each(ALL_MACHINES.map((m) => [m.label, m] as const))("기계 부위표 
     // 모형에 있는데 이 모델에는 없는 것은 자율주행 장치와 VP60의 와이어 레버뿐이다
     const auto = !!areaOf(m, "auto");
     expect(auto).toBe(m.model.endsWith("G") || fresh(m));
-    expect(drawn.filter((k) => !unitOf(m, k))).toEqual(m.id === "yt490" ? NOT_IN[m.label] : [VP60DX, VP60SDX].includes(m) ? ["vlevers"] : auto || /^(yh|srf|wlz)/.test(m.id) || vp(m) ? [] : ["antenna", "autobox"]);
+    expect(drawn.filter((k) => !unitOf(m, k))).toEqual(m.id === "yt490" ? NOT_IN[m.label] : [VP60DX, VP60SDX].includes(m) ? ["vlevers"] : auto || /^(yh|ym|srf|wlz)/.test(m.id) || vp(m) ? [] : ["antenna", "autobox"]);
     expect(meshes(m).filter((n) => /^rotor_102(-|$)/.test(n))).toHaveLength(ROTORS[m.id]);
   });
   it("도면마다 제 조각이 있다: 그림을 고르면 그 조각만 색으로 보인다", () => {
@@ -139,14 +140,14 @@ describe.each(ALL_MACHINES.map((m) => [m.label, m] as const))("기계 부위표 
 describe("이앙기 전체 보기", () => {
   it("같은 것이 여럿이면 하나로 본다", () => expect(unitOfMesh("rotor-3")).toBe("rotor"));
   it("「3D로 찾기」에는 기종마다 기계 한 대가 먼저 나온다. ⋯ 메뉴에서는 자세한 모형을 한 벌만 보인다", () => {
-    expect(SHOWN_3D.map((m) => m.id)).toEqual(["yr8d", "axle", "planting", "shafts", "yr6d", "axle6", "planting6", "shafts6", "vp60", "vp80", "yh6115all", "yh6115", "yh1150", "yh700m", "yt490", "srf6000", "wlz6100"]);
-    expect(MENU_3D.map((m) => m.id)).toEqual(["yr8d", "yr6d", "vp60", "vp80", "yh6115all", "yh6115", "yh1150", "yh700m", "yt490", "srf6000", "wlz6100", "axle", "planting", "shafts"]);
+    expect(SHOWN_3D.map((m) => m.id)).toEqual(["yr8d", "axle", "planting", "shafts", "yr6d", "axle6", "planting6", "shafts6", "vp60", "vp80", "yh6115all", "yh6115", "yh1150", "yh700m", "yt490", "ym359", "srf6000", "wlz6100"]);
+    expect(MENU_3D.map((m) => m.id)).toEqual(["yr8d", "yr6d", "vp60", "vp80", "yh6115all", "yh6115", "yh1150", "yh700m", "yt490", "ym359", "srf6000", "wlz6100", "axle", "planting", "shafts"]);
     // 미리 받는 그리는 코드도 화면과 같은 것이어야 한다
     expect(MACHINES.filter((m) => !isMachineAt(`${m.path}?m=x`)).map((m) => m.id)).toEqual([]);
     expect(MODELS_3D.filter((m) => isMachineAt(m.path)).map((m) => m.id)).toEqual([]);
   });
   it("같은 모형을 쓰는 모델은 나온 순서대로 고르고, 앞의 것이 바탕 모델이다", () => {
-    expect(MACHINES.map((m) => versionsOf(m, ALL_MACHINES).map((v) => v.model))).toEqual([["YR8D", "YR8DA", "YR8DAG", "YR08"], ["YR6D", "YR6DA", "YR6DAG", "YR06"], ["VP60", "VP60DX", "VP60SDX", "YR60D"], ["VP80DX"], ["YH6115 / YH7115", "YH6140 / YH7140", "YH5101", "YH470 / YH570", "YH470 / YH570", "AW6114 / AW7114", "AW465 / AW573", "AW465 / AW573", "AW473"], ["YH6115 / YH7115", "YH6115 / YH7115", "YH6140 / YH7140", "YH6140 / YH7140", "YH5101", "YH470 / YH570", "YH470 / YH570", "AW6114 / AW7114", "AW6114 / AW7114", "AW465 / AW573", "AW465 / AW573", "AW473"], ["YH1150"], ["YH700M"], ["YT490 / YT5101 / YT5113", "YT490AR / YT5101AR / YT5113AR", "YT488"], ["SRF5000 / SRF6000 / SRF7000"], ["WLZ5700NX / WLZ6100NX / WLZ6500NW"]]);
+    expect(MACHINES.map((m) => versionsOf(m, ALL_MACHINES).map((v) => v.model))).toEqual([["YR8D", "YR8DA", "YR8DAG", "YR08"], ["YR6D", "YR6DA", "YR6DAG", "YR06"], ["VP60", "VP60DX", "VP60SDX", "YR60D"], ["VP80DX"], ["YH6115 / YH7115", "YH6140 / YH7140", "YH5101", "YH470 / YH570", "YH470 / YH570", "AW6114 / AW7114", "AW465 / AW573", "AW465 / AW573", "AW473"], ["YH6115 / YH7115", "YH6115 / YH7115", "YH6140 / YH7140", "YH6140 / YH7140", "YH5101", "YH470 / YH570", "YH470 / YH570", "AW6114 / AW7114", "AW6114 / AW7114", "AW465 / AW573", "AW465 / AW573", "AW473"], ["YH1150"], ["YH700M"], ["YT490 / YT5101 / YT5113", "YT490AR / YT5101AR / YT5113AR", "YT488"], ["YM359"], ["SRF5000 / SRF6000 / SRF7000"], ["WLZ5700NX / WLZ6100NX / WLZ6500NW"]]);
     // 주소의 ?m= 값은 서로 달라야 한다
     for (const m of MACHINES) { const at = versionsOf(m, ALL_MACHINES).map((v) => v.m ?? v.model); expect(new Set(at).size).toBe(at.length); }
     for (const x of MODELS_3D.filter((m) => !m.version)) expect(versionsOf(x, MODELS_3D).map((v) => v.model)).toEqual([x.model, `${x.model}A`, `${x.model}AG`, x.model.replace(/(\d)D$/, "0$1")]);
@@ -169,6 +170,7 @@ describe("이앙기 전체 보기", () => {
     expect(paths("YH700M")).toEqual(["/diagrams/yh700m-3d"]);
     expect(paths("YT490 / YT5101 / YT5113")).toEqual(["/diagrams/yt490-3d"]);
     expect(paths("YT488")).toEqual(["/diagrams/yt490-3d?m=YT488"]);
+    expect(paths("YM359")).toEqual(["/diagrams/ym359-3d"]);
     expect(paths("SRF5000 / SRF6000 / SRF7000")).toEqual(["/diagrams/srf6000-3d"]);
     expect(paths("WLZ5700NX / WLZ6100NX / WLZ6500NW")).toEqual(["/diagrams/wlz6100-3d"]);
     expect(paths("YH5101")).toEqual(["/diagrams/yh6115-3d?m=YH5101", "/diagrams/yh6115-head3d?m=YH5101"]);
@@ -678,6 +680,23 @@ describe("윙해로우 WLZ6100NX: 왼쪽과 오른쪽 도면이 따로고, 한 �
   });
 });
 
+describe("트랙터 YM359A", () => {
+  const t = (title: string) => ({ title, model_name: "YM359" });
+  it("본체와 엔진 도면이 제자리로 이어진다", () => {
+    expect(figIn(YM359, t("YM359 Fig.60. P.T.O. 밸브 (계속)"))).toBe("60");
+    expect(figIn(YM359, t("YM359 엔진 Fig.4. 헤드커버 (계속)"))).toBe("E4");
+    expect(placePath(t("YM359 Fig.52. 클러치(싱글)"))).toBe("/diagrams/ym359-3d?a=clutch&u=clutch&f=52");
+    expect(placePath(t("YM359 엔진 Fig.7. DPF"))).toBe("/diagrams/ym359-3d?a=exh&u=dpf&f=E7");
+    expect(placePath(t("YM359 Fig.205. 명판(안전)"))).toBeNull();
+  });
+  it("타이어 크기만 다른 도면은 같은 조각을 쓰고, 캐노피와 웨이트는 따로 다는 것이다", () => {
+    const wheel = unitOf(YM359, "rwheel")!;
+    expect(wheel.figs).toEqual(["104", "105", "106"]);
+    expect([pieceOfFig(wheel, "105"), pieceOfFig(wheel, "104")]).toEqual(["104", "104"]);
+    expect(YM359.areas.filter((a) => a.extra).map((a) => a.key)).toEqual(["opt"]);
+  });
+});
+
 describe("트랙터 YT490 · AR · YT488", () => {
   const t = (title: string, model_name: string) => ({ title, model_name, catalog_edition: null, notes: null, image_path: "" });
   const [BOOK, NEW, ENGINE] = [YT490.model, YT5113AR.model, "YT488 / YT490 / YT5101 / YT5113"];
@@ -707,6 +726,6 @@ describe("트랙터 YT490 · AR · YT488", () => {
   it("로더와 델타 크롤러는 따로 다는 것이고, YT488에는 델타가 없다", () => {
     expect(YT490.areas.filter((a) => a.extra).map((a) => a.key)).toEqual(["delta", "loader"]);
     expect(YT488.areas.filter((a) => a.extra).map((a) => a.key)).toEqual(["loader"]);
-    expect(ALL_MACHINES.filter((m) => m.id !== "yt490" && m.areas.some((a) => a.extra))).toEqual([]);
+    expect(ALL_MACHINES.filter((m) => m.id !== "yt490" && m !== YM359 && m.areas.some((a) => a.extra))).toEqual([]);
   });
 });
