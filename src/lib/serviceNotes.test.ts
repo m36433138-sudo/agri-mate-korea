@@ -34,6 +34,13 @@ describe("정비 자료 고르기", () => {
     expect(titles(notesFor([...notes, own], { places: ["valve"], models: ["YH6140"] }))[0]).toBe("내 책");
   });
 
+  it("도면 전체를 볼 때는 이 기계의 책이 먼저, 부품 하나를 볼 때는 그 번호의 자료가 먼저", () => {
+    const own = note({ title: "내 책 자리", book: "yh470", models: ["YH470", "YH570"], also: [], places: ["valve"], sort: 50 });
+    const at = { places: ["valve"], models: ["YH470", "YH570"] };
+    expect(titles(notesFor([...notes, own], { ...at, codes: ["AAA111-00010", "BBB222-00020"] }))).toEqual(["내 책 자리", "부품번호"]);
+    expect(titles(notesFor([...notes, own], { ...at, codes: ["AAA111-00010"] }))).toEqual(["부품번호", "내 책 자리"]);
+  });
+
   it("어디에나 있는 이름으로는 고르지 않는다", () => {
     expect([nameKey("볼트"), nameKey("브래킷(좌)"), nameKey("축"), nameKey(null), nameKey("회전 센서(차속)")]).toEqual([null, null, null, null, "회전센서"]);
   });
@@ -54,6 +61,9 @@ describe("정비 자료의 책과 자리", () => {
   it("지식베이스에 올린 기술매뉴얼을 이름으로 알아본다 (사용설명서와 다 안 올라온 책은 아니다)", () => {
     const docs = [doc("yh6140,7140-사용설명서.pdf"), doc("YH6115 YH7115_SERVICE MANUAL", { status: "uploading" }), doc("콤바인 책", { source_name: "YH6115 YH7115_SERVICE MANUAL.pdf" }), doc("yh6140_7140-기술 자료집")];
     expect([docOfBook("yh6115", docs)?.id, docOfBook("yh6140", docs)?.id, docOfBook("yh6115", undefined), docOfBook("없는책", docs)]).toEqual(["콤바인 책", "yh6140_7140-기술 자료집", null, null]);
+    // YH470 콤바인 책과 YT470 트랙터 책은 번호가 같아도 다른 책이다
+    const c470 = [doc("yt470 463 - 기술 다이제스트.pdf"), doc("YH470 YH570 사용설명서.pdf"), doc("YH460 YH470 YH570 YH590_SERVICE MANUAL.pdf"), doc("YH5101A_SERVICE MANUAL.pdf"), doc("YH5101 기술매뉴얼.pdf")];
+    expect([docOfBook("yh470", c470)?.id, docOfBook("yh6115", c470), docOfBook("yt490", c470)]).toEqual(["YH460 YH470 YH570 YH590_SERVICE MANUAL.pdf", null, null]);
     // 트랙터: 다이제스트와 A 모델 자료집은 다른 책이다
     const yt = [doc("yt490,5101,5113- 사용 설명서.pdf"), doc("YT490A YT5101A YT5113A_SERVICE MANUAL.pdf"), doc("YT5113A_1.pdf"), doc("yt490,5101,5113- 기술 다이제스트 .pdf")];
     expect([docOfBook("yt490", yt)?.id, docOfBook("yt490a", yt)?.id]).toEqual(["yt490,5101,5113- 기술 다이제스트 .pdf", "YT5113A_1.pdf"]);
@@ -68,6 +78,10 @@ describe("정비 자료의 책과 자리", () => {
     expect(a.places).toEqual(["valve", "valve:255"]);
     expect(b.places).toEqual(a.places);
     expect([a.models, b.models]).toEqual([["YH6115", "YH7115"], ["YH6140", "YH7140"]]);
+  });
+
+  it("YH470 · YH570 책의 도면도 같은 자리 이름을 쓴다", () => {
+    expect(placesOfSheet({ title: "YH470 / YH570 Fig.256. 유압밸브", model_name: "YH470 / YH570" })).toEqual({ places: ["valve", "valve:255"], models: ["YH470", "YH570"] });
   });
 
   it("3D 표가 없거나 배치가 다른 기종은 부품번호로만 찾는다", () => {
