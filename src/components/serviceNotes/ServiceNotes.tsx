@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { BookOpen, ChevronDown, ClipboardList, Pencil } from "lucide-react";
@@ -53,7 +53,7 @@ export default function ServiceNotes({ places = NOTHING, codes = NOTHING, models
   const list = finding ? findNotes(picked, find) : picked.map((note) => ({ note, line: null })), max = finding ? MANY : first;
   const shown = more ? list : list.slice(0, max);
   return (
-    <section className={cn("rounded-xl border bg-card", className)} aria-label={title}>
+    <section data-service-notes className={cn("scroll-mt-20 rounded-xl border bg-card", className)} aria-label={title}>
       <h3 className="flex flex-wrap items-center gap-x-2 px-3 pt-2.5 text-sm font-semibold">
         <ClipboardList className="h-4 w-4 text-primary" /> {title} {all.length}개
         <span className="text-xs font-normal text-muted-foreground">누르면 펼쳐져요</span>
@@ -80,11 +80,24 @@ export default function ServiceNotes({ places = NOTHING, codes = NOTHING, models
   );
 }
 
-function NoteRow({ n, line, find, no, open, onToggle }: { n: ShownNote; /** 찾은 말이 있는 줄 */ line: string | null; find: string; no?: string; open: boolean; onToggle: () => void }) {
+/** 도면 위쪽의 「정비 자료 N개」: 누르면 그림 아래 자료로 내려간다 */
+export function NotesJump({ places = NOTHING, codes = NOTHING, models = NOTHING }: NoteSpot) {
+  const { notes } = useServiceNotes(places, codes);
+  const n = useMemo(() => notesFor(notes, { places, codes, models }).length, [notes, places, codes, models]);
+  if (!n) return null;
+  return (
+    <Button variant="outline" size="sm" className="shrink-0 gap-1.5" onClick={(e) => (e.currentTarget.closest("[data-diagram]") ?? document).querySelector("[data-service-notes]")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+      <ClipboardList className="h-4 w-4" /> 정비 자료 {n}
+    </Button>
+  );
+}
+
+type RowProps = { n: ShownNote; /** 찾은 말이 있는 줄 */ line: string | null; find: string; no?: string; open: boolean; onToggle: () => void; /** 한 갈래만 보고 있어 갈래 이름표가 필요 없을 때 */ plain?: boolean; /** 펼쳤을 때 글 아래에 더 보일 것 */ children?: ReactNode };
+export function NoteRow({ n, line, find, no, open, onToggle, plain, children }: RowProps) {
   return (
     <li>
       <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-[2.75rem] w-full items-center gap-2 px-3 py-2 text-left hover:bg-muted/50">
-        <span className={cn("shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold", TONE[n.kind])}>{n.kind}</span>
+        {!plain && <span className={cn("shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold", TONE[n.kind])}>{n.kind}</span>}
         <span className="min-w-0 flex-1 text-sm font-medium leading-snug [overflow-wrap:anywhere]">
           {no && <span className="mr-1 tabular-nums text-primary">{no}번</span>}{noteTitle(n)}
           {n.from && <span className="ml-1.5 whitespace-nowrap text-[11px] font-normal text-muted-foreground">{n.from} 책 기준</span>}
@@ -92,7 +105,7 @@ function NoteRow({ n, line, find, no, open, onToggle }: { n: ShownNote; /** 찾�
         </span>
         <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
       </button>
-      {open && <NoteBody n={n} />}
+      {open && <><NoteBody n={n} />{children}</>}
     </li>
   );
 }

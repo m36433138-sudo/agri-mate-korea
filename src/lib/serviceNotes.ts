@@ -37,6 +37,12 @@ export const NOTE_BOOKS: Record<string, { name: string; models: string; file: Re
 };
 export const bookName = (book: string): string => NOTE_BOOKS[book]?.name ?? book;
 
+/** 이 기종들(「AW6114 / AW7114」처럼 묶인 이름도)을 다루는 정비 책. AR 트랙터는 A 모델 책을 본다 */
+export function bookOfModels(models: readonly string[]): string | null {
+  const asked = new Set(models.flatMap(modelsIn).map((m) => m.replace(/^(YT\d+A)R$/, "$1")));
+  return Object.keys(NOTE_BOOKS).find((b) => NOTE_BOOKS[b].models.split("·").some((m) => asked.has(m))) ?? null;
+}
+
 /** 지식베이스에 올라와 있는 그 책 (다 올라온 것만) */
 export const docOfBook = (book: string, docs: readonly BookDoc[] | undefined): BookDoc | null =>
   docs?.find((d) => d.format === "book" && d.status === "ready" && NOTE_BOOKS[book]?.file.test(`${d.title} ${d.source_name ?? ""}`)) ?? null;

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ALL_MACHINES } from "./machine3d";
 import type { BookDoc } from "./knowledge";
-import { bodyLines, docOfBook, findNotes, kindCounts, splitHits, modelsIn, nameKey, noteTitle, noteCodes, notesFor, type ServiceNote } from "./serviceNotes";
-import { placesOfFigs, placesOfSheet } from "./servicePlaces";
+import { NOTE_BOOKS, bodyLines, bookOfModels, docOfBook, findNotes, kindCounts, splitHits, modelsIn, nameKey, noteTitle, noteCodes, notesFor, type ServiceNote } from "./serviceNotes";
+import { areasOfNotes, inArea, placesOfFigs, placesOfSheet, sheetIndex, sheetsOfNote } from "./servicePlaces";
 
 const note = (over: Partial<ServiceNote>): ServiceNote => ({
   id: over.title ?? "가", book: "yh6115", page_label: "1-1", page_no: 3, kind: "점검", title: "가", body: "", places: [], models: ["YH6115", "YH7115"], also: ["YH6140", "YH7140"], part_codes: [], sort: 0, updated_by_name: null, ...over,
@@ -97,6 +97,27 @@ describe("정비 자료의 책과 자리", () => {
     for (const key of ["control", "hydpump", "sensor"]) expect(placesOfFigs(ar, [unit(ar, key).figs[0]]).places).toEqual(placesOfFigs(base, [unit(base, key).figs[0]]).places);
     expect(placesOfFigs(ar, [unit(ar, "control").figs[0]]).models).toEqual(["YT490AR", "YT5101AR", "YT5113AR"]);
     expect(placesOfSheet({ title: "YT490 엔진 Fig.19 엔진 ECU", model_name: "YT488 / YT490 / YT5101 / YT5113" }).places[0]).toBe("ecu");
+  });
+
+  it("고른 기종의 정비 책을 찾는다 (AR 트랙터는 A 모델 책, 책이 없으면 없음)", () => {
+    const of = (name: string) => bookOfModels([name]);
+    expect(["YH6115 / YH7115", "YH6140/7140", "YH470 / YH570", "AW6114 / AW7114", "YT490 / YT5101 / YT5113", "YT490AR / YT5101AR / YT5113AR", "YH5101", "YR8D"].map(of))
+      .toEqual(["yh6115", "yh6140", "yh470", "aw6114", "yt490", "yt490a", null, null]);
+  });
+
+  it("「배선·정비」 탭: 자료를 부위로 나누고 그 자리의 도면을 찾는다", () => {
+    const sheet = (title: string, model_name = "YH6140 / YH7140") => ({ title, model_name });
+    const valve = sheet("YH6140 / YH7140 Fig.254. 유압밸브"), other = sheet("YH6140 / YH7140 Fig.138. 컨트롤러(탈곡)"), index = sheetIndex([valve, other]);
+    expect(sheetsOfNote({ places: ["valve:255"] }, index)).toEqual([valve]);
+    expect(sheetsOfNote({ places: ["valve"] }, index)).toEqual([valve]);
+    expect(sheetsOfNote({ places: ["없는자리"] }, index)).toEqual([]);
+    // 정비 책은 저마다 부위가 있는 3D 표를 가리킨다
+    for (const book of Object.keys(NOTE_BOOKS)) {
+      const key = book.startsWith("yt") ? "hydpump" : "valve", list = areasOfNotes(book, [{ places: [key, `${key}:1`] }, { places: ["없는자리"] }]);
+      expect(list.map((x) => x.n), book).toEqual([1]);
+      expect(inArea(book, { places: [key] }, list[0].area.key)).toBe(true);
+      expect(inArea(book, { places: ["없는자리"] }, list[0].area.key)).toBe(false);
+    }
   });
 
   it("예취부 3D에서 고른 그림도 전체의 자리로 이어진다", () => {

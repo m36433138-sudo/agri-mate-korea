@@ -1,5 +1,5 @@
-import { ALL_MACHINES, figIn, modelsOfBook, pieceOfFig, unitOfFig, wholeOf, type Machine } from "./machine3d";
-import { modelsIn } from "./serviceNotes";
+import { ALL_MACHINES, areaOf, figIn, modelsOfBook, pieceOfFig, unitOf, unitOfFig, wholeOf, type Area, type Machine } from "./machine3d";
+import { modelsIn, type ServiceNote } from "./serviceNotes";
 
 /** 정비 자료의 자리 이름을 쓰는 전체 3D: 콤바인(YH6115 계열)과 트랙터(YT490 계열). 다른 기계는 배치가 달라 쓰지 않는다 */
 const NOTE_MACHINES = ["yh6115all", "yt490"];
@@ -29,4 +29,29 @@ export function placesOfSheet(d: Titled): NotePlace {
     if (at.places.length) return at;
   }
   return { places: [], models: modelsIn(d.model_name) };
+}
+
+/** 정비 책의 자리 이름이 어느 3D 표의 것인지 (콤바인 책은 모두 YH6115 표, 트랙터 책은 YT490 표의 이름을 쓴다) */
+const machineOfNote = (book: string): Machine => ALL_MACHINES.find((m) => m.id === (book.startsWith("yt") ? "yt490" : "yh6115all"))!;
+
+/** 이 책의 자료들이 있는 부위 (기계의 부위 차례로) */
+export function areasOfNotes(book: string, notes: readonly Pick<ServiceNote, "places">[]): { area: Area; n: number }[] {
+  const m = machineOfNote(book), count = new Map<string, number>();
+  for (const n of notes) for (const a of areaKeys(m, n)) count.set(a, (count.get(a) ?? 0) + 1);
+  return m.areas.flatMap((area) => (count.has(area.key) ? [{ area, n: count.get(area.key)! }] : []));
+}
+const areaKeys = (m: Machine, n: Pick<ServiceNote, "places">): Set<string> => new Set(n.places.flatMap((p) => areaOf(m, unitOf(m, p.split(":")[0])?.area)?.key ?? []));
+export const inArea = (book: string, n: Pick<ServiceNote, "places">, area: string): boolean => areaKeys(machineOfNote(book), n).has(area);
+
+/** 자리 → 그 자리가 그려진 도면들. 한 책의 도면 수백 장을 한 번만 훑는다 */
+export function sheetIndex<T extends Titled>(sheets: readonly T[]): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  for (const d of sheets) for (const p of placesOfSheet(d).places) out.set(p, [...(out.get(p) ?? []), d]);
+  return out;
+}
+/** 이 자료의 도면: 그 조각이 그려진 도면이 있으면 그것만, 없으면 묶음의 도면 */
+export function sheetsOfNote<T extends Titled>(n: Pick<ServiceNote, "places">, index: ReadonlyMap<string, T[]>): T[] {
+  const of = (list: string[]) => [...new Set(list.flatMap((p) => index.get(p) ?? []))];
+  const exact = of(n.places.filter((p) => p.includes(":")));
+  return exact.length ? exact : of(n.places);
 }
