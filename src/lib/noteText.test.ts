@@ -11,6 +11,7 @@ describe("정비 자료의 글을 조각으로", () => {
     expect(show(noteBits("신호 빨강/흰(J99), 접지 100 검정"))).toBe("신호 {J99:빨강/흰}, 접지 {100:검정}");
     expect(show(noteBits("접지 P99(검/빨) · 5V P98(노)"))).toBe("접지 {P99:검정/빨강} · <5V> {P98:노랑}");
     expect(show(noteBits("엔코더 A상(파)"))).toBe("엔코더 A상{:파랑}");
+    expect(show(noteBits("한쪽은 모두 접지(100 검정)예요"))).toBe("한쪽은 모두 접지{100:검정}예요");
     expect(show(noteBits("흰색 커플러와 노랑풍선"))).toBe("흰색 커플러와 노랑풍선");
   });
 

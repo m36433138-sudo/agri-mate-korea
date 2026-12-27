@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
-import { BookOpen, ImageOff, Maximize2, X } from "lucide-react";
+import { BookOpen, ImageOff, Loader2, Maximize2, X } from "lucide-react";
 import { ZoomPane } from "@/components/diagrams/ZoomPane";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -33,14 +33,17 @@ const Marks = ({ view, on }: { view: NoteView; on: readonly number[] }) => (
 /** 책 쪽에서 한 자리만 잘라 보이기. 옆으로 누운 쪽은 세워서 */
 export function PageCrop({ shot, on = [], fit, onError }: { shot: Shot; on?: readonly number[]; /** 작은 칸을 꽉 채운다 (넘치는 데는 잘린다) */ fit?: boolean; onError?: () => void }) {
   const { view, file, url } = shot, [x, y, w, h] = view.b, wide = upright(shot), ratio = (w * wide) / h;
+  // 그림이 뜨기 전에 형광펜만 떠 있으면 빈 종이처럼 보인다
+  const [seen, setSeen] = useState<string>(), ready = !!url && seen === url;
   return (
     <span className={cn("relative block overflow-hidden bg-white", fit && ratio > THUMB ? "left-1/2 h-full w-auto -translate-x-1/2" : "w-full", fit && ratio <= THUMB && "top-1/2 -translate-y-1/2")} style={{ aspectRatio: `${ratio}` }}>
       <span className="absolute" style={{ width: pct(10000 / w), height: pct(10000 / h), left: pct((-100 * x) / w), top: pct((-100 * y) / h) }}>
-        {url && <img src={url} alt="" loading="lazy" decoding="async" draggable={false} onError={onError}
+        {url && <img src={url} alt="" loading="lazy" decoding="async" draggable={false} onLoad={() => setSeen(url)} onError={onError}
           className={cn("absolute max-w-none", view.r ? "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rotate-90" : "inset-0 h-full w-full")}
           style={view.r ? { width: pct((100 * file.width) / file.height), height: pct((100 * file.height) / file.width) } : undefined} />}
-        <Marks view={view} on={on} />
+        {ready && <Marks view={view} on={on} />}
       </span>
+      {!ready && !fit && <Loader2 className="absolute inset-0 m-auto h-6 w-6 animate-spin text-slate-400" aria-label="그림 받는 중" />}
     </span>
   );
 }
