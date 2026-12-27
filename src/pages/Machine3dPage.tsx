@@ -14,6 +14,8 @@ import type { ModelHandle } from "@/components/model3d/ModelCanvas";
 import { useModelSheets } from "@/components/model3d/modelSheets";
 import type { Diagram } from "@/hooks/useDiagrams";
 import { ALL_MACHINES, areaOf, closeUpOf, figName, figText, inMachineBook, machinePath, nearOf, otherOf, pieceOfFig, placesOf, leadOf, shareOf, sheetModelsOf, specOf, titleIn, unitOf, unitOfFig, unitsOf, versionsOf, wholeOf, type PartFound } from "@/lib/machine3d";
+import { PictureBoard } from "@/components/model3d/PictureBoard";
+import { areaPicture } from "@/lib/partPictures";
 import { RelatedSheets, type RelatedSheet } from "@/components/model3d/RelatedSheets";
 import { hrefOf } from "@/lib/model3d";
 import { closerPath, detailsOf } from "@/lib/models3d";
@@ -205,23 +207,16 @@ export default function Machine3dPage({ id }: { id: string }) {
             <section aria-label="볼 곳">
               <h2 className="mb-2 text-sm font-semibold">{area ? area.name : "어디를 볼까요?"}</h2>
               {near && <Button type="button" className="mb-2 h-11 w-full gap-1.5" onClick={() => navigate(nearer!)}><Boxes className="h-4 w-4" /> {close ? `자세한 ${close.only} 3D로 보기` : `${near.short} 하나씩 떼어 보기`}</Button>}
-              <ul className="divide-y overflow-hidden rounded-xl border bg-card">
-                {area ? unitsOf(machine, area.key).map((u) => (
+              {area ? <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+                {unitsOf(machine, area.key).map((u) => (
                   <li key={u.key}>
                     <button type="button" onClick={() => { pick(u.key); canvas.current?.focus(u.key); }} className={row}>
                       <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{u.name}</span><span className="block truncate text-xs text-muted-foreground">{u.hint}</span></span>
                       <span className="shrink-0 text-xs text-muted-foreground">{u.figs.length ? figName(u.figs[0]) : "도면 없음"}{u.figs.length > 1 && ` 외 ${u.figs.length - 1}장`}</span>
                     </button>
                   </li>
-                )) : machine.areas.map((a) => (
-                  <li key={a.key}>
-                    <button type="button" onClick={() => enter(a.key)} className={row}>
-                      <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{a.name}</span><span className="block truncate text-xs text-muted-foreground">{a.hint}</span></span>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-                    </button>
-                  </li>
                 ))}
-              </ul>
+              </ul> : <PictureBoard label="부위" onPick={enter} items={machine.areas.map((a) => ({ key: a.key, name: a.name, hint: a.hint, picture: areaPicture(machine.file, a.key) }))} />}
               {!area && machine.others.length > 0 && (
                 <details className="mt-3 rounded-xl border bg-card text-sm">
                   <summary className="cursor-pointer px-3 py-3 font-medium">자리가 없는 도면 ({machine.rest})</summary>

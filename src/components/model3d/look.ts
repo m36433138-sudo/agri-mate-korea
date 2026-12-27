@@ -53,10 +53,13 @@ export function real(m: MeshStandardMaterial, shared: Shared, finish = true) {
         ${finish ? /* glsl */`
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), vFinish.w);
         float wide = noise3(vSpot * 9.0) * 0.6 + noise3(vSpot * 31.0) * 0.4;
-        diffuseColor.rgb *= 1.0 + (wide - 0.5) * (0.10 + 0.16 * vFinish.z);
-        // 고무에는 마른 흙먼지가 옅게, 틈새에는 때가 앉는다
+        diffuseColor.rgb *= 1.0 + (wide - 0.5) * (0.10 + 0.16 * vFinish.z) * (1.0 - 0.7 * smoothstep(0.85, 0.92, vFinish.x));
+        // 고무에는 마른 흙먼지가 고르게 옅게, 골에는 조금 더 (얼룩지게 하면 타이어가 얼룩무늬 천처럼 보인다). 틈새에는 때가 앉는다
         float dust = (1.0 - vFinish.y) * smoothstep(0.4, 0.55, vFinish.z) * (1.0 - step(0.8, vFinish.z));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.15, 0.125), dust * smoothstep(0.35, 0.8, wide) * 0.3);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15, 0.135, 0.115), dust * (0.05 + 0.16 * (1.0 - open)));
+        // 유리: 속이 비쳐 어둡고, 하늘이 비스듬히 비친다
+        float pane = 1.0 - step(0.1, vFinish.x);
+        diffuseColor.rgb *= 1.0 - 0.45 * pane;
         diffuseColor.rgb *= mix(vec3(0.62, 0.55, 0.47), vec3(1.0), smoothstep(0.15, 0.85, open));
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.35 + 0.025, clamp(rim, 0.0, 1.0) * 0.7);` : ""}`)
       .replace("#include <roughnessmap_fragment>", finish ? "float roughnessFactor = clamp(vFinish.x + (wide - 0.5) * 0.22, 0.05, 1.0);" : "#include <roughnessmap_fragment>")
@@ -75,7 +78,13 @@ export function real(m: MeshStandardMaterial, shared: Shared, finish = true) {
         reflectedLight.indirectDiffuse *= open * 0.68;
         reflectedLight.indirectSpecular *= mix(open * open, 1.0, 0.12);
         reflectedLight.directDiffuse *= mix(1.0, open, 0.45);
-        reflectedLight.directSpecular *= mix(1.0, open, 0.6);`);
+        reflectedLight.directSpecular *= mix(1.0, open, 0.6);
+        ${finish ? /* glsl */`
+        {
+          float across = vSpot.y * 1.5 + (vSpot.x + vSpot.z) * 0.8, streak = smoothstep(0.25, 0.4, fract(across * 0.42)) * (1.0 - smoothstep(0.62, 0.7, fract(across * 0.42)));
+          float sky = pane * (0.16 + 0.2 * smoothstep(-0.7, 0.9, vSpot.y - 1.6) + 0.13 * streak);
+          reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, reflectedLight.indirectSpecular * sky, pane);
+        }` : ""}`);
   };
   m.customProgramCacheKey = () => (finish ? "real" : "real-flat");
   return m;
