@@ -18,7 +18,7 @@ const LOOK: Record<string, Pick<Area, "tag" | "dir" | "around" | "extra" | "open
   fi: { tag: "fi-hitch", dir: [-1, 0.5, 0.95], around: ["ch-frame"] },
   ch: { tag: "ch-hood", dir: [-0.85, 0.42, 1] },
   cb: { tag: "cb-roof", dir: [-0.85, 0.4, 1] },
-  os: { tag: "os-cons", dir: [-0.5, 0.6, 1], around: ["cb-seat", "cb-frame"] },
+  os: { tag: "os-cons", dir: [1, 0.8, 0.7], around: ["cb-seat", "cb-frame"] },
   ov: { tag: "ov", dir: [-0.35, 0.95, 1], extra: true },
 };
 const COVER = new Set(["ch-hood", "cb-glass", "cb-roof", "cb-frame", "dt-pq", "dt-range"]);
