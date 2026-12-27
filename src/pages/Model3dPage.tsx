@@ -77,7 +77,7 @@ export default function Model3dPage({ id }: { id: string }) {
 
   return (
     <div className="space-y-2.5 sm:space-y-3">
-      <PageHeader title={<span className="flex items-center gap-2"><Button variant="ghost" size="icon" className="h-9 w-9 shrink-0 rounded-xl border bg-card shadow-sm" aria-label="부품 도면으로" onClick={() => navigate("/diagrams")}><ArrowLeft className="h-5 w-5" /></Button>{m.title} 3D <Badge variant="secondary" className="shrink-0 border-primary/20 bg-primary/10 text-primary">{m.model} 시험</Badge></span>}
+      <PageHeader title={<span className="flex items-center gap-2 max-sm:text-lg"><Button variant="ghost" size="icon" className="h-9 w-9 shrink-0 rounded-xl border bg-card shadow-sm" aria-label="부품 도면으로" onClick={() => navigate("/diagrams")}><ArrowLeft className="h-5 w-5" /></Button>{m.title} 3D <Badge variant="secondary" className="shrink-0 border-primary/20 bg-primary/10 text-primary">{m.model} 시험</Badge></span>}
         sub={!side ? m.whole.hint : "끌면 돌아가고, 두 손가락(마우스 휠)으로 키워요."} />
 
       {versions.length > 1 && (
