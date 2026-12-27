@@ -160,6 +160,7 @@ const App = () => (
                         <Route path="/diagrams/yh700m-3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Machine3dPage key="yh700m" id="yh700m" /></ProtectedRoute>} />
                         <Route path="/diagrams/srf6000-3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Machine3dPage key="srf6000" id="srf6000" /></ProtectedRoute>} />
                         <Route path="/diagrams/yt490-3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Machine3dPage key="yt490" id="yt490" /></ProtectedRoute>} />
+                        <Route path="/diagrams/ym359-3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Machine3dPage key="ym359" id="ym359" /></ProtectedRoute>} />
                         <Route path="/diagrams/wlz6100-3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Machine3dPage key="wlz6100" id="wlz6100" /></ProtectedRoute>} />
                         <Route path="/diagrams/yh6115-3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Machine3dPage key="yh6115all" id="yh6115all" /></ProtectedRoute>} />
                         <Route path="/diagrams/yh6115-head3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Machine3dPage key="yh6115" id="yh6115" /></ProtectedRoute>} />
