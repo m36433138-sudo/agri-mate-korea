@@ -2,6 +2,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Box, Boxes, ChevronRight, Layers, Loader2, RotateCcw, Tag, Ungroup, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { viewer } from "@/components/model3d/viewerStyles";
 import { Button } from "@/components/ui/button";
 import { FilterPick, PageHeader, SearchField, Segmented } from "@/components/page/PageParts";
 import PartDetailSheet from "@/components/diagrams/PartDetailSheet";
@@ -121,65 +122,69 @@ export default function Machine3dPage({ id }: { id: string }) {
   const searching = term.trim().length > 0;
 
   return (
-    <div className="space-y-4">
-      <PageHeader title={<span className="flex items-center gap-2"><Button variant="ghost" size="icon" className="-ml-2 h-9 w-9" aria-label="부품 도면으로" onClick={() => navigate("/diagrams")}><ArrowLeft className="h-5 w-5" /></Button>{machine.title} 3D <Badge variant="secondary" className="shrink-0">{machine.label} 시험</Badge></span>}
+    <div className="space-y-2.5 sm:space-y-3">
+      <PageHeader title={<span className="flex items-center gap-2"><Button variant="ghost" size="icon" className="h-9 w-9 shrink-0 rounded-xl border bg-card shadow-sm" aria-label="부품 도면으로" onClick={() => navigate("/diagrams")}><ArrowLeft className="h-5 w-5" /></Button>{machine.title} 3D <Badge variant="secondary" className="shrink-0 border-primary/20 bg-primary/10 text-primary">{machine.label} 시험</Badge></span>}
         sub={area ? "이름표나 부품을 누르면 그 자리의 도면이 나와요." : apart ? "벌어진 부위를 누르면 그 부위만 다시 분해돼요." : "이름표를 누르면 그 부위만 보여 줘요."} />
 
-      {versions.length > 1 && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          {/* 모델이 많으면 휴대폰에서는 고르는 칸 하나로: 옆으로 밀면 고른 것이 안 보인다 */}
-          {versions.length > 4
-            ? <FilterPick label="모델" className="min-w-[9.5rem]" many={versions.length > 7} value={machine.m ?? machine.model} onChange={choose} options={versions.map((v) => ({ value: v.m ?? v.model, label: <>{v.label}<span className={cn(versions.length <= 7 && "md:hidden")}>{v.size && ` · ${v.size}`}</span></> }))} />
-            : <Segmented label="모델" value={machine.m ?? machine.model} onChange={choose} options={versions.map((v) => ({ value: v.m ?? v.model, label: v.label }))} />}
-          {whole && <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => navigate(hrefOf(whole, keep))}><Boxes className="h-4 w-4" /> {whole.short} 보기</Button>}
-          <p className="text-xs text-muted-foreground">{machine.size && <b className={cn("font-semibold text-foreground", versions.length > 4 && "hidden", versions.length <= 7 && "md:inline")}>{machine.size} · </b>}{machine.model.split(" / ").join(" · ")} 부품책으로 봐요{machine.look ? ` · ${machine.look}` : ""}{machine.areas.length > base.areas.length ? " · 자율주행 장치 포함" : ""}</p>
-        </div>
-      )}
-
-      <div className="relative z-20">
-        <SearchField value={term} onChange={setTerm} placeholder="부품 이름이나 번호로 자리 찾기" />
-        {searching && (
-          <div className="absolute inset-x-0 top-12 max-h-[55svh] overflow-y-auto rounded-xl border bg-popover shadow-lg" role="listbox" aria-label="찾은 자리">
-            {places.map((p) => (
-              <button key={`${p.unit?.key}-${p.fig}`} type="button" role="option" aria-selected={false} onClick={() => show(p)} className={cn(row, "border-b last:border-b-0")}>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold">{p.unit ? `${areaOf(machine, p.unit.area)!.name} › ${p.unit.name}` : otherOf(machine, p.fig) ? `${otherOf(machine, p.fig)!.size} ${otherOf(machine, p.fig)!.label} › ${unitOfFig(otherOf(machine, p.fig)!, p.fig, p.codes)!.name}` : machine.only && !machine.others.some((o) => o.figs.includes(p.fig)) ? `${machine.only} 밖의 도면` : "자리가 없는 도면"}</span>
-                  <span className="block truncate text-xs text-muted-foreground">{figName(p.fig)} {specOf(machine, p.fig) && <b className="font-semibold text-foreground">{specOf(machine, p.fig)!.name} </b>}{sheetTitle(data!.figs.get(p.fig)![0])} · <span className="font-mono">{p.codes[0]}</span>{p.n > 1 && ` 외 ${p.n - 1}개`}</span>
-                </span>
-                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-              </button>
-            ))}
-            {!places.length && <p className="flex items-center justify-center gap-2 p-5 text-sm text-muted-foreground">{pending || isLoading ? <><Loader2 className="h-4 w-4 animate-spin" /> 찾고 있어요</> : term.trim().length < 2 ? "두 글자부터 찾아요" : "이 책에서 찾지 못했어요. 이름을 짧게 적거나 번호로 찾아 보세요."}</p>}
+      <div className={cn("grid gap-2", versions.length > 1 && "lg:grid-cols-[minmax(0,1fr)_34%] lg:items-center lg:gap-4")}>
+        {versions.length > 1 && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            {/* 모델이 많으면 휴대폰에서는 고르는 칸 하나로: 옆으로 밀면 고른 것이 안 보인다 */}
+            {versions.length > 4
+              ? <FilterPick label="모델" className="min-w-[9.5rem]" many={versions.length > 7} value={machine.m ?? machine.model} onChange={choose} options={versions.map((v) => ({ value: v.m ?? v.model, label: <>{v.label}<span className={cn(versions.length <= 7 && "md:hidden")}>{v.size && ` · ${v.size}`}</span></> }))} />
+              : <Segmented label="모델" value={machine.m ?? machine.model} onChange={choose} options={versions.map((v) => ({ value: v.m ?? v.model, label: v.label }))} />}
+            {whole && <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => navigate(hrefOf(whole, keep))}><Boxes className="h-4 w-4" /> {whole.short} 보기</Button>}
+            <p className="text-xs text-muted-foreground">{machine.size && <b className={cn("font-semibold text-foreground", versions.length > 4 && "hidden", versions.length <= 7 && "md:inline")}>{machine.size} · </b>}{machine.model.split(" / ").join(" · ")} 부품책으로 봐요{machine.look ? ` · ${machine.look}` : ""}{machine.areas.length > base.areas.length ? " · 자율주행 장치 포함" : ""}</p>
           </div>
         )}
+
+        <div className="relative z-20">
+          <SearchField value={term} onChange={setTerm} placeholder="부품 이름이나 번호로 자리 찾기" />
+          {searching && (
+            <div className="absolute inset-x-0 top-12 max-h-[55svh] overflow-y-auto rounded-xl border bg-popover shadow-lg" role="listbox" aria-label="찾은 자리">
+              {places.map((p) => (
+                <button key={`${p.unit?.key}-${p.fig}`} type="button" role="option" aria-selected={false} onClick={() => show(p)} className={cn(row, "border-b last:border-b-0")}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold">{p.unit ? `${areaOf(machine, p.unit.area)!.name} › ${p.unit.name}` : otherOf(machine, p.fig) ? `${otherOf(machine, p.fig)!.size} ${otherOf(machine, p.fig)!.label} › ${unitOfFig(otherOf(machine, p.fig)!, p.fig, p.codes)!.name}` : machine.only && !machine.others.some((o) => o.figs.includes(p.fig)) ? `${machine.only} 밖의 도면` : "자리가 없는 도면"}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{figName(p.fig)} {specOf(machine, p.fig) && <b className="font-semibold text-foreground">{specOf(machine, p.fig)!.name} </b>}{sheetTitle(data!.figs.get(p.fig)![0])} · <span className="font-mono">{p.codes[0]}</span>{p.n > 1 && ` 외 ${p.n - 1}개`}</span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                </button>
+              ))}
+              {!places.length && <p className="flex items-center justify-center gap-2 p-5 text-sm text-muted-foreground">{pending || isLoading ? <><Loader2 className="h-4 w-4 animate-spin" /> 찾고 있어요</> : term.trim().length < 2 ? "두 글자부터 찾아요" : "이 책에서 찾지 못했어요. 이름을 짧게 적거나 번호로 찾아 보세요."}</p>}
+            </div>
+          )}
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start">
+      <div className={viewer.grid}>
         <div className="space-y-3 lg:sticky lg:top-20">
-          <div className="relative overflow-hidden rounded-xl border bg-gradient-to-b from-slate-100 to-slate-300 dark:from-slate-600 dark:to-slate-800">
+          <div className={viewer.surface}>
             <Suspense fallback={<div className={cn("relative", size)}><ModelWait file={area ? undefined : machine.file} /></div>}>
               <MachineCanvas machine={machine} className={size} view={view} names={names} onPick={pick} onArea={enter} handle={canvas} note={area && piece && fig ? [figName(fig), nameOf(fig)].filter(Boolean).join(" ") : null} />
             </Suspense>
-            <nav aria-label="보는 자리" className="absolute left-2 top-2 flex items-center gap-0.5 rounded-lg bg-card/90 px-1 text-xs font-medium shadow-sm">
-              <button type="button" disabled={!area} onClick={() => go({ a: null })} className={cn("h-9 rounded px-2", area ? "text-primary" : "font-bold")}>전체</button>
-              {area && <><ChevronRight className="h-3 w-3 text-muted-foreground" /><span className="px-2 py-2 font-bold">{area.name}</span></>}
-            </nav>
-            <div className="absolute right-2 top-2 flex gap-1.5">
-              {covered && !apart && <Button type="button" size="sm" variant={bare ? "default" : "secondary"} className="h-9 gap-1.5 px-2.5 shadow-sm" aria-pressed={bare} aria-label="덮개 벗기기" onClick={() => setBare((v) => !v)}><Layers className="h-4 w-4" /> <span className={cn(area && "hidden sm:inline")}>덮개 벗기기</span></Button>}
-              <Button type="button" size="icon" variant={names ? "secondary" : "default"} className="h-9 w-9 shadow-sm" aria-pressed={!names} aria-label={names ? "이름표 숨기기" : "이름표 보이기"} title={names ? "이름표 숨기기" : "이름표 보이기"} onClick={() => setNames((v) => !v)}><Tag className="h-4 w-4" /></Button>
-              <Button type="button" size="icon" variant="secondary" className="h-9 w-9 shadow-sm" aria-label="처음 각도로" title="처음 각도로" onClick={() => canvas.current?.home()}><RotateCcw className="h-4 w-4" /></Button>
+            <div className={viewer.toolbar}>
+              <nav aria-label="보는 자리" className={viewer.path}>
+                <button type="button" disabled={!area} onClick={() => go({ a: null })} className={cn("h-9 shrink-0 rounded px-2", area ? "text-primary" : "font-bold")}>전체</button>
+                {area && <><ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" /><span className="min-w-0 truncate px-1.5 py-2 font-bold">{area.name}</span></>}
+              </nav>
+              <div className={viewer.tools}>
+                {covered && !apart && <Button type="button" size="sm" variant={bare ? "default" : "ghost"} className="h-9 gap-1.5 px-2.5 rounded-lg" aria-pressed={bare} aria-label="덮개 벗기기" title="덮개 벗기기" onClick={() => setBare((v) => !v)}><Layers className="h-4 w-4" /> <span className={cn(area && "hidden sm:inline")}>덮개 벗기기</span></Button>}
+                <Button type="button" size="icon" variant={names ? "ghost" : "default"} className="h-9 w-9 rounded-lg" aria-pressed={!names} aria-label={names ? "이름표 숨기기" : "이름표 보이기"} title={names ? "이름표 숨기기" : "이름표 보이기"} onClick={() => setNames((v) => !v)}><Tag className="h-4 w-4" /></Button>
+                <Button type="button" size="icon" variant="ghost" className="h-9 w-9 rounded-lg" aria-label="처음 각도로" title="처음 각도로" onClick={() => canvas.current?.home()}><RotateCcw className="h-4 w-4" /></Button>
+              </div>
             </div>
-            <div className="relative grid grid-cols-2 border-t bg-card" role="group" aria-label="보는 모습">
+            <div className="relative grid grid-cols-2 gap-1 border-t bg-card p-1.5" role="group" aria-label="보는 모습">
               {([[false, "조립한 모습", Box], [true, "분해한 모습", Ungroup]] as const).map(([on, text, Icon]) => (
                 <button key={text} type="button" aria-pressed={apart === on} onClick={() => go({ x: on ? "1" : null }, true)}
-                  className={cn("flex h-11 items-center justify-center gap-1.5 text-sm font-semibold", apart === on ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}>
+                  className={viewer.mode}>
                   <Icon className="h-4 w-4" /> {text}
                 </button>
               ))}
             </div>
           </div>
           {unit && (
-            <div className="rounded-xl border bg-card p-3" aria-live="polite">
+            <div className="rounded-xl border border-primary/30 bg-card p-3 shadow-sm" aria-live="polite">
               <div className="flex items-start gap-2">
                 <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{unit.name}</p><p className="text-xs text-muted-foreground">{unit.hint}</p></div>
                 <Button type="button" variant="ghost" size="icon" className="-mr-1 -mt-1 h-9 w-9 shrink-0" aria-label="고른 것 풀기" onClick={() => go({ u: null, f: null, p: null }, true)}><X className="h-4 w-4" /></Button>
