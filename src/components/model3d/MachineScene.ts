@@ -118,12 +118,15 @@ export class MachineScene extends Stage {
     // 부위 안에서 덮개 속의 것을 고르면 그 덮개가 비쳐 보이게. 덮개가 속을 다 가리는 부위(open)는 처음부터
     const own = areaOf(this.machine, next.area), open = !!own?.open || !!chosen?.inside;
     const through = !next.area && seeThrough(this.machine, next.bare, next.selected), around = own?.around;
+    // 따로 다는 것(로더, 델타 크롤러)은 그 부위를 볼 때만: 다 겹쳐 그리면 기본 기계가 안 보인다
+    const extras = new Set(this.machine.areas.filter((a) => a.extra && a.key !== next.area && a.key !== chosen?.area && (next.area || !next.apart)).map((a) => a.key));
     for (const p of this.pieces) {
       const u = unitOf(this.machine, p.unit);
       // 벌려 놓았을 때는 가리는 것이 없으므로 비치게 할 것도, 자리를 알려 줄 것도 없다
       p.shown = next.apart ? (!next.area || u?.area === next.area ? "solid" : null) : next.area
         ? u?.area === next.area ? (!u.cover || p.unit === next.selected ? "solid" : next.bare ? null : open ? "shell" : "solid") : around?.includes(p.unit) ? "shell" : this.machine.around.includes(p.unit) ? "ghost" : null
         : p.unit === next.selected ? "solid" : next.bare && u?.cover ? null : through ? "ghost" : "solid";
+      if (u && extras.has(u.area)) p.shown = null;
       if (inside && !next.apart && p.shown === "solid" && p.unit === next.selected && p.part !== this.part) p.shown = "shell";
       if (next.area && !next.apart && p.shown === "solid" && p.unit === chosen?.within) p.shown = "shell";
       if (p.lid && !next.apart && p.shown === "solid") p.shown = next.bare ? null : p.unit === next.selected && (!this.part || p.part === this.part) ? "shell" : "solid";

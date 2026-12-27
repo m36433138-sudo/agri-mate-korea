@@ -11,6 +11,7 @@ import { VP8_NEAR } from "./vp8Near";
 import { YH1150 } from "./yh1150";
 import { SRF6000 } from "./srf6000";
 import { WLZ6100 } from "./wlz6100";
+import { YT488, YT490, YT5113AR } from "./yt490";
 import { YH700M } from "./yh700m";
 
 /**
@@ -42,7 +43,7 @@ export type Unit = {
   /** 이것이 들어 있는 다른 묶음(케이스): 고르면 그 케이스가 비쳐 보인다 */
   within?: string;
 };
-export type Area = { key: string; name: string; hint: string; /** 전체를 볼 때 이름표가 가리키는 묶음 */ tag: string; /** 이 부위만 볼 때의 방향 (카메라가 있는 쪽) */ dir: Vec; /** 이어지는 케이스들: 비쳐 보이되 무엇인지 알아보게 (AROUND보다 또렷하게) */ around?: string[]; /** 덮개가 속을 다 가리는 부위: 부위에 들어가면 덮개가 비쳐 보인다 */ open?: boolean };
+export type Area = { key: string; name: string; hint: string; /** 전체를 볼 때 이름표가 가리키는 묶음 */ tag: string; /** 이 부위만 볼 때의 방향 (카메라가 있는 쪽) */ dir: Vec; /** 이어지는 케이스들: 비쳐 보이되 무엇인지 알아보게 (AROUND보다 또렷하게) */ around?: string[]; /** 덮개가 속을 다 가리는 부위: 부위에 들어가면 덮개가 비쳐 보인다 */ open?: boolean; /** 따로 사서 다는 것 (트랙터의 로더, 델타 크롤러): 제 부위에 들어가거나 전체를 분해했을 때만 보인다 */ extra?: boolean };
 
 /** 그 사양에만 쓰는 도면에 붙는 이름표와 설명 */
 export type Spec = { name: string; note: string };
@@ -290,9 +291,9 @@ export const YR60D: Machine = vpBook("YR60D", { version: true, file: MODEL_FILES
 export const VP80DX: Machine = vpBook("VP80DX", { id: "vp80", path: "/diagrams/vp80-3d", file: MODEL_FILES.vp80, near: VP8_NEAR, basis: "부품책과 6조인 VP60SDX의 사진을" }, WORDS_VP8);
 
 /** 3D 화면마다 하나 */
-export const MACHINES: Machine[] = [YR8D, YR6D, VP60, VP80DX, YH6115_ALL, YH6115, YH1150, YH700M, SRF6000, WLZ6100];
+export const MACHINES: Machine[] = [YR8D, YR6D, VP60, VP80DX, YH6115_ALL, YH6115, YH1150, YH700M, YT490, SRF6000, WLZ6100];
 /** 화면에서 고를 수 있는 모델까지 모두: 나온 순서대로. 같은 기종이면 전체가 예취부보다 먼저 */
-export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR08, YR6D, YR6DA, YR6DAG, YR06, VP60, VP60DX, VP60SDX, YR60D, VP80DX, YH6115_ALL, YH6140_ALL, YH5101_ALL, YH570_ALL, YH470_ALL, AW6114_ALL, AW573_ALL, AW465_ALL, AW473_ALL, YH6115, YH7115, YH6140, YH7140, YH5101, YH570, YH470, AW6114, AW7114, AW573, AW465, AW473, YH1150, YH700M, SRF6000, WLZ6100];
+export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR08, YR6D, YR6DA, YR6DAG, YR06, VP60, VP60DX, VP60SDX, YR60D, VP80DX, YH6115_ALL, YH6140_ALL, YH5101_ALL, YH570_ALL, YH470_ALL, AW6114_ALL, AW573_ALL, AW465_ALL, AW473_ALL, YH6115, YH7115, YH6140, YH7140, YH5101, YH570, YH470, AW6114, AW7114, AW573, AW465, AW473, YH1150, YH700M, YT490, YT5113AR, YT488, SRF6000, WLZ6100];
 /** 한 화면에서 바꿔 가며 보는 모델들 */
 export const versionsOf = <T extends { id: string }>(m: { id: string }, all: readonly T[]): T[] => all.filter((x) => x.id === m.id);
 
