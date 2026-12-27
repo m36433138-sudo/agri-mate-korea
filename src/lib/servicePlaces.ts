@@ -1,5 +1,5 @@
 import { ALL_MACHINES, areaOf, figIn, modelsOfBook, pieceOfFig, unitOf, unitOfFig, wholeOf, type Area, type Machine } from "./machine3d";
-import { modelsIn, type ServiceNote } from "./serviceNotes";
+import { NOTE_BOOKS, modelsIn, type ServiceNote } from "./serviceNotes";
 
 /** 정비 자료의 자리 이름을 쓰는 전체 3D: 콤바인(YH6115 계열)과 트랙터(YT490 계열). 다른 기계는 배치가 달라 쓰지 않는다 */
 const NOTE_MACHINES = ["yh6115all", "yt490"];
@@ -42,6 +42,22 @@ export function areasOfNotes(book: string, notes: readonly Pick<ServiceNote, "pl
 }
 const areaKeys = (m: Machine, n: Pick<ServiceNote, "places">): Set<string> => new Set(n.places.flatMap((p) => areaOf(m, unitOf(m, p.split(":")[0])?.area)?.key ?? []));
 export const inArea = (book: string, n: Pick<ServiceNote, "places">, area: string): boolean => areaKeys(machineOfNote(book), n).has(area);
+
+/** 부위 그림을 가져올 기계: 그 책의 모델을 그린 것 (겉모습이 다르다). 없으면 자리 이름을 쓰는 기계 */
+export function boardMachine(book: string): Machine {
+  const base = machineOfNote(book), models = (NOTE_BOOKS[book]?.models ?? "").split("·");
+  return ALL_MACHINES.find((m) => m.id === base.id && modelsIn(m.model).some((x) => models.includes(x))) ?? base;
+}
+
+/** 한 부위의 자료를 묶음(퓨즈, 릴레이, 센서 …)마다 모은다. 여러 묶음에 걸친 것은 처음 적힌 묶음에 한 번만 */
+export function byUnit<T>(book: string, area: string, items: readonly T[], placesOf: (x: T) => readonly string[]): { name: string; items: T[] }[] {
+  const m = machineOfNote(book), out = new Map<string, T[]>();
+  for (const x of items) {
+    const unit = placesOf(x).map((p) => unitOf(m, p.split(":")[0])).find((u) => u?.area === area);
+    if (unit) out.set(unit.key, [...(out.get(unit.key) ?? []), x]);
+  }
+  return m.units.flatMap((u) => (out.has(u.key) ? [{ name: u.name, items: out.get(u.key)! }] : []));
+}
 
 /** 자리 → 그 자리가 그려진 도면들. 한 책의 도면 수백 장을 한 번만 훑는다 */
 export function sheetIndex<T extends Titled>(sheets: readonly T[]): Map<string, T[]> {
