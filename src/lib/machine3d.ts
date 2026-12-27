@@ -10,6 +10,7 @@ import { VP_NEAR } from "./vpNear";
 import { VP8_NEAR } from "./vp8Near";
 import { YH1150 } from "./yh1150";
 import { SRF6000 } from "./srf6000";
+import { WLZ6100 } from "./wlz6100";
 import { YH700M } from "./yh700m";
 
 /**
@@ -28,6 +29,8 @@ export type Unit = {
   figs: string[];
   /** 한 도면을 두 묶음이 같이 쓸 때 이 묶음의 부품번호: 고르면 첫 번호를 도면에서 짚어 주고, 그 번호로 찾으면 이 묶음으로 간다 */
   parts?: string[];
+  /** 도면마다 먼저 짚어 줄 부품번호. 왼쪽과 오른쪽 그림의 번호가 다를 때 적고, 없으면 parts의 첫째 */
+  lead?: Record<string, string>;
   /** 겉을 덮고 있는 것: 「덮개 벗기기」에서 뺀다 */
   cover?: boolean;
   /** 다른 것에 가려져 겉에서는 잘 안 보이는 것 */
@@ -287,9 +290,9 @@ export const YR60D: Machine = vpBook("YR60D", { version: true, file: MODEL_FILES
 export const VP80DX: Machine = vpBook("VP80DX", { id: "vp80", path: "/diagrams/vp80-3d", file: MODEL_FILES.vp80, near: VP8_NEAR, basis: "부품책과 6조인 VP60SDX의 사진을" }, WORDS_VP8);
 
 /** 3D 화면마다 하나 */
-export const MACHINES: Machine[] = [YR8D, YR6D, VP60, VP80DX, YH6115_ALL, YH6115, YH1150, YH700M, SRF6000];
+export const MACHINES: Machine[] = [YR8D, YR6D, VP60, VP80DX, YH6115_ALL, YH6115, YH1150, YH700M, SRF6000, WLZ6100];
 /** 화면에서 고를 수 있는 모델까지 모두: 나온 순서대로. 같은 기종이면 전체가 예취부보다 먼저 */
-export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR08, YR6D, YR6DA, YR6DAG, YR06, VP60, VP60DX, VP60SDX, YR60D, VP80DX, YH6115_ALL, YH6140_ALL, YH5101_ALL, YH570_ALL, YH470_ALL, AW6114_ALL, AW573_ALL, AW465_ALL, AW473_ALL, YH6115, YH7115, YH6140, YH7140, YH5101, YH570, YH470, AW6114, AW7114, AW573, AW465, AW473, YH1150, YH700M, SRF6000];
+export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR08, YR6D, YR6DA, YR6DAG, YR06, VP60, VP60DX, VP60SDX, YR60D, VP80DX, YH6115_ALL, YH6140_ALL, YH5101_ALL, YH570_ALL, YH470_ALL, AW6114_ALL, AW573_ALL, AW465_ALL, AW473_ALL, YH6115, YH7115, YH6140, YH7140, YH5101, YH570, YH470, AW6114, AW7114, AW573, AW465, AW473, YH1150, YH700M, SRF6000, WLZ6100];
 /** 한 화면에서 바꿔 가며 보는 모델들 */
 export const versionsOf = <T extends { id: string }>(m: { id: string }, all: readonly T[]): T[] => all.filter((x) => x.id === m.id);
 
@@ -401,6 +404,8 @@ export function machinePath(m: Machine, fig: string | null | undefined, code?: s
   return x ? hrefOf(m, { a: x.area, u: x.key, f: fig, p: code }) : null;
 }
 
+/** 묶음을 고르거나 그 도면을 열 때 먼저 짚어 줄 부품번호 */
+export const leadOf = (unit: Unit | null | undefined, fig?: string | null): string | null => (fig && unit?.lead?.[fig]) || unit?.parts?.[0] || null;
 /** 여러 묶음이 나눠 쓰는 도면에서 이 묶음의 부품번호들. 혼자 쓰는 도면이면 null */
 export const shareOf = (m: Machine, unit: Unit | null | undefined, fig: string | null | undefined): string[] | null =>
   (fig && unit?.parts && m.units.filter((x) => x.figs.includes(fig)).length > 1 && unit.parts) || null;

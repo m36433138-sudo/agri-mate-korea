@@ -13,7 +13,7 @@ import type { MachineView } from "@/components/model3d/MachineScene";
 import type { ModelHandle } from "@/components/model3d/ModelCanvas";
 import { useModelSheets } from "@/components/model3d/modelSheets";
 import type { Diagram } from "@/hooks/useDiagrams";
-import { ALL_MACHINES, areaOf, closeUpOf, figName, figText, inMachineBook, machinePath, nearOf, otherOf, pieceOfFig, placesOf, shareOf, sheetModelsOf, specOf, titleIn, unitOf, unitOfFig, unitsOf, versionsOf, wholeOf, type PartFound } from "@/lib/machine3d";
+import { ALL_MACHINES, areaOf, closeUpOf, figName, figText, inMachineBook, machinePath, nearOf, otherOf, pieceOfFig, placesOf, leadOf, shareOf, sheetModelsOf, specOf, titleIn, unitOf, unitOfFig, unitsOf, versionsOf, wholeOf, type PartFound } from "@/lib/machine3d";
 import { RelatedSheets, type RelatedSheet } from "@/components/model3d/RelatedSheets";
 import { hrefOf } from "@/lib/model3d";
 import { closerPath, detailsOf } from "@/lib/models3d";
@@ -62,7 +62,7 @@ export default function Machine3dPage({ id }: { id: string }) {
     if (apart && !area) { const to = unitOf(machine, key); if (to) enter(to.area); return; }
     const next = unitOf(machine, key), f = (piece && next?.pieces?.[piece]?.[0]) || null, same = key === (unit?.key ?? null) && f === asked;
     if (same && area) return;
-    go({ u: same ? null : key, f: same ? null : f, p: same ? null : next?.parts?.[0] ?? null }, true);
+    go({ u: same ? null : key, f: same ? null : f, p: same ? null : leadOf(next, f) }, true);
   };
   const openDiagram = (id: string, code?: string) => navigate(`/diagrams?d=${id}${code ? `&p=${encodeURIComponent(code)}` : ""}`);
 
@@ -107,10 +107,10 @@ export default function Machine3dPage({ id }: { id: string }) {
   const piece = pieceOfFig(unit, asked);
   const view = useMemo<MachineView>(() => ({ area: area?.key ?? null, selected: unit?.key ?? null, piece, bare, apart }), [area?.key, unit?.key, piece, bare, apart]);
   // 같이 볼 도면: 이 자리의 것 먼저, 그다음 3D에서 붙어 있는 부품의 것
-  const same: RelatedSheet[] = unit ? [...own].map(([f, [sheet]]) => ({ key: f, sheet, no: f.startsWith("e") ? labelOf(f) : figText(f), name: nameOf(f), spec: specOf(machine, f)?.name, on: f === fig, open: () => go({ f, p: unit.parts?.[0] ?? null }, true) })) : [];
+  const same: RelatedSheet[] = unit ? [...own].map(([f, [sheet]]) => ({ key: f, sheet, no: f.startsWith("e") ? labelOf(f) : figText(f), name: nameOf(f), spec: specOf(machine, f)?.name, on: f === fig, open: () => go({ f, p: leadOf(unit, f) }, true) })) : [];
   const beside: RelatedSheet[] = nearOf(machine, unit, piece).flatMap(({ unit: u, fig: f }) => {
     const sheet = data?.figs.get(f)?.[0];
-    return sheet ? [{ key: `${u.key}-${f}`, sheet, no: figText(f), name: sheetTitle(sheet), place: u.name, spec: specOf(machine, f)?.name, open: () => { go({ a: area ? u.area : null, u: u.key, f, p: u.parts?.[0] ?? null }, true); } }] : [];
+    return sheet ? [{ key: `${u.key}-${f}`, sheet, no: figText(f), name: sheetTitle(sheet), place: u.name, spec: specOf(machine, f)?.name, open: () => { go({ a: area ? u.area : null, u: u.key, f, p: leadOf(u, f) }, true); } }] : [];
   });
   // 이 부위에 덮개와 그 속의 것이 같이 있을 때만
   const inArea = area ? unitsOf(machine, area.key) : null, covered = !inArea || (inArea.some((u) => u.cover) && inArea.some((u) => !u.cover));
