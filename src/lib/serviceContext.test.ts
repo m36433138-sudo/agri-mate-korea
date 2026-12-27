@@ -32,6 +32,12 @@ describe("AI 어시스턴트: 고장 질문에서 자료 찾기", () => {
     expect(pickNotes(rows, ["선회모터"], ["YT5113"])).toEqual([]);
   });
 
+  it("숫자까지만 물어도 A 모델 책을 찾고, 쪽은 한 번만 적는다", () => {
+    const a = note({ id: "a", title: "시동 배선", book: "yt490a", page_label: "8쪽", models: ["YT5113A", "YT5113AR"], also: [] });
+    expect(pickNotes([a], ["시동"], modelsAsked("YT5113A 시동이 안 걸려요")).map((n) => n.id)).toEqual(["a"]);
+    expect(serviceContext([], [a])).toContain("(YT490A·YT5101A·YT5113A 전기·유압 자료집 8쪽)");
+  });
+
   it("빈 칸은 빼고 출처를 붙여 글로 묶는다", () => {
     const text = serviceContext([err({ remedy: "커넥터부터", part_codes: ["AAA111-00010"] })], [note({ title: "시험", body: "본문" })]);
     expect(text).toContain("- 점검 순서: 커넥터부터\n- 관련 부품번호: AAA111-00010");

@@ -4,7 +4,7 @@ import { normCode, splitVariant } from "./partCodes";
 
 /**
  * 정비 자료(service_notes): 기술매뉴얼에서 짧게 옮긴 배선·유압·주의점·점검값.
- * 부품번호(part_codes)와 콤바인 전체 3D의 자리(places: 묶음 'wheels' 또는 묶음:조각 'wheels:284')에 붙어 있다.
+ * 부품번호(part_codes)와 전체 3D의 자리(places: 묶음 'wheels' 또는 묶음:조각 'wheels:284')에 붙어 있다. 콤바인은 YH6115, 트랙터는 YT490 표의 자리 이름이다.
  * 내용은 DB에만 있다. 여기는 어느 것을 어디에 보여 줄지만 정한다. 도면 → 자리는 servicePlaces.ts (3D 표가 필요해 따로 둔다).
  */
 export const NOTE_KINDS = ["주의", "점검", "유압", "배선", "조임", "분해"] as const;
@@ -30,6 +30,8 @@ export type ServiceNote = {
 export const NOTE_BOOKS: Record<string, { name: string; models: string; file: RegExp }> = {
   yh6115: { name: "YH6115·YH7115 기술매뉴얼", models: "YH6115·YH7115", file: /6115(?!.*사용)(.*(service|기술|매뉴얼))/i },
   yh6140: { name: "YH6140·YH7140 기술자료집", models: "YH6140·YH7140", file: /6140(?!.*사용)(.*(service|기술|자료))/i },
+  yt490: { name: "YT490·5101·5113 기술 다이제스트", models: "YT490·YT5101·YT5113", file: /(?:490|5101|5113)(?!\s*A)(?!.*사용)(.*(service|기술|다이제스트|매뉴얼))/i },
+  yt490a: { name: "YT490A·5101A·5113A 전기·유압 자료집", models: "YT490A·YT5101A·YT5113A", file: /(?:490|5101|5113)A(?!.*(사용|service))/i },
 };
 export const bookName = (book: string): string => NOTE_BOOKS[book]?.name ?? book;
 

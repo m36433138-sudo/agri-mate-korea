@@ -91,7 +91,7 @@ function NoteBody({ n }: { n: ShownNote }) {
   const canFix = useUserRole().hasPermission("manage_diagrams");
   const { data: docs } = useLibrary();
   const [editing, setEditing] = useState(false);
-  const doc = docOfBook(n.book, docs), page = n.page_label ? ` ${n.page_label}쪽` : "", lines = bodyLines(n.body);
+  const doc = docOfBook(n.book, docs), page = n.page_label ? ` ${n.page_label.replace(/쪽$/, "")}쪽` : "", lines = bodyLines(n.body);
   if (editing) return <NoteEdit n={n} onClose={() => setEditing(false)} />;
   return (
     <div className="space-y-1.5 px-3 pb-3 text-sm leading-relaxed [overflow-wrap:anywhere]">

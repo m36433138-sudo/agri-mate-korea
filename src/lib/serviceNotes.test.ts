@@ -54,6 +54,9 @@ describe("정비 자료의 책과 자리", () => {
   it("지식베이스에 올린 기술매뉴얼을 이름으로 알아본다 (사용설명서와 다 안 올라온 책은 아니다)", () => {
     const docs = [doc("yh6140,7140-사용설명서.pdf"), doc("YH6115 YH7115_SERVICE MANUAL", { status: "uploading" }), doc("콤바인 책", { source_name: "YH6115 YH7115_SERVICE MANUAL.pdf" }), doc("yh6140_7140-기술 자료집")];
     expect([docOfBook("yh6115", docs)?.id, docOfBook("yh6140", docs)?.id, docOfBook("yh6115", undefined), docOfBook("없는책", docs)]).toEqual(["콤바인 책", "yh6140_7140-기술 자료집", null, null]);
+    // 트랙터: 다이제스트와 A 모델 자료집은 다른 책이다
+    const yt = [doc("yt490,5101,5113- 사용 설명서.pdf"), doc("YT490A YT5101A YT5113A_SERVICE MANUAL.pdf"), doc("YT5113A_1.pdf"), doc("yt490,5101,5113- 기술 다이제스트 .pdf")];
+    expect([docOfBook("yt490", yt)?.id, docOfBook("yt490a", yt)?.id]).toEqual(["yt490,5101,5113- 기술 다이제스트 .pdf", "YT5113A_1.pdf"]);
   });
 
   it("책 이름에서 모델을 나눈다", () => {
@@ -68,8 +71,16 @@ describe("정비 자료의 책과 자리", () => {
   });
 
   it("3D 표가 없거나 배치가 다른 기종은 부품번호로만 찾는다", () => {
-    expect(placesOfSheet({ title: "Fig.30 유압밸브", model_name: "YT5113" })).toEqual({ places: [], models: ["YT5113"] });
+    expect(placesOfSheet({ title: "Fig.30 유압밸브", model_name: "YT5125" })).toEqual({ places: [], models: ["YT5125"] });
     expect(placesOfSheet({ title: "YH1150 Fig.38 유압밸브", model_name: "YH1150" }).places).toEqual([]);
+  });
+
+  it("트랙터도 책이 달라도 같은 자리: YT490 책과 AR 책, 엔진 책", () => {
+    const base = ALL_MACHINES.find((m) => m.id === "yt490" && m.model.startsWith("YT490 "))!, ar = ALL_MACHINES.find((m) => m.id === "yt490" && m.model.startsWith("YT490AR"))!;
+    const unit = (m: typeof base, key: string) => m.units.find((u) => u.key === key)!;
+    for (const key of ["control", "hydpump", "sensor"]) expect(placesOfFigs(ar, [unit(ar, key).figs[0]]).places).toEqual(placesOfFigs(base, [unit(base, key).figs[0]]).places);
+    expect(placesOfFigs(ar, [unit(ar, "control").figs[0]]).models).toEqual(["YT490AR", "YT5101AR", "YT5113AR"]);
+    expect(placesOfSheet({ title: "YT490 엔진 Fig.19 엔진 ECU", model_name: "YT488 / YT490 / YT5101 / YT5113" }).places[0]).toBe("ecu");
   });
 
   it("예취부 3D에서 고른 그림도 전체의 자리로 이어진다", () => {

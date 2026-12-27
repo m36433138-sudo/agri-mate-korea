@@ -5,7 +5,7 @@
 export type ErrorRow = { code: string; series: string; controller: string | null; part: string | null; symptom: string | null; cause: string | null; remedy: string | null; recovery: string | null; part_codes: string[] | null };
 export type NoteRow = { id: string; book: string; page_label: string | null; kind: string; title: string; body: string; models: string[]; also: string[]; part_codes: string[] };
 
-const BOOKS: Record<string, string> = { yh6115: "YH6115·YH7115 기술매뉴얼", yh6140: "YH6140·YH7140 기술자료집" };
+const BOOKS: Record<string, string> = { yh6115: "YH6115·YH7115 기술매뉴얼", yh6140: "YH6140·YH7140 기술자료집", yt490: "YT490·YT5101·YT5113 기술 다이제스트", yt490a: "YT490A·YT5101A·YT5113A 전기·유압 자료집" };
 const uniq = <T>(list: T[]): T[] => [...new Set(list)];
 
 /** 질문 속 에러코드를 찾을 글자틀 (SQL like). 「84 04610」 → 「84 04610%」, 「04610」 → 「__ 04610%」, 엔진 코드의 앞 0은 뗀다 */
@@ -45,7 +45,8 @@ export function pickErrors(rows: ErrorRow[], models: string[], most = 6): ErrorR
 
 /** 낱말이 많이 맞는 정비 자료부터. 제목에 있으면 더 가깝다. 다른 기종의 책은 뒤로 */
 export function pickNotes(rows: NoteRow[], words: string[], models: string[], codes: string[] = [], most = 6): NoteRow[] {
-  const own = (n: NoteRow) => !models.length || n.models.some((m) => models.includes(m)), near = (n: NoteRow) => own(n) || n.also.some((m) => models.includes(m));
+  // 묻는 말은 숫자까지만 뽑으므로 「YT5113」은 YT5113A의 책도 찾는다
+  const own = (n: NoteRow) => !models.length || n.models.some((m) => models.includes(m.replace(/(\d)[A-Z]+$/, "$1"))), near = (n: NoteRow) => own(n) || n.also.some((m) => models.includes(m));
   const flat = (s: string) => s.replace(/\s/g, "");
   return rows.map((n) => {
     const hit = n.part_codes.some((c) => codes.includes(c));
@@ -58,6 +59,6 @@ export function pickNotes(rows: NoteRow[], words: string[], models: string[], co
 export function serviceContext(errors: ErrorRow[], notes: NoteRow[]): string {
   const line = (label: string, v: string | null) => (v ? `- ${label}: ${v}\n` : "");
   const e = errors.map((r) => `### ${r.code} (${r.series}${r.controller ? `, ${r.controller}` : ""})\n${line("이름", r.part)}${line("현상", r.symptom)}${line("원인", r.cause)}${line("점검 순서", r.remedy)}${line("풀리는 조건", r.recovery)}${line("관련 부품번호", r.part_codes?.slice(0, 8).join(", ") || null)}`.trimEnd());
-  const n = notes.map((r) => `### [${r.kind}] ${r.title} (${BOOKS[r.book] ?? r.book}${r.page_label ? ` ${r.page_label}쪽` : ""})\n${r.body.slice(0, 900)}${r.part_codes.length ? `\n관련 부품번호: ${r.part_codes.slice(0, 8).join(", ")}` : ""}`);
+  const n = notes.map((r) => `### [${r.kind}] ${r.title} (${BOOKS[r.book] ?? r.book}${r.page_label ? ` ${r.page_label.replace(/쪽$/, "")}쪽` : ""})\n${r.body.slice(0, 900)}${r.part_codes.length ? `\n관련 부품번호: ${r.part_codes.slice(0, 8).join(", ")}` : ""}`);
   return [e.length ? `## 에러코드 매뉴얼 (전산 「에러코드」 화면)\n${e.join("\n\n")}` : "", n.length ? `## 정비 자료 (기술매뉴얼에서 옮긴 것, 「※」 줄은 우리가 덧붙인 말)\n${n.join("\n\n")}` : ""].filter(Boolean).join("\n\n");
 }
