@@ -32,7 +32,7 @@ export function MachineCanvas({ machine, view, names, note, onPick, onArea, hand
 
   const tags = useMemo<Tag[]>(() => (view.area
     ? unitsOf(machine, view.area).map((u) => ({ id: u.key, text: u.name, title: `${u.name} 도면 보기`, unit: u.key, go: () => now.current.onPick(u.key) }))
-    : machine.areas.map((a) => ({ id: a.key, text: a.name, title: `${a.name} 부위만 보기`, unit: a.tag, go: () => now.current.onArea(a.key) }))), [machine, view.area]);
+    : machine.areas.filter((a) => !a.extra || view.apart).map((a) => ({ id: a.key, text: a.name, title: `${a.name} 부위만 보기`, unit: a.tag, go: () => now.current.onArea(a.key) }))), [machine, view.area, view.apart]);
 
   const chips = useRef(new Map<string, HTMLButtonElement>()), rods = useRef(new Map<string, SVGLineElement>());
   /** 이름표를 위에 둘지 아래에 둘지: 돌리는 동안 오르내리지 않게, 보는 부위가 바뀔 때만 정한다 */
