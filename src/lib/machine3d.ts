@@ -43,6 +43,8 @@ export type Unit = {
   inner?: string[];
   /** 이것이 들어 있는 다른 묶음(케이스): 고르면 그 케이스가 비쳐 보인다 */
   within?: string;
+  /** 이 묶음만 따로 볼 때(MachineView.alone) 조각마다 붙일 이름: 여기 적힌 조각만 벌려 놓는다 (존디어) */
+  labels?: Record<string, string>;
 };
 export type Area = { key: string; name: string; hint: string; /** 전체를 볼 때 이름표가 가리키는 묶음 */ tag: string; /** 이 부위만 볼 때의 방향 (카메라가 있는 쪽) */ dir: Vec; /** 이어지는 케이스들: 비쳐 보이되 무엇인지 알아보게 (AROUND보다 또렷하게) */ around?: string[]; /** 덮개가 속을 다 가리는 부위: 부위에 들어가면 덮개가 비쳐 보인다 */ open?: boolean; /** 따로 사서 다는 것 (트랙터의 로더, 델타 크롤러): 제 부위에 들어가거나 전체를 분해했을 때만 보인다 */ extra?: boolean };
 
@@ -95,6 +97,8 @@ export type Machine = {
   unlisted?: string;
   /** 같은 모형을 다른 부품책으로 보는 모델: 주소는 같고 ?m=모델이 붙는다 */
   version?: boolean;
+  /** 묶음마다 조각이 많아 묶음만 따로 보는 단계가 있는 기계 (존디어): 부위를 분해하면 묶음까지만 벌린다 */
+  deep?: true;
 };
 
 const AREAS: Area[] = [
@@ -302,8 +306,16 @@ export const versionsOf = <T extends { id: string }>(m: { id: string }, all: rea
 export const unitOfMesh = (mesh: string): string => mesh.replace(/-\d+$/, "").split("_")[0];
 /** 모형 조각 → 묶음 안의 조각 (mission_24-2 → 24). 나누지 않은 묶음은 null */
 export const pieceOfMesh = (mesh: string): string | null => mesh.replace(/-\d+$/, "").split("_")[1] ?? null;
-/** 그 조각의 속을 가리는 덮개인가 ("clutch_163_lid") */
-export const isLid = (mesh: string): boolean => /_lid(-\d+)?$/.test(mesh);
+/** 조각 이름 끝의 꼬리표: 「unit_조각_lid_r-2」 */
+const tagged = (tag: string) => (mesh: string): boolean => mesh.replace(/-\d+$/, "").split("_").slice(1).includes(tag);
+/** 덮개 조각인가: 같은 도면에 있는 속의 것을 가리므로 「덮개 벗기기」에서 뺀다 (유니트클러치 커버) */
+export const isLid = tagged("lid");
+/** 기계에 정해진 자리가 없는 조각인가 (수리 키트, 경고 표시 …): 그 묶음만 벌려 볼 때 나온다 */
+export const isOwn = tagged("own");
+/** 왼쪽 것을 뒤집은 오른쪽 짝인가: 묶음만 벌려 볼 때는 하나만 보인다 */
+export const isTwin = tagged("r");
+/** 겉에서는 어느 쪽으로 돌려도 안 보이는 조각인가: 조립한 전체에서는 그리지 않아 휴대폰이 가벼워진다 */
+export const isInner = tagged("in");
 /** 이 그림을 나타내는 조각 */
 export const pieceOfFig = (unit: Unit | null | undefined, fig: string | null | undefined): string | null =>
   (fig && Object.entries(unit?.pieces ?? {}).find(([, figs]) => figs.includes(fig))?.[0]) || null;

@@ -1,4 +1,5 @@
-import { JD_GROUPS, JD_SECTIONS } from "./jdSections";
+import { jdParts } from "./jdParts";
+import { groupOfKey, JD_GROUPS, JD_SECTIONS, sectionOfKey } from "./jdSections";
 import { MODEL_FILES } from "./modelFiles";
 
 /**
@@ -24,11 +25,13 @@ export const PART_SHEETS: Record<string, string[]> = {
   ...Object.fromEntries(ORDER.flatMap(([names, keys]) => names.split(" ").map((n) => [n, keys.split(" ")]))),
   jd6m: JD_SECTIONS.map((s) => s.key), "jd6m-units": JD_GROUPS.map((g) => g.key),
 };
+/** 존디어 부품 그림은 부위마다 한 장 (jd6m-p-ra): 고른 부위의 것만 받는다 */
+export const jdPartKeys = (section: string) => JD_GROUPS.filter((g) => g.section === section).flatMap((g) => jdParts(g.key).map((p) => `${g.key}_${p.key}`));
 const NAMES = new Map(Object.entries(MODEL_FILES).map(([name, file]) => [file, name]));
 
 export type PartPicture = { src: string; size: string; at: string };
-const cut = (sheet: string, key: string): PartPicture | null => {
-  const src = FILES[`../assets/models/parts/${sheet}.webp`], keys = PART_SHEETS[sheet], i = keys?.indexOf(key) ?? -1;
+const cut = (sheet: string, key: string, keys = PART_SHEETS[sheet]): PartPicture | null => {
+  const src = FILES[`../assets/models/parts/${sheet}.webp`], i = keys?.indexOf(key) ?? -1;
   if (!src || i < 0) return null;
   const rows = Math.ceil(keys.length / COLS), y = Math.floor(i / COLS);
   return { src, size: `${COLS * 100}% ${rows * 100}%`, at: `${((i % COLS) / (COLS - 1)) * 100}% ${rows > 1 ? (y / (rows - 1)) * 100 : 0}%` };
@@ -37,3 +40,8 @@ const cut = (sheet: string, key: string): PartPicture | null => {
 export const areaPicture = (file: string, area: string) => cut(NAMES.get(file) ?? "", area);
 /** 존디어 부위(ra)나 묶음(ra-diff)의 그림 */
 export const jdPicture = (key: string) => cut(JD_SECTIONS.some((s) => s.key === key) ? "jd6m" : "jd6m-units", key) ?? cut("jd6m-units", key);
+/** 존디어 부품(ra-diff, gear)의 그림. 이름을 모르는 「그 밖」은 묶음 그림으로 */
+export const jdPartPicture = (group: string, part: string) => {
+  const s = sectionOfKey(groupOfKey(group)?.key)?.key;
+  return (s && cut(`jd6m-p-${s}`, `${group}_${part}`, jdPartKeys(s))) || jdPicture(group);
+};

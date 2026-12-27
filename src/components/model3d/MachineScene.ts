@@ -1,27 +1,33 @@
 import { Box3, LineSegments, Matrix4, Mesh, Spherical, Vector3 } from "three";
 import { isPane } from "@/lib/finish";
-import { areaOf, isLid, pieceOfMesh, seeThrough, unitOf, unitOfMesh, unitsOf, type Machine } from "@/lib/machine3d";
+import { areaOf, isInner, isLid, isOwn, isTwin, pieceOfMesh, seeThrough, unitOf, unitOfMesh, unitsOf, type Machine } from "@/lib/machine3d";
 import type { Bounds, Vec } from "@/lib/model3d";
 import { explode, hullOf, rimsOf, type Part, type Pt } from "@/lib/spread";
 import { M, Stage, TOP, corner, edgesOf, vec, type Cam, type Spot } from "./Stage";
 
-/** 지금 보는 것: area가 없으면 전체. selected는 고른 묶음, piece는 그 안의 조각(도면 한 장), bare는 덮개를 벗겼는지, apart는 분해해서 벌려 놓았는지 */
-export type MachineView = { area: string | null; selected: string | null; piece: string | null; bare: boolean; apart: boolean };
+/** 지금 보는 것: area가 없으면 전체. selected는 고른 묶음, piece는 그 안의 조각(도면 한 장), bare는 덮개를 벗겼는지, apart는 분해해서 벌려 놓았는지, alone은 고른 묶음만 보는지 */
+export type MachineView = { area: string | null; selected: string | null; piece: string | null; bare: boolean; apart: boolean; alone?: boolean };
 type Piece = {
   unit: string; part: string | null; mesh: Mesh; lines: LineSegments | null; box: Bounds; /** 이름표가 가리킬 겉면의 한 점 */ tip: Vec; shown: "solid" | "shell" | "ghost" | null;
   /** 속을 가리는 덮개 (이름이 _lid로 끝나는 조각): 속과 같은 도면이지만 따로 움직인다 */
   lid: boolean;
   /** 유리가 든 조각: 속이 비친다 */
   clear: boolean;
+  /** 기계에 제자리가 없는 조각 · 오른쪽 짝 (묶음만 벌려 볼 때만 가린다) */
+  own: boolean; twin: boolean;
+  /** 조립한 전체에서는 겉으로 안 보이는 조각 */
+  deep: boolean;
   /** 모형 파일에 적힌 제자리 */
   base: Matrix4;
   /** 겉을 대신하는 점들 (m). 분해할 때 처음 만든다 */
   rims: Vector3[][] | null;
   /** 제자리에서 옮긴 거리 (m): 지금 · 옮기기 시작한 곳 · 갈 곳 */
   off: Vector3; from: Vector3; to: Vector3;
+  /** 키운 정도 (제 가운데에서): 지금 · 시작 · 갈 크기. 묶음만 벌려 볼 때 센서 같은 작은 부품이 점으로 보이지 않게 */
+  mid: Vector3; big: number; big0: number; big1: number;
 };
 
-const HERE = new Matrix4();
+const HERE = new Matrix4(), GROW = new Vector3();
 /** 좌우로 이만큼(m) 비어 있으면 떨어진 두 덩어리로 본다 */
 const ROOM = 0.12;
 /** 분해했을 때 칸에서 부품이 차지할 몫 */
@@ -30,6 +36,8 @@ const SIDE = 0.95;
 const TURN = Math.PI / 4;
 /** 이름표의 크기(px)를 글자로 어림한다: 한글 한 자가 11px, 한 줄이 14px */
 const tagSize = (lines: string[]): Pt => [14 + Math.max(...lines.map((l) => [...l].reduce((a, c) => a + (c > "\u2fff" ? 11 : 6.5), 0))), 10 + 14 * lines.length];
+/** 작은 부품을 키울 때: 가장 큰 부품과의 차이를 이만큼 줄이고, 이 배까지만 */
+const EVEN = 0.55, MOST = 7;
 /** 둥근 관이 12각이라 앞차축·식부부 모형(28도)보다 무딘 모서리는 선을 긋지 않는다 */
 const EDGE = 36;
 
@@ -61,6 +69,8 @@ export class MachineScene extends Stage {
   /** 색으로 보이는 조각. null이면 고른 묶음 전체 */
   private part: string | null = null;
   private later = 0;
+  /** 제자리 있는 조각이 하나도 없는 묶음 (수리 키트): 그 부위에 들어가면 보인다 */
+  private loose = new Set<string>();
   /** 분해했을 때 이름표의 가운데와 아래쪽 양끝 */
   private tags = new Map<string, Vector3[]>();
 
@@ -103,10 +113,11 @@ export class MachineScene extends Stage {
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(f.matrix);
       this.scene.add(mesh);
-      pieces.push({ unit, part, lid: isLid(f.name), clear: isPane(f.name), mesh, lines: null, box: f.box, tip: tipOf(mesh, f.box), shown: "solid", base: f.matrix, rims: null, off: new Vector3(), from: new Vector3(), to: new Vector3() });
+      pieces.push({ unit, part, lid: isLid(f.name), clear: isPane(f.name), own: isOwn(f.name), twin: isTwin(f.name), deep: isInner(f.name), mesh, lines: null, box: f.box, tip: tipOf(mesh, f.box), shown: "solid", base: f.matrix, rims: null, off: new Vector3(), from: new Vector3(), to: new Vector3(), mid: vec(f.box.min).add(vec(f.box.max)).multiplyScalar(M / 2), big: 1, big0: 1, big1: 1 });
     }
     this.resize();
     this.pieces = pieces;
+    this.loose = new Set(this.machine.units.filter((u) => pieces.some((p) => p.unit === u.key) && pieces.every((p) => p.unit !== u.key || p.own)).map((u) => u.key));
     this.show(this.view, false, true);
   }
 
@@ -132,15 +143,18 @@ export class MachineScene extends Stage {
         ? u?.area === next.area ? (!u.cover || p.unit === next.selected ? "solid" : next.bare ? null : open ? "shell" : "solid") : around?.includes(p.unit) ? "shell" : this.machine.around.includes(p.unit) ? "ghost" : null
         : p.unit === next.selected ? "solid" : next.bare && u?.cover ? null : through ? "ghost" : "solid";
       if (u && extras.has(u.area)) p.shown = null;
+      if (next.alone) p.shown = p.unit !== next.selected ? (!next.apart && (p.shown === "shell" || (p.shown === "ghost" && !around)) ? p.shown : null) : !next.apart ? (this.part && p.part !== this.part ? "shell" : "solid") : !p.twin && p.part && u?.labels?.[p.part] ? "solid" : null;
+      if (p.own && !(next.alone && next.apart) && !(next.area && u?.area === next.area && this.loose.has(p.unit))) p.shown = null;
       if (inside && !next.apart && p.shown === "solid" && p.unit === next.selected && p.part !== this.part) p.shown = "shell";
       if (next.area && !next.apart && p.shown === "solid" && p.unit === chosen?.within) p.shown = "shell";
-      if (p.lid && !next.apart && p.shown === "solid") p.shown = next.bare ? null : p.unit === next.selected && (!this.part || p.part === this.part) ? "shell" : "solid";
+      if (p.lid && !next.apart && p.shown === "solid") p.shown = next.bare ? null : !next.alone && p.unit === next.selected && (!this.part || p.part === this.part) ? "shell" : "solid";
+      if (p.deep && !next.area && !next.apart && !next.bare && !through && p.unit !== next.selected) p.shown = null;
       p.mesh.visible = !!p.shown;
       p.mesh.renderOrder = p.shown === "solid" ? (p.clear ? 1 : 0) : 2;
-      p.mesh.material = p.shown === "solid" && p.unit === next.selected ? (this.lit(p) ? this.kit.lit : this.kit.near) : p.shown === "solid" ? (p.clear ? this.kit.pane : this.kit.solid) : p.shown ? this.kit[p.shown] : this.kit.ghost;
+      p.mesh.material = p.shown === "solid" && p.unit === next.selected && (!next.alone || this.lit(p)) ? (this.lit(p) ? this.kit.lit : this.kit.near) : p.shown === "solid" ? (p.clear ? this.kit.pane : this.kit.solid) : p.shown ? this.kit[p.shown] : this.kit.ghost;
       if (p.lines) this.dress(p);
     }
-    if (first || was.area !== next.area || was.apart !== next.apart) {
+    if (first || was.area !== next.area || was.apart !== next.apart || !!was.alone !== !!next.alone || (next.alone && was.selected !== next.selected)) {
       this.touched = false;
       this.spread();
       const cam = this.fit();
@@ -151,23 +165,26 @@ export class MachineScene extends Stage {
   }
   /** 벌려 놓을 자리를 정한다: 전체에서는 부위마다 한 덩어리로, 부위 안에서는 묶음끼리 모아서 조각(도면 한 장)마다 */
   private spread() {
-    const { area, apart } = this.view;
-    for (const p of this.pieces) p.to.set(0, 0, 0);
+    const { area, apart, alone, selected } = this.view;
+    for (const p of this.pieces) { p.to.set(0, 0, 0); p.big1 = 1; }
     this.tags.clear();
     if (!apart) return;
     const { right, up } = this.plane(), at = (v: Vector3): Pt => [v.dot(right), v.dot(up)], parts = new Map<string, Part>();
-    const keyOf = (p: Piece) => (area ? `${p.unit} ${p.part ?? ""}${p.lid ? " lid" : ""}` : unitOf(this.machine, p.unit)!.area);
     const own = this.pieces.filter((p) => p.shown);
+    if (alone) this.even(own);
+    // 한 덩어리로 옮길 것: 전체에서는 부위, 부위에서는 도면 한 장의 조각(존디어는 묶음), 묶음만 볼 때는 떨어져 있는 것마다
+    const keyOf = (p: Piece) => (alone ? String(own.indexOf(p)) : !area ? unitOf(this.machine, p.unit)!.area : this.machine.deep ? p.unit : `${p.unit} ${p.part ?? ""}${p.lid ? " lid" : ""}`);
+    const groupOf = (p: Piece) => (alone ? p.part! : area ? p.unit : keyOf(p));
     for (const p of own) {
-      const key = keyOf(p), shapes = this.rims(p).map((r) => hullOf(r.map(at)));
-      parts.set(key, { key, group: area ? p.unit : key, shapes: [...(parts.get(key)?.shapes ?? []), ...shapes] });
+      const key = keyOf(p), shapes = this.edge(p).map((r) => hullOf(r.map(at)));
+      parts.set(key, { key, group: groupOf(p), shapes: [...(parts.get(key)?.shapes ?? []), ...shapes] });
     }
-    // 이름표: 전체에서는 부위 이름, 부위 안에서는 묶음 이름
-    const names = area ? unitsOf(this.machine, area) : this.machine.areas;
+    // 이름표: 전체에서는 부위 이름, 부위 안에서는 묶음 이름, 묶음만 볼 때는 부품 이름
+    const names = alone ? Object.entries(unitOf(this.machine, selected)?.labels ?? {}).map(([key, name]) => ({ key, name })) : area ? unitsOf(this.machine, area) : this.machine.areas;
     const { to, tag } = explode([...parts.values()], { w: this.size.w * SIDE, h: (this.size.h - TOP) * SIDE, tags: new Map(names.map((n): [string, Pt] => [n.key, tagSize(n.name.split(" · "))])) });
     // 앞뒤 깊이도 한 면으로 모은다: 깊이가 다르면 멀고 가까운 만큼 화면에서 밀려 다시 겹친다
     const dir = this.direction().normalize(), depth = new Map<string, [number, number]>();
-    for (const p of own) for (const r of this.rims(p)) for (const v of r) { const d = v.dot(dir), [a, b] = depth.get(keyOf(p)) ?? [d, d]; depth.set(keyOf(p), [Math.min(a, d), Math.max(b, d)]); }
+    for (const p of own) for (const r of this.edge(p)) for (const v of r) { const d = v.dot(dir), [a, b] = depth.get(keyOf(p)) ?? [d, d]; depth.set(keyOf(p), [Math.min(a, d), Math.max(b, d)]); }
     for (const p of own) { const [x, y] = to.get(keyOf(p))!, [a, b] = depth.get(keyOf(p))!; p.to.addScaledVector(right, x).addScaledVector(up, y).addScaledVector(dir, -(a + b) / 2); }
     for (const [key, { at: [x, y], half: [w, h] }] of tag) {
       this.tags.set(key, [[0, 0], [-w, -h], [w, -h]].map(([a, b]) => right.clone().multiplyScalar(x + a).addScaledVector(up, y + b)));
@@ -183,6 +200,15 @@ export class MachineScene extends Stage {
   private rims(p: Piece) {
     return p.rims ??= rimsOf(p.mesh.geometry.getAttribute("position"), p.mesh.geometry.index, p.base.elements, ROOM).map((r) => r.map(vec));
   }
+  /** 키운 뒤의 테두리 */
+  private edge(p: Piece) { return p.big1 === 1 ? this.rims(p) : this.rims(p).map((r) => r.map((v) => v.clone().sub(p.mid).multiplyScalar(p.big1).add(p.mid))); }
+  /** 작은 부품을 키울 크기를 정한다. 같은 부품의 조각들은 같은 배로 */
+  private even(own: Piece[]) {
+    const size = new Map<string, number>();
+    for (const p of own) size.set(p.part!, Math.max(size.get(p.part!) ?? 0, Math.hypot(...p.box.max.map((v, i) => v - p.box.min[i]))));
+    const most = Math.max(...size.values());
+    for (const p of own) p.big1 = Math.min(MOST, (most / (size.get(p.part!) || most)) ** EVEN);
+  }
   private get tall() { return this.size.w < 560 ? 0.66 : 0.8; }
   /** 보는 방향에 나란한 면의 가로와 세로 */
   private plane() {
@@ -192,22 +218,24 @@ export class MachineScene extends Stage {
   private direction() { return vec(areaOf(this.machine, this.view.area)?.dir ?? this.machine.dir); }
   private start(cam: Cam) {
     this.leash(false);
-    for (const p of this.pieces) p.from.copy(p.off);
+    for (const p of this.pieces) { p.from.copy(p.off); p.big0 = p.big; }
     this.glide(cam, (k) => this.settle(k));
   }
   private settle(k: number) {
     for (const p of this.pieces) {
       p.off.lerpVectors(p.from, p.to, k);
+      p.big = p.big0 + (p.big1 - p.big0) * k;
       this.place(p);
     }
   }
   private place(p: Piece) {
+    const { elements: e } = p.base, at = (i: 0 | 1 | 2) => p.big * e[12 + i] + (1 - p.big) * p.mid.getComponent(i) + p.off.getComponent(i);
     for (const o of [p.mesh, p.lines]) if (o) {
-      o.matrix.copy(p.base).setPosition(p.base.elements[12] + p.off.x, p.base.elements[13] + p.off.y, p.base.elements[14] + p.off.z);
+      o.matrix.copy(p.base).scale(GROW.setScalar(p.big)).setPosition(at(0), at(1), at(2));
       o.matrixWorldNeedsUpdate = true;
     }
   }
-  private lit(p: Piece) { return p.unit === this.view.selected && (!this.part || p.part === this.part); }
+  private lit(p: Piece) { return p.unit === this.view.selected && (this.part ? p.part === this.part : !this.view.alone); }
   /** 모서리 선은 비치는 것과 고른 것에만: 다 그으면 그림책처럼 보인다 */
   private lined(p: Piece) { return p.shown === "shell" || (p.shown === "solid" && this.lit(p)); }
   private dress(p: Piece) {
@@ -241,7 +269,7 @@ export class MachineScene extends Stage {
     const pts: Vector3[] = [], v = new Vector3(), { area, apart } = this.view;
     for (const p of this.pieces) {
       if (!p.shown || (p.shown !== "solid" && area)) continue;
-      if (apart) for (const r of this.rims(p)) for (const c of r) pts.push(c.clone().add(p.to));
+      if (apart) for (const r of this.edge(p)) for (const c of r) pts.push(c.clone().add(p.to));
       else for (let i = 0; i < 8; i++) pts.push(corner(p.box, i, v).clone());
     }
     if (apart) pts.push(...[...this.tags.values()].flat());
@@ -258,7 +286,7 @@ export class MachineScene extends Stage {
     const own = this.pieces.filter((x) => x.unit === unit && x.shown === "solid"), p = (piece && own.find((x) => x.part === piece)) || own[0];
     if (!p) return;
     this.stop();
-    const boxOf = (x: Piece) => new Box3(vec(x.box.min).multiplyScalar(M), vec(x.box.max).multiplyScalar(M)).translate(x.to);
+    const boxOf = (x: Piece) => { const half = vec(x.box.max).multiplyScalar(M).sub(x.mid).multiplyScalar(x.big1), c = x.mid.clone().add(x.to); return new Box3(c.clone().sub(half), c.add(half)); };
     b.copy(boxOf(p));
     if (!piece && p.part) for (const x of own) if (x.part) b.union(boxOf(x));
     this.touched = true;

@@ -3,7 +3,8 @@ import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { JD6M, jdMachine } from "./jd6m";
 import { JD_PAGES } from "./jdPages";
-import { engineGroup, groupOfKey, JD_GROUPS, JD_SECTIONS, jd3dPath, jdBoard, jdBooks, jdGroupOf, jdPlace, sectionOfKey } from "./jdSections";
+import { jdPlace } from "./jdParts";
+import { engineGroup, groupOfKey, JD_GROUPS, JD_SECTIONS, jd3dPath, jdBoard, jdBooks, jdGroupOf, sectionOfKey } from "./jdSections";
 import { areaOf, unitOfMesh } from "./machine3d";
 import { placePath } from "./models3d";
 
@@ -48,7 +49,7 @@ describe("존디어 부위", () => {
   });
   it("도면에서 3D의 그 자리로 간다", () => {
     const d = sheet(first("PC4686", "ra-diff"), "Differential Housing");
-    expect(placePath(d)).toBe("/diagrams/jd6m-3d?m=PC4686&a=ra&u=ra-diff");
+    expect(placePath(d)).toBe("/diagrams/jd6m-3d?m=PC4686&a=ra&u=ra-diff&p=house");
     expect(jd3dPath(d, "ra")).toBe("/diagrams/jd6m-3d?m=PC4686&a=ra");
     expect(jd3dPath(undefined, null)).toBe("/diagrams/jd6m-3d");
   });

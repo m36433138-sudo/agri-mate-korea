@@ -3,6 +3,7 @@ import DiagramThumb from "@/components/diagrams/DiagramThumb";
 import { ShowMore } from "@/components/page/PageParts";
 import { useDiagramThumbUrls, type Diagram } from "@/hooks/useDiagrams";
 import { sheetName } from "@/lib/diagramBook";
+import { jdSheetName } from "@/lib/jdParts";
 import { cn } from "@/lib/utils";
 
 const PAGE = 30;
@@ -20,7 +21,7 @@ export function SheetGrid({ of, sheets, onOpen, className }: { of: string; sheet
           <li key={d.id} className="min-w-0">
             <button type="button" onClick={() => onOpen(d)} className="flex h-full w-full flex-col overflow-hidden rounded-xl border bg-card text-left hover:border-primary active:bg-muted">
               <DiagramThumb diagram={d} thumb={thumbOf(d.image_path)} />
-              <span className="line-clamp-2 px-1.5 py-1.5 text-[11px] font-medium leading-tight sm:text-xs" title={d.title}>{sheetName(d) || d.title}</span>
+              <span className="block px-1.5 py-1.5"><span className="line-clamp-2 text-[11px] font-medium leading-tight sm:text-xs" title={d.title}>{jdSheetName(d) ?? (sheetName(d) || d.title)}</span></span>
             </button>
           </li>
         ))}

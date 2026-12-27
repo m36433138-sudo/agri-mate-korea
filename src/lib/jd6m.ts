@@ -4,7 +4,7 @@ import { MODEL_FILES } from "./modelFiles";
 
 /**
  * 존디어 트랙터 3D: 6M의 겉모습으로 그린 한 대를 모든 존디어 책이 같이 쓴다. 부위와 묶음은 jdSections.ts의 것 그대로다.
- * 얀마 기계와 달리 도면마다 조각이 있지 않다 (한 권에 1,400~1,900장): 묶음 하나가 한 덩어리이고, 누르면 그 묶음의 도면들이 나온다.
+ * 얀마 기계와 달리 도면마다 조각이 있지 않다 (한 권에 1,400~1,900장): 묶음마다 부품(jdParts.ts)이 조각이고, 부품을 누르면 그 부품의 도면들이 나온다.
  */
 const LOOK: Record<string, Pick<Area, "tag" | "dir" | "around" | "extra" | "open">> = {
   e: { tag: "e-block", dir: [-0.75, 0.5, 1], around: ["ch-frame"] },
@@ -29,14 +29,16 @@ const INSIDE = new Set(["e-kit", "e-elec", "dt-gear", "dt-pq", "dt-ivt", "dt-ran
 
 export const JD6M: Machine = {
   id: "jd6m", path: "/diagrams/jd6m-3d", file: MODEL_FILES.jd6m, model: "존디어", label: "존디어", title: "트랙터", short: "트랙터 전체",
-  book: { all: true }, dir: [-0.85, 0.42, 1], around: ["ch-frame", "ch-fwheel", "ch-rwheel"], rest: "", others: [],
+  book: { all: true }, deep: true, dir: [-0.85, 0.42, 1], around: ["ch-frame", "ch-fwheel", "ch-rwheel"], rest: "", others: [],
   areas: JD_SECTIONS.map((s) => ({ key: s.key, name: s.name, hint: s.hint, ...LOOK[s.key] })),
   units: JD_GROUPS.map((g) => ({ key: g.key, area: g.section, name: g.name, hint: g.hint, figs: [g.key], cover: COVER.has(g.key), inside: INSIDE.has(g.key) })),
 };
 
-/** 이 책에 있는 묶음만 남긴 기계 */
-export function jdMachine(keys: readonly string[]): Machine {
-  const has = new Set(keys), units = JD6M.units.filter((u) => has.has(u.key) || BODY.has(u.key));
+/** 속을 가리는 덮개가 따로 있는 묶음: 묶음만 볼 때 「덮개 벗기기」가 나온다 (시험이 모형과 맞춰 본다) */
+export const JD_LIDDED = new Set("cb-frame cb-glass cb-roof ch-hood dt-ivt dt-opt dt-pq dt-range e-block e-gear e-head ra-axle".split(" "));
+/** 이 책에 있는 묶음만 남긴 기계. labels는 묶음마다 이 책에 도면이 있는 부품들의 이름: 묶음만 볼 때 그 부품들을 벌려 보인다 */
+export function jdMachine(keys: readonly string[], labels: Readonly<Record<string, Record<string, string>>> = {}): Machine {
+  const has = new Set(keys), units = JD6M.units.filter((u) => has.has(u.key) || BODY.has(u.key)).map((u) => (labels[u.key] ? { ...u, labels: labels[u.key] } : u));
   const areas = JD6M.areas.filter((a) => units.some((u) => u.area === a.key && has.has(u.key)));
   // 이름표가 가리킬 묶음이 이 책에 없으면 그 부위의 첫 묶음으로
   return { ...JD6M, units, areas: areas.map((a) => (units.some((u) => u.key === a.tag) ? a : { ...a, tag: units.find((u) => u.area === a.key && has.has(u.key))!.key })) };
