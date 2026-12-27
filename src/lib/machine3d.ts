@@ -9,6 +9,7 @@ import { VP_BOOKS, type VpBook } from "./vpBooks";
 import { VP_NEAR } from "./vpNear";
 import { VP8_NEAR } from "./vp8Near";
 import { YH1150 } from "./yh1150";
+import { SRF6000 } from "./srf6000";
 import { YH700M } from "./yh700m";
 
 /**
@@ -286,9 +287,9 @@ export const YR60D: Machine = vpBook("YR60D", { version: true, file: MODEL_FILES
 export const VP80DX: Machine = vpBook("VP80DX", { id: "vp80", path: "/diagrams/vp80-3d", file: MODEL_FILES.vp80, near: VP8_NEAR, basis: "부품책과 6조인 VP60SDX의 사진을" }, WORDS_VP8);
 
 /** 3D 화면마다 하나 */
-export const MACHINES: Machine[] = [YR8D, YR6D, VP60, VP80DX, YH6115_ALL, YH6115, YH1150, YH700M];
+export const MACHINES: Machine[] = [YR8D, YR6D, VP60, VP80DX, YH6115_ALL, YH6115, YH1150, YH700M, SRF6000];
 /** 화면에서 고를 수 있는 모델까지 모두: 나온 순서대로. 같은 기종이면 전체가 예취부보다 먼저 */
-export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR08, YR6D, YR6DA, YR6DAG, YR06, VP60, VP60DX, VP60SDX, YR60D, VP80DX, YH6115_ALL, YH6140_ALL, YH5101_ALL, YH570_ALL, YH470_ALL, AW6114_ALL, AW573_ALL, AW465_ALL, AW473_ALL, YH6115, YH7115, YH6140, YH7140, YH5101, YH570, YH470, AW6114, AW7114, AW573, AW465, AW473, YH1150, YH700M];
+export const ALL_MACHINES: Machine[] = [YR8D, YR8DA, YR8DAG, YR08, YR6D, YR6DA, YR6DAG, YR06, VP60, VP60DX, VP60SDX, YR60D, VP80DX, YH6115_ALL, YH6140_ALL, YH5101_ALL, YH570_ALL, YH470_ALL, AW6114_ALL, AW573_ALL, AW465_ALL, AW473_ALL, YH6115, YH7115, YH6140, YH7140, YH5101, YH570, YH470, AW6114, AW7114, AW573, AW465, AW473, YH1150, YH700M, SRF6000];
 /** 한 화면에서 바꿔 가며 보는 모델들 */
 export const versionsOf = <T extends { id: string }>(m: { id: string }, all: readonly T[]): T[] => all.filter((x) => x.id === m.id);
 
@@ -316,7 +317,7 @@ export function nearOf(m: Machine, unit: Unit | null | undefined, piece: string 
   const out: { unit: Unit; fig: string }[] = [];
   for (const k of keys) for (const n of (m.near?.[k] ?? "").split(" ").filter(Boolean)) {
     const [key, part] = n.split("_"), u = unitOf(m, key), fig = part ? u?.pieces?.[part]?.[0] : u?.figs[0];
-    if (u && fig && key !== unit.key && !out.some((o) => o.unit === u && o.fig === fig)) out.push({ unit: u, fig });
+    if (u && fig && !unit.figs.includes(fig) && !out.some((o) => o.fig === fig)) out.push({ unit: u, fig });   // 같은 도면을 나눠 쓰는 이웃은 이미 보고 있는 도면이다
   }
   return out.slice(0, most);
 }
@@ -400,8 +401,12 @@ export function machinePath(m: Machine, fig: string | null | undefined, code?: s
   return x ? hrefOf(m, { a: x.area, u: x.key, f: fig, p: code }) : null;
 }
 
+/** 여러 묶음이 나눠 쓰는 도면에서 이 묶음의 부품번호들. 혼자 쓰는 도면이면 null */
+export const shareOf = (m: Machine, unit: Unit | null | undefined, fig: string | null | undefined): string[] | null =>
+  (fig && unit?.parts && m.units.filter((x) => x.figs.includes(fig)).length > 1 && unit.parts) || null;
+
 export type PartFound = { unit: Unit | null; fig: string; codes: string[]; n: number };
-/** 부품 찾기 결과(도면마다)를 묶음 순서로 모은다. 한 그림이 두 쪽이면 하나로, 자리가 없는 도면은 맨 뒤에 */
+/** 부품 찾기 결과(도면마다)를 묶음 순서로 모은다. 한 그림이 두 쪽이면 하나로, 여러 묶음이 나눠 쓰는 도면은 묶음마다 하나씩, 자리가 없는 도면은 맨 뒤에 */
 export function placesOf(m: Machine, hits: { fig: string | null; codes: string[]; n: number }[]): PartFound[] {
   const by = new Map<string, PartFound>();
   for (const h of hits) {
@@ -409,9 +414,14 @@ export function placesOf(m: Machine, hits: { fig: string | null; codes: string[]
     const was = by.get(h.fig);
     if (was) { was.codes = [...new Set([...was.codes, ...h.codes])]; was.n += h.n; } else by.set(h.fig, { unit: null, fig: h.fig, codes: [...h.codes], n: h.n });
   }
-  for (const p of by.values()) p.unit = unitOfFig(m, p.fig, p.codes);
+  const found = [...by.values()].flatMap((p): PartFound[] => {
+    if (!m.units.some((x) => x.parts && x.figs.includes(p.fig))) return [{ ...p, unit: unitOfFig(m, p.fig, p.codes) }];
+    const own = new Map<Unit | null, string[]>();
+    for (const c of p.codes) { const x = unitOfFig(m, p.fig, [c]); own.set(x, [...(own.get(x) ?? []), c]); }
+    return own.size > 1 ? [...own].map(([unit, codes]) => ({ unit, fig: p.fig, codes, n: codes.length })) : [{ ...p, unit: unitOfFig(m, p.fig, p.codes) }];
+  });
   const at = (p: PartFound) => (p.unit ? m.units.indexOf(p.unit) : m.units.length);
-  return [...by.values()].sort((a, b) => at(a) - at(b) || a.fig.localeCompare(b.fig, "en", { numeric: true }));
+  return found.sort((a, b) => at(a) - at(b) || a.fig.localeCompare(b.fig, "en", { numeric: true }));
 }
 
 export type ChipIn = { key: string; x: number; y: number; w: number; /** 위 줄에 놓을 것 */ up: boolean };

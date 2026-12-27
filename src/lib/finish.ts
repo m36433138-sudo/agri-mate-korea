@@ -12,7 +12,7 @@ const STEEL: Finish = { rough: 0.3, metal: 0.95, grain: 0.1, dull: 0.15 };   // 
 const GLASS: Finish = { rough: 0.06, metal: 0.1, grain: 0, dull: 0 };
 
 /** 고무로 된 것: 바퀴의 검은 부분, 크롤러, 벨트, 호스 */
-const SOFT = /^(fwheel|rwheel|crawler|belt|sidebelts|drivebelt|63|fhoses|harness)$/;
+const SOFT = /^(fwheel|rwheel|crawler|belt|sidebelts|drivebelt|63|fhoses|harness|tyre|curtain|hose)$/;
 const CLEAR = /^(cabglass|cabdoor|mirror)$/;
 
 /** 모형의 색(0~1, 화면에 보이는 값)과 조각 이름으로 재질을 가린다. 모형 파일에는 색만 있고, 색은 scripts/models가 재질마다 정해 둔 것을 쓴다 */
