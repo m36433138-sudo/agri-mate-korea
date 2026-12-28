@@ -74,10 +74,10 @@ export async function signHoldPhotos(paths: string[]): Promise<Map<string, strin
   return new Map((data ?? []).filter((d) => d.signedUrl).map((d) => [d.path as string, d.signedUrl]));
 }
 
-/** 휴대폰 사진을 긴 변 1600px JPEG로 줄인다 */
-export async function shrinkPhoto(file: File): Promise<Blob> {
+/** 휴대폰 사진을 긴 변 1600px(글자가 많은 서류는 더 크게) JPEG로 줄인다 */
+export async function shrinkPhoto(file: File, edge = 1600): Promise<Blob> {
   const img = await createImageBitmap(file);
-  const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const scale = Math.min(1, edge / Math.max(img.width, img.height));
   const c = document.createElement("canvas");
   c.width = Math.round(img.width * scale);
   c.height = Math.round(img.height * scale);

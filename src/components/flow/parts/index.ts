@@ -13,4 +13,6 @@ export const FLOW_PARTS: Record<string, () => Promise<{ default: FlowParts }>> =
   vat_prep: () => import("./vat_prep"),
   payday: () => import("./payday"),
   sale_close: () => import("./sale_close"),
+  hire: () => import("./hire"),
+  leave_job: () => import("./hire"),
 };

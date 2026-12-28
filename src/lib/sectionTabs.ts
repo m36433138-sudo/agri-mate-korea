@@ -40,7 +40,10 @@ export const HR_SECTIONS: SectionGroup[] = [
   single("people", "직원", "인사카드"),
   { id: "leave", label: "휴가", tabs: [{ value: "leave", label: "휴가 승인", also: "연차" }, { value: "calendar", label: "휴가 달력" }] },
   { id: "attendance", label: "근태", tabs: [{ value: "fingerprint", label: "지문 근태", also: "연장 계산 출퇴근 도장" }, { value: "attendance", label: "근태 현황", also: "지각 조퇴" }, { value: "workclose", label: "근태 확정", also: "달 마감 급여 시간" }] },
+  { id: "papers", label: "서류", tabs: [{ value: "papers", label: "직원 서류", also: "근로계약서 동의서 자격증" }, { value: "moves", label: "입사·퇴사", also: "새 직원 그만두는 직원 4대보험 신고" }, { value: "safety", label: "안전교육", also: "정기교육 성희롱 예방 법정교육 서명" }] },
 ];
+
+export const DOC_SECTIONS: SectionGroup[] = [single("sign", "서명 문서", "보관증 인수증 동의서 매매계약서 근로계약서"), single("box", "보관함", "계약서 보험증권 허가증 만기")];
 
 export const BANK_SECTIONS: SectionGroup[] = [
   single("out", "출금 정리"), single("tx", "거래 내역", "통장 입출금"), single("cash", "현금", "현금 출납부"), single("loan", "대출", "이자 만기"),
@@ -93,7 +96,7 @@ type MenuItem = { title: string; url: string; short?: string };
 type MenuGroup = { label: string; hubs: { title: string; tabs: MenuItem[] }[] };
 
 const PAGE_SECTIONS: Record<string, SectionGroup[]> = {
-  "/parts": PART_SECTIONS, "/purchases": PURCHASE_SECTIONS, "/receivables": RECEIVABLE_SECTIONS, "/hr": HR_SECTIONS, "/payroll": PAYROLL_SECTIONS, "/my-pay": MY_PAY_SECTIONS,
+  "/parts": PART_SECTIONS, "/purchases": PURCHASE_SECTIONS, "/receivables": RECEIVABLE_SECTIONS, "/hr": HR_SECTIONS, "/documents": DOC_SECTIONS, "/payroll": PAYROLL_SECTIONS, "/my-pay": MY_PAY_SECTIONS,
   "/bank": BANK_SECTIONS, "/accounting": ACCOUNTING_SECTIONS, "/assets": ASSET_SECTIONS, "/users": USER_SECTIONS, "/workspace": WORK_SECTIONS,
 };
 

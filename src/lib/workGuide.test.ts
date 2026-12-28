@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { ALL_PERMISSIONS } from "./permissions";
-import { ACCOUNTING_SECTIONS, PART_SECTIONS, PURCHASE_SECTIONS, RECEIVABLE_SECTIONS } from "./sectionTabs";
+import { ACCOUNTING_SECTIONS, DOC_SECTIONS, PART_SECTIONS, PURCHASE_SECTIONS, RECEIVABLE_SECTIONS } from "./sectionTabs";
 import { canDo, GLOSSARY, GUIDE_GROUPS, guideForScreen, guideOf, guideText, homeGuides, MACHINE_FLOW, pickPath, searchGuides, searchWords, startsFor, WORK_GUIDES } from "./workGuide";
 
 const app = readFileSync("src/App.tsx", "utf8");
 const pageOf: Record<string, string> = {
   "/machines": "MachinesList", "/used-machines": "UsedMachinesPage", "/part-sales": "PartSalesPage", "/onsite-repairs": "OnsiteRepairs", "/purchases": "PurchasesPage",
-  "/dashboard/operations": "OperationsDashboard", "/repairs": "RepairsList", "/calendar": "CompanyCalendar", "/due": "DuePage", "/receivables": "ReceivablesPage", "/diagrams": "DiagramsPage",
+  "/dashboard/operations": "OperationsDashboard", "/repairs": "RepairsList", "/calendar": "CompanyCalendar", "/due": "DuePage", "/receivables": "ReceivablesPage", "/diagrams": "DiagramsPage", "/documents": "DocumentsPage",
 };
 const starts = WORK_GUIDES.flatMap((g) => (g.starts ?? []).map((s) => ({ id: g.id, ...s })));
 const staff = (...keys: string[]) => (k: string) => keys.includes(k);
@@ -37,7 +37,7 @@ describe("업무 길잡이 내용", () => {
     const tabs = (g: { tabs: { value: string }[] }[]) => g.flatMap((x) => x.tabs.map((t) => t.value));
     for (const s of starts.filter((x) => x.to.includes("tab="))) {
       const tab = new URLSearchParams(s.to.split("?")[1]).get("tab")!;
-      expect(tabs(s.to.startsWith("/parts") ? PART_SECTIONS : s.to.startsWith("/receivables") ? RECEIVABLE_SECTIONS : s.to.startsWith("/accounting") ? ACCOUNTING_SECTIONS : PURCHASE_SECTIONS), s.to).toContain(tab);
+      expect(tabs(s.to.startsWith("/parts") ? PART_SECTIONS : s.to.startsWith("/receivables") ? RECEIVABLE_SECTIONS : s.to.startsWith("/accounting") ? ACCOUNTING_SECTIONS : s.to.startsWith("/documents") ? DOC_SECTIONS : PURCHASE_SECTIONS), s.to).toContain(tab);
     }
   });
 
