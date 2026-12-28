@@ -44,7 +44,7 @@ export function FlawsDialog({ historyId, onClose, onSaved }: SaleStepProps) {
   const back = (s?.hints.returns.length ?? 0) > 0;
   const problems = !s ? ["불러오는 중이에요"] : none ? (back ? ["돌아온 적이 있는 기계라 이유를 적어야 해요"] : []) : !text?.trim() ? ["손님께 알린 것을 적거나 「알릴 것이 없어요」를 골라 주세요"] : [];
   return (
-    <Frame title="알릴 고장·흠집" sub={subOf(s)} onClose={onClose} save={{ label: "저장", busy: save.isPending, problems, run: () => save.mutate({ p: { history_id: historyId, part: "flaws", text: none ? "" : text, none } }, { onSuccess: () => { toast.success("손님께 알린 것을 적었어요"); onSaved(); }, onError: (e) => toast.error((e as Error).message) }) }}>
+    <Frame title="알릴 고장·흠집" sub={subOf(s)} onClose={onClose} save={{ label: "저장", busy: save.isPending, problems, run: () => save.mutate({ p: { history_id: historyId, part: "flaws", text: none ? "" : text, none } }, { onSuccess: () => onSaved(), onError: (e) => toast.error((e as Error).message) }) }}>
       {!s ? <Loading error={error} /> : <>
         <p className="text-[15px] leading-relaxed [word-break:keep-all]">넘기기 전에 생긴 고장이나 흠집, 고친 내용을 산 분에게 알려야 해요. 우리 기록에서 찾은 것을 채워 뒀으니 고쳐서 저장하세요.</p>
         {back && <Warn>전에 팔렸다가 돌아온 기계예요. 돌아온 이유를 빼지 마세요.</Warn>}
@@ -68,7 +68,7 @@ export function HandoverDialog({ historyId, onClose, onSaved }: SaleStepProps) {
   const problems = v ? handoverProblems(v, todayKst()) : ["불러오는 중이에요"];
   const print = () => { if (!s || !v) return; rememberCompany(CO_KEY, coId); printHtmlDocument(handoverHtml(s, v, co)); };
   return (
-    <Frame title="넘겨주기·인수증" sub={subOf(s)} onClose={onClose} save={{ label: "저장", busy: save.isPending, problems, run: () => save.mutate({ p: { history_id: historyId, part: "handover", ...v } }, { onSuccess: () => { toast.success("넘겨준 것을 적었어요"); onSaved(); }, onError: (e) => toast.error((e as Error).message) }) }}>
+    <Frame title="넘겨주기·인수증" sub={subOf(s)} onClose={onClose} save={{ label: "저장", busy: save.isPending, problems, run: () => save.mutate({ p: { history_id: historyId, part: "handover", ...v } }, { onSuccess: () => onSaved(), onError: (e) => toast.error((e as Error).message) }) }}>
       {!s || !v ? <Loading error={error} /> : <>
         <section className="space-y-3">
           <h3 className="font-bold">1. 인수증 뽑기</h3>
@@ -116,7 +116,7 @@ export function FilingStepDialog({ historyId, onClose, onSaved }: SaleStepProps)
 export function FuelDialog({ historyId, onClose, onSaved }: SaleStepProps) {
   const { data: s, error } = useSaleClosing(historyId);
   const save = useClosingAction<SaleClosing>("save_sale_closing");
-  const put = (machine_id: string, status: string) => save.mutate({ p: { history_id: historyId, part: "fuel", machine_id, status } }, { onSuccess: (r) => { toast.success("적었어요"); if (!(r as SaleClosing).fuel.some((x) => x.status === "pending")) onSaved(); }, onError: (e) => toast.error((e as Error).message) });
+  const put = (machine_id: string, status: string) => save.mutate({ p: { history_id: historyId, part: "fuel", machine_id, status } }, { onSuccess: (r) => { if (!(r as SaleClosing).fuel.some((x) => x.status === "pending")) onSaved(); }, onError: (e) => toast.error((e as Error).message) });
   return (
     <Frame title="면세유 카드" sub={subOf(s)} onClose={onClose}>
       {!s ? <Loading error={error} /> : <>

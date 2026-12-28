@@ -72,8 +72,8 @@ export function handoverHtml(s: SaleClosing, v: Handover, company: PaperCompany)
     title: "인수증", company, draft: true,
     body: rows([["모델", [s.machine.maker, s.machine.model].filter(Boolean).join(" ")], ["제조번호", s.machine.serial], ["판매일", dayText(s.sold_on)], ["넘겨받은 날", v.delivered_on ? dayText(v.delivered_on) : ""], ["넘겨받은 곳", v.place], ["같이 받은 것", v.items]])
       + `<h2>넘겨받기 전에 들은 것</h2><table class="kv"><tr><th>고장·흠집, 고친 것</th><td style="min-height:60px;height:60px;white-space:pre-wrap">${esc(told)}</td></tr><tr><th>사용·안전 설명</th><td>□ 시동과 정지 &nbsp; □ 비상 정지 &nbsp; □ 덮개·회전부 주의 &nbsp; □ 도로 주행 &nbsp; □ 정비 주기</td></tr></table>`
-      + `<p>위 기계와 같이 받은 것을 확인하고 넘겨받았습니다.</p><div class="day">${v.delivered_on ? dayText(v.delivered_on) : "　　년　　월　　일"}</div>`
-      + signBox(`받은 분 (${v.receiver_rel || "관계:　　"})`, v.receiver_name) + sealLine(company, "넘겨준 곳"),
+      + `<p>위 기계와 같이 받은 것을 확인하고 넘겨받았습니다.</p><div class="day">${v.delivered_on ? dayText(v.delivered_on) : "&emsp;&emsp;년&emsp;&emsp;월&emsp;&emsp;일"}</div>`
+      + signBox(`받은 분 (${v.receiver_rel || "관계"})`, v.receiver_name) + sealLine(company, "넘겨준 곳"),
   });
 }
 /** 마무리 다섯 가지 가운데 이 표로 알 수 있는 것 */

@@ -47,7 +47,7 @@ export function FilingForm({ f, onSaved }: { f: Filing; onSaved?: (left: Filing)
           <Button variant="outline" className="h-11 gap-1.5 rounded-xl" onClick={() => void copyText(filingSheet(f), "신고할 값을 복사했어요")}><Copy className="h-4 w-4" />모두 복사</Button>
           {f.source_url && <a href={f.source_url} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center gap-1 px-2 text-sm font-medium text-primary">근거 보기<ExternalLink className="h-3.5 w-3.5" /></a>}
         </div>
-        <p className="text-[13px] leading-relaxed text-muted-foreground">{f.law}. {f.kind === "중고 매입" ? "농업인에게서 산" : f.kind === "중고 판매" ? "농업인에게 판" : "판"} 날부터 {f.days}일 안이에요.</p>
+        <p className="text-[13px] leading-relaxed text-muted-foreground">{f.law}. {f.kind === "중고 매입" ? "농업인에게서 산" : f.kind === "중고 판매" ? "농업인에게 판" : "판"} 날부터 {f.days}일 안이에요.{f.kind !== "신품 판매" && ` ${NEW_FILING_FROM.replace(/-/g, ".")} 전에 만든 중고도 신고하는지는 아직 확인 전이에요.`}</p>
         {f.kind === "신품 판매" && (
           <label className="block text-sm font-medium">만든 날 (명판에 있어요. 몰라도 돼요)
             <Input type="date" value={built} max={todayKst()} onChange={(e) => setBuilt(e.target.value)} className="mt-1 h-11 rounded-xl" /></label>

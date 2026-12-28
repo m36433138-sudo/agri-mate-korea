@@ -118,17 +118,17 @@ BEGIN
   IF NOT public._can_see_receivables() THEN RAISE EXCEPTION '미수금을 볼 권한이 없어요'; END IF;
   RETURN jsonb_build_object('today', _t, 'can', public._can_manage_receivables(), 'items', coalesce((
     WITH l AS (SELECT * FROM public._receivable_limits(_t)),
-    a AS (SELECT account_id, sum(open_amount)::bigint AS owed, min(proof_until) AS proof_until, min(book_until) AS book_until,
+    a AS (SELECT account_id, sum(open_amount)::bigint AS owed, min(proof_until) FILTER (WHERE proof_until >= _t) AS proof_until, coalesce(sum(open_amount) FILTER (WHERE proof_until < _t AND book_until >= _t), 0)::bigint AS weak,
                  coalesce(sum(open_amount) FILTER (WHERE claim_key IS NULL), 0)::bigint AS unknown, coalesce(sum(open_amount) FILTER (WHERE book_until < _t), 0)::bigint AS over,
                  min(claim_on) AS oldest, array_agg(DISTINCT debtor_id) AS people
             FROM l GROUP BY 1)
-    SELECT jsonb_agg(jsonb_build_object('id', a.account_id, 'name', c.name, 'phone', c.phone, 'owed', a.owed, 'proof_until', a.proof_until, 'book_until', a.book_until,
+    SELECT jsonb_agg(jsonb_build_object('id', a.account_id, 'name', c.name, 'phone', c.phone, 'owed', a.owed, 'proof_until', a.proof_until, 'weak', a.weak,
              'unknown', a.unknown, 'over', a.over, 'oldest', a.oldest,
              'contact', (SELECT max(v.on_date) FROM public.debt_events v WHERE v.kind = '연락' AND v.customer_id = ANY (a.people || a.account_id)),
              'mail', (SELECT max(v.on_date) FROM public.debt_events v WHERE v.kind = '내용증명' AND v.customer_id = ANY (a.people || a.account_id)),
              'court', (SELECT max(v.on_date) FROM public.debt_events v WHERE v.kind IN ('지급명령 신청', '소송', '확정') AND v.customer_id = ANY (a.people || a.account_id)),
              'promise', (SELECT min(p.promised_on) FROM public.receivable_promises p WHERE p.status = 'open' AND p.customer_id = ANY (a.people || a.account_id) AND p.promised_on >= _t))
-             ORDER BY a.proof_until NULLS FIRST, a.owed DESC)
+             ORDER BY (a.weak > 0) DESC, a.proof_until NULLS LAST, a.owed DESC)
       FROM a JOIN public.customers c ON c.id = a.account_id), '[]'::jsonb));
 END $$;
 

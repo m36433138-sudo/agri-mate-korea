@@ -32,6 +32,7 @@ export const PURCHASE_SECTIONS: SectionGroup[] = [
 export const RECEIVABLE_SECTIONS: SectionGroup[] = [
   single("app", "미수금", "외상 받을 돈"),
   { id: "in", label: "입금·약속", tabs: [{ value: "payments", label: "입금 내역", also: "입금전표" }, { value: "promise", label: "입금 약속" }, { value: "advance", label: "맡아 둔 계약금", also: "선수금" }] },
+  single("limits", "못 받은 돈 정리", "시효 독촉 문자 내용증명 잔액 확인서"),
   { id: "check", label: "장부 점검", tabs: [{ value: "mj", label: "천년경영 비교", also: "미수 비교" }, { value: "overlap", label: "겹침 검토", also: "두 번 잡힌 거래" }] },
 ];
 
