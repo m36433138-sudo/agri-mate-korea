@@ -11,7 +11,7 @@ import math
 import numpy as np
 
 import tractor as T
-from panels import Skin, area, cuts, dots, far, fill, net, normals2, outline, plate, recess, through, trace, within  # noqa: F401
+from panels import Skin, cuts, dots, far, fill, fold, net, normals2, outline, plate, recess, through, trace, within
 from tractor import *  # noqa: F403
 
 CHROME, WHITE_, LENS, MESH, MESHD, WIREC = (0.74, 0.765, 0.785), (0.86, 0.90, 0.95), (0.10, 0.16, 0.275), (0.105, 0.105, 0.115), (0.45, 0.028, 0.06), (0.17, 0.175, 0.19)
@@ -147,11 +147,12 @@ FLANGE = np.array([(-60, 1560), (-96, 1500), (-128, 1452), (-190, 1408), (-330, 
 def relief(p):
     x, y = p[..., 0], p[..., 1]
     d1, d2 = LINE1(x) - y, LINE2(x) - y
-    out = -9.5 * smooth_(0, 7, d1) * np.exp(-np.maximum(d1, 0) / 75) * smooth_(280, 60, x) * smooth_(-430, -340, x) * (y > LINE2(x))
-    out -= 10.5 * smooth_(0, 7, d2) * np.exp(-np.maximum(d2, 0) / 90) * smooth_(175, -30, x) * smooth_(-445, -380, x)
+    dip = lambda d, w: np.where(d > 0, d / w * np.exp(1 - d / w), 0.0)       # 선에서 바로 꺾여 들어갔다가 아래로 가며 서서히 돌아온다
+    out = -10 * dip(d1, 36) * smooth_(280, 40, x) * smooth_(-430, -350, x) * smooth_(0, 26, y - LINE2(x))
+    out -= 11 * dip(d2, 40) * smooth_(175, -30, x) * smooth_(-445, -380, x)
     q = np.stack([x, y], -1).reshape(-1, 2)
     d = far(q, FLANGE) * np.where(within(q, FLANGE), 1, -1)
-    out += (7.0 * smooth_(-9, 9, d) * smooth_(-84, -170, q[:, 0])).reshape(x.shape)
+    out += (6.0 * smooth_(-12, 12, d) * smooth_(-90, -210, q[:, 0]) * smooth_(-520, -440, q[:, 0])).reshape(x.shape)
     return out - 6 * smooth_(974, 968, y) * smooth_(250, 200, np.abs(p[..., 2])) * (x < -560)
 
 
@@ -165,6 +166,7 @@ def body(t, y):
 
 
 BODY = Skin(body, lambda p: np.c_[np.where(np.abs(p[:, 2]) < 250, -1.0, -0.15), np.zeros(len(p)), np.where(np.abs(p[:, 2]) < 250, 0.0, np.sign(p[:, 2]))])
+BASE = Skin(body0, BODY.out)                               # 주름이 없는 면 (곧은 선을 그을 때)
 TT = np.linspace(360, 1750, 1400)
 
 
@@ -191,7 +193,8 @@ def crown(x, s):
 
 
 TOP = Skin(crown, (0, 1, 0))
-NOSE = [(0, -644), (60, -632), (120, -606), (180, -569), (235, -519), (275, -459), (303, -385), (318, -310)]    # 위에서 본 앞코 (z, x)
+_nose = through([(0, -644), (60, -632), (120, -606), (180, -569), (235, -519), (275, -459), (303, -385)])
+NOSE = [(z, float(_nose(z))) for z in (0, 22, 44, 66, 88, 110, 132, 154, 176, 196, 216, 234, 250, 264, 276, 287, 296, 303)] + [(311, -347), (318, -310)]    # 위에서 본 앞코 (z, x)
 
 
 def sz(x, z):
@@ -202,11 +205,10 @@ def bonnet():
     seam = lambda q: np.abs(q[:, 1]) < 1e-6
     # 윗판: 가운데 등줄기에서 나눠 한쪽만 그린다. 앞코는 그릴 위로 나온 챙
     top = [(852, 0), (-644, 0), *[(x, sz(x, z)) for z, x in NOSE[1:]], (-210, 478), (-145, 480), (129, 480), (508, 480), (852, 480, 30)]
-    win = [(-26, 346, 26), (-96, 447, 24), (-330, 430, 60), (-420, 378, 90), (-500, 246, 90), (-543, 66, 22), (-534, 48, 12), (-52, 78, 30)]
-    hole = outline(win, 0, 34)
-    rows = [(852, 446), (508, 446), (129, 448), (-96, 450)]                   # 옆으로 흐르는 옅은 접힌 선
-    out = [plate(TOP, top, [win], TRED, 78, 40, 5, 24, 0, [[(x, 5) for x in np.linspace(842, -600, 24)], rows], 8, lambda q: np.abs(q[:, 1]) < 1e-6)]
-    out += [net(TOP, hole, MESHC, MESHD, 9.5, 4.2, -5, (28, -28), 85, 0.9)]
+    win = [(-26, 346, 26), (-88, 436, 24), (-150, 436), (-240, 434), (-330, 424, 60), (-420, 378, 90), (-500, 246, 90), (-543, 66, 22), (-534, 48, 12), (-52, 78, 30)]
+    hole = outline(win, 0, 24)
+    out = [plate(TOP, top, [win], TRED, 58, 34, 5, 24, 0, [[(x, 5) for x in np.linspace(842, -600, 40)], *[[(x, q) for x in np.linspace(842, -330, 34)] for q in (300, 345, 388, 412, 432, 456, 470)]], 8, lambda q: np.abs(q[:, 1]) < 1e-6)]
+    out += [net(TOP, hole, MESHC, MESHD, 9.5, 4.2, -5, (28, -28), 42, 1.4)]
     # 옆판과 앞얼굴
     arch = [(830, 1436), (680, 1404), (560, 1378), (432, 1341), (350, 1300), (276, 1244), (210, 1186), (155, 1128), (112, 1062), (88, 1000), (78, 934)]
     b = [(0, 926), zy(100, 925), zy(166, 923, 6), (460, 924, 10), xy(-300, 930), xy(-100, 932), xy(78, 934, 8), *[xy(*q) for q in arch[-2:0:-1]], (1750, 1436, 4), (1750, 1630, 4), xy(508, 1593), xy(129, 1539), xy(-118, 1504, 6), xy(-150, 1482, 24),
@@ -226,20 +228,20 @@ def bonnet():
             u, v = quv(c, p)
             out_.append((base[0] * (1 - u) + base[1] * u) * (1 - v) + (base[3] * (1 - u) + base[2] * u) * v)
         return np.array(out_)
-    fold_ = [[xy(x, float(LINE1(x)) - d) for x in np.linspace(270, -420, 24)] for d in (0.5, 7)] + [[xy(x, float(LINE2(x)) - d) for x in np.linspace(165, -436, 20)] for d in (0.5, 7)]
+    fold_ = [[xy(x, float(LINE1(x)) - d) for x in np.linspace(270, -420, 28)] for d in (-1.5, 1.5, 18, 36)] + [[xy(x, float(LINE2(x)) - d) for x in np.linspace(165, -436, 24)] for d in (-1.5, 1.5, 20, 40)]
     fold_ += [[(t, y) for y in np.linspace(930, 1340, 16)] for t in (357, 363, 456, 464)] + [[zy(z, y) for z in np.linspace(0, 205, 9)] for y in (975, 967)]
-    fold_ += [[xy(x + k * 5, y - k * 9) for x, y in FLANGE[1:6]] for k in (-1, 1)]
+    fold_ += [[xy(x + k * 5, y - k * 10) for x, y in FLANGE[1:6]] for k in (-1.2, 0, 1.2)]
     n_ = []
     for h, q, r in zip(H, (uvo, lvo), (uvi, lvi)):
         k, w = normals2(h)
         inn = match(h, q, r)
         n_ += [recess(BODY, h, inn, TRED, 0.0, 26, 8), net(BODY, inn, MESH, WIREC, 10.5, 3.4, -31, (15, -75), 90, 1.2)]
-    out += [plate(BODY, b, [ll], TRED, 74, 32, 4, 17, 0, fold_, 7, lambda q: np.abs(q[:, 0]) < 1e-6) if False else half(b, ll, H, fold_), *n_]
+    out += [half(b, ll, H, fold_), *n_]
     # 앞 그물: 위 그릴과 큰 그릴을 한 장으로 (붉은 테 뒤에 들어가 있다)
     g = outline([(0, 1424), zy(100, 1430), zy(178, 1332), zy(246, 1332), zy(250, 1250), zy(232, 1226), zy(170, 1162), zy(160, 1134), zy(150, 1042), zy(118, 1002), (0, 982)], 0, 60)
     out += [net(BODY, g, MESH, WIREC, 9.0, 3.0, -26, (0, 90), 70, 1.0)]
     out += [mould([[BODY.at([zy(z + dx * 7.5, y + dx * 5)], d)[0][0] for dx, d in ((-1, -22), (-1, -3), (-0.55, 2), (0.55, 2), (1, -3), (1, -22))] for z, y in ((103, 1432), (122, 1406), (146, 1370), (174, 1328))], TRED)]
-    out += [sweep(trace(BODY, [(0, 1299), zy(80, 1313), zy(166, 1331)], -14, 50), 3.2, TRED, 5)]
+    out += [sweep(trace(BASE, [(0, 1301), zy(60, 1310), zy(118, 1321), zy(172, 1332)], -13, 30), 3.6, TRED, 6)]
     # 크롬 날개와 가운데 단검: 앞으로 각이 선 칼 모양
     P = lambda z, y, d: BODY.at([zy(z, y)], d)[0][0]
     wing = lambda z, hi, lo, un, d: [P(z, hi, -8), P(z, hi, d * 0.55), P(z, lo, d), P(z, un, d * 0.45), P(z, un, -8)]
@@ -287,7 +289,6 @@ def quadstrip(cols, color, out):
 
 def half(b, ll, H, folds):
     """붉은 옆판 + 앞얼굴 테: 바깥 윤곽과 등 구멍은 둥글게 접고, 통풍구는 비스듬한 테와 바로 만난다."""
-    from panels import fold as fold2
     free = lambda q: np.abs(q[:, 0]) < 1e-6
     out, loops = [], []
     for i, q in enumerate((b, ll)):
@@ -296,8 +297,8 @@ def half(b, ll, H, folds):
         n = -n if i else n
         base = q + n * 4
         loops.append(base)
-        out.append(fold2(BODY, base, n, w, TRED, 4, 17, 3))
-    return join(fill(BODY, loops[0], [loops[1], *H], TRED, 74, 0.0, folds, 7), *out)
+        out.append(fold(BODY, base, n, w, TRED, 4, 17, 3))
+    return join(fill(BODY, loops[0], [loops[1], *H], TRED, 44, 0.0, folds, 7), *out)
 
 
 def lamps():
@@ -399,8 +400,25 @@ def sidecover():
     pair("sidecover_237", *out)
 
 
+def shift(x=0.0, y=0.0, z=0.0, sz=1.0):
+    m = np.diag((1.0, 1.0, sz, 1.0))
+    m[:3, 3] = x, y, z
+    return m
+
+
+FIT = {**{f"ecu_E{i}": shift(y=90) for i in (19, 20, 21, 22)}, "oilcooler_199": shift(sz=0.86), "radiator_2": shift(sz=0.93), "radiator_19": shift(sz=0.93), "aircleaner_20": shift(sz=0.90), "hoodframe_235": shift(sz=0.92)}
+
+
 def dress():
     """yt490.py가 다 그린 뒤 겉 조각을 새것으로 바꾼다."""
     for name in ("bonnet_236", "headlamp_220", "sidecover_237"):
         again(name)
     bonnet(); lamps(); sidecover()
+    import yt490_outer
+    yt490_outer.dress()
+    # 새 겉판 밖으로 비집고 나오는 속 부품을 조금 옮긴다
+    for i, (n, s, m) in enumerate(T.nodes):
+        base = n.split("-")[0]
+        if base in FIT:
+            k = np.eye(4) if m is None else np.array(m, float)
+            T.nodes[i] = (n, s, FIT[base] @ k)

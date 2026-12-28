@@ -14,7 +14,7 @@ from soup import Raw, join
 
 def through(points):
     """(x, y) 점들을 넘치지 않게 부드럽게 지나는 함수."""
-    p = np.array(sorted(points), float)
+    p = np.array(sorted(map(tuple, points)), float)
     f = PchipInterpolator(p[:, 0], p[:, 1], extrapolate=False)
     return lambda x: f(np.clip(x, p[0, 0], p[-1, 0]))
 
