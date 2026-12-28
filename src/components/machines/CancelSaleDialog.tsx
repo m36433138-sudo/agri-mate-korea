@@ -12,6 +12,9 @@ import type { DeleteResult } from "@/lib/ledgerMove";
 import { restoredNotes, type SaleRestored } from "@/lib/machineSale";
 import { signedWon } from "@/lib/ledgerSlip";
 
+/** 판매를 지워도 이미 받은 돈과 쓴 계약금은 그대로라, 잔액이 (−)가 되면 어디서 되돌리는지 알려 준다 */
+const LEFT_OVER = "이미 받은 돈이나 쓴 계약금은 그대로 남아요. 이 판매에 계약금을 썼으면 고객 화면의 「맡아 둔 계약금」에서 「되돌리기」를 눌러 주세요";
+
 type Result = DeleteResult & { restored: SaleRestored; sale: { date: string; price: number | null } };
 
 /**
@@ -72,7 +75,7 @@ export function CancelSaleDialog({ open, onOpenChange, machine, onReturned }: {
           <section className="space-y-2 rounded-2xl bg-muted/50 p-4 text-sm" aria-live="polite">
             {error ? <p className="text-destructive">{(error as Error).message}</p>
               : !p ? <p className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />어떻게 되는지 보는 중…</p>
-              : <DeletePreview name="손님 잔액" p={p} notes={restoredNotes(p.restored)} />}
+              : <DeletePreview name="손님 잔액" p={p} notes={[...restoredNotes(p.restored), ...(p.after != null && p.after < 0 ? [LEFT_OVER] : [])]} />}
           </section>
         )}
         {mistake && (

@@ -172,9 +172,13 @@ export function useTxAllocations(txId: string | null) {
     queryKey: ["bank-allocations", txId], enabled: !!txId,
     queryFn: async () => {
       const { data, error } = await db.from("bank_tx_allocations")
-        .select("id, kind, amount, created_record, cross_company, label, period, note, fee, customer_id, vendor_id, customers(name), vendors(name), company_cards(name), loans(nickname, lender), yanmar_bills(branch, due_on), expenses(category, vendor)").eq("transaction_id", txId).order("created_at");
+        .select("id, kind, amount, created_record, cross_company, label, period, note, fee, customer_id, vendor_id, customers(name), vendors(name), company_cards(name), loans(nickname, lender), yanmar_bills(branch, due_on), expense_id").eq("transaction_id", txId).order("created_at");
       if (error) throw new BankError(error);
-      return (data ?? []) as TxAllocation[];
+      const rows = (data ?? []) as (Omit<TxAllocation, "expenses"> & { expense_id: string | null })[], ids = rows.map((r) => r.expense_id).filter(Boolean);
+      // expense_id 에는 외래 키가 없어 따로 읽는다 (지출을 볼 권한이 없으면 이름만 빠진다)
+      const { data: ex } = ids.length ? await db.from("expenses").select("id, category, vendor").in("id", ids) : { data: [] };
+      const of = new Map(((ex ?? []) as { id: string; category: string | null; vendor: string | null }[]).map((e) => [e.id, e]));
+      return rows.map(({ expense_id, ...r }) => ({ ...r, expenses: expense_id ? of.get(expense_id) ?? null : null })) as TxAllocation[];
     },
   });
 }

@@ -154,7 +154,7 @@ function allocName(a: TxAllocation, dir: "in" | "out"): string {
 function TxDetail({ tx, hideBalance, tax, accounts, canManage, onClose }: { tx: BankTxRow; hideBalance: boolean; tax: CashTx | undefined; accounts: BankAccountRow[]; canManage: boolean; onClose: () => void }) {
   const qc = useQueryClient();
   const [sure, setSure] = useState(false);
-  const { data: allocs = [] } = useTxAllocations(tx.match_status === "matched" ? tx.id : null);
+  const { data: allocs = [], isError: noAllocs } = useTxAllocations(tx.match_status === "matched" ? tx.id : null);
   const nick = (id: string | null) => accounts.find((a) => a.id === id)?.nickname;
   const canRevert = canManage && tx.match_status !== "pending" && tx.match_type !== "pre_switch" && (tx.direction === "out" || tx.match_type === "internal_transfer");
   const revert = useMutation({
@@ -179,6 +179,7 @@ function TxDetail({ tx, hideBalance, tax, accounts, canManage, onClose }: { tx: 
         </dl>
         {(tx.cross_company || tx.match_type === "internal_transfer") && <div className="flex flex-wrap gap-1.5">{tx.cross_company && <CrossBadge />}{tx.match_type === "internal_transfer" && <InterBadge inter={tx.inter_company} />}</div>}
         <CashTaxDetail tx={tax} />
+        {noAllocs && <p className="text-xs text-muted-foreground">무엇으로 정리했는지 불러오지 못했어요. 창을 다시 열어 보세요.</p>}
         {allocs.length > 0 && (
           <ul className="rounded-xl border divide-y text-sm">
             {allocs.map((a) => (

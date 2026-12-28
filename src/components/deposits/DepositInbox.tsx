@@ -235,6 +235,11 @@ const PendingRow = memo(function PendingRow({ deposit, tax, switchDate, customer
   const own = chosen && chosen.score >= 60 ? null : cand?.own ?? null;
   const short = (deposit.raw_text ?? "").length <= 24 && !(deposit.raw_text ?? "").includes("\n");
   const already = mineLinked ? null : alreadyRecorded(finance, chosen?.customerId, Number(deposit.amount), deposit.deposited_at);
+  // 미수금보다 더 들어온 돈은 남는 돈이 어디로 가는지까지 정하고 넣는다
+  const over: Preset = chosen?.customerId && chosen.unallocated > 0 && chosen.allocations.length > 0 ? {
+    choice: "customer", pieces: [{ kind: "customer", amount: (Number(deposit.amount) - chosen.unallocated).toLocaleString("ko-KR"), allocations: chosen.allocations, customerId: chosen.customerId, customerName: chosen.customerName },
+      { kind: "advance", amount: chosen.unallocated.toLocaleString("ko-KR"), customerId: chosen.customerId, customerName: chosen.customerName, purpose: "더 보낸 돈" }],
+  } : null;
   const put = (pieces: InPiece[], choice: InChoice) => settle.mutate({ id: deposit.id, pieces, text: `${deposit.depositor_name ?? "입금"} ${formatPrice(deposit.amount)} → ${pieces.map(inText).join(" + ")}` },
     { onError: () => onSettle(deposit, { choice, pieces }) });
 
@@ -269,8 +274,8 @@ const PendingRow = memo(function PendingRow({ deposit, tax, switchDate, customer
       )}
       {!before && idea && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-primary/5 p-3 text-sm">
-          <p className="flex min-w-0 flex-1 basis-52 items-start gap-1.5 text-primary"><Sparkles className="h-4 w-4 shrink-0 mt-0.5" /><span className="min-w-0 break-words"><b>{IN_LABEL[idea.kind]}</b> · {idea.reason}</span></p>
-          {canManage && <Button size="sm" variant="outline" className="h-10 shrink-0 bg-background" disabled={busy} aria-label={`${IN_LABEL[idea.kind]}(으)로 정리`}
+          <p className="flex min-w-0 flex-1 basis-36 items-start gap-1.5 text-primary"><Sparkles className="h-4 w-4 shrink-0 mt-0.5" /><span className="min-w-0 break-words"><b>{IN_LABEL[idea.kind]}</b> · {idea.reason}</span></p>
+          {canManage && <Button size="sm" variant="outline" className="h-10 shrink-0 bg-background" disabled={busy} aria-label={`${idea.ready ? "이대로" : "이걸로"} 정리: ${IN_LABEL[idea.kind]}`}
             onClick={() => (idea.ready ? put([idea.piece!], idea.kind) : onSettle(deposit, { choice: idea.kind, pieces: idea.piece ? [idea.piece] : [] }))}><Check className="h-4 w-4 mr-1" />{idea.ready ? "이대로 정리" : "이걸로 정리"}</Button>}
         </div>
       )}
@@ -296,11 +301,7 @@ const PendingRow = memo(function PendingRow({ deposit, tax, switchDate, customer
           </ul>
           {chosen.unallocated > 0 && (
             <div className="flex flex-wrap items-center gap-2 text-xs text-amber-700 dark:text-amber-400">
-              <p className="min-w-0 flex-1 basis-52">미수금보다 {formatPrice(chosen.unallocated)} 더 들어왔어요. 남는 돈은 고객에게 맡아 둔 돈으로 적어 둘 수 있어요.</p>
-              {canManage && chosen.customerId && <Button size="sm" variant="outline" className="h-10 shrink-0 bg-background" disabled={busy} onClick={() => onSettle(deposit, {
-                choice: "customer", pieces: [{ kind: "customer", amount: (Number(deposit.amount) - chosen.unallocated).toLocaleString("ko-KR"), allocations: chosen.allocations, customerId: chosen.customerId!, customerName: chosen.customerName },
-                  { kind: "advance", amount: chosen.unallocated.toLocaleString("ko-KR"), customerId: chosen.customerId!, customerName: chosen.customerName, purpose: "더 보낸 돈" }],
-              })}>나눠서 넣기</Button>}
+              <p className="min-w-0 flex-1 basis-52">미수금보다 {formatPrice(chosen.unallocated)} 더 들어왔어요. 남는 돈은 고객에게 맡아 둔 돈으로 적어 둬요.</p>
             </div>
           )}
           {cross && (
@@ -315,8 +316,8 @@ const PendingRow = memo(function PendingRow({ deposit, tax, switchDate, customer
       {canManage && (
         <div className="flex flex-wrap items-center gap-2">
           {!before && <>{chosen && <Button size="sm" className="h-10" variant={mineLinked ? "outline" : "default"} disabled={busy || chosen.allocations.length === 0}
-            onClick={() => approve.mutate({ id: deposit.id, allocations: chosen.allocations, name: chosen.customerName })}>
-            <Check className="h-4 w-4 mr-1" /> {chosen.customerName} 입금 승인
+            onClick={() => (over ? onSettle(deposit, over) : approve.mutate({ id: deposit.id, allocations: chosen.allocations, name: chosen.customerName }))}>
+            <Check className="h-4 w-4 mr-1" /> {over ? `${chosen.customerName} 나눠서 넣기` : `${chosen.customerName} 입금 승인`}
           </Button>}
           <Select open={listOpen} onOpenChange={setListOpen} value={pickedCustomer ?? "__auto"} onValueChange={(v) => setPickedCustomer(v === "__auto" ? null : v)}>
             <SelectTrigger className="h-10 w-auto min-w-[8.5rem] text-xs" aria-label="고객 고르기"><SelectValue placeholder="고객 고르기">{manual ? `${manual.customerName} (${formatPrice(manual.outstandingTotal)})` : candidates.length > 0 ? "추천 고객" : "고객 고르기"}</SelectValue></SelectTrigger>
