@@ -1104,6 +1104,30 @@ put("furrow", both(*f3), fig=203)
 put("furrow", both(*f1), fig=199)
 put("furrow", both(*f2), fig=200)
 
+# ══ 신모델에 따로 사서 다는 묘매트살포기(TS08 · TS06, 부품책 0CNP7-M04340) ═══
+if NEW:
+    from sprayer import sprayer
+    for unit_, fig_, *raws_ in sprayer(S.N):
+        put(unit_, *raws_, fig=fig_)
+    # 접는 자리의 받침 (Fig.12): 묘탑재대 앞에 선 두 기둥과 집게, 갈고리. 사이의 가로봉은 이앙기 것이다
+    ST = (290 * (S.N / 2 - 2) - 116, 290 * (S.N / 2 - 3) - 164)
+    for z in ST:
+        a_, b_ = on_tray(spin([(0, 0), (1, 1)], BLACK), 470, 150, z).p.mean(0), on_tray(spin([(0, 0), (1, 1)], BLACK), 905, 120, z).p.mean(0)
+        put("spstay", tube([(2420, 330, z), (2392, 470, z), a_, b_, b_ + (-10, 26, 0)], 13, BLACK, 60, 12), on_tray(join(drum(20, z - 34, z + 34, BLACK, n=16, c=4), hose([(-24, 14, z - 26), (-24, 14, z), (-24, 14, z + 26)], 9, STEEL, 7, 8, 8), bar((-26, 0, z - 30), (-26, 0, z + 30), 16, 8, STEEL)), 926, 128),
+            polyz([(2404, 318), (2380, 470), (2398, 474), (2436, 330)], z - 18, z - 13, BLACK, 5), polyz([(2404, 318), (2380, 470), (2398, 474), (2436, 330)], z + 13, z + 18, BLACK, 5), *[hexbolt((2412, y, z + 18), (0, 0, 1), 9, 9) for y in (344, 380)], fig="P12")
+    put("spstay", on_tray(join(tube([(0, 0, 0), (-210, 34, 0), (-236, 60, 6), (-216, 82, 10)], 6, STEEL, 16, 8), block(-24, 20, -34, 8, -14, 14, STEEL), drum(8, -22, 22, STEEL, (0, -10, 0), n=10)), 960, 66, ST[0] + 150), fig="P12")
+    # 디바이더 바 (Fig.11): 이앙기의 묘누름봉을 가로질러 잇는 가는 봉과 이음쇠. 8조는 세 토막, 6조는 두 토막
+    BARS = [(-HALF + 20, -8), (8, HALF - 20)] if SIX else [(-HALF + 20, -298), (-282, 298 + 270), (298 + 286, HALF - 20)]
+    q = tpath(330, 340, 64)[0]
+    put("spbar", *[join(sweep([(*q, a), (*q, b)], 5, STEEL, 8), *[drum(11, z - 9, z + 9, BLACK, (*q, 0), n=12, c=2) for z in (a + 40, b - 40)]) for a, b in BARS], fig="P11")
+
+    # 약제살포기 PS01: 부품책이 아직 없어 사진대로만. 식부부 뒤, 가운데에서 조금 오른쪽
+    import ps01
+    PSX, PSY, PSZ = 2606.0, 392.0, -150.0
+    for unit_, raws_ in ps01.pieces().items():
+        put("psbody" if unit_ == "psstay" else unit_, join(*raws_).move(PSX, PSY, PSZ))
+    put("psbody", *[bar((PSX, PSY + 18, PSZ + k), (2470, 470, PSZ + k), 34, 8, FRAME) for k in (-96, 96)])
+
 # ══ VP60 계열에만 있는 것 ═══════════════════════════════════════════
 if VP:
     # 시비기: P.T.O. 케이스에서 십자조인트로 올라와(Fig.160) 마찰구동(167)에서 빠르기를 바꾸고, 기어(176)를 지나 줄마다 있는 롤로 간다
@@ -1151,7 +1175,7 @@ if VP and SIX:
 # 미션 뒤에서 뒤차축까지 155, 그 뒤 링크에서 55를 되돌려 식부부는 100만큼 앞으로 온다. 사이에 걸친 것은 그만큼 눌리거나 늘어난다.
 ZONE, BACK = [-2000, *S.SHORT[0], 1450, 1750, 4000], [0, *S.SHORT[1], -155, -100, -100]
 # 눌리면 모양이 이상해지는 것: (앞으로 옮길 거리, 줄일 비율, 비율의 기준 x)
-WHOLE = {"seat": (-95, 1, 0), "controller": (-110, 1, 0), "tank": (-28, 0.9, 400), "sidestep": (0, 1, 0), **{k: (-100, 1, 0) for k in ("table", "tabletop", "tablefeed", "press", "pframe", "guards", "hitch", "pickup", "clutch", "marker", "markerunit")}}
+WHOLE = {"seat": (-95, 1, 0), "controller": (-110, 1, 0), "tank": (-28, 0.9, 400), "sidestep": (0, 1, 0), **{k: (-100, 1, 0) for k in ("table", "tabletop", "tablefeed", "press", "pframe", "guards", "hitch", "pickup", "clutch", "marker", "markerunit", "sphopper", "sproll", "spframe", "spcover", "spctrl", "spstay", "spbar", "psbody", "pshopper", "psmotor", "psctrl")}}
 
 
 DRIVE = {"mission", "hst", "pump", "valve", "steer", "shift", "rear", "sideclutch", "rshaft", "jointframe", "liftcyl", "pto", "ptoshaft"}

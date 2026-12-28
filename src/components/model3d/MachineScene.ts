@@ -6,7 +6,7 @@ import { explode, hullOf, rimsOf, type Part, type Pt } from "@/lib/spread";
 import { M, Stage, TOP, corner, edgesOf, vec, type Cam, type Spot } from "./Stage";
 
 /** 지금 보는 것: area가 없으면 전체. selected는 고른 묶음, piece는 그 안의 조각(도면 한 장), bare는 덮개를 벗겼는지, apart는 분해해서 벌려 놓았는지, alone은 고른 묶음만 보는지 */
-export type MachineView = { area: string | null; selected: string | null; piece: string | null; bare: boolean; apart: boolean; alone?: boolean };
+export type MachineView = { area: string | null; selected: string | null; piece: string | null; bare: boolean; apart: boolean; alone?: boolean; /** 조립한 전체에 같이 달아 볼, 따로 다는 부위 (로더, 살포기) */ on?: string | null };
 type Piece = {
   unit: string; part: string | null; mesh: Mesh; lines: LineSegments | null; box: Bounds; /** 이름표가 가리킬 겉면의 한 점 */ tip: Vec; shown: "solid" | "shell" | "ghost" | null;
   /** 속을 가리는 덮개 (이름이 _lid로 끝나는 조각): 속과 같은 도면이지만 따로 움직인다 */
@@ -135,7 +135,7 @@ export class MachineScene extends Stage {
     const own = areaOf(this.machine, next.area), open = !!own?.open || !!chosen?.inside;
     const through = !next.area && seeThrough(this.machine, next.bare, next.selected), around = own?.around;
     // 따로 다는 것(로더, 델타 크롤러)은 그 부위를 볼 때만: 다 겹쳐 그리면 기본 기계가 안 보인다
-    const extras = new Set(this.machine.areas.filter((a) => a.extra && a.key !== next.area && a.key !== chosen?.area && (next.area || !next.apart)).map((a) => a.key));
+    const extras = new Set(this.machine.areas.filter((a) => a.extra && a.key !== next.area && a.key !== chosen?.area && (next.area || (!next.apart && a.key !== next.on))).map((a) => a.key));
     for (const p of this.pieces) {
       const u = unitOf(this.machine, p.unit);
       // 벌려 놓았을 때는 가리는 것이 없으므로 비치게 할 것도, 자리를 알려 줄 것도 없다
