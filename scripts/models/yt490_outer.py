@@ -12,7 +12,7 @@ from tractor import *  # noqa: F403
 from yt490_skin import CHROME, LENS, MESH, PLAS, WHITE_, again, mould, quad, ring2, tubeq
 
 HUBC = (0.255, 0.26, 0.275)                              # 검게 칠한 바퀴통 (고무로 보이지 않게 조금 밝게)
-WHEEL = (0.82, 0.79, 0.55)                                # 실물의 누런 휠: CREAM보다 노란 기가 덜하다
+WHEEL = (0.82, 0.772, 0.565)                              # 실물의 누런 휠: CREAM보다 노란 기가 덜하다
 RX, RY, FY, TF, TR = 2400, 740, 535, 765, 710
 
 
