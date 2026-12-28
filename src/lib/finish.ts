@@ -1,14 +1,14 @@
 /** 겉면의 결: 거친 정도(rough 0=거울 1=고무), 쇠 느낌(metal), 주물처럼 우둘투둘한 정도(grain), 색기를 빼는 정도(dull). 모두 0~1 */
 export type Finish = { rough: number; metal: number; grain: number; dull: number };
 
-const RUBBER: Finish = { rough: 0.94, metal: 0, grain: 0.55, dull: 0 };
-const COAT: Finish = { rough: 0.5, metal: 0, grain: 0.12, dull: 0.4 };      // 검게 칠한 틀과 브래킷
-const DARK: Finish = { rough: 0.62, metal: 0, grain: 0.2, dull: 0.3 };      // 검은 플라스틱, 의자
-const PAINT: Finish = { rough: 0.34, metal: 0, grain: 0, dull: 0 };        // 칠한 겉판
-const PLASTIC: Finish = { rough: 0.46, metal: 0, grain: 0.05, dull: 0 };  // 묘탑재대, 비료통, 플로트
-const CAST: Finish = { rough: 0.52, metal: 0.72, grain: 1, dull: 0.45 };     // 알루미늄 케이스
-const IRON: Finish = { rough: 0.58, metal: 0.5, grain: 0.85, dull: 0.75 };   // 주철
-const STEEL: Finish = { rough: 0.3, metal: 0.95, grain: 0.1, dull: 0.15 };   // 깎은 축, 도금
+const RUBBER: Finish = { rough: 0.92, metal: 0, grain: 0.55, dull: 0 };
+const COAT: Finish = { rough: 0.42, metal: 0, grain: 0.12, dull: 0.3 };      // 검게 칠한 틀과 브래킷
+const DARK: Finish = { rough: 0.56, metal: 0, grain: 0.2, dull: 0.2 };      // 검은 플라스틱, 의자
+const PAINT: Finish = { rough: 0.28, metal: 0, grain: 0, dull: 0 };        // 칠한 겉판
+const PLASTIC: Finish = { rough: 0.4, metal: 0, grain: 0.05, dull: 0 };  // 묘탑재대, 비료통, 플로트
+const CAST: Finish = { rough: 0.44, metal: 0.85, grain: 1, dull: 0.25 };     // 알루미늄 케이스
+const IRON: Finish = { rough: 0.5, metal: 0.6, grain: 0.85, dull: 0.4 };   // 주철
+const STEEL: Finish = { rough: 0.2, metal: 1, grain: 0.05, dull: 0 };   // 깎은 축, 도금
 const GLASS: Finish = { rough: 0.06, metal: 0.1, grain: 0, dull: 0 };
 
 /** 고무로 된 것: 바퀴의 검은 부분, 크롤러, 벨트, 호스 */
