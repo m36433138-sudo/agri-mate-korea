@@ -74,6 +74,7 @@ export default function AfterSaveDialog({ input, stamp, open, onOpenChange }: {
             </div>
           )}
           <Button className="h-12 w-full rounded-xl text-base" onClick={() => onOpenChange(false)}>확인</Button>
+          {view?.undo && <Button variant="ghost" className="h-10 w-full rounded-xl text-destructive hover:text-destructive" onClick={() => go(view.undo!.to)}>{view.undo.label}</Button>}
           <button type="button" onClick={mute} className="mx-auto block px-3 py-1 text-xs text-muted-foreground underline-offset-4 hover:underline">이 안내 다음부터 안 보기</button>
         </div>
       </DialogContent>

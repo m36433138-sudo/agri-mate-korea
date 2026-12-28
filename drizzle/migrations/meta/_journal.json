@@ -960,6 +960,13 @@
       "when": 1798449356973,
       "tag": "0136_stock_repair_board_link",
       "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1798451341352,
+      "tag": "0137_cancel_sale_mistake",
+      "breakpoints": true
     }
   ]
 }

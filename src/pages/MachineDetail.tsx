@@ -25,13 +25,15 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ArrowLeft, Plus, Pencil, Printer, ChevronDown, ChevronUp, Tractor, Zap, Undo2, History, ArrowRight, Images, Cog, Recycle, Globe, UserPlus, RotateCcw, Combine } from "lucide-react";
 import MachineSaleDialog, { LinkBuyerDialog } from "@/components/machines/MachineSaleDialog";
+import { CancelSaleDialog } from "@/components/machines/CancelSaleDialog";
 import MachineReturnDialog from "@/components/machines/MachineReturnDialog";
 import { TradeDeletesButton, TradeFixDialog, TradePartnerLine, TradeRowMenu, type TradeRow } from "@/components/machines/MachineTradeFix";
 import { TradeInDialog } from "@/components/machines/TradeInDialog";
 import { TradeLinkDialog, type LinkTarget } from "@/components/machines/TradeLinkDialog";
 import { useTradePartners } from "@/components/machines/tradeLinkData";
 import { SaleProfitCard } from "@/components/machines/SaleProfitCard";
-import { saleEventLabel } from "@/lib/machineSale";
+import { mistakenSale, saleEventLabel } from "@/lib/machineSale";
+import { useOpenParam } from "@/hooks/useOpenParam";
 import { useUsedListingFor, manwon } from "@/components/used/usedData";
 import { USED_STATUS_LABEL, USED_STATUS_TONE } from "@/lib/usedMachines";
 import { Textarea } from "@/components/ui/textarea";
@@ -68,6 +70,7 @@ export default function MachineDetail() {
   const [tradeFix, setTradeFix] = useState<{ kind: "delete" | "move"; row: TradeRow } | null>(null);
   const [linkBuyerOpen, setLinkBuyerOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
   // 중고 매물 「판매 처리」에서 넘어오면(?sell=1&price=) 판매 창을 바로 연다
   const [params, setParams] = useSearchParams();
@@ -124,6 +127,11 @@ export default function MachineDetail() {
   });
 
   const { data: tradePartners } = useTradePartners(id, [...new Set((salesHistory ?? []).filter((h) => h.event_type === "trade_in" && h.related_machine_id && h.related_machine_id !== id).map((h) => h.related_machine_id as string))]);
+
+  // 저장 뒤 결과 창·중고 매물의 「판매 취소」에서 넘어오면 바로 연다
+  useOpenParam("cancelsale", !!machine && canEditSales && !isOtherMachine(machine.machine_type), () => setCancelOpen(true));
+  // 팔았다가 그날 다시 들인 기계 (대개 잘못 누른 판매)
+  const slip = machine?.status === "재고중" ? mistakenSale(salesHistory) : null;
 
   const hash = useServiceJump(!!machine && !repairsLoading && !historyLoading && !unitsLoading);
   const requested = repairIdFromHash(hash);
@@ -244,6 +252,12 @@ export default function MachineDetail() {
             )}
           </div>
 
+          {slip && canEditSales && (
+            <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 print:hidden">
+              <p className="min-w-0 flex-1 basis-52 text-sm"><b>{formatDate(slip.event_date)}에 {slip.price ? formatPrice(slip.price) : "가격 없이"} 팔았다가 그날 다시 들인 기록이 있어요.</b> 잘못 누른 거면 입고일과 매입가까지 팔기 전으로 되돌릴 수 있어요.</p>
+              <Button size="sm" variant="outline" onClick={() => setCancelOpen(true)}>팔기 전으로 되돌리기</Button>
+            </div>
+          )}
           {machine.status === "재고중" && (
             <div className="mt-6 pt-4 border-t print:hidden">
               <Button onClick={() => setSaleOpen(true)}>
@@ -261,9 +275,9 @@ export default function MachineDetail() {
               <Button variant="outline" onClick={() => setTradeInOpen(true)}>
                 <Undo2 className="h-4 w-4 mr-1.5" /> 중고 인수 (재고 편입)
               </Button>
-              {canCancelSale && !isOther && (
-                <Button variant="outline" className="text-destructive hover:text-destructive" onClick={() => setReturnOpen(true)}>
-                  <RotateCcw className="h-4 w-4 mr-1.5" /> 판매 취소(반납)
+              {canEditSales && !isOther && (
+                <Button variant="outline" className="text-destructive hover:text-destructive" onClick={() => setCancelOpen(true)}>
+                  <RotateCcw className="h-4 w-4 mr-1.5" /> 판매 취소
                 </Button>
               )}
             </div>
@@ -484,11 +498,12 @@ export default function MachineDetail() {
       <TradeLinkDialog target={tradeLink} onClose={() => setTradeLink(null)} model={machine.model_name} />
       <TradeFixDialog fix={tradeFix} onClose={() => setTradeFix(null)} model={machine.model_name} />
       {machine.status === "판매완료" && <MachineReturnDialog open={returnOpen} onOpenChange={setReturnOpen} machine={machine} onUseTradeIn={() => setTradeInOpen(true)} />}
+      <CancelSaleDialog open={cancelOpen} onOpenChange={setCancelOpen} machine={machine} onReturned={canCancelSale ? () => setReturnOpen(true) : undefined} />
       <RepairInputModal open={repairOpen} onOpenChange={setRepairOpen} machineId={machine.id} machineName={`${machine.model_name} (${machine.serial_number})`} />
       <EditMachineDialog open={editOpen} onOpenChange={setEditOpen} machine={machine} />
       <AttachmentDialog open={attachOpen} onOpenChange={(v) => { setAttachOpen(v); if (!v) setAttachPre(null); }} machineId={machine.id} hostModel={machine.model_name}
         host={machine as unknown as HostMachine} canMountStock={canEditSales} preset={attachPre} />
-      <TradeInDialog open={tradeInOpen} onOpenChange={setTradeInOpen} machine={machine} />
+      <TradeInDialog open={tradeInOpen} onOpenChange={setTradeInOpen} machine={machine} onCancelSale={() => setCancelOpen(true)} />
       {isAdmin && <MachineMergeDialog machine={lite as MachineLite & { created_at: string }} open={mergeOpen} onOpenChange={setMergeOpen} />}
       <ChangeHistory table="machines" rowId={machine.id} className="mt-6" />
     </div>
