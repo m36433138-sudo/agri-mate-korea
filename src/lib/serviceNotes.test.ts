@@ -3,6 +3,7 @@ import { ALL_MACHINES } from "./machine3d";
 import type { BookDoc } from "./knowledge";
 import { NOTE_BOOKS, bodyLines, bookOfModels, booksWith, mainBook, docOfBook, findNotes, kindCounts, splitHits, modelsIn, nameKey, noteTitle, noteCodes, notesFor, type ServiceNote } from "./serviceNotes";
 import { areasOfNotes, boardMachine, byUnit, inArea, placesOfFigs, placesOfSheet, sheetIndex, sheetsOfNote } from "./servicePlaces";
+import { YT470_FIGS } from "./yt470Places";
 
 const note = (over: Partial<ServiceNote>): ServiceNote => ({
   id: over.title ?? "가", book: "yh6115", page_label: "1-1", page_no: 3, kind: "점검", title: "가", body: "", places: [], models: ["YH6115", "YH7115"], also: ["YH6140", "YH7140"], part_codes: [], sort: 0, updated_by_name: null, ...over,
@@ -99,10 +100,26 @@ describe("정비 자료의 책과 자리", () => {
     expect(placesOfSheet({ title: "YT490 엔진 Fig.19 엔진 ECU", model_name: "YT488 / YT490 / YT5101 / YT5113" }).places[0]).toBe("ecu");
   });
 
+  it("YT470·463 도면은 3D 없이도 YT490과 같은 자리 이름을 쓰되, 모델은 섞이지 않는다", () => {
+    const sheet = (n: number | string, model_name = "YT470 / YT463") => ({ title: `YT470 Fig.${n}. 시험`, model_name });
+    const base = ALL_MACHINES.find((m) => m.id === "yt490" && m.model.startsWith("YT490 "))!;
+    // 표의 모든 자리가 실제로 있는 그림이나 묶음이다
+    for (const [fig, spot] of YT470_FIGS) {
+      const at = placesOfSheet(sheet(fig));
+      expect(at.models).toEqual(["YT470", "YT463"]);
+      expect(at.places, `Fig.${fig}`).toEqual(spot.startsWith("=") ? [spot.slice(1)] : placesOfFigs(base, [spot]).places);
+      expect(base.units.some((u) => u.key === at.places[0]), `Fig.${fig}`).toBe(true);
+    }
+    expect(placesOfSheet(sheet(165)).places).toEqual([]);
+    expect(placesOfSheet(sheet(48, "YT357")).places).toEqual([]);
+    const at = placesOfSheet(sheet(48)), n = (book: string, models: string[]) => note({ title: book, book, models, also: [], places: ["clutch"] });
+    expect(titles(notesFor([n("yt490", ["YT490", "YT5101", "YT5113"]), n("yt470", ["YT470", "YT463"])], at))).toEqual(["yt470"]);
+  });
+
   it("고른 기종의 정비 책을 찾는다 (AR 트랙터는 A 모델 책, 책이 없으면 없음)", () => {
     const of = (name: string) => bookOfModels([name]);
-    expect(["YH6115 / YH7115", "YH6140/7140", "YH470 / YH570", "AW6114 / AW7114", "YT490 / YT5101 / YT5113", "YT490AR / YT5101AR / YT5113AR", "YH5101", "YR8D"].map(of))
-      .toEqual(["yh6115", "yh6140", "yh470", "aw6114", "yt490", "yt490a", null, null]);
+    expect(["YH6115 / YH7115", "YH6140/7140", "YH470 / YH570", "AW6114 / AW7114", "YT490 / YT5101 / YT5113", "YT490AR / YT5101AR / YT5113AR", "YT470 / YT463", "YH5101", "YR8D"].map(of))
+      .toEqual(["yh6115", "yh6140", "yh470", "aw6114", "yt490", "yt490a", "yt470", null, null]);
   });
 
   it("사용설명서는 같은 기계의 본책과 한 묶음이다", () => {
@@ -114,6 +131,9 @@ describe("정비 자료의 책과 자리", () => {
     const hit = (name: string) => Object.keys(NOTE_BOOKS).filter((b) => NOTE_BOOKS[b].file.test(name));
     expect(hit("yh6140,7140-사용설명서")).toEqual(["yh6140u"]);
     expect(hit("yh6140_7140-기술자료집")).toEqual(["yh6140"]);
+    expect(booksWith("yt490a")).toEqual(["yt490a", "yt490u"]);
+    expect(["yt490,5101,5113- 사용 설명서", "YT490A·5101A·5113A 사용설명서", "yt470 463 - 기술 다이제스트", "YT490·5101·5113 기술 다이제스트", "YH460·470·570·590 기술매뉴얼"].map(hit))
+      .toEqual([["yt490u"], ["yt490u"], ["yt470"], ["yt490"], ["yh470"]]);
   });
 
   it("「배선·정비」 탭: 자료를 부위로 나누고 그 자리의 도면을 찾는다", () => {
