@@ -56,7 +56,7 @@ function Templates({ onClose }: { onClose: () => void }) {
   if (open) return <TemplateDialog t={now.find((x) => x.key === open.key) ?? open} old={data.filter((x) => x.key === open.key && !x.is_active)} onClose={() => setOpen(null)} />;
   return (
     <DocDialog title="문서 글과 확인 표시" hint="변호사·노무사가 글을 보고 괜찮다고 하면 여기서 표시해 주세요. 표시하면 「연습용」이 안 찍혀요." onClose={onClose} saveLabel="닫기">
-      <ul className="space-y-1.5">{now.map((t) => <li key={t.key}><RowButton className="border" title={t.title} sub={t.reviewed_by ? `${t.reviewed_by} · ${ymd(t.reviewed_on)} 확인` : `${t.reviewer} 확인 전`} onClick={() => setOpen(t)} right={<Chip tone={t.reviewed_by ? "green" : "amber"}>{t.reviewed_by ? "확인함" : "연습용"}</Chip>} /></li>)}</ul>
+      <ul className="space-y-1.5">{now.map((t) => <li key={t.key}><RowButton className="border" title={t.title} sub={t.reviewed_by ? `${t.reviewed_by} · ${kstYmd(t.reviewed_on)} 확인` : `${t.reviewer} 확인 전`} onClick={() => setOpen(t)} right={<Chip tone={t.reviewed_by ? "green" : "amber"}>{t.reviewed_by ? "확인함" : "연습용"}</Chip>} /></li>)}</ul>
     </DocDialog>
   );
 }

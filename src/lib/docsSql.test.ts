@@ -40,7 +40,9 @@ describe.skipIf(!hasFullDb)("문서함 · 서명 문서 (0151)", () => {
 
   it("두 번 저장해도 한 장이고, 파일이 없거나 주민번호가 있으면 거절한다", async () => {
     const d = await doc(110);
-    await call(CLERK, "save_company_document", { ...d, valid_until: "", issued_on: "", no_expiry: true }); // 화면은 빈 날짜를 "" 로 보낸다
+    await call(CLERK, "save_company_document", d);
+    // 화면은 빈 날짜를 "" 로 보낸다
+    expect((await call(CLERK, "save_company_document", { ...(await doc(119)), valid_until: "", issued_on: "", no_expiry: true })).id).toBeTruthy();
     expect((await call(CLERK, "save_company_document", d)).already).toBe(true);
     expect((await home(CLERK)).filter((x) => x === uid(110))).toHaveLength(1);
     expect(await db.refused(async () => call(CLERK, "save_company_document", { ...(await doc(111)), files: [] }))).toContain("한 장은");
