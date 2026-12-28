@@ -138,7 +138,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     group: "통계 · 근태",
     items: [
       { key: "view_stats", label: "실적 현황 조회", hint: "매출·수리 실적 통계를 봐요", risk: "money" },
-      { key: "view_overtime", label: "초과근무 현황 조회", hint: "직원 초과근무 시간을 봐요" },
+      { key: "view_overtime", label: "초과근무 현황 조회", hint: "내 연장 시간을 보고 초과수당에 서명해요 (관리자는 모두)" },
     ],
   },
   {

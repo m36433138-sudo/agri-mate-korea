@@ -106,7 +106,7 @@ export function MyAssignedWork() {
   const [visitShot, setVisitShot] = useState<{ id: string; photos: File[] } | null>(null);
 
   if (meLoading || isLoading) return <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-16 rounded-2xl" />)}</div>;
-  if (!me) return <p className="text-sm text-muted-foreground rounded-2xl border border-dashed p-6 text-center">이 계정에 직원 정보가 연결돼 있지 않아요. 대시보드 출퇴근 카드에서 연결하거나 관리자에게 부탁해 주세요.</p>;
+  if (!me) return <p className="text-sm text-muted-foreground rounded-2xl border border-dashed p-6 text-center">이 계정에 직원 정보가 연결돼 있지 않아요. 홈의 「출장 위치 공유」에서 연결하거나 관리자에게 부탁해 주세요.</p>;
   if (!items.length) return <p className="text-sm text-muted-foreground rounded-2xl border border-dashed p-6 text-center">지금 「{me.name}」 님이 담당으로 지정된 일이 없어요. 작업현황판·방문수리·보험수리의 기사, 견적서·미수금의 담당자로 지정되면 여기에 모여요.</p>;
 
   return (

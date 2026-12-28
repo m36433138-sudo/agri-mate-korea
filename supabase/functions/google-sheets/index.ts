@@ -1,4 +1,5 @@
-import { requireCaller } from "../_shared/auth.ts";
+import { requireCaller, type Caller } from "../_shared/auth.ts";
+import { ownersOfTab, personalTabRefusal, type TabPerson } from "../_shared/personalTabs.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
 const corsHeaders = {
@@ -85,6 +86,22 @@ async function getAccessToken(): Promise<string> {
   return _cachedToken!;
 }
 
+// 직원 이름 목록 (개인 탭이 누구 것인지 가리는 데만 쓴다). 5분 동안 다시 읽지 않는다.
+let _people: (TabPerson & { is_active: boolean })[] | null = null;
+let _peopleAt = 0;
+async function tabPeople(): Promise<(TabPerson & { is_active: boolean })[]> {
+  if (_people && Date.now() - _peopleAt < 5 * 60_000) return _people;
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/employees?select=name,user_id,is_active`, { headers: { apikey: key, Authorization: `Bearer ${key}` } });
+  if (!res.ok) throw new Error("직원 정보를 읽지 못했어요. 잠시 뒤 다시 해 주세요");
+  _people = await res.json(); _peopleAt = Date.now();
+  return _people!;
+}
+async function callerIsAdmin(caller: Caller): Promise<boolean> {
+  const { data } = await caller.userClient.rpc("has_role", { _user_id: caller.userId, _role: "admin" });
+  return data === true;
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -130,9 +147,37 @@ serve(async (req) => {
     if (sheetName && action) {
       sheetName = await resolveTab(sheetName, action === "addRow" || action === "updateCell");
     }
-    // 출퇴근 기록은 기사 이름 탭에 쓴다 — 같은 규칙으로 실제 탭 이름에 맞춘다
-    if (action && typeof body.techName === "string" && body.techName) {
-      body.techName = await resolveTab(body.techName, true);
+    const reply = (status: number, out: unknown) =>
+      new Response(JSON.stringify(out), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
+    // 앱의 출근·퇴근 버튼은 없앴다 (2026-12). 출퇴근은 지문 도장과 직원이 시트에 직접 적은 시각으로만 본다.
+    if (action === "clockIn" || action === "clockOut") {
+      return reply(410, { error: "앱의 출근·퇴근 버튼은 없앤 기능이에요. 지문 도장을 찍고, 시트에는 직접 적어 주세요." });
+    }
+
+    // 직원 이름으로 된 개인 탭(출퇴근 시각)은 본인과 관리자만
+    const targets = [tab, sheetName].filter(Boolean).map(String);
+    if (targets.length && action !== "importCustomersAndMachines") {
+      const people = await tabPeople();
+      if (targets.some((t) => ownersOfTab(t, people).length)) {
+        const me = { userId: caller.userId, admin: await callerIsAdmin(caller) };
+        const why = targets.map((t) => personalTabRefusal(t, people, me)).find(Boolean);
+        if (why) return reply(403, { error: why });
+      }
+    }
+    // 내 개인 탭으로 바로 가는 주소 (관리자는 시트 첫 화면). 시트 자체의 열람 권한은 구글이 정한다.
+    if (action === "personTabLink") {
+      const base = `https://docs.google.com/spreadsheets/d/${sheetId}/edit`;
+      const mine = (await tabPeople()).find((p) => p.user_id === caller.userId && p.is_active);
+      if (!mine) return reply(200, (await callerIsAdmin(caller)) ? { url: base, tab: null } : { url: null, tab: null });
+      const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}?fields=sheets.properties(title,sheetId)`, {
+        headers: { Authorization: `Bearer ${await getAccessToken()}` },
+      });
+      if (!res.ok) throw new Error(`시트 목록을 읽지 못했어요 (${res.status})`);
+      const tabs = ((await res.json()).sheets ?? []) as { properties: { title: string; sheetId: number } }[];
+      const hit = tabs.find((s) => ownersOfTab(s.properties.title, [mine]).length > 0);
+      if (hit) return reply(200, { url: `${base}#gid=${hit.properties.sheetId}`, tab: hit.properties.title });
+      return reply(200, { url: (await callerIsAdmin(caller)) ? base : null, tab: null });
     }
 
     // WRITE operation — mark row as complete
@@ -312,118 +357,6 @@ serve(async (req) => {
 
       const result = await clearRes.json();
       return new Response(JSON.stringify({ success: true, result }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    // WRITE operation — clock in (출근)
-    if (action === "clockIn") {
-      const techName = body.techName;
-      if (!techName) throw new Error("techName is required for clockIn");
-      const accessToken = await getAccessToken();
-
-      // First, read column A to find the next empty row
-      const readRange = encodeURIComponent(`'${techName}'!A:A`);
-      const clockInToken = await getAccessToken();
-      const readUrl = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${readRange}`;
-      const readRes = await fetch(readUrl, { headers: { Authorization: `Bearer ${clockInToken}` } });
-      if (!readRes.ok) throw new Error(`Failed to read sheet: ${await readRes.text()}`);
-      const readData = await readRes.json();
-      const lastRow = (readData.values?.length || 0) + 1;
-
-      const dateStr = body.date;
-      const timeStr = body.time;
-
-      // Write date to A and time to B
-      const writeRange = encodeURIComponent(`'${techName}'!A${lastRow}:B${lastRow}`);
-      const writeUrl = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${writeRange}?valueInputOption=USER_ENTERED`;
-      const writeRes = await fetch(writeUrl, {
-        method: "PUT",
-        headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ values: [[dateStr, timeStr]] }),
-      });
-
-      if (!writeRes.ok) throw new Error(`Clock-in write error: ${await writeRes.text()}`);
-
-      // Write overtime formulas to D, E, F for the new row
-      // D = morning OT: IF weekday AND B<08:30, 08:30-B, else 0
-      // E = afternoon OT: IF weekday AND C>18:00, C-18:00, else 0
-      // F = daily total: IF weekday, D+E, else C-B (total hours on weekends)
-      try {
-        const r = lastRow;
-        const formulaD = `=IF(AND(B${r}<>"",C${r}<>""),IF(WEEKDAY(A${r},2)<=5,MAX(TIMEVALUE("08:30")-B${r},0),0),"")`;
-        const formulaE = `=IF(AND(B${r}<>"",C${r}<>""),IF(WEEKDAY(A${r},2)<=5,MAX(C${r}-TIMEVALUE("18:00"),0),0),"")`;
-        const formulaF = `=IF(AND(B${r}<>"",C${r}<>""),IF(WEEKDAY(A${r},2)<=5,D${r}+E${r},C${r}-B${r}),"")`;
-        const fmlaRange = encodeURIComponent(`'${techName}'!D${r}:F${r}`);
-        const fmlaUrl = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${fmlaRange}?valueInputOption=USER_ENTERED`;
-        await fetch(fmlaUrl, {
-          method: "PUT",
-          headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ values: [[formulaD, formulaE, formulaF]] }),
-        });
-      } catch (e) {
-        console.error("Formula write failed (non-fatal):", e);
-      }
-
-      const result = await writeRes.json();
-      return new Response(JSON.stringify({ success: true, row: lastRow, result }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    // WRITE operation — clock out (퇴근)
-    if (action === "clockOut") {
-      const techName = body.techName;
-      if (!techName) throw new Error("techName is required for clockOut");
-      const accessToken = await getAccessToken();
-
-      // Read column A to find the last row with today's date
-      const readRange = encodeURIComponent(`'${techName}'!A:C`);
-      const readUrl = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${readRange}`;
-      const readRes = await fetch(readUrl, { headers: { Authorization: `Bearer ${accessToken}` } });
-      if (!readRes.ok) throw new Error(`Failed to read sheet: ${await readRes.text()}`);
-      const readData = await readRes.json();
-      const rows = readData.values || [];
-
-      const todayDate = body.date; // e.g. "3-27"
-      // Build multiple possible date representations for matching
-      const parts = todayDate.split("-");
-      const month = parts[0];
-      const day = parts[1];
-      const possibleFormats = [
-        todayDate,                    // "3-27"
-        `${month}/${day}`,            // "3/27"
-        `${month}.${day}`,            // "3.27"
-        `${month}-${day.padStart(2, "0")}`,  // "3-27" padded
-        `${month.padStart(2, "0")}-${day.padStart(2, "0")}`, // "03-27"
-        `${month}월 ${day}일`,        // "3월 27일"
-      ];
-      // Find the last row matching today's date in any format
-      let targetRow = -1;
-      for (let i = rows.length - 1; i >= 0; i--) {
-        const cellA = (rows[i][0] || "").trim();
-        // Also extract month/day from cell for numeric comparison
-        const cellParts = cellA.split(/[-/.]/);
-        const cellMatch = cellParts.length >= 2 && 
-          parseInt(cellParts[cellParts.length === 3 ? 1 : 0]) === parseInt(month) &&
-          parseInt(cellParts[cellParts.length === 3 ? 2 : 1]) === parseInt(day);
-        if (possibleFormats.includes(cellA) || cellMatch) { targetRow = i + 1; break; }
-      }
-
-      if (targetRow === -1) throw new Error(`오늘(${todayDate}) 출근 기록을 찾을 수 없습니다. 먼저 출근을 눌러주세요.`);
-
-      const timeStr = body.time;
-      const writeRange = encodeURIComponent(`'${techName}'!C${targetRow}`);
-      const writeUrl = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${writeRange}?valueInputOption=USER_ENTERED`;
-      const writeRes = await fetch(writeUrl, {
-        method: "PUT",
-        headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ values: [[timeStr]] }),
-      });
-
-      if (!writeRes.ok) throw new Error(`Clock-out write error: ${await writeRes.text()}`);
-      const result = await writeRes.json();
-      return new Response(JSON.stringify({ success: true, row: targetRow, result }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }

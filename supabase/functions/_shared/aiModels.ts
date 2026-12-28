@@ -46,7 +46,6 @@ export const AI_FEATURES: Record<string, AiFeature> = {
   "find-part-by-photo": { label: "사진으로 부품 찾기", level: "best", personDaily: true, why: "사진 속 부품을 도면 그림과 견줘야 해서 눈썰미가 중요해요. 비싸서 하루 횟수를 정해 뒀어요" },
   "read-part-label": { label: "부품 라벨 읽기", level: "basic", why: "읽은 번호를 재고·도면과 대조해 걸러요" },
   "ingest-document": { label: "지식베이스 문서 읽기", level: "basic", why: "쪽 수가 많고, 찾기용 정리라 기본 AI로 충분해요" },
-  "accounting-chat": { label: "회계 AI", level: "basic", why: "", unused: true },
   "recognize-parts": { label: "사진 부품 인식(정비)", level: "basic", why: "", unused: true },
 };
 

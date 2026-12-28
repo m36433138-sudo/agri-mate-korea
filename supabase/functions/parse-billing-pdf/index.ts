@@ -43,7 +43,7 @@ const SYSTEM_PROMPT = `당신은 한국 농기계 대리점(광문농기)의 "�
       "model": "YH1150",
       "serial": "H3099",
       "operating_hours": null,
-      "technician": "마성수",
+      "technician": "직원A",
       "labor_cost": 1500000,
       "description": "수리 요약",
       "notes": "메모 줄들",

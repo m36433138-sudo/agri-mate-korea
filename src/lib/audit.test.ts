@@ -7,6 +7,10 @@ describe("변경 기록 글", () => {
     expect(changeLines({ action: "수정", changed: { phone: [null, "010-1234"], quantity: [3, 5], lat: [1, 2] } }))
       .toEqual(["전화: (빈칸) → 010-1234", "수량: 3 → 5"]);
   });
+  it("월급·시급은 바뀐 사실만 (옛 기록의 금액도 안 보인다)", () => {
+    expect(changeLines({ action: "수정", table_name: "employees", changed: { salary: "바뀜", overtime_hourly_rate: [100, 200], team: [null, "기사팀"] } }))
+      .toEqual(["월급: 바뀜 (금액은 남기지 않아요)", "초과근무 시급: 바뀜 (금액은 남기지 않아요)", "팀: (빈칸) → 기사팀"]);
+  });
   it("등록·삭제는 대표 칸만", () => {
     expect(changeLines({ action: "삭제", changed: { id: "x", name: "홍길동", phone: "010", address: "장흥" } })).toEqual(["이름: 홍길동"]);
   });
