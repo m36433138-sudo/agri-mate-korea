@@ -38,7 +38,9 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, un
   const groups: NavGroup[] = [
     group("home", "홈",
       one({ title: "대시보드", url: "/", icon: LayoutDashboard, short: "홈" }),
-      one({ title: "업무 길잡이", url: "/guide", icon: Signpost, short: "길잡이" }),
+      hub("guide", "업무 길잡이", Signpost,
+        [{ title: "업무 길잡이", url: "/guide", icon: Signpost, short: "길잡이" }],
+        [{ title: "순서대로 하기", url: "/flow", icon: ListChecks, short: "순서" }]),
       one({ title: "내 업무", url: "/workspace", icon: Briefcase }),
       hub("schedule", "달력·휴가", CalendarDays,
         [{ title: "회사 달력", url: "/calendar", icon: CalendarDays, short: "달력" }],

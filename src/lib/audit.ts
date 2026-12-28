@@ -17,6 +17,7 @@ export const TABLE_LABEL: Record<string, string> = {
   tax_invoices: "세금계산서", tax_invoice_links: "세금계산서 연결",
   loans: "대출", loan_events: "대출 기록",
   cash_book_entries: "현금 출납부", cash_book_settings: "현금 기초 잔액",
+  stock_counts: "재고 실사",
 };
 
 const FIELD_LABEL: Record<string, string> = {
@@ -28,7 +29,7 @@ const FIELD_LABEL: Record<string, string> = {
   alt_part_code: "대체 품번", branch: "지점", amount: "금액", paid_amount: "받은 금액", due_date: "만기", is_paid: "완납",
   assignee: "담당", expense_date: "지출일", vendor: "거래처", category: "분류", description: "내용", payment_method: "결제",
   card_id: "카드", used_by: "사용자", team: "팀", position: "직급", join_date: "입사일", is_active: "재직", resigned_at: "퇴사일",
-  clock_in: "출근", clock_out: "퇴근", kind: "종류", start_date: "시작", end_date: "끝", days: "일수", reason: "사유",
+  clock_in: "출근", clock_out: "퇴근", salary: "월급", overtime_hourly_rate: "초과근무 시급", kind: "종류", start_date: "시작", end_date: "끝", days: "일수", reason: "사유",
   total_amount: "합계", doc_date: "날짜", paid_date: "입금일", method: "방법", customer_name: "고객", detail: "내역",
   scheduled_on: "예정일", technician_name: "기사", requirements: "요청 사항", status_label: "상태", is_completed: "완료",
   old_code: "구품번", new_code: "신품번", holder: "사용자", last4: "카드 끝 4자리", issuer: "카드사",
@@ -61,6 +62,9 @@ const HIDDEN = new Set(["mj_posted_by", "mj_posted_at", "yds_posted_by", "yds_po
   "account_number_hash", "tx_fingerprint", "raw_text", "dedupe_key", "sync_run_id", "line_no", "seq_no", "decided_by", "decided_by_name", "decided_at", "allocations",
   "raw_summary", "created_by_name", "nts_confirm_num", "flagged_purchase", "created_expense"]);
 
+/** 바뀐 사실만 보여 주고 값은 보이지 않는 칸 */
+const NO_VALUE = new Set(["salary", "overtime_hourly_rate"]);
+
 export function formatValue(v: unknown): string {
   if (v === null || v === undefined || v === "") return "(빈칸)";
   if (typeof v === "boolean") return v ? "예" : "아니오";
@@ -78,6 +82,8 @@ export function changeLines(e: Pick<AuditEntry, "action" | "changed"> & { table_
   const c = e.changed ?? {};
   if (e.action === "수정") {
     return Object.entries(c).filter(([k]) => !HIDDEN.has(k)).map(([k, v]) => {
+      // 월급·시급은 0139 부터 값 없이 「바뀜」만 남는다. 그 전 기록에 남은 금액도 화면에는 보이지 않게 한다
+      if (NO_VALUE.has(k)) return `${fieldLabel(k, e.table_name)}: 바뀜 (금액은 남기지 않아요)`;
       const [a, b] = Array.isArray(v) ? v : [undefined, v];
       return `${fieldLabel(k, e.table_name)}: ${formatValue(a)} → ${formatValue(b)}`;
     });

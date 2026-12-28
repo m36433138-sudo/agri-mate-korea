@@ -14,6 +14,7 @@ import { useAppUpdates, useUnseenUpdates } from "@/lib/appUpdates";
 import { Panel } from "@/components/dashboard/Panel";
 import { AiAssistantCard } from "@/components/dashboard/DashboardBits";
 import { HomeCharts, HomeKpis, HomeStock } from "@/components/dashboard/HomeNumbers";
+import { MyFlowsCard } from "@/components/flow/MyFlowsCard";
 import { StartCard } from "@/components/guide/StartCard";
 import { ChevronDown, Megaphone, Plus, Wrench } from "lucide-react";
 import { formatPrice, formatDate } from "@/lib/formatters";
@@ -77,6 +78,7 @@ export default function Dashboard() {
       <VehicleInspectionBanner />
       <LoanBanner />
       <UpdatesBanner />
+      <MyFlowsCard />
       <StartCard onPhoto={openPhoto} />
 
       <div className="grid items-start gap-4 lg:grid-cols-12 lg:gap-5">

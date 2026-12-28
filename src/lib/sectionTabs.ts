@@ -15,7 +15,8 @@ export const PART_SECTIONS: SectionGroup[] = [
   { id: "in", label: "입고·조달", tabs: [
     { value: "receiving", label: "부품 입고", also: "입고 대기 명세서" }, { value: "procurement", label: "부품조달", also: "발주 주문" }, { value: "holds", label: "빼놓은 부품" },
   ] },
-  { id: "move", label: "이동·조정", tabs: [{ value: "transfer", label: "창고 이동", also: "지점 이동" }, { value: "adjustment", label: "재고조정", also: "엑셀 일괄 조정" }] },
+  { id: "move", label: "이동·조정", tabs: [{ value: "transfer", label: "창고 이동", also: "지점 이동" }, { value: "adjustment", label: "재고조정", also: "엑셀 일괄 조정" },
+    { value: "count", label: "재고 실사", also: "재고 파악 재고조사 얀마 재고조정 엑셀" }] },
   { id: "price", label: "단가·품번", tabs: [
     { value: "lookup", label: "단가 조회", also: "부품 단가표" }, { value: "codes", label: "품번 변경", also: "설계 변경 비슷한 번호" }, { value: "price", label: "매출가 일괄수정", also: "판매가" },
   ] },

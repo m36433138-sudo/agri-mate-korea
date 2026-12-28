@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import PartReceiving from "@/components/partReceipts/PartReceiving";
@@ -15,8 +16,11 @@ import PartPriceLookup from "@/components/parts/PartPriceLookup";
 import { usePartHolds } from "@/lib/partHolds";
 import { PageHeader, SectionNav } from "@/components/page/PageParts";
 import { PART_SECTIONS, validTab } from "@/lib/sectionTabs";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
 
-/** 부품관리: 11가지 일을 네 갈래(재고 / 입고·조달 / 이동·조정 / 단가·품번)로 묶었다. 주소의 ?tab= 값은 예전 그대로다. */
+const StockCountTab = lazyWithRetry(() => import("@/components/stockCount/StockCountTab"));
+
+/** 부품관리: 12가지 일을 네 갈래(재고 / 입고·조달 / 이동·조정 / 단가·품번)로 묶었다. 주소의 ?tab= 값은 예전 그대로다. */
 export default function PartsList() {
   const [params, setParams] = useSearchParams();
   const tab = validTab(PART_SECTIONS, params.get("tab"));
@@ -46,6 +50,7 @@ export default function PartsList() {
         : tab === "lowstock" ? <LowStockList />
         : tab === "adjustment" ? <StockAdjustment />
         : tab === "price" ? <BulkPriceUpdate />
+        : tab === "count" ? <Suspense fallback={<p className="p-10 text-center text-sm text-muted-foreground">불러오는 중…</p>}><StockCountTab /></Suspense>
         : <InventoryManagement />}
     </div>
   );

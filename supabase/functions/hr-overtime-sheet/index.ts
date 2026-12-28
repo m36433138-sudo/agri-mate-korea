@@ -1,4 +1,7 @@
+// 「인사관리」 시트의 달별 초과수당 탭. 직원에게는 본인 줄만, 관리자에게는 모두 (규칙은 _shared/payoutSheet.ts).
 import { requireCaller } from "../_shared/auth.ts";
+import { nameKey, payoutAction, type Person, type SheetIO } from "../_shared/payoutSheet.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.99.1";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
 const corsHeaders = {
@@ -70,82 +73,71 @@ function hrSheetId(): string {
   return cleaned;
 }
 
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
+/** 이 계정의 직원 정보. 이름은 요청에서 받지 않고 employees 에서 직접 읽는다 */
+async function personOf(userId: string): Promise<Person | null> {
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const { data, error } = await admin.from("employees").select("id, name, branch, user_id, is_active").order("created_at");
+  if (error) throw new Error("직원 정보를 읽지 못했어요. 잠시 뒤 다시 해 주세요");
+  const all = data ?? [];
+  const me = all.find((e) => e.user_id === userId && e.is_active);
+  if (!me) return null;
+  return { name: me.name, branch: me.branch, namesake: all.some((e) => e.id !== me.id && nameKey(e.name) === nameKey(me.name)) };
+}
+
+function sheetIO(sheetId: string, token: string): SheetIO {
+  const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}`;
+  const call = async (url: string, init: RequestInit = {}) => {
+    const res = await fetch(url, { ...init, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
+    if (!res.ok) {
+      // 구글의 자세한 글에는 시트 주소가 섞여 있어 로그에만 남긴다
+      console.error("hr-overtime-sheet google:", res.status, (await res.text()).slice(0, 500));
+      throw new Error(res.status === 403 || res.status === 404
+        ? "인사관리 시트를 열 수 없어요. 시트를 서비스 계정에 공유했는지 확인해 주세요"
+        : `구글 시트가 답하지 않아요 (${res.status}). 잠시 뒤 다시 해 주세요`);
+    }
+    return res.json();
+  };
+  return {
+    titles: async () => {
+      const d = await call(`${base}?fields=sheets.properties(title,sheetType)`);
+      return ((d.sheets ?? []) as { properties?: { title?: string; sheetType?: string } }[])
+        .filter((s) => (s.properties?.sheetType ?? "GRID") === "GRID").map((s) => s.properties?.title ?? "").filter(Boolean);
+    },
+    read: async (ranges) => {
+      const qs = ranges.map((r) => `ranges=${encodeURIComponent(r)}`).join("&");
+      const d = await call(`${base}/values:batchGet?valueRenderOption=FORMATTED_VALUE&${qs}`);
+      return ranges.map((_, i) => (d.valueRanges?.[i]?.values ?? []) as unknown[][]);
+    },
+    write: async (range, values) => {
+      await call(`${base}/values/${encodeURIComponent(range)}?valueInputOption=USER_ENTERED`, { method: "PUT", body: JSON.stringify({ values }) });
+    },
+  };
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   const caller = await requireCaller(req, corsHeaders, { staff: true });
   if (caller instanceof Response) return caller;
-
-
   try {
     const body = await req.json();
-    const action = String(body.action || "");
+    const { data: isAdmin } = await caller.userClient.rpc("has_role", { _user_id: caller.userId, _role: "admin" });
+    const admin = isAdmin === true;
 
-    // Report which service account must be granted access to the sheet
-    if (action === "whoami") {
+    // 시트를 어느 서비스 계정에 공유해야 하는지 (설정 확인용, 관리자만)
+    if (body?.action === "whoami") {
+      if (!admin) return json(403, { error: "관리자만 볼 수 있어요" });
       const saJson = Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON");
-      const clientEmail = saJson ? JSON.parse(saJson).client_email : null;
-      return new Response(JSON.stringify({ clientEmail, sheetId: hrSheetId() }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return json(200, { clientEmail: saJson ? JSON.parse(saJson).client_email : null, sheetId: hrSheetId() });
     }
-
-    const sheetId = hrSheetId();
-    const accessToken = await getAccessToken();
-
-    // List tab names
-    if (action === "listTabs") {
-      const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}?fields=sheets.properties.title`;
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
-      if (!res.ok) throw new Error(`Sheets metadata error [${res.status}]: ${await res.text()}`);
-      const data = await res.json();
-      const tabs = (data.sheets || []).map((s: { properties?: { title?: string } }) => s.properties?.title).filter(Boolean);
-      return new Response(JSON.stringify({ tabs }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    // Read overtime rows of a tab (A:I, header on row 2)
-    if (action === "readRows") {
-      const tab = String(body.tab || "");
-      if (!tab) throw new Error("tab is required");
-      const range = `'${tab}'!A1:I200`;
-      const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${range}?valueRenderOption=FORMATTED_VALUE`;
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
-      if (!res.ok) throw new Error(`Sheets read error [${res.status}]: ${await res.text()}`);
-      const data = await res.json();
-      return new Response(JSON.stringify({ values: data.values || [] }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    // Tick the 지급 여부 (H) / 사인 여부 (I) checkboxes for a row
-    if (action === "markPaidAndSigned") {
-      const tab = String(body.tab || "");
-      const rowIndex = Number(body.rowIndex);
-      if (!tab || !rowIndex) throw new Error("tab and rowIndex are required");
-      const paid = body.paid !== false;
-      const signed = body.signed !== false;
-      const range = `'${tab}'!H${rowIndex}:I${rowIndex}`;
-      const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${range}?valueInputOption=USER_ENTERED`;
-      const res = await fetch(url, {
-        method: "PUT",
-        headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ values: [[paid ? "TRUE" : "FALSE", signed ? "TRUE" : "FALSE"]] }),
-      });
-      if (!res.ok) throw new Error(`Sheets write error [${res.status}]: ${await res.text()}`);
-      const result = await res.json();
-      return new Response(JSON.stringify({ success: true, result }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    throw new Error(`Unknown action: ${action}`);
+    const me = await personOf(caller.userId);
+    const out = await payoutAction(body ?? {}, { admin, me }, sheetIO(hrSheetId(), await getAccessToken()));
+    return json(out.status, out.body);
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Unknown error";
+    const message = error instanceof Error ? error.message : "알 수 없는 오류";
     console.error("hr-overtime-sheet error:", message);
-    return new Response(JSON.stringify({ error: message }), {
-      status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return json(500, { error: message });
   }
 });
