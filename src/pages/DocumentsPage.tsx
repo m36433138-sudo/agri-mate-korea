@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { MoreMenu } from "@/components/page/MoreMenu";
 import { PageHeader, SectionNav } from "@/components/page/PageParts";
 import { DocDetailDialog } from "@/components/docs/DocDetailDialog";
@@ -21,7 +22,7 @@ const uuid = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
 /** 문서함: 「서명 문서」는 직원 누구나, 「보관함」은 문서함 권한(급여 서류는 급여 명단)만 */
 export default function DocumentsPage() {
   const [params, setParams] = useSearchParams();
-  const { isAdmin, hasPermission, userId } = useUserRole();
+  const { isAdmin, hasPermission, userId, isLoading } = useUserRole();
   const seesDocs = isAdmin || hasPermission("view_documents") || hasPermission("manage_documents");
   const { data: pay } = usePayrollAccess(userId, !seesDocs);
   const box = seesDocs || !!pay;
@@ -35,10 +36,11 @@ export default function DocumentsPage() {
   const customer = uuid(params.get("customer")), machine = uuid(params.get("machine")), employee = uuid(params.get("employee"));
   // ?up=<종류>&employee= 서류 넣기, ?tab=sign&new=<문서>&customer=&machine=&employee= 문서 쓰기
   useOpenParam("up", !!home.data, (v) => { setForm({ kind: v === "1" ? undefined : v, employee: employee ?? undefined }); });
-  useOpenParam("new", tab === "sign", (v) => (v === "1" ? setChoosing(true) : setStart({ template: v, customer, machine, employee })));
+  useOpenParam("new", !isLoading && tab === "sign", (v) => (v === "1" ? setChoosing(true) : setStart({ template: v, customer, machine, employee })));
   const change = (k: string, v: string | null) => setParams((p) => { const n = new URLSearchParams(p); if (v) n.set(k, v); else n.delete(k); return n; }, { replace: !v });
   const canAdd = home.data && (home.data.can_manage || home.data.pay);
   const urgent = (home.data?.rows ?? []).filter((r) => ["late", "soon"].includes(docState(r, home.data!.today).key)).length;
+  if (isLoading) return <Skeleton className="h-72 rounded-3xl" />;
   return (
     <div className="space-y-4" data-help-private>
       <PageHeader title="문서함" sub={tab === "sign" ? "빈칸을 채우고 손님이 휴대폰에 바로 서명해요" : "계약서·보험증권·등록증을 찍어 넣으면 끝나기 전에 알려 드려요"} actions={<>

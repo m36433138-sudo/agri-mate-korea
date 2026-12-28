@@ -206,7 +206,7 @@ BEGIN
   END IF;
   PERFORM public._doc_no_resident(p->>'title', p->>'party', p->>'note', p->>'hold_reason');
   IF nullif(btrim(coalesce(p->>'title', '')), '') IS NULL THEN RAISE EXCEPTION '제목을 적어 주세요'; END IF;
-  IF (p->>'valid_until')::date < (p->>'issued_on')::date THEN RAISE EXCEPTION '끝나는 날이 시작한 날보다 빨라요'; END IF;
+  IF nullif(p->>'valid_until', '')::date < nullif(p->>'issued_on', '')::date THEN RAISE EXCEPTION '끝나는 날이 시작한 날보다 빨라요'; END IF;
   -- 알림 받을 사람은 이 서류를 볼 수 있는 사람만
   SELECT array_agg(DISTINCT x::uuid) INTO _notify FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(p->'notify') = 'array' THEN p->'notify' ELSE '[]'::jsonb END) x
    WHERE public._due_ok(x::uuid, CASE WHEN _k.who = 'office' AND NOT coalesce((p->>'secret')::boolean, false) THEN 'view_documents' ELSE 'admin' END) OR public._due_ok(x::uuid, CASE WHEN _k.who = 'office' AND NOT coalesce((p->>'secret')::boolean, false) THEN 'manage_documents' ELSE 'admin' END);

@@ -12,8 +12,9 @@ import { FillDialog, SignedDocDialog, type SignStart } from "./SignedDocDialog";
 import { useDocCall, useSignedList, useTemplates } from "./docsData";
 
 const TONE = { "작성 중": "amber", 서명함: "green", 무효: "gray" } as const;
+const kst = (at: string) => ymd(new Date(new Date(at).getTime() + 9 * 3600e3).toISOString());
 export const SignedLine = ({ r, onOpen }: { r: Pick<SignedRow, "id" | "title" | "status" | "doc_no" | "practice" | "signed_at" | "created_at"> & { party_name?: string }; onOpen: () => void }) => (
-  <RowButton title={r.party_name ? `${r.party_name} · ${r.title}` : r.title} sub={[r.doc_no, r.signed_at ? `${ymd(new Date(new Date(r.signed_at).getTime() + 9 * 3600e3).toISOString())} 서명` : `${ymd(r.created_at)} 만듦`, r.practice && "연습용"].filter(Boolean).join(" · ")} onClick={onOpen} right={<><Chip tone={TONE[r.status]}>{r.status === "작성 중" ? "서명 전" : r.status}</Chip><ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" /></>} />
+  <RowButton title={r.party_name ? `${r.party_name} · ${r.title}` : r.title} sub={[r.doc_no, r.signed_at ? `${kst(r.signed_at)} 서명` : `${kst(r.created_at)} 만듦`, r.practice && "연습용"].filter(Boolean).join(" · ")} onClick={onOpen} right={<><Chip tone={TONE[r.status]}>{r.status === "작성 중" ? "서명 전" : r.status}</Chip><ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" /></>} />
 );
 
 /** 서명 문서 목록과 새로 쓰기 */
@@ -28,7 +29,7 @@ export function SignedDocs({ open, onOpen, start, onStart, choosing, onChoosing,
   const t = start && tpls.find((x) => x.key === start.template), blocked = start && tpls.length > 0 && !t;
   return (
     <div className="space-y-4">
-      <div className="flex gap-2"><SearchField value={q} onChange={setQ} placeholder="이름, 문서, 번호" /><FilterPick label="상태" value={status} onChange={setStatus} options={[{ value: "", label: "모두" }, { value: "작성 중", label: "서명 전" }, { value: "서명함", label: "서명함" }, { value: "무효", label: "무효" }]} /></div>
+      <div className="flex gap-2"><SearchField value={q} onChange={setQ} placeholder="이름, 문서, 번호" /><FilterPick label="상태" value={status || "all"} onChange={(v) => setStatus(v === "all" ? "" : v)} options={[{ value: "all", label: "모두" }, { value: "작성 중", label: "서명 전" }, { value: "서명함", label: "서명함" }, { value: "무효", label: "무효" }]} /></div>
       {(customer || machine) && <button type="button" className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-primary/10 px-3.5 text-sm font-medium text-primary" onClick={() => setOnly(!only)}>{narrow ? <>이 {customer ? "고객" : "기계"} 문서만 <X className="h-4 w-4" /></> : `이 ${customer ? "고객" : "기계"} 문서만 보기`}</button>}
       {error ? <Card><p className="text-sm text-destructive">{(error as Error).message}</p></Card> : !rows ? <Skeleton className="h-48 rounded-3xl" /> : !rows.length ? (
         <Card><div className="py-6 text-center"><FileSignature className="mx-auto h-9 w-9 text-muted-foreground" /><p className="mt-3 text-[17px] font-bold">{find || status ? "찾는 문서가 없어요" : "아직 쓴 문서가 없어요"}</p><p className="mt-1 text-sm text-muted-foreground [word-break:keep-all]">보관증·인수증·계약서를 고르고 빈칸을 채운 뒤, 손님이 휴대폰에 손가락으로 서명해요.</p><Button className="mt-4 h-12 rounded-2xl px-6 text-base font-bold" onClick={() => onChoosing(true)}>문서 쓰기</Button></div></Card>
