@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ADMIN, CLERK, STAFF, hasFullDb, openFullDb, uid, type FullDb, type Row } from "@/test/fullDb";
+import { PROOFS, guessDeduct, guessProof } from "./expenseProof";
 
 const [A, B, C] = [uid(21), uid(22), uid(23)];
 const [TAXED, ZERO] = [uid(101), uid(102)];
@@ -160,6 +161,21 @@ describe.skipIf(!hasFullDb)("사업자 나누기 · 지출 증빙 (0148)", () =>
       expect(await proof({ card: uid(502), category: "유류비" })).toEqual(["카드", null, null]);
       await db.q("UPDATE expenses SET category = '소모품' WHERE id = $1", [e.id]);
       expect((await db.q("SELECT vat_deductible ok, no_deduct_reason why, proof_checked_by who FROM expenses WHERE id = $1", [e.id]))[0]).toEqual({ ok: false, why: "승용차", who: "직원B" });
+    });
+    it("부가세 칸을 채우되 11분의 1을 넘거나 여러 줄이면 막는다", async () => {
+      const e = await expense({ card: uid(501), amount: 33_000 }), e2 = await expense({ card: uid(501), amount: 33_000 });
+      const set = (ids: string[], vat: number) => db.as(CLERK, "SELECT set_expense_proof($1) n", [JSON.stringify({ ids, vat })]);
+      await set([e.id], 3_000);
+      expect(Number((await db.q("SELECT vat FROM expenses WHERE id = $1", [e.id]))[0].vat)).toBe(3_000);
+      expect(await db.refused(() => set([e.id], 4_000))).toContain("11분의 1");
+      expect(await db.refused(() => set([e.id, e2.id], 3_000))).toBeTruthy();
+      expect(Number((await db.q("SELECT vat FROM expenses WHERE id = $1", [e.id]))[0].vat)).toBe(3_000);
+    });
+    it("화면(expenseProof.ts)과 SQL 의 추정 규칙이 같다", async () => {
+      for (const [source, method, card] of [["tax_invoice", null, null], [null, "법인카드", null], [null, "현금영수증", null], [null, "현금", null], [null, null, uid(501)]] as const)
+        expect((await db.q("SELECT _proof_guess($1, $2, $3) v", [source, method, card]))[0].v).toBe(guessProof({ source, payment_method: method, card_id: card }));
+      for (const category of ["접대", "유류비", "차량 유지", "소모품"]) for (const proof of [...PROOFS, null])
+        expect([category, proof, (await db.q("SELECT ok, reason FROM _deduct_guess($1, $2)", [category, proof]))[0]]).toEqual([category, proof, guessDeduct(category, proof)]);
     });
     it("전산이 채운 값은 분류를 바꾸면 다시 채운다", async () => {
       const e = await expense({ card: uid(501) });
