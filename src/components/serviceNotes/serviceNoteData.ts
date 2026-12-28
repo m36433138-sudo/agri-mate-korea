@@ -43,7 +43,7 @@ export function useBookNotes(book: string | null) {
   return { notes: data, isLoading, isError };
 }
 
-export type PageFile = { page_no: number; width: number; height: number; image_path: string; thumb_path: string | null };
+export type PageFile = { page_no: number; width: number; height: number; image_path: string; thumb_path: string | null; clean_path: string | null };
 /** 지식베이스 책의 쪽 그림 파일들 (자료 옆에 보일 회로도 · 사진) */
 export function usePageFiles(docId: string | undefined, pages: readonly number[]) {
   const list = [...new Set(pages)].sort((a, b) => a - b);
@@ -51,7 +51,7 @@ export function usePageFiles(docId: string | undefined, pages: readonly number[]
     queryKey: ["knowledge", "page-files", docId, list.join(",")], enabled: !!docId && list.length > 0, staleTime: 6 * 3600_000,
     queryFn: async ({ signal }) => {
       const rows = await Promise.all(chunk(list, 200).map(async (part) => {
-        const { data, error } = await db.from("knowledge_pages").select("page_no, width, height, image_path, thumb_path").eq("document_id", docId).in("page_no", part).abortSignal(signal);
+        const { data, error } = await db.from("knowledge_pages").select("page_no, width, height, image_path, thumb_path, clean_path").eq("document_id", docId).in("page_no", part).abortSignal(signal);
         if (error) throw error;
         return data as PageFile[];
       }));

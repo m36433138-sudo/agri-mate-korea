@@ -5,7 +5,7 @@ import { DIAGRAM_BUCKET } from "@/hooks/useDiagrams";
 import { inkBottom, isAlreadyExists, pageImageBlob, thumbBlob, thumbPath, type Rect } from "@/lib/diagramThumb";
 import { createDigitReader, findCallouts, calloutHotspots } from "@/lib/calloutOcr";
 import {
-  extractPageTable, drawingArea, figureHeading, figureLabel, isIndexPage, jdCover, leadTitle, pageDocId, contentBottom, pageSlice, stackHotspot,
+  extractPageTable, drawingArea, figureHeading, figureLabel, isIndexPage, joinTitle, jdCover, leadTitle, pageDocId, contentBottom, pageSlice, stackHotspot,
   YANMAR_CODE_RE, type PageText, type PageTable, type PdfPageReport, type PlanPage, type PlannedFigure,
 } from "@/lib/pdfDiagramExtract";
 import { continueConditions, coverEdition, relatedRows, type CatalogRow, type Fitment, type ModelColumn } from "@/lib/yanmarCatalog";
@@ -39,7 +39,7 @@ function figTitle(items: PageText[]): string | null {
   const fig = items.filter(i => /^Fig\.?\s*\d+/i.test(i.str.trim())).sort((a, b) => a.x - b.x)[0];
   if (!fig) return null;
   const words = items.filter(i => i.x >= fig.x && i.x < fig.x + 380 && Math.abs(i.y + i.h - fig.y - fig.h) < fig.h / 2);
-  return words.sort((a, b) => a.x - b.x).map(i => i.str.trim()).join(" ").slice(0, 120);
+  return joinTitle(words).slice(0, 120);
 }
 
 type Continuation = { fig: string; row: Fitment } | undefined;

@@ -1,4 +1,4 @@
-// 지식베이스 책 SQL(0119) 회귀 시험. 내 컴퓨터의 임시 Postgres(PGlite, 메모리)에서만 돌고 운영 DB에는 닿지 않는다.
+// 지식베이스 책 SQL(0119, 0135) 회귀 시험. 내 컴퓨터의 임시 Postgres(PGlite, 메모리)에서만 돌고 운영 DB에는 닿지 않는다.
 // 준비: scripts/test-bank-sql.mjs 와 같은 곳(PGLITE_DIR, 기본 /tmp/pglite)에 @electric-sql/pglite 와 @electric-sql/pglite-pgvector 를 깐다.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -12,6 +12,7 @@ const { PGlite } = await load("@electric-sql/pglite");
 const { pg_trgm } = await load("@electric-sql/pglite/contrib/pg_trgm");
 const { vector } = await load("@electric-sql/pglite-pgvector");
 const sql0119 = readFileSync(join(here, "../drizzle/migrations/0119_knowledge_books.sql"), "utf8");
+const sql0135 = readFileSync(join(here, "../drizzle/migrations/0135_knowledge_clean_pages.sql"), "utf8");
 
 const db = await PGlite.create({ extensions: { vector, pg_trgm } });
 const U = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -46,6 +47,8 @@ INSERT INTO knowledge_chunks (document_id, chunk_index, content, embedding) VALU
 `);
 await db.exec(sql0119);
 await db.exec(sql0119); // 두 번 돌려도 같다
+await db.exec(sql0135);
+await db.exec(sql0135);
 
 let pass = 0; const failed = [];
 const ok = (name, cond, got) => { if (cond) pass++; else { failed.push(name); console.error("  ✗", name, got === undefined ? "" : JSON.stringify(got)); } };
@@ -107,6 +110,14 @@ await db.query("INSERT INTO knowledge_chunks (document_id, chunk_index, content,
 eq("다 색인됨", (await rows("SELECT pages_todo, pages_unindexed FROM knowledge_library() WHERE id = $1", [BOOK]))[0], { pages_todo: 0, pages_unindexed: 0 });
 await db.query("UPDATE knowledge_pages SET content = '클러치 페달 고친 글' WHERE document_id = $1 AND page_no = 2", [BOOK]);
 eq("글이 바뀌면 다시 색인할 쪽이 된다", (await rows("SELECT indexed_at FROM knowledge_pages WHERE document_id = $1 AND page_no = 2", [BOOK]))[0].indexed_at, null);
+
+// 선명하게 다시 그린 쪽 (0135)
+const clean = (path, no = 2) => db.query("UPDATE knowledge_pages SET clean_path = $1 WHERE document_id = $2 AND page_no = $3 RETURNING image_path, clean_path", [path, BOOK, no]);
+eq("선명한 그림을 달아도 원래 그림은 그대로", (await clean(`books/${BOOK}/c2.webp`)).rows, [{ image_path: `books/${BOOK}/2.webp`, clean_path: `books/${BOOK}/c2.webp` }]);
+await refuses("원래 그림을 선명한 그림으로 달 수 없다", /knowledge_pages_clean_path_check/, () => clean(`books/${BOOK}/2.webp`));
+await refuses("책 폴더 밖의 파일은 못 단다", /knowledge_pages_clean_path_check/, () => clean("old/a.pdf"));
+await as(STAFF);
+eq("보기만 되는 직원은 못 바꾸고 볼 수는 있다", [(await clean(null)).rows.length, (await rows("SELECT clean_path FROM knowledge_pages WHERE document_id = $1 AND page_no = 2", [BOOK]))[0].clean_path], [0, `books/${BOOK}/c2.webp`]);
 
 // AI 어시스턴트 검색 (예전 함수는 직원 권한이 없어 늘 비었다)
 await as(STAFF);

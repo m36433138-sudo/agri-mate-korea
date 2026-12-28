@@ -71,6 +71,33 @@ function rowRun(all: PageText[], start: PageText, maxWords: number, stop: (o: Pa
 /** 낱말로 끊긴 이름을 이으며 생긴 빈칸 정리: 「서포트 , 액셀 와이어」 → 「서포트, 액셀 와이어」 */
 const tidyName = (s: string) => s.replace(/\s+([,)])/g, "$1").replace(/\(\s+/g, "(").replace(/\s+/g, " ").trim() || null;
 
+/**
+ * 도면 제목 잇기. 얀마 책은 「호퍼 (좌측)」을 「호퍼 좌측」 한 덩어리와 그 사이에 얹은 「(」 「)」로 나눠 찍어서,
+ * 왼쪽부터 그냥 이으면 「호퍼 좌측 ( )」이 된다. 덩어리 안에 놓인 괄호는 그 자리의 빈칸에 끼운다.
+ */
+export function joinTitle(words: PageText[]): string {
+  const at = [...words].sort((a, b) => a.x - b.x);
+  const inside = new Map<PageText, PageText[]>();
+  const rest = at.filter((i) => {
+    if (!/^[()]$/.test(i.str.trim())) return true;
+    const home = at.find((o) => o !== i && o.str.trim().length > 1 && i.x > o.x + 1 && i.x < o.x + o.w - 1);
+    if (home) inside.set(home, [...(inside.get(home) ?? []), i]);
+    return !home;
+  });
+  const text = rest.map((o) => {
+    let str = o.str;
+    for (const b of [...(inside.get(o) ?? [])].reverse()) {
+      const want = ((b.x - o.x) / o.w) * o.str.length;
+      const gap = [...str.matchAll(/\s+/g)].sort((p, q) => Math.abs(p.index - want) - Math.abs(q.index - want))[0];
+      if (!gap) continue; // 끼울 빈칸이 없으면 괄호를 버린다
+      const mark = b.str.trim();
+      str = `${str.slice(0, gap.index)}${mark === "(" ? " (" : ") "}${str.slice(gap.index + gap[0].length)}`;
+    }
+    return str.trim();
+  }).join(" ");
+  return tidyName(text) ?? "";
+}
+
 /** 머리글 찾기: 한 덩어리(「부품번호」)거나, 낱말로 나뉜 것(「Part」「No.」)을 세 낱말까지 이어서 본다 */
 function findHeader(all: PageText[], re: RegExp): PageText | undefined {
   for (const i of all) {

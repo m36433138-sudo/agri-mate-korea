@@ -11,7 +11,7 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 export type StageHandle = { turn: (dir: 1 | -1) => void; zoomBy: (f: number) => void };
 
 /** 쪽 한 장. 그림이 오기 전에는 작은 그림을 흐리게 깔아 둔다 */
-function PageFace({ source, n, side, onRatio }: { source: ReaderSource; n: number | null; side?: "left" | "right"; onRatio?: (n: number, r: number) => void }) {
+function PageFace({ source, n, side, original, onRatio }: { source: ReaderSource; n: number | null; side?: "left" | "right"; original?: boolean; onRatio?: (n: number, r: number) => void }) {
   const [url, setUrl] = useState<string | null | undefined>(undefined);
   const [thumb, setThumb] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
@@ -20,10 +20,10 @@ function PageFace({ source, n, side, onRatio }: { source: ReaderSource; n: numbe
     if (n == null) return;
     let gone = false;
     setUrl(undefined); setThumb(null); setReady(false); setBad(false);
-    source.image(n).then((u) => !gone && setUrl(u), () => !gone && setBad(true));
+    source.image(n, original).then((u) => !gone && setUrl(u), () => !gone && setBad(true));
     if (source.indexed) source.thumb(n).then((u) => !gone && setThumb(u), () => {});
     return () => { gone = true; };
-  }, [source, n]);
+  }, [source, n, original]);
   if (n == null) return null;
   const missing = url === null;
   return (
@@ -53,8 +53,8 @@ function PageFace({ source, n, side, onRatio }: { source: ReaderSource; n: numbe
  * 두 손가락·두 번 누르기·Ctrl+휠로 키우고, 키운 뒤에는 끌어서 움직인다.
  */
 export const PageStage = forwardRef<StageHandle, {
-  source: ReaderSource; page: number; double: boolean; onPage: (n: number) => void; onZoom?: (z: number) => void;
-}>(function PageStage({ source, page, double, onPage, onZoom }, ref) {
+  source: ReaderSource; page: number; double: boolean; /** 선명하게 다시 그린 쪽도 스캔한 그대로 보기 */ original?: boolean; onPage: (n: number) => void; onZoom?: (z: number) => void;
+}>(function PageStage({ source, page, double, original, onPage, onZoom }, ref) {
   const box = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -205,11 +205,11 @@ export const PageStage = forwardRef<StageHandle, {
     const t = setTimeout(() => {
       for (const dir of [1, -1] as const) {
         const p = turnTo(page, count, double, dir);
-        if (p) for (const n of spreadAt(p, count, double)) if (n) source.image(n).then((u) => { if (!gone && u) new Image().src = u; }, () => {});
+        if (p) for (const n of spreadAt(p, count, double)) if (n) source.image(n, original).then((u) => { if (!gone && u) new Image().src = u; }, () => {});
       }
     }, 150);
     return () => { gone = true; clearTimeout(t); };
-  }, [source, page, count, double]);
+  }, [source, page, count, double, original]);
 
   const target = flip ? spreadAt(flip.to, count, true) : null;
   const under = flip && target ? (flip.dir === 1 ? [left, target[1]] : [target[0], right]) : [left, right];
@@ -226,12 +226,12 @@ export const PageStage = forwardRef<StageHandle, {
       <div ref={inner} className="absolute inset-0 will-change-transform">
         {size.w > 0 && double && (
           <div className="absolute left-1/2 top-1/2 [perspective:2400px]" style={{ width: pageBox.width * 2, height: pageBox.height, marginLeft: -pageBox.width, marginTop: -pageBox.height / 2, transform: `translateX(${shift}px)`, transition: calm() ? undefined : "transform .5s ease" }}>
-            <div className="absolute inset-y-0 left-0 w-1/2"><PageFace key={`l${under[0]}`} source={source} n={under[0]} side="left" onRatio={noteRatio} /></div>
-            <div className="absolute inset-y-0 right-0 w-1/2"><PageFace key={`r${under[1]}`} source={source} n={under[1]} side="right" onRatio={noteRatio} /></div>
+            <div className="absolute inset-y-0 left-0 w-1/2"><PageFace key={`l${under[0]}`} source={source} original={original} n={under[0]} side="left" onRatio={noteRatio} /></div>
+            <div className="absolute inset-y-0 right-0 w-1/2"><PageFace key={`r${under[1]}`} source={source} original={original} n={under[1]} side="right" onRatio={noteRatio} /></div>
             {flip && target && (
               <div ref={leaf} className={cn("absolute inset-y-0 z-10 w-1/2 [transform-style:preserve-3d]", flip.dir === 1 ? "right-0 origin-left" : "left-0 origin-right")}>
-                <div className={face}><PageFace source={source} n={flip.dir === 1 ? right : left} side={flip.dir === 1 ? "right" : "left"} /></div>
-                <div className={face} style={{ transform: "rotateY(180deg)" }}><PageFace source={source} n={flip.dir === 1 ? target[0] : target[1]} side={flip.dir === 1 ? "left" : "right"} /></div>
+                <div className={face}><PageFace source={source} original={original} n={flip.dir === 1 ? right : left} side={flip.dir === 1 ? "right" : "left"} /></div>
+                <div className={face} style={{ transform: "rotateY(180deg)" }}><PageFace source={source} original={original} n={flip.dir === 1 ? target[0] : target[1]} side={flip.dir === 1 ? "left" : "right"} /></div>
               </div>
             )}
           </div>
@@ -242,7 +242,7 @@ export const PageStage = forwardRef<StageHandle, {
               const b = fit(size.w - pad * 2, size.h - pad * 2, ratioOf(n) ?? source.ratio);
               return (
                 <div key={n} className="absolute inset-0 flex items-center justify-center" style={{ transform: `translateX(${(n - page) * 100}%)` }} aria-hidden={n !== page}>
-                  <div style={b}><PageFace source={source} n={n} onRatio={noteRatio} /></div>
+                  <div style={b}><PageFace source={source} original={original} n={n} onRatio={noteRatio} /></div>
                 </div>
               );
             })}

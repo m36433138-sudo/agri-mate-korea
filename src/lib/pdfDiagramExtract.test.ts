@@ -1,7 +1,20 @@
 import { describe, it, expect } from "vitest";
-import { extractPageHotspots, extractPageTable, diagnosePdf, mergeKerning, drawingArea, figureHeading, isIndexPage, jdCover, leadTitle, pageDocId, planFigures, stackHotspot, pageSlice, type PageText, type PlanPage, figureLabel, importedLabels, importMinutes } from "./pdfDiagramExtract";
+import { extractPageHotspots, extractPageTable, diagnosePdf, mergeKerning, drawingArea, figureHeading, isIndexPage, jdCover, joinTitle, leadTitle, pageDocId, planFigures, stackHotspot, pageSlice, type PageText, type PlanPage, figureLabel, importedLabels, importMinutes } from "./pdfDiagramExtract";
 
 const t = (str: string, x: number, y: number, w = 40, h = 7): PageText => ({ str, x, y, w, h });
+
+describe("도면 제목 잇기", () => {
+  const fig = t("Fig.4.", 19.6, 29, 29.5, 12);
+  it("덩어리 사이에 얹어 찍힌 괄호를 제자리에 끼운다", () => {
+    expect(joinTitle([t("호퍼 좌측", 56.7, 29, 45.7, 12), fig, t("(", 77.2, 29, 4.6, 12), t(")", 102.4, 29, 4.6, 12)])).toBe("Fig.4. 호퍼 (좌측)");
+    expect(joinTitle([fig, t("스테이 폴딩 서포트", 63.2, 29, 90.5, 12), t("(", 94.1, 29, 4.6, 12), t(")", 153.8, 29, 4.6, 12)])).toBe("Fig.4. 스테이 (폴딩 서포트)");
+    expect(joinTitle([fig, t("커버 앞 왼쪽 위", 60, 29, 80, 12), t("(", 90, 29, 4, 12), t(")", 120, 29, 4, 12)])).toBe("Fig.4. 커버 앞 (왼쪽) 위");
+  });
+  it("따로 찍힌 괄호와 괄호 없는 제목은 그대로", () => {
+    expect(joinTitle([fig, t("드라이브 키트", 63.2, 29, 65.3, 12), t("(YRD)", 128.6, 29, 31.7, 12)])).toBe("Fig.4. 드라이브 키트 (YRD)");
+    expect(joinTitle([fig, t("클러치조작", 56.7, 29, 51, 12)])).toBe("Fig.4. 클러치조작");
+  });
+});
 
 describe("PDF 부품표 읽기", () => {
   const page = [

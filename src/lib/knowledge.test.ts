@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  bookRatio, classifyPage, cleanToc, etaText, groupOldFiles, inkRatio, isGarbled, joinPageText, markWords, mergeParts, missingPages, pageScale, pagePath,
-  parsePart, rangesText, sameSource, splitCites, spreadAt, spreadLabel, tocIndexAt, turnTo, type BookDoc,
+  bookRatio, classifyPage, cleanPagePath, cleanToc, etaText, groupOldFiles, inkRatio, isGarbled, joinPageText, markWords, mergeParts, missingPages, pageScale, pagePath,
+  parsePart, pickPicture, rangesText, sameSource, splitCites, spreadAt, spreadLabel, tocIndexAt, turnTo, type BookDoc,
 } from "./knowledge";
 
 const doc = (o: Partial<BookDoc>): BookDoc => ({
@@ -129,5 +129,20 @@ describe("답변 속 자료", () => {
   it("찾은 낱말 자리는 띄어쓰기를 무시한다", () => {
     expect(markWords("페달 조 정 방법", "조정")).toEqual([[3, 6]]);
     expect(markWords("클러치 클러치판", "클러치 클러치판")).toEqual([[0, 3], [4, 8]]);
+  });
+});
+
+describe("선명하게 다시 그린 쪽", () => {
+  const p = { image_path: pagePath("d1", 58, "webp"), clean_path: cleanPagePath("d1", 58) };
+  const urls = new Map([[p.image_path, "scan"], [p.clean_path, "clean"]]);
+  it("선명한 그림이 먼저, 원본을 누르면 스캔한 그대로", () => {
+    expect(p.clean_path).not.toBe(p.image_path);
+    expect(pickPicture(p, urls)).toBe("clean");
+    expect(pickPicture(p, urls, true)).toBe("scan");
+  });
+  it("선명한 그림이 없거나 못 받으면 스캔한 그림", () => {
+    expect(pickPicture({ ...p, clean_path: null }, urls)).toBe("scan");
+    expect(pickPicture(p, new Map([[p.image_path, "scan"]]))).toBe("scan");
+    expect(pickPicture(p, new Map())).toBeUndefined();
   });
 });

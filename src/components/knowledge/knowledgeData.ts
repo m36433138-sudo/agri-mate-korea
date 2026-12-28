@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { fetchAllRows } from "@/lib/pagination";
 import { chunks } from "@/lib/diagramThumb";
 import { functionErrorMessage } from "@/lib/functionError";
-import { BOOK_BUCKET, bookRatio, cleanToc, type BookDoc, type TocItem } from "@/lib/knowledge";
+import { BOOK_BUCKET, bookRatio, cleanToc, pickPicture, type BookDoc, type TocItem } from "@/lib/knowledge";
 
 const db = supabase as any;
 export const LIBRARY_KEY = ["knowledge", "library"];
@@ -37,7 +37,7 @@ export function useSignedPaths(paths: string[]) {
   return useQuery<Map<string, string>>({ queryKey: ["knowledge", "urls", key], enabled: paths.length > 0, staleTime: HOURS * 500, queryFn: () => signPaths(paths), placeholderData: (prev) => prev });
 }
 
-export type PageMeta = { page_no: number; width: number; height: number; image_path: string; thumb_path: string | null; read_state: string };
+export type PageMeta = { page_no: number; width: number; height: number; image_path: string; thumb_path: string | null; read_state: string; /** 선명하게 다시 그린 그림 (배선도·회로도) */ clean_path: string | null };
 
 /** 책 보기가 쓰는 쪽 공급원. 새 책은 쪽 그림, 예전 파일은 PDF에서 바로 그린다 */
 export type ReaderSource = {
@@ -48,14 +48,17 @@ export type ReaderSource = {
   /** 쪽 글·찾기가 되는 책 */
   indexed: boolean;
   size(n: number): { w: number; h: number } | null;
-  image(n: number): Promise<string | null>;
+  /** 쪽 그림. 선명하게 다시 그린 것이 있으면 그것을, original이면 스캔한 그대로 */
+  image(n: number, original?: boolean): Promise<string | null>;
+  /** 선명하게 다시 그린 쪽 */
+  clean(n: number): boolean;
   thumb(n: number): Promise<string | null>;
   close(): void;
 };
 
 async function bookSource(id: string): Promise<ReaderSource> {
   const [pages, doc] = await Promise.all([
-    fetchAllRows<PageMeta>((a, b) => db.from("knowledge_pages").select("page_no, width, height, image_path, thumb_path, read_state").eq("document_id", id).order("page_no").range(a, b)),
+    fetchAllRows<PageMeta>((a, b) => db.from("knowledge_pages").select("page_no, width, height, image_path, thumb_path, read_state, clean_path").eq("document_id", id).order("page_no").range(a, b)),
     db.from("knowledge_documents").select("page_count, toc").eq("id", id).maybeSingle(),
   ]);
   if (doc.error) throw new Error(doc.error.message);
@@ -67,7 +70,7 @@ async function bookSource(id: string): Promise<ReaderSource> {
     // 오래 켜 둔 책은 주소가 끝나기 전에 다시 받는다
     if (!signed || Date.now() - at > (HOURS - 600) * 1000) {
       at = Date.now();
-      signed = signPaths(pages.flatMap((p) => [p.image_path, p.thumb_path]).filter((p): p is string => !!p));
+      signed = signPaths(pages.flatMap((p) => [p.image_path, p.thumb_path, p.clean_path]).filter((p): p is string => !!p));
       signed.catch(() => { signed = null; });
     }
     return signed;
@@ -75,7 +78,11 @@ async function bookSource(id: string): Promise<ReaderSource> {
   return {
     count, toc: cleanToc(doc.data?.toc, count), ratio: bookRatio(pages.map((p) => ({ w: p.width, h: p.height }))), indexed: true,
     size: (n) => { const p = by.get(n); return p ? { w: p.width, h: p.height } : null; },
-    image: async (n) => { const p = by.get(n); return p ? (await urls()).get(p.image_path) ?? null : null; },
+    image: async (n, original) => {
+      const p = by.get(n);
+      return p ? pickPicture(p, await urls(), original) ?? null : null;
+    },
+    clean: (n) => !!by.get(n)?.clean_path,
     thumb: async (n) => { const p = by.get(n)?.thumb_path; return p ? (await urls()).get(p) ?? null : null; },
     close: () => {},
   };
@@ -86,7 +93,7 @@ async function fileSource(doc: BookDoc): Promise<ReaderSource> {
   const url = (await signPaths([doc.file_path])).get(doc.file_path);
   if (!url) throw new Error("파일을 찾지 못했어요.");
   if (doc.mime_type?.startsWith("image/")) {
-    return { count: 1, toc: [], ratio: 1, indexed: false, size: () => null, image: async () => url, thumb: async () => url, close: () => {} };
+    return { count: 1, toc: [], ratio: 1, indexed: false, size: () => null, image: async () => url, clean: () => false, thumb: async () => url, close: () => {} };
   }
   const { openPdfUrl } = await import("@/lib/knowledgePdf");
   const { canvasJpeg } = await import("@/lib/diagramThumb");
@@ -110,7 +117,7 @@ async function fileSource(doc: BookDoc): Promise<ReaderSource> {
   };
   return {
     count: pdf.count, toc: pdf.toc, ratio: pdf.ratio, indexed: false, size: () => null,
-    image: (n) => draw(n, 1800), thumb: (n) => draw(n, 300),
+    image: (n) => draw(n, 1800), clean: () => false, thumb: (n) => draw(n, 300),
     close: () => { made.forEach((p) => p.then((u) => URL.revokeObjectURL(u), () => {})); void pdf.close(); },
   };
 }
