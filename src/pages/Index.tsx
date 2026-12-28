@@ -5,8 +5,7 @@ import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { Skeleton } from "@/components/ui/skeleton";
 import MessengerFeedCard from "@/components/dashboard/MessengerFeedCard";
 import { PushNudge } from "@/components/dashboard/PushNudge";
-import { VehicleInspectionBanner } from "@/components/assets/VehicleInspectionBanner";
-import { LoanBanner } from "@/components/bank/loans/LoanBanner";
+import { DueCard } from "@/components/due/DueCard";
 import { LiveStaffPanel } from "@/components/dashboard/LiveStaffPanel";
 import { MyLeaveCard } from "@/pages/MyLeave";
 import { TodayCalendarCard } from "@/components/calendar/TodayCalendarCard";
@@ -74,8 +73,7 @@ export default function Dashboard() {
         ) : undefined} />
       <HomeAsk />
       <PushNudge />
-      <VehicleInspectionBanner />
-      <LoanBanner />
+      <DueCard />
       <UpdatesBanner />
       <MyFlowsCard />
       <StartCard onPhoto={openPhoto} />

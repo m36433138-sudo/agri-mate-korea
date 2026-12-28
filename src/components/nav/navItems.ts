@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, Tractor, Users, Wrench, Sparkles, Package, ListChecks, UserCog, User, Home, LibraryBig, Settings,
   MessageSquare, ClipboardList, BarChart3, Clock, Truck, Briefcase, Building2, MapPin, Landmark, Store,
-  FileText, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane, History, Megaphone, Gauge, PackageOpen, Recycle, Trash2, Calculator, CalendarDays, Signpost, Banknote, Lock,
+  FileText, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane, History, Megaphone, Gauge, PackageOpen, Recycle, Trash2, Calculator, CalendarDays, Signpost, Banknote, Lock, CalendarClock,
 } from "lucide-react";
 
 export type NavItem = { title: string; url: string; icon: LucideIcon; badge?: number; /** 휴대폰 아래 탭·즐겨찾기 칸에 쓰는 짧은 이름 */ short?: string };
@@ -47,6 +47,7 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, un
       one({ title: "내 업무", url: "/workspace", icon: Briefcase }),
       hub("schedule", "달력·휴가", CalendarDays,
         [{ title: "회사 달력", url: "/calendar", icon: CalendarDays, short: "달력" }],
+        [{ title: "다가오는 기한", url: "/due", icon: CalendarClock, short: "기한" }],
         [{ title: "내 휴가", url: "/leave", icon: Plane, short: "휴가" }]),
       one({ title: "사내 메신저", url: "/messenger", icon: MessageSquare, badge: unreadMessages, short: "메신저" }),
     ),
@@ -90,6 +91,7 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, un
       hub("accounting", "세무·마감", Calculator,
         pick(can("view_accounting"), { title: "세무·마감", url: "/accounting", icon: Calculator, short: "세무" })),
       hub("stats", "실적·원가", BarChart3,
+        pick(can("view_management"), { title: "경영 현황", url: "/management", icon: Gauge, short: "경영" }),
         pick(can("view_stats"), { title: "실적 현황", url: "/dashboard/stats", icon: BarChart3, short: "실적" }),
         pick(priceBook, { title: "공급가·원가표", url: "/price-book", icon: Lock, short: "원가표" })),
       hub("company", "회사 관리", Landmark,

@@ -383,6 +383,14 @@ export const WORK_GUIDES: WorkGuide[] = [
     screens: [],
   },
   {
+    id: "due-write", group: "me", title: "잊으면 안 되는 날을 적어 둬요", hint: "며칠 전부터 홈과 아침 알림에 나와요",
+    say: "기한 마감일 납부일 알림 매달 매년 되풀이 잊어버려요 날짜 적기",
+    need: [], starts: [{ label: "기한 적기", to: "/due?new=1", need: [] }],
+    steps: ["「기한 적기」를 눌러요", "할 일과 날짜를 적어요. 매달·매년이면 되풀이를 골라요", "저장해요"],
+    auto: ["며칠 전부터 홈의 「이번 주에 할 일」과 아침 알림에 나와요", "매달·매년인 것은 「끝냄」을 누르면 다음 것이 저절로 생겨요"],
+    undo: "줄을 눌러 고치거나 지워요", next: ["schedule"], screens: ["기한 적기"],
+  },
+  {
     id: "schedule", group: "me", title: "회사 일정을 올려요", hint: "교육, 출장, 행사처럼 같이 봐야 하는 일",
     say: "달력 일정 교육 행사 출장 회의",
     need: [], starts: [{ label: "일정 올리기", to: "/calendar?new=1" }],
