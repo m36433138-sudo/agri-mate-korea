@@ -2,7 +2,7 @@ import { num, type Flow, type FlowFacts, type FlowStep } from "./types.ts";
 
 /** 남은 할 일 가짓수. 이름과 급여는 넣지 않는다 */
 const left = (f: FlowFacts, none: string) => (f.total == null ? "할 일을 모아 뒀어요" : num(f, "left") === 0 ? none : `${num(f, "left")}가지 남았어요${num(f, "late") > 0 ? ` (${num(f, "late")}가지는 날짜가 지났어요)` : ""}`);
-const step = (key: string, title: string, ask: string, button: string): FlowStep => ({ key, kind: "action", title, ask, button, ready: (f) => left(f, "다 했어요"), undo: "할 일 옆 「되돌리기」로 다시 남은 일로 바꿔요" });
+const step = (key: string, title: string, ask: string, button: string): FlowStep => ({ key, kind: "action", title, ask, button, ready: (f) => left(f, "다 했어요"), undo: "인사관리 › 서류 › 입사·퇴사 목록의 ⋯ 「할 일 모두 보기」에서 되돌려요" });
 
 export const hire: Flow = {
   key: "hire", title: "새 직원", hint: "새로 온 직원의 계약서·보험·교육을 차례로 해요", group: "사람", need: [], private: true,
