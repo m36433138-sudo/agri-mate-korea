@@ -471,3 +471,36 @@ describe.skipIf(!hasFullDb)("0142 숫자 바로잡기", () => {
     await sheet({ id, rev: 2, lines: [line(200_000, lid)] });
   });
 });
+
+describe.skipIf(!hasFullDb)("0142 수리 거래명세서의 결제 상태 (repair_settlement)", () => {
+  let c: Ctx;
+  const REP = uid(721), OLD = uid(722), STOCK = uid(723), FAM = uid(724);
+  const st = async (id: string, user = STAFF) => (await c.db.as(user, "SELECT repair_settlement($1) AS r", [id]))[0].r;
+  beforeAll(async () => {
+    c = await setup();
+    const m = await c.machine(301, "YT1"), s = await c.machine(302, "YT2"), f = await c.machine(303, "YT3");
+    await c.db.exec(`
+      UPDATE machines SET status = '판매완료', customer_id = '${CUST}' WHERE id = '${m}';
+      UPDATE machines SET status = '판매완료', customer_id = '${MEMBER}' WHERE id = '${f}';`);
+    await c.db.as(CLERK, "SELECT set_customer_bill_to($1, $2)", [MEMBER, HEAD]);
+    await c.db.exec(`INSERT INTO repairs (id, machine_id, repair_date, repair_content, total_cost) VALUES
+      ('${REP}', '${m}', '2026-04-10', '유압 호스', 140000), ('${OLD}', '${m}', '2026-02-10', '예전 수리', 50000),
+      ('${STOCK}', '${s}', '2026-04-11', '상품화', 30000), ('${FAM}', '${f}', '2026-04-12', '가족 수리', 90000);`);
+  }, 60_000);
+  afterAll(() => c?.db.close());
+
+  it("외상 → 일부 입금 → 입금전표로 마저 갚음, 다른 거래의 외상과 섞여도 이 수리 것만", async () => {
+    expect(await st(REP)).toEqual({ state: "posted", charged: 140000, paid: 0, discount: 0, owed: 140000 });
+    await c.call(CLERK, "record_sale_payment", { origin_type: "repair", origin_id: REP, amount: 40000 });
+    expect(await st(REP)).toMatchObject({ paid: 40000, owed: 100000 });
+    await c.call(CLERK, "record_customer_payment", { customer_id: CUST, amount: 90000, discount: 10000, method: "현금", paid_date: "2026-04-20" });
+    expect(await st(REP)).toMatchObject({ charged: 140000, paid: 40000, owed: 0 });
+  });
+  it("전환일 전 수리 · 재고 기계 수리 · 가족 대표에게 함께 청구하는 수리", async () => {
+    expect(await st(OLD)).toEqual({ state: "before" });
+    expect(await st(STOCK)).toEqual({ state: "stock" });
+    expect(await st(FAM)).toMatchObject({ state: "posted", charged: 90000, owed: 90000 });
+    expect(await c.balance(HEAD)).toBe(90000);
+  });
+  it("직원이 아니면 거절", async () => { expect(await c.db.refused(() => st(REP, GUEST))).toContain("직원만"); });
+});

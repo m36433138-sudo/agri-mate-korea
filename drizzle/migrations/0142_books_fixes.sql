@@ -2949,4 +2949,26 @@ CREATE TRIGGER zz_yanmar_early_statements_close_guard BEFORE UPDATE OR DELETE ON
 DROP TRIGGER IF EXISTS zz_yanmar_bill_payments_close_guard ON public.yanmar_bill_payments;
 CREATE TRIGGER zz_yanmar_bill_payments_close_guard BEFORE INSERT OR UPDATE OR DELETE ON public.yanmar_bill_payments FOR EACH ROW EXECUTE FUNCTION public.yanmar_sheets_close_guard();
 
+-- ───────────────────────── 수리 거래명세서: 이 수리 값이 얼마나 남았는지 ─────────────────────────
+-- 0067 뒤로 수리마다 미수 줄이 따로 없다. 이 수리에 이어진 입금·할인과, 청구한 분(미수 함께면 대표) 계정의 지금 잔액을 같이 돌려준다.
+--  state: posted 장부에 있음 · before 전환일 전 · stock 재고 기계 · none 청구할 고객 없음
+CREATE OR REPLACE FUNCTION public.repair_settlement(p_repair uuid)
+ RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO ''
+AS $function$
+DECLARE _r record; _acc uuid; _charged bigint; _paid bigint; _disc bigint;
+BEGIN
+  IF NOT public.is_staff(auth.uid()) THEN RAISE EXCEPTION '직원만 볼 수 있어요'; END IF;
+  SELECT id, repair_date, coalesce(stock_repair, false) AS stock INTO _r FROM public.repairs WHERE id = p_repair;
+  IF NOT FOUND THEN RAISE EXCEPTION '수리를 찾지 못했어요. 지워졌는지 확인해 주세요'; END IF;
+  IF _r.stock THEN RETURN jsonb_build_object('state', 'stock'); END IF;
+  SELECT (array_agg(customer_id))[1], coalesce(sum(total_amount), 0) INTO _acc, _charged
+    FROM public.ledger_entries WHERE book = 'app' AND origin_type = 'repair' AND origin_id = p_repair;
+  IF _acc IS NULL THEN RETURN jsonb_build_object('state', CASE WHEN _r.repair_date < public.ledger_switch_date() THEN 'before' ELSE 'none' END); END IF;
+  SELECT coalesce(sum(amount) FILTER (WHERE NOT coalesce(is_discount, false)), 0), coalesce(sum(amount) FILTER (WHERE is_discount), 0) INTO _paid, _disc
+    FROM public.finance_payments WHERE origin_type = 'repair' AND origin_id = p_repair;
+  RETURN jsonb_build_object('state', 'posted', 'charged', _charged, 'paid', _paid, 'discount', _disc, 'owed', public._ledger_balance(_acc));
+END $function$;
+REVOKE ALL ON FUNCTION public.repair_settlement(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.repair_settlement(uuid) TO authenticated, service_role;
+
 NOTIFY pgrst, 'reload schema';
