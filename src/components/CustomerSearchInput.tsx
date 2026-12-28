@@ -102,9 +102,9 @@ export function CustomerSearchInput({ value, onChange, onSelect, placeholder = "
                 onClick={() => handleSelect(c)}
                 className="w-full text-left px-3 py-2 hover:bg-muted/60 transition-colors text-sm flex items-center gap-2"
               >
-                <span className="shrink-0 max-w-[60%] truncate font-medium">{c.name}</span>
+                <span className="max-w-[55%] shrink-0 truncate font-medium">{c.name}</span>
                 <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{c.phone}</span>
-                {c.address && <span className="text-xs text-muted-foreground truncate ml-auto">{c.address}</span>}
+                {c.address && <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">{c.address}</span>}
               </button>
             ))
           )}

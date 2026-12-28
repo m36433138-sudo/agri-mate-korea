@@ -62,7 +62,7 @@ export function PackBoard() {
         {before ? <Warn>장부를 시작하기 전 기간이에요. 이때 것은 「세무사 자료」에서 엑셀로 받아 주세요.</Warn> : half ? <Note>{md(status.start_on)} 전 것은 천년경영에 있어서 이 묶음에 없어요. 그 전 것은 「세무사 자료」에서 받아요.</Note>
           : close && (!close.closed_through || close.closed_through < p.to) ? <Note>이 기간은 아직 다 마감하지 않아서 숫자가 바뀔 수 있어요. 미리 보여 줄 때는 이대로 받아도 돼요.</Note> : null}
         <Button className="h-12 w-full gap-2 rounded-xl text-base" disabled={!co || before || !!busy} onClick={() => void run()}>{busy ? <><Loader2 className="h-5 w-5 animate-spin" />{busy}</> : <><Download className="h-5 w-5" />{cur ? "지금 숫자로 다시 받기" : "꾸러미 받기"}</>}</Button>
-        <p className="text-xs text-muted-foreground">전표, 부가세, 손익, 장부 자산, 급여 합계를 엑셀로 만들어 파일 하나로 묶어요. 직원 이름과 주민등록번호는 넣지 않아요.</p>
+        <p className="text-xs text-muted-foreground">전표, 부가세, 손익, 장부 자산, 급여 합계를 엑셀로 만들어 파일 하나로 묶어요. 부가세는 고른 기간에 신고 기간이 끝날 때만 들어가요. 직원 이름과 주민등록번호는 넣지 않아요.</p>
         {made && <div className="rounded-2xl bg-emerald-500/10 px-3 py-2.5 text-sm text-emerald-800 dark:text-emerald-300"><p className="font-semibold">엑셀 {made.files}개를 받았어요</p><p className="break-all text-xs">{made.name}</p></div>}
         {made?.changed && <Changed c={made.changed} />}
       </Step>
@@ -96,7 +96,7 @@ const HOW = ["메일", "카카오톡", "직접 줌"];
 function Sent({ pack, today }: { pack: TaxPack; today: string }) {
   const save = useGlSave<{ p: Record<string, unknown> }>("tax_package_sent"), [on, setOn] = useState(today), [how, setHow] = useState(HOW[0]);
   const put = (x: { on: string | null; how?: string }) => { if (!save.isPending) save.mutate({ p: { id: pack.id, ...x } }, { onError: (e) => toast.error((e as Error).message) }); };
-  if (pack.sent_on) return <div className="flex items-center justify-between gap-3 text-sm"><p>{md(pack.sent_on)}에 {pack.sent_how ? `${pack.sent_how}로 ` : ""}보냈어요<span className="block text-xs text-muted-foreground">{pack.version}번째 묶음 · {pack.sent_by_name}</span></p><Button variant="ghost" className="h-11 shrink-0" disabled={save.isPending} onClick={() => put({ on: null })}>되돌리기</Button></div>;
+  if (pack.sent_on) return <div className="flex items-center justify-between gap-3 text-sm"><p>{md(pack.sent_on)}에 보냈어요{pack.sent_how ? ` (${pack.sent_how})` : ""}<span className="block text-xs text-muted-foreground">{pack.version}번째 묶음 · {pack.sent_by_name}</span></p><Button variant="ghost" className="h-11 shrink-0" disabled={save.isPending} onClick={() => put({ on: null })}>되돌리기</Button></div>;
   return (
     <div className="space-y-3">
       <p className="text-sm">받은 파일을 메일이나 카카오톡으로 직접 보내 주세요. 보낸 다음 아래를 눌러 표시해요.</p>

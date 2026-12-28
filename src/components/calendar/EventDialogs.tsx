@@ -72,7 +72,7 @@ export function EventFormDialog({ open, onOpenChange, date, event, myName, defau
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={cn("sm:max-w-lg max-h-[92dvh] flex flex-col", formDialogContentClass)} onInteractOutside={(e) => e.preventDefault()} onOpenAutoFocus={(e) => e.preventDefault()}>
+      <DialogContent hideClose className={cn("sm:max-w-lg max-h-[92dvh] flex flex-col", formDialogContentClass)} onInteractOutside={(e) => e.preventDefault()} onOpenAutoFocus={(e) => e.preventDefault()}>
         <FormDialogTopBar title={event ? "일정 고치기" : "일정 올리기"} onClose={() => onOpenChange(false)} onSave={submit}
           saving={save.isPending} saveDisabled={problems.length > 0} blockedReasons={problems} />
         <DialogDescription className="sr-only">회사 달력에 일정을 올려요</DialogDescription>

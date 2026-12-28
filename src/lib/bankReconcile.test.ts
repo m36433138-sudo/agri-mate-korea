@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  ALL_COMPANIES, balanceProblem, balanceTotals, companyOptions, filterAccounts, isCrossCompany, KEYWORD_CATEGORIES, matchLabel, normalizeParty, ONE_TAP, splitProblem, suggestionReady, suggestOutflow, transferInfo, wantsBill,
+  ALL_COMPANIES, BATCH, balanceProblem, balanceTotals, companyOptions, filterAccounts, isCrossCompany, KEYWORD_CATEGORIES, matchLabel, normalizeParty, ONE_TAP, splitProblem, suggestionReady, suggestOutflow, transferInfo, wantsBill,
   type BankAccountRow, type OutflowCandidates, type OutflowOptions,
 } from "./bankReconcile";
 import { EXPENSE_CATEGORIES } from "./expenses";
@@ -56,6 +56,12 @@ describe("출금 추천", () => {
 
   it("거래처 이름이 같고 미지급과 금액이 같으면 맨 앞", () => {
     expect(go("업체A")[0]).toMatchObject({ kind: "vendor", vendorId: "v1", score: 90 });
+  });
+  it("이름만 같고 금액이 안 맞으면 「한꺼번에 정리」에 미리 넣지 않는다", () => {
+    const s = go("업체A", {}, 777)[0];
+    expect(s).toMatchObject({ kind: "vendor", vendorId: "v1" });
+    expect(s.score).toBeGreaterThanOrEqual(ONE_TAP);
+    expect(s.score).toBeLessThan(BATCH);
   });
   it("예금주 이름·배운 이름으로도 찾는다", () => {
     expect(go("예금주나")[0]).toMatchObject({ vendorId: "v2", reason: "예금주가 같아요" });

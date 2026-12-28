@@ -1,4 +1,5 @@
 import { GUIDE_PICS_A } from "@/lib/guidePicsA";
+import { GUIDE_PICS_B } from "@/lib/guidePicsB";
 
 /**
  * 업무 길잡이의 화면 사진: 일감 id → 사진과 번호마다 할 말.
@@ -8,7 +9,7 @@ import { GUIDE_PICS_A } from "@/lib/guidePicsA";
 export type GuidePic = { file: string; title: string; marks: { n: number; say: string }[] };
 export type GuidePics = Record<string, GuidePic[]>;
 
-export const GUIDE_PICS: GuidePics = { ...GUIDE_PICS_A };
+export const GUIDE_PICS: GuidePics = { ...GUIDE_PICS_A, ...GUIDE_PICS_B };
 
 export const guidePicUrl = (file: string): string => `/guide/work/${file}`;
 export const picsOf = (id: string | null | undefined): GuidePic[] => (id && GUIDE_PICS[id]) || [];
