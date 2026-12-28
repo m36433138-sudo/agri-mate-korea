@@ -71,16 +71,10 @@ function useLocationNames() {
   });
 }
 
+/** 「26.11.26 18:40」 (한국 시각) */
 function formatDateTime(dateStr: string) {
-  return new Date(dateStr).toLocaleString("ko-KR", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    timeZone: "Asia/Seoul",
-  });
+  const k = new Date(new Date(dateStr).getTime() + 9 * 3_600_000).toISOString();
+  return `${k.slice(2, 10).replace(/-/g, ".")} ${k.slice(11, 16)}`;
 }
 
 function createMarkerIcon(color: string, clockIn: boolean) {
