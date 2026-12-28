@@ -27,7 +27,7 @@ import { mirrorVisit, type OnsiteVisit, type VisitInput } from "@/lib/onsiteVisi
 import { mirrorToSheet, sheetNameOf } from "@/lib/operationRows";
 import { db } from "@/components/partReceipts/receiptData";
 import { canMoveToOnsite, onsiteDefaultsFromRow, phoneDigits, pickCustomerByPhone, type OnsiteDefaults } from "@/lib/onsiteMove";
-import { FilterPick, PageHeader } from "@/components/page/PageParts";
+import { FilterPick, PageHeader, Segmented } from "@/components/page/PageParts";
 import { cn } from "@/lib/utils";
 import { type PrevOwner } from "@/lib/stockBoard";
 import { draftHasContent, repairChip, repairLinkState } from "@/lib/stockRepairs";
@@ -46,6 +46,11 @@ import { boardOtherMachine, type OtherMachine } from "@/lib/otherMachine";
 import { MoreMenu } from "@/components/page/MoreMenu";
 import { useOtherMachines } from "@/components/machines/otherMachineData";
 import { useOpenParam } from "@/hooks/useOpenParam";
+import { useSearchParams } from "react-router-dom";
+import { transitionHint, type JobStepKey } from "@/lib/boardJob";
+import { BoardJobDialog } from "@/components/operations/BoardJobDialog";
+import { DayBoard } from "@/components/operations/DayBoard";
+import { JobLineBar } from "@/components/operations/JobLineBar";
 
 type Branch = "전체" | "장흥" | "강진";
 
@@ -323,11 +328,20 @@ export default function OperationsDashboard() {
   const [noteRow, setNoteRow] = useState<SheetRow | null>(null);
   const [draftRow, setDraftRow] = useState<SheetRow | null>(null);
   const repairInput = useBoardRepairInput();
+  // 작업 챙기기(약속·진단·부품·확인·알리기) 창과 「하루 일감」 보기 (?view=day)
+  const [job, setJob] = useState<{ row: SheetRow; step?: JobStepKey } | null>(null);
+  const [params, setParams] = useSearchParams();
+  const dayView = params.get("view") === "day";
+  const setView = (v: "all" | "day") => setParams((p) => { const n = new URLSearchParams(p); if (v === "day") n.set("view", "day"); else n.delete("view"); return n; }, { replace: true });
   const [expandedReq, setExpandedReq] = useState<Set<string>>(new Set());
   const [logOpen, setLogOpen] = useState(false);
   useOpenParam("new", true, () => { setEditRow(null); setFormOpen(true); });
   // 다른 화면(수리 수정·중고 매물)에서 이 작업의 수리 내역으로 바로
   useOpenParam("row", !isLoading, (id) => { const r = allData.find((x) => x._id === id); if (r) setDraftRow(r); });
+  useOpenParam("job", !isLoading, (id) => {
+    const r = allData.find((x) => x._id === id);
+    if (r) setJob({ row: r }); else toast({ title: "이 작업은 작업현황판에 없어요", description: "출고 완료했거나 방문수리로 옮긴 일이에요." });
+  });
   // 보험수리 · 일반 수리 창 / 보험수리만 보기
   const [insRow, setInsRow] = useState<SheetRow | null>(null);
   const [insOnly, setInsOnly] = useState(false);
@@ -382,6 +396,8 @@ export default function OperationsDashboard() {
     const chip = repairChip({ state, count: list.length, status: getStatus(row), used: stockOf(row)?.machine_type === "중고기계" });
     return { hasDraft, posted: !hasDraft && !chip?.ask && (list.length > 0 || !!converted), chip };
   };
+  const jobRow = job && (allData.find((r) => r._id === job.row._id) ?? job.row);
+  const hint = confirmRow && confirmAction ? transitionHint(confirmRow, confirmAction.next) : null;
   const handleTransition = (row: SheetRow) => {
     const transition = STATUS_TRANSITIONS[getStatus(row)];
     if (!transition) return;
@@ -579,7 +595,9 @@ export default function OperationsDashboard() {
             <ShieldCheck className="h-4 w-4" />보험수리 {isLoading ? "–" : insuranceCount}
           </button>
         </div>
-        <div className="grid grid-cols-3 gap-2 md:grid-cols-6" role="group" aria-label="작업 단계">
+        <Segmented<"all" | "day"> label="보기" value={dayView ? "day" : "all"} onChange={setView} className="w-full sm:w-fit [&>button]:flex-1"
+          options={[{ value: "all", label: "전체 작업" }, { value: "day", label: "하루 일감" }]} />
+        {!dayView && <div className="grid grid-cols-3 gap-2 md:grid-cols-6" role="group" aria-label="작업 단계">
           {STATUS_ORDER.map(status => {
             const active = statusFilter === status;
             return (
@@ -595,8 +613,8 @@ export default function OperationsDashboard() {
               </button>
             );
           })}
-        </div>
-        {!isLoading && hasFilters && (
+        </div>}
+        {!isLoading && !dayView && hasFilters && (
           <div className="flex flex-wrap items-center gap-x-4 px-1 text-sm">
             <p role="status" className="font-semibold">{statusFilter === "전체" ? "선택한 작업" : statusFilter} {filtered.length}건</p>
             {statusFilter !== "전체" && <button type="button" onClick={() => setStatusFilter("전체")} className="min-h-10 font-medium text-primary hover:underline">전체 단계 {rowsFor("전체").length}건 보기</button>}
@@ -611,14 +629,18 @@ export default function OperationsDashboard() {
         </div>
       )}
 
-      {!isLoading && filtered.length === 0 && (
+      {!isLoading && dayView && (
+        <DayBoard rows={rowsFor("전체")} branch={branch} tech={techFilter} notesOf={(r) => getNotesForRow(r._branch, r._rowIndex)} onOpen={(row, step) => setJob({ row, step })} />
+      )}
+
+      {!isLoading && !dayView && filtered.length === 0 && (
         <div className="rounded-3xl border border-border/70 bg-card py-16 text-center text-sm text-muted-foreground">
           {hasFilters ? "조건에 맞는 작업이 없어요." : "진행 중인 작업이 없어요."}
         </div>
       )}
 
       {/* ── 넓은 화면: 표 ── */}
-      {!isLoading && filtered.length > 0 && (
+      {!isLoading && !dayView && filtered.length > 0 && (
         <div className="hidden xl:block rounded-2xl border border-border/70 bg-card card-shadow overflow-x-auto">
           <div
             className="grid text-[13px] font-medium text-muted-foreground border-b border-border/60 px-4 py-3"
@@ -705,6 +727,9 @@ export default function OperationsDashboard() {
                     onOnsite={canMoveOnsite && !row._machineId ? () => void openOnsite(row) : undefined}
                   />
                 </div>
+                <div className="px-4 pb-2.5 pl-[calc(104px+54px+1rem)]">
+                  <div className="max-w-xl"><JobLineBar slim row={row} notes={getNotesForRow(row._branch, row._rowIndex)} onOpen={(step) => setJob({ row, step })} /></div>
+                </div>
                 {reqExpanded && row.손님요구사항 && (
                   <div className="pr-4 pb-3 pl-[calc(104px+54px+1rem)]">
                     <div className="text-sm text-foreground/85 bg-muted/60 rounded-xl px-3.5 py-2.5 leading-relaxed whitespace-pre-wrap">
@@ -719,7 +744,7 @@ export default function OperationsDashboard() {
       )}
 
       {/* ── 휴대폰 · 태블릿: 카드 ── */}
-      {!isLoading && filtered.length > 0 && (
+      {!isLoading && !dayView && filtered.length > 0 && (
         <ul className="xl:hidden grid gap-2.5 md:grid-cols-2">
           {filtered.map((row, idx) => {
             const status = getStatus(row);
@@ -773,6 +798,7 @@ export default function OperationsDashboard() {
                     {reqExpanded ? <ChevronUp className="mt-1 h-4 w-4 shrink-0" /> : <ChevronDown className="mt-1 h-4 w-4 shrink-0" />}
                   </button>
                 )}
+                <JobLineBar row={row} notes={getNotesForRow(row._branch, row._rowIndex)} onOpen={(step) => setJob({ row, step })} />
                 <div className="pt-2 border-t border-border/60 mt-auto">
                   <RowActions
                     status={status}
@@ -808,6 +834,13 @@ export default function OperationsDashboard() {
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {hint && (
+            <div className="space-y-2 rounded-xl bg-amber-500/15 p-3 text-sm text-amber-900 dark:text-amber-100">
+              <p className="flex gap-1.5"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{hint.text}</p>
+              <Button type="button" size="sm" variant="outline" className="h-10 bg-card text-foreground" disabled={isMarking}
+                onClick={() => { setJob({ row: confirmRow!, step: hint.step }); setConfirmRow(null); setConfirmAction(null); }}>먼저 확인할게요</Button>
+            </div>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={isMarking}>취소</AlertDialogCancel>
             <AlertDialogAction onClick={handleConfirmTransition} disabled={isMarking}>
@@ -882,6 +915,11 @@ export default function OperationsDashboard() {
         notice={onsiteRow && <>기계를 들이지 않고 현장에서 고쳐요. 저장하면 <b>작업현황판에서 빠지고 방문수리에 들어가요</b>{onsiteRow.defaults.detail.includes("필요 부품") ? " (조달 메모는 요청 내용에 옮겨 적었어요)" : ""}.</>}
         onSave={(input) => moveToOnsite(input)}
       />
+
+      {job && jobRow && (
+        <BoardJobDialog key={job.row._id} row={jobRow} notes={getNotesForRow(jobRow._branch, jobRow._rowIndex)} step={job.step} onClose={() => setJob(null)}
+          onParts={() => setNoteRow(jobRow)} onInsurance={() => { setInsRow(jobRow); setJob(null); }} />
+      )}
 
       {noteRow && (
         <RepairNoteModal open={!!noteRow} onClose={() => setNoteRow(null)} row={noteRow} />

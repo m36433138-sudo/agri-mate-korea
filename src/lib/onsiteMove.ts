@@ -15,6 +15,7 @@ export function onsiteDefaultsFromRow(row: SheetRow, pendingNotes: string[] = []
   const address = t(row.주소) || t(row.위치);
   const detail = [
     t(row.손님요구사항),
+    t(row._diagnosis) ? `진단: ${t(row._diagnosis)}` : "",
     t(row.주소) && t(row.위치) && t(row.위치) !== t(row.주소) ? `위치: ${t(row.위치)}` : "",
     pendingNotes.map(t).filter(Boolean).length ? `필요 부품: ${pendingNotes.map(t).filter(Boolean).join(", ")}` : "",
     t(row.비고) ? `비고: ${t(row.비고)}` : "",

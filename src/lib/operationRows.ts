@@ -70,6 +70,17 @@ export function dbToSheetRow(r: any): SheetRow {
     _buyerId: r.buyer_customer_id || undefined,
     _buyerName: r.buyer?.name || undefined,
     _buyerPhone: r.buyer?.phone || undefined,
+    _promisedOn: r.promised_on || undefined,
+    _planOn: r.plan_on || undefined,
+    _diagnosis: r.diagnosis || undefined,
+    _quoteAmount: Number(r.quote_amount) || undefined,
+    _consent: r.quote_consent || undefined,
+    _consentHow: r.quote_consent_how || undefined,
+    _consentAt: r.quote_consent_at || undefined,
+    _consentBy: r.quote_consent_by || undefined,
+    _toldWhat: r.told_what || undefined,
+    _toldAt: r.told_at || undefined,
+    _toldBy: r.told_by || undefined,
   };
 }
 

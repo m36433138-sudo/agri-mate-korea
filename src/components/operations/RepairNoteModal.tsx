@@ -19,6 +19,7 @@ import EstimateDiagramPicker from "@/components/insurance/EstimateDiagramPicker"
 import type { EstimateItem } from "@/lib/insuranceEstimate";
 import ProcurePartDialog from "./ProcurePartDialog";
 import { NeedBadge, NoteStockLines, PartStockLine } from "./ProcureStock";
+import { NoteOrder } from "./NoteOrder";
 import { useProcureStock } from "./procureData";
 
 interface Props {
@@ -28,7 +29,7 @@ interface Props {
 }
 
 export function RepairNoteModal({ open, onClose, row }: Props) {
-  const { getNotesForRow, addNote, toggleDone, deleteNote } = useRepairNotes();
+  const { getNotesForRow, addNote, toggleDone, setOrder, deleteNote } = useRepairNotes();
   const [code, setCode] = useState("");
   const [qtyText, setQtyText] = useState("1");
   const [name, setName] = useState("");
@@ -187,7 +188,14 @@ export function RepairNoteModal({ open, onClose, row }: Props) {
                 <button onClick={() => handleToggle(note)} className="shrink-0 mt-0.5 text-muted-foreground hover:text-green-600 transition-colors">
                   <Circle className="h-4 w-4" />
                 </button>
-                <NoteBody view={parsed.get(note.id)} stock={stock} onLookup={() => setLookup(note)} />
+                <div className="min-w-0 flex-1">
+                  <NoteBody view={parsed.get(note.id)} stock={stock} onLookup={() => setLookup(note)} />
+                  <NoteOrder note={note} busy={setOrder.isPending} onArrived={() => void handleToggle(note)}
+                    onSave={async (orderedOn, expectedOn) => {
+                      try { await setOrder.mutateAsync({ id: note.id, orderedOn, expectedOn }); return true; }
+                      catch { toast({ title: "저장하지 못했어요", description: "잠시 후 다시 해 주세요.", variant: "destructive" }); return false; }
+                    }} />
+                </div>
                 <button onClick={() => handleDelete(note.id)} className="shrink-0 self-start mt-0.5 text-muted-foreground/50 hover:text-destructive transition-colors">
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
