@@ -264,13 +264,15 @@
 #### 보험수리 `/insurance-repairs` — `src/pages/InsuranceRepairs.tsx`, `src/components/insurance/`
 - **하는 일**:
   - 진행중·완료 목록
+  - 「청구하기」·「받은 돈」·청구 취소 (`?bill=<id>`)
   - 보험 견적 편집기 (`InsuranceEstimateEditor`: 도면에서 고르기, 부품번호 검색, 재고·위치)
   - 사진, 견적서 인쇄 (사업자·도장, 부가세 나눠 적기, 도면 페이지)
 - **연동**:
+  - 청구하면 보험사와 고객 원장에 한 줄씩 올라가고, 다 받으면 입금완료로 바뀌어요.
   - 작업현황판 줄과 연결돼요 (카드에 `BoardLinkChip`).
   - 부품 견적서도 같은 편집기를 써요.
-- **유지할 동작**: 진행중 카드의 ⋯ → 삭제. 견적 줄은 한 번에 통째로 바꿔 저장해요 (`replace_insurance_estimate_items`). 휴대폰에서 단계 버튼은 3칸씩 두 줄로 보여요(옆으로 밀지 않아요). 수리 창 위쪽 제목줄에는 이름만, 진행 단계 표시는 본문 첫 줄에 있어요.
-- **주의**: 보험 부품은 재고를 빼지 않아요.
+- **유지할 동작**: 진행중 카드의 ⋯ → 삭제. 건과 견적 줄은 한 번에 저장해요 (`save_insurance_repair`). 휴대폰에서 단계 버튼은 3칸씩 두 줄로 보여요(옆으로 밀지 않아요). 수리 창 위쪽 제목줄에는 이름만, 진행 단계 표시는 본문 첫 줄에 있어요.
+- **주의**: 보험 부품은 청구할 때 골라야만 재고에서 빠져요(기본 꺼짐). 청구완료·입금완료는 손으로 바꾸지 못하게 두세요.
 
 #### 에러코드 기록 `/error-codes` — `src/pages/ErrorCodeLog.tsx`, `src/components/errorCodes/`
 - **하는 일**:
@@ -348,6 +350,7 @@
     - 이 기계의 작업현황판 줄(지점·단계, 누르면 수리내역), 없으면 「작업현황판에 올리기」 (`MachineBoardWork`)
   - 「중고 입고」
   - 「손익·매출」 보드 (`?view=profit`)
+- **구매자 연결**: 「구매자 고객 연결」은 거래와 받은 돈까지 함께 이어요(되돌리기는 그 고객 원장의 기록). 판매 취소 창은 「어떻게 돌려줬어요?」를 물어요.
 - **연동**:
   - 「마켓에 올리기」는 market.gwangmun.com으로 나가는 공개 목록이에요 (`market-feed`).
   - 판매 처리는 같은 창 안에서 `MachineSaleDialog`를 열어요.
@@ -384,7 +387,7 @@
 
 #### 부품 판매 `/part-sales` — `src/pages/PartSalesPage.tsx`, `src/components/partSales/`
 - **하는 일**: 카운터 판매 (오늘·이번 달·지난 달·전체, 두 지점), 판매 상세, 거래명세서 인쇄, 「반납」
-- **연동**: 저장하면 재고가 빠지고 고객 원장에 올라가요. 판매 하나가 한 번에 저장돼요 (`create_part_sale`).
+- **연동**: 저장하면 재고가 빠지고 고객 원장에 올라가요. 판매 하나가 한 번에 저장돼요 (`create_part_sale`). 고객 없이 판 것은 「현장 손님」 장부에 들어가고, 상세의 「구매자 정하기」(`AssignBuyerDialog`)로 나중에 고객에게 이어요.
 - **유지할 동작**: 기간과 「조회 지점」은 휴대폰에서 두 줄로 나뉘어요. 판매 등록 창은 휴대폰에서 전체 화면이고 「판매 저장」은 위쪽 제목줄에 있어요(빠진 칸이 있으면 눌렀을 때 이유를 알려 줘요). 적던 것을 닫으면 버릴지 물어봐요.
 - **주의**: 판매를 지우면 재고와 그 자리에서 받은 돈도 되돌아가요. 지우기 전 확인은 남겨 주세요.
 
@@ -511,6 +514,7 @@
 
 #### 세무·마감 `/accounting` (관리자 또는 「세무·마감 조회」) — `src/pages/AccountingPage.tsx`, `src/lib/vatSummary.ts`, `src/lib/taxType.ts`, `src/components/accounting/MonthCloseBoard.tsx`, `src/lib/monthClose.ts`, `src/components/accounting/StockLedgerBoard.tsx`, `src/lib/stockLedger.ts`, `src/components/accounting/TaxExportBoard.tsx`, `src/lib/douzoneExport.ts`, `src/components/accounting/TaxInvoiceBoard.tsx`, `src/lib/hometaxExcel.ts`, `src/lib/taxReconcile.ts`
 - **하는 일**:
+  - 부가세·월마감·세무사 자료 위 「장부에 안 들어간 거래가 N건」 줄과 `?outside=1` 창. **유지할 것**: 저절로 넣지 않고 하나씩 고르기.
   - 위쪽 묶음은 **할 일**(지금 할 일·세무 달력) / **부가세**(집계·계산서·영세율·농민·지출 공제) / **사업자** / **장부**(월마감·재고 수불부·세무사 자료). 처음 열리는 곳은 「지금 할 일」이고 옛 `?tab=` 값은 모두 살아 있어요.
   - 세무·마감 `/accounting` 첫 화면 「지금 할 일」 (관리자·세무 조회): 이번 달 마감과 사업자별 부가세 순서 시작·이어 하기, 다가오는 세금 다섯, 정해 두면 편해지는 것(사업자 규칙, 모르는 거래, 세무사에게 물어볼 것), 그 아래 자세한 표로 가는 단추
   - 세무·마감 「세무 달력」 `?tab=calendar` (보기 = 세무 조회, 적기 = 관리자 또는 세무 조회 + 매입 등록): 2027-01-01 뒤 신고·납부 기한(휴일이면 다음 영업일)을 달마다. 「해당되는 일」에서 회사마다 켜고 끔, 줄을 눌러 자료 보냄/신고됨/냄과 금액. ⋯ 「기한 직접 넣기」
