@@ -44,11 +44,14 @@ export function DebtDialog({ customerId, onClose }: { customerId: string; onClos
 function Steps({ d, customerId }: { d: DebtDetail; customerId: string }) {
   const next = nextDebtStep(d);
   const [open, setOpen] = useState<DebtStep | null>(next.step);
+  // 한 일을 적으면 다음 할 일을 저절로 연다
+  useEffect(() => { setOpen(next.step); }, [next.step]);
   // 거래한 사람마다 종이가 따로다 (미수 함께)
   const debtors = d.people.filter((p) => d.claims.some((c) => c.debtor_id === p.id));
   const [who, setWho] = useState(debtors[0]?.id ?? customerId);
   const person = d.people.find((p) => p.id === who) ?? d.customer;
   const mine = d.claims.filter((c) => c.debtor_id === person.id);
+  const soon = d.claims.filter((c) => limitView(c, d.today).tone === "soon").map((c) => c.proof_until!).sort()[0];
   const [picked, setPicked] = useState<Set<string>>(() => new Set(freshClaims(d.claims, d.today).map(claimId)));
   const chosen = mine.filter((c) => picked.has(claimId(c)));
   const [coId, setCoId] = useState<string | null>(null), [co, setCo] = useState<PrintCompany | null>(null), [coOpen, setCoOpen] = useState(false);
@@ -66,6 +69,7 @@ function Steps({ d, customerId }: { d: DebtDetail; customerId: string }) {
     <section className="rounded-2xl bg-muted/50 p-4">
       <p className="text-sm text-muted-foreground">남은 돈</p><p className="text-2xl font-bold tabular-nums">{wonText(d.owed)}</p>
       <p className="mt-2 text-[15px] leading-relaxed [word-break:keep-all]"><b>지금 할 일: {list.find((s) => s.key === next.step)!.title}.</b> {next.why}</p>
+      {soon && <p className="mt-1 text-sm font-medium text-red-700 dark:text-red-300">{dot(soon)}에 시효가 끝날 수 있는 거래가 있어요. 연락만으로는 늘어나지 않으니 서명을 받거나 변호사와 상의하세요.</p>}
     </section>
     {debtors.length > 1 && <div className="space-y-1.5"><p className="text-sm font-medium">거래한 분이 여럿이에요. 연락과 종이는 거래한 본인에게만 해요.</p><div role="radiogroup" aria-label="거래한 분" className="flex flex-wrap gap-2">{debtors.map((p) => <Button key={p.id} role="radio" aria-checked={p.id === person.id} variant={p.id === person.id ? "default" : "outline"} className="h-11 rounded-full" onClick={() => setWho(p.id)}>{p.name}</Button>)}</div></div>}
     {!d.can && <p className="rounded-xl bg-muted px-3 py-2 text-sm text-muted-foreground">보기만 할 수 있어요. 적는 것은 미수금 관리 권한이 있어야 해요.</p>}
@@ -137,7 +141,7 @@ const Save = ({ busy, disabled, onClick, children }: { busy: boolean; disabled?:
 function Contact({ d, person, chosen, co }: StepProps) {
   const missed = [...d.promises].reverse().find((p) => p.on < d.today);
   const [tone, setTone] = useState<SmsTone>(missed ? "late" : d.events.some((e) => e.kind === "연락") ? "again" : "soft");
-  const amount = sumOpen(chosen);
+  const amount = sumOpen(chosen), left = sumOpen(d.claims.filter((c) => c.debtor_id === person.id)) - amount;
   const draft = smsText(tone, { name: person.name, amount, today: d.today, company: co?.company_name || "광문농기", promised: missed?.on });
   const [own, setOwn] = useState<string | null>(null), [on, setOn] = useState(d.today), [until, setUntil] = useState(""), [note, setNote] = useState("");
   const { put, busy } = useSaveEvent(person.id);
@@ -147,6 +151,7 @@ function Contact({ d, person, chosen, co }: StepProps) {
     {!chosen.length ? <Warn>골라 둔 거래가 없어요. 「얼마인지 보기」에서 체크하거나, 지난 거래뿐이면 변호사와 상의하세요.</Warn> : <>
       <div role="radiogroup" aria-label="문자 말투" className="flex flex-wrap gap-2">{SMS_TONES.map((t) => <Button key={t.value} role="radio" aria-checked={tone === t.value} variant={tone === t.value ? "default" : "outline"} className="h-11 rounded-full px-4" onClick={() => { setTone(t.value); setOwn(null); }}>{t.label}</Button>)}</div>
       <Textarea aria-label="문자 글" value={text} onChange={(e) => setOwn(e.target.value)} rows={6} maxLength={600} className="rounded-xl text-[15px]" />
+      {left > 0 && <p className="text-sm">고르지 않은 거래 {wonText(left)}은 이 글에서 뺐어요.</p>}
       <div className="grid grid-cols-3 gap-2">
         {([["전화", Phone, `tel:${tel}`], ["문자 앱", MessageSquare, `sms:${tel}?body=${encodeURIComponent(text)}`]] as const).map(([l, I, href]) => quiet || !tel ? <Button key={l} variant="outline" disabled className="h-12 gap-1.5 rounded-xl px-2"><I className="h-4 w-4" />{l}</Button>
           : <Button key={l} asChild variant="outline" className="h-12 gap-1.5 rounded-xl px-2"><a href={href}><I className="h-4 w-4" />{l}</a></Button>)}
