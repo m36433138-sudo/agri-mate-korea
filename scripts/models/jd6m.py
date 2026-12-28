@@ -380,7 +380,7 @@ P("ea-fuel", "mount", *[r for x in (880, 1030) for r in (K_.rbar((x, 700, 226), 
 P("ea-fuel", "guard", R.rbox(888, 1064, 376, 386, 470, 832, BLK, 4), *[R.rbox(x - 14, x + 14, 384, 640, 846, 852, BLK, 3) for x in (900, 1052)])
 P("ea-fuel", "pump", *tuck([*seat(R.fuel_pump(), (420, 640, 760, 830, -350, -280)), *R.band((500, 795, -315), (1, 0, 0), 31), *R.band((580, 795, -315), (1, 0, 0), 31), *seat(R.fuel_filter(), (252, 380, 860, 1120, -378, -260), "y")], 288))
 P("ea-fuel", "line", *tuck([*take("fuel_16"), *comp("fuelsys_E16", *range(4, 13))], 288))
-P("ea-fuel", "cooler", *seat(R.oil_cooler(), (-354, -322, 1080, 1230, -330, -60), "box"), *R.ac_line([(-300, 1180, -60), (-200, 1200, 60), (60, 1190, 110), (240, 1160, 124)], 9))
+P("ea-fuel", "cooler", *seat(R.oil_cooler(), (-354, -322, 1080, 1230, -230, 20), "box"), *R.ac_line([(-300, 1180, 20), (-200, 1200, 60), (60, 1190, 110), (240, 1160, 124)], 9))
 P("ea-fuel", "heater", *[r.move(760, 860, -330) for r in R.heater()])
 P("ea-cold", "aid", *[r.move(210, 905, -205) for r in seat0(R.heater(110), 1.1, False)])
 P("ea-cold", "water", *seat(R.block_heater(), (420, 640, 804, 920, 124, 300)))
@@ -418,7 +418,7 @@ P("el-gps", "screen", *[r.turn((0, 1, 0), 180).turn((0, 0, 1), 16).move(1420, 18
 P("el-gps", "link", *cbox(1900, 2020, 2310, 2350, 240, 360, BLK), yd(5, 2350, 2440, BLK, 1960, 300, 8))
 P("el-gps", "wire", *loomp([(1110, 2430, 60), (1160, 2340, 220), (1158, 2200, 500), (1190, 1500, 510), (1500, 1300, 420)], 8, 16))
 P("el-gps", "cup", spin([(30, 1500), (40, 1500), (46, 1610), (52, 1610), (52, 1616), (42, 1616), (34, 1506), (30, 1506)], BLK, (1560, 0, -470), (0, 1, 0), 26), bar((1560, 1540, -470), (1560, 1540, -560), 30, 12, BLK))
-P("el-ecu", "unit", *[r.turn((0, 0, 1), 90).move(-420, 976, 145) for r in seat0(R.ecu(230, 180, 46))], *[r.move(2240, 1250, -330) for r in R.ecu(230, 110, 44)], *[r.move(1840, 1250, -330) for r in R.ecu(170, 110, 44)])
+P("el-ecu", "unit", *[r.turn((0, 0, 1), 90).move(-400, 1118, 96) for r in seat0(R.ecu(230, 180, 46))], *[r.move(2240, 1250, -330) for r in R.ecu(230, 110, 44)], *[r.move(1840, 1250, -330) for r in R.ecu(170, 110, 44)])
 P("el-ecu", "fuse", *[r.move(2250, 1330, 240) for r in R.fuse_box()], *[r.move(2330, 1362, 210 + k * 34) for k in range(2) for r in R.relay_()])
 P("el-ecu", "conn", *[g for i, (n, k) in enumerate(((12, 1.0), (6, 0.8), (4, 0.62), (2, 0.5))) for g in [r.move(2060 + i * 92, 1300, 60 + (i % 2) * 70) for r in seat0(R.plug_(n, (R.B, (0.42, 0.43, 0.45), (0.20, 0.30, 0.52), R.B)[i]), k, False)]], own=True)
 P("el-ecu", "link", *[r.move(2020, 2470, 300) for r in R.ecu(120, 100, 36)], own=True)
@@ -621,9 +621,9 @@ P("ri-link", "lift", *both_(*[r.move(2915, 815, 330) for r in R.lift_link(730)])
 P("ri-link", "stab", *both_(*aim(R.sway_chain(620), (2600, 420, 150), (3180, 420, 350))))
 P("ri-link", "sway", *both_(*aim(R.turnbuckle(380), (2600, 400, 200), (2960, 340, 290))))
 P("ri-link", "pin", *[g for i in range(3) for g in (R.turned([(0, 432), (24, 432), (24, 444), (15, 446), (15, 548), (11, 562), (0, 562)], ZN, (2960 + i * 70, 520, 0), (0, 0, 1), 26, 2), ringed(24, 3, ZN, (2960 + i * 70, 548, 540), (1, 0, 0), 22, 6))], own=True)
-P("ri-link", "cable", wire([(3340, 520, 356), (3300, 800, 380), (3080, 1200, 420), (2960, 1500, 420)], 5, BLK), yd(16, 1490, 1540, RED, 2960, 420, 14, 5))
+P("ri-link", "cable", wire([(3240, 470, 352), (3190, 700, 352), (3010, 960, 330), (2850, 1130, 300)], 5, BLK), yd(16, 1130, 1176, RED, 2846, 300, 14, 5))
 P("ri-link", "valve", *valve(2560, 2660, 560, 620, -360, -1, 1), *lines([(2600, 620, -360), (2680, 800, -400), (2800, 900, -340)], r=7))
-P("ri-link", "quick", *both_(R.out_([(3300, 430), (3300, 960), (3340, 1000), (3380, 960), (3380, 430)], 38, BLK, [(3340, 520, 15), (3340, 900, 12)], 6, (0, 0, 330)), R.out_([(3370, 420), (3420, 420), (3450, 460), (3440, 540), (3410, 540), (3408, 480), (3370, 480)], 38, BLK, [], 3, (0, 0, 330))), R.rbox(3308, 3372, 950, 1012, -350, 350, BLK, 5), R.out_([(3330, 1000), (3420, 1000), (3440, 1040), (3430, 1086), (3400, 1086), (3398, 1046), (3330, 1060)], 70, BLK, [], 3, (0, 0, -35)))
+P("ri-link", "quick", *both_(R.out_([(3300, 430), (3300, 960), (3340, 1000), (3380, 960), (3380, 430)], 38, BLK, [(3340, 520, 15), (3340, 900, 12)], 6, (0, 0, 330)), R.out_([(3370, 420), (3420, 420), (3450, 460), (3440, 540), (3410, 540), (3408, 480), (3370, 480)], 38, BLK, [], 3, (0, 0, 330))), R.rbox(3308, 3372, 950, 1012, -350, 350, BLK, 5), R.out_([(3330, 1000), (3420, 1000), (3440, 1040), (3430, 1086), (3400, 1086), (3398, 1046), (3330, 1060)], 70, BLK, [], 3, (0, 0, -35)), own=True)
 P("ri-link", "sensor", *sens((2700, 500, 240), (0.2, 0.3, 1)))
 P("ri-link", "strap", *both_(R.sweep(curve([(2960, 470, 300), (2990, 620, 300), (2930, 760, 300)], 24), 9, RUBBER, 10), ringed(15, 4, ZN, (2930, 772, 300), (0, 0, 1), 22, 6), ringed(15, 4, ZN, (2960, 458, 300), (0, 0, 1), 22, 6)))
 P("ri-pto", "out", *[r.move(2775, 640, 0) for r in seat0(R.pto_shaft(), 1.0, False)])
@@ -650,7 +650,7 @@ P("ri-hitch", "pickup", *both_(R.rbox(2560, 3140, 300, 360, 48, 88, R.G_, 5)), *
 P("ri-hitch", "wagon", *[r.move(2920, 510, 0) for r in seat0(R.hitch_ball(90), 1.0, False)], R.rbox(2830, 3000, 446, 508, -50, 50, R.G_, 6))
 P("ri-hitch", "lift", *both_(*aim([r.turn((0, 0, 1), -90) for r in R.turnbuckle(300)][:0] + R.turnbuckle(540), (2880, 900, 110), (3060, 370, 90))))
 P("ri-hitch", "valve", *valve(2560, 2680, 420, 490, 240, 1, 1), *lines([(2620, 490, 250), (2660, 640, 260), (2640, 900, 250)], r=8))
-P("ri-hitch", "control", *plug((2900, 960, 120), (0.4, 1, 0.2), 20), *loomp([(2900, 950, 120), (2760, 960, 200), (2600, 1040, 260)], 7, 16), box(3014, 3032, 1330, 1400, 640, 700, BLK, 6), xd(12, 3030, 3040, YEL, 1366, 670, 14, 2))
+P("ri-hitch", "control", *plug((2900, 960, 120), (0.4, 1, 0.2), 20), *loomp([(2900, 950, 120), (2760, 960, 200), (2600, 1040, 260)], 7, 16), box(3040, 3058, 1396, 1466, 624, 668, BLK, 6), xd(12, 3056, 3066, YEL, 1432, 646, 14, 2))
 P("ri-hitch", "guard", *[r.move(2816, 840, 0) for r in seat0(R.pto_guard(), 0.9, False)])
 P("ri-tbr", "valve", *seat(R.air_valve(), (2560, 2680, 1140, 1260, 180, 310)))
 P("ri-tbr", "coupler", *[r.move(2880, 1010, 235 + k * 100) for k, c in enumerate(((0.80, 0.09, 0.07), (0.88, 0.70, 0.06))) for r in seat0(R.air_coupler(c), 1.0, False)], R.rbox(2828, 2842, 950, 1070, 180, 390, BLK, 3))
@@ -730,8 +730,8 @@ P("ch-ffen", "plate", box(-90, 90, 1180, 1190, 640, 800, BLK, 4), *cap_((150, 11
 P("ch-ffen", "kit", *brk((260, 1220, 720), 90, 80, 90), *bolts([(330 + i * 36, 1200, 720) for i in range(3)], (0, 1, 0), 12, 40), own=True)
 P("ch-tool", "box", *K_.tool_box())
 P("ch-tool", "chock", *[r.move(2520, 1130, -430) for r in seat0(R.chock_(), 0.95, False)])
-P("ch-tool", "smv", planar([(-140, -120), (140, -120), (170, -80), (26, 170), (-26, 170), (-170, -80)], (2462, 1340, -380), (0, 0, 1), (0, 1, 0), 6, RED), planar([(-105, -95), (105, -95), (0, 95)], (2469, 1340, -380), (0, 0, 1), (0, 1, 0), 4, AMBER))
-P("ch-tool", "refl", *both_(*[r.move(2984, 1400, 730) for r in seat0(R.reflector_(), 0.9)]))
+P("ch-tool", "smv", planar([(-140, -120), (140, -120), (170, -80), (26, 170), (-26, 170), (-170, -80)], (2462, 1340, -170), (0, 0, 1), (0, 1, 0), 6, RED), planar([(-105, -95), (105, -95), (0, 95)], (2469, 1340, -170), (0, 0, 1), (0, 1, 0), 4, AMBER))
+P("ch-tool", "refl", *both_(*[r.move(3056, 1420, 806) for r in seat0(R.reflector_(), 0.9)]))
 P("ch-tool", "plug", *[g for x, k in ((2300, 1.0), (2400, 0.72)) for g in [r.move(x, 1230, 500) for r in seat0(R.hydr_plug(), k, False)]], own=True)
 
 # ── 캐빈 겉 ──
@@ -745,7 +745,7 @@ P("cb-frame", "mat", flat([(960, -500), (960, 500), (1300, 600), (2300, 560), (2
 P("cb-frame", "fender", *both_(K_.rear_fender(RX, RY)), lid=True)
 P("cb-frame", "wide", *both_(*K_.rear_wide(RX, RY)), lid=True)
 P("cb-frame", "susp", *both_(cylinder((2360, 860, 420), (2360, 1080, 420), 30, BLK, 0.5, 0.6), *acc((2300, 860, 340), 0.7)), *[tint(r, {COAT: BLK}) for r in take("cabframe_305")])
-P("cb-frame", "splash", *both_(K_.wheel_house(RX, RY)))
+P("cb-frame", "splash", *both_(*K_.wheel_house(RX, RY)))
 P("cb-frame", "support", *brk((2060, 1180, -420), 240, 110, 120))
 P("cb-frame", "uphol", *both_(*K_.pillar_trim()))
 P("cb-frame", "cover", box(1300, 1500, 1100, 1110, -300, 300, BLK, 4), *both_(*K_.sill_cover()))
@@ -838,7 +838,7 @@ P("os-hyd", "rock", *take("armrest_250"), *[g for g in (yd(24, 1760, 1778, BLK, 
 P("os-hyd", "lever", *[g for k, c in enumerate(((0.80, 0.09, 0.07), (0.88, 0.70, 0.06), (0.12, 0.45, 0.18), (0.13, 0.135, 0.15))) for g in ([r.move(2060 + k * 0, 1720, -520 + k * 38) for r in R.finger_lever(c)])])
 P("os-hyd", "cable", *take("scvlever_281"))
 P("os-hyd", "switch", *[r.move(1800, 1766, -380) for r in R.rocker_switch(4)], *[g for k in range(2) for g in (R.turned([(0, 0), (20, 0), (21, 3), (17, 20), (0, 22)], (0.12, 0.122, 0.13), (2000 + k * 60, 1766, -380), (0, 1, 0), 26, 3), bar((2000 + k * 60, 1788, -380), (2000 + k * 60, 1788, -364), 4, 2, (0.88, 0.89, 0.90), (0, 1, 0)))])
-twin("os-hyd", "remote", *R.remote_((2966, 1500, 700)))
+twin("os-hyd", "remote", *R.remote_((3062, 1430, 706)))
 P("os-hyd", "creep", *R.shift_lever((2120, 1240, 420), (0.95, 0.45, 0.1)))
 P("os-hyd", "hand", *seat(R.hand_brake(), (1723, 2010, 1229, 1532, 330, 390)))
 P("os-hyd", "cover", box(1940, 2180, 1690, 1698, -600, -500, BLK, 4), *cap_((2220, 1694, -550), (0, 1, 0), 22, BLK), own=True)
@@ -921,19 +921,14 @@ def pictures():
 
 # 조립한 모습에서 어느 쪽으로 돌려도 겉으로 안 보이는 것 (26방향에서 재 보았다): 이름에 _in을 붙여, 전체를 볼 때는 그리지 않는다
 INNER = set("""
-e-block_crank e-block_piston e-block_cam e-block_balancer e-block_pulley e-head_rocker e-head_valve e-head_head e-gear_lift e-gear_lift-2 e-gear_house e-gear_wheel e-gear_plate e-gear_mount
-e-oil_stick e-oil_pump e-oil_cooler e-oil_fill e-oil_vent e-water_pump e-water_pulley e-water_thermo e-water_inlet e-water_belt e-water_belt-2 e-fuel_pump e-fuel_inj e-air_turbo e-air_exh e-air_egr
-e-air_intake e-air_dpf e-elec_alt e-elec_harness e-elec_aid e-elec_sensor e-elec_sensor-2 ea-cool_rad ea-cool_fan ea-cool_belt ea-cool_cac ea-cool_oil ea-cool_vent ea-cool_duct ea-cool_ac ea-ac_comp
-ea-ac_cond ea-ac_sensor ea-air_cleaner ea-air_hose ea-air_heater ea-exh_pipe ea-fuel_cooler ea-cold_aid ea-cold_fuel el-batt_alt el-batt_sensor el-lamp_work el-lamp_work_r el-ecu_mount el-wire_engine
-el-wire_trans el-wire_socket-2 el-wire_switch dt-pq_direct dt-pq_input dt-pq_planet dt-pq_pbrake dt-pq_clutch dt-pq_output dt-pq_pinion dt-pq_filter dt-pq_park dt-pq_shift dt-pq_creeper dt-pq_sensor
-dt-range_shaft dt-range_pinion dt-range_shift dt-range_park dt-range_sensor dt-gear_clutch dt-gear_shaft dt-gear_shift dt-gear_house dt-gear_valve dt-gear_pbrake dt-gear_pinion dt-gear_park
-dt-gear_pedal dt-gear_ctrl dt-ivt_hydro dt-ivt_shaft dt-ivt_clutch dt-ivt_ctrl dt-ivt_ctrl-2 dt-ivt_guard dt-opt_creeper dt-opt_shaft dt-opt_ujoint dt-opt_clutch dt-opt_shift dt-opt_valve
-dt-opt_sensor dt-opt_lock dt-mfwd_clutch dt-mfwd_clutch-2 dt-mfwd_cover dt-mfwd_brake dt-mfwd_oil dt-oil_line dt-oil_gauge dt-oil_gauge-2 dt-wire_plug dt-wire_adapter ra-axle_axle ra-axle_axle_r
-ra-axle_final ra-diff_gear ra-diff_house ra-diff_lock ra-diff_oil ra-diff_baffle ra-diff_sensor ra-brake_disk ra-brake_line ra-brake_bleed ra-brake_bleed-2 ra-hand_lever ra-hand_disk ra-hand_line
-fa-axle_diff fa-axle_flange fa-axle_joint fa-axle_joint_r fa-shaft_shaft fa-shaft_susp fa-steer_unit fa-tls_mount hy-pump_pump hy-pump_drive ri-lift_shaft ri-lift_valve ri-lift_sensor ri-lift_link
-ri-link_sensor ri-pto_clutch ri-pto_gear ri-pto_shift ri-pto_gauge-2 ri-pto_valve ri-pto_sensor-2 ri-pto_oil ri-tbr_comp fi-hitch_mount fi-hitch_acc fi-hitch_valve fi-pto_clutch fi-pto_pulley
-fi-pto_elec fi-pto_parts ch-hood_cover cb-trim_elec cb-ac_filter cb-ac_filter_r cb-ac_comp cb-ac_cond cb-seat_susp cb-seat_air cb-seat_belt cb-seat_base os-cons_key os-cons_console os-cons_power
-os-cons_cable os-pedal_button os-shift_lever os-shift_cable os-shift_pto os-shift_console os-shift_unit os-shift_switch os-hyd_creep
+cb-ac_filter cb-ac_filter_r cb-seat_air cb-seat_base ch-ww_mount_r dt-gear_clutch dt-gear_pbrake dt-gear_pedal dt-gear_pinion dt-gear_shift dt-ivt_ctrl dt-ivt_hydro dt-ivt_shaft
+dt-mfwd_clutch dt-oil_gauge dt-oil_gauge-2 dt-opt_clutch dt-opt_lock dt-opt_sensor dt-opt_shaft dt-opt_shift dt-opt_valve dt-pq_clutch dt-pq_direct dt-pq_output dt-pq_park dt-pq_pbrake
+dt-pq_pinion dt-pq_planet dt-pq_sensor dt-pq_shift dt-range_park dt-range_pinion dt-range_sensor dt-range_shift e-air_turbo e-block_balancer e-block_cam e-block_crank e-block_piston
+e-elec_aid e-elec_alt e-elec_sensor e-elec_sensor-2 e-elec_starter e-fuel_line e-gear_lift e-gear_lift-2 e-head_head e-head_rocker e-head_valve e-oil_cooler e-oil_fill e-oil_pump e-oil_vent
+e-water_belt e-water_inlet e-water_pulley e-water_pump e-water_thermo ea-ac_cond ea-ac_sensor ea-air_cleaner ea-cool_belt el-batt_alt el-batt_fuse el-batt_horn el-gps_link el-lamp_wire
+fa-axle_diff fa-axle_joint fa-shaft_susp fa-steer_harness fa-steer_unit fi-hitch_valve fi-pto_parts fi-pto_shaft-2 fi-pto_valve os-cons_accel os-cons_clutch os-hyd_creep os-pedal_clutch
+os-shift_lever-2 os-shift_unit ra-axle_axle ra-axle_axle_r ra-brake_bleed ra-brake_bleed-2 ra-brake_valve ra-diff_baffle ra-diff_gear ra-diff_house ra-diff_oil ra-diff_sensor ra-hand_disk
+ri-lift_link ri-lift_sensor ri-pto_clutch ri-pto_gauge-2 ri-pto_gear ri-pto_oil ri-pto_sensor-2 ri-pto_shift ri-pto_valve
 """.split())
 named = {n: re.sub(r"(-\d+)?$", r"_in\1", n, count=1) if n in INNER else n for n in mesh2}
 
