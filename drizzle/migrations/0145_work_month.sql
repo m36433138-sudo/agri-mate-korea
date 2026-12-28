@@ -79,7 +79,7 @@ BEGIN
   END IF;
   IF _was IS DISTINCT FROM p_level THEN
     PERFORM public._payroll_say('볼 사람 바꿈', (SELECT id FROM public.employees WHERE user_id = p_user ORDER BY created_at LIMIT 1), NULL,
-      coalesce(public._actor_name(p_user), '이름 없음') || ': ' || coalesce(_was, '없음') || ' → ' || coalesce(p_level, '없음'));
+      coalesce(public._actor_name(p_user), '이름 없음') || ': ' || CASE _was WHEN 'view' THEN '보기' WHEN 'edit' THEN '고치기' WHEN 'owner' THEN '주인' ELSE '없음' END || ' → ' || CASE p_level WHEN 'view' THEN '보기' WHEN 'edit' THEN '고치기' WHEN 'owner' THEN '주인' ELSE '없음' END);
   END IF;
   RETURN public.payroll_viewer_list();
 END $$;

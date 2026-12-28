@@ -128,7 +128,7 @@ describe.skipIf(!hasFullDb)("근태 확정 SQL", () => {
     expect(await lvl(STAFF)).toBe("edit"); expect((await src(STAFF)).people.length).toBe(3);
     expect(await db.refused(() => db.as(CLERK, "SELECT public.set_payroll_viewer($1, 'edit')", [CLERK]))).toMatch(/적어도 한 사람/);
     expect(await db.refused(() => db.as(CLERK, "SELECT public.set_payroll_viewer($1, 'view')", [GUEST]))).toMatch(/직원 계정만/);
-    const list = (await db.as(CLERK, "SELECT public.payroll_viewer_list() AS r"))[0].r; expect(list.viewers).toHaveLength(2); expect(list.log[0].note).toMatch(/직원C: 없음 → edit/);
+    const list = (await db.as(CLERK, "SELECT public.payroll_viewer_list() AS r"))[0].r; expect(list.viewers).toHaveLength(2); expect(list.log[0].note).toMatch(/직원C: 없음 → 고치기/);
     await db.as(CLERK, "SELECT public.set_payroll_viewer($1, NULL)", [STAFF]); expect(await lvl(STAFF)).toBeNull();
     expect(await db.q("SELECT count(*)::int AS n FROM public.audit_log WHERE table_name LIKE 'payroll%' OR table_name LIKE 'work%'")).toEqual([{ n: 0 }]);
   });

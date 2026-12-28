@@ -76,7 +76,6 @@ function Month({ month }: { month: string }) {
             closed && s.can && { label: "확정 풀기", icon: Undo2, disabled: !!s.closing!.locked, onSelect: () => setOpen({ t: "reopen" }) }]} />
         </div>
         {!closed && !s.unknown.length && !total && !early && s.can && <Button className="mt-4 h-[52px] w-full rounded-2xl text-base font-bold sm:w-auto sm:min-w-64" disabled={confirm.isPending || !list.length} onClick={save}>{confirm.isPending && <Loader2 className="mr-2 h-5 w-5 animate-spin" />}{monthShort(month)} 근태 확정</Button>}
-        {closed && back && <Button asChild className="mt-4 h-12 rounded-2xl px-6 text-base font-bold"><a href={`/flow/${back}`}>{flow ? `「${flow}」로 돌아가기` : "순서로 돌아가기"}</a></Button>}
         {closed && s.closing!.locked && <p className="mt-2 text-[13px] text-muted-foreground">{s.closing!.locked}</p>}
       </Card>
 
