@@ -716,7 +716,7 @@ P("ch-ww", "valve", *[r.move(RX, RY + 430, 960) for r in R.tire_valve()], own=Tr
 P("ch-ww", "cast", *[r.move(RX, RY, 1200) for r in R.wheel_weight(340, 90)], own=True)
 P("ch-hood", "hood", *both_(*flat_([K_.hood_top(), K_.hood_low(), K_.hood_liner(), K_.grille(), K_.fog()])), lid=True)
 twin("ch-hood", "side", *flat_([K_.hood_side(), K_.side_mesh(), K_.louvres(), K_.louvres("low")]), lid=True)
-P("ch-hood", "badge", *both_(K_.stripe()), K_.lettering(), K_.lettering(right=True), lid=True)
+P("ch-hood", "badge", *both_(K_.stripe()), lid=True)
 P("ch-hood", "support", *[tube([(x, 900, -w), (x, h - 70, -w), (x, h, -w + 90), (x, h, w - 90), (x, h - 70, w), (x, 900, w)], 14, BLK, 60, 12) for x, w, h in ((820, 296, 1620), (120, 292, 1560))], *both_(K_.rbar((-440, 1000, 140), (-400, 1420, 140), 40, 12, BLK, 3, (1, 0, 0))))
 P("ch-hood", "lift", *both_(*aim(R.gas_strut(440), (240, 1180, 290), (520, 1500, 290))), *[r.move(-400, 1130, 0) for r in R.latch_()], wire([(-420, 1120, 10), (-200, 1300, 200), (400, 1400, 290), (780, 1420, 296)], 5, BLK))
 P("ch-hood", "guard", *both_(tube([(-620, 1000, 280), (-800, 1010, 280), (-790, 1300, 280), (-680, 1380, 260)], 17, BLK, 80, 12)), *[tube([(x, y, -280), (x, y, 280)], 12, BLK, 0, 10) for x, y in ((-800, 1100), (-796, 1200))], own=True)
