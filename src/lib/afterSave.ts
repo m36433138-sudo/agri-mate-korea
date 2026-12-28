@@ -33,7 +33,7 @@ export type LedgerFact = {
 export type Common = { ledger: LedgerFact | null; balance: number | null; switchDate: string | null };
 
 export type SavedFacts =
-  | (Common & { kind: "machine_sale"; machineId: string; model: string; buyerId: string | null; buyerName: string | null; price: number; date: string; firstService: boolean; units: string[]; tradeIn: { id: string; model: string; price: number } | null })
+  | (Common & { kind: "machine_sale"; machineId: string; model: string; buyerId: string | null; buyerName: string | null; price: number; date: string; firstService: boolean; /** 본기계라 인수증·신고 같은 마무리가 있다 */ closing?: boolean; units: string[]; tradeIn: { id: string; model: string; price: number } | null })
   | (Common & { kind: "machine_return"; machineId: string; model: string; customerId: string | null; customerName: string | null; refund: number; date: string; used: boolean; tradeBack: string[] })
   | { kind: "machine_in"; id: string; model: string; from: "new" | "trade_in"; used: boolean; repairs: number; /** 중고 인수: 전 주인, 보상 중고로 이은 판매의 기계 */ owner?: string | null; soldModel?: string | null }
   | (Common & { kind: "repair"; id: string; machineId: string | null; model: string; ownerId: string | null; ownerName: string | null; date: string; total: number; free: boolean; stock: boolean; parts: { branch: string; kinds: number }[]; paid: number })
@@ -99,10 +99,11 @@ export function savedView(f: SavedFacts, can: SavedCan): SavedView {
         balance: balanceOf(f),
         next: [
           ...act(can.money && f.ledger && !f.ledger.walkin && (f.balance ?? 0) > 0, "받은 돈 넣기", payPath(f.buyerId ?? f.ledger?.accountId ?? "")),
+          ...act(can.machines && f.closing, "판매 마무리 이어서 하기", `/machines/${f.machineId}?closing=1`),
           ...act(f.tradeIn && can.machines, "받은 중고 사진·가격 넣기", `/used-machines?machine=${f.tradeIn?.id}`),
           ...act(f.buyerId, "거래 원장 보기", ledgerPath(f.ledger?.accountId ?? f.buyerId!)),
           ...act(!buyer, "기계 보기", `/machines/${f.machineId}`),
-        ].slice(0, 3),
+        ].slice(0, 4),
         ...(can.machines ? { undo: { label: "잘못 눌렀어요 · 판매 취소", to: `/machines/${f.machineId}?cancelsale=1` } } : {}),
       };
     }

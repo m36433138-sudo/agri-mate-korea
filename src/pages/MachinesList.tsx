@@ -33,6 +33,7 @@ import { cn } from "@/lib/utils";
 import { kindOf, matchesKind, needsSerialCheck, type KindFilter } from "@/lib/machineKind";
 import { todayKst } from "@/lib/kstDate";
 import { useOpenParam } from "@/hooks/useOpenParam";
+import { FilingStrip } from "@/components/machines/MachineFilings";
 
 const CLASSIFICATIONS = ["농업용트랙터", "콤바인", "이앙기", "기타"];
 
@@ -206,6 +207,7 @@ export default function MachinesList() {
         }
       />
       {canSell && <SellMachinePicker open={sellOpen} onOpenChange={setSellOpen} />}
+      <FilingStrip enabled={canSell} isAdmin={isAdmin} />
 
       <div role="search" aria-label="기계 검색" className="space-y-2">
         <SearchField value={search} onChange={setSearch} placeholder="모델·제조번호·키 번호·고객·제조사" />

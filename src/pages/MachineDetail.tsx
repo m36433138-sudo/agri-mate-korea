@@ -32,6 +32,7 @@ import { TradeInDialog } from "@/components/machines/TradeInDialog";
 import { TradeLinkDialog, type LinkTarget } from "@/components/machines/TradeLinkDialog";
 import { useTradePartners } from "@/components/machines/tradeLinkData";
 import { SaleProfitCard } from "@/components/machines/SaleProfitCard";
+import { SaleClosingCard } from "@/components/machines/SaleClosingCard";
 import { mistakenSale, saleEventLabel } from "@/lib/machineSale";
 import { useOpenParam } from "@/hooks/useOpenParam";
 import { useUsedListingFor, manwon } from "@/components/used/usedData";
@@ -133,6 +134,10 @@ export default function MachineDetail() {
   useOpenParam("cancelsale", !!machine && canEditSales && !isOtherMachine(machine.machine_type), () => setCancelOpen(true));
   // 팔았다가 그날 다시 들인 기계 (대개 잘못 누른 판매)
   const slip = machine?.status === "재고중" ? mistakenSale(salesHistory) : null;
+
+  // 판매 마무리: 팔린 본기계의 마지막 판매
+  const lastSale: string | null = machine?.status === "판매완료" && !isOtherMachine(machine.machine_type) && kindOf(machine as never) === "본기계"
+    ? [...(salesHistory ?? [])].filter((h) => h.event_type === "sale").sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0]?.id ?? null : null;
 
   const hash = useServiceJump(!!machine && !repairsLoading && !historyLoading && !unitsLoading);
   const requested = repairIdFromHash(hash);
@@ -309,6 +314,8 @@ export default function MachineDetail() {
           <MachinePhotoManager machineId={machine.id} />
         </CardContent>
       </Card>
+
+      {canEditSales && lastSale && <SaleClosingCard key={lastSale} historyId={lastSale} />}
 
       {canSeeProfit && salesHistory && (
         <SaleProfitCard machine={machine} history={salesHistory} repairs={repairs as never} canEdit={canEditSales} canFixDate={canFixSaleDate} />

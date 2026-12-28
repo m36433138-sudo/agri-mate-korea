@@ -62,8 +62,8 @@ export async function loadFacts(input: SavedInput): Promise<SavedFacts> {
   switch (input.kind) {
     case "machine_sale": {
       const [m, h] = await Promise.all([
-        one<{ id: string; model_name: string; machine_type: string; classification: string | null; manufacturer: string | null; sale_date: string | null; customer_id: string | null }>(
-          db.from("machines").select("id, model_name, machine_type, classification, manufacturer, sale_date, customer_id").eq("id", input.machineId).maybeSingle()),
+        one<{ id: string; model_name: string; machine_type: string; classification: string | null; manufacturer: string | null; sale_date: string | null; customer_id: string | null; kind: string }>(
+          db.from("machines").select("id, kind, model_name, machine_type, classification, manufacturer, sale_date, customer_id").eq("id", input.machineId).maybeSingle()),
         lastEvent(input.machineId, "sale"),
       ]);
       const [c, units, trade] = await Promise.all([
@@ -75,7 +75,7 @@ export async function loadFacts(input: SavedInput): Promise<SavedFacts> {
       ]);
       return {
         kind: "machine_sale", ...c, machineId: m.id, model: m.model_name, buyerId: h.to_customer_id, buyerName: h.to?.name ?? null, price: num(h.price), date: h.event_date,
-        firstService: isFirstServiceTarget(m), units, tradeIn: trade ? { id: input.tradeInId!, model: trade[0].model_name, price: num(trade[1].price) } : null,
+        firstService: isFirstServiceTarget(m), closing: m.kind === "본기계", units, tradeIn: trade ? { id: input.tradeInId!, model: trade[0].model_name, price: num(trade[1].price) } : null,
       };
     }
     case "machine_return": {
