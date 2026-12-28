@@ -1,20 +1,24 @@
-import { Box3, BufferAttribute, BufferGeometry, DirectionalLight, Matrix4, Mesh, PerspectiveCamera, Raycaster, Scene, Sphere, Vector2, Vector3 } from "three";
+import { Box3, BufferAttribute, BufferGeometry, DirectionalLight, Matrix4, Mesh, PerspectiveCamera, Raycaster, Scene, Sphere, Vector2, Vector3, type InterleavedBufferAttribute } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { edgeLines } from "@/lib/meshEdges";
+import { evenNormals } from "@/lib/meshNormals";
 import type { Bounds, Vec } from "@/lib/model3d";
 import { dropModel, fetchModel } from "@/lib/modelFiles";
 import { restEngine, takeEngine, type Engine, type Kit } from "./engine";
 import { addFinish } from "./look";
+import { FLOOR } from "./ground";
 import { SOLID } from "./shade";
-import { KEY, SPREAD, rays, type Ray } from "./studio";
+import { KEY, rays, type Ray } from "./studio";
 
 export const M = 0.001;             // 모형은 m, 규칙은 mm
 const FOV = 28;
 const EASE = 550;
-/** 멈추면 겹쳐 그릴 장면의 수 (느린 기기) · 멈추고 기다릴 시간(ms) · 겹치는 데 쓸 시간(ms) */
-const STILLS = 32, STILLS_SLOW = 12, REST = 140, ENOUGH = 2500;
+/** 멈추면 모을 빛의 수 (느린 기기) · 겹칠 장면의 수 · 멈추고 기다릴 시간(ms) · 빛을 모으는 데 쓸 시간(ms) */
+const RAYS = 48, RAYS_SLOW = 20, FRAMES = 12, REST = 140, ENOUGH = 1800;
+/** 빛을 모을 때 그림자의 번짐: 넓게 번져야 겹친 그림자의 층이 보이지 않는다 */
+const BLUR = 3.5, BLUR_WIDE = 7;
 /** 위쪽 단추(보는 자리·처음 각도로)가 차지하는 높이(px): 모형과 번호표는 그 아래에 둔다 */
 export const TOP = 52;
 
@@ -32,6 +36,13 @@ export function boundsOf(g: BufferGeometry, m: Matrix4): Bounds {
   return { min: mm(b.min), max: mm(b.max) };
 }
 
+/** 법선을 면의 넓이로 다시 셈한다 (lib/meshNormals.ts) */
+function even(g: BufferGeometry) {
+  const p = g.getAttribute("position"), n = g.getAttribute("normal");
+  if (!p || !n || !g.index) return;
+  const raw = (a: typeof p) => { const mix = a as InterleavedBufferAttribute; return mix.data ? [mix.data.array, mix.data.stride, mix.offset] as const : [(a as BufferAttribute).array, a.itemSize, 0] as const; };
+  g.setAttribute("normal", new BufferAttribute(evenNormals(p.count, g.index.array, ...raw(p), ...raw(n), raw(p)[0] instanceof Float32Array ? 0 : 1), 4, true));
+}
 async function readParts(file: string): Promise<Source[]> {
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await fetchModel(file), ""), out: Source[] = [];
   dropModel(file);
@@ -39,6 +50,7 @@ async function readParts(file: string): Promise<Source[]> {
   gltf.scene.traverse((o) => {
     if (!(o as Mesh).isMesh) return;
     const geometry = (o as Mesh).geometry as BufferGeometry, matrix = o.matrixWorld.clone();
+    even(geometry);
     addFinish(geometry, o.name);
     out.push({ name: o.name, geometry, matrix, box: boundsOf(geometry, matrix) });
   });
@@ -68,8 +80,10 @@ export abstract class Stage {
   /** 사진관 조명이 돌아간 각도. 사진기를 따라 돈다 */
   private yaw = NaN;
   private yawed = 0;
+  /** 유리가 든 조각 */
+  private panes: Mesh[] = [];
   private resting = 0;
-  private stack: { rays: Ray[]; k: number; since: number } | null = null;
+  private stack: { rays: Ray[]; used: number; frames: number; since: number } | null = null;
   /** 지금 보이는 것들의 모습. 달라졌을 때만 그림자를 다시 만든다 */
   private pose = "";
   /** 이어서 그린 앞 장면들 사이의 시간(ms) */
@@ -99,8 +113,10 @@ export abstract class Stage {
     this.scene.environment = this.engine.env;
     this.scene.environmentIntensity = 0.45;   // 비치는 몸통(ghost·shell)만 쓴다. 나머지는 look.ts가 직접 읽는다
     this.sun.castShadow = true;
+    this.sun.layers.enable(SOLID);
+    this.sun.layers.enable(FLOOR);
     this.sun.shadow.mapSize.set(2048, 2048);
-    this.sun.shadow.radius = 2.2;
+    this.sun.shadow.radius = BLUR;
     this.scene.add(this.sun, this.sun.target, this.engine.ground.group);
     this.controls = new OrbitControls(this.camera, el);
     this.controls.enableDamping = !this.calm;
@@ -263,6 +279,11 @@ export abstract class Stage {
     this.on.frame();
     if (!this.move && this.ready && this.engine.still.able) this.resting = window.setTimeout(this.settleDown, REST);
   };
+  /** 화소의 자리를 한 칸 안에서 조금 옮긴다 */
+  private shift(n: number) {
+    const { w, h } = this.size, px = 1 / this.engine.renderer.getPixelRatio();
+    this.camera.setViewOffset(w, h, (((n * 0.7548776662) % 1) - 0.5) * px, (((n * 0.5698402909) % 1) - 0.5) * px, w, h);
+  }
   /** 겹쳐 그리던 것을 그만둔다 */
   private wake() {
     clearTimeout(this.resting);
@@ -270,33 +291,46 @@ export abstract class Stage {
     this.stack = null;
     this.camera.clearViewOffset();
     this.engine.shared.uFine.value = 0;
-    this.engine.shared.uSpread.value = SPREAD.rest;
     this.engine.ground.fine(false);
+    this.sun.shadow.radius = BLUR;
     this.yaw = NaN;
   }
-  /** 멈춰 있으면 빛의 방향과 화소의 자리를 조금씩 바꾸어 여러 장을 겹친다: 부드러운 그림자, 매끈한 가장자리 */
+  /** 멈춰 있으면 사방의 빛을 하나씩 비추어 모은 뒤(화면은 그대로), 그 빛으로 그린 장면을 겹치며 스며들듯 바꾼다 */
   private settleDown = () => {
     if (this.gone || this.raf || this.move) return;
-    const { renderer, still, slow, shared, ground } = this.engine;
-    this.render(false);   // 처음 장면은 바로 앞에 그린 것과 같다 (그린 것은 화면에 넘기면 지워진다)
-    still.begin();
-    this.stack = { rays: rays(slow ? STILLS_SLOW : STILLS), k: 0, since: performance.now() };
-    shared.uFine.value = 1;
-    shared.uSpread.value = SPREAD.floor;
-    ground.fine(true);
+    const { renderer, still, slow, shared, ground } = this.engine, all = rays(slow ? RAYS_SLOW : RAYS);
+    const s = this.stack = { rays: all, used: 0, frames: 0, since: performance.now() };
     const step = () => {
       this.raf = 0;
-      const s = this.stack;
-      if (this.gone || !s) return;
-      const { dir, color } = s.rays[s.k], { x, y } = renderer.getDrawingBufferSize(new Vector2());
-      s.k++;
-      this.light(dir, color);
-      renderer.shadowMap.needsUpdate = true;
-      this.camera.setViewOffset(x, y, ((s.k * 0.7548776662) % 1) - 0.5, ((s.k * 0.5698402909) % 1) - 0.5, x, y);
-      renderer.render(this.scene, this.camera);
-      const last = s.k >= s.rays.length || (s.k >= STILLS_SLOW && performance.now() - s.since > ENOUGH), k = Math.min(1, s.k / Math.min(16, s.rays.length));
-      still.put(last ? 1 : k * k * (3 - 2 * k));
-      if (last) this.wake(); else this.raf = requestAnimationFrame(step);
+      if (this.gone || this.stack !== s) return;
+      if (s.used < all.length && (s.used < RAYS_SLOW || performance.now() - s.since < ENOUGH)) {
+        if (!s.used) { still.clear(); ground.clear(); this.sun.shadow.radius = BLUR_WIDE; }
+        for (let i = slow ? 1 : 2; i && s.used < all.length; i--) {
+          const { dir, color } = all[s.used++];
+          this.light(dir, color);
+          renderer.shadowMap.needsUpdate = true;
+          for (const m of this.panes) m.castShadow = s.used % 3 !== 0;   // 짙은 유리: 빛을 셋 가운데 하나만 들인다
+          this.shift(s.used);
+          still.gather(this.scene, this.camera);
+          ground.gather(this.scene);
+        }
+      } else {
+        if (!s.frames) {   // 처음 장면은 화면에 있는 것과 같다 (그린 것은 화면에 넘기면 지워지므로 다시 그린다)
+          this.sun.shadow.radius = BLUR;
+          this.camera.clearViewOffset();
+          this.yaw = NaN;
+          this.render(false);
+          still.begin();
+          shared.uFine.value = 1;
+          ground.fine(true, all.slice(0, s.used).reduce((a, r) => a + r.dir.y * r.color[1], 0) / s.used);
+        }
+        const k = ++s.frames / FRAMES;
+        this.shift(s.frames);
+        renderer.render(this.scene, this.camera);
+        still.put(k * k * (3 - 2 * k));
+        if (s.frames >= FRAMES) { this.wake(); return; }
+      }
+      this.raf = requestAnimationFrame(step);
     };
     this.raf = requestAnimationFrame(step);
   };
@@ -317,12 +351,13 @@ export abstract class Stage {
     return true;
   }
   private render(light: boolean) {
-    const { renderer, shade, ground } = this.engine, { solid, lit, near } = this.kit, own: Mesh[] = [];
+    const { renderer, shade, ground } = this.engine, { solid, lit, near, pane } = this.kit, own: Mesh[] = [];
+    this.panes = [];
     let pose = this.grounded ? "g" : "";
     this.scene.updateMatrixWorld();
     this.scene.traverseVisible((o) => {
       const m = o as Mesh;
-      if (!m.isMesh || (m.material !== solid && m.material !== lit && m.material !== near)) { if (m.isMesh) m.layers.disable(SOLID); return; }
+      if (!m.isMesh || (m.material !== solid && m.material !== lit && m.material !== near)) { if (m.isMesh) m.layers.disable(SOLID); if (m.material === pane) { m.castShadow = false; this.panes.push(m); } return; }
       own.push(m);
       const e = m.matrixWorld.elements;
       pose += `${m.id},${e[12].toFixed(4)},${e[13].toFixed(4)},${e[14].toFixed(4)};`;
@@ -349,12 +384,13 @@ export abstract class Stage {
   }
   /** 사진관 조명을 사진기 쪽으로 돌린다. 느린 기기에서 돌리는 동안은 반사만 따라오고 그림자는 멈춘 뒤에 */
   private follow(light: boolean) {
-    const { shared, renderer } = this.engine, v = this.looking(), flat = Math.hypot(v.x, v.z), { center, radius } = this.around;
+    const { shared, renderer, ground } = this.engine, v = this.looking(), flat = Math.hypot(v.x, v.z), { center, radius } = this.around;
     // 거의 바로 위에서 내려다보면 방향이 휙휙 바뀐다: 그때는 있던 자리에 둔다
     const yaw = flat < v.length() * 0.05 ? (Number.isNaN(this.yaw) ? this.yawed : this.yaw) : Math.atan2(-v.z, v.x);
     this.yawed = yaw;
     shared.uTurn.value.set(Math.cos(yaw), Math.sin(yaw));
     shared.uAbout.value.set(center.x, center.y, center.z, 0.36 / (radius || 1));
+    shared.uStand.value.set(ground.group.position.y, ground.group.visible ? 1 / (radius || 1) : 0);
     if (Math.abs(yaw - this.yaw) < 0.01 || (light && !Number.isNaN(this.yaw))) return;
     this.yaw = yaw;
     this.light(KEY.dir, KEY.color);
@@ -372,7 +408,6 @@ export abstract class Stage {
     s.bias = -0.0004;
     this.sun.updateMatrixWorld();
     this.sun.target.updateMatrixWorld();
-    this.engine.ground.under(dir.y);
   }
 
   dispose() {

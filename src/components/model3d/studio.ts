@@ -75,7 +75,7 @@ function spreads() {
 export const SPREAD = spreads();
 
 const halton = (i: number, b: number) => { let r = 0, k = 1; for (let n = i; n > 0; n = Math.floor(n / b)) { k /= b; r += k * (n % b); } return r; };
-/** 멈췄을 때 겹쳐 그릴 장면마다의 빛: 등과 하늘을 밝기만큼 고루 나눈 방향들. 앞에서 몇 개만 써도 고르다 */
+/** 멈췄을 때 하나씩 비춰 볼 빛: 등과 하늘을 밝기만큼 고루 나눈 방향들. 앞에서 몇 개만 써도 고르다 */
 export function rays(count: number): Ray[] {
   const sky = SKY.map((s) => s * 2 * Math.PI) as Ray["color"], all = [...LAMPS.map((l) => whole(l).color), sky], bright = all.map((c) => (c[0] + c[1] + c[2]) / 3), sum = bright.reduce((a, b) => a + b, 0), used = all.map(() => 0);
   return Array.from({ length: count }, (_, i) => {

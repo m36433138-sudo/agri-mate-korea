@@ -42,7 +42,7 @@ function build(): Engine {
   pm.dispose();
   room.traverse((o) => { if (o instanceof Mesh) { o.geometry.dispose(); o.material.dispose(); } });
   const engine: Engine = {
-    renderer, env, shared, shade: new Shade(renderer, shared), ground: new Ground(renderer), still: new Still(renderer), slow: false, lost: false,
+    renderer, env, shared, shade: new Shade(renderer, shared), ground: new Ground(renderer), still: new Still(renderer, shared), slow: false, lost: false,
     kit(name) {
       let k = kits.get(name);
       if (!k) kits.set(name, k = newKit(shared));
