@@ -298,6 +298,7 @@
 - **주의**:
   - 원장의 줄 순서, 잔액 계산, 「이월 조정」 표시 줄은 `src/lib/customerLedger.ts`가 정해요. 화면에서 다시 계산하지 마세요.
   - 합치기·분리는 되돌리기 어려워서 관리자만 해요.
+- 거래 기록이 있는 고객은 잔액이 0이어도 지워지지 않아요. 두 번 등록된 고객은 「다른 고객과 합치기」. 기록이 있는 직원도 지워지지 않아요(`employee_delete_check`, 사용자 관리 「퇴사 처리」).
 
 #### 기계관리 `/machines` → 기계 상세 `/machines/:id` — `MachinesList.tsx`, `MachineDetail.tsx`, `src/components/machines/`
 - **하는 일**:
@@ -526,7 +527,13 @@
 - **주의**: 지문 엑셀은 저장소에 넣지 않아요. 계산 규칙은 `src/lib/fingerprintAttendance.ts`, `sheetTimes.ts`에 있어요.
 
 #### 초과근무 `/dashboard/overtime` — `src/pages/OvertimeDashboard.tsx`
-- **하는 일**: 출퇴근 기록으로 오전·오후 초과 시간과 이번 달·올해 누적 보기, 지급 정리 (`OvertimePayoutPanel`)
+- **하는 일**: 지문 도장으로 센 연장 시간 보기, 초과수당 확인 서명
+- **기능**
+  - 「연장 시간」(`?tab=time`, `OvertimeTime`): 달 고르기(마지막 일요일에서 끊음), 주마다 연장, 날마다 들어온·나간 시각, 고친 날·확인할 날, 지문이 어디까지 올라왔는지. 직원은 자기 것만(`my_fingerprint`), 관리자는 모두(지점·순서 고르기)
+  - 「시트와 다른 날」: 직원은 이 화면에서 보기만, 관리자는 인사관리 「지문 근태」로 가요. 「내 시트 열기」는 구글 시트의 자기 탭
+  - 「수당 확인·서명」(`?tab=pay`, `OvertimePayoutPanel`): 「인사관리」 시트의 달별 탭. 서명은 본인만, 「지급했어요」는 관리자만. 금액이 바뀌면 표시하고 다시 서명
+  - 관리자: 접어 둔 「옛 출퇴근 기록」(`attendance_records`, 보기만)
+- **주의**: 출근·퇴근 버튼은 없앴어요. 다시 만들지 마세요. 서명과 지급은 다른 일이에요. 직원에게 남의 금액·도장이 가지 않게 서버(`hr-overtime-sheet`, `my_fingerprint`)가 골라요.
 
 #### 업체관리 `/vendors` → `/vendors/:id` — `VendorsList.tsx`, `VendorDetail.tsx`
 - **하는 일**: 거래처, 미지급 잔액 (`vendor_balances`), 출금
@@ -546,7 +553,7 @@
 | 앱·알림 설정 `/app-settings` | `AppSettings.tsx` | 앱 설치(APK 링크), 알림 켜기, 「나에게 시험 알림 보내기」, 관리자 「직원 알림 현황」(`StaffPushOverview`: 직원마다 받는 중·알림 안 감·안 켬, 기기 수, 마지막 받은 날), 출장 위치 공유 켜기·끄기 |
 | 휴지통 `/trash` | `TrashPage.tsx` | 지운 묶음 되살리기. 직원은 자기가 지운 것만 보여요. |
 | 지식베이스 `/knowledge` | `KnowledgeBase.tsx`, `components/knowledge/*` | 정비서·카탈로그 책장. 책을 누르면 전체 화면으로 넘겨 봐요(`?d=책&p=쪽`, 뒤로 가기로 닫힘): PC는 두 쪽 펼침, 휴대폰은 밀어서, 확대·쪽 번호·목차·쪽 모아 보기·책 안에서 찾기·쪽 글. 책장 검색칸은 책 이름과 책 내용을 같이 찾아요. 「책 올리기」·이름 바꾸기·지우기는 `manage_knowledge`만. 올리기는 쪽마다 나눠 올리고 이어 올릴 수 있어요. 선명하게 다시 그린 쪽(배선도·회로도)은 그 그림이 먼저 나오고 「원본」을 누르면 스캔한 그대로 보여요. AI 어시스턴트 답변의 책 버튼이 이 주소로 와요. |
-| 위치 이력 `/location-history` (관리자) | `LocationHistory.tsx` | 직원 위치 기록 |
+| 위치 이력 `/location-history` (관리자) | `LocationHistory.tsx` | 출근·퇴근 버튼을 쓰던 때 남은 위치 (새로 쌓이지 않아요) |
 | 변경 기록 `/audit` (관리자) | `AuditLog.tsx` | 누가 무엇을 바꿨는지 |
 | AI 사용량 `/ai-usage` (관리자) | `AiUsage.tsx` | 하루 한도·예산(사진으로 부품 찾기는 한 사람 하루 횟수를 따로), 사람·기능·날짜별 금액, 「기능마다 쓰는 AI」(최고/꼼꼼/기본, 이유, 한 번 평균 금액. 정하는 곳은 `supabase/functions/_shared/aiModels.ts`) |
 | 사용자 관리 `/users` (관리자) | `UserManagement.tsx` | 계정·권한 (`PermissionsDialog`: 위험 권한 「주의」 배지와 확인), 「권한 한눈에」. 직원 주민번호는 가린 값만 보이고 「보기」 20초(`employee_resident_masked`/`get_employee_resident`, 열람 기록). 수정 창에서는 바꿀 때만 적어요. 재직을 끄면 그 계정은 직원 자료를 못 봐요. |
