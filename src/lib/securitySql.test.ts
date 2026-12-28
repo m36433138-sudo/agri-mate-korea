@@ -48,7 +48,7 @@ describe.skipIf(!hasFullDb)("데이터베이스 보안 약속", () => {
   });
   it("화면이 부르는 DEFINER 함수에 EXECUTE(이어 붙인 SQL)가 없다", async () => {
     expect(await names(now, `SELECT p.proname FROM pg_proc p WHERE ${OURS} AND p.prosecdef AND has_function_privilege('authenticated', p.oid, 'EXECUTE') AND p.prosrc ~* '\\mexecute\\M'`)).toEqual([]);
-    expect((await names(old, `SELECT p.proname FROM pg_proc p WHERE ${OURS} AND p.prosecdef AND has_function_privilege('authenticated', p.oid, 'EXECUTE') AND p.prosrc ~* '\\mexecute\\M'`)).sort()).toEqual(["ask_diagram_parts", "flow_board", "management_overview", "restore_deleted"]);
+    expect((await names(old, `SELECT p.proname FROM pg_proc p WHERE ${OURS} AND p.prosecdef AND has_function_privilege('authenticated', p.oid, 'EXECUTE') AND p.prosrc ~* '\\mexecute\\M'`)).sort()).toEqual(["_bank_sees_payroll", "ask_diagram_parts", "flow_board", "management_overview", "restore_deleted"]);
   });
   it("보관함마다 파일 크기 한도가 있고, 공개 보관함은 사진만 받는다", async () => {
     expect(await names(now, "SELECT id FROM storage.buckets WHERE file_size_limit IS NULL OR (public AND allowed_mime_types IS NULL)")).toEqual([]);
