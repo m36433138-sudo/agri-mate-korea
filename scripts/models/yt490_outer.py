@@ -65,7 +65,7 @@ def flood(o, d, W=136, H=88, deep=54, up=(0, 1, 0), body=CAP):
     k = H * 0.185
     for a, b in [(i * 2.2, 0) for i in (-1, 0, 1)] + [(i * 2.2, s_ * 1.75) for i in (-0.5, 0.5) for s_ in (-1, 1)]:
         c = o + d * 9.6 + u * a * k * 0.98 + v * b * k * 0.86
-        out += [spin([(k * 0.86, 0), (k * 0.86, 1.8), (k * 0.66, 2.6)], CHROME, c, d, 14), spin([(k * 0.66, 2.2), (k * 0.5, 4.2), (0, 5.4)], (0.62, 0.70, 0.80), c, d, 14, True)]
+        out += [spin([(k * 0.86, 0), (k * 0.86, 1.8), (k * 0.66, 2.6)], CHROME, c, d, 14), spin([(k * 0.66, 2.2), (k * 0.5, 4.2), (0, 5.4)], (0.70, 0.745, 0.79), c, d, 14, True)]
     return join(out)
 
 
@@ -95,7 +95,7 @@ def lug_tyre(R, W, r0, lugs, lug, flat, wide=1.0):
         for r, z, w in side_:
             zi = h * 0.86
             rows.append([(rr * math.cos(a0 + dw / rr), rr * math.sin(a0 + dw / rr), s * zz) for rr, dw, zz in ((r - 4, w / 2 + 3, zi), (r, w / 2, z - 4), (r, w / 2 - 4, z), (r, -w / 2 + 4, z), (r, -w / 2, z - 4), (r - 4, -w / 2 - 3, zi))])
-        out.append(mould(rows, CAP))
+        out.append(mould(rows, CAP, vote=True))
     r = join(out)
     p = r.p.copy()
     k = np.clip((-p[:, 1] - flat * 0.80) / (R - flat * 0.80), 0, 1) * np.clip((np.hypot(p[:, 0], p[:, 1]) - r0) / 60, 0, 1)
@@ -272,7 +272,7 @@ def rfender():
         sec = [(580 - w, -58 - w * 0.52), (580 - w + 3, -44 - w * 0.52), (580 - w + 12, -34 - w * 0.50), (578, -9), (590, -3)]
         inn.append([(x + v[0] * o, y + v[1] * o, z) for z, o in sec])
     out += [shellm(inn, TRED)]
-    out += [side([(2300, 1782), (2452, 1816), (2560, 1730), (2560, 1560), (2400, 1560)], 566, 572, TRED)]
+    out += [side([(2300, 1782), (2452, 1816), (2560, 1730), (2560, 1560), (2400, 1560)], 566, 572, PLAS)]
     low = [inn[-1][0], (inn[-1][0][0] - 40, inn[-1][0][1] - 54, inn[-1][0][2])]
     out += [grid([[inn[-1][3], inn[-1][1], inn[-1][0]], [np.add(inn[-1][3], (-26, -34, 0)), np.add(inn[-1][1], (-26, -34, 0)), low[1]]], TRED, (0.6, -0.8, 0))]
     e = np.array([red[-1], [(x - 22, y - 28, z) for x, y, z in red[-1]]])
@@ -371,17 +371,23 @@ WR = through([(1128, 598), (1240, 612), (1458, 620), (1676, 624), (2112, 620), (
 SECR = [(0, 1.0, 0), (0.30, 1.0, -4), (0.50, 1.0, -11), (0.535, 1.0, -17), (0.70, 1.0, -26), (0.83, 1.0, -40), (0.875, 1.0, -48), (0.908, 1.0, -62), (0.93, 0.62, -30), (0.985, 0.40, 0), (1.0, 0.36, 0), (1.0, 0.33, 0), (0.988, 0.28, 0), (0.975, 0.03, 0), (0.968, 0.0, 0), (0.94, 0.0, 0)]
 
 
-def roofsec(x, yt, yb, w, bow=0.0, squash=1.0):
+def roofsec(x, yt, yb, w, bow=0.0, squash=1.0, nose=0.0):
+    """지붕의 단면. nose(0~1)는 앞 끝: 모서리가 둥글게 물러나고 옆의 접힌 선이 하나로 모인다."""
     h = yt - yb
-    half = [(x - bow * (1 - k * k), yb + h * min(1, q) + d * squash * min(1, h / 150), w * k) for k, q, d in SECR]
+    m = min(1, h / 150) ** (1 + nose)
+    half = []
+    for i, (k, q, d) in enumerate(SECR):
+        if nose and i >= 8:
+            k, q = k + (1 - k) * nose if i < 14 else k, q + (0.5 - q) * nose * (0.7 if i < 13 else 0)
+        half.append((x - bow * (1 - k * k) + nose * 62 * max(0, (k - 0.72) / 0.28) ** 2.6, yb + h * min(1, q) + d * squash * m, w * k))
     half = [(a, min(b, half[max(i - 1, 0)][1] if i else b), c) for i, (a, b, c) in enumerate(half)]
     return [(a, b, -c) for a, b, c in half[:0:-1]] + half
 
 
 def roof():
-    top = [roofsec(1142, 2574, 2570, 594, 44, 0.2), roofsec(1129, 2582, 2572, 598, 46, 0.4), roofsec(1124, 2596, 2574, 600, 46, 0.6), roofsec(1128, 2609, 2576, 602, 46, 0.7), roofsec(1144, 2621, 2574, 604, 46, 0.8)]
-    for x in np.r_[np.linspace(1180, 1440, 6), np.linspace(1500, 2632, 12)]:
-        top.append(roofsec(x, float(YT(x)), float(YB(x)), float(WR(x)), 46 * (1 - ramp(1144, 1440, x)), 1.0))
+    top = [roofsec(1140, 2574, 2570, 590, 44, 0.2, 1.0), roofsec(1127, 2581, 2571, 596, 46, 0.4, 1.0), roofsec(1122, 2596, 2572, 599, 46, 0.5, 1.0), roofsec(1126, 2610, 2573, 601, 46, 0.6, 1.0), roofsec(1141, 2622, 2572, 603, 46, 0.7, 0.96)]
+    for x in np.r_[np.linspace(1178, 1440, 7), np.linspace(1500, 2632, 12)]:
+        top.append(roofsec(x, float(YT(x)), float(YB(x)), float(WR(x)), 46 * (1 - ramp(1144, 1440, x)), 1.0, 1 - float(ramp(1130, 1300, x))))
     out = [shellm(top, TRED)]
     # 앞 챙 밑의 검은 등판: 등이 들어앉는다
     zs = np.linspace(-1, 1, 13)
@@ -396,11 +402,12 @@ def roof():
     # 뒤쪽 검은 부분: 뒤로 갈수록 넓어지고, 뒷면은 아래로 갈수록 앞으로 기운다
     st = [(2628, 2500, 0), (2632, 2506, -4), (2690, 2566, -3), (2760, 2640, -2), (2822, 2706, 0), (2842, 2728, 0)]
     rows = [roofsec(x, float(YT(x)) + q, yb, float(WR(x)) + (0 if i else -6), 0, 1.0) for i, (x, yb, q) in enumerate(st)]
+    rows = [[(x - 34 * k * (z / 610) ** 2, y - 46 * k * abs(z / 610) ** 2.4, z) for x, y, z in r] for k, r in zip((0, 0.02, 0.25, 0.6, 0.9, 1.0), rows)]
     out += [shellm(rows, PLAS)]
-    low = [[(r[0][0] + 1, r[0][1], z) for z in np.linspace(r[0][2], r[-1][2], 9)] for r in rows]
+    low = [[(r[0][0] + 1 + 34 * k * (1 - (z / 610) ** 2), r[0][1] + 46 * k * (1 - abs(z / 610) ** 2.4), z) for z in np.linspace(r[0][2], r[-1][2], 17)] for k, r in zip((0, 0.02, 0.25, 0.6, 0.9, 1.0), rows)]
     out += [grid(low, PLAS, (0.7, -0.7, 0)), quad([(rows[-1][i][0], rows[-1][i][1], rows[-1][i][2]) for i in range(len(rows[-1]))], PLAS, (1, 0, 0))]
     o, v = np.array((2606.0, 2486, 0)), np.array((214, 238, 0.0)) / np.linalg.norm((214, 238))
-    out += [rbox(o + v * 150, (0, 0, -1), v, 760, 170, [(-6, -4), (6, 0), (10, 4)], 30, PLAS), *[rbox(o + v * (92 + i * 29) + np.array((0.74, -0.67, 0)) * 10, (0, 0, -1), v, 640, 9, [(-1, 0), (6, 1)], 3, CAP) for i in range(5)]]
+    out += [rbox(o + v * 150, (0, 0, -1), v, 760, 170, [(-6, -4), (6, 0), (10, 4)], 30, PLAS), *[rbox(o + v * (92 + i * 29) + np.array((0.74, -0.67, 0)) * 14, (0, 0, -1), v, 640, 9, [(-1, 0), (6, 1)], 3, CAP) for i in range(5)]]
     # 왼쪽 뒤의 공기구멍: 검은 판에 가로 살
     def wall(x, q):                                      # 옆면의 자리: q 0 아래 접힌 선 → 1 위 모서리
         r = roofsec(x, float(YT(x)), float(YB(x)), float(WR(x)))[len(SECR) - 1:]

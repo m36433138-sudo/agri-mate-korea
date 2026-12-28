@@ -38,7 +38,7 @@ def quad(p, color, out=None):
     return Raw(p, np.tile(n, (len(p), 1)), color, t)
 
 
-def mould(rows, color, close=True, cap=True):
+def mould(rows, color, close=True, cap=True, vote=False):
     """단면들을 이은 덩어리: 완만한 모서리는 이어 보이고 꺾인 곳은 각지게. 단면마다 점의 수가 같다."""
     g = np.array(rows, float)
     m, k = g.shape[:2]
@@ -51,6 +51,10 @@ def mould(rows, color, close=True, cap=True):
             if n @ ((a + b + c + d) / 4 - (cen[i] + cen[i + 1]) / 2) < 0:
                 n = -n
             fn[i, j] = n / max(np.linalg.norm(n), 1e-9)
+    if vote:                                             # 심하게 비틀린 덩어리: 바깥쪽을 면마다가 아니라 전체의 감긴 방향으로 정한다
+        raw = np.array([[np.cross(g[i + 1, (j + 1) % k] - g[i, j], g[i + 1, j] - g[i, (j + 1) % k]) for j in range(fn.shape[1])] for i in range(m - 1)])
+        q = raw / np.maximum(np.linalg.norm(raw, axis=2, keepdims=True), 1e-9)
+        fn = q * (1 if (fn * q).sum() > 0 else -1)
     p, nn, t = [], [], []
     for i in range(m - 1):
         for j in range(fn.shape[1]):
@@ -406,14 +410,55 @@ def shift(x=0.0, y=0.0, z=0.0, sz=1.0):
     return m
 
 
-FIT = {**{f"ecu_E{i}": shift(y=90) for i in (19, 20, 21, 22)}, "oilcooler_199": shift(sz=0.86), "radiator_2": shift(sz=0.93), "radiator_19": shift(sz=0.93), "aircleaner_20": shift(sz=0.90), "hoodframe_235": shift(sz=0.92), "scr_E24": shift(x=-46)}
+FIT = {**{f"ecu_E{i}": shift(y=90) for i in (21, 22)}, "oilcooler_199": shift(sz=0.76), "radiator_2": shift(sz=0.77), "radiator_19": shift(sz=0.75), "oilcooler_198": shift(sz=0.80), "condenser_320": shift(y=36, sz=0.74), "hoodframe_234": shift(sz=0.84), "meter_339": shift(x=190, y=-40), "aircleaner_20": shift(sz=0.90), "hoodframe_235": shift(sz=0.92), "ecu_E19": shift(x=70, y=90, z=-30), "ecu_E20": shift(x=70, y=90, z=-40), "scr_E24": shift(x=-46, y=-62)}
+TUCK = ("harness_205", "condenser_320", "fuel_16", "radiator_2", "radiator_19")     # 보닛 앞쪽의 밑단 밖으로 나온 자리만 안으로 눌러 넣는 조각
 
 
-def dress():
-    """yt490.py가 다 그린 뒤 겉 조각을 새것으로 바꾼다."""
-    for name in ("bonnet_236", "headlamp_220", "sidecover_237"):
-        again(name)
+GLYPH = {                                               # 획으로 그린 글자: 너비와 (0~1 높이의) 획들
+    "Y": (0.72, [[(0, 1), (0.36, 0.48), (0.72, 1)], [(0.36, 0.52), (0.36, 0)]]),
+    "T": (0.68, [[(0, 0.91), (0.68, 0.91)], [(0.34, 0.95), (0.34, 0)]]),
+    "5": (0.60, [[(0.60, 0.91), (0.09, 0.91), (0.09, 0.57), (0.44, 0.57), (0.51, 0.49), (0.51, 0.17), (0.43, 0.09), (0, 0.09)]]),
+    "1": (0.34, [[(0, 0.80), (0.16, 0.90), (0.25, 0.90), (0.25, 0)]]),
+    "3": (0.60, [[(0, 0.91), (0.43, 0.91), (0.51, 0.83), (0.51, 0.60), (0.44, 0.52), (0.14, 0.52)], [(0.44, 0.52), (0.51, 0.44), (0.51, 0.17), (0.43, 0.09), (0, 0.09)]]),
+    "A": (0.74, [[(0.03, 0), (0.37, 0.97), (0.71, 0)], [(0.16, 0.28), (0.58, 0.28)]])}
+
+
+def badge(word="YT5113A", x0=560.0, y0=1510.0, h=46.0):
+    """옆판의 도톰한 은색 모델 이름. 앱의 모형에는 넣지 않고 홈페이지 사진에만 쓴다."""
+    out = []
+    for s in (1, -1):                                    # 오른쪽은 뒤집어 찍히지 않게 따로 놓는다
+        x = 0.0
+        w = sum(GLYPH[c][0] + 0.20 for c in word) * h
+        for c in word:
+            for st in GLYPH[c][1]:
+                q = np.array(st) * h
+                t = np.gradient(q, axis=0)
+                t = np.array([q[1] - q[0], *[(q[i] - q[i - 1]) / np.linalg.norm(q[i] - q[i - 1]) + (q[i + 1] - q[i]) / np.linalg.norm(q[i + 1] - q[i]) for i in range(1, len(q) - 1)], q[-1] - q[-2]])
+                t /= np.linalg.norm(t, axis=1, keepdims=True)
+                e = np.array([(q[min(i + 1, len(q) - 1)] - q[max(min(i, len(q) - 2), 0)]) for i in range(len(q))])
+                e /= np.linalg.norm(e, axis=1, keepdims=True)
+                k = np.c_[-t[:, 1], t[:, 0]]
+                k *= np.minimum(1.6, 1 / np.maximum(0.4, np.abs((k * np.c_[-e[:, 1], e[:, 0]]).sum(1))))[:, None]
+                rows = []
+                for a, b in zip(q, k):
+                    row = []
+                    for u, d in ((-4.4, 0), (-4.0, 3.6), (-2.6, 4.8), (2.6, 4.8), (4.0, 3.6), (4.4, 0)):
+                        c_ = a + b * u
+                        dx = x + c_[0] + c_[1] * 0.20
+                        row.append(BODY.at([xy(x0 + dx if s > 0 else x0 + w - dx, y0 + c_[1])], d - 0.6)[0][0])
+                    rows.append(row)
+                out.append(mould(rows, CHROME) if s > 0 else mould([[(p[0], p[1], -p[2]) for p in r_] for r_ in rows], CHROME))
+            x += (GLYPH[c][0] + 0.20) * h
+    put("bonnet_236", *out)
+
+
+def dress(name=False):
+    """yt490.py가 다 그린 뒤 겉 조각을 새것으로 바꾼다. name이면 옆판에 모델 이름을 붙인다."""
+    for n in ("bonnet_236", "headlamp_220", "sidecover_237"):
+        again(n)
     bonnet(); lamps(); sidecover()
+    if name:
+        badge()
     import yt490_outer
     yt490_outer.dress()
     # 새 겉판 밖으로 비집고 나오는 속 부품을 조금 옮긴다
@@ -422,3 +467,11 @@ def dress():
         if base in FIT:
             k = np.eye(4) if m is None else np.array(m, float)
             T.nodes[i] = (n, s, FIT[base] @ k)
+        if base in TUCK:
+            q = T.mesh[s]
+            e = FIT.get(base, np.eye(4))[2, 2]
+            p = q.p.copy()
+            lim = (226 + 90 * np.clip((p[:, 0] + 60) / 160, 0, 1) + 90 * np.clip((p[:, 1] - 1010) / 200, 0, 1)) / e
+            on = p[:, 0] < 60
+            p[on, 2] = np.clip(p[on, 2], -lim[on], lim[on])
+            T.mesh[s] = Raw(p, q.n, q.c, q.t)

@@ -675,5 +675,5 @@ put("loadervalve", box(560, 720, 1180, 1290, -660, -560, IRON, 8), *[yd(12, 1290
 
 if __name__ == "__main__":
     import yt490_skin                                    # 겉모습은 실물 사진대로 따로 그린다 (jd6m.py가 빌려 쓰는 조각은 이 파일의 것 그대로)
-    yt490_skin.dress()
+    yt490_skin.dress("badge" in sys.argv[2:])            # badge: 옆판에 모델 이름을 붙인다 (홈페이지 사진용)
     export(sys.argv[1], mesh, nodes)
