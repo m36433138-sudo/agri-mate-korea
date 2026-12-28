@@ -1131,8 +1131,18 @@ BEGIN
        WHERE NOT EXISTS (SELECT 1 FROM public.bank_deposits o, unnest(g.ids) i WHERE o.allocations @> jsonb_build_array(jsonb_build_object('payment_id', i)))), '[]'::jsonb),
     'advances', coalesce((SELECT jsonb_agg(jsonb_build_object('id', a.id, 'customer_id', a.customer_id, 'customer', c.name, 'date', a.received_on, 'amount', a.amount, 'purpose', a.purpose) ORDER BY abs(a.received_on - x.on_))
         FROM public.customer_advances a JOIN public.customers c ON c.id = a.customer_id
-       WHERE a.bank_deposit_id IS NULL AND a.method = '계좌이체' AND a.amount = d.amount AND a.received_on BETWEEN x.on_ - 14 AND x.on_ + 14), '[]'::jsonb)))
-    FROM public.bank_deposits d CROSS JOIN LATERAL (SELECT (d.deposited_at AT TIME ZONE 'Asia/Seoul')::date AS on_) x WHERE d.id = ANY (p_ids[1:100]) AND d.status = 'pending'), '{}'::jsonb);
+       WHERE a.bank_deposit_id IS NULL AND a.method = '계좌이체' AND a.amount = d.amount AND a.received_on BETWEEN x.on_ - 14 AND x.on_ + 14), '[]'::jsonb),
+    -- 적요에 「계약금」이 있으면 같은 이름의 고객
+    'customers', CASE WHEN d.raw_text ~ '계약금|예약금|선수금|착수금' AND length(trim(coalesce(d.depositor_name, ''))) >= 2 THEN coalesce((SELECT jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name))
+        FROM (SELECT id, name FROM public.customers WHERE name = trim(d.depositor_name) ORDER BY created_at LIMIT 3) c), '[]'::jsonb) ELSE '[]'::jsonb END,
+    'owner', EXISTS (SELECT 1 FROM public.companies o WHERE length(public._bank_norm_name(o.ceo_name)) >= 2 AND public._bank_norm_name(o.ceo_name) = x.n),
+    -- 우리 다른 통장에서 같은 금액이 나갔고, 어느 한쪽에 우리 사업자 이름이 찍혔다 (출금 쪽에서 「내 통장끼리」로 정리하면 같이 정리된다)
+    'own', (SELECT coalesce(b.nickname, '다른 통장') FROM public.bank_transactions t JOIN public.bank_accounts b ON b.id = t.bank_account_id
+             WHERE t.direction = 'out' AND t.amount = d.amount AND t.bank_account_id <> d.bank_account_id AND t.tx_date BETWEEN x.on_ - 3 AND x.on_ + 3
+               AND (t.match_status = 'pending' OR (t.match_type = 'internal_transfer' AND t.pair_tx_id IS NULL))
+               AND EXISTS (SELECT 1 FROM public.companies o WHERE length(public._bank_norm_name(o.company_name)) >= 2 AND public._bank_norm_name(o.company_name) IN (x.n, public._bank_norm_name(t.counterparty)))
+             ORDER BY abs(t.tx_date - x.on_) LIMIT 1)))
+    FROM public.bank_deposits d CROSS JOIN LATERAL (SELECT (d.deposited_at AT TIME ZONE 'Asia/Seoul')::date AS on_, public._bank_norm_name(d.depositor_name) AS n) x WHERE d.id = ANY (p_ids[1:100]) AND d.status = 'pending'), '{}'::jsonb);
 END $$;
 
 -- 고객을 골라 직접 찾기: 아직 통장과 안 이어진 입금 (±45일)

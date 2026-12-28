@@ -1,6 +1,7 @@
 import { toast } from "sonner";
 import { memo, useCallback, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -138,6 +139,9 @@ function DepositInboxImpl({ finance, canManage, isAdmin }: { finance: FinanceRec
           }}>한 번에 정리</Button>
         </div>
       )}
+      {canManage && tab === "pending" && deposits.length > 0 && (
+        <p className="border-b border-border/40 px-4 sm:px-5 py-2.5 text-xs text-muted-foreground">가족·농장 이름으로 들어온 입금은 「고객 고르기」로, 계약금·보험금처럼 미수금이 아닌 돈은 「미수금 아님」으로 무슨 돈인지 골라 주세요.</p>
+      )}
       {!emptyPending && <CardContent className="p-0 divide-y divide-border/40">
         {isLoading ? (
           <p className="p-6 text-center text-sm text-muted-foreground">불러오는 중...</p>
@@ -227,21 +231,28 @@ const PendingRow = memo(function PendingRow({ deposit, tax, switchDate, customer
   const ideas = useMemo(() => suggestInflow(deposit, options, cand), [deposit, options, cand]);
   const linked = ideas.filter((s) => s.kind === "existing").sort((a, b) => Number(b.piece?.customerId === chosen?.customerId) - Number(a.piece?.customerId === chosen?.customerId)).slice(0, 2);
   const mineLinked = linked.some((s) => s.piece?.customerId && s.piece.customerId === chosen?.customerId);
-  const idea = chosen && chosen.score >= 60 ? undefined : ideas.find((s) => s.kind !== "existing");
+  const idea = (chosen && chosen.score >= 60) || cand?.own ? undefined : ideas.find((s) => s.kind !== "existing");
+  const own = chosen && chosen.score >= 60 ? null : cand?.own ?? null;
+  const short = (deposit.raw_text ?? "").length <= 24 && !(deposit.raw_text ?? "").includes("\n");
   const already = mineLinked ? null : alreadyRecorded(finance, chosen?.customerId, Number(deposit.amount), deposit.deposited_at);
   const put = (pieces: InPiece[], choice: InChoice) => settle.mutate({ id: deposit.id, pieces, text: `${deposit.depositor_name ?? "입금"} ${formatPrice(deposit.amount)} → ${pieces.map(inText).join(" + ")}` },
     { onError: () => onSettle(deposit, { choice, pieces }) });
 
   return (
     <div className="px-4 sm:px-5 py-3 space-y-2.5">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <AccountBadge deposit={deposit} account={account} />
-        <span className="text-xs text-muted-foreground tabular-nums">{fmtDepositTime(deposit.deposited_at)}</span>
-        <span className="font-semibold min-w-0 break-words">{deposit.depositor_name ?? "입금자 모름"}</span>
-        <CashTaxBadge tx={tax} />
-        <span className="ml-auto text-base font-extrabold tabular-nums text-green-500">+{formatPrice(deposit.amount)}</span>
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+          <span className="font-semibold min-w-0 break-words">{deposit.depositor_name ?? "입금자 모름"}</span>
+          <span className="ml-auto shrink-0 text-base font-extrabold tabular-nums text-green-700 dark:text-green-400">+{formatPrice(deposit.amount)}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+          <AccountBadge deposit={deposit} account={account} />
+          <span className="tabular-nums">{fmtDepositTime(deposit.deposited_at)}</span>
+          {short && <span className="min-w-0 break-words">{deposit.raw_text}</span>}
+          {!idea && !own && <CashTaxBadge tx={tax} />}
+        </div>
+        {!short && <p className="text-xs text-muted-foreground whitespace-pre-line break-words line-clamp-2">{deposit.raw_text}</p>}
       </div>
-      <p className="text-xs text-muted-foreground whitespace-pre-line break-words line-clamp-2">{deposit.raw_text}</p>
       {deposit.note && <p className="text-xs text-amber-700 dark:text-amber-300">{deposit.note}</p>}
 
       {!before && linked.map((s, i) => (
@@ -250,6 +261,12 @@ const PendingRow = memo(function PendingRow({ deposit, tax, switchDate, customer
           {canManage && <Button size="sm" className="h-10 shrink-0" variant={mineLinked && i === 0 ? "default" : "outline"} disabled={busy} onClick={() => put([s.piece!], "existing")}><Link2 className="h-4 w-4 mr-1" />이미 적은 입금이에요</Button>}
         </div>
       ))}
+      {!before && own && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-primary/5 p-3 text-sm">
+          <p className="flex min-w-0 flex-1 basis-52 items-start gap-1.5 text-primary"><Sparkles className="h-4 w-4 shrink-0 mt-0.5" /><span className="min-w-0 break-words"><b>우리 통장끼리 옮긴 돈</b> · {own}에서 같은 금액이 나갔어요. 그 출금을 「내 통장끼리」로 정리하면 이 줄도 같이 정리돼요.</span></p>
+          {options?.can.bank && <Button asChild size="sm" variant="outline" className="h-10 shrink-0 bg-background"><Link to="/bank">출금 정리로 가기</Link></Button>}
+        </div>
+      )}
       {!before && idea && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-primary/5 p-3 text-sm">
           <p className="flex min-w-0 flex-1 basis-52 items-start gap-1.5 text-primary"><Sparkles className="h-4 w-4 shrink-0 mt-0.5" /><span className="min-w-0 break-words"><b>{IN_LABEL[idea.kind]}</b> · {idea.reason}</span></p>
@@ -293,22 +310,18 @@ const PendingRow = memo(function PendingRow({ deposit, tax, switchDate, customer
             <p className="text-xs text-amber-600 dark:text-amber-400">이 고객에게 같은 금액 입금이 {Number(already.slice(5, 7))}월 {Number(already.slice(8, 10))}일로 이미 적혀 있어요. 같은 돈이면 「미수금 아님 → 이미 적은 입금」으로 이어 주세요.</p>
           )}
         </div>
-      ) : linked.length || idea ? null : (
-        <p className="text-xs text-muted-foreground rounded-lg bg-muted/40 p-3">
-          이름·금액이 맞는 미수금이 없어요. 가족·농장 이름으로 들어온 입금이면 고객을 직접 고르고, 계약금·보험금 같은 돈이면 「미수금 아님」을 눌러 무슨 돈인지 골라 주세요.
-        </p>
-      )}
+      ) : linked.length || idea || own ? null : <p className="text-xs text-muted-foreground">맞는 미수금을 못 찾았어요.</p>}
 
       {canManage && (
         <div className="flex flex-wrap items-center gap-2">
-          {!before && <><Button size="sm" className="h-10" variant={mineLinked ? "outline" : "default"} disabled={!chosen || busy || chosen.allocations.length === 0}
-            onClick={() => chosen && approve.mutate({ id: deposit.id, allocations: chosen.allocations, name: chosen.customerName })}>
-            <Check className="h-4 w-4 mr-1" /> {chosen ? `${chosen.customerName} 입금 승인` : "승인"}
-          </Button>
+          {!before && <>{chosen && <Button size="sm" className="h-10" variant={mineLinked ? "outline" : "default"} disabled={busy || chosen.allocations.length === 0}
+            onClick={() => approve.mutate({ id: deposit.id, allocations: chosen.allocations, name: chosen.customerName })}>
+            <Check className="h-4 w-4 mr-1" /> {chosen.customerName} 입금 승인
+          </Button>}
           <Select open={listOpen} onOpenChange={setListOpen} value={pickedCustomer ?? "__auto"} onValueChange={(v) => setPickedCustomer(v === "__auto" ? null : v)}>
-            <SelectTrigger className="h-10 w-auto min-w-[150px] text-xs"><SelectValue placeholder="다른 고객 고르기">{manual ? `${manual.customerName} (${formatPrice(manual.outstandingTotal)})` : candidates.length > 0 ? "추천 고객" : "다른 고객 고르기"}</SelectValue></SelectTrigger>
+            <SelectTrigger className="h-10 w-auto min-w-[8.5rem] text-xs" aria-label="고객 고르기"><SelectValue placeholder="고객 고르기">{manual ? `${manual.customerName} (${formatPrice(manual.outstandingTotal)})` : candidates.length > 0 ? "추천 고객" : "고객 고르기"}</SelectValue></SelectTrigger>
             <SelectContent>
-              <SelectItem value="__auto">{candidates.length > 0 ? "추천 고객" : "다른 고객 고르기"}</SelectItem>
+              <SelectItem value="__auto">{candidates.length > 0 ? "추천 고객" : "고객 고르기"}</SelectItem>
               {listOpen && candidates.slice(1).filter((c) => c.customerId).map((c) => (
                 <SelectItem key={`c-${c.customerId}`} value={c.customerId!}>추천 · {c.customerName} ({formatPrice(c.outstandingTotal)})</SelectItem>
               ))}

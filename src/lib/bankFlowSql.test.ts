@@ -232,6 +232,19 @@ describe.skipIf(!hasFullDb)("통장 돈 제자리 찾기 (0143)", () => {
     expect(await one("SELECT status, others, allocations, customer_id FROM bank_deposits WHERE id = $1", [t.dep])).toEqual({ status: "pending", others: [], allocations: [], customer_id: null });
   });
 
+  it("입금 후보: 우리 통장끼리 옮긴 돈, 적요에 「계약금」이 있는 고객, 대표 이름을 알아본다", async () => {
+    const out = await tx("out", 910_000, "2026-11-20", "개인상사나"), got = await tx("in", 910_000, "2026-11-20", "법인가(주)", ACC2), deal = await tx("in", 910_000, "2026-11-21", "고객가", ACC2), boss = await tx("in", 920_000, "2026-11-21", "대표가");
+    await db.q("UPDATE bank_deposits SET raw_text = '계약금' WHERE id = $1", [deal.dep]);
+    const cand = async () => (await db.as(CLERK, "SELECT bank_deposit_candidates($1::uuid[]) r", [[got.dep, deal.dep, boss.dep]]))[0].r;
+    const c = await cand();
+    expect(c[got.dep!]).toMatchObject({ own: "장흥 통장", owner: false, customers: [] });
+    expect(c[deal.dep!]).toMatchObject({ customers: [{ id: KIM, name: "고객가" }] });
+    expect(c[boss.dep!]).toMatchObject({ own: null, owner: true });
+    // 출금 쪽에서 정리하면 입금 줄도 같이 정리된다
+    await db.as(CLERK, "SELECT approve_bank_outflow_transfer($1::jsonb)", [JSON.stringify({ tx_id: out.id, pair_tx_id: got.id })]);
+    expect((await cand())[got.dep!]).toBeUndefined();
+  });
+
   it("현금 계약금: 같은 금액을 두 번 적으면 알려 주고, 휴지통에서 되살린 입금도 남은 돈을 지킨다", async () => {
     const add = (extra: Row = {}) => db.as(CLERK, "SELECT add_customer_advance($1::jsonb) id", [JSON.stringify({ customer_id: KIM, amount: 500_000, received_on: "2026-11-10", method: "현금", purpose: "트랙터 계약금", ...extra })]);
     const id = (await add())[0].id;
@@ -295,6 +308,7 @@ describe.skipIf(!hasFullDb)("통장 돈 제자리 찾기 (0143)", () => {
     const t = await tx("in", 700_000, "2026-11-04", "고객나");
     const c = (await db.as(CLERK, "SELECT bank_deposit_candidates(ARRAY[$1]::uuid[]) r", [t.dep]))[0].r[t.dep!];
     expect(c.payments).toMatchObject([{ customer: "고객나", amount: 700_000 }]);
+    expect(c).toMatchObject({ customers: [], owner: false, own: null });
     const ids = c.payments[0].ids;
     await settle(CLERK, t.dep!, [{ kind: "customer", payment_ids: ids }]);
     expect((await one("SELECT count(*)::int c FROM finance_payments WHERE finance_id IN (SELECT id FROM finance_records WHERE customer_id = $1)", [LEE])).c).toBe(1);

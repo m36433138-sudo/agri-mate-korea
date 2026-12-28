@@ -9,7 +9,7 @@ import { Warn } from "@/components/accounting/AccParts";
 import { ShowMore } from "@/components/page/PageParts";
 import { kstToday, won } from "@/components/purchases/purchaseData";
 import { outflowCall, pieceOf } from "@/lib/bankOutflow";
-import { BATCH, ONE_TAP, suggestionReady, suggestOutflow, type BankAccountRow, type BankTxRow, type OutflowSuggestion } from "@/lib/bankReconcile";
+import { BATCH, ONE_TAP, suggestionReady, suggestOutflow, wantsBill, type BankAccountRow, type BankTxRow, type OutflowSuggestion } from "@/lib/bankReconcile";
 import { bankRpc, EMPTY_OPTIONS, fmtTxTime, invalidateBank, useOutflowCandidates, useOutflowOptions, usePendingOutflows, type BankError } from "./bankData";
 import { OutflowBatchDialog } from "./OutflowBatchDialog";
 import { OutflowDialog, savedText } from "./OutflowDialog";
@@ -108,7 +108,7 @@ export function OutflowInbox({ accounts, all, canManage }: { accounts: BankAccou
                   {canManage && <ChevronRight className="h-4 w-4 ml-auto shrink-0" />}
                 </span>
                 {/* 월급·세금·대출처럼 계산서를 안 받는 돈으로 보이면 「계산서 없음」을 붙이지 않는다 */}
-                {(!top || ["vendor", "expense"].includes(top.kind)) && <CashTaxBadge tx={tax?.byTx.get(t.id)} />}
+                {wantsBill(top) && <CashTaxBadge tx={tax?.byTx.get(t.id)} />}
                 {t.note && <span className="block text-xs text-amber-700 dark:text-amber-300 break-words">{t.note}</span>}
               </button>
               {top && (

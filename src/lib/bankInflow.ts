@@ -28,6 +28,12 @@ export interface DepositOptions {
 export interface DepositCandidates {
   payments: { ids: string[]; customer_id: string | null; customer: string | null; date: string; amount: number; method: string | null; account: string | null }[];
   advances: { id: string; customer_id: string; customer: string; date: string; amount: number; purpose: string }[];
+  /** 적요에 「계약금」이 있을 때 이름이 같은 고객 */
+  customers?: { id: string; name: string }[];
+  /** 입금자가 우리 사업자의 대표 이름과 같다 */
+  owner?: boolean;
+  /** 우리 다른 통장에서 나온 돈으로 보일 때 그 통장 이름 */
+  own?: string | null;
 }
 export interface InSuggestion { kind: InChoice; title: string; reason: string; ready: boolean; piece?: InPiece }
 
@@ -66,8 +72,17 @@ export function suggestInflow(d: { amount: number; depositor_name: string | null
     const v = opts?.vendors.find((x) => normalizeParty(x.name) === name);
     if (v) push("vendor_refund", `거래처 「${v.name}」 이름이에요`, { vendorId: v.id });
   }
-  const hit = WORDS.find(([re]) => re.test(d.depositor_name ?? ""));
-  if (hit) push(hit[1], `「${hit[0].exec(d.depositor_name!)![0]}」 표시가 있어요`);
+  const memo = d.raw_text ?? "", deal = /계약금|예약금|선수금|착수금/.exec(memo)?.[0];
+  if (deal) {
+    const only = cand?.customers?.length === 1 ? cand.customers[0] : undefined;
+    push("advance", `적요에 「${deal}」이 있어요${only ? ` · ${only.name}님 돈으로 맡아 둬요` : " · 누구 돈인지 골라 주세요"}`, { purpose: "기계 계약금", customerId: only?.id, customerName: only?.name });
+  }
+  if (cand?.owner) push("owner", "대표님 이름으로 들어온 돈이에요 · 무엇 때문인지만 골라 주세요");
+  // 이름을 먼저 보고, 없으면 은행이 같이 찍은 적요를 본다
+  for (const text of [d.depositor_name ?? "", memo]) {
+    const hit = WORDS.find(([re]) => re.test(text));
+    if (hit) { push(hit[1], `「${hit[0].exec(text)![0]}」 표시가 있어요`); break; }
+  }
   return out;
 }
 

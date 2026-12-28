@@ -153,7 +153,11 @@ export const KEYWORD_CATEGORIES: [RegExp, string][] = [
   [/광고|인쇄|현수막/, "광고·인쇄"],
 ];
 /** 이 분류는 이름만으로 거의 틀리지 않는다 */
-const SURE_CATEGORIES = ["전기·수도·가스", "통신비"];
+const SURE_CATEGORIES = ["전기·수도·가스", "통신비", "보험료", "임대료", "운송·택배", "세금·수수료"];
+/** 계산서가 따로 오지 않는 지출 (「계산서 없음」을 붙이지 않는다) */
+const NO_BILL_CATEGORIES = ["보험료", "세금·수수료"];
+/** 이 추천이면 계산서를 견줘 볼 만한 돈인지. 월급·세금·대출·보험료처럼 계산서가 안 오는 돈이면 아니다 */
+export const wantsBill = (s: OutflowSuggestion | undefined) => !s || s.kind === "vendor" || (s.kind === "expense" && !NO_BILL_CATEGORIES.includes(s.category ?? ""));
 
 export const TAX_LABELS = ["국민연금", "건강보험", "고용·산재보험", "4대보험", "원천세", "지방소득세", "부가세", "법인세·종합소득세", "지방세", "그 밖 세금"] as const;
 /** 은행이 찍은 글자 → 무슨 세금·보험료인지 */
@@ -310,16 +314,19 @@ export function suggestOutflow(tx: SuggestTx, opts: OutflowOptions, cand: Outflo
     const why = fit === 3 ? "이름이 같아요" : holder ? "예금주가 같아요" : alias ? "전에 이 이름을 이 거래처로 정리했어요" : "이름이 비슷해요";
     out.push({ kind: "vendor", score, title: `${v.name} 대금`, reason: `${why}${full ? " · 미지급과 금액이 같아요" : buy ? ` · ${dayText(buy.date)} 매입과 금액이 같아요` : ""}`, vendorId: v.id });
   }
-  if (/카드/.test(words) && !/카드\s*수수료/.test(words) && !out.some((s) => s.kind === "card_settlement")) {
+  // 체크카드는 쓴 그날 통장에서 바로 나간 돈이라 카드대금이 아니라 지출이다
+  const check = /체크\s*카드|체크\s*승인/.test(words);
+  if (/카드/.test(words) && !check && !/카드\s*수수료/.test(words) && !out.some((s) => s.kind === "card_settlement")) {
     const card = opts.cards.find((c) => c.last4 && words.includes(c.last4))
       ?? only(opts.cards.filter((c) => c.issuer && tight.includes(c.issuer.replace(/\s|카드/g, ""))));
     out.push({ kind: "card_settlement", score: card ? 75 : 45, title: card ? `${card.name} 카드대금` : "카드대금", reason: "적요에 「카드」가 있어요", cardId: card?.id });
   }
   const rule = [...opts.rules].sort((a, b) => b.keyword.length - a.keyword.length).find((r) => words.toLowerCase().includes(r.keyword.trim().toLowerCase()));
-  const category = rule?.category ?? (tax ? undefined : KEYWORD_CATEGORIES.find(([re]) => re.test(words) || re.test(name))?.[1]);
+  const category = rule?.category ?? (tax || /보증금/.test(words) ? undefined : KEYWORD_CATEGORIES.find(([re]) => re.test(words) || re.test(name))?.[1]);
   if (category && !out.some((s) => s.kind === "expense" && s.category === category)) {
     out.push({ kind: "expense", score: near.length ? 56 : rule ? 74 : SURE_CATEGORIES.includes(category) ? 72 : 58, title: `${category} 지출`, reason: rule ? `「${rule.keyword}」 규칙` : "적요로 보면", category });
   }
+  if (check && !out.some((s) => s.kind === "expense")) out.push({ kind: "expense", score: near.length ? 56 : 60, title: "체크카드로 쓴 지출", reason: "쓴 날 바로 빠진 돈이에요 · 무엇에 썼는지만 골라 주세요" });
   return out.sort((a, b) => b.score - a.score).slice(0, limit);
 }
 
