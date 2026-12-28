@@ -28,4 +28,13 @@ describe("재고 작업기 달기", () => {
     expect(stockFitScore({ ...host, serial_number: "X", purchaseIds: [] }, { model_name: "FT06", serial_number: "TFT06500001" }).score).toBe(-1);
     expect(stockFitScore({ model_name: "YT5113", serial_number: "A" }, { model_name: "KR5500++", serial_number: "미확인-1" }).score).toBe(0);
   });
+
+  it("신형 살포기 TS08은 YR08에만 권한다", () => {
+    const unit = { model_name: "TS08", serial_number: "TTS08000001", catalogModel: "TS08", purchaseIds: ["p1"] };
+    expect(stockFitScore({ model_name: "YR08G-F", serial_number: "A" }, unit)).toEqual({ score: 2, reason: "YR08용 살포기예요" });
+    expect(stockFitScore({ model_name: "YR08-F", serial_number: "A", purchaseIds: ["p1"] }, unit).score).toBe(3);
+    expect(stockFitScore({ model_name: "YR06-F", serial_number: "A", purchaseIds: ["p1"] }, unit)).toEqual({ score: -1, reason: "YR08 전용이라 이 이앙기(YR06)와 안 맞아요" });
+    expect(stockFitScore({ model_name: "YR8DZA-F", serial_number: "A" }, unit).score).toBe(-1);
+    expect(stockFitScore({ model_name: "YT5113A", serial_number: "A" }, unit).score).toBe(0);
+  });
 });

@@ -538,7 +538,7 @@ function BulkMachineDialog({ open, onOpenChange }: { open: boolean; onOpenChange
         </ScrollArea>
         <DialogFooter className="pt-4 border-t">
           <span className="text-sm text-muted-foreground mr-auto">유효: {validRows.length} / {rows.length}
-            {validRows.some(r => planterAttachment(r.model_name)) && <span className="block text-xs text-amber-700 dark:text-amber-300">작업기(PS·TS 6D/8D)가 섞여 있어요 — 이앙기 상세 → 작업기에서 등록하는 게 맞아요</span>}
+            {validRows.some(r => planterAttachment(r.model_name)) && <span className="block text-xs text-amber-700 dark:text-amber-300">작업기(이앙기 살포기 PS·TS)가 섞여 있어요 — 이앙기 상세 → 작업기에서 등록하는 게 맞아요</span>}
           </span>
           <Button variant="outline" onClick={() => onOpenChange(false)}>취소</Button>
           <Button onClick={() => mutation.mutate()} disabled={validRows.length === 0 || mutation.isPending}>
@@ -550,4 +550,4 @@ function BulkMachineDialog({ open, onOpenChange }: { open: boolean; onOpenChange
   );
 }
 
-/** 약제살포기(PS6D·PS8D)·묘매트살포기(TS6DH·TS8DH)는 기계가 아니라 이앙기 작업기 */
+/** 약제살포기(PS6D·PS8D)·묘매트살포기(TS6DH·TS8DH, 신형 TS06·TS08)는 기계가 아니라 이앙기 작업기 */
