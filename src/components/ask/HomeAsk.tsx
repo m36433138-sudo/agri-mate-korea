@@ -23,8 +23,8 @@ export function HomeAsk() {
   const ask = (q: string, photos: AskPhoto[] = []) => { newChat(); askQuestion(q, { photos }); navigate("/chat"); };
   return (
     <section aria-label="무엇이든 물어보세요" className="rounded-3xl border border-primary/25 bg-gradient-to-br from-primary/10 via-card to-card p-3 card-shadow sm:p-5">
-      <h2 className="mb-2.5 hidden items-center gap-2 px-1 text-lg font-bold sm:flex"><Sparkles className="h-5 w-5 text-primary" aria-hidden /> 무엇이든 물어보세요</h2>
-      <AskBox value={text} onChange={setText} onSend={ask} placeholder="재고·고장·쓰는 법, 무엇이든 물어보세요" />
+      <h2 className="mb-2.5 hidden items-center gap-2 px-1 text-lg font-bold sm:flex"><Sparkles className="h-5 w-5 text-primary" aria-hidden /> AI가 전산을 찾아보고 답해요</h2>
+      <AskBox value={text} onChange={setText} onSend={ask} placeholder="무엇이든 물어보세요" />
       <ScrollRow activeKey="" className="mt-2 gap-1.5" aria-label="예시 질문">
         {examples.map((e) => <button key={e} type="button" onClick={() => ask(e)} className="h-9 shrink-0 rounded-full border bg-background/70 px-3 text-[13px] font-medium hover:bg-muted">{e}</button>)}
       </ScrollRow>

@@ -7,7 +7,7 @@
 import { APP_GUIDE, PERMISSION_LABELS } from "./appGuide.ts";
 import { FLOWS } from "./flows/index.ts";
 import { norm, searchGuides, searchManual } from "./guideSearch.ts";
-import type { Source, SourceKind } from "./askShared.ts";
+import type { Json, Source, SourceKind } from "./askShared.ts";
 import { codePatterns, modelsAsked, pickErrors, pickNotes, serviceContext, wordsAsked, type ErrorRow, type NoteRow } from "./serviceContext.ts";
 
 export type AskDb = { rpc(name: string, args?: Record<string, unknown>): PromiseLike<{ data: unknown; error: { message: string } | null }> };
@@ -56,7 +56,7 @@ const day = (v: unknown) => { const s = str(v, 10); return /^\d{4}-\d{2}-\d{2}$/
 const won = (v: unknown) => `${Math.round(Number(v) || 0).toLocaleString("en-US")}원`;
 const md = (v: unknown) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v ?? "")); return m ? `${m[1]}.${m[2]}.${m[3]}` : ""; };
 const join = (...p: unknown[]) => p.filter((x) => x !== null && x !== undefined && x !== "" && x !== false).join(" · ");
-const rowsOf = (d: any, key = "rows"): any[] => (Array.isArray(d?.[key]) ? d[key] : []);
+const rowsOf = (d: Json, key = "rows"): Json[] => (Array.isArray(d?.[key]) ? d[key] : []);
 const more = (total: unknown, shown: number) => (Number(total) > shown ? `\n(모두 ${total}건 가운데 ${shown}건만 보여요. 더 좁혀서 찾으세요)` : "");
 const MAX_TEXT = 9000;
 /** 너무 길면 줄 단위로 자른다 */
@@ -68,9 +68,9 @@ export function clip(text: string, max = MAX_TEXT): string {
 
 const permission = (key: string) => (key === "staff" ? "직원" : PERMISSION_LABELS[key] ?? key);
 const deniedText = (key: string) => (key === "staff" ? "직원 계정만 볼 수 있는 자료예요." : `물어본 사람에게 「${permission(key)}」 권한이 없어 볼 수 없는 자료예요. 관리자에게 「사용자 관리」에서 이 권한을 켜 달라고 하면 돼요.`);
-const blocked = (d: any): string | null => (d && typeof d === "object" && typeof d.denied === "string" ? deniedText(d.denied) : null);
+const blocked = (d: Json): string | null => (d && typeof d === "object" && typeof d.denied === "string" ? deniedText(d.denied) : null);
 
-async function call(c: AskCtx, name: string, args: Record<string, unknown> = {}): Promise<any> {
+async function call(c: AskCtx, name: string, args: Record<string, unknown> = {}): Promise<Json> {
   const { data, error } = await c.db.rpc(name, args);
   if (error) { console.error(`[ask] ${name}`, error.message); throw new ToolError("지금 이 자료를 읽지 못했어요."); }
   const no = blocked(data);
@@ -80,12 +80,12 @@ async function call(c: AskCtx, name: string, args: Record<string, unknown> = {})
 
 const customerRef = (c: AskCtx, id: unknown, name: unknown) => (id ? c.refs.add({ kind: "customer", label: `${str(name, 30)} 고객`, url: `/customers/${id}`, id: String(id) }) : "");
 const machineRef = (c: AskCtx, id: unknown, model: unknown) => (id ? c.refs.add({ kind: "machine", label: `${str(model, 30)} 기계`, url: `/machines/${id}`, id: String(id) }) : "");
-const repairRef = (c: AskCtx, r: any) => (r?.id && r?.machine_id ? c.refs.add({ kind: "repair", label: `${md(r.on)} 수리`, url: `/machines/${r.machine_id}#repair-${r.id}`, id: String(r.id) }) : "");
+const repairRef = (c: AskCtx, r: Json) => (r?.id && r?.machine_id ? c.refs.add({ kind: "repair", label: `${md(r.on)} 수리`, url: `/machines/${r.machine_id}#repair-${r.id}`, id: String(r.id) }) : "");
 const partRef = (c: AskCtx, code: string) => (c.can("view_parts") ? c.refs.add({ kind: "part", label: `${code} 재고`, url: `/parts?search=${encodeURIComponent(code)}` }) : "");
 const screenRef = (c: AskCtx, kind: SourceKind, label: string, url: string, need?: string) => (!need || c.can(need) ? c.refs.add({ kind, label, url }) : "");
 
-const stockText = (list: any): string => (Array.isArray(list) && list.length ? list.map((s: any) => `${s.branch} ${s.qty}개${s.loc ? `(${s.loc})` : "(위치 안 적음)"}${s.min ? ` 적정 ${s.min}` : ""}`).join(", ") : "두 창고에 등록 안 됨");
-const repairLine = (c: AskCtx, r: any) => `- ${repairRef(c, r)} ${join(md(r.on), r.model, r.owner && `손님 ${r.owner}`, r.text && `「${r.text}」`, r.parts && `부품: ${r.parts}`, r.by && `기사 ${r.by}`, r.hours && `${r.hours}시간`, r.free ? "무상" : r.stock ? "재고 기계 정비" : won(r.cost))}`;
+const stockText = (list: Json): string => (Array.isArray(list) && list.length ? list.map((s: Json) => `${s.branch} ${s.qty}개${s.loc ? `(${s.loc})` : "(위치 안 적음)"}${s.min ? ` 적정 ${s.min}` : ""}`).join(", ") : "두 창고에 등록 안 됨");
+const repairLine = (c: AskCtx, r: Json) => `- ${repairRef(c, r)} ${join(md(r.on), r.model, r.owner && `손님 ${r.owner}`, r.text && `「${r.text}」`, r.parts && `부품: ${r.parts}`, r.by && `기사 ${r.by}`, r.hours && `${r.hours}시간`, r.free ? "무상" : r.stock ? "재고 기계 정비" : won(r.cost))}`;
 
 // ───────── 도구 ─────────
 
@@ -121,8 +121,8 @@ export const ASK_TOOLS: Tool[] = [
         `${customerRef(c, d.id, d.name)} ${join(d.name, d.area, d.phone, d.phone2, d.tax && `부가세 ${d.tax}`)}`,
         `가진 기계 ${d.machine_total}대\n${ms.map((m) => `- ${machineRef(c, m.id, m.model)} ${join(m.model, m.maker, m.serial && `제조번호 ${m.serial}`, m.state, m.sold_on && `판매 ${md(m.sold_on)}`, m.on && `${m.on}에 달림`)}`).join("\n")}`,
         rep || `수리 ${d.repairs?.total ?? 0}건 (최근 것부터)\n${rowsOf(d.repairs).map((r) => repairLine(c, r)).join("\n")}`,
-        vis || (d.visits?.length ? `안 끝난 방문수리\n${d.visits.map((v: any) => `- ${join(md(v.on) || "날짜 안 정함", v.status, v.category, v.text && `「${v.text}」`, v.by)}`).join("\n")}` : ""),
-        money ?? `받을 돈(미수금): ${won(d.money?.balance)}${d.money?.billed_to ? ` (「${d.money.billed_to}」 님과 함께 계산)` : ""}${Number(d.money?.balance) < 0 ? " (먼저 받은 돈)" : ""}${d.money?.promises?.length ? `\n입금 약속: ${d.money.promises.map((p: any) => `${md(p.on)} ${won(p.amount)}`).join(", ")}` : ""}`,
+        vis || (d.visits?.length ? `안 끝난 방문수리\n${d.visits.map((v: Json) => `- ${join(md(v.on) || "날짜 안 정함", v.status, v.category, v.text && `「${v.text}」`, v.by)}`).join("\n")}` : ""),
+        money ?? `받을 돈(미수금): ${won(d.money?.balance)}${d.money?.billed_to ? ` (「${d.money.billed_to}」 님과 함께 계산)` : ""}${Number(d.money?.balance) < 0 ? " (먼저 받은 돈)" : ""}${d.money?.promises?.length ? `\n입금 약속: ${d.money.promises.map((p: Json) => `${md(p.on)} ${won(p.amount)}`).join(", ")}` : ""}`,
       ].filter(Boolean).join("\n\n"));
     },
   },
@@ -189,7 +189,7 @@ export const ASK_TOOLS: Tool[] = [
       if (d?.no_model) return `「${str(i.model, 30)}」 부품책이 전산에 없어요.${d.near?.length ? ` 비슷한 책: ${d.near.join(", ")}` : ""}`;
       const rows = rowsOf(d);
       if (!rows.length) return "도면에 그런 부품이 없어요. 이름을 더 짧게(예: 「엔진오일필터」 → 「필터」) 하거나 기종을 바꿔 다시 찾아보세요.";
-      return clip(`부품번호 ${d.total}가지\n${rows.map((p) => `- ${partRef(c, p.code)} ${join(p.code, p.name, stockText(p.stock))}\n  도면: ${(p.sheets ?? []).map((s: any) => `${c.refs.add({ kind: "diagram", label: str(s.title, 40), url: `/diagrams?d=${s.id}&p=${encodeURIComponent(p.code)}` })} ${s.model ?? ""} ${s.title}${s.no ? ` ${s.no}번` : ""}`).join(", ")}${p.sheet_count > (p.sheets?.length ?? 0) ? ` 등 ${p.sheet_count}장` : ""}`).join("\n")}${more(d.total, rows.length)}`);
+      return clip(`부품번호 ${d.total}가지\n${rows.map((p) => `- ${partRef(c, p.code)} ${join(p.code, p.name, stockText(p.stock))}\n  도면: ${(p.sheets ?? []).map((s: Json) => `${c.refs.add({ kind: "diagram", label: str(s.title, 40), url: `/diagrams?d=${s.id}&p=${encodeURIComponent(p.code)}` })} ${s.model ?? ""} ${s.title}${s.no ? ` ${s.no}번` : ""}`).join(", ")}${p.sheet_count > (p.sheets?.length ?? 0) ? ` 등 ${p.sheet_count}장` : ""}`).join("\n")}${more(d.total, rows.length)}`);
     },
   },
   {
@@ -245,8 +245,8 @@ export const ASK_TOOLS: Tool[] = [
       const d = await call(c, "ask_service", { p_patterns: patterns, p_words: words, p_codes: codes });
       const errors = pickErrors(rowsOf(d, "errors") as ErrorRow[], models), notes = pickNotes(rowsOf(d, "notes") as NoteRow[], words, models, [...codes, ...errors.flatMap((e) => e.part_codes ?? [])]);
       const refs = [
-        ...errors.map((e: any) => c.can("view_error_codes") && `${c.refs.add({ kind: "error", label: `에러코드 ${e.code}`, url: `/error-codes?code=${e.id}`, id: e.id })} ${e.code} (${e.series})`),
-        ...notes.map((n: any) => c.can("view_diagrams") && `${c.refs.add({ kind: "note", label: `정비 자료: ${str(n.title, 40)}`, url: `/diagrams?notes=${encodeURIComponent(n.book)}&n=${n.id}`, id: n.id })} ${n.title}${n.page_label ? ` (${n.page_label})` : ""}, 적용 기종 ${n.models.join("·")}`),
+        ...errors.map((e: Json) => c.can("view_error_codes") && `${c.refs.add({ kind: "error", label: `에러코드 ${e.code}`, url: `/error-codes?code=${e.id}`, id: e.id })} ${e.code} (${e.series})`),
+        ...notes.map((n: Json) => c.can("view_diagrams") && `${c.refs.add({ kind: "note", label: `정비 자료: ${str(n.title, 40)}`, url: `/diagrams?notes=${encodeURIComponent(n.book)}&n=${n.id}`, id: n.id })} ${n.title}${n.page_label ? ` (${n.page_label})` : ""}, 적용 기종 ${n.models.join("·")}`),
       ].filter(Boolean);
       const recs = rowsOf(d, "records").map((r) => `- ${r.machine_id ? machineRef(c, r.machine_id, r.model) : ""} ${join(md(r.on), r.model, r.code, r.symptom && `증상 「${r.symptom}」`, r.cause && `원인 「${r.cause}」`, r.action && `해결 「${r.action}」`, r.parts && `부품 「${r.parts}」`, r.fixed ? "해결됨" : "아직")}`);
       const body = serviceContext(errors, notes);
@@ -319,19 +319,19 @@ export const ASK_TOOLS: Tool[] = [
       const d = await call(c, "ask_sales", { p_from: from, p_to: to });
       if (d?.bad_range) return "기간이 거꾸로이거나 2년보다 길어요.";
       const s = d.sales, b = d.purchases, noS = blocked(s), noB = blocked(b);
-      const part = (label: string, x: any, unit: string, extra = "") => (blocked(x) ? `- ${label}: 볼 권한(${permission(x.denied)})이 없어 빠졌어요` : `- ${label} ${x.n}${unit} ${won(x.sum)}${extra}`);
+      const part = (label: string, x: Json, unit: string, extra = "") => (blocked(x) ? `- ${label}: 볼 권한(${permission(x.denied)})이 없어 빠졌어요` : `- ${label} ${x.n}${unit} ${won(x.sum)}${extra}`);
       const shown = noS ? [] : [s.machines, s.repairs, s.part_sales].filter((x) => !blocked(x));
-      const total = shown.reduce((a: number, x: any) => a + (Number(x.sum) || 0), 0);
+      const total = shown.reduce((a: number, x: Json) => a + (Number(x.sum) || 0), 0);
       return [
         `${md(from)}~${md(to)}`,
         noS ?? [
           `${screenRef(c, "sales", "실적 현황", "/dashboard/stats", "view_stats")} 매출 합계 ${won(total)}${shown.length < 3 ? " (빠진 것이 있음)" : ""}`,
-          part("기계 판매", s.machines, "대", s.by_kind?.length ? ` (${s.by_kind.map((k: any) => `${k.kind} ${k.n}대 ${won(k.sum)}`).join(", ")})` : ""),
+          part("기계 판매", s.machines, "대", s.by_kind?.length ? ` (${s.by_kind.map((k: Json) => `${k.kind} ${k.n}대 ${won(k.sum)}`).join(", ")})` : ""),
           part("수리", s.repairs, "건", s.repairs?.free ? ` (무상 ${s.repairs.free}건)` : ""),
           part("부품 판매", s.part_sales, "건"),
           blocked(s.visits) ? "" : `- 끝난 방문수리 ${s.visits}건`,
         ].filter(Boolean).join("\n"),
-        noB ?? `${screenRef(c, "sales", "매입 관리", "/purchases", "view_purchases")} 매입 ${b.n}건 ${won(b.sum)} (반품은 뺌)${b.by_vendor?.length ? `\n${b.by_vendor.map((v: any) => `- ${v.vendor} ${v.n}건 ${won(v.sum)}`).join("\n")}` : ""}`,
+        noB ?? `${screenRef(c, "sales", "매입 관리", "/purchases", "view_purchases")} 매입 ${b.n}건 ${won(b.sum)} (반품은 뺌)${b.by_vendor?.length ? `\n${b.by_vendor.map((v: Json) => `- ${v.vendor} ${v.n}건 ${won(v.sum)}`).join("\n")}` : ""}`,
       ].join("\n\n");
     },
   },

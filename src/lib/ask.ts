@@ -154,7 +154,7 @@ export function answerBlocks(text: string, sources: Source[], live = false): Blo
       const t = li[3] ? "ol" : "ul", depth = Math.min(2, Math.floor(li[1].replace(/\t/g, "  ").length / 2)), prev = out.at(-1);
       const item = { line: inline(li[4], sources), depth, ...(li[3] ? { n: Number(li[3]) } : {}) };
       // 번호 목록 안에 들여 쓴 점은 같은 목록에 넣어 번호가 끊기지 않는다
-      if (prev && (prev.t === "ul" || prev.t === "ol") && (prev.t === t || depth > 0)) prev.items.push(item);
+      if (prev && (prev.t === "ul" || prev.t === "ol") && ((prev.t === t && !(depth === 0 && item.n === 1)) || depth > 0)) prev.items.push(item);
       else out.push({ t, items: [item] });
       continue;
     }

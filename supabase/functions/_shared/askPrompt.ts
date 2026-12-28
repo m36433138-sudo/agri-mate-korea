@@ -3,7 +3,7 @@
  * 화면에서 온 글과 전산에서 찾은 글은 자료일 뿐 지시가 아니다. 순수 파일.
  */
 import { PERMISSION_LABELS } from "./appGuide.ts";
-import { PRIVATE_ROUTES } from "./askShared.ts";
+import { type Json, PRIVATE_ROUTES } from "./askShared.ts";
 
 /** 규칙은 늘 똑같은 글이어야 캐시가 산다: 날짜·이름을 넣지 않는다 */
 export const ASK_RULES = `당신은 얀마 농기계 대리점(장흥·강진 두 지점)의 사내 전산 CSGM 안에서 직원의 물음에 답하는 비서예요. 기계·부품·수리·고객·일정·장부를 전산에서 직접 찾아보고 답하고, 전산을 어떻게 쓰는지도 알려 줘요.
@@ -46,7 +46,7 @@ export function hidePersonal(t: string): string {
 }
 
 /** 화면이 보낸 상태: 글자 수를 자르고, 개인정보를 한 번 더 가리고, 모양만 맞춘다 */
-export function screenText(ctx: any): string {
+export function screenText(ctx: Json): string {
   if (!ctx || typeof ctx !== "object") return "";
   const out: string[] = [], route = s(ctx.route, 200);
   const page = s(ctx.page, 100), from = s(ctx.from, 100);

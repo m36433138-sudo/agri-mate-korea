@@ -4,6 +4,10 @@ export type SourceKind = "customer" | "machine" | "repair" | "part" | "diagram" 
 /** 답에 붙는 근거. n = 답 속 [자료 n]. book 은 옛 화면도 읽도록 id·title·page 를 같이 둔다 */
 export type Source = { n: number; kind: SourceKind; label: string; url: string; id?: string; title?: string; page?: number };
 
+/** DB 함수나 화면이 준 모양을 못 박지 않은 JSON (모양은 0141 의 ask_* 가 정한다) */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type Json = any;
+
 /** 화면 글을 AI에 보내지 않는 주소: 원가표·급여·주민번호·기록이 보이는 곳. 화면 이름만 보낸다 */
 export const PRIVATE_ROUTES = /^\/(price-book|hr|pay|payroll|salary|users|my-page|audit|ai-usage|location-history|leave|trash)(\/|$)/;
 

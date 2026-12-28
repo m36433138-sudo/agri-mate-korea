@@ -90,7 +90,7 @@ export default function ChatBot() {
         </div>
       </section>
       <Sheet open={listOpen} onOpenChange={setListOpen}>
-        <SheetContent side="left" className="flex w-[86vw] flex-col gap-0 p-0 pb-[var(--sab)] pt-[calc(var(--sat)+0.75rem)] sm:max-w-sm">
+        <SheetContent side="left" onOpenAutoFocus={(e) => e.preventDefault()} className="flex w-[86vw] flex-col gap-0 p-0 pb-[var(--sab)] pt-[calc(var(--sat)+0.75rem)] sm:max-w-sm">
           <SheetTitle className="flex h-10 items-center px-4 text-lg">지난 대화</SheetTitle>
           <SheetDescription className="sr-only">전에 물어본 대화를 골라 이어서 물을 수 있어요</SheetDescription>
           <div className="min-h-0 flex-1 pt-3">{history}</div>

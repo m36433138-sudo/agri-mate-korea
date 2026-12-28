@@ -35,9 +35,9 @@ function BlockView({ b, o }: { b: Block; o: RefOpen }) {
   if ("line" in b) return <p className={b.t === "h" ? "pt-1 text-base font-bold" : undefined}>{show(b.line, o)}</p>;
   if (b.t === "table") return (
     <div className="-mx-1 overflow-x-auto rounded-xl border" tabIndex={0} role="region" aria-label="표">
-      <table className="w-full border-collapse text-sm">
+      <table className="w-full border-collapse text-sm [overflow-wrap:normal]">
         <thead className="bg-muted/70 text-left text-[13px] text-muted-foreground"><tr>{b.head.map((c, i) => <th key={i} className="whitespace-nowrap px-3 py-2 font-semibold">{show(c, o)}</th>)}</tr></thead>
-        <tbody>{b.rows.map((r, i) => <tr key={i} className="border-t">{r.map((c, j) => <td key={j} className="min-w-[4.5rem] px-3 py-2 align-top tabular-nums [word-break:keep-all]">{show(c, o)}</td>)}</tr>)}</tbody>
+        <tbody>{b.rows.map((r, i) => <tr key={i} className="border-t">{r.map((c, j) => <td key={j} className={cn("px-3 py-2 align-top tabular-nums", j === 0 ? "whitespace-nowrap font-medium" : "min-w-[4.5rem]")}>{show(c, o)}</td>)}</tr>)}</tbody>
       </table>
     </div>
   );

@@ -7,7 +7,7 @@
 import { requireCaller } from "../_shared/auth.ts";
 import { aiFailure, chatTurns, imageBlock, serviceDb, startAi, toolLoop, type AiRun } from "../_shared/claude.ts";
 import { askHead, ASK_RULES, hidePersonal, screenText } from "../_shared/askPrompt.ts";
-import { citedIn, PRIVATE_ROUTES, type Source } from "../_shared/askShared.ts";
+import { citedIn, type Json, PRIVATE_ROUTES, type Source } from "../_shared/askShared.ts";
 import { askToolDefs, howTo, Refs, runAskTool, stepLabel, type AskCtx, type AskDb } from "../_shared/askTools.ts";
 
 const corsHeaders = {
@@ -24,7 +24,7 @@ const SHARE = 0.7;
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
 const uuid = (v: unknown) => (typeof v === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v) ? v : null);
-const list = (v: unknown): any[] => (Array.isArray(v) ? v : []);
+const list = (v: unknown): Json[] => (Array.isArray(v) ? v : []);
 const noCites = (t: string) => t.replace(/ ?\[자료[^\]\n]*\]/g, "");
 type Turn = { role: "user" | "assistant"; content: string };
 

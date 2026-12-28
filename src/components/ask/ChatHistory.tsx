@@ -13,6 +13,9 @@ import { historyGroups, type ChatRow } from "@/lib/ask";
 import { chatDeleted, chatRenamed } from "@/lib/askStore";
 import { cn } from "@/lib/utils";
 
+/** 찾은 글 한 줄: 근거 번호와 표·굵게 표시를 뺀다 */
+const snippet = (t: string) => t.replace(/\[자료[^\]]*\]?|\*\*|\|?(?:\s*:?-{3,}:?\s*\|)+|\|/g, " ").replace(/\s+/g, " ").trim();
+
 /** 내 지난 대화: 날짜별 목록, 찾기, 이름 바꾸기, 지우기 */
 export function ChatHistory({ active, onOpen, onDeleted }: { active: string | null; onOpen: (id: string) => void; onDeleted: (id: string) => void }) {
   const [q, setQ] = useState(""), find = useDeferredValue(q.trim());
@@ -33,7 +36,7 @@ export function ChatHistory({ active, onOpen, onDeleted }: { active: string | nu
                 <div key={c.id} className={cn("flex items-center rounded-xl", active === c.id ? "bg-primary/10" : "hover:bg-muted")}>
                   <button type="button" onClick={() => onOpen(c.id)} aria-current={active === c.id || undefined} className="min-h-12 min-w-0 flex-1 px-2.5 py-1.5 text-left">
                     <span className={cn("block truncate text-sm font-medium", active === c.id && "text-primary")}>{c.title}</span>
-                    {find && c.snippet && c.snippet !== c.title && <span className="block truncate text-xs text-muted-foreground">{c.snippet.replace(/\[자료[^\]]*\]?|\*\*/g, "")}</span>}
+                    {find && c.snippet && c.snippet !== c.title && <span className="block truncate text-xs text-muted-foreground">{snippet(c.snippet)}</span>}
                   </button>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-11 w-11 shrink-0 rounded-xl text-muted-foreground" aria-label={`「${c.title}」 더 보기`}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
