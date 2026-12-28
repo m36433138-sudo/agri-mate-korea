@@ -510,7 +510,12 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpe
             </div>
 
             <div>
-              <Label className="text-xs">수리 내역</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-xs">수리 내역</Label>
+                {row._diagnosis && !description.trim() && (
+                  <button type="button" className="min-h-9 text-xs font-semibold text-primary" onClick={() => setDescription(row._diagnosis!)}>진단에 적은 말 가져오기</button>
+                )}
+              </div>
               <Textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}

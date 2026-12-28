@@ -14,6 +14,10 @@ export type RepairNote = {
   is_done: boolean;
   created_at: string;
   done_at: string | null;
+  /** 언제 시켰고(누가) 언제 오는지. 왔으면 is_done */
+  ordered_on?: string | null;
+  ordered_by?: string | null;
+  expected_on?: string | null;
 };
 
 export function useRepairNotes() {
@@ -60,6 +64,15 @@ export function useRepairNotes() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["repair-notes"] }),
   });
 
+  /** 주문한 날과 오는 날 (안 시킨 것으로 되돌리면 둘 다 null) */
+  const setOrder = useMutation({
+    mutationFn: async ({ id, orderedOn, expectedOn }: { id: string; orderedOn: string | null; expectedOn: string | null }) => {
+      const { error } = await supabase.from("repair_notes").update({ ordered_on: orderedOn, expected_on: expectedOn } as never).eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["repair-notes"] }),
+  });
+
   const deleteNote = useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase.from("repair_notes").delete().eq("id", id);
@@ -68,5 +81,5 @@ export function useRepairNotes() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["repair-notes"] }),
   });
 
-  return { allNotes, isLoading, getNotesForRow, pendingCount, addNote, toggleDone, deleteNote };
+  return { allNotes, isLoading, getNotesForRow, pendingCount, addNote, toggleDone, setOrder, deleteNote };
 }

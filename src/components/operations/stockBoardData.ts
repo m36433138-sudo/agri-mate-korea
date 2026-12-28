@@ -1,3 +1,4 @@
+import type { PrepKind } from "@/lib/boardPrep";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { prevOwnerMap, type PrevOwner, type PrevOwnerListing } from "@/lib/stockBoard";
@@ -48,23 +49,23 @@ export function useStockBoardMachines(machineIds: string[]) {
   });
 }
 
-/** 출고 전 할 일 기본 목록 (새 기계 / 중고) */
+/** 출고 전 할 일 기본 목록 (새 기계 / 중고 / 손님 기계) */
 export function usePrepTemplates(enabled = true) {
-  return useQuery<Record<"new" | "used", string[]>>({
+  return useQuery<Record<PrepKind, string[]>>({
     queryKey: ["board-prep-templates"],
     enabled,
     staleTime: 5 * 60_000,
     queryFn: async () => {
       const { data, error } = await db.from("board_prep_templates").select("kind, items");
       if (error) throw new Error(error.message);
-      const out: Record<"new" | "used", string[]> = { new: [], used: [] };
-      for (const r of (data ?? []) as { kind: "new" | "used"; items: string[] | null }[]) out[r.kind] = r.items ?? [];
+      const out: Record<PrepKind, string[]> = { new: [], used: [], customer: [] };
+      for (const r of (data ?? []) as { kind: PrepKind; items: string[] | null }[]) out[r.kind] = r.items ?? [];
       return out;
     },
   });
 }
 
-export async function savePrepTemplate(kind: "new" | "used", items: string[]) {
+export async function savePrepTemplate(kind: PrepKind, items: string[]) {
   const { error } = await db.from("board_prep_templates")
     .upsert({ kind, items, updated_at: new Date().toISOString() }, { onConflict: "kind" });
   if (error) throw new Error(error.message);
