@@ -14,6 +14,7 @@ import { FormDialogTopBar, formDialogBodyClass, formDialogContentClass } from "@
 import MachinePhotoManager from "@/components/machines/MachinePhotoManager";
 import MachineSaleDialog from "@/components/machines/MachineSaleDialog";
 import UsedCostSection from "./UsedCostSection";
+import { useStockCostSheet } from "@/components/machines/costData";
 import { StorageLocationDialog } from "@/components/machines/StorageLocation";
 import { storageLocationForSave } from "@/lib/storageLocation";
 import { isUnknownSerial } from "@/lib/machineValidation";
@@ -107,6 +108,10 @@ export default function UsedListingDialog({ row, canEdit, canSeeCosts = false, o
     onOpenChange(false);
   };
 
+  // 정비 기록에 적은 사용시간 (가장 나중 것): 매물의 사용시간이 비어 있으면 한 번에 넣는다
+  const { data: stockCost } = useStockCostSheet(m?.id, !!m && !sold);
+  const repairHours = [...(stockCost?.repairs ?? [])].sort((a, b) => b.repair_date.localeCompare(a.repair_date)).find((r) => Number(r.operating_hours) > 0)?.operating_hours ?? null;
+
   const field = (label: string, el: React.ReactNode, hint?: string) => (
     <div className="space-y-1 min-w-0"><Label className="text-xs">{label}</Label>{el}{hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}</div>
   );
@@ -171,7 +176,10 @@ export default function UsedListingDialog({ row, canEdit, canSeeCosts = false, o
               {field("판매 가격 (원)", <Input disabled={!canEdit} inputMode="numeric" className="text-right tabular-nums font-semibold" value={f.asking_price ? Number(f.asking_price).toLocaleString("ko-KR") : ""} onChange={(e) => set("asking_price", digits(e.target.value))} placeholder="예: 23,000,000" />, f.asking_price ? manwon(Number(f.asking_price)) : undefined)}
               {field("최저가 (내부만)", <Input disabled={!canEdit} inputMode="numeric" className="text-right tabular-nums" value={f.min_price ? Number(f.min_price).toLocaleString("ko-KR") : ""} onChange={(e) => set("min_price", digits(e.target.value))} placeholder="협상 하한" />, "마켓에 안 나가요")}
               {field("연식", <Input disabled={!canEdit} inputMode="numeric" value={f.model_year} onChange={(e) => set("model_year", digits(e.target.value).slice(0, 4))} placeholder="예: 2019" />)}
-              {field("사용시간 (시간)", <Input disabled={!canEdit} inputMode="numeric" value={f.hours} onChange={(e) => set("hours", digits(e.target.value))} placeholder="예: 820" />)}
+              {field("사용시간 (시간)", <>
+                <Input disabled={!canEdit} inputMode="numeric" value={f.hours} onChange={(e) => set("hours", digits(e.target.value))} placeholder="예: 820" />
+                {canEdit && !f.hours && repairHours && <button type="button" className="min-h-9 text-left text-xs font-semibold text-primary" onClick={() => set("hours", String(repairHours))}>수리 때 적은 {repairHours.toLocaleString("ko-KR")}시간 넣기</button>}
+              </>)}
               {field("마력", <Input disabled={!canEdit} inputMode="numeric" value={f.horsepower} onChange={(e) => set("horsepower", digits(e.target.value))} placeholder="예: 113" />)}
               {hasRows && field("조수", <Input disabled={!canEdit} inputMode="numeric" value={f.rows_count} onChange={(e) => set("rows_count", digits(e.target.value).slice(0, 2))} placeholder="예: 6" />)}
               {field("등급", <div className="flex gap-1">{(["A", "B", "C"] as const).map((g) => chip(f.grade === g, g, () => set("grade", f.grade === g ? "" : g), g))}</div>, "A 아주 좋음 · B 보통 · C 손볼 곳 있음")}
@@ -188,7 +196,7 @@ export default function UsedListingDialog({ row, canEdit, canSeeCosts = false, o
 
           {canSeeCosts && m && !sold && (
             <UsedCostSection asking={num(f.asking_price)} canEdit={canEdit}
-              machine={{ id: m.id, model_name: m.model_name, manufacturer: m.manufacturer, serial_number: m.serial_number, classification: m.classification, entry_date: m.entry_date, purchase_price: m.purchase_price }} />
+              machine={{ id: m.id, model_name: m.model_name, manufacturer: m.manufacturer, serial_number: m.serial_number, classification: m.classification, entry_date: m.entry_date, purchase_price: m.purchase_price, storage_location: m.storage_location }} />
           )}
           {canSeeCosts && m && sold && (
             <p className="text-xs text-muted-foreground rounded-xl border px-3 py-2">팔린 기계의 원가·손익은 <Link to={`/machines/${m.id}`} onClick={() => onOpenChange(false)} className="text-primary">기계 상세 「원가 · 손익」</Link>이나 위쪽 「손익·매출」에서 봐요.</p>

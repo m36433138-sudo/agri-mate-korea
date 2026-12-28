@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -7,12 +7,17 @@ import { useMe } from "@/hooks/useMyAttendance";
 import { isMine } from "@/lib/assignments";
 import { dbToSheetRow } from "@/lib/operationRows";
 import { cn } from "@/lib/utils";
+import { useBoardRepairInput } from "./BoardRepairInput";
 import { RepairDraftModal } from "./RepairDraftModal";
 
 const db = supabase as any;
 
-/** 작업현황판 한 줄의 수리내역(가져간 부품)을 다른 화면(홈·내 업무)에서 연다. 사진을 주면 바로 「사진으로 부품 넣기」 */
+/** 작업현황판 한 줄의 수리내역(가져간 부품)을 다른 화면(홈·내 업무·중고 매물)에서 연다. 사진을 주면 바로 「사진으로 부품 넣기」 */
 export function BoardRowDraft({ rowId, photos, onClose }: { rowId: string | null; photos?: File[] | null; onClose: () => void }) {
+  // 수리이력으로 넘기면 수리 내역 창은 닫고, 수리 등록 창이 끝날 때 전체를 닫는다
+  const [moving, setMoving] = useState(false), going = useRef(false);
+  const done = () => { going.current = false; setMoving(false); onClose(); };
+  const input = useBoardRepairInput(done);
   const { data: row, isLoading } = useQuery({
     queryKey: ["operation-row", rowId],
     enabled: !!rowId,
@@ -25,7 +30,16 @@ export function BoardRowDraft({ rowId, photos, onClose }: { rowId: string | null
   if (!rowId) return null;
   if (isLoading) return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30"><Loader2 className="h-6 w-6 animate-spin text-white" /></div>;
   if (!row) return null;
-  return <RepairDraftModal open onClose={onClose} row={row} initialPhotos={photos} />;
+  return (
+    <>
+      {!moving && (
+        <RepairDraftModal open row={row} initialPhotos={photos}
+          onClose={() => { if (going.current) setMoving(true); else onClose(); }}
+          onTransferToRepair={(p) => { going.current = true; void input.transfer(p); }} />
+      )}
+      {input.dialog}
+    </>
+  );
 }
 
 export type OpenBoardRow = { id: string; branch: string; customer_name: string | null; machine: string | null; model: string | null; status_label: string | null; technician: string | null; updated_at: string | null };

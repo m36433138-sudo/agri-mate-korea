@@ -1,5 +1,6 @@
 import { ALL_MACHINES, areaOf, figIn, modelsOfBook, pieceOfFig, unitOf, unitOfFig, wholeOf, type Area, type Machine } from "./machine3d";
 import { NOTE_BOOKS, modelsIn, type ServiceNote } from "./serviceNotes";
+import { yt470Spot } from "./yt470Places";
 
 /** 정비 자료의 자리 이름을 쓰는 전체 3D: 콤바인(YH6115 계열)과 트랙터(YT490 계열). 다른 기계는 배치가 달라 쓰지 않는다 */
 const NOTE_MACHINES = ["yh6115all", "yt490"];
@@ -28,7 +29,14 @@ export function placesOfSheet(d: Titled): NotePlace {
     const fig = figIn(m, d), at = fig ? placesOfFigs(m, [fig]) : NOWHERE;
     if (at.places.length) return at;
   }
-  return { places: [], models: modelsIn(d.model_name) };
+  return { places: placesOfYt470(d), models: modelsIn(d.model_name) };
+}
+
+/** YT470·463은 3D가 따로 없지만 짜임이 YT490과 같아 그 자리 이름을 쓴다. 모델은 YT470 그대로라 YT490 책의 자료가 자리만으로 섞이지 않는다 */
+function placesOfYt470(d: Titled): string[] {
+  const spot = yt470Spot(d);
+  if (!spot) return [];
+  return spot.startsWith("=") ? [spot.slice(1)] : placesOfFigs(machineOfNote("yt490"), [spot]).places;
 }
 
 /** 정비 책의 자리 이름이 어느 3D 표의 것인지 (콤바인 책은 모두 YH6115 표, 트랙터 책은 YT490 표의 이름을 쓴다) */

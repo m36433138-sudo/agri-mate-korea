@@ -32,7 +32,7 @@ const SHORT_WIRE = `(?<![A-Za-z0-9])([A-Z]{1,3}\\d{1,3}|[A-Z]|\\d{1,3}|[①-⑳]
 /** 엔코더 A상(파) · 접지(100 검정): 괄호 안에 색만 있을 때. 다른 뜻도 있는 (주) · (하) · (연)은 뺀다 */
 const AFTER_WIRE = `\\((?:([01]00) )?(${LONG}|[빨검흰초노파갈회보분])(?:/(${LONG}|${ONE}))?\\)`;
 const N = "\\d[\\d,]*(?:\\.\\d+)?";
-const VALUE = `(?<![\\dA-Za-z.-])(?:약 )?${N}(?:\\s?[~±]\\s?${N})?\\s?(?:(?:kΩ|MΩ|Ω|MPa|kPa|N·m|mm|mA|kW|rpm|cc|km\\/h|℃|°|V|A|L|kg)(?![A-Za-z0-9])|(?:초|바퀴)(?![가-힣]))(?: ?(?:이상|이하|미만))?`;
+const VALUE = `(?<![\\dA-Za-z.-]|\\d/)(?:약 )?${N}(?:\\s?[~±]\\s?${N})?\\s?(?:(?:kΩ|MΩ|Ω|MPa|kPa|N·m|mm|mA|kW|rpm|cc|km\\/h|℃|°|V|A|L|kg)(?![A-Za-z0-9])|(?:초|바퀴)(?![가-힣]))(?: ?(?:이상|이하|미만))?`;
 const TOKEN = new RegExp(`${LONG_WIRE}|${SHORT_WIRE}|${AFTER_WIRE}|(${VALUE})`, "g");
 
 export function noteBits(s: string): Bit[] {

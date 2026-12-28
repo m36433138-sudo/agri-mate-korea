@@ -106,9 +106,11 @@ interface Props {
   onSuccess: () => void;
   row?: SheetRow | null;
   branch: "장흥" | "강진";
+  /** 새 작업을 이 재고 기계로 미리 채워 연다 (중고 매물·기계 상세의 「작업현황판에 올리기」) */
+  stockMachineId?: string | null;
 }
 
-export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
+export function RowFormModal({ open, onClose, onSuccess, row, branch, stockMachineId }: Props) {
   const [form, setForm] = useState<FormData>(rowToForm(row || undefined));
   const [formBranch, setFormBranch] = useState<"장흥" | "강진">(branch);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
@@ -120,7 +122,8 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
   const [buyerPick, setBuyerPick] = useState(false);
   // 이 작업에 들어 있는 수리: 보험수리(보험사 청구) / 일반 수리(손님 청구) — 둘 다일 수 있다
   const [kinds, setKinds] = useState<WorkKinds>({ insurance: false, general: true });
-  const { data: linkedMachine } = useBoardMachine(open ? row?._machineId : null);
+  const presetId = row ? null : stockMachineId ?? null;
+  const { data: linkedMachine } = useBoardMachine(open ? row?._machineId ?? presetId : null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -138,12 +141,12 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
       setFormBranch(row?._branch as "장흥" | "강진" ?? branch);
       setSelectedCustomerId(null);
       setConfirmDelete(false);
-      setStockMode(!!row?._machineId);
+      setStockMode(!!row?._machineId || !!presetId);
       setStockMachine(null);
       setBuyer(row ? buyerOfRow(row) : null);
       setKinds(row ? workKinds(row) : { insurance: false, general: true });
     }
-  }, [open, row, branch]);
+  }, [open, row, branch, presetId]);
 
   // 이어 둔 재고 기계는 따로 읽어 온다 (지워진 기계면 손님 기계 작업으로 돌아감)
   useEffect(() => {
@@ -157,6 +160,10 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch }: Props) {
     setStockMachine(m);
     setForm((prev) => ({ ...prev, ...stockRowFields(m, prev.location) }));
   };
+  // 재고 기계를 정해 놓고 연 새 작업: 그 기계로 칸을 채운다
+  useEffect(() => {
+    if (open && presetId && linkedMachine?.id === presetId) { setStockMachine(linkedMachine); setForm((prev) => ({ ...prev, ...stockRowFields(linkedMachine, prev.location) })); }
+  }, [open, presetId, linkedMachine]);
   const switchMode = (stock: boolean) => {
     if (stock === stockMode) return;
     setStockMode(stock);

@@ -74,7 +74,7 @@ export const pct = (rate: number | null | undefined) => (rate == null ? "-" : `$
 
 /* ── 재고 수리 → 어느 판매의 원가인가 ───────────────────────────── */
 
-export type StockRepair = { id: string; repair_date: string; repair_content: string | null; labor_cost: number | null; repair_parts?: { quantity: number | null; unit_price: number | null }[] | null };
+export type StockRepair = { id: string; repair_date: string; created_at?: string; repair_content: string | null; labor_cost: number | null; repair_parts?: { quantity: number | null; unit_price: number | null }[] | null };
 
 /** 수리 한 건의 원가: 부품 = 수량 × 단가 (무상으로 적었어도 원가), 공임 */
 export const repairCost = (r: StockRepair) => ({
@@ -86,20 +86,24 @@ export function sumRepairs(list: StockRepair[]): RepairSums {
   return list.reduce((s, r) => { const c = repairCost(r); return { parts: s.parts + c.parts, labor: s.labor + c.labor, count: s.count + 1 }; }, { ...NO_REPAIRS });
 }
 
+/** 팔았다가 같은 날 다시 들여온 기계: 들여온 뒤에 적은 수리는 그 판매 것이 아니라 지금 재고의 수리다 */
+const cameBack = (history: HistoryEvent[], sale: HistoryEvent, r: Pick<StockRepair, "repair_date" | "created_at">) =>
+  !!r.created_at && history.some((t) => t.event_type === "trade_in" && t.created_at > sale.created_at && t.event_date <= r.repair_date && t.created_at < r.created_at!);
+
 /**
  * 재고 수리가 들어가는 판매: 수리일과 같거나 뒤인 가장 이른, 취소 안 된 판매 (없으면 null = 아직 안 판 재고의 원가).
- * DB의 _stock_repair_sale과 같은 규칙. sales는 activeSales 결과.
+ * DB의 _stock_repair_sale(기계, 수리일, 적은 때)과 같은 규칙. history는 그 기계의 판매 이력 전체 (인수·반납까지).
  */
-export function stockRepairSale<T extends HistoryEvent>(sales: T[], repairDate: string): T | null {
-  return [...sales].filter((s) => s.event_date >= repairDate)
+export function stockRepairSale<T extends HistoryEvent>(history: T[], r: Pick<StockRepair, "repair_date" | "created_at">): T | null {
+  return activeSales(history).filter((s) => s.event_date >= r.repair_date && !cameBack(history, s, r))
     .sort((a, b) => a.event_date.localeCompare(b.event_date) || a.created_at.localeCompare(b.created_at))[0] ?? null;
 }
 
 /** 판매(또는 null = 재고)마다 재고 수리 묶기 */
-export function groupStockRepairs<T extends HistoryEvent>(sales: T[], repairs: StockRepair[]): Map<string | null, StockRepair[]> {
-  const out = new Map<string | null, StockRepair[]>();
+export function groupStockRepairs<R extends StockRepair, T extends HistoryEvent>(history: T[], repairs: R[]): Map<string | null, R[]> {
+  const out = new Map<string | null, R[]>();
   for (const r of repairs) {
-    const key = stockRepairSale(sales, r.repair_date)?.id ?? null;
+    const key = stockRepairSale(history, r)?.id ?? null;
     out.set(key, [...(out.get(key) ?? []), r]);
   }
   for (const list of out.values()) list.sort((a, b) => a.repair_date.localeCompare(b.repair_date));

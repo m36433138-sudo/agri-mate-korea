@@ -37,6 +37,8 @@ export type RepairDraft = {
   repair_id?: string | null;
   converted_at?: string | null;
   parts?: RepairDraftPart[];
+  /** 목록에서만: 적어 둔 부품 줄 수 */
+  part_count?: number;
 };
 
 export { draftState, type DraftState } from "@/lib/boardRepairMatch";
@@ -49,11 +51,11 @@ export function useRepairDrafts() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("operation_repair_drafts")
-        .select("*")
+        .select("*, part_rows:operation_repair_draft_parts(count)")
         .eq("is_finalized", false)
         .order("updated_at", { ascending: false });
       if (error) throw error;
-      return data as RepairDraft[];
+      return (data as unknown as (RepairDraft & { part_rows: { count: number }[] })[]).map(({ part_rows, ...d }) => ({ ...d, part_count: part_rows?.[0]?.count ?? 0 })) as RepairDraft[];
     },
     staleTime: 1000 * 15,
   });

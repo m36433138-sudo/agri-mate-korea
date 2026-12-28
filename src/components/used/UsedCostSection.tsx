@@ -1,19 +1,21 @@
 import { useState } from "react";
-import { Calculator, ChevronDown, Pencil, Plus, Wrench } from "lucide-react";
+import { Calculator, Pencil, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import RepairInputModal from "@/components/RepairInputModal";
 import RepairEditDialog from "@/components/RepairEditDialog";
 import { SaleProfitDialog, type ProfitTarget } from "@/components/machines/SaleProfitFields";
 import { useStockCostSheet, type StockRepairDetail } from "@/components/machines/costData";
+import { StockRepairList } from "@/components/machines/StockRepairList";
+import { MachineBoardWork } from "@/components/operations/MachineBoardWork";
 import { useUserRole } from "@/hooks/useUserRole";
-import { NO_REPAIRS, costFormFrom, pct, repairCost, stockRowOf, stockView } from "@/lib/saleProfit";
+import { NO_REPAIRS, costFormFrom, pct, stockRowOf, stockView } from "@/lib/saleProfit";
 import { signedWon } from "@/lib/ledgerSlip";
 import { cn } from "@/lib/utils";
 import { won } from "./usedData";
 
 type Machine = {
   id: string; model_name: string | null; manufacturer: string | null; serial_number: string | null; classification: string | null;
-  entry_date: string | null; purchase_price: number | null;
+  entry_date: string | null; purchase_price: number | null; storage_location?: string | null;
 };
 
 const tone = (v: number) => (v < 0 ? "text-rose-700 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300");
@@ -31,7 +33,6 @@ export default function UsedCostSection({ machine, asking, canEdit }: { machine:
   const [repairOpen, setRepairOpen] = useState(false);
   const [editRepair, setEditRepair] = useState<StockRepairDetail | null>(null);
   const [costEdit, setCostEdit] = useState<ProfitTarget | null>(null);
-  const [openRepair, setOpenRepair] = useState<string | null>(null);
 
   const repairs = data?.repairs ?? [];
   const repair = data?.repair ?? NO_REPAIRS;
@@ -58,42 +59,14 @@ export default function UsedCostSection({ machine, asking, canEdit }: { machine:
       </div>
       <p className="text-[11px] text-muted-foreground">「부품·공임 넣기」는 부품관리 재고에서 부품을 찾아 단가가 채워지고, 고른 창고 재고에서 빠져요. 손님 청구 없이 이 기계 원가로 들어가고, 판매 처리하면 그 판매의 손익으로 넘어가요.</p>
 
+      <MachineBoardWork machineId={machine.id} storageLocation={machine.storage_location} className="w-full" />
+
       {error ? <p className="text-sm text-rose-700 dark:text-rose-300">원가를 불러오지 못했어요: {(error as Error).message}</p> : (
         <>
           <div className="space-y-1.5">
             {isLoading ? <p className="text-sm text-muted-foreground">불러오는 중…</p>
-              : repairs.length === 0 ? <p className="text-sm text-muted-foreground rounded-xl border border-dashed p-3 text-center">아직 넣은 정비 부품·공임이 없어요.</p>
-              : repairs.map((r) => {
-                const c = repairCost(r);
-                const open = openRepair === r.id;
-                return (
-                  <div key={r.id} className="rounded-xl border">
-                    <div className="flex items-center gap-2 px-3 py-2 text-sm">
-                      <button type="button" className="flex-1 min-w-0 flex items-center gap-2 text-left" onClick={() => setOpenRepair(open ? null : r.id)} aria-expanded={open}>
-                        <Wrench className="h-3.5 w-3.5 text-primary shrink-0" />
-                        <span className="tabular-nums text-muted-foreground shrink-0">{r.repair_date.slice(2)}</span>
-                        <span className="truncate">{r.repair_content || "정비"}</span>
-                        <span className="ml-auto tabular-nums font-semibold shrink-0">{won(c.parts + c.labor)}</span>
-                        <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
-                      </button>
-                      {canEditRepair && <Button type="button" size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="이 정비 고치기" onClick={() => setEditRepair(r)}><Pencil className="h-3.5 w-3.5" /></Button>}
-                    </div>
-                    {open && (
-                      <ul className="border-t px-3 py-2 text-xs space-y-1">
-                        {(r.repair_parts ?? []).map((p, i) => (
-                          <li key={i} className="flex gap-2 min-w-0">
-                            <span className="truncate">{p.parts?.part_name || "부품"} <span className="text-muted-foreground font-mono">{p.parts?.part_number}</span></span>
-                            <span className="ml-auto tabular-nums shrink-0 text-muted-foreground">{p.quantity} × {won(p.unit_price)}</span>
-                            <span className="tabular-nums shrink-0 w-24 text-right">{won(Number(p.quantity) * Number(p.unit_price))}</span>
-                          </li>
-                        ))}
-                        {c.labor > 0 && <li className="flex gap-2"><span>공임</span><span className="ml-auto tabular-nums w-24 text-right">{won(c.labor)}</span></li>}
-                        {r.technician && <li className="text-muted-foreground">담당 {r.technician}</li>}
-                      </ul>
-                    )}
-                  </div>
-                );
-              })}
+              : repairs.length === 0 ? <p className="text-sm text-muted-foreground rounded-xl border border-dashed p-3 text-center">아직 올라간 수리 기록이 없어요. 작업현황판이나 수리이력에서 적은 수리도 여기에 모여요.</p>
+              : <StockRepairList repairs={repairs} onEdit={canEditRepair ? setEditRepair : undefined} />}
           </div>
 
           <div className="rounded-xl bg-muted/50 px-3 py-2 text-sm space-y-1">

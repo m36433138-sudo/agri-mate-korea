@@ -11,6 +11,10 @@ describe("판매 처리", () => {
     expect(saleProblems(F())).toEqual(["구매자(고객)를 골라 주세요"]);
     expect(saleProblems(F({ buyerMode: "new", newName: "새손님" }))).toEqual([]);
     expect(saleProblems(F({ buyerMode: "unknown" }))).toEqual([]);
+    // 1원으로 팔았다가 다시 들이는 것을 막는다 (0원 = 값을 안 받음은 된다)
+    expect(saleProblems({ ...F({ buyerMode: "unknown" }), price: "1" })[0]).toContain("판매가가 1원이에요");
+    expect(saleProblems({ ...F({ buyerMode: "unknown" }), price: "0" })).toEqual([]);
+    expect(saleProblems({ ...F({ buyerMode: "unknown" }), price: "10000" })).toEqual([]);
     expect(saleProblems(F({ buyerMode: "unknown" }), true)).toEqual(["고객 연결은 고객을 골라야 해요"]);
     expect(salePayload(F({ buyerMode: "new", newName: " 새손님 ", newPhone: "" }), "m1").buyer).toEqual({ mode: "new", name: "새손님", phone: "", address: null });
     expect(salePayload(F({ buyerMode: "unknown", unknownName: "장날 손님" }), "m1").buyer).toEqual({ mode: "unknown", name: "장날 손님" });

@@ -19,6 +19,8 @@ describe("정비 자료의 글을 조각으로", () => {
     expect(show(noteBits("약 5kΩ이면 정상, 12 V 이상"))).toBe("<약 5kΩ>이면 정상, <12 V 이상>");
     expect(show(noteBits("0.5~4.5V가 나와요"))).toBe("<0.5~4.5V>가 나와요");
     expect(show(noteBits("AAA111-00010 V벨트"))).toBe("AAA111-00010 V벨트");
+    // 분수의 뒤쪽만 굵어지지 않는다
+    expect(show(noteBits("1/2~3/4바퀴 더, 2.3V/4.5V"))).toBe("1/2~3/4바퀴 더, <2.3V>/<4.5V>");
   });
 
   it("조각을 다시 이으면 원래 글이다", () => {

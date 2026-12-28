@@ -40,6 +40,8 @@ export const NOTE_BOOKS: Record<string, { name: string; models: string; file: Re
   yh6140u: { name: "YH6140·YH7140 사용설명서", models: "YH6140·YH7140", file: /6140.*사용/i, of: "yh6140" },
   yt490: { name: "YT490·5101·5113 기술 다이제스트", models: "YT490·YT5101·YT5113", file: /YT\s?(?:490|5101|5113)(?!\s*A)(?!.*사용)(.*(service|기술|다이제스트|매뉴얼))/i },
   yt490a: { name: "YT490A·5101A·5113A 전기·유압 자료집", models: "YT490A·YT5101A·YT5113A", file: /YT\s?(?:490|5101|5113)A(?!.*(사용|service))/i },
+  yt490u: { name: "YT490A·5101A·5113A 사용설명서", models: "YT490A·YT5101A·YT5113A", file: /YT\s?(?:490|5101|5113).*사용/i, of: "yt490a" },
+  yt470: { name: "YT470·463 기술 다이제스트", models: "YT470·YT463", file: /YT\s?(?:470|463)(?!.*사용)(.*(service|기술|다이제스트|매뉴얼))/i },
 };
 export const bookName = (book: string): string => NOTE_BOOKS[book]?.name ?? book;
 /** 탭에서 고르는 책: 딸린 책이면 그 본책 */
