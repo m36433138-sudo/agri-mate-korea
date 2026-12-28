@@ -83,6 +83,8 @@ def put(unit, *raws, at=None, fig=None, own=False):
         r = join(*raws)
     elif NEW:
         r = yr08_skin.fit(unit, r)
+    if NEW:
+        r = yr08_skin.facing(r)
     key = unit if unit not in mesh else f"{unit}~{sum(1 for k in mesh if k.split('~')[0] == unit) + 1}"
     mesh[key] = r
     for m in at or [None]:
@@ -1188,6 +1190,8 @@ ZONE, BACK = [-2000, *S.SHORT[0], 1450, 1750, 4000], [0, *S.SHORT[1], -155, -100
 WHOLE = {"seat": (-95, 1, 0), "controller": (-110, 1, 0), "tank": (-28, 0.9, 400), "sidestep": (0, 1, 0), **{k: (-100, 1, 0) for k in ("table", "tabletop", "tablefeed", "press", "pframe", "guards", "hitch", "pickup", "clutch", "marker", "markerunit", "sphopper", "sproll", "spframe", "spcover", "spctrl", "spstay", "spbar", "psbody", "pshopper", "psmotor", "psctrl")}}
 
 
+if NEW:      # 신모델은 의자가 상자 앞쪽 위에 있다
+    WHOLE["seat"] = (-40, 1, 0)
 DRIVE = {"mission", "hst", "pump", "valve", "steer", "shift", "rear", "sideclutch", "rshaft", "jointframe", "liftcyl", "pto", "ptoshaft"}
 
 

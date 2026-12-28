@@ -12,7 +12,7 @@ import numpy as np
 import shapes as S
 from soup import *  # noqa: F403
 
-WHITE, RED, WINE = (0.90, 0.905, 0.90), (0.66, 0.035, 0.075), (0.56, 0.04, 0.115)
+WHITE, RED, WINE, DEEP = (0.90, 0.905, 0.90), (0.58, 0.028, 0.065), (0.42, 0.03, 0.075), (0.50, 0.03, 0.08)      # DEEP: 예비묘판 · 묘탑재대 · 매트의 짙은 빨강
 NAVY, BLACK, COAT, FRAME = (0.175, 0.195, 0.225), (0.085, 0.09, 0.10), (0.13, 0.135, 0.15), (0.20, 0.21, 0.24)
 CHROME, STEEL, GREY, ALU = (0.78, 0.785, 0.79), (0.68, 0.70, 0.73), (0.74, 0.76, 0.77), (0.80, 0.81, 0.79)
 LED, SMOKE, ORANGE, GOLD = (0.95, 0.96, 0.97), (0.27, 0.30, 0.29), (0.93, 0.48, 0.10), (0.80, 0.70, 0.42)
@@ -188,20 +188,38 @@ HOOD = Shell([
 
 EDGE = [(0.87, 1.05), (0.94, 1.49), (1.05, 1.88), (1.42, 2.65), (1.76, 3.5), (2.1, 4.3), (2.87, 5.01), (4.6, 4.97), (7.0, 4.76), (10.66, 4.72), (10.66, 6.2), (10.66, 7.57)]      # 빨간 판의 바깥 선
 RIDGE = [(0.70, 1.05), (0.70, 1.5), (0.71, 1.95), (0.74, 2.84), (0.77, 3.6), (0.74, 4.4), (0.76, 4.9), (0.79, 5.4), (0.85, 5.9), (0.95, 6.5), (1.1, 7.0), (1.25, 7.57)]          # 가운데 도드라진 곳의 능선
-FRONT = [(2.46, 1.03), (2.59, 1.6), (2.77, 2.18), (2.93, 2.73), (3.04, 3.27), (3.17, 3.81), (3.35, 4.12), (3.6, 4.28), (4.3, 4.14), (6.3, 4.07), (7.95, 4.01), (8.24, 3.86), (8.31, 3.55), (8.12, 2.14), (7.62, 0.95), (7.2, 0.36), (6.6, 0.03), (5.6, 0.03), (4.6, 0.03), (3.3, 0.05), (2.88, 0.5), (2.46, 1.03)]      # 흰 테의 바깥
-MOUTH = [(3.46, 1.01), (3.55, 1.47), (3.68, 2.0), (3.79, 2.55), (3.93, 2.98), (4.1, 3.12), (4.4, 3.2), (5.0, 3.23), (5.8, 3.24), (6.8, 3.22), (7.40, 3.19), (7.62, 3.13), (7.68, 2.96), (7.3, 1.95), (6.85, 0.92), (6.6, 0.55), (6.2, 0.33), (5.4, 0.29), (4.7, 0.28), (3.86, 0.30), (3.62, 0.66), (3.46, 1.01)]     # 바람구멍
+mid_ = HOOD.at(np.full(len(V), 4.6), np.array(V, float))      # 매듭 사이가 넓은 곳에서 옆으로 부풀지 않게 한 칸을 더 넣는다
+chord = HOOD.q[:, 4, 2] + (HOOD.q[:, 5, 2] - HOOD.q[:, 4, 2]) / 3
+mid_[:, 2] = chord + (mid_[:, 2] - chord) * np.array([0.8, 0.75, 0.62, 0.45, 0.35, 0.35, 0.35])
+mid_[:, 0] = HOOD.q[:, 4, 0] + (HOOD.q[:, 5, 0] - HOOD.q[:, 4, 0]) * 0.42
+U = U[:5] + [4.6] + U[5:]
+HOOD = Shell(np.insert(HOOD.q, 5, mid_, axis=1), U, V, HOOD.fold, HOOD.even)
+TURN = np.radians(np.arange(0, 91, 15))              # 뒤 위 모서리를 둥글게 돈다
+FRONT = [(2.46, 1.03), (2.59, 1.6), (2.77, 2.18), (2.93, 2.73), (3.04, 3.27), (3.17, 3.81), (3.35, 4.12), (3.62, 4.27), (3.92, 4.20), (4.35, 4.15), (5.0, 4.11), (6.2, 4.07), *[(7.5 + 0.76 * math.sin(t), 3.24 + 0.79 * math.cos(t)) for t in TURN], (8.12, 2.14), (7.62, 0.95), (7.2, 0.36), (6.6, 0.03), (5.6, 0.03), (4.6, 0.03), (3.3, 0.05), (2.88, 0.5), (2.46, 1.03)]      # 흰 테의 바깥
+MOUTH = [(3.46, 1.01), (3.55, 1.47), (3.68, 2.0), (3.79, 2.55), (3.93, 2.98), (4.01, 3.07), (4.14, 3.14), (4.35, 3.19), (4.7, 3.22), (5.15, 3.23), (5.75, 3.24), (6.4, 3.23), *[(7.04 + 0.52 * math.sin(t), 2.70 + 0.51 * math.cos(t)) for t in TURN], (7.3, 1.95), (6.85, 0.92), (6.6, 0.55), (6.2, 0.33), (5.4, 0.29), (4.7, 0.28), (3.86, 0.30), (3.62, 0.66), (3.46, 1.01)]     # 바람구멍
 
 
 def lamp():
     """헤드램프: 검은 통 속에 계단진 반사판과 LED 셋, 아래쪽을 따라가는 주간등."""
-    hi = [(1.36, 2.47), (1.55, 2.72), (1.82, 3.27), (2.05, 3.8), (2.28, 4.2), (2.5, 4.38), (2.74, 4.40)]
+    hi = [(1.35, 2.46), (1.48, 2.72), (1.72, 3.27), (1.94, 3.8), (2.13, 4.2), (2.40, 4.46), (2.72, 4.52)]
     lo = [(1.38, 2.43), (1.75, 2.50), (2.39, 2.77), (2.62, 3.28), (2.72, 3.89), (2.76, 4.2), (2.78, 4.36)]
     mix = lambda k: [tuple(np.array(a) * (1 - k) + np.array(b) * k) for a, b in zip(hi, lo)]
     out = [sheet(HOOD, hi, lo, BLACK, 0.0, 26, 8, across=[(0, 2), (0.06, 1), (0.1, -20), (0.5, -26), (0.9, -20), (0.94, 1), (1, 2)], roll="")]
-    face = lambda u, v: 7.0 * ((u * 9.0 + v * 2.0) % 1.0) - 3.0
-    out += [sheet(HOOD, mix(0.12), mix(0.50), CHROME, -15, 44, 5, lift=face, roll=""), sheet(HOOD, mix(0.50), mix(0.86), CHROME, -11, 44, 5, lift=lambda u, v: 6.0 * ((u * 8.0 - v * 2.6) % 1.0) - 3.0, roll="")]
+    # 보석처럼 깎인 반사판: 칸마다 가운데가 솟거나 꺼진 네모뿔
+    rnd, p, n, c, t = np.random.default_rng(8), [], [], [], []
+    (a1, b1), cols, rows = pairs(mix(0.05), mix(0.87), np.linspace(0.01, 0.985, 15)), 14, 5
+    k = np.linspace(0, 1, rows + 1)[:, None, None]; uv = a1 * (1 - k) + b1 * k
+    deep = -9.0 - 9.0 * np.sin(np.linspace(0.12, 0.96, rows + 1) * math.pi); q = np.stack([HOOD.put(r[:, 0], r[:, 1], d) for r, d in zip(uv, deep)])
+    for i in range(rows):
+        for j in range(cols):
+            ring_ = [q[i, j], q[i, j + 1], q[i + 1, j + 1], q[i + 1, j]]; m = uv[i:i + 2, j:j + 2].reshape(-1, 2).mean(0); up = HOOD.normal(*m)
+            top = np.mean(ring_, axis=0) + up * rnd.uniform(3, 8) * rnd.choice((1, 1, -1)); shade = rnd.choice((0.90, 0.80, 0.78, 0.60))
+            for e in range(4):
+                x, y = ring_[e], ring_[(e + 1) % 4]; w = np.cross(y - x, top - x); x, y, w = (x, y, w) if w @ up > 0 else (y, x, -w)
+                t.append((len(p), len(p) + 1, len(p) + 2)); p += [x, y, top]; n += [w / np.linalg.norm(w)] * 3; c += [(shade, shade, shade + 0.01)] * 3
+    out.append(both(Raw(p, n, c, t)))
     out.append(sheet(HOOD, mix(0.86), mix(0.945), LED, -3, 24, 3, deep=5, gap=0.004))
-    for (u, v), r in (((2.02, 2.95), 17), ((2.25, 3.38), 19), ((2.46, 3.86), 17)):
+    for (u, v), r in (((1.93, 2.86), 14), ((2.17, 3.30), 16), ((2.40, 3.80), 15)):
         c, n = HOOD.at(u, v), HOOD.normal(u, v)
         n = n * 0.55 + np.array([-0.45, -0.05, 0.05])      # 등은 앞을 본다
         out.append(both(spin([(r + 4, -22), (r + 4, 2), (r, 3), (r - 3, -4), (r - 7, -10), (0, -12)], CHROME, c - n * 8, n, 22), spin([(0, 0), (r * 0.5, -1), (r * 0.42, 3), (0, 5)][::-1], LED, c - n * 17, n, 16, True)))
@@ -210,7 +228,7 @@ def lamp():
 
 def bonnet():
     keep = lambda q, k0, k1: q[k0:k1]
-    out = [surf(HOOD.put(*np.meshgrid(np.linspace(-10.7, 10.7, 40), np.linspace(0, 7.6, 16)), -30.0), lambda i, j: BLACK)]
+    out = [surf(HOOD.put(*np.meshgrid(np.linspace(-8.4, 8.4, 50), np.linspace(0, 5.6, 16)), -30.0), lambda i, j: BLACK)]
     rise = lambda u, v: 4.5 * np.clip((v - 2.7) / 0.9, 0, 1) ** 2 * (3 - 2 * np.clip((v - 2.7) / 0.9, 0, 1)) + 3.0 * np.clip((v - 6.30) / 0.16, 0, 1)
     spine = [(0, v) for _, v in RIDGE]
     out += [sheet(HOOD, spine, [(u - 0.05, v) for u, v in RIDGE], RED, 1.5, 54, 8, roll="se", gap=0.0, lift=rise), sheet(HOOD, [(u - 0.05, v) for u, v in RIDGE], RIDGE, RED, 1.5, 54, 2, roll="se", gap=0.0, across=[(0, 0), (1, 0)], lift=lambda u, v: 0 * u + rise(u, v) * np.linspace(1, 0, len(u))[:, None] + (3.0 * np.clip((v - 6.30) / 0.16, 0, 1)) * np.linspace(0, 1, len(u))[:, None]),
@@ -222,8 +240,8 @@ def bonnet():
     out.append(sheet(HOOD, [(6.75, 0.03), (7.3, 0.36), (7.72, 0.95), (8.22, 2.15), (8.47, 3.75), (8.5, 4.64)], [(10.6, 0.03), (10.6, 0.36), (10.6, 0.95), (10.6, 2.15), (10.6, 3.75), (10.6, 4.64)], NAVY, 0, 26, 10, lift=lambda u, v: -46.0 * np.clip((u - 8.55) / 0.5, 0, 1)))
     out.append(sheet(HOOD, FRONT, MOUTH, WHITE, 0, 110, 9, roll="", across=[(0, -8), (0.02, 2), (0.06, 6.5), (0.13, 9), (0.45, 11), (0.72, 10), (0.80, 6), (1, -15)]))
     q = [(3.72, 0.22), (3.50, 0.62), (3.36, 1.0), (3.45, 1.47), (3.58, 2.0), (3.69, 2.55), (3.82, 3.04), (4.30, 3.33)], [(6.40, 0.22), (6.78, 0.62), (7.05, 1.0), (7.25, 1.47), (7.48, 2.0), (7.70, 2.55), (7.86, 3.0), (7.88, 3.28)]
-    out.append(sheet(HOOD, *q, (0.10, 0.115, 0.11), -24, 16, 8, roll=""))
-    out.append(lattice(HOOD, q[0] + q[1][::-1], -19, (0.155, 0.165, 0.165), 0.125, 0.019))
+    out.append(sheet(HOOD, *q, (0.115, 0.13, 0.127), -24, 16, 8, roll=""))
+    out.append(lattice(HOOD, q[0] + q[1][::-1], -20, (0.135, 0.15, 0.147), 0.105, 0.016))
     return out + lamp()
 
 
@@ -290,7 +308,11 @@ def dash():
         g = np.array([np.c_[q[:, 0] + n[:, 0] * a, lift(q[:, 0]) + h, q[:, 1] + n[:, 1] * a] for a, h in points])
         j = 8; c0 = np.cross(g[1, j + 1] - g[1, j], g[2 if len(points) > 2 else 1, j] - g[1 if len(points) > 2 else 0, j])
         return both(surf(g if c0[1] > 0 or (abs(c0[1]) < 1 and c0 @ (-n[j, 0], 0, -n[j, 1]) > 0) else g[::-1], lambda i, j: c))
-    out = [ring([(1, 0), (4, 4), (10, 6), (36, 3), (42, -1), (45, -8), (46, -30)], RED), ring([(44, -24), (90, -26), (170, -26), (235, -26)], COAT)]
+    out = [ring([(1, 0), (4, 4), (9, 6), (26, 3), (31, -1), (34, -8), (35, -30)], RED)]
+    d = np.gradient(side, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True); q = side + np.c_[-d[:, 1], d[:, 0]] * (1 if side[8, 1] > 0 and d[8, 0] < 0 else -1) * 24      # 테 안의 검은 바닥
+    q = np.vstack([q[q[:, 1] > 0], [(q[-1, 0], 0), (q[0, 0], 0)]]); p = np.vstack([[(-110, 0)], q]); p = np.c_[p[:, 0], lift(p[:, 0]) - 25, p[:, 1]]; n = len(q)
+    t = [(0, i + 1, (i + 1) % n + 1) for i in range(n)]; up = np.cross(p[1] - p[0], p[2] - p[0])[1] > 0
+    out.append(both(Raw(p, np.tile((0.14, 0.99, 0), (n + 1, 1)), COAT, t if up else [(i, k, j) for i, j, k in t])))
     rear = side[len(top) - 3:]      # 뒤를 감싸 내려가는 면
     k = np.array([(0, 0), (3, -8), (0, -40), (-2, -44), (-10, -52), (-34, -120), (-64, -210)], float)
     d = np.gradient(rear, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True); n = np.c_[-d[:, 1], d[:, 0]]; n = n if n[-1, 0] > 0 else -n
@@ -335,8 +357,8 @@ def column():
 
 def shiftlever():
     """핸들 왼쪽의 주변속레버: 홈이 난 판에서 나와 앞으로 눕는 주황 손잡이."""
-    grip = curve([(-92, 1378, 232), (-150, 1392, 262), (-206, 1384, 286), (-248, 1366, 300)], 14)
-    return [sweep(grip, np.interp(np.linspace(0, 1, len(grip)), [0, 0.15, 0.6, 0.9, 1], [8, 15, 19, 17, 9]), ORANGE, 14), tube([(-70, 900, 214), (-66, 1240, 214), (-86, 1372, 228)], 8, STEEL, 60, 10), rbox(-150, 20, 1318, 1330, 196, 236, 5, COAT, "|Y"), block(-140, 10, 1329, 1333, 210, 222, BLACK),
+    grip = curve([(-104, 1386, 176), (-108, 1398, 206), (-112, 1404, 240), (-112, 1405, 272), (-110, 1400, 292)], 16)
+    return [sweep(grip, np.interp(np.linspace(0, 1, len(grip)), [0, 0.12, 0.6, 0.92, 1], [9, 13, 15, 14, 8]), ORANGE, 14), rbox(-140, -70, 1356, 1378, 196, 300, 9, COAT), tube([(-70, 900, 214), (-66, 1240, 214), (-100, 1360, 210)], 8, STEEL, 60, 10), rbox(-150, 20, 1318, 1330, 196, 236, 5, COAT, "|Y"), block(-140, 10, 1329, 1333, 210, 222, BLACK),
             block(-100, -40, 860, 912, 184, 220, FRAME, 4), drum(12, 178, 234, STEEL, (-70, 886, 0), n=14), tube([(-70, 870, 210), (-80, 620, 204), (120, 600, 164)], 6, STEEL, 30, 8), *[drum(10, 196, 218, STEEL, c, n=10) for c in ((-70, 870, 0), (-80, 622, 0))]]
 
 
@@ -380,7 +402,7 @@ def grid_floor():
     # 매트
     mat = [(-96, 330), (-150, 296), (-150, 262), (-60, 258), (24, 206), (60, 96), (340, 96), (340, 346), (-30, 346)]
     m = S.plate([(x, z) for x, z in mat], FLOOR - 6, FLOOR + 6, 14)
-    out.append(cad(S.soft(m, ">Y", 4), RED, 1.2, 0.6))
+    out.append(cad(S.soft(m, ">Y", 4), DEEP, 1.2, 0.6))
     out += [ribbon([(x, FLOOR + 6.5, 106 if x > 60 else 214), (x + 26, FLOOR + 6.5, 226 if x > 60 else 276), (x, FLOOR + 6.5, 334)], 7, 5, WINE) for x in np.arange(-48, 300, 38)]
     out += [ribbon([(x, FLOOR + 6.5, 232), (min(x + 330, 322), FLOOR + 6.5, 232)], 6, 5, WINE) for x in (0,)]
     return out
@@ -461,12 +483,12 @@ PEAK = SHELF[-1] + 66
 def tray():
     """예비묘판 한 장: 길게 난 살 사이가 비치고, 앞 양 모서리가 도드라진다. 바깥이 조금 높다. 놓는 자리(at)의 원점은 기둥 옆 안쪽 모서리."""
     x0, x1, w = -350, 344, 388
-    r = [block(x0 + 16, x1 - 4, 0, 11, z, z + 23, RED, 2.5) for z in np.linspace(22, w - 45, 11)]
-    r += [block(x, x + 30, -7, 7, 14, w - 10, RED, 2) for x in (x0 + 12, -190, -12, 166, x1 - 32)]
-    r += [cad(S.soft(S.soft(S.box(x0, x1, -10, 26, w - 20, w), "|Y", 9), ">Y", 5), RED, 1.2, 0.6), cad(S.soft(S.box(x0, x1, -8, 20, 0, 18), ">Y", 5), RED, 1.2, 0.6), cad(S.soft(S.box(x1 - 18, x1, -8, 24, 4, w - 6), ">Y", 5), RED, 1.2, 0.6), block(x0, x0 + 18, -8, 12, 20, w - 20, RED, 2)]
+    r = [block(x0 + 16, x1 - 4, 0, 11, z, z + 23, DEEP, 2.5) for z in np.linspace(22, w - 45, 11)]
+    r += [block(x, x + 30, -7, 7, 14, w - 10, DEEP, 2) for x in (x0 + 12, -190, -12, 166, x1 - 32)]
+    r += [cad(S.soft(S.soft(S.box(x0, x1, -10, 26, w - 20, w), "|Y", 9), ">Y", 5), DEEP, 1.2, 0.6), cad(S.soft(S.box(x0, x1, -8, 20, 0, 18), ">Y", 5), DEEP, 1.2, 0.6), cad(S.soft(S.box(x1 - 18, x1, -8, 24, 4, w - 6), ">Y", 5), DEEP, 1.2, 0.6), block(x0, x0 + 18, -8, 12, 20, w - 20, DEEP, 2)]
     big = cq.Workplane("YZ").polyline([(-14, w - 142), (30, w - 136), (58, w - 116), (58, w - 24), (40, w), (-14, w)]).close().extrude(128).translate((x0 - 16, 0, 0))
     small = cq.Workplane("YZ").polyline([(-12, -2), (34, 0), (44, 12), (42, 52), (24, 74), (-12, 80)]).close().extrude(96).translate((x0 - 16, 0, 0))
-    r += [cad(S.soft(big, None, 8), RED, 1.2, 0.6), cad(S.soft(small, None, 7), RED, 1.2, 0.6)]
+    r += [cad(S.soft(big, None, 8), DEEP, 1.2, 0.6), cad(S.soft(small, None, 7), DEEP, 1.2, 0.6)]
     r += [ribbon([(x, -16, -30), (x, -14, w - 26)], 26, 9, WHITE, (1, 0, 0) if False else (0, 1, 0)) for x in (x0 + 274, x1 - 116)]
     return [join(*r).turn((1, 0, 0), -8.5)]
 
@@ -513,9 +535,9 @@ def display():
 
 
 def mirror():
-    c = np.array([-300.0, 2004, -572])
+    top = PEAK + 204.0; c = np.array([-300.0, top, -572])
     m = [pad(-13, 16, -66, 66, -92, 92, COAT, 11), rbox(14, 18.5, -54, 54, -80, 80, 10, (0.62, 0.78, 0.93) if False else CHROME, "|X"), rbox(-24, -10, -20, 20, -22, 22, 6, BLACK), spin([(0, -14), (11, -10), (14, 0), (11, 10), (0, 14)], CHROME, (-28, 0, 0), (0, 1, 0), 14, True)]
-    return [join(*m).turn((0, 0, 1), -8).turn((0, 1, 0), 16).move(*c), sweep(curve([c + (-28, -4, 0), (-316, 1900, -604), (-296, 1820, -624), (-262, 1770, -640)], 20), 6, BLACK, 10), drum(20, PEAK - 60, PEAK - 24, COAT, (QX, 0, -PZ), (0, 1, 0), 16, 3), rbox(-280, -224, PEAK - 58, PEAK - 28, -668, -622, 5, COAT)]
+    return [join(*m).turn((0, 0, 1), -8).turn((0, 1, 0), 16).move(*c), sweep(curve([c + (-28, -4, 0), (-316, top - 104, -604), (-296, top - 184, -624), (-262, top - 234, -640)], 20), 6, BLACK, 10), drum(20, PEAK - 60, PEAK - 24, COAT, (QX, 0, -PZ), (0, 1, 0), 16, 3), rbox(-280, -224, PEAK - 58, PEAK - 28, -668, -622, 5, COAT)]
 
 
 def cmarker():
@@ -549,9 +571,9 @@ def tyre():
     """앞바퀴 고무: 둥근 옆벽과 테두리, 좌우로 어긋난 큰 물갈퀴."""
     wall_ = [(232, -20), (238, -33), (248, -39), (262, -44), (276, -45), (287, -39), (294, -26), (297, 0), (294, 26), (287, 39), (276, 45), (262, 44), (248, 39), (238, 33), (232, 20)]
     out = [spin(wall_, TYRE, n=64, soft=True), *[ringed(255, 2.6, TYRE, (0, 0, z), (0, 0, 1), 56, 6) for z in (-42.5, 42.5)]]
-    for k in range(20):
+    for k in range(15):
         for side in (1, -1):
-            out.append(lug(18 * k + (9 if side < 0 else 0), side, 325, 268, 60, -6, 17, 21, 13))
+            out.append(lug(24 * k + (12 if side < 0 else 0), side, 325, 262, 64, -8, 19, 27, 17, 8, 30))
     return out
 
 
@@ -570,9 +592,9 @@ def disc():
 def rearwheel():
     """뒷바퀴: 가는 고무 테에 옆으로 벌어진 물갈퀴, 넓적한 살 여섯."""
     out = [spin([(388, -13), (398, -26), (416, -31), (432, -28), (441, -16), (444, 0), (441, 16), (432, 28), (416, 31), (398, 26), (388, 13), (384, 0), (388, -13)], TYRE, n=72, soft=True)]
-    for k in range(18):
+    for k in range(16):
         for side in (1, -1):
-            out.append(lug(20 * k + (10 if side < 0 else 0), side, 470, 424, 84, -8, 11, 25, 15, 7, 20))
+            out.append(lug(22.5 * k + (11.25 if side < 0 else 0), side, 470, 420, 86, -8, 11, 30, 18, 7, 22))
     out += [spin([(0, -46), (40, -46), (46, -40), (46, -14), (104, -8), (108, -4), (108, 6), (104, 10), (46, 16), (44, 40), (38, 46), (0, 46)], IRON, n=40), spin([(376, -10), (388, -11), (388, 11), (376, 10), (374, 0), (376, -10)], IRON, n=60)]
     for k in range(6):
         a = math.radians(60 * k); d, t = np.array([math.cos(a), math.sin(a), 0]), np.array([-math.sin(a), math.cos(a), 0]); s = np.linspace(0, 1, 9); r = 84 + 298 * s; w = 34 - 34 * 0.52 * np.sin(s * math.pi * 0.62) + 10 * s ** 5
@@ -610,7 +632,7 @@ def ladder():
     out += [cad(w, WHITE), polyz([(b + 206, 1008), (b + 314, 1008), (b + 268, 930), (b + 252, 930)], SO + 11, SO + 16, WHITE, 4), *[bar((x, y, SO + 13), (x2, y2, SO + 13), 9, 14, WHITE, (0, 0, 1)) for x, y, x2, y2 in ((b - 34, 868, b + 236, 868), (b + 284, 868, c - 124, 868))]]
     # 그 아래의 긴 보: 뒤쪽이 아치로 파였다
     beam = [(a + 20, LO - 6), (a + 30, 770), (a + 120, 742), (a + 180, 700), (a + 300, 700), (a + 420, 728), (a + 560, 738), (a + 650, 712), (a + 690, 672), (a + 800, 672), (c - 84, 704), (c - 84, LO - 6)]
-    out += [polyz(beam, SO + 2, SO + 7, WHITE), fold([(a + 20, SO + 7), (c - 84, SO + 7)], [(-9, LO + 2), (0, LO - 2), (3, LO - 10), (3, LO - 22), (-2, LO - 28)], WHITE), *[drum(7, SO + 6, SO + 8.5, BLACK, (a + 214 + 30 * k, 722, 0), n=14) for k in range(3)], *[bar((x, LO - 14, 634), (x, LO - 14, SO + 4), 26, 18, WHITE) for x in (a + 150, 700)]]
+    out += [polyz([(b - 6, LO + 8), (b + 40, 1010), (c - 110, 1010), (c - 110, LO + 8)], SO - 22, SO - 16, BLACK), polyz(beam, SO + 2, SO + 7, WHITE), fold([(a + 20, SO + 7), (c - 84, SO + 7)], [(-9, LO + 2), (0, LO - 2), (3, LO - 10), (3, LO - 22), (-2, LO - 28)], WHITE), *[drum(7, SO + 6, SO + 8.5, BLACK, (a + 214 + 30 * k, 722, 0), n=14) for k in range(3)], *[bar((x, LO - 14, 634), (x, LO - 14, SO + 4), 26, 18, WHITE) for x in (a + 150, 700)]]
     return out
 
 
@@ -634,14 +656,14 @@ def ladder_foot():
 
 def step6():
     """6조의 관으로 만든 디딤대."""
-    t = S.soft(S.box(360, 640, 484, 491, 618, 690), "|Y", 10)
-    for x in np.linspace(396, 604, 5):
+    t = S.soft(S.box(280, 530, 484, 491, 624, 692), "|Y", 10)
+    for x in np.linspace(312, 498, 5):
         t = t.cut(S.cyl(15, (x, 470, 654), (0, 1, 0), 40))
-    return [tube([(330, 760, 610), (334, 640, 622), (340, 488, 690), (660, 488, 690), (668, 640, 622), (672, 760, 610)], 13, WHITE, 46, 14), cad(t, WHITE), *[block(x - 16, x + 16, 730, 800, 600, 616, WHITE, 3) for x in (330, 672)]]
+    return [tube([(250, 770, 626), (254, 640, 634), (260, 488, 694), (550, 488, 694), (558, 640, 634), (562, 770, 626)], 13, WHITE, 46, 14), cad(t, WHITE), *[block(x - 16, x + 16, 730, 800, 612, 634, WHITE, 3) for x in (250, 562)]]
 
 
 def grab6():
-    return [tube([(500, 760, 664), (500, 900, 700), (500, 1424, 704), (640, 1424, 704), (900, 1424, 704), (980, 1424, 660)], 14, WHITE, 70, 14), tube([(960, 1340, 690), (560, 1340, 704), (560, 1070, 704), (560, 1046, 690)], 10, WHITE, 50, 12), *[hexbolt((500, y, 700), (0, 0, 1), 8, 20) for y in (940, 1010)]]
+    return [tube([(500, 760, 664), (500, 900, 700), (500, 1424, 704), (640, 1424, 704), (770, 1424, 704), (800, 1424, 640)], 14, WHITE, 70, 14), tube([(790, 1340, 664), (560, 1340, 704), (560, 1070, 704), (560, 1046, 690)], 10, WHITE, 50, 12), *[hexbolt((500, y, 700), (0, 0, 1), 8, 20) for y in (940, 1010)]]
 
 
 # ══ 측조시비기 ═════════════════════════════════════════════════════
@@ -685,16 +707,22 @@ def hopper():
 
 def blower_drum():
     """흰 송풍기: 둥근 통과 바깥 뚜껑, 볼트 셋, 공기통으로 가는 목."""
-    z = HEND + 176; c = (1100, 1190, 0)
+    z = HEND + 262; c = (1100, 1190, 0)
     out = [spin([(0, z - 96), (120, z - 96), (138, z - 90), (146, z - 74), (147, z - 30), (152, z - 26), (152, z - 16), (147, z - 12), (143, z + 6), (128, z + 16), (96, z + 21), (40, z + 23), (0, z + 23)][::-1], WHITE, c, n=56, soft=True)]
     out += [ringed(150, 2.5, GREY, (c[0], c[1], z - 21), (0, 0, 1), 48, 6), *[hexbolt((c[0] + 92 * math.cos(a), c[1] + 92 * math.sin(a), z + 20), (0, 0, 1), 7, 7, GREY) for a in np.radians((60, 180, 300))], drum(16, z + 20, z + 27, GREY, c, n=18, c=3)]
-    out += [rbox(c[0] - 12, c[0] + 152, c[1] + 78, c[1] + 148, z - 88, z - 14, 16, WHITE), hose([(c[0] + 146, c[1] + 112, z - 52), (c[0] + 176, c[1] + 50, z - 80), (c[0] + 90, c[1] - 56, z - 170), (c[0] + 46, c[1] - 58, HEND - 60)], 38, BLACK, 15, 16, 26), rbox(c[0] - 70, c[0] + 20, c[1] - 156, c[1] - 128, z - 100, z - 20, 6, FRAME), bar((c[0] - 30, c[1] - 140, z - 70), (c[0] - 60, c[1] - 124, HEND - 60), 40, 16, FRAME)]
+    out += [rbox(c[0] - 12, c[0] + 152, c[1] + 78, c[1] + 148, z - 88, z - 14, 16, WHITE), hose([(c[0] + 146, c[1] + 112, z - 60), (c[0] + 172, c[1] + 50, z - 110), (c[0] + 80, c[1] - 56, z - 220), (c[0] + 46, c[1] - 58, HEND - 60)], 38, BLACK, 15, 16, 26), rbox(c[0] - 70, c[0] + 20, c[1] - 156, c[1] - 128, z - 100, z - 20, 6, FRAME), bar((c[0] - 30, c[1] - 140, z - 70), (c[0] - 60, c[1] - 124, HEND - 60), 40, 16, FRAME)]
     return out
 
 
 def blower_motor():
-    z = HEND + 176
+    z = HEND + 262
     return [drum(56, z - 176, z - 96, COAT, (1100, 1190, 0), c=9), *[ringed(57, 2.5, FRAME, (1100, 1190, z - 160 + 13 * k), (0, 0, 1), 24, 6) for k in range(5)], drum(20, z - 190, z - 176, BLACK, (1100, 1190, 0), n=16, c=4)]
+
+
+def facing(r):
+    """삼각형의 앞뒤를 법선에 맞춘다 (어긋난 것은 뒷면으로 보여 까맣게 찍힌다)."""
+    c = np.cross(r.p[r.t[:, 1]] - r.p[r.t[:, 0]], r.p[r.t[:, 2]] - r.p[r.t[:, 0]]); bad = (c * r.n[r.t].sum(1)).sum(1) < 0
+    return Raw(r.p, r.n, r.c, np.where(bad[:, None], r.t[:, ::-1], r.t))
 
 
 def fit(unit, r):
@@ -715,7 +743,14 @@ def fit(unit, r):
         p[:, 1] += 82 * w; p[:, 2] *= 1 - (1 - k) * w
     else:
         return r
-    return Raw(p, r.n, r.c, r.t)
+    return Raw(p, r.n, tint(r) if u == "fhoses" else r.c, r.t)
+
+
+def tint(r):
+    """비료가 지나는 호스: 신모델은 속이 어둡게 비치는 짙은 회색."""
+    c = np.array(r.c, float); c = np.tile(c, (len(r.p), 1)) if c.ndim == 1 else c.copy()
+    c[(c[:, 0] > c[:, 2] + 0.1) & (c[:, 0] > 0.6)] = (0.33, 0.35, 0.385)
+    return c
 
 
 # ══ 묘탑재대 ═══════════════════════════════════════════════════════
@@ -730,12 +765,13 @@ def bed(a, b):
     for k in own:
         z0 = k * P; n = 14; z = np.linspace(z0 + 22, z0 + P - 22, n * 4 + 1); lift = np.tile([4, 9, 9, 4], n + 1)[:len(z)]
         q = {h: T(566, LEN - 16, h, 200) for h in (4, 9)}
-        tb.append(toward(np.array([[(*q[h][i], zz) for zz, h in zip(z, lift)] for i in range(len(q[4]))]), WHITE, (1, 1, 0)))
+        g = np.array([[(*q[h][i], zz) for zz, h in zip(z, lift)] for i in range(len(q[4]))]); c = np.cross(g[1, 1] - g[1, 0], g[2, 0] - g[1, 0])
+        tb.append(surf(g if c[0] + c[1] > 0 else g[::-1], lambda i, j: WHITE if j % 4 == 1 else LINE))
         tb += [strip(T(56, 566, 8, 120), T(56, 566, -2, 120), z0 + P / 2 - 15, z0 + P / 2 + 15, WHITE), *[on(rbox(-26, 26, 8, 12, -6, 6, 3, FRAME, "|Y"), s, 0, z0 + P / 2) for s in (150, 330, 480)], *[strip(T(56, 566, 6, 120), T(56, 566, -2, 120), *sorted((z0 + e, z0 + e + d)), WHITE) for e, d in ((14, 9), (P - 14, -9))]]
         tb += [strip(T(590, LEN - 30, -6, 400), T(590, LEN - 30, -11, 400), z0 + 46 + 40 * i, z0 + 52 + 40 * i, WHITE) for i in range(6)]
         tb += [on(rbox(-46, 40, -26, -8, z0 + 133, z0 + 145, 3, BLACK), 300), on(block(-60, -46, -24, -10, z0 + 132, z0 + 146, WHITE), 300), sweep(G["tline"](180, 720, -18, z0 + 139, 180), 3.5, BLACK, 5)]
     tb += [strip(T(6, 44, -8), T(6, 44, -30), a, b, FRAME), strip(T(704, 742, -36), T(704, 742, -62), a, b, WHITE), strip(T(914, 958, -36), T(914, 958, -44), a, b, ALU), strip(T(914, 922, -44), T(914, 922, -72), a, b, ALU)]
-    tb += [strip(T(0, LEN, -7), T(0, LEN, -36), k * P + i - 4, k * P + i + 4, RED) for k in G["LANES"] for i in (-15, 15) if a - 1 <= k * P + i <= b + 1]
+    tb += [strip(T(0, LEN, -7), T(0, LEN, -36), k * P + i - 4, k * P + i + 4, DEEP) for k in G["LANES"] for i in (-15, 15) if a - 1 <= k * P + i <= b + 1]
     return tb
 
 
@@ -751,10 +787,10 @@ def wall_red(a, b):
         c = {y: T(0, LEN, y, 100) for y in {q[1] for q in s}}
         for i in ((0, 2), (1, 7), (6, 8)):
             q = s[i[0]:i[1]] if i != (1, 7) else s[1:7]
-            out.append(toward(np.array([[(*p, z + d) for p in c[y]] for d, y in q]), RED, {(0, 2): (0, 0, -1), (1, 7): (1, 1, 0), (6, 8): (0, 0, 1)}[i]))
+            out.append(toward(np.array([[(*p, z + d) for p in c[y]] for d, y in q]), DEEP, {(0, 2): (0, 0, -1), (1, 7): (1, 1, 0), (6, 8): (0, 0, 1)}[i]))
         for e in (0, LEN):
             q = np.array([(*T(e, e + 1, y)[0], z + d) for d, y in s]); n = np.cross(q[2] - q[0], q[-1] - q[0]); d = T(0, 10)[-1] - T(0, 10)[0] if e == 0 else T(LEN - 10, LEN)[0] - T(LEN - 10, LEN)[-1]
-            q = q if n[:2] @ d < 0 else q[::-1]; n = np.cross(q[2] - q[0], q[-1] - q[0]); out.append(Raw(q, np.tile(n / np.linalg.norm(n), (len(q), 1)), RED, [(0, i, i + 1) for i in range(1, len(q) - 1)]))
+            q = q if n[:2] @ d < 0 else q[::-1]; n = np.cross(q[2] - q[0], q[-1] - q[0]); out.append(Raw(q, np.tile(n / np.linalg.norm(n), (len(q), 1)), DEEP, [(0, i, i + 1) for i in range(1, len(q) - 1)]))
         if end:
             sg = 1 if z > 0 else -1
             out += [on(rbox(-44, 44, 8, 26, *sorted((sg * (w - 1), sg * (w + 1.2))), 8, BLACK, "|Z"), s_, 0, z) for s_ in (240, 480, 720, 960)] + [on(join(rbox(-16, 16, 30, 44, *sorted((sg * w, sg * (w + 16))), 4, FRAME), drum(24, *sorted((sg * (w + 14), sg * (w + 26))), ORANGE, (0, 46, 0), n=22, c=5)), 905, 0, z)]
@@ -767,7 +803,7 @@ def crown():
     p = S.box(-196, 6, 0, 6, -P / 2 + 3, P / 2 - 3).edges("|Y and <X").fillet(26)
     for k in range(4):
         p = p.cut(cq.Workplane("XZ").center(-100, (k - 1.5) * 62).slot2D(120, 24, 11).extrude(-20).translate((0, -5, 0)))
-    p = cad(p, RED, 1.0, 0.5); lip = [rbox(-198, -188, 0, 20, -P / 2 + 26, P / 2 - 26, 4, RED), block(-60, 4, 0, 16, -P / 2 + 4, -P / 2 + 10, RED), block(-60, 4, 0, 16, P / 2 - 10, P / 2 - 4, RED)]
+    p = cad(p, DEEP, 1.0, 0.5); lip = [rbox(-198, -188, 0, 20, -P / 2 + 26, P / 2 - 26, 4, DEEP), block(-60, 4, 0, 16, -P / 2 + 4, -P / 2 + 10, DEEP), block(-60, 4, 0, 16, P / 2 - 10, P / 2 - 4, DEEP)]
     return [on(join(p, *lip), LEN, 6, (k + 0.5) * P) for k in G["LANES"][:-1]]
 
 
@@ -806,7 +842,7 @@ def cowl():
 def centre():
     """두 발 사이의 가운데 판: 빨간 매트를 깐 미션 덮개."""
     m = S.plate([(64, -98), (64, 98), (350, 98), (350, -98)], FLOOR - 14, FLOOR + 8, 4)
-    return [cad(S.soft(m, ">Y", 4), RED), *[ribbon([(x, FLOOR + 8.5, -92), (x, FLOOR + 8.5, 92)], 7, 5, WINE) for x in np.arange(92, 340, 38)]]
+    return [cad(S.soft(m, ">Y", 4), DEEP), *[ribbon([(x, FLOOR + 8.5, -92), (x, FLOOR + 8.5, 92)], 7, 5, WINE) for x in np.arange(92, 340, 38)]]
 
 
 def chassis():
