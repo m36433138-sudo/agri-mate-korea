@@ -308,7 +308,7 @@ def dash():
         g = np.array([np.c_[q[:, 0] + n[:, 0] * a, lift(q[:, 0]) + h, q[:, 1] + n[:, 1] * a] for a, h in points])
         j = 8; c0 = np.cross(g[1, j + 1] - g[1, j], g[2 if len(points) > 2 else 1, j] - g[1 if len(points) > 2 else 0, j])
         return both(surf(g if c0[1] > 0 or (abs(c0[1]) < 1 and c0 @ (-n[j, 0], 0, -n[j, 1]) > 0) else g[::-1], lambda i, j: c))
-    out = [ring([(1, 0), (4, 4), (9, 6), (26, 3), (31, -1), (34, -8), (35, -30)], RED)]
+    out = [ring([(0, -34), (0.6, -2), (4, 4), (9, 6), (26, 3), (31, -1), (34, -8), (35, -30)], RED)]
     d = np.gradient(side, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True); q = side + np.c_[-d[:, 1], d[:, 0]] * (1 if side[8, 1] > 0 and d[8, 0] < 0 else -1) * 24      # 테 안의 검은 바닥
     q = np.vstack([q[q[:, 1] > 0], [(q[-1, 0], 0), (q[0, 0], 0)]]); p = np.vstack([[(-110, 0)], q]); p = np.c_[p[:, 0], lift(p[:, 0]) - 25, p[:, 1]]; n = len(q)
     t = [(0, i + 1, (i + 1) % n + 1) for i in range(n)]; up = np.cross(p[1] - p[0], p[2] - p[0])[1] > 0
@@ -559,7 +559,8 @@ def lug(turn, side, R, r0, z0, z1, sweep_deg, w0, w1, m=7, drop=26):
     top = R - drop * (1 - np.sin(np.clip(t * 2.0, 0, 1) * math.pi / 2)) - 5 * t ** 3; w = w0 + (w1 - w0) * t
     row = lambda k, h, dz=0: np.stack([np.cos(a) * h - np.sin(a) * w * k, np.sin(a) * h + np.cos(a) * w * k, z + side * dz], -1)
     g = np.array([row(-1.0, r0), row(-0.72, top - 9), row(-0.5, top), row(0.5, top), row(0.72, top - 9), row(1.0, r0)])
-    out = [toward(g[[1, 2, 3, 4]], TYRE, (math.cos(a[m // 2]), math.sin(a[m // 2]), 0))]
+    out = [toward(g[[1, 2, 3, 4]], TYRE, (math.cos(a[m // 2]), math.sin(a[m // 2]), 0)),
+           toward(g[[0, 5]], TYRE, (-math.cos(a[m // 2]), -math.sin(a[m // 2]), 0))]      # 타이어 옆으로 나온 곳은 안쪽도 보인다
     for k, s_ in ((slice(0, 2), -1), (slice(4, 6), 1)):
         out.append(toward(g[k], TYRE, (-math.sin(a[m // 2]) * s_, math.cos(a[m // 2]) * s_, 0)))
     for e, s_ in ((0, side), (-1, -side)):
@@ -708,7 +709,7 @@ def hopper():
 def blower_drum():
     """흰 송풍기: 둥근 통과 바깥 뚜껑, 볼트 셋, 공기통으로 가는 목."""
     z = HEND + 262; c = (1100, 1190, 0)
-    out = [spin([(0, z - 96), (120, z - 96), (138, z - 90), (146, z - 74), (147, z - 30), (152, z - 26), (152, z - 16), (147, z - 12), (143, z + 6), (128, z + 16), (96, z + 21), (40, z + 23), (0, z + 23)][::-1], WHITE, c, n=56, soft=True)]
+    out = [spin([(0, z - 96), (120, z - 96), (138, z - 90), (146, z - 74), (147, z - 30), (152, z - 26), (152, z - 16), (147, z - 12), (143, z + 6), (128, z + 16), (96, z + 21), (40, z + 23), (0, z + 23)], WHITE, c, n=56, soft=True)]
     out += [ringed(150, 2.5, GREY, (c[0], c[1], z - 21), (0, 0, 1), 48, 6), *[hexbolt((c[0] + 92 * math.cos(a), c[1] + 92 * math.sin(a), z + 20), (0, 0, 1), 7, 7, GREY) for a in np.radians((60, 180, 300))], drum(16, z + 20, z + 27, GREY, c, n=18, c=3)]
     out += [rbox(c[0] - 12, c[0] + 152, c[1] + 78, c[1] + 148, z - 88, z - 14, 16, WHITE), hose([(c[0] + 146, c[1] + 112, z - 60), (c[0] + 172, c[1] + 50, z - 110), (c[0] + 80, c[1] - 56, z - 220), (c[0] + 46, c[1] - 58, HEND - 60)], 38, BLACK, 15, 16, 26), rbox(c[0] - 70, c[0] + 20, c[1] - 156, c[1] - 128, z - 100, z - 20, 6, FRAME), bar((c[0] - 30, c[1] - 140, z - 70), (c[0] - 60, c[1] - 124, HEND - 60), 40, 16, FRAME)]
     return out
