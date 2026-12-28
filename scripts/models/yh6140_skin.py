@@ -422,7 +422,7 @@ def divider(z, outer=0):
 
 def slimdivider(z):
     """작은 분초판: 가늘고 긴 흰 창, 검은 받침과 벼를 세우는 가는 봉."""
-    out = [*spear(z, SLIMLEAF, slot=False, n=7, thick=5), bar((-1000, 42, z), (-700, YT, z), 20, 26, FRAME), slab([(-860, 70), (-770, 190), (-700, 210), (-650, 120), (-660, 74)], z - 4, z + 4, SATIN, "z"), *[hexbolt((x, y, z + e * 4), Z * e, 7, 6, STEEL) for x, y in ((-800, 110), (-700, 110)) for e in (1, -1)]]
+    out = [*spear(z, SLIMLEAF, slot=False, n=7, thick=5), bar((-895, 62, z), (-700, YT, z), 20, 26, FRAME), slab([(-860, 70), (-770, 190), (-700, 210), (-650, 120), (-660, 74)], z - 4, z + 4, SATIN, "z"), *[hexbolt((x, y, z + e * 4), Z * e, 7, 6, STEEL) for x, y in ((-800, 110), (-700, 110)) for e in (1, -1)]]
     for e in (1, -1):
         out.append(sweep(curve([(-740, 190, z), (-620, 330, z + e * 18), (-440, 470, z + e * 44), (-262, 520, z + e * 58)], 10), 4.5, CHROME, 6))
     return out
@@ -660,7 +660,7 @@ def cutterside():
     """왼쪽 뒤의 흰 커터 옆 덮개: 위 덮개와 이어져 보인다."""
     q = fil([(3290, 1386), (3290, 1867), (3790, 1908), (3806, 1870), (3806, 1470), (3760, 1440)], [0, 0, 24, 24, 30, 30])
     f = lambda p: LZU + 10 - np.maximum(0, p[:, 0] - 3700) ** 2 * 0.0016 - np.maximum(0, 84 - (1867 + (p[:, 0] - 3290) * 0.082 - p[:, 1])) ** 1.5 * 0.05
-    return [panel(q, f, 18, 60, MILK, grid=110, seg=100), *[label((x, 1800, LZU + 10), X, Y, 60, 14, (0.62, 0.63, 0.63), 1.5, 3) for x in (3420, 3640)], label((3700, 1500, LZU + 11), X, Y, 80, 24, YELLOW, 1.4)]
+    return [panel(q, f, 18, 118, MILK, grid=110, seg=100), *[label((x, 1800, LZU + 10), X, Y, 60, 14, (0.62, 0.63, 0.63), 1.5, 3) for x in (3420, 3640)], label((3700, 1500, LZU + 11), X, Y, 80, 24, YELLOW, 1.4)]
 
 
 SC, SR = np.array((1390.0, 1150.0)), 366.0                          # 회전스크린 (combine.py의 6140과 같다)
@@ -849,7 +849,7 @@ def curtain():
     return out
 
 
-RUBBERY = (0.12, 0.125, 0.135)
+RUBBERY = (0.088, 0.091, 0.097)
 
 
 def rearcorner():
@@ -1032,6 +1032,8 @@ def dress(mesh, head):
         "drumcover_158": hood(), "feed_191": feedcover(), "drumcover_164": drumcover(), "tank_349": atdbox(), "strawtop_200": strawtop(), "strawtop_201": strawback(), "cuttercover_K7": cutterback(), "cuttercover_K9": curtain(),
         "augerpipe_343": augerpipe(), "augerpipe_344": chutebox(), "augerpipe_b332": chuteplate(), "augerrest_352": augerrest(),
         "harness_326": plugs([(3480, 1200, 80), (3490, 2000, 90), (3470, 2500, 60), *(ALONG(k) + PU * 118 for k in (500, 1500, 2600)), ALONG(KE - 30) + PU * 122], 9),
+        "control_331": [block(1290, 1330, 1880, 1960, -420, -300, BLACK, 6), drum(30, 2754, 2766, SATIN, (900, 0, -200), Y, 22, 3), spin([(26, 2766), (28, 2772), (28, 2790), (20, 2799), (0, 2801)], MILK, (900, 0, -200), Y, 22, True), bar((900, 2751, -240), (900, 2751, -160), 60, 10, SATIN),
+                        sweep([(930, 2756, -200), (990, 2757, -200), (1020, 2750, -200)], 5, SATIN, 6), drum(13, 2742, 2758, SATIN, (1022, 0, -200), Y, 14, 3)],   # 지붕 위 위성 안테나
         "crawler_289": both(*crawler()), "wheels_287": both(*sprocket_()),
     }
     for name, raws in new.items():
