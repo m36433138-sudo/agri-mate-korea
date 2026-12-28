@@ -97,7 +97,7 @@ const ZERO = new Set(["I", "K", "L", "R", "S"]);
 const NOTES: [cell: string, col: number, text: string, at: string][] = [
   ["B4", 1, "Input two digits Dealer WH Code \n(ex. 00, 01,..etc)", "2, 2, 1, 6, 4, 0, 2, 20"],
   ["J4", 9, "Input 1 or Blank.\n1: Sales price will not be changed automatically.\nBlank: Sales price will be updated automatically based on Yanmar sales company price revision.", "10, 24, 0, 3, 13, 40, 3, 0"],
-  ["M4", 12, "8 digits are maximam for Location", "13, 52, 0, 16, 15, 49, 1, 9"],
+  ["M4", 12, "8 digits are maximam for Location\n", "13, 52, 0, 16, 15, 49, 1, 9"],
   ["O4", 14, "FInput three digits Dealer WH Code \n(ex. 001, 002,..etc)", "14, 81, 1, 10, 16, 50, 2, 24"],
 ];
 
