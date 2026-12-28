@@ -60,6 +60,13 @@ export default function GuidePictures({ pics }: { pics: GuidePic[] }) {
   const arrow = "grid h-11 w-11 shrink-0 place-items-center rounded-full border bg-background text-foreground hover:bg-muted disabled:opacity-30";
   return (
     <div>
+      {pics.length > 1 && (
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <button type="button" className={arrow} disabled={at === 0} onClick={() => go(at - 1)} aria-label="앞 사진"><ChevronLeft className="h-5 w-5" /></button>
+          <p className="min-w-0 truncate text-center text-sm text-muted-foreground" aria-live="polite"><span className="font-semibold text-foreground tabular-nums">{at + 1}/{pics.length}</span> {pics[at]?.title}</p>
+          <button type="button" className={arrow} disabled={at === pics.length - 1} onClick={() => go(at + 1)} aria-label="다음 사진"><ChevronRight className="h-5 w-5" /></button>
+        </div>
+      )}
       <div ref={box} onScroll={onScroll} role="group" aria-label="따라 하는 사진" className="flex items-start snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {pics.map((p, i) => (
           <div key={p.file} className="w-full shrink-0 snap-center snap-always space-y-3 px-0.5" aria-hidden={i !== at}>
@@ -68,13 +75,6 @@ export default function GuidePictures({ pics }: { pics: GuidePic[] }) {
           </div>
         ))}
       </div>
-      {pics.length > 1 && (
-        <div className="mt-3 flex items-center justify-between gap-3">
-          <button type="button" className={arrow} disabled={at === 0} onClick={() => go(at - 1)} aria-label="앞 사진"><ChevronLeft className="h-5 w-5" /></button>
-          <p className="min-w-0 truncate text-center text-sm text-muted-foreground" aria-live="polite"><span className="font-semibold text-foreground tabular-nums">{at + 1}/{pics.length}</span> {pics[at]?.title}</p>
-          <button type="button" className={arrow} disabled={at === pics.length - 1} onClick={() => go(at + 1)} aria-label="다음 사진"><ChevronRight className="h-5 w-5" /></button>
-        </div>
-      )}
       {big != null && <BigPictures pics={pics} start={big} onClose={(i) => { setBig(null); go(i, false); }} />}
     </div>
   );
