@@ -96,7 +96,7 @@ const HOW = ["메일", "카카오톡", "직접 줌"];
 function Sent({ pack, today }: { pack: TaxPack; today: string }) {
   const save = useGlSave<{ p: Record<string, unknown> }>("tax_package_sent"), [on, setOn] = useState(today), [how, setHow] = useState(HOW[0]);
   const put = (x: { on: string | null; how?: string }) => { if (!save.isPending) save.mutate({ p: { id: pack.id, ...x } }, { onError: (e) => toast.error((e as Error).message) }); };
-  if (pack.sent_on) return <div className="flex items-center justify-between gap-3 text-sm"><p>{md(pack.sent_on)}에 {pack.sent_how ? `${pack.sent_how}로 ` : ""}보냈어요<span className="block text-xs text-muted-foreground">{pack.version}번째 묶음 · {pack.sent_by_name}</span></p><Button variant="ghost" className="h-11 shrink-0" disabled={save.isPending} onClick={() => put({ on: null })}>되돌리기</Button></div>;
+  if (pack.sent_on) return <div className="flex items-center justify-between gap-3 text-sm"><p>{md(pack.sent_on)}에 보냈어요{pack.sent_how ? ` (${pack.sent_how})` : ""}<span className="block text-xs text-muted-foreground">{pack.version}번째 묶음 · {pack.sent_by_name}</span></p><Button variant="ghost" className="h-11 shrink-0" disabled={save.isPending} onClick={() => put({ on: null })}>되돌리기</Button></div>;
   return (
     <div className="space-y-3">
       <p className="text-sm">받은 파일을 메일이나 카카오톡으로 직접 보내 주세요. 보낸 다음 아래를 눌러 표시해요.</p>

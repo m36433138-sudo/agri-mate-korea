@@ -128,4 +128,4 @@ function AssetDialog({ edit, data, onClose }: { edit: Editing | null; data: Asse
   );
 }
 const Step = ({ n, t, children }: { n: number; t: string; children: React.ReactNode }) => <section className="space-y-2.5"><h3 className="flex items-center gap-2 font-bold"><span className="grid h-6 w-6 place-items-center rounded-full bg-primary/10 text-xs text-primary">{n}</span>{t}</h3>{children}</section>;
-const Field = ({ label, children }: { label: string; children: React.ReactNode }) => <Label className="block space-y-1.5 text-xs font-normal text-muted-foreground"><span>{label}</span>{children}</Label>;
+const Field = ({ label, children }: { label: string; children: React.ReactNode }) => <Label className="block space-y-1.5 text-xs font-normal text-muted-foreground [&_input]:text-foreground"><span>{label}</span>{children}</Label>;
