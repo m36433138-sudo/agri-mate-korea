@@ -797,6 +797,7 @@ export type Database = {
           depositor_name: string | null
           id: string
           note: string | null
+          others: NonNullable<Json>
           raw_text: string
           source: string
           status: string
@@ -819,6 +820,7 @@ export type Database = {
           depositor_name?: string | null
           id?: string
           note?: string | null
+          others?: NonNullable<Json>
           raw_text: string
           source?: string
           status?: string
@@ -840,6 +842,7 @@ export type Database = {
           depositor_name?: string | null
           id?: string
           note?: string | null
+          others?: NonNullable<Json>
           raw_text?: string
           source?: string
           status?: string
@@ -891,6 +894,43 @@ export type Database = {
           created_by?: string | null
           created_by_name?: string | null
           id?: string
+        }
+        Relationships: []
+      }
+      bank_party_habits: {
+        Row: {
+          branch: string | null
+          direction: string
+          hits: number
+          id: string
+          kind: string
+          label: string
+          last_used_at: string
+          name_norm: string
+          ref_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          branch?: string | null
+          direction: string
+          hits?: number
+          id?: string
+          kind: string
+          label?: string
+          last_used_at?: string
+          name_norm: string
+          ref_id?: string | null
+        }
+        Update: {
+          branch?: string | null
+          direction?: string
+          hits?: number
+          id?: string
+          kind?: string
+          label?: string
+          last_used_at?: string
+          name_norm?: string
+          ref_id?: string | null
         }
         Relationships: []
       }
@@ -966,6 +1006,25 @@ export type Database = {
           },
         ]
       }
+      bank_target_sources: {
+        Row: {
+          active: boolean
+          key: string
+          label: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          key: string
+          label: string
+        }
+        Update: {
+          active?: boolean
+          key?: string
+          label?: string
+        }
+        Relationships: []
+      }
       bank_transactions: {
         Row: {
           amount: number
@@ -981,9 +1040,11 @@ export type Database = {
           description: string | null
           direction: string
           external_tx_id: string | null
+          habit_id: string | null
           id: string
           inter_company: boolean
           line_no: number | null
+          match_kinds: string[]
           match_status: string
           match_type: string | null
           memo: string | null
@@ -1013,9 +1074,11 @@ export type Database = {
           description?: string | null
           direction: string
           external_tx_id?: string | null
+          habit_id?: string | null
           id?: string
           inter_company?: boolean
           line_no?: number | null
+          match_kinds?: string[]
           match_status?: string
           match_type?: string | null
           memo?: string | null
@@ -1044,9 +1107,11 @@ export type Database = {
           description?: string | null
           direction?: string
           external_tx_id?: string | null
+          habit_id?: string | null
           id?: string
           inter_company?: boolean
           line_no?: number | null
+          match_kinds?: string[]
           match_status?: string
           match_type?: string | null
           memo?: string | null
@@ -1101,7 +1166,9 @@ export type Database = {
       }
       bank_tx_allocations: {
         Row: {
+          advance_id: string | null
           amount: number
+          bill_id: string | null
           card_id: string | null
           created_at: string
           created_by: string | null
@@ -1109,16 +1176,27 @@ export type Database = {
           cross_company: boolean
           customer_id: string | null
           expense_id: string | null
+          fee: number
           finance_payment_id: string | null
           id: string
           kind: string
+          label: string | null
+          loan_event_id: string | null
+          loan_id: string | null
+          note: string | null
+          period: string | null
+          refund_id: string | null
+          target_ref: string | null
+          target_source: string | null
           transaction_id: string
           vendor_id: string | null
           vendor_payment_id: string | null
         }
         ComputedFields: never
         Insert: {
+          advance_id?: string | null
           amount: number
+          bill_id?: string | null
           card_id?: string | null
           created_at?: string
           created_by?: string | null
@@ -1126,15 +1204,26 @@ export type Database = {
           cross_company?: boolean
           customer_id?: string | null
           expense_id?: string | null
+          fee?: number
           finance_payment_id?: string | null
           id?: string
           kind: string
+          label?: string | null
+          loan_event_id?: string | null
+          loan_id?: string | null
+          note?: string | null
+          period?: string | null
+          refund_id?: string | null
+          target_ref?: string | null
+          target_source?: string | null
           transaction_id: string
           vendor_id?: string | null
           vendor_payment_id?: string | null
         }
         Update: {
+          advance_id?: string | null
           amount?: number
+          bill_id?: string | null
           card_id?: string | null
           created_at?: string
           created_by?: string | null
@@ -1142,14 +1231,37 @@ export type Database = {
           cross_company?: boolean
           customer_id?: string | null
           expense_id?: string | null
+          fee?: number
           finance_payment_id?: string | null
           id?: string
           kind?: string
+          label?: string | null
+          loan_event_id?: string | null
+          loan_id?: string | null
+          note?: string | null
+          period?: string | null
+          refund_id?: string | null
+          target_ref?: string | null
+          target_source?: string | null
           transaction_id?: string
           vendor_id?: string | null
           vendor_payment_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "bank_tx_allocations_advance_id_fkey"
+            columns: ["advance_id"]
+            isOneToOne: false
+            referencedRelation: "customer_advances"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_tx_allocations_bill_id_fkey"
+            columns: ["bill_id"]
+            isOneToOne: false
+            referencedRelation: "yanmar_bills"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "bank_tx_allocations_card_id_fkey"
             columns: ["card_id"]
@@ -1162,6 +1274,13 @@ export type Database = {
             columns: ["customer_id"]
             isOneToOne: false
             referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_tx_allocations_loan_id_fkey"
+            columns: ["loan_id"]
+            isOneToOne: false
+            referencedRelation: "loans"
             referencedColumns: ["id"]
           },
           {
@@ -1599,6 +1718,136 @@ export type Database = {
           },
         ]
       }
+      company_documents: {
+        Row: {
+          branch: string | null
+          close_reason: string | null
+          closed_on: string | null
+          company_id: string | null
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          employee_id: string | null
+          hold_reason: string | null
+          id: string
+          issued_on: string | null
+          kind: string
+          legal_hold: boolean
+          no_expiry: boolean
+          note: string | null
+          notify: string[] | null
+          notify_days: number
+          party: string | null
+          pay: boolean
+          replaces: string | null
+          rev: number
+          secret: boolean
+          title: string
+          updated_at: string
+          updated_by_name: string | null
+          valid_until: string | null
+          vehicle_id: string | null
+          _doc_keep_reason: string | null
+          _doc_keep_until: string | null
+          _doc_level: string | null
+        }
+        ComputedFields: "_doc_keep_reason" | "_doc_keep_until" | "_doc_level"
+        Insert: {
+          branch?: string | null
+          close_reason?: string | null
+          closed_on?: string | null
+          company_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          employee_id?: string | null
+          hold_reason?: string | null
+          id: string
+          issued_on?: string | null
+          kind: string
+          legal_hold?: boolean
+          no_expiry?: boolean
+          note?: string | null
+          notify?: string[] | null
+          notify_days?: number
+          party?: string | null
+          pay?: boolean
+          replaces?: string | null
+          rev?: number
+          secret?: boolean
+          title: string
+          updated_at?: string
+          updated_by_name?: string | null
+          valid_until?: string | null
+          vehicle_id?: string | null
+        }
+        Update: {
+          branch?: string | null
+          close_reason?: string | null
+          closed_on?: string | null
+          company_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          employee_id?: string | null
+          hold_reason?: string | null
+          id?: string
+          issued_on?: string | null
+          kind?: string
+          legal_hold?: boolean
+          no_expiry?: boolean
+          note?: string | null
+          notify?: string[] | null
+          notify_days?: number
+          party?: string | null
+          pay?: boolean
+          replaces?: string | null
+          rev?: number
+          secret?: boolean
+          title?: string
+          updated_at?: string
+          updated_by_name?: string | null
+          valid_until?: string | null
+          vehicle_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "company_documents_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "company_documents_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "company_documents_kind_fkey"
+            columns: ["kind"]
+            isOneToOne: false
+            referencedRelation: "doc_kinds"
+            referencedColumns: ["key"]
+          },
+          {
+            foreignKeyName: "company_documents_replaces_fkey"
+            columns: ["replaces"]
+            isOneToOne: false
+            referencedRelation: "company_documents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "company_documents_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "assets_vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       company_events: {
         Row: {
           branch: string | null
@@ -1820,6 +2069,139 @@ export type Database = {
           },
         ]
       }
+      customer_advance_refunds: {
+        Row: {
+          advance_id: string
+          amount: number
+          bank_transaction_id: string | null
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          id: string
+          method: string
+          note: string | null
+          refunded_on: string
+        }
+        ComputedFields: never
+        Insert: {
+          advance_id: string
+          amount: number
+          bank_transaction_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          id?: string
+          method: string
+          note?: string | null
+          refunded_on: string
+        }
+        Update: {
+          advance_id?: string
+          amount?: number
+          bank_transaction_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          id?: string
+          method?: string
+          note?: string | null
+          refunded_on?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_advance_refunds_advance_id_fkey"
+            columns: ["advance_id"]
+            isOneToOne: false
+            referencedRelation: "customer_advances"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customer_advance_refunds_bank_transaction_id_fkey"
+            columns: ["bank_transaction_id"]
+            isOneToOne: false
+            referencedRelation: "bank_transactions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      customer_advances: {
+        Row: {
+          amount: number
+          bank_deposit_id: string | null
+          company_id: string | null
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          customer_id: string
+          id: string
+          machine_id: string | null
+          method: string
+          note: string | null
+          purpose: string
+          received_on: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          bank_deposit_id?: string | null
+          company_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          customer_id: string
+          id?: string
+          machine_id?: string | null
+          method: string
+          note?: string | null
+          purpose: string
+          received_on: string
+        }
+        Update: {
+          amount?: number
+          bank_deposit_id?: string | null
+          company_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          customer_id?: string
+          id?: string
+          machine_id?: string | null
+          method?: string
+          note?: string | null
+          purpose?: string
+          received_on?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_advances_bank_deposit_id_fkey"
+            columns: ["bank_deposit_id"]
+            isOneToOne: false
+            referencedRelation: "bank_deposits"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customer_advances_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customer_advances_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customer_advances_machine_id_fkey"
+            columns: ["machine_id"]
+            isOneToOne: false
+            referencedRelation: "machines"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       customer_drive_links: {
         Row: {
           created_at: string | null
@@ -1993,6 +2375,9 @@ export type Database = {
       customer_private: {
         Row: {
           customer_id: string
+          purpose: string | null
+          purpose_by_name: string | null
+          purpose_on: string | null
           resident_enc: string | null
           resident_masked: string | null
           updated_at: string
@@ -2001,6 +2386,9 @@ export type Database = {
         ComputedFields: never
         Insert: {
           customer_id: string
+          purpose?: string | null
+          purpose_by_name?: string | null
+          purpose_on?: string | null
           resident_enc?: string | null
           resident_masked?: string | null
           updated_at?: string
@@ -2008,6 +2396,9 @@ export type Database = {
         }
         Update: {
           customer_id?: string
+          purpose?: string | null
+          purpose_by_name?: string | null
+          purpose_on?: string | null
           resident_enc?: string | null
           resident_masked?: string | null
           updated_at?: string
@@ -2102,6 +2493,8 @@ export type Database = {
       }
       customers: {
         Row: {
+          account_branch: string | null
+          account_kind: string | null
           address: string | null
           address_detail: string | null
           bill_to: string | null
@@ -2125,6 +2518,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          account_branch?: string | null
+          account_kind?: string | null
           address?: string | null
           address_detail?: string | null
           bill_to?: string | null
@@ -2147,6 +2542,8 @@ export type Database = {
           zip_code?: string | null
         }
         Update: {
+          account_branch?: string | null
+          account_kind?: string | null
           address?: string | null
           address_detail?: string | null
           bill_to?: string | null
@@ -2172,6 +2569,63 @@ export type Database = {
           {
             foreignKeyName: "customers_bill_to_fkey"
             columns: ["bill_to"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      debt_events: {
+        Row: {
+          amount: number | null
+          claim_keys: string[] | null
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          customer_id: string
+          id: string
+          kind: string
+          note: string | null
+          on_date: string
+          promised_on: string | null
+          proof: string
+          ref_no: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          claim_keys?: string[] | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          customer_id: string
+          id?: string
+          kind: string
+          note?: string | null
+          on_date: string
+          promised_on?: string | null
+          proof?: string
+          ref_no?: string | null
+        }
+        Update: {
+          amount?: number | null
+          claim_keys?: string[] | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          customer_id?: string
+          id?: string
+          kind?: string
+          note?: string | null
+          on_date?: string
+          promised_on?: string | null
+          proof?: string
+          ref_no?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "debt_events_customer_id_fkey"
+            columns: ["customer_id"]
             isOneToOne: false
             referencedRelation: "customers"
             referencedColumns: ["id"]
@@ -2506,6 +2960,211 @@ export type Database = {
         }
         Relationships: []
       }
+      doc_files: {
+        Row: {
+          added_at: string
+          added_by_name: string | null
+          id: string
+          mime: string | null
+          name: string
+          owner_id: string
+          owner_type: string
+          path: string
+          size: number | null
+          sort: number
+        }
+        ComputedFields: never
+        Insert: {
+          added_at?: string
+          added_by_name?: string | null
+          id?: string
+          mime?: string | null
+          name?: string
+          owner_id: string
+          owner_type: string
+          path: string
+          size?: number | null
+          sort?: number
+        }
+        Update: {
+          added_at?: string
+          added_by_name?: string | null
+          id?: string
+          mime?: string | null
+          name?: string
+          owner_id?: string
+          owner_type?: string
+          path?: string
+          size?: number | null
+          sort?: number
+        }
+        Relationships: []
+      }
+      doc_kinds: {
+        Row: {
+          category: string
+          checked: string
+          first_fill: boolean
+          has_expiry: boolean
+          hint: string
+          is_active: boolean
+          keep_basis: string
+          keep_from: string
+          keep_years: number | null
+          key: string
+          notify_days: number
+          sort: number
+          source_url: string | null
+          title: string
+          who: string
+        }
+        ComputedFields: never
+        Insert: {
+          category: string
+          checked?: string
+          first_fill?: boolean
+          has_expiry?: boolean
+          hint?: string
+          is_active?: boolean
+          keep_basis?: string
+          keep_from?: string
+          keep_years?: number | null
+          key: string
+          notify_days?: number
+          sort?: number
+          source_url?: string | null
+          title: string
+          who?: string
+        }
+        Update: {
+          category?: string
+          checked?: string
+          first_fill?: boolean
+          has_expiry?: boolean
+          hint?: string
+          is_active?: boolean
+          keep_basis?: string
+          keep_from?: string
+          keep_years?: number | null
+          key?: string
+          notify_days?: number
+          sort?: number
+          source_url?: string | null
+          title?: string
+          who?: string
+        }
+        Relationships: []
+      }
+      doc_log: {
+        Row: {
+          action: string
+          actor: string | null
+          actor_name: string | null
+          at: string
+          detail: string | null
+          id: number
+          owner_id: string | null
+          owner_type: string
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor?: string | null
+          actor_name?: string | null
+          at?: string
+          detail?: string | null
+          id?: never
+          owner_id?: string | null
+          owner_type: string
+          title?: string
+        }
+        Update: {
+          action?: string
+          actor?: string | null
+          actor_name?: string | null
+          at?: string
+          detail?: string | null
+          id?: never
+          owner_id?: string | null
+          owner_type?: string
+          title?: string
+        }
+        Relationships: []
+      }
+      doc_templates: {
+        Row: {
+          body: string
+          created_at: string
+          created_by_name: string | null
+          fields: NonNullable<Json>
+          hint: string
+          id: string
+          is_active: boolean
+          keep_basis: string
+          keep_from: string
+          keep_years: number | null
+          key: string
+          law: string
+          paper_only: boolean
+          reviewed_by: string | null
+          reviewed_on: string | null
+          reviewer: string
+          sort: number
+          source_url: string | null
+          title: string
+          version: number
+          who: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          created_at?: string
+          created_by_name?: string | null
+          fields?: NonNullable<Json>
+          hint?: string
+          id?: string
+          is_active?: boolean
+          keep_basis?: string
+          keep_from?: string
+          keep_years?: number | null
+          key: string
+          law?: string
+          paper_only?: boolean
+          reviewed_by?: string | null
+          reviewed_on?: string | null
+          reviewer?: string
+          sort?: number
+          source_url?: string | null
+          title: string
+          version: number
+          who: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          created_by_name?: string | null
+          fields?: NonNullable<Json>
+          hint?: string
+          id?: string
+          is_active?: boolean
+          keep_basis?: string
+          keep_from?: string
+          keep_years?: number | null
+          key?: string
+          law?: string
+          paper_only?: boolean
+          reviewed_by?: string | null
+          reviewed_on?: string | null
+          reviewer?: string
+          sort?: number
+          source_url?: string | null
+          title?: string
+          version?: number
+          who?: string
+        }
+        Relationships: []
+      }
       documents: {
         Row: {
           amount: number | null
@@ -2833,6 +3492,148 @@ export type Database = {
         }
         Relationships: []
       }
+      employee_pay_accounts: {
+        Row: {
+          account_enc: string
+          account_masked: string
+          bank_name: string
+          employee_id: string
+          holder: string
+          updated_at: string
+          updated_by_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          account_enc: string
+          account_masked: string
+          bank_name: string
+          employee_id: string
+          holder: string
+          updated_at?: string
+          updated_by_name?: string | null
+        }
+        Update: {
+          account_enc?: string
+          account_masked?: string
+          bank_name?: string
+          employee_id?: string
+          holder?: string
+          updated_at?: string
+          updated_by_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employee_pay_accounts_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: true
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      employee_pay_terms: {
+        Row: {
+          base_pay: number
+          children_8_20: number
+          children_u6: number
+          company_id: string
+          created_by_name: string | null
+          dependents: number
+          ei_on: boolean
+          employee_id: string
+          fixed_ot_hours: number
+          fixed_ot_pay: number
+          hi_base: number | null
+          hi_on: boolean
+          id: string
+          items: NonNullable<Json>
+          job: string
+          kind: string
+          min_wage_note: string | null
+          monthly_hours: number
+          note: string | null
+          np_base: number | null
+          np_on: boolean
+          old_hourly: number
+          overtime: boolean
+          starts_on: string
+          updated_at: string
+          wc_on: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          base_pay: number
+          children_8_20?: number
+          children_u6?: number
+          company_id: string
+          created_by_name?: string | null
+          dependents?: number
+          ei_on?: boolean
+          employee_id: string
+          fixed_ot_hours?: number
+          fixed_ot_pay?: number
+          hi_base?: number | null
+          hi_on?: boolean
+          id?: string
+          items?: NonNullable<Json>
+          job: string
+          kind?: string
+          min_wage_note?: string | null
+          monthly_hours?: number
+          note?: string | null
+          np_base?: number | null
+          np_on?: boolean
+          old_hourly?: number
+          overtime?: boolean
+          starts_on: string
+          updated_at?: string
+          wc_on?: boolean
+        }
+        Update: {
+          base_pay?: number
+          children_8_20?: number
+          children_u6?: number
+          company_id?: string
+          created_by_name?: string | null
+          dependents?: number
+          ei_on?: boolean
+          employee_id?: string
+          fixed_ot_hours?: number
+          fixed_ot_pay?: number
+          hi_base?: number | null
+          hi_on?: boolean
+          id?: string
+          items?: NonNullable<Json>
+          job?: string
+          kind?: string
+          min_wage_note?: string | null
+          monthly_hours?: number
+          note?: string | null
+          np_base?: number | null
+          np_on?: boolean
+          old_hourly?: number
+          overtime?: boolean
+          starts_on?: string
+          updated_at?: string
+          wc_on?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employee_pay_terms_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_pay_terms_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       employee_permissions: {
         Row: {
           employee_id: string
@@ -2910,6 +3711,7 @@ export type Database = {
           address: string | null
           birth_date: string | null
           branch: string | null
+          company_id: string | null
           created_at: string | null
           emergency_contact: string | null
           employment_type: string | null
@@ -2934,6 +3736,7 @@ export type Database = {
           address?: string | null
           birth_date?: string | null
           branch?: string | null
+          company_id?: string | null
           created_at?: string | null
           emergency_contact?: string | null
           employment_type?: string | null
@@ -2957,6 +3760,7 @@ export type Database = {
           address?: string | null
           birth_date?: string | null
           branch?: string | null
+          company_id?: string | null
           created_at?: string | null
           emergency_contact?: string | null
           employment_type?: string | null
@@ -2976,7 +3780,15 @@ export type Database = {
           updated_by?: string | null
           user_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "employees_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       error_code_catalog: {
         Row: {
@@ -3220,6 +4032,7 @@ export type Database = {
       }
       finance_payments: {
         Row: {
+          advance_id: string | null
           amount: number
           bank_account: string | null
           batch_id: string | null
@@ -3236,6 +4049,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          advance_id?: string | null
           amount: number
           bank_account?: string | null
           batch_id?: string | null
@@ -3251,6 +4065,7 @@ export type Database = {
           paid_date?: string
         }
         Update: {
+          advance_id?: string | null
           amount?: number
           bank_account?: string | null
           batch_id?: string | null
@@ -3432,6 +4247,129 @@ export type Database = {
         }
         Relationships: []
       }
+      fingerprint_names: {
+        Row: {
+          branch: string
+          employee_id: string | null
+          fp_name: string
+          ignored: boolean
+          set_at: string
+          set_by_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          branch: string
+          employee_id?: string | null
+          fp_name: string
+          ignored?: boolean
+          set_at?: string
+          set_by_name?: string | null
+        }
+        Update: {
+          branch?: string
+          employee_id?: string | null
+          fp_name?: string
+          ignored?: boolean
+          set_at?: string
+          set_by_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fingerprint_names_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fixed_assets: {
+        Row: {
+          acquired_on: string
+          branch: string | null
+          category: string
+          company_id: string | null
+          confirmed: boolean
+          cost: number
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          disposed_amount: number | null
+          disposed_on: string | null
+          id: string
+          life_years: number | null
+          memo: string | null
+          method: string
+          name: string
+          opening_accumulated: number
+          opening_on: string | null
+          rate: number | null
+          source_id: string | null
+          source_table: string | null
+          updated_at: string
+          updated_by_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          acquired_on: string
+          branch?: string | null
+          category: string
+          company_id?: string | null
+          confirmed?: boolean
+          cost: number
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          disposed_amount?: number | null
+          disposed_on?: string | null
+          id?: string
+          life_years?: number | null
+          memo?: string | null
+          method?: string
+          name: string
+          opening_accumulated?: number
+          opening_on?: string | null
+          rate?: number | null
+          source_id?: string | null
+          source_table?: string | null
+          updated_at?: string
+          updated_by_name?: string | null
+        }
+        Update: {
+          acquired_on?: string
+          branch?: string | null
+          category?: string
+          company_id?: string | null
+          confirmed?: boolean
+          cost?: number
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          disposed_amount?: number | null
+          disposed_on?: string | null
+          id?: string
+          life_years?: number | null
+          memo?: string | null
+          method?: string
+          name?: string
+          opening_accumulated?: number
+          opening_on?: string | null
+          rate?: number | null
+          source_id?: string | null
+          source_table?: string | null
+          updated_at?: string
+          updated_by_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fixed_assets_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       flow_kinds: {
         Row: {
           is_active: boolean
@@ -3575,6 +4513,121 @@ export type Database = {
           },
         ]
       }
+      gl_state: {
+        Row: {
+          frozen_through: string | null
+          id: number
+          ran_at: string | null
+          ran_by_name: string | null
+          result: Json | null
+          took_ms: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          frozen_through?: string | null
+          id?: number
+          ran_at?: string | null
+          ran_by_name?: string | null
+          result?: Json | null
+          took_ms?: number | null
+        }
+        Update: {
+          frozen_through?: string | null
+          id?: number
+          ran_at?: string | null
+          ran_by_name?: string | null
+          result?: Json | null
+          took_ms?: number | null
+        }
+        Relationships: []
+      }
+      gl_vouchers: {
+        Row: {
+          bizno: string | null
+          branch: string | null
+          company_id: string | null
+          created_at: string
+          d: string
+          detail: Json | null
+          flags: string[]
+          for_month: string | null
+          frozen: boolean
+          grp: string
+          hash: string
+          id: string
+          key: string
+          kind: string
+          lines: NonNullable<Json>
+          memo: string | null
+          origin_id: string | null
+          origin_type: string | null
+          partner: string | null
+          secret: boolean
+          source: string
+          updated_at: string
+          vat: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          bizno?: string | null
+          branch?: string | null
+          company_id?: string | null
+          created_at?: string
+          d: string
+          detail?: Json | null
+          flags?: string[]
+          for_month?: string | null
+          frozen?: boolean
+          grp: string
+          hash: string
+          id?: string
+          key: string
+          kind?: string
+          lines: NonNullable<Json>
+          memo?: string | null
+          origin_id?: string | null
+          origin_type?: string | null
+          partner?: string | null
+          secret?: boolean
+          source: string
+          updated_at?: string
+          vat?: Json | null
+        }
+        Update: {
+          bizno?: string | null
+          branch?: string | null
+          company_id?: string | null
+          created_at?: string
+          d?: string
+          detail?: Json | null
+          flags?: string[]
+          for_month?: string | null
+          frozen?: boolean
+          grp?: string
+          hash?: string
+          id?: string
+          key?: string
+          kind?: string
+          lines?: NonNullable<Json>
+          memo?: string | null
+          origin_id?: string | null
+          origin_type?: string | null
+          partner?: string | null
+          secret?: boolean
+          source?: string
+          updated_at?: string
+          vat?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gl_vouchers_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       help_questions: {
         Row: {
           answer: string | null
@@ -3615,6 +4668,131 @@ export type Database = {
         }
         Relationships: []
       }
+      hr_moves: {
+        Row: {
+          cancel_reason: string | null
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          employee_id: string
+          id: string
+          kind: string
+          last_day: string | null
+          on_date: string
+          reason: string | null
+          reason_kind: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          cancel_reason?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          employee_id: string
+          id: string
+          kind: string
+          last_day?: string | null
+          on_date: string
+          reason?: string | null
+          reason_kind?: string | null
+          status?: string
+        }
+        Update: {
+          cancel_reason?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          employee_id?: string
+          id?: string
+          kind?: string
+          last_day?: string | null
+          on_date?: string
+          reason?: string | null
+          reason_kind?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "hr_moves_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      hr_tasks: {
+        Row: {
+          basis: string
+          checked: string
+          done_at: string | null
+          done_by_name: string | null
+          done_on: string | null
+          due_on: string | null
+          hint: string
+          id: string
+          key: string
+          move_id: string
+          note: string | null
+          required: boolean
+          sort: number
+          source_url: string | null
+          status: string
+          step: string
+          title: string
+          _hr_done: boolean | null
+          _hr_task_json: Json | null
+        }
+        ComputedFields: "_hr_done" | "_hr_task_json"
+        Insert: {
+          basis?: string
+          checked?: string
+          done_at?: string | null
+          done_by_name?: string | null
+          done_on?: string | null
+          due_on?: string | null
+          hint?: string
+          id?: string
+          key: string
+          move_id: string
+          note?: string | null
+          required?: boolean
+          sort: number
+          source_url?: string | null
+          status?: string
+          step: string
+          title: string
+        }
+        Update: {
+          basis?: string
+          checked?: string
+          done_at?: string | null
+          done_by_name?: string | null
+          done_on?: string | null
+          due_on?: string | null
+          hint?: string
+          id?: string
+          key?: string
+          move_id?: string
+          note?: string | null
+          required?: boolean
+          sort?: number
+          source_url?: string | null
+          status?: string
+          step?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "hr_tasks_move_id_fkey"
+            columns: ["move_id"]
+            isOneToOne: false
+            referencedRelation: "hr_moves"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       insurance_companies: {
         Row: {
           address: string | null
@@ -3624,6 +4802,7 @@ export type Database = {
           fax: string | null
           id: string
           is_active: boolean
+          ledger_customer_id: string | null
           name: string
           notes: string | null
           phone: string | null
@@ -3639,6 +4818,7 @@ export type Database = {
           fax?: string | null
           id?: string
           is_active?: boolean
+          ledger_customer_id?: string | null
           name: string
           notes?: string | null
           phone?: string | null
@@ -3653,13 +4833,22 @@ export type Database = {
           fax?: string | null
           id?: string
           is_active?: boolean
+          ledger_customer_id?: string | null
           name?: string
           notes?: string | null
           phone?: string | null
           updated_at?: string
           updated_by?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "insurance_companies_ledger_customer_id_fkey"
+            columns: ["ledger_customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       insurance_estimate_items: {
         Row: {
@@ -3773,6 +4962,14 @@ export type Database = {
       insurance_repairs: {
         Row: {
           accident_date: string | null
+          billed_at: string | null
+          billed_by_name: string | null
+          billed_customer: string | null
+          billed_customer_amount: number | null
+          billed_insurer: string | null
+          billed_insurer_amount: number | null
+          billed_on: string | null
+          billed_parts: Json | null
           branch: string | null
           claim_amount: number | null
           claim_number: string | null
@@ -3786,9 +4983,11 @@ export type Database = {
           id: string
           insurance_company_id: string | null
           machine_id: string | null
+          no_ledger_reason: string | null
           notes: string | null
           paid_amount: number | null
           paid_at: string | null
+          paid_elsewhere: boolean
           quote_id: string | null
           repair_done_at: string | null
           repair_started_at: string | null
@@ -3800,6 +4999,14 @@ export type Database = {
         ComputedFields: never
         Insert: {
           accident_date?: string | null
+          billed_at?: string | null
+          billed_by_name?: string | null
+          billed_customer?: string | null
+          billed_customer_amount?: number | null
+          billed_insurer?: string | null
+          billed_insurer_amount?: number | null
+          billed_on?: string | null
+          billed_parts?: Json | null
           branch?: string | null
           claim_amount?: number | null
           claim_number?: string | null
@@ -3813,9 +5020,11 @@ export type Database = {
           id?: string
           insurance_company_id?: string | null
           machine_id?: string | null
+          no_ledger_reason?: string | null
           notes?: string | null
           paid_amount?: number | null
           paid_at?: string | null
+          paid_elsewhere?: boolean
           quote_id?: string | null
           repair_done_at?: string | null
           repair_started_at?: string | null
@@ -3826,6 +5035,14 @@ export type Database = {
         }
         Update: {
           accident_date?: string | null
+          billed_at?: string | null
+          billed_by_name?: string | null
+          billed_customer?: string | null
+          billed_customer_amount?: number | null
+          billed_insurer?: string | null
+          billed_insurer_amount?: number | null
+          billed_on?: string | null
+          billed_parts?: Json | null
           branch?: string | null
           claim_amount?: number | null
           claim_number?: string | null
@@ -3839,9 +5056,11 @@ export type Database = {
           id?: string
           insurance_company_id?: string | null
           machine_id?: string | null
+          no_ledger_reason?: string | null
           notes?: string | null
           paid_amount?: number | null
           paid_at?: string | null
+          paid_elsewhere?: boolean
           quote_id?: string | null
           repair_done_at?: string | null
           repair_started_at?: string | null
@@ -3893,6 +5112,7 @@ export type Database = {
           part_code: string
           part_name: string
           part_name_en: string | null
+          price_basis: string | null
           purchase_price: number | null
           quantity: number | null
           sales_price: number | null
@@ -3911,6 +5131,7 @@ export type Database = {
           part_code: string
           part_name: string
           part_name_en?: string | null
+          price_basis?: string | null
           purchase_price?: number | null
           quantity?: number | null
           sales_price?: number | null
@@ -3928,6 +5149,7 @@ export type Database = {
           part_code?: string
           part_name?: string
           part_name_en?: string | null
+          price_basis?: string | null
           purchase_price?: number | null
           quantity?: number | null
           sales_price?: number | null
@@ -4017,6 +5239,7 @@ export type Database = {
           adj_id: string | null
           at: string
           branch: string
+          cost_basis: string | null
           id: number
           kind: string | null
           move_date: string
@@ -4038,6 +5261,7 @@ export type Database = {
           adj_id?: string | null
           at?: string
           branch: string
+          cost_basis?: string | null
           id?: number
           kind?: string | null
           move_date?: string
@@ -4058,6 +5282,7 @@ export type Database = {
           adj_id?: string | null
           at?: string
           branch?: string
+          cost_basis?: string | null
           id?: number
           kind?: string | null
           move_date?: string
@@ -4895,6 +6120,7 @@ export type Database = {
         Row: {
           amount: number | null
           applied_rate: number | null
+          bank_transaction_id: string | null
           base_rate: number | null
           created_at: string
           created_by: string | null
@@ -4911,6 +6137,7 @@ export type Database = {
         Insert: {
           amount?: number | null
           applied_rate?: number | null
+          bank_transaction_id?: string | null
           base_rate?: number | null
           created_at?: string
           created_by?: string | null
@@ -4926,6 +6153,7 @@ export type Database = {
         Update: {
           amount?: number | null
           applied_rate?: number | null
+          bank_transaction_id?: string | null
           base_rate?: number | null
           created_at?: string
           created_by?: string | null
@@ -4939,6 +6167,13 @@ export type Database = {
           spread?: number | null
         }
         Relationships: [
+          {
+            foreignKeyName: "loan_events_bank_transaction_id_fkey"
+            columns: ["bank_transaction_id"]
+            isOneToOne: false
+            referencedRelation: "bank_transactions"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "loan_events_loan_id_fkey"
             columns: ["loan_id"]
@@ -5188,6 +6423,111 @@ export type Database = {
           },
         ]
       }
+      machine_filing_rules: {
+        Row: {
+          checked_on: string | null
+          days: number
+          kind: string
+          law: string
+          source_url: string | null
+          updated_at: string
+          updated_by_name: string | null
+          who: string
+        }
+        ComputedFields: never
+        Insert: {
+          checked_on?: string | null
+          days: number
+          kind: string
+          law: string
+          source_url?: string | null
+          updated_at?: string
+          updated_by_name?: string | null
+          who?: string
+        }
+        Update: {
+          checked_on?: string | null
+          days?: number
+          kind?: string
+          law?: string
+          source_url?: string | null
+          updated_at?: string
+          updated_by_name?: string | null
+          who?: string
+        }
+        Relationships: []
+      }
+      machine_filings: {
+        Row: {
+          created_at: string
+          done_at: string | null
+          done_by: string | null
+          done_by_name: string | null
+          due_on: string
+          event_on: string
+          filed_on: string | null
+          history_id: string | null
+          id: string
+          kind: string
+          machine_id: string
+          reason: string | null
+          receipt_no: string | null
+          status: string
+          updated_at: string
+          _filing_json: Json | null
+        }
+        ComputedFields: "_filing_json"
+        Insert: {
+          created_at?: string
+          done_at?: string | null
+          done_by?: string | null
+          done_by_name?: string | null
+          due_on: string
+          event_on: string
+          filed_on?: string | null
+          history_id?: string | null
+          id?: string
+          kind: string
+          machine_id: string
+          reason?: string | null
+          receipt_no?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          done_at?: string | null
+          done_by?: string | null
+          done_by_name?: string | null
+          due_on?: string
+          event_on?: string
+          filed_on?: string | null
+          history_id?: string | null
+          id?: string
+          kind?: string
+          machine_id?: string
+          reason?: string | null
+          receipt_no?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "machine_filings_kind_fkey"
+            columns: ["kind"]
+            isOneToOne: false
+            referencedRelation: "machine_filing_rules"
+            referencedColumns: ["kind"]
+          },
+          {
+            foreignKeyName: "machine_filings_machine_id_fkey"
+            columns: ["machine_id"]
+            isOneToOne: false
+            referencedRelation: "machines"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       machine_merge_log: {
         Row: {
           created_at: string
@@ -5361,6 +6701,61 @@ export type Database = {
           },
         ]
       }
+      machine_sale_closings: {
+        Row: {
+          created_at: string
+          delivered_on: string | null
+          flaws: string | null
+          flaws_at: string | null
+          flaws_by_name: string | null
+          flaws_none: boolean
+          handover_at: string | null
+          handover_by_name: string | null
+          id: string
+          items: string | null
+          paper_place: string | null
+          place: string | null
+          receiver_name: string | null
+          receiver_rel: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          delivered_on?: string | null
+          flaws?: string | null
+          flaws_at?: string | null
+          flaws_by_name?: string | null
+          flaws_none?: boolean
+          handover_at?: string | null
+          handover_by_name?: string | null
+          id: string
+          items?: string | null
+          paper_place?: string | null
+          place?: string | null
+          receiver_name?: string | null
+          receiver_rel?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          delivered_on?: string | null
+          flaws?: string | null
+          flaws_at?: string | null
+          flaws_by_name?: string | null
+          flaws_none?: boolean
+          handover_at?: string | null
+          handover_by_name?: string | null
+          id?: string
+          items?: string | null
+          paper_place?: string | null
+          place?: string | null
+          receiver_name?: string | null
+          receiver_rel?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       machine_sale_costs: {
         Row: {
           created_at: string
@@ -5426,13 +6821,17 @@ export type Database = {
           machine_id: string
           mileage: number | null
           notes: string | null
+          onspot_method: string | null
+          onspot_paid: number | null
           prev_state: Json | null
           price: number | null
+          refund_method: string | null
           related_machine_id: string | null
           sale_history_id: string | null
           to_customer_id: string | null
           updated_at: string
           updated_by: string | null
+          walkin_branch: string | null
         }
         ComputedFields: never
         Insert: {
@@ -5445,13 +6844,17 @@ export type Database = {
           machine_id: string
           mileage?: number | null
           notes?: string | null
+          onspot_method?: string | null
+          onspot_paid?: number | null
           prev_state?: Json | null
           price?: number | null
+          refund_method?: string | null
           related_machine_id?: string | null
           sale_history_id?: string | null
           to_customer_id?: string | null
           updated_at?: string
           updated_by?: string | null
+          walkin_branch?: string | null
         }
         Update: {
           created_at?: string
@@ -5463,13 +6866,17 @@ export type Database = {
           machine_id?: string
           mileage?: number | null
           notes?: string | null
+          onspot_method?: string | null
+          onspot_paid?: number | null
           prev_state?: Json | null
           price?: number | null
+          refund_method?: string | null
           related_machine_id?: string | null
           sale_history_id?: string | null
           to_customer_id?: string | null
           updated_at?: string
           updated_by?: string | null
+          walkin_branch?: string | null
         }
         Relationships: [
           {
@@ -5497,6 +6904,7 @@ export type Database = {
       }
       machines: {
         Row: {
+          built_on: string | null
           catalog_id: string | null
           classification: string | null
           created_at: string
@@ -5513,6 +6921,7 @@ export type Database = {
           model_name: string
           mounted_on: string | null
           notes: string | null
+          price_basis: string | null
           purchase_price: number | null
           sale_date: string | null
           sale_price: number | null
@@ -5527,6 +6936,7 @@ export type Database = {
         }
         ComputedFields: "_machine_brief"
         Insert: {
+          built_on?: string | null
           catalog_id?: string | null
           classification?: string | null
           created_at?: string
@@ -5543,6 +6953,7 @@ export type Database = {
           model_name: string
           mounted_on?: string | null
           notes?: string | null
+          price_basis?: string | null
           purchase_price?: number | null
           sale_date?: string | null
           sale_price?: number | null
@@ -5555,6 +6966,7 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
+          built_on?: string | null
           catalog_id?: string | null
           classification?: string | null
           created_at?: string
@@ -5571,6 +6983,7 @@ export type Database = {
           model_name?: string
           mounted_on?: string | null
           notes?: string | null
+          price_basis?: string | null
           purchase_price?: number | null
           sale_date?: string | null
           sale_price?: number | null
@@ -5890,6 +7303,7 @@ export type Database = {
           created_at: string
           created_by: string | null
           customer_name: string | null
+          diagnosis: string | null
           dispatch_date: string | null
           entry_date: string | null
           general_work: boolean
@@ -5903,8 +7317,15 @@ export type Database = {
           model: string | null
           notes: string | null
           phone: string | null
+          plan_on: string | null
           prep_checks: Json | null
           priority: string
+          promised_on: string | null
+          quote_amount: number | null
+          quote_consent: string | null
+          quote_consent_at: string | null
+          quote_consent_by: string | null
+          quote_consent_how: string | null
           repair_done_date: string | null
           repair_start_date: string | null
           requirements: string | null
@@ -5913,6 +7334,9 @@ export type Database = {
           source_tab: string
           status_label: string | null
           technician: string | null
+          told_at: string | null
+          told_by: string | null
+          told_what: string | null
           updated_at: string
           updated_by: string | null
           writer: string | null
@@ -5927,6 +7351,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           customer_name?: string | null
+          diagnosis?: string | null
           dispatch_date?: string | null
           entry_date?: string | null
           general_work?: boolean
@@ -5940,8 +7365,15 @@ export type Database = {
           model?: string | null
           notes?: string | null
           phone?: string | null
+          plan_on?: string | null
           prep_checks?: Json | null
           priority?: string
+          promised_on?: string | null
+          quote_amount?: number | null
+          quote_consent?: string | null
+          quote_consent_at?: string | null
+          quote_consent_by?: string | null
+          quote_consent_how?: string | null
           repair_done_date?: string | null
           repair_start_date?: string | null
           requirements?: string | null
@@ -5950,6 +7382,9 @@ export type Database = {
           source_tab?: string
           status_label?: string | null
           technician?: string | null
+          told_at?: string | null
+          told_by?: string | null
+          told_what?: string | null
           updated_at?: string
           updated_by?: string | null
           writer?: string | null
@@ -5963,6 +7398,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           customer_name?: string | null
+          diagnosis?: string | null
           dispatch_date?: string | null
           entry_date?: string | null
           general_work?: boolean
@@ -5976,8 +7412,15 @@ export type Database = {
           model?: string | null
           notes?: string | null
           phone?: string | null
+          plan_on?: string | null
           prep_checks?: Json | null
           priority?: string
+          promised_on?: string | null
+          quote_amount?: number | null
+          quote_consent?: string | null
+          quote_consent_at?: string | null
+          quote_consent_by?: string | null
+          quote_consent_how?: string | null
           repair_done_date?: string | null
           repair_start_date?: string | null
           requirements?: string | null
@@ -5986,6 +7429,9 @@ export type Database = {
           source_tab?: string
           status_label?: string | null
           technician?: string | null
+          told_at?: string | null
+          told_by?: string | null
+          told_what?: string | null
           updated_at?: string
           updated_by?: string | null
           writer?: string | null
@@ -6420,6 +7866,7 @@ export type Database = {
           location: string | null
           part_code: string
           part_name: string
+          price_basis: string | null
           quantity: number
           receipt_id: string
           received_at: string | null
@@ -6439,6 +7886,7 @@ export type Database = {
           location?: string | null
           part_code: string
           part_name?: string
+          price_basis?: string | null
           quantity: number
           receipt_id: string
           received_at?: string | null
@@ -6457,6 +7905,7 @@ export type Database = {
           location?: string | null
           part_code?: string
           part_name?: string
+          price_basis?: string | null
           quantity?: number
           receipt_id?: string
           received_at?: string | null
@@ -6623,6 +8072,7 @@ export type Database = {
           subtotal: number
           total_amount: number
           updated_at: string
+          walkin: boolean
         }
         ComputedFields: never
         Insert: {
@@ -6642,6 +8092,7 @@ export type Database = {
           subtotal?: number
           total_amount?: number
           updated_at?: string
+          walkin?: boolean
         }
         Update: {
           branch?: string
@@ -6660,6 +8111,7 @@ export type Database = {
           subtotal?: number
           total_amount?: number
           updated_at?: string
+          walkin?: boolean
         }
         Relationships: [
           {
@@ -6815,6 +8267,747 @@ export type Database = {
         }
         Relationships: []
       }
+      pay_items: {
+        Row: {
+          active: boolean
+          code: string
+          hint: string | null
+          how: string
+          min_wage: boolean
+          name: string
+          ordinary: boolean
+          side: string
+          sort: number
+          tax_free: string | null
+          unchecked: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          code: string
+          hint?: string | null
+          how: string
+          min_wage?: boolean
+          name: string
+          ordinary?: boolean
+          side: string
+          sort?: number
+          tax_free?: string | null
+          unchecked?: boolean
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          code?: string
+          hint?: string | null
+          how?: string
+          min_wage?: boolean
+          name?: string
+          ordinary?: boolean
+          side?: string
+          sort?: number
+          tax_free?: string | null
+          unchecked?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      payroll_company_settings: {
+        Row: {
+          account_note: string | null
+          company_id: string
+          filer: string
+          first_month: string
+          holiday_shift: string
+          ot_basis: string
+          pay_day: number
+          pay_month_offset: number
+          updated_at: string
+          updated_by_name: string | null
+          withholding_cycle: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_note?: string | null
+          company_id: string
+          filer?: string
+          first_month: string
+          holiday_shift?: string
+          ot_basis?: string
+          pay_day: number
+          pay_month_offset?: number
+          updated_at?: string
+          updated_by_name?: string | null
+          withholding_cycle?: string
+        }
+        Update: {
+          account_note?: string | null
+          company_id?: string
+          filer?: string
+          first_month?: string
+          holiday_shift?: string
+          ot_basis?: string
+          pay_day?: number
+          pay_month_offset?: number
+          updated_at?: string
+          updated_by_name?: string | null
+          withholding_cycle?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payroll_company_settings_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payroll_compare: {
+        Row: {
+          amounts: NonNullable<Json>
+          by_name: string | null
+          employee_id: string
+          reason: string | null
+          run_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amounts: NonNullable<Json>
+          by_name?: string | null
+          employee_id: string
+          reason?: string | null
+          run_id: string
+          updated_at?: string
+        }
+        Update: {
+          amounts?: NonNullable<Json>
+          by_name?: string | null
+          employee_id?: string
+          reason?: string | null
+          run_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payroll_compare_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payroll_compare_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "payroll_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payroll_log: {
+        Row: {
+          action: string
+          actor: string | null
+          actor_name: string | null
+          at: string
+          detail: Json | null
+          employee_id: string | null
+          id: number
+          note: string | null
+          run_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor?: string | null
+          actor_name?: string | null
+          at?: string
+          detail?: Json | null
+          employee_id?: string | null
+          id?: never
+          note?: string | null
+          run_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor?: string | null
+          actor_name?: string | null
+          at?: string
+          detail?: Json | null
+          employee_id?: string | null
+          id?: never
+          note?: string | null
+          run_id?: string | null
+        }
+        Relationships: []
+      }
+      payroll_payments: {
+        Row: {
+          amount: number
+          bank_transaction_id: string | null
+          by_hand: boolean
+          created_at: string
+          created_by_name: string | null
+          id: string
+          method: string
+          paid_on: string
+          remit_id: string | null
+          slip_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          bank_transaction_id?: string | null
+          by_hand?: boolean
+          created_at?: string
+          created_by_name?: string | null
+          id?: string
+          method: string
+          paid_on: string
+          remit_id?: string | null
+          slip_id?: string | null
+        }
+        Update: {
+          amount?: number
+          bank_transaction_id?: string | null
+          by_hand?: boolean
+          created_at?: string
+          created_by_name?: string | null
+          id?: string
+          method?: string
+          paid_on?: string
+          remit_id?: string | null
+          slip_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payroll_payments_bank_transaction_id_fkey"
+            columns: ["bank_transaction_id"]
+            isOneToOne: false
+            referencedRelation: "bank_transactions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payroll_payments_remit_id_fkey"
+            columns: ["remit_id"]
+            isOneToOne: false
+            referencedRelation: "payroll_remits"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payroll_payments_slip_id_fkey"
+            columns: ["slip_id"]
+            isOneToOne: false
+            referencedRelation: "payroll_slips"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payroll_rates: {
+        Row: {
+          amount: number | null
+          base_max: number | null
+          base_min: number | null
+          checked_on: string | null
+          co_rate: number | null
+          company_id: string | null
+          emp_rate: number | null
+          fee_max: number | null
+          fee_min: number | null
+          id: string
+          kind: string
+          note: string | null
+          source_url: string | null
+          starts_on: string
+          status: string
+          updated_at: string
+          updated_by_name: string | null
+          valid_to: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          base_max?: number | null
+          base_min?: number | null
+          checked_on?: string | null
+          co_rate?: number | null
+          company_id?: string | null
+          emp_rate?: number | null
+          fee_max?: number | null
+          fee_min?: number | null
+          id?: string
+          kind: string
+          note?: string | null
+          source_url?: string | null
+          starts_on: string
+          status?: string
+          updated_at?: string
+          updated_by_name?: string | null
+          valid_to?: string | null
+        }
+        Update: {
+          amount?: number | null
+          base_max?: number | null
+          base_min?: number | null
+          checked_on?: string | null
+          co_rate?: number | null
+          company_id?: string | null
+          emp_rate?: number | null
+          fee_max?: number | null
+          fee_min?: number | null
+          id?: string
+          kind?: string
+          note?: string | null
+          source_url?: string | null
+          starts_on?: string
+          status?: string
+          updated_at?: string
+          updated_by_name?: string | null
+          valid_to?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payroll_rates_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payroll_remits: {
+        Row: {
+          base_month: string
+          billed: number | null
+          company_id: string
+          company_part: number
+          diff_note: string | null
+          due_on: string
+          employee_part: number
+          id: string
+          kind: string
+        }
+        ComputedFields: never
+        Insert: {
+          base_month: string
+          billed?: number | null
+          company_id: string
+          company_part?: number
+          diff_note?: string | null
+          due_on: string
+          employee_part?: number
+          id?: string
+          kind: string
+        }
+        Update: {
+          base_month?: string
+          billed?: number | null
+          company_id?: string
+          company_part?: number
+          diff_note?: string | null
+          due_on?: string
+          employee_part?: number
+          id?: string
+          kind?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payroll_remits_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payroll_runs: {
+        Row: {
+          basis: string
+          built_at: string
+          closing_id: string | null
+          closing_rev: number | null
+          company_cost: number
+          company_id: string
+          confirmed_at: string | null
+          confirmed_by_name: string | null
+          created_at: string
+          deducted: number
+          gross: number
+          head_count: number
+          id: string
+          kind: string
+          net: number
+          note: string | null
+          parent_run_id: string | null
+          pay_date: string
+          pay_month: string
+          rev: number
+          status: string
+          tax_free: number
+        }
+        ComputedFields: never
+        Insert: {
+          basis?: string
+          built_at?: string
+          closing_id?: string | null
+          closing_rev?: number | null
+          company_cost?: number
+          company_id: string
+          confirmed_at?: string | null
+          confirmed_by_name?: string | null
+          created_at?: string
+          deducted?: number
+          gross?: number
+          head_count?: number
+          id?: string
+          kind?: string
+          net?: number
+          note?: string | null
+          parent_run_id?: string | null
+          pay_date: string
+          pay_month: string
+          rev?: number
+          status?: string
+          tax_free?: number
+        }
+        Update: {
+          basis?: string
+          built_at?: string
+          closing_id?: string | null
+          closing_rev?: number | null
+          company_cost?: number
+          company_id?: string
+          confirmed_at?: string | null
+          confirmed_by_name?: string | null
+          created_at?: string
+          deducted?: number
+          gross?: number
+          head_count?: number
+          id?: string
+          kind?: string
+          net?: number
+          note?: string | null
+          parent_run_id?: string | null
+          pay_date?: string
+          pay_month?: string
+          rev?: number
+          status?: string
+          tax_free?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payroll_runs_closing_id_fkey"
+            columns: ["closing_id"]
+            isOneToOne: false
+            referencedRelation: "work_closings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payroll_runs_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payroll_runs_parent_run_id_fkey"
+            columns: ["parent_run_id"]
+            isOneToOne: false
+            referencedRelation: "payroll_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payroll_skips: {
+        Row: {
+          employee_id: string
+          reason: string
+          set_by_name: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          employee_id: string
+          reason: string
+          set_by_name?: string | null
+          updated_at?: string
+        }
+        Update: {
+          employee_id?: string
+          reason?: string
+          set_by_name?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payroll_skips_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: true
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payroll_slip_lines: {
+        Row: {
+          amount: number
+          calc_amount: number
+          filled: boolean
+          fix_reason: string | null
+          formula: string | null
+          id: string
+          item_code: string
+          manual: boolean
+          name: string
+          qty: number | null
+          seq: number
+          side: string
+          slip_id: string
+          sort: number
+          tax_free_amount: number
+          unit: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number
+          calc_amount?: number
+          filled?: boolean
+          fix_reason?: string | null
+          formula?: string | null
+          id?: string
+          item_code: string
+          manual?: boolean
+          name: string
+          qty?: number | null
+          seq?: number
+          side: string
+          slip_id: string
+          sort?: number
+          tax_free_amount?: number
+          unit?: string | null
+        }
+        Update: {
+          amount?: number
+          calc_amount?: number
+          filled?: boolean
+          fix_reason?: string | null
+          formula?: string | null
+          id?: string
+          item_code?: string
+          manual?: boolean
+          name?: string
+          qty?: number | null
+          seq?: number
+          side?: string
+          slip_id?: string
+          sort?: number
+          tax_free_amount?: number
+          unit?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payroll_slip_lines_item_code_fkey"
+            columns: ["item_code"]
+            isOneToOne: false
+            referencedRelation: "pay_items"
+            referencedColumns: ["code"]
+          },
+          {
+            foreignKeyName: "payroll_slip_lines_slip_id_fkey"
+            columns: ["slip_id"]
+            isOneToOne: false
+            referencedRelation: "payroll_slips"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payroll_slips: {
+        Row: {
+          absent_min: number
+          answer: string | null
+          answered_at: string | null
+          answered_by_name: string | null
+          birth_date: string | null
+          branch: string | null
+          company_cost: number
+          deducted: number
+          emp_name: string
+          emp_no: string
+          employee_id: string
+          first_viewed_at: string | null
+          gross: number
+          hol_min: number
+          hol_over_min: number
+          hourly_wage: number
+          id: string
+          issued_at: string | null
+          issued_by_name: string | null
+          issued_how: string | null
+          job: string | null
+          join_date: string | null
+          kind: string | null
+          law_pay: number
+          memo: string | null
+          monthly_hours: number
+          net: number
+          night_min: number
+          old_pay: number
+          ordinary_pay: number
+          ot_min: number
+          parent_slip_id: string | null
+          period_from: string | null
+          period_to: string | null
+          question: string | null
+          question_at: string | null
+          real_min: number
+          run_id: string
+          tax_free: number
+          terms_id: string | null
+          work_days: number
+        }
+        ComputedFields: never
+        Insert: {
+          absent_min?: number
+          answer?: string | null
+          answered_at?: string | null
+          answered_by_name?: string | null
+          birth_date?: string | null
+          branch?: string | null
+          company_cost?: number
+          deducted?: number
+          emp_name: string
+          emp_no: string
+          employee_id: string
+          first_viewed_at?: string | null
+          gross?: number
+          hol_min?: number
+          hol_over_min?: number
+          hourly_wage?: number
+          id?: string
+          issued_at?: string | null
+          issued_by_name?: string | null
+          issued_how?: string | null
+          job?: string | null
+          join_date?: string | null
+          kind?: string | null
+          law_pay?: number
+          memo?: string | null
+          monthly_hours?: number
+          net?: number
+          night_min?: number
+          old_pay?: number
+          ordinary_pay?: number
+          ot_min?: number
+          parent_slip_id?: string | null
+          period_from?: string | null
+          period_to?: string | null
+          question?: string | null
+          question_at?: string | null
+          real_min?: number
+          run_id: string
+          tax_free?: number
+          terms_id?: string | null
+          work_days?: number
+        }
+        Update: {
+          absent_min?: number
+          answer?: string | null
+          answered_at?: string | null
+          answered_by_name?: string | null
+          birth_date?: string | null
+          branch?: string | null
+          company_cost?: number
+          deducted?: number
+          emp_name?: string
+          emp_no?: string
+          employee_id?: string
+          first_viewed_at?: string | null
+          gross?: number
+          hol_min?: number
+          hol_over_min?: number
+          hourly_wage?: number
+          id?: string
+          issued_at?: string | null
+          issued_by_name?: string | null
+          issued_how?: string | null
+          job?: string | null
+          join_date?: string | null
+          kind?: string | null
+          law_pay?: number
+          memo?: string | null
+          monthly_hours?: number
+          net?: number
+          night_min?: number
+          old_pay?: number
+          ordinary_pay?: number
+          ot_min?: number
+          parent_slip_id?: string | null
+          period_from?: string | null
+          period_to?: string | null
+          question?: string | null
+          question_at?: string | null
+          real_min?: number
+          run_id?: string
+          tax_free?: number
+          terms_id?: string | null
+          work_days?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payroll_slips_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payroll_slips_parent_slip_id_fkey"
+            columns: ["parent_slip_id"]
+            isOneToOne: false
+            referencedRelation: "payroll_slips"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payroll_slips_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "payroll_runs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payroll_slips_terms_id_fkey"
+            columns: ["terms_id"]
+            isOneToOne: false
+            referencedRelation: "employee_pay_terms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payroll_viewers: {
+        Row: {
+          added_at: string
+          added_by_name: string | null
+          level: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          added_at?: string
+          added_by_name?: string | null
+          level?: string
+          user_id: string
+        }
+        Update: {
+          added_at?: string
+          added_by_name?: string | null
+          level?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       photo_part_marks: {
         Row: {
           callout_no: string | null
@@ -6925,6 +9118,147 @@ export type Database = {
         }
         Relationships: []
       }
+      privacy_items: {
+        Row: {
+          action: string
+          checked: string
+          decided_by: string | null
+          decided_on: string | null
+          keep_days: number | null
+          keep_note: string
+          key: string
+          min_days: number | null
+          place: string
+          purpose: string
+          sort: number
+          source_url: string | null
+          title: string
+          url: string | null
+          what: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          checked?: string
+          decided_by?: string | null
+          decided_on?: string | null
+          keep_days?: number | null
+          keep_note?: string
+          key: string
+          min_days?: number | null
+          place: string
+          purpose: string
+          sort: number
+          source_url?: string | null
+          title: string
+          url?: string | null
+          what: string
+        }
+        Update: {
+          action?: string
+          checked?: string
+          decided_by?: string | null
+          decided_on?: string | null
+          keep_days?: number | null
+          keep_note?: string
+          key?: string
+          min_days?: number | null
+          place?: string
+          purpose?: string
+          sort?: number
+          source_url?: string | null
+          title?: string
+          url?: string | null
+          what?: string
+        }
+        Relationships: []
+      }
+      privacy_processors: {
+        Row: {
+          checked_by_name: string | null
+          checked_on: string | null
+          contract: boolean | null
+          data: string
+          id: string
+          is_active: boolean
+          keep_note: string
+          name: string
+          note: string | null
+          place: string
+          sort: number
+          work: string
+        }
+        ComputedFields: never
+        Insert: {
+          checked_by_name?: string | null
+          checked_on?: string | null
+          contract?: boolean | null
+          data: string
+          id?: string
+          is_active?: boolean
+          keep_note?: string
+          name: string
+          note?: string | null
+          place?: string
+          sort?: number
+          work: string
+        }
+        Update: {
+          checked_by_name?: string | null
+          checked_on?: string | null
+          contract?: boolean | null
+          data?: string
+          id?: string
+          is_active?: boolean
+          keep_note?: string
+          name?: string
+          note?: string | null
+          place?: string
+          sort?: number
+          work?: string
+        }
+        Relationships: []
+      }
+      privacy_runs: {
+        Row: {
+          actor: string | null
+          actor_name: string | null
+          at: string
+          detail: string | null
+          id: number
+          item: string
+          picked: number
+          reason: string
+          removed: number
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor?: string | null
+          actor_name?: string | null
+          at?: string
+          detail?: string | null
+          id?: never
+          item: string
+          picked: number
+          reason: string
+          removed: number
+          title: string
+        }
+        Update: {
+          actor?: string | null
+          actor_name?: string | null
+          at?: string
+          detail?: string | null
+          id?: never
+          item?: string
+          picked?: number
+          reason?: string
+          removed?: number
+          title?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           branch: string | null
@@ -6971,6 +9305,7 @@ export type Database = {
           machine_id: string | null
           name: string
           part_code: string | null
+          price_basis: string | null
           purchase_id: string
           quantity: number
           spec: string | null
@@ -6988,6 +9323,7 @@ export type Database = {
           machine_id?: string | null
           name?: string
           part_code?: string | null
+          price_basis?: string | null
           purchase_id: string
           quantity?: number
           spec?: string | null
@@ -7004,6 +9340,7 @@ export type Database = {
           machine_id?: string | null
           name?: string
           part_code?: string | null
+          price_basis?: string | null
           purchase_id?: string
           quantity?: number
           spec?: string | null
@@ -7760,8 +10097,11 @@ export type Database = {
           content: string
           created_at: string
           done_at: string | null
+          expected_on: string | null
           id: string
           is_done: boolean
+          ordered_by: string | null
+          ordered_on: string | null
           part_code: string | null
           part_name: string | null
           quantity: number | null
@@ -7773,8 +10113,11 @@ export type Database = {
           content: string
           created_at?: string
           done_at?: string | null
+          expected_on?: string | null
           id?: string
           is_done?: boolean
+          ordered_by?: string | null
+          ordered_on?: string | null
           part_code?: string | null
           part_name?: string | null
           quantity?: number | null
@@ -7785,8 +10128,11 @@ export type Database = {
           content?: string
           created_at?: string
           done_at?: string | null
+          expected_on?: string | null
           id?: string
           is_done?: boolean
+          ordered_by?: string | null
+          ordered_on?: string | null
           part_code?: string | null
           part_name?: string | null
           quantity?: number | null
@@ -8023,6 +10369,184 @@ export type Database = {
           },
         ]
       }
+      safety_attendees: {
+        Row: {
+          employee_id: string
+          name: string
+          session_id: string
+          signature: string | null
+          signed_at: string | null
+          signed_by: string | null
+          signed_how: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          employee_id: string
+          name: string
+          session_id: string
+          signature?: string | null
+          signed_at?: string | null
+          signed_by?: string | null
+          signed_how?: string | null
+        }
+        Update: {
+          employee_id?: string
+          name?: string
+          session_id?: string
+          signature?: string | null
+          signed_at?: string | null
+          signed_by?: string | null
+          signed_how?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "safety_attendees_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "safety_attendees_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "safety_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      safety_sessions: {
+        Row: {
+          branch: string | null
+          closed_at: string | null
+          closed_by_name: string | null
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          held_on: string
+          id: string
+          kind: string
+          minutes: number
+          points: string | null
+          rev: number
+          teacher: string | null
+          topic: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          branch?: string | null
+          closed_at?: string | null
+          closed_by_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          held_on: string
+          id: string
+          kind: string
+          minutes: number
+          points?: string | null
+          rev?: number
+          teacher?: string | null
+          topic: string
+          updated_at?: string
+        }
+        Update: {
+          branch?: string | null
+          closed_at?: string | null
+          closed_by_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          held_on?: string
+          id?: string
+          kind?: string
+          minutes?: number
+          points?: string | null
+          rev?: number
+          teacher?: string | null
+          topic?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      safety_targets: {
+        Row: {
+          basis: string
+          checked: string
+          confirmed_by: string | null
+          confirmed_on: string | null
+          is_active: boolean
+          key: string
+          kind: string
+          minutes: number | null
+          per: string
+          sort: number
+          source_url: string | null
+          title: string
+          who: string
+        }
+        ComputedFields: never
+        Insert: {
+          basis?: string
+          checked?: string
+          confirmed_by?: string | null
+          confirmed_on?: string | null
+          is_active?: boolean
+          key: string
+          kind: string
+          minutes?: number | null
+          per: string
+          sort?: number
+          source_url?: string | null
+          title: string
+          who: string
+        }
+        Update: {
+          basis?: string
+          checked?: string
+          confirmed_by?: string | null
+          confirmed_on?: string | null
+          is_active?: boolean
+          key?: string
+          kind?: string
+          minutes?: number | null
+          per?: string
+          sort?: number
+          source_url?: string | null
+          title?: string
+          who?: string
+        }
+        Relationships: []
+      }
+      save_keys: {
+        Row: {
+          created_at: string
+          hash: string
+          key: string
+          kind: string
+          result: Json | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          hash: string
+          key: string
+          kind: string
+          result?: Json | null
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          hash?: string
+          key?: string
+          kind?: string
+          result?: Json | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       service_notes: {
         Row: {
           also: string[]
@@ -8134,6 +10658,162 @@ export type Database = {
             columns: ["employee_id"]
             isOneToOne: false
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      signed_docs: {
+        Row: {
+          body: string
+          branch: string | null
+          company: NonNullable<Json>
+          company_id: string | null
+          content_hash: string | null
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          customer_id: string | null
+          data: NonNullable<Json>
+          doc_no: string | null
+          employee_id: string | null
+          id: string
+          party_name: string
+          practice: boolean
+          replaces: string | null
+          rev: number
+          signature: string | null
+          signed_at: string | null
+          signed_by: string | null
+          signed_by_name: string | null
+          signed_device: string | null
+          signed_how: string | null
+          signed_ip: string | null
+          signer_name: string | null
+          signer_relation: string | null
+          status: string
+          subject_id: string | null
+          subject_type: string | null
+          template_id: string
+          template_key: string
+          title: string
+          updated_at: string
+          void_reason: string | null
+          voided_at: string | null
+          voided_by_name: string | null
+          _signed_hash: string | null
+          _signed_level: string | null
+        }
+        ComputedFields: "_signed_hash" | "_signed_level"
+        Insert: {
+          body: string
+          branch?: string | null
+          company?: NonNullable<Json>
+          company_id?: string | null
+          content_hash?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          customer_id?: string | null
+          data?: NonNullable<Json>
+          doc_no?: string | null
+          employee_id?: string | null
+          id: string
+          party_name: string
+          practice?: boolean
+          replaces?: string | null
+          rev?: number
+          signature?: string | null
+          signed_at?: string | null
+          signed_by?: string | null
+          signed_by_name?: string | null
+          signed_device?: string | null
+          signed_how?: string | null
+          signed_ip?: string | null
+          signer_name?: string | null
+          signer_relation?: string | null
+          status?: string
+          subject_id?: string | null
+          subject_type?: string | null
+          template_id: string
+          template_key: string
+          title: string
+          updated_at?: string
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by_name?: string | null
+        }
+        Update: {
+          body?: string
+          branch?: string | null
+          company?: NonNullable<Json>
+          company_id?: string | null
+          content_hash?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          customer_id?: string | null
+          data?: NonNullable<Json>
+          doc_no?: string | null
+          employee_id?: string | null
+          id?: string
+          party_name?: string
+          practice?: boolean
+          replaces?: string | null
+          rev?: number
+          signature?: string | null
+          signed_at?: string | null
+          signed_by?: string | null
+          signed_by_name?: string | null
+          signed_device?: string | null
+          signed_how?: string | null
+          signed_ip?: string | null
+          signer_name?: string | null
+          signer_relation?: string | null
+          status?: string
+          subject_id?: string | null
+          subject_type?: string | null
+          template_id?: string
+          template_key?: string
+          title?: string
+          updated_at?: string
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "signed_docs_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "signed_docs_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "signed_docs_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "signed_docs_replaces_fkey"
+            columns: ["replaces"]
+            isOneToOne: false
+            referencedRelation: "signed_docs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "signed_docs_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "doc_templates"
             referencedColumns: ["id"]
           },
         ]
@@ -8607,6 +11287,66 @@ export type Database = {
             columns: ["vendor_id"]
             isOneToOne: false
             referencedRelation: "vendors"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tax_packages: {
+        Row: {
+          company_id: string
+          id: string
+          made_at: string
+          made_by_name: string | null
+          notes: NonNullable<Json>
+          period_from: string
+          period_to: string
+          sent_by_name: string | null
+          sent_how: string | null
+          sent_on: string | null
+          snap_hash: string
+          snapshot: NonNullable<Json>
+          totals: NonNullable<Json>
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          company_id: string
+          id?: string
+          made_at?: string
+          made_by_name?: string | null
+          notes?: NonNullable<Json>
+          period_from: string
+          period_to: string
+          sent_by_name?: string | null
+          sent_how?: string | null
+          sent_on?: string | null
+          snap_hash: string
+          snapshot: NonNullable<Json>
+          totals?: NonNullable<Json>
+          version: number
+        }
+        Update: {
+          company_id?: string
+          id?: string
+          made_at?: string
+          made_by_name?: string | null
+          notes?: NonNullable<Json>
+          period_from?: string
+          period_to?: string
+          sent_by_name?: string | null
+          sent_how?: string | null
+          sent_on?: string | null
+          snap_hash?: string
+          snapshot?: NonNullable<Json>
+          totals?: NonNullable<Json>
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tax_packages_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
             referencedColumns: ["id"]
           },
         ]
@@ -9297,6 +12037,444 @@ export type Database = {
         }
         Relationships: []
       }
+      work_closings: {
+        Row: {
+          confirmed_at: string | null
+          confirmed_by_name: string | null
+          engine_version: string
+          id: string
+          pay_month: string
+          period_from: string
+          period_to: string
+          rev: number
+          rules: NonNullable<Json>
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          confirmed_at?: string | null
+          confirmed_by_name?: string | null
+          engine_version: string
+          id?: string
+          pay_month: string
+          period_from: string
+          period_to: string
+          rev?: number
+          rules: NonNullable<Json>
+          status?: string
+        }
+        Update: {
+          confirmed_at?: string | null
+          confirmed_by_name?: string | null
+          engine_version?: string
+          id?: string
+          pay_month?: string
+          period_from?: string
+          period_to?: string
+          rev?: number
+          rules?: NonNullable<Json>
+          status?: string
+        }
+        Relationships: []
+      }
+      work_day_answers: {
+        Row: {
+          answered_at: string
+          answered_by_name: string | null
+          employee_id: string
+          in_min: number | null
+          kind: string
+          leave_id: string | null
+          lunch: boolean
+          note: string | null
+          out_min: number | null
+          prev_fix: Json | null
+          work_date: string
+        }
+        ComputedFields: never
+        Insert: {
+          answered_at?: string
+          answered_by_name?: string | null
+          employee_id: string
+          in_min?: number | null
+          kind: string
+          leave_id?: string | null
+          lunch?: boolean
+          note?: string | null
+          out_min?: number | null
+          prev_fix?: Json | null
+          work_date: string
+        }
+        Update: {
+          answered_at?: string
+          answered_by_name?: string | null
+          employee_id?: string
+          in_min?: number | null
+          kind?: string
+          leave_id?: string | null
+          lunch?: boolean
+          note?: string | null
+          out_min?: number | null
+          prev_fix?: Json | null
+          work_date?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "work_day_answers_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "work_day_answers_leave_id_fkey"
+            columns: ["leave_id"]
+            isOneToOne: false
+            referencedRelation: "leave_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      work_day_reports: {
+        Row: {
+          answer_note: string | null
+          answered_at: string | null
+          answered_by_name: string | null
+          created_at: string
+          employee_id: string
+          id: string
+          in_min: number | null
+          message: string
+          out_min: number | null
+          status: string
+          work_date: string
+        }
+        ComputedFields: never
+        Insert: {
+          answer_note?: string | null
+          answered_at?: string | null
+          answered_by_name?: string | null
+          created_at?: string
+          employee_id: string
+          id?: string
+          in_min?: number | null
+          message: string
+          out_min?: number | null
+          status?: string
+          work_date: string
+        }
+        Update: {
+          answer_note?: string | null
+          answered_at?: string | null
+          answered_by_name?: string | null
+          created_at?: string
+          employee_id?: string
+          id?: string
+          in_min?: number | null
+          message?: string
+          out_min?: number | null
+          status?: string
+          work_date?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "work_day_reports_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      work_day_results: {
+        Row: {
+          absent_min: number
+          closing_id: string
+          day_kind: string
+          employee_id: string
+          extra_min: number
+          hol_min: number
+          hol_over_min: number
+          in_min: number | null
+          leave_kind: string | null
+          night_min: number
+          note: string | null
+          off_ot_min: number
+          ot_min: number
+          out_min: number | null
+          paid_off_min: number
+          real_min: number
+          short_min: number
+          source: string
+          week_ot_min: number
+          work_date: string
+        }
+        ComputedFields: never
+        Insert: {
+          absent_min?: number
+          closing_id: string
+          day_kind: string
+          employee_id: string
+          extra_min?: number
+          hol_min?: number
+          hol_over_min?: number
+          in_min?: number | null
+          leave_kind?: string | null
+          night_min?: number
+          note?: string | null
+          off_ot_min?: number
+          ot_min?: number
+          out_min?: number | null
+          paid_off_min?: number
+          real_min?: number
+          short_min?: number
+          source: string
+          week_ot_min?: number
+          work_date: string
+        }
+        Update: {
+          absent_min?: number
+          closing_id?: string
+          day_kind?: string
+          employee_id?: string
+          extra_min?: number
+          hol_min?: number
+          hol_over_min?: number
+          in_min?: number | null
+          leave_kind?: string | null
+          night_min?: number
+          note?: string | null
+          off_ot_min?: number
+          ot_min?: number
+          out_min?: number | null
+          paid_off_min?: number
+          real_min?: number
+          short_min?: number
+          source?: string
+          week_ot_min?: number
+          work_date?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "work_day_results_closing_id_fkey"
+            columns: ["closing_id"]
+            isOneToOne: false
+            referencedRelation: "work_closings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "work_day_results_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      work_log: {
+        Row: {
+          action: string
+          actor: string | null
+          actor_name: string | null
+          at: string
+          id: number
+          note: string | null
+          pay_month: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor?: string | null
+          actor_name?: string | null
+          at?: string
+          id?: never
+          note?: string | null
+          pay_month?: string | null
+        }
+        Update: {
+          action?: string
+          actor?: string | null
+          actor_name?: string | null
+          at?: string
+          id?: never
+          note?: string | null
+          pay_month?: string | null
+        }
+        Relationships: []
+      }
+      work_people: {
+        Row: {
+          absent_min: number
+          closing_id: string
+          employee_id: string
+          extra_min: number
+          hol_min: number
+          hol_over_min: number
+          legacy_ot_min: number
+          night_min: number
+          ot_min: number
+          over52_weeks: number
+          paid_off_min: number
+          real_min: number
+          short_min: number
+          source_hash: string
+          work_days: number
+        }
+        ComputedFields: never
+        Insert: {
+          absent_min?: number
+          closing_id: string
+          employee_id: string
+          extra_min?: number
+          hol_min?: number
+          hol_over_min?: number
+          legacy_ot_min?: number
+          night_min?: number
+          ot_min?: number
+          over52_weeks?: number
+          paid_off_min?: number
+          real_min?: number
+          short_min?: number
+          source_hash: string
+          work_days?: number
+        }
+        Update: {
+          absent_min?: number
+          closing_id?: string
+          employee_id?: string
+          extra_min?: number
+          hol_min?: number
+          hol_over_min?: number
+          legacy_ot_min?: number
+          night_min?: number
+          ot_min?: number
+          over52_weeks?: number
+          paid_off_min?: number
+          real_min?: number
+          short_min?: number
+          source_hash?: string
+          work_days?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "work_people_closing_id_fkey"
+            columns: ["closing_id"]
+            isOneToOne: false
+            referencedRelation: "work_closings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "work_people_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      work_rules: {
+        Row: {
+          count_early: boolean
+          dawn_min: number
+          deduct_late: boolean
+          end_min: number
+          id: string
+          lunch_from: number
+          lunch_to: number
+          monthly_hours: number
+          note: string | null
+          off_all_ot: boolean
+          off_dow: number
+          off_kind: string
+          period_kind: string
+          rest2_from: number | null
+          rest2_to: number | null
+          start_min: number
+          unchecked: string[]
+          unpaid_leaves: string[]
+          updated_at: string
+          updated_by_name: string | null
+          valid_from: string
+        }
+        ComputedFields: never
+        Insert: {
+          count_early?: boolean
+          dawn_min?: number
+          deduct_late?: boolean
+          end_min?: number
+          id?: string
+          lunch_from?: number
+          lunch_to?: number
+          monthly_hours?: number
+          note?: string | null
+          off_all_ot?: boolean
+          off_dow?: number
+          off_kind?: string
+          period_kind?: string
+          rest2_from?: number | null
+          rest2_to?: number | null
+          start_min?: number
+          unchecked?: string[]
+          unpaid_leaves?: string[]
+          updated_at?: string
+          updated_by_name?: string | null
+          valid_from: string
+        }
+        Update: {
+          count_early?: boolean
+          dawn_min?: number
+          deduct_late?: boolean
+          end_min?: number
+          id?: string
+          lunch_from?: number
+          lunch_to?: number
+          monthly_hours?: number
+          note?: string | null
+          off_all_ot?: boolean
+          off_dow?: number
+          off_kind?: string
+          period_kind?: string
+          rest2_from?: number | null
+          rest2_to?: number | null
+          start_min?: number
+          unchecked?: string[]
+          unpaid_leaves?: string[]
+          updated_at?: string
+          updated_by_name?: string | null
+          valid_from?: string
+        }
+        Relationships: []
+      }
+      work_skips: {
+        Row: {
+          employee_id: string
+          reason: string
+          set_at: string
+          set_by_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          employee_id: string
+          reason: string
+          set_at?: string
+          set_by_name?: string | null
+        }
+        Update: {
+          employee_id?: string
+          reason?: string
+          set_at?: string
+          set_by_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "work_skips_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: true
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       yanmar_bill_payments: {
         Row: {
           amount: number
@@ -9361,6 +12539,7 @@ export type Database = {
       yanmar_bills: {
         Row: {
           amount: number
+          bank_transaction_id: string | null
           bill_no: string | null
           bill_type: string | null
           branch: string
@@ -9383,6 +12562,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           amount: number
+          bank_transaction_id?: string | null
           bill_no?: string | null
           bill_type?: string | null
           branch: string
@@ -9404,6 +12584,7 @@ export type Database = {
         }
         Update: {
           amount?: number
+          bank_transaction_id?: string | null
           bill_no?: string | null
           bill_type?: string | null
           branch?: string
@@ -9424,6 +12605,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "yanmar_bills_bank_transaction_id_fkey"
+            columns: ["bank_transaction_id"]
+            isOneToOne: false
+            referencedRelation: "bank_transactions"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "yanmar_bills_parent_bill_id_fkey"
             columns: ["parent_bill_id"]
@@ -9557,7 +12745,9 @@ export type Database = {
           linked_at: string
           linked_by: string | null
           machine_id: string
+          prev_basis: string | null
           prev_item_amount: number | null
+          prev_item_basis: string | null
           prev_item_unit: number | null
           prev_price: number | null
           price_set: boolean
@@ -9573,7 +12763,9 @@ export type Database = {
           linked_at?: string
           linked_by?: string | null
           machine_id: string
+          prev_basis?: string | null
           prev_item_amount?: number | null
+          prev_item_basis?: string | null
           prev_item_unit?: number | null
           prev_price?: number | null
           price_set?: boolean
@@ -9588,7 +12780,9 @@ export type Database = {
           linked_at?: string
           linked_by?: string | null
           machine_id?: string
+          prev_basis?: string | null
           prev_item_amount?: number | null
+          prev_item_basis?: string | null
           prev_item_unit?: number | null
           prev_price?: number | null
           price_set?: boolean
@@ -9874,6 +13068,20 @@ export type Database = {
         Returns: Json
       }
       _actor_name: { Args: { p_uid: string }; Returns: string }
+      _advance_insert: { Args: { p: Json; p_force: boolean }; Returns: string }
+      _advance_left: { Args: { p_id: string }; Returns: number }
+      _advance_refund: {
+        Args: {
+          p_advance: string
+          p_amount: number
+          p_force: boolean
+          p_method: string
+          p_note: string
+          p_on: string
+          p_tx: string
+        }
+        Returns: string
+      }
       _ai_feature_daily_ok: { Args: { p: Json }; Returns: boolean }
       _ai_feature_used: {
         Args: { p_feature: string; p_user: string }
@@ -9944,13 +13152,35 @@ export type Database = {
       _bank_mask: { Args: { p_digits: string }; Returns: string }
       _bank_mask_match: { Args: { p_a: string; p_b: string }; Returns: boolean }
       _bank_mask_text: { Args: { p: string }; Returns: string }
+      _bank_near: {
+        Args: { p_amount: number; p_norm: string; p_on: string }
+        Returns: Json
+      }
       _bank_norm_name: { Args: { p: string }; Returns: string }
       _bank_open_check: { Args: { p_date: string }; Returns: undefined }
+      _bank_out_row: {
+        Args: {
+          _force: boolean
+          _group: string
+          _note: string
+          _r: Json
+          _t: Omit<
+            Database["public"]["Tables"]["bank_transactions"]["Row"],
+            Database["public"]["Tables"]["bank_transactions"]["ComputedFields"]
+          >
+        }
+        Returns: number
+      }
       _bank_party_companies: {
         Args: { p_id: string; p_kind: string }
         Returns: string[]
       }
+      _bank_party_norm: {
+        Args: { p_counterparty: string; p_description: string; p_memo: string }
+        Returns: string
+      }
       _bank_pre_note: { Args: Record<PropertyKey, never>; Returns: string }
+      _bank_sees_payroll: { Args: Record<PropertyKey, never>; Returns: boolean }
       _bank_sync_deposit: { Args: { p_deposit: string }; Returns: undefined }
       _bank_take_outflow: {
         Args: { p_tx: string }
@@ -9968,9 +13198,11 @@ export type Database = {
           description: string | null
           direction: string
           external_tx_id: string | null
+          habit_id: string | null
           id: string
           inter_company: boolean
           line_no: number | null
+          match_kinds: string[]
           match_status: string
           match_type: string | null
           memo: string | null
@@ -9992,9 +13224,47 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      _bank_target_apply: {
+        Args: {
+          p_amount: number
+          p_ref: string
+          p_source: string
+          p_tx: string
+          p_undo: boolean
+        }
+        Returns: undefined
+      }
+      _bank_target_apply_payroll: {
+        Args: { p_amount: number; p_ref: string; p_tx: string; p_undo: boolean }
+        Returns: undefined
+      }
       _bank_target_apply_tax: {
         Args: { p_amount: number; p_ref: string; p_tx: string; p_undo: boolean }
         Returns: undefined
+      }
+      _bank_target_kind: { Args: { p_kind: string }; Returns: string }
+      _bank_targets: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          amount: number
+          company_id: string
+          due_on: string
+          kind: string
+          ref_id: string
+          source: string
+          title: string
+        }[]
+      }
+      _bank_targets_payroll: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          amount: number
+          company_id: string
+          due_on: string
+          kind: string
+          ref_id: string
+          title: string
+        }[]
       }
       _bank_targets_tax: {
         Args: Record<PropertyKey, never>
@@ -10013,12 +13283,27 @@ export type Database = {
       }
       _bank_text_hint: { Args: { p: string }; Returns: string }
       _bill_customer: { Args: { p_customer: string }; Returns: string }
+      _board_name: { Args: { p: string }; Returns: string }
+      _can_add_doc_file: { Args: { p_name: string }; Returns: boolean }
+      _can_drop_doc_file: { Args: { p_name: string }; Returns: boolean }
       _can_edit_customers: {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
       _can_manage_bank: { Args: Record<PropertyKey, never>; Returns: boolean }
+      _can_manage_documents: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      _can_manage_insurance: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       _can_manage_knowledge: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      _can_manage_payroll: {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
@@ -10030,17 +13315,29 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      _can_open_chat_file: { Args: { p_name: string }; Returns: boolean }
+      _can_read_doc_file: { Args: { p_name: string }; Returns: boolean }
       _can_run_stock_count: {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
       _can_see_part_cost: { Args: Record<PropertyKey, never>; Returns: boolean }
+      _can_see_receivables: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       _can_stock_count: { Args: { p_people: Json }; Returns: boolean }
       _can_view_accounting: {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
       _can_view_bank: { Args: Record<PropertyKey, never>; Returns: boolean }
+      _can_view_documents: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      _can_view_payroll: { Args: Record<PropertyKey, never>; Returns: boolean }
+      _can_work_month: { Args: { p_write?: boolean }; Returns: boolean }
       _close_merging: { Args: Record<PropertyKey, never>; Returns: boolean }
       _close_refuse: {
         Args: { p_date: string; p_what: string }
@@ -10117,6 +13414,67 @@ export type Database = {
           reason: string
         }[]
       }
+      _doc_attach: {
+        Args: { p_files: Json; p_id: string; p_type: string }
+        Returns: number
+      }
+      _doc_destroy: {
+        Args: { p_id: string; p_reason: string }
+        Returns: string[]
+      }
+      _doc_fill: {
+        Args: { p_auto: Json; p_body: string; p_data: Json; p_fields: Json }
+        Returns: string
+      }
+      _doc_is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      _doc_json: {
+        Args: {
+          d: Omit<
+            Database["public"]["Tables"]["company_documents"]["Row"],
+            Database["public"]["Tables"]["company_documents"]["ComputedFields"]
+          >
+          p_level: string
+        }
+        Returns: Json
+      }
+      _doc_keep_reason: {
+        Args: {
+          d: Omit<
+            Database["public"]["Tables"]["company_documents"]["Row"],
+            Database["public"]["Tables"]["company_documents"]["ComputedFields"]
+          >
+        }
+        Returns: string
+      }
+      _doc_keep_until: {
+        Args: {
+          d: Omit<
+            Database["public"]["Tables"]["company_documents"]["Row"],
+            Database["public"]["Tables"]["company_documents"]["ComputedFields"]
+          >
+        }
+        Returns: string
+      }
+      _doc_level: {
+        Args: {
+          d: Omit<
+            Database["public"]["Tables"]["company_documents"]["Row"],
+            Database["public"]["Tables"]["company_documents"]["ComputedFields"]
+          >
+        }
+        Returns: string
+      }
+      _doc_log_add: {
+        Args: {
+          p_action: string
+          p_detail?: string
+          p_id: string
+          p_title: string
+          p_type: string
+        }
+        Returns: undefined
+      }
+      _doc_no_resident: { Args: { p: string[] }; Returns: undefined }
       _due_feed_all: {
         Args: { p_today: string; p_until: string }
         Returns: {
@@ -10131,6 +13489,54 @@ export type Database = {
         }[]
       }
       _due_feed_bill: {
+        Args: { p_today: string; p_until: string }
+        Returns: {
+          area: string
+          audience: string
+          due_on: string
+          people: string[]
+          source_id: string
+          title: string
+          url: string
+        }[]
+      }
+      _due_feed_board: {
+        Args: { p_today: string; p_until: string }
+        Returns: {
+          area: string
+          audience: string
+          due_on: string
+          people: string[]
+          source_id: string
+          title: string
+          url: string
+        }[]
+      }
+      _due_feed_debt: {
+        Args: { p_today: string; p_until: string }
+        Returns: {
+          area: string
+          audience: string
+          due_on: string
+          people: string[]
+          source_id: string
+          title: string
+          url: string
+        }[]
+      }
+      _due_feed_document: {
+        Args: { p_today: string; p_until: string }
+        Returns: {
+          area: string
+          audience: string
+          due_on: string
+          people: string[]
+          source_id: string
+          title: string
+          url: string
+        }[]
+      }
+      _due_feed_filing: {
         Args: { p_today: string; p_until: string }
         Returns: {
           area: string
@@ -10167,6 +13573,18 @@ export type Database = {
         }[]
       }
       _due_feed_loan_interest: {
+        Args: { p_today: string; p_until: string }
+        Returns: {
+          area: string
+          audience: string
+          due_on: string
+          people: string[]
+          source_id: string
+          title: string
+          url: string
+        }[]
+      }
+      _due_feed_payroll: {
         Args: { p_today: string; p_until: string }
         Returns: {
           area: string
@@ -10215,6 +13633,30 @@ export type Database = {
         }[]
       }
       _due_feed_settle: {
+        Args: { p_today: string; p_until: string }
+        Returns: {
+          area: string
+          audience: string
+          due_on: string
+          people: string[]
+          source_id: string
+          title: string
+          url: string
+        }[]
+      }
+      _due_feed_sign: {
+        Args: { p_today: string; p_until: string }
+        Returns: {
+          area: string
+          audience: string
+          due_on: string
+          people: string[]
+          source_id: string
+          title: string
+          url: string
+        }[]
+      }
+      _due_feed_staff_move: {
         Args: { p_today: string; p_until: string }
         Returns: {
           area: string
@@ -10318,17 +13760,78 @@ export type Database = {
           vendor: string
         }[]
       }
+      _fa_schedule: {
+        Args: { p_id: string; p_until: string }
+        Returns: {
+          accumulated: number
+          amount: number
+          m: string
+        }[]
+      }
+      _filing_from_history: { Args: { p_history: string }; Returns: undefined }
+      _filing_json: {
+        Args: {
+          f: Omit<
+            Database["public"]["Tables"]["machine_filings"]["Row"],
+            Database["public"]["Tables"]["machine_filings"]["ComputedFields"]
+          >
+        }
+        Returns: Json
+      }
+      _filing_put: {
+        Args: {
+          p_history: string
+          p_kind: string
+          p_machine: string
+          p_on: string
+        }
+        Returns: undefined
+      }
+      _filing_target: {
+        Args: { p_class: string; p_kind: string; p_type: string }
+        Returns: boolean
+      }
+      _fld: {
+        Args: {
+          p_hint?: string
+          p_key: string
+          p_options?: string[]
+          p_required?: boolean
+          p_type: string
+        }
+        Returns: Json
+      }
       _flow_can: {
         Args: { p_flow: string; p_write: boolean }
         Returns: boolean
       }
+      _flow_can_hire: { Args: { p_write: boolean }; Returns: boolean }
+      _flow_can_leave_job: { Args: { p_write: boolean }; Returns: boolean }
       _flow_can_month_close: { Args: { p_write: boolean }; Returns: boolean }
+      _flow_can_payday: { Args: { p_write: boolean }; Returns: boolean }
+      _flow_can_sale_close: { Args: { p_write: boolean }; Returns: boolean }
       _flow_can_vat_prep: { Args: { p_write: boolean }; Returns: boolean }
       _flow_facts: {
         Args: { p_company: string; p_flow: string; p_subject: string }
         Returns: Json
       }
+      _flow_facts_hire: {
+        Args: { p_company: string; p_subject: string }
+        Returns: Json
+      }
+      _flow_facts_leave_job: {
+        Args: { p_company: string; p_subject: string }
+        Returns: Json
+      }
       _flow_facts_month_close: {
+        Args: { p_company: string; p_subject: string }
+        Returns: Json
+      }
+      _flow_facts_payday: {
+        Args: { p_company: string; p_subject: string }
+        Returns: Json
+      }
+      _flow_facts_sale_close: {
         Args: { p_company: string; p_subject: string }
         Returns: Json
       }
@@ -10336,7 +13839,18 @@ export type Database = {
         Args: { p_company: string; p_subject: string }
         Returns: Json
       }
+      _flow_suggest: { Args: { p_flow: string }; Returns: Json }
+      _flow_suggest_hire: { Args: Record<PropertyKey, never>; Returns: Json }
+      _flow_suggest_leave_job: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       _flow_suggest_month_close: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      _flow_suggest_payday: { Args: Record<PropertyKey, never>; Returns: Json }
+      _flow_suggest_sale_close: {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
@@ -10344,6 +13858,129 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      _fp_names: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          branch: string
+          employee_id: string
+          fp_name: string
+          ignored: boolean
+        }[]
+      }
+      _fp_unknown: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          branch: string
+          days: number
+          fp_name: string
+        }[]
+      }
+      _gl_adjust: {
+        Args: { p_all: boolean; p_frozen: string; p_start: string }
+        Returns: number
+      }
+      _gl_balanced: { Args: { p: Json }; Returns: boolean }
+      _gl_clip: { Args: { n?: number; p: string }; Returns: string }
+      _gl_draft: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          bizno: string
+          book: string
+          branch: string
+          company_id: string
+          d: string
+          flags: string[]
+          grp: string
+          key: string
+          lines: Json
+          memo: string
+          origin_id: string
+          origin_type: string
+          partner: string
+          secret: boolean
+          source: string
+          vat: Json
+        }[]
+      }
+      _gl_draft_assets: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          branch: string
+          company_id: string
+          d: string
+          flags: string[]
+          key: string
+          lines: Json
+          memo: string
+          partner: string
+        }[]
+      }
+      _gl_lines: {
+        Args: { p_amounts: number[]; p_keys: string[] }
+        Returns: Json
+      }
+      _gl_machine_cost: {
+        Args: { p_history: string }
+        Returns: {
+          cost: number
+          how: string
+        }[]
+      }
+      _gl_money_key: {
+        Args: { p_method: string; p_what: string }
+        Returns: string
+      }
+      _gl_sync: { Args: { p_all?: boolean }; Returns: Json }
+      _gl_total: { Args: { p: Json }; Returns: number }
+      _has_paper: { Args: { p_emp: string; p_key: string }; Returns: boolean }
+      _hr_auto: {
+        Args: {
+          m: Omit<
+            Database["public"]["Tables"]["hr_moves"]["Row"],
+            Database["public"]["Tables"]["hr_moves"]["ComputedFields"]
+          >
+          p_key: string
+        }
+        Returns: boolean
+      }
+      _hr_done: {
+        Args: {
+          t: Omit<
+            Database["public"]["Tables"]["hr_tasks"]["Row"],
+            Database["public"]["Tables"]["hr_tasks"]["ComputedFields"]
+          >
+        }
+        Returns: boolean
+      }
+      _hr_missing: { Args: { p_emp: string }; Returns: string[] }
+      _hr_open_work: { Args: { p_emp: string }; Returns: Json }
+      _hr_step: { Args: { p_move: string; p_step: string }; Returns: Json }
+      _hr_suggest: { Args: { p_kind: string }; Returns: Json }
+      _hr_task_json: {
+        Args: {
+          t: Omit<
+            Database["public"]["Tables"]["hr_tasks"]["Row"],
+            Database["public"]["Tables"]["hr_tasks"]["ComputedFields"]
+          >
+        }
+        Returns: Json
+      }
+      _insurance_left: {
+        Args: { p_id: string }
+        Returns: {
+          account: string
+          billed: number
+          discounted: number
+          received: number
+          remaining: number
+          who: string
+        }[]
+      }
+      _insurance_parts_stock: {
+        Args: { p_back: boolean; p_parts: Json }
+        Returns: undefined
+      }
+      _insurer_account: { Args: { p_company: string }; Returns: string }
       _inv_group: { Args: { p_kind: string; p_op: string }; Returns: string }
       _inv_kind: { Args: { p_reason: string }; Returns: string }
       _inv_ref_cost: {
@@ -10374,7 +14011,24 @@ export type Database = {
         }[]
       }
       _is_closed_date: { Args: { p_date: string }; Returns: boolean }
+      _is_closed_sheet: {
+        Args: { p_created: string; p_month: string }
+        Returns: boolean
+      }
+      _is_my_employee: { Args: { p_id: string }; Returns: boolean }
+      _is_walkin: { Args: { p_customer: string }; Returns: boolean }
       _is_yanmar_hq: { Args: { p: string }; Returns: boolean }
+      _keep_until: {
+        Args: {
+          p_ended: string
+          p_from: string
+          p_issued: string
+          p_resigned: string
+          p_years: number
+        }
+        Returns: string
+      }
+      _last_sunday: { Args: { p_month: string }; Returns: string }
       _ledger_app_set: {
         Args: { p_key: string; p_new: Json; p_old: Json }
         Returns: undefined
@@ -10489,6 +14143,13 @@ export type Database = {
         Returns: number
       }
       _ledger_rebuild: { Args: Record<PropertyKey, never>; Returns: Json }
+      _limit_from: {
+        Args: { _acks: string[]; _start: string; _years: number }
+        Returns: {
+          base_on: string
+          until_on: string
+        }[]
+      }
       _link_tax_invoice_vendors: { Args: { p_no?: string }; Returns: number }
       _loan_alert_recipients: { Args: { p_notify: string }; Returns: string[] }
       _loan_business_day: { Args: { p: string }; Returns: string }
@@ -10517,6 +14178,11 @@ export type Database = {
       }
       _machine_mounts: { Args: { p_ids: string[] }; Returns: Json }
       _machine_remount: { Args: { p: Json }; Returns: undefined }
+      _machine_sale_net: { Args: { p_sale: string }; Returns: number }
+      _machine_sale_walkin: {
+        Args: { p_branch: string; p_method: string; p_sale: string }
+        Returns: undefined
+      }
       _machine_trade_chain: {
         Args: { p_ids: string[]; p_up: boolean }
         Returns: string[]
@@ -10554,22 +14220,175 @@ export type Database = {
           url: string
         }[]
       }
+      _mg_payroll: { Args: { p_from: string; p_to: string }; Returns: Json }
       _mg_sales: { Args: { p_today: string }; Returns: Json }
+      _min_text: { Args: { p: number }; Returns: string }
       _mount_stock_attachment: {
         Args: { p_host: string; p_unit: string }
         Returns: Json
       }
       _name_key: { Args: { p_name: string }; Returns: string }
       _old_sale_history: { Args: { p_machine: string }; Returns: string }
+      _outside_sales: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          amount: number
+          branch: string
+          buyer: string
+          id: string
+          kind: string
+          label: string
+          machine_id: string
+          method: string
+          sale_date: string
+          state: string
+          suggest_id: string
+          suggest_name: string
+          why: string
+        }[]
+      }
+      _part_id_for: {
+        Args: { p_name: string; p_number: string; p_unit: string }
+        Returns: string
+      }
       _party_core: { Args: { p: string }; Returns: string }
       _party_keys: { Args: { p: string }; Returns: string[] }
+      _pay_account_key: { Args: Record<PropertyKey, never>; Returns: string }
+      _pay_rate: {
+        Args: { p_company: string; p_kind: string; p_on: string }
+        Returns: {
+          amount: number | null
+          base_max: number | null
+          base_min: number | null
+          checked_on: string | null
+          co_rate: number | null
+          company_id: string | null
+          emp_rate: number | null
+          fee_max: number | null
+          fee_min: number | null
+          id: string
+          kind: string
+          note: string | null
+          source_url: string | null
+          starts_on: string
+          status: string
+          updated_at: string
+          updated_by_name: string | null
+          valid_to: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "payroll_rates"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      _pay_terms_used: { Args: { p_terms: string }; Returns: boolean }
       _payout_is_mine: {
         Args: { p_employee: string; p_name: string }
         Returns: boolean
       }
       _payout_row: { Args: { p: Json }; Returns: string }
+      _payroll_amounts: {
+        Args: { p_slip: string; p_until?: string }
+        Returns: Json
+      }
+      _payroll_build: { Args: { p_slip: string }; Returns: undefined }
+      _payroll_changed: { Args: { p_run: string }; Returns: string[] }
+      _payroll_checks: { Args: { p_run: string }; Returns: Json }
+      _payroll_level: { Args: Record<PropertyKey, never>; Returns: string }
+      _payroll_lock: {
+        Args: { p_company: string; p_month: string }
+        Returns: undefined
+      }
+      _payroll_need: { Args: { p_write: boolean }; Returns: undefined }
+      _payroll_open: {
+        Args: { p_rev: number; p_run: string }
+        Returns: {
+          basis: string
+          built_at: string
+          closing_id: string | null
+          closing_rev: number | null
+          company_cost: number
+          company_id: string
+          confirmed_at: string | null
+          confirmed_by_name: string | null
+          created_at: string
+          deducted: number
+          gross: number
+          head_count: number
+          id: string
+          kind: string
+          net: number
+          note: string | null
+          parent_run_id: string | null
+          pay_date: string
+          pay_month: string
+          rev: number
+          status: string
+          tax_free: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "payroll_runs"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      _payroll_pay_date: {
+        Args: { p_company: string; p_month: string }
+        Returns: string
+      }
+      _payroll_people: {
+        Args: { p_closing: string; p_month: string }
+        Returns: {
+          company_id: string
+          employee_id: string
+          name: string
+          terms_id: string
+        }[]
+      }
+      _payroll_prev: { Args: { p_run: string }; Returns: string }
+      _payroll_put: {
+        Args: {
+          p_calc: number
+          p_code: string
+          p_formula: string
+          p_qty: number
+          p_slip: string
+          p_unit: string
+        }
+        Returns: string
+      }
+      _payroll_remits_sync: {
+        Args: { p_company: string; p_ins_month: string; p_tax_month: string }
+        Returns: undefined
+      }
+      _payroll_say: {
+        Args: {
+          p_action: string
+          p_detail?: Json
+          p_employee: string
+          p_note?: string
+          p_run: string
+        }
+        Returns: undefined
+      }
+      _payroll_sum: { Args: { p_run: string }; Returns: undefined }
+      _payslip_doc: { Args: { p_slip: string }; Returns: Json }
       _prep_items_of: { Args: { p_labels: string[] }; Returns: Json }
       _prep_template_for: { Args: { p_machine: string }; Returns: Json }
+      _privacy_rows: {
+        Args: { p_item: string }
+        Returns: {
+          at: string
+          id: string
+          label: string
+          n: number
+          ok: boolean
+          sub: string
+        }[]
+      }
       _promise_views: {
         Args: { p_today: string }
         Returns: {
@@ -10599,6 +14418,23 @@ export type Database = {
           vendor_name: string
         }[]
       }
+      _push_endpoint_ok: { Args: { p_endpoint: string }; Returns: boolean }
+      _receivable_limits: {
+        Args: { p_customer?: string; p_on: string }
+        Returns: {
+          account_id: string
+          book_base: string
+          book_until: string
+          claim_key: string
+          claim_on: string
+          debtor_id: string
+          open_amount: number
+          proof_base: string
+          proof_until: string
+          title: string
+          years: number
+        }[]
+      }
       _refresh_all_customer_accounts: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -10607,8 +14443,34 @@ export type Database = {
         Args: { p_customer: string; p_force?: boolean }
         Returns: string
       }
+      _restore_row: {
+        Args: { p_data: Json; p_table: string }
+        Returns: undefined
+      }
       _sale_cancelled: { Args: { p_history: string }; Returns: boolean }
+      _sale_flaw_hints: { Args: { p_history: string }; Returns: Json }
+      _sale_trade_ins: { Args: { p_history: string }; Returns: string[] }
+      _save_claim: { Args: { p: Json; p_kind: string }; Returns: Json }
+      _save_done: { Args: { p: Json; p_result: Json }; Returns: Json }
       _save_yanmar_early_statement: { Args: { p: Json }; Returns: string }
+      _signed_hash: {
+        Args: {
+          d: Omit<
+            Database["public"]["Tables"]["signed_docs"]["Row"],
+            Database["public"]["Tables"]["signed_docs"]["ComputedFields"]
+          >
+        }
+        Returns: string
+      }
+      _signed_level: {
+        Args: {
+          d: Omit<
+            Database["public"]["Tables"]["signed_docs"]["Row"],
+            Database["public"]["Tables"]["signed_docs"]["ComputedFields"]
+          >
+        }
+        Returns: string
+      }
       _staff_branch: { Args: { p_names: string }; Returns: string }
       _stock_entry: {
         Args: {
@@ -10660,6 +14522,7 @@ export type Database = {
         Returns: undefined
       }
       _tax_own_numbers: { Args: Record<PropertyKey, never>; Returns: string[] }
+      _tax_package_json: { Args: { p_id: string }; Returns: Json }
       _tax_payroll_hint: {
         Args: { p_company: string; p_from: string; p_to: string }
         Returns: number
@@ -10736,6 +14599,7 @@ export type Database = {
         Args: { p: string; p_at: number; p_what: string }
         Returns: number
       }
+      _template_ok: { Args: { p_who: string }; Returns: boolean }
       _trade_in_link: {
         Args: {
           p_machine: string
@@ -10801,6 +14665,62 @@ export type Database = {
       }
       _vat_sales: { Args: { p_from: string; p_to: string }; Returns: Json }
       _vendor_biz_fmt: { Args: { p: string }; Returns: string }
+      _walkin_customer: { Args: { p_branch: string }; Returns: string }
+      _won: { Args: { p: number }; Returns: string }
+      _work_answer_drop: {
+        Args: { p_date: string; p_employee: string }
+        Returns: boolean
+      }
+      _work_closed_month: { Args: { p_date: string }; Returns: string }
+      _work_closed_refuse: { Args: { p_date: string }; Returns: undefined }
+      _work_month_locked: { Args: { p_month: string }; Returns: string }
+      _work_period: {
+        Args: { p_month: string }
+        Returns: Record<string, unknown>
+      }
+      _work_person: {
+        Args: { p_employee: string; p_from: string; p_to: string }
+        Returns: Json
+      }
+      _work_rules_for: { Args: { p_from: string; p_to: string }; Returns: Json }
+      _work_say: {
+        Args: { p_action: string; p_month: string; p_note?: string }
+        Returns: undefined
+      }
+      _work_staff: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          address: string | null
+          birth_date: string | null
+          branch: string | null
+          company_id: string | null
+          created_at: string | null
+          emergency_contact: string | null
+          employment_type: string | null
+          id: string
+          is_active: boolean
+          join_date: string | null
+          name: string
+          notes: string | null
+          overtime_hourly_rate: number | null
+          phone: string | null
+          position: string | null
+          resident_number: string | null
+          resigned_at: string | null
+          salary: number | null
+          team: string | null
+          updated_at: string
+          updated_by: string | null
+          user_id: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "employees"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      _yanmar_bill_left: { Args: { p_id: string }; Returns: number }
       _yanmar_cash_dues: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -10848,9 +14768,13 @@ export type Database = {
         }
         Returns: Json
       }
+      add_customer_advance: { Args: { p: Json }; Returns: string }
       add_excluded_bank_account: { Args: { p_number: string }; Returns: string }
       add_loan_event: { Args: { p: Json }; Returns: string }
+      add_machine_filing: { Args: { p_history: string }; Returns: undefined }
       add_machine_unit: { Args: { p: Json }; Returns: Json }
+      add_used_machine: { Args: { p: Json }; Returns: Json }
+      adjust_stock: { Args: { p: Json }; Returns: Json }
       ai_claim: { Args: { p_feature: string; p_user: string }; Returns: Json }
       ai_feature_today: { Args: { p_feature: string }; Returns: Json }
       ai_finish: {
@@ -10869,6 +14793,14 @@ export type Database = {
       }
       ai_my_today: { Args: Record<PropertyKey, never>; Returns: Json }
       ai_spent_today: { Args: Record<PropertyKey, never>; Returns: Json }
+      answer_payslip: {
+        Args: { p_answer: string; p_slip: string }
+        Returns: string
+      }
+      answer_work_report: {
+        Args: { p_fixed: boolean; p_id: string; p_note?: string }
+        Returns: string
+      }
       apply_yanmar_settlement_line: {
         Args: { p_line: string; p_machines: string[]; p_overwrite?: boolean }
         Returns: Json
@@ -10882,6 +14814,7 @@ export type Database = {
         Returns: undefined
       }
       approve_bank_outflow_expense: { Args: { p: Json }; Returns: undefined }
+      approve_bank_outflow_mix: { Args: { p: Json }; Returns: Json }
       approve_bank_outflow_transfer: { Args: { p: Json }; Returns: undefined }
       approve_bank_outflow_vendor: { Args: { p: Json }; Returns: undefined }
       ask_begin: {
@@ -10949,6 +14882,7 @@ export type Database = {
         Args: { p_answer: string; p_content?: string }
         Returns: boolean
       }
+      assign_sale_buyer: { Args: { p: Json }; Returns: Json }
       attach_yanmar_settlement_file: {
         Args: { p_id: string; p_path: string }
         Returns: undefined
@@ -10996,8 +14930,27 @@ export type Database = {
           nickname: string
         }[]
       }
+      bank_deposit_candidates: { Args: { p_ids: string[] }; Returns: Json }
+      bank_deposit_options: { Args: Record<PropertyKey, never>; Returns: Json }
+      bank_deposit_payments_of: {
+        Args: { p_customer: string; p_deposit: string }
+        Returns: Json
+      }
+      bank_flow_export: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
+      bank_hidden_payroll: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
+      bank_near_records: {
+        Args: { p_amount?: number; p_name: string; p_tx: string }
+        Returns: Json
+      }
       bank_outflow_candidates: { Args: { p_ids: string[] }; Returns: Json }
       bank_outflow_options: { Args: Record<PropertyKey, never>; Returns: Json }
+      bank_outflow_targets: { Args: { p_tx: string }; Returns: Json }
       bank_party_companies: {
         Args: { p_ids: string[]; p_kind: string }
         Returns: {
@@ -11005,6 +14958,8 @@ export type Database = {
           party_id: string
         }[]
       }
+      bill_insurance_repair: { Args: { p: Json }; Returns: Json }
+      book_first_service: { Args: { p: Json }; Returns: Json }
       can_delete_diagrams: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -11031,9 +14986,14 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      cancel_hr_move: {
+        Args: { p_id: string; p_reason: string }
+        Returns: Json
+      }
       cancel_leave: { Args: { _id: string }; Returns: undefined }
       cancel_machine_sale: { Args: { p: Json }; Returns: Json }
       cancel_sale_mistake: { Args: { p: Json }; Returns: Json }
+      cancel_work_report: { Args: { p_id: string }; Returns: undefined }
       cash_book_summary: {
         Args: { p_from: string; p_to: string }
         Returns: {
@@ -11110,24 +15070,65 @@ export type Database = {
         }
         Returns: number
       }
+      clear_work_answer: {
+        Args: { p_date: string; p_employee: string }
+        Returns: boolean
+      }
+      close_company_document: {
+        Args: {
+          p_id: string
+          p_on: string
+          p_reason: string
+          p_reopen?: boolean
+        }
+        Returns: Json
+      }
+      close_hr_account: {
+        Args: { p_move: string; p_open?: boolean }
+        Returns: Json
+      }
+      close_safety_session: {
+        Args: { p_id: string; p_reopen?: boolean }
+        Returns: Json
+      }
       close_stock_count: { Args: { p: Json }; Returns: undefined }
       company_between: { Args: { p_from: string; p_to: string }; Returns: Json }
       company_rules_board: { Args: Record<PropertyKey, never>; Returns: Json }
       company_split: { Args: { p_from: string; p_to: string }; Returns: Json }
       confirm_board_repair: { Args: { p: Json }; Returns: Json }
+      confirm_payroll: { Args: { p_rev: number; p_run: string }; Returns: Json }
+      confirm_work_month: { Args: { p: Json }; Returns: Json }
+      correct_payslip: {
+        Args: {
+          p_dry?: boolean
+          p_lines: Json
+          p_pay_date: string
+          p_reason: string
+          p_slip: string
+        }
+        Returns: Json
+      }
       create_expense_from_tax_invoice: { Args: { p: Json }; Returns: string }
       create_ledger_repair: { Args: { p: Json }; Returns: string }
       create_part_sale: { Args: { _items: Json; _sale: Json }; Returns: string }
       create_purchase: { Args: { p: Json }; Returns: string }
       create_purchase_return: { Args: { p: Json }; Returns: string }
       current_employee_branch: { Args: { _user_id: string }; Returns: string }
+      customer_advance_list: { Args: { p_customer?: string }; Returns: Json }
       customer_family: { Args: { p_customer: string }; Returns: Json }
       customer_merge_preview: { Args: { p_ids: string[] }; Returns: Json }
       customer_resident_info: { Args: { p_customer: string }; Returns: Json }
+      debt_detail: { Args: { p_customer: string }; Returns: Json }
+      debt_list: { Args: Record<PropertyKey, never>; Returns: Json }
       decide_leave: {
         Args: { _approve: boolean; _id: string; _note?: string }
         Returns: undefined
       }
+      delete_company_document: {
+        Args: { p_id: string; p_reason: string }
+        Returns: Json
+      }
+      delete_customer_advance: { Args: { p_id: string }; Returns: undefined }
       delete_customer_payment: {
         Args: { p_payment: string }
         Returns: undefined
@@ -11136,8 +15137,13 @@ export type Database = {
         Args: { p_id: string; p_separate?: boolean }
         Returns: Json
       }
+      delete_debt_event: { Args: { p_id: string }; Returns: undefined }
       delete_due_item: { Args: { p_id: string }; Returns: undefined }
       delete_farm_proof: { Args: { p_id: string }; Returns: string }
+      delete_insurance_payment: {
+        Args: { p_payment: string }
+        Returns: undefined
+      }
       delete_ledger_lines: { Args: { p: Json }; Returns: Json }
       delete_ledger_slip: { Args: { p_slip: string }; Returns: undefined }
       delete_loan: { Args: { p_id: string }; Returns: undefined }
@@ -11145,7 +15151,12 @@ export type Database = {
       delete_machine_trade: { Args: { p: Json }; Returns: Json }
       delete_manual_receivable: { Args: { p_id: string }; Returns: string }
       delete_part_sale: { Args: { _sale_id: string }; Returns: undefined }
+      delete_pay_terms: { Args: { p_id: string }; Returns: undefined }
       delete_purchase: { Args: { p_id: string }; Returns: string[] }
+      delete_safety_session: {
+        Args: { p_id: string; p_reason: string }
+        Returns: Json
+      }
       delete_stock_count: { Args: { p_id: string }; Returns: undefined }
       delete_tax_task: { Args: { p_id: string }; Returns: undefined }
       delete_yanmar_bill: { Args: { p_id: string }; Returns: undefined }
@@ -11170,6 +15181,12 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      doc_templates_list: { Args: { p_all?: boolean }; Returns: Json }
+      documents_home: { Args: Record<PropertyKey, never>; Returns: Json }
+      drop_fixed_asset: {
+        Args: { p_id: string; p_undo?: boolean }
+        Returns: undefined
+      }
       due_feed: {
         Args: { p_days?: number }
         Returns: {
@@ -11189,6 +15206,10 @@ export type Database = {
       due_list: { Args: { p_all?: boolean; p_days?: number }; Returns: Json }
       due_rules_list: { Args: Record<PropertyKey, never>; Returns: Json }
       edit_ledger_line: { Args: { p: Json }; Returns: Json }
+      edit_payroll: {
+        Args: { p: Json; p_rev: number; p_run: string }
+        Returns: number
+      }
       employee_delete_check: { Args: { p_id: string }; Returns: Json }
       employee_resident_masked: {
         Args: Record<PropertyKey, never>
@@ -11197,6 +15218,7 @@ export type Database = {
           masked: string
         }[]
       }
+      file_machine: { Args: { p: Json }; Returns: Json }
       fill_diagram_book: {
         Args: { p_edition: string; p_items: Json; p_model?: string }
         Returns: number
@@ -11219,6 +15241,7 @@ export type Database = {
         }
         Returns: number
       }
+      fixed_asset_list: { Args: Record<PropertyKey, never>; Returns: Json }
       flow_board: { Args: Record<PropertyKey, never>; Returns: Json }
       flow_cancel: {
         Args: { p_reason: string; p_run: string }
@@ -11257,6 +15280,22 @@ export type Database = {
         Args: { _user_id: string }
         Returns: Database["public"]["Enums"]["app_role"]
       }
+      gl_check: { Args: { p_from: string; p_to: string }; Returns: Json }
+      gl_list: { Args: { p: Json }; Returns: Json }
+      gl_rebuild: {
+        Args: { p_all?: boolean; p_max_age_min?: number }
+        Returns: Json
+      }
+      gl_status: { Args: Record<PropertyKey, never>; Returns: Json }
+      gl_sums: {
+        Args: {
+          p_branch?: string
+          p_company?: string
+          p_from: string
+          p_to: string
+        }
+        Returns: Json
+      }
       global_search: {
         Args: { page_offset?: number; page_size?: number; search_query: string }
         Returns: {
@@ -11277,6 +15316,12 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      hr_move: { Args: { p_id: string }; Returns: Json }
+      hr_papers: { Args: Record<PropertyKey, never>; Returns: Json }
+      ignore_bank_deposit: {
+        Args: { p_deposit: string; p_note: string }
+        Returns: undefined
       }
       ignore_bank_outflow: {
         Args: { p_note: string; p_tx: string }
@@ -11300,17 +15345,21 @@ export type Database = {
         Args: { p_page: Json; p_spots: Json }
         Returns: string
       }
+      insurance_billing_state: { Args: { p_id: string }; Returns: Json }
       inventory_ledger: {
         Args: { p_branch?: string; p_from: string; p_to: string }
         Returns: {
           adj_amt: number
           adj_qty: number
           avg_cost: number
+          basis: string
           branch: string
           close_amt: number
           close_qty: number
           in_amt: number
           in_qty: number
+          mach_amt: number
+          mach_qty: number
           move_amt: number
           move_qty: number
           open_amt: number
@@ -11353,6 +15402,10 @@ export type Database = {
         Returns: boolean
       }
       is_staff: { Args: { _user_id: string }; Returns: boolean }
+      issue_payslips: {
+        Args: { p_how?: string; p_run: string; p_slips?: string[] }
+        Returns: Json
+      }
       knowledge_library: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -11417,6 +15470,10 @@ export type Database = {
         Args: { p_id: string; p_refresh?: boolean }
         Returns: undefined
       }
+      ledger_post_insurance: {
+        Args: { p_id: string; p_refresh?: boolean }
+        Returns: undefined
+      }
       ledger_post_part_sale: {
         Args: { p_id: string; p_refresh?: boolean }
         Returns: undefined
@@ -11469,6 +15526,12 @@ export type Database = {
         }
         Returns: string
       }
+      log_payroll_export: {
+        Args: { p_run: string; p_what: string }
+        Returns: undefined
+      }
+      machine_filing_list: { Args: Record<PropertyKey, never>; Returns: Json }
+      machine_filing_missing: { Args: { p_days?: number }; Returns: Json }
       machine_kind_for: {
         Args: { p_class: string; p_model?: string }
         Returns: string
@@ -11530,6 +15593,15 @@ export type Database = {
         }[]
       }
       management_overview: { Args: Record<PropertyKey, never>; Returns: Json }
+      mark_payroll_paid: {
+        Args: {
+          p_method?: string
+          p_on: string
+          p_run: string
+          p_slips: string[]
+        }
+        Returns: number
+      }
       match_knowledge_chunks: {
         Args: { match_count?: number; query_embedding: string }
         Returns: {
@@ -11626,11 +15698,17 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      move_promise: { Args: { p: Json }; Returns: Json }
+      my_docs: { Args: Record<PropertyKey, never>; Returns: Json }
       my_employee_name: { Args: Record<PropertyKey, never>; Returns: string }
       my_fingerprint: { Args: { p_from: string; p_to: string }; Returns: Json }
       my_flows: { Args: Record<PropertyKey, never>; Returns: Json }
+      my_payslip: { Args: { p_slip: string }; Returns: Json }
+      my_payslips: { Args: Record<PropertyKey, never>; Returns: Json }
+      my_work_month: { Args: { p_month: string }; Returns: Json }
       next_quote_number: { Args: Record<PropertyKey, never>; Returns: string }
       norm_model: { Args: { p: string }; Returns: string }
+      open_company_document: { Args: { p_id: string }; Returns: Json }
       operation_log: {
         Args: { p_action?: string; p_before?: string; p_limit?: number }
         Returns: {
@@ -11649,26 +15727,83 @@ export type Database = {
           user_id: string
         }[]
       }
+      outside_sales: { Args: { p_from?: string; p_to?: string }; Returns: Json }
+      payroll_access: { Args: Record<PropertyKey, never>; Returns: string }
+      payroll_month: {
+        Args: { p_company: string; p_month: string }
+        Returns: Json
+      }
+      payroll_months: { Args: Record<PropertyKey, never>; Returns: Json }
+      payroll_setup: { Args: Record<PropertyKey, never>; Returns: Json }
+      payroll_totals: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          branch: string
+          co_insurance: number
+          company_id: string
+          confirmed_at: string
+          emp_insurance: number
+          gross: number
+          headcount: number
+          income_tax: number
+          local_tax: number
+          net: number
+          nontax: number
+          other_deduct: number
+          pay_date: string
+          pay_month: string
+          payroll_run_id: string
+        }[]
+      }
+      payroll_transfer_list: { Args: { p_run: string }; Returns: Json }
+      payroll_viewer_list: { Args: Record<PropertyKey, never>; Returns: Json }
+      payslip_view: { Args: { p_slip: string }; Returns: Json }
       photo_mark_counts: { Args: Record<PropertyKey, never>; Returns: Json }
       photo_match_progress: { Args: { p_diagram: string }; Returns: Json }
       post_ledger_slip: { Args: { p: Json }; Returns: string }
+      prepare_payroll: {
+        Args: {
+          p_basis?: string
+          p_company: string
+          p_month: string
+          p_pay_date?: string
+        }
+        Returns: string
+      }
+      privacy_home: { Args: Record<PropertyKey, never>; Returns: Json }
+      privacy_list: { Args: { p_item: string }; Returns: Json }
+      privacy_purge: {
+        Args: {
+          p_count: number
+          p_ids: string[]
+          p_item: string
+          p_reason: string
+        }
+        Returns: Json
+      }
       prune_locations: {
         Args: { p_days?: number; p_dry?: boolean }
         Returns: Json
       }
       purge_diagram: { Args: { p_trash: string }; Returns: string }
       push_vapid_private: { Args: Record<PropertyKey, never>; Returns: string }
+      recall_payslips: {
+        Args: { p_reason: string; p_run: string }
+        Returns: number
+      }
       receive_part_receipt: {
         Args: { _items: Json; _receipt_id: string }
         Returns: Json
       }
       record_bank_sms: { Args: { p: Json }; Returns: Json }
       record_customer_payment: { Args: { p: Json }; Returns: Json }
+      record_insurance_payment: { Args: { p: Json }; Returns: Json }
       record_sale_payment: { Args: { p: Json }; Returns: string }
       refresh_all_customer_accounts: {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      refund_customer_advance: { Args: { p: Json }; Returns: string }
       register_fcm_token: {
         Args: { _token: string; _topics?: string[]; _user_agent?: string }
         Returns: string
@@ -11687,10 +15822,28 @@ export type Database = {
         Args: { p_id: string }
         Returns: undefined
       }
+      reopen_payroll: {
+        Args: { p_reason: string; p_run: string }
+        Returns: undefined
+      }
       reopen_stock_count: { Args: { p_id: string }; Returns: undefined }
+      reopen_work_month: {
+        Args: { p_month: string; p_reason: string }
+        Returns: undefined
+      }
+      repair_settlement: { Args: { p_repair: string }; Returns: Json }
       replace_insurance_estimate_items: {
         Args: { _items: Json; _repair_id: string }
         Returns: number
+      }
+      report_work_day: {
+        Args: {
+          p_date: string
+          p_in?: number
+          p_message: string
+          p_out?: number
+        }
+        Returns: string
       }
       request_leave: {
         Args: {
@@ -11719,6 +15872,7 @@ export type Database = {
           created_at: string
           created_by: string | null
           customer_name: string | null
+          diagnosis: string | null
           dispatch_date: string | null
           entry_date: string | null
           general_work: boolean
@@ -11732,8 +15886,15 @@ export type Database = {
           model: string | null
           notes: string | null
           phone: string | null
+          plan_on: string | null
           prep_checks: Json | null
           priority: string
+          promised_on: string | null
+          quote_amount: number | null
+          quote_consent: string | null
+          quote_consent_at: string | null
+          quote_consent_by: string | null
+          quote_consent_how: string | null
           repair_done_date: string | null
           repair_start_date: string | null
           requirements: string | null
@@ -11742,6 +15903,9 @@ export type Database = {
           source_tab: string
           status_label: string | null
           technician: string | null
+          told_at: string | null
+          told_by: string | null
+          told_what: string | null
           updated_at: string
           updated_by: string | null
           writer: string | null
@@ -11753,22 +15917,63 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      reveal_pay_account: { Args: { p_employee: string }; Returns: string }
       revert_bank_deposit: { Args: { _deposit_id: string }; Returns: undefined }
       revert_bank_outflow: { Args: { p_tx: string }; Returns: undefined }
+      safety_home: { Args: { p_year?: number }; Returns: Json }
+      safety_session: { Args: { p_id: string }; Returns: Json }
+      sale_closing: { Args: { p_history: string }; Returns: Json }
       save_bank_account: { Args: { p: Json }; Returns: string }
+      save_board_job: { Args: { p: Json; p_row: string }; Returns: Json }
+      save_company_document: { Args: { p: Json }; Returns: Json }
       save_company_rules: { Args: { p: Json }; Returns: number }
       save_customer_relation: { Args: { p: Json }; Returns: Json }
+      save_debt_event: { Args: { p: Json }; Returns: string }
+      save_doc_template: { Args: { p: Json }; Returns: Json }
       save_due_item: { Args: { p: Json }; Returns: Json }
       save_farm_proof: { Args: { p: Json }; Returns: string }
+      save_fixed_asset: { Args: { p: Json }; Returns: string }
+      save_insurance_repair: { Args: { p: Json }; Returns: string }
       save_loan: { Args: { p: Json }; Returns: string }
+      save_machine_quote: { Args: { p: Json }; Returns: Json }
+      save_part_hold: { Args: { p: Json }; Returns: Json }
+      save_part_order: { Args: { p: Json }; Returns: Json }
+      save_part_sale: { Args: { p: Json }; Returns: Json }
       save_parts_quote: {
         Args: { p_items: Json; p_quote: Json }
         Returns: string
       }
+      save_pay_account: {
+        Args: {
+          p_bank: string
+          p_employee: string
+          p_holder: string
+          p_number: string
+        }
+        Returns: string
+      }
+      save_pay_item: { Args: { p: Json }; Returns: undefined }
+      save_pay_terms: { Args: { p: Json }; Returns: string }
+      save_payroll_compare: {
+        Args: { p_fill_tax?: boolean; p_rows: Json; p_run: string }
+        Returns: number
+      }
+      save_payroll_rate: { Args: { p: Json }; Returns: string }
+      save_payroll_remit: { Args: { p: Json }; Returns: undefined }
+      save_payroll_settings: { Args: { p: Json }; Returns: undefined }
       save_prep_items: { Args: { p_items: Json; p_row: string }; Returns: Json }
+      save_privacy_processor: { Args: { p: Json }; Returns: Json }
+      save_receipt_expenses: { Args: { p: Json }; Returns: Json }
+      save_repair: { Args: { p: Json }; Returns: Json }
+      save_repair_template: { Args: { p: Json }; Returns: Json }
+      save_safety_session: { Args: { p: Json }; Returns: Json }
+      save_sale_closing: { Args: { p: Json }; Returns: Json }
+      save_signed_doc: { Args: { p: Json }; Returns: Json }
       save_stock_count: { Args: { p: Json }; Returns: Json }
       save_tax_profile: { Args: { p: Json }; Returns: undefined }
       save_tax_task: { Args: { p: Json }; Returns: string }
+      save_work_answers: { Args: { p: Json }; Returns: number }
+      save_work_rule: { Args: { p: Json }; Returns: string }
       save_yanmar_bill: { Args: { p: Json }; Returns: string }
       save_yanmar_early_statement: { Args: { p: Json }; Returns: string }
       save_yanmar_settlement: { Args: { p: Json }; Returns: string }
@@ -11802,6 +16007,11 @@ export type Database = {
       }
       search_normalize: { Args: { value: string }; Returns: string }
       sell_machine: { Args: { p: Json }; Returns: Json }
+      sell_machine_with_advance: { Args: { p: Json }; Returns: Json }
+      send_payslip_question: {
+        Args: { p_question: string; p_slip: string }
+        Returns: undefined
+      }
       set_accounting_close: {
         Args: { p_note?: string; p_through: string }
         Returns: Json
@@ -11834,6 +16044,28 @@ export type Database = {
         Returns: string
       }
       set_expense_proof: { Args: { p: Json }; Returns: number }
+      set_filing_rule: {
+        Args: { p_kind: string; p_who: string }
+        Returns: undefined
+      }
+      set_fingerprint_name: {
+        Args: {
+          p_branch: string
+          p_employee: string
+          p_ignore?: boolean
+          p_name: string
+        }
+        Returns: undefined
+      }
+      set_hr_task: {
+        Args: {
+          p_done_on?: string
+          p_id: string
+          p_note?: string
+          p_status: string
+        }
+        Returns: Json
+      }
       set_ledger_switch_date: { Args: { p_date: string }; Returns: Json }
       set_machine_sale_costs: { Args: { p: Json }; Returns: string }
       set_machine_sale_date: {
@@ -11845,12 +16077,38 @@ export type Database = {
         Returns: string
       }
       set_overtime_payout_paid: { Args: { p: Json }; Returns: Json }
+      set_payroll_skip: {
+        Args: { p_employee: string; p_reason: string }
+        Returns: undefined
+      }
+      set_payroll_viewer: {
+        Args: { p_level: string; p_user: string }
+        Returns: Json
+      }
       set_prep_check: {
         Args: { p_done: boolean; p_key: string; p_row: string }
         Returns: Json
       }
+      set_privacy_item: {
+        Args: { p_by: string; p_days: number; p_key: string }
+        Returns: Json
+      }
       set_purchase_vat_mode: {
         Args: { p_id: string; p_mode: string }
+        Returns: Json
+      }
+      set_resident_purpose: {
+        Args: { p_customer: string; p_purpose: string }
+        Returns: Json
+      }
+      set_safety_target: {
+        Args: {
+          p_active: boolean
+          p_by: string
+          p_key: string
+          p_minutes: number
+          p_on: string
+        }
         Returns: Json
       }
       set_tax_invoice_customer: {
@@ -11858,12 +16116,28 @@ export type Database = {
         Returns: undefined
       }
       set_tax_invoice_customers: { Args: { p_rows: Json }; Returns: number }
+      set_user_role: {
+        Args: { p_permissions?: string[]; p_role: string; p_user: string }
+        Returns: undefined
+      }
       set_vat_diff_reason: { Args: { p: Json }; Returns: undefined }
+      set_work_skip: {
+        Args: { p_employee: string; p_reason: string }
+        Returns: undefined
+      }
       set_yanmar_bill_settled: {
         Args: { p_id: string; p_note?: string; p_on: string }
         Returns: undefined
       }
+      settle_bank_deposit: { Args: { p: Json }; Returns: Json }
+      sign_doc: { Args: { p: Json }; Returns: Json }
       sign_overtime_payout: { Args: { p: Json }; Returns: Json }
+      sign_safety: {
+        Args: { p_employee: string; p_session: string; p_signature: string }
+        Returns: Json
+      }
+      signed_doc: { Args: { p_id: string }; Returns: Json }
+      signed_docs_list: { Args: { p?: Json }; Returns: Json }
       staff_directory: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -11889,6 +16163,8 @@ export type Database = {
           working: number
         }[]
       }
+      start_board_check: { Args: { p_row: string }; Returns: Json }
+      start_hr_move: { Args: { p: Json }; Returns: Json }
       stock_count_board: { Args: Record<PropertyKey, never>; Returns: Json }
       stock_count_load: {
         Args: { p_id: string; p_since?: string }
@@ -11912,6 +16188,10 @@ export type Database = {
         Args: { p_from: string; p_to: string }
         Returns: Json
       }
+      tax_package_list: { Args: Record<PropertyKey, never>; Returns: Json }
+      tax_package_make: { Args: { p: Json }; Returns: Json }
+      tax_package_note: { Args: { p: Json }; Returns: Json }
+      tax_package_sent: { Args: { p: Json }; Returns: Json }
       tax_sales_compare: {
         Args: { p_from: string; p_to: string }
         Returns: Json
@@ -11946,6 +16226,8 @@ export type Database = {
           tx: number
         }[]
       }
+      unbill_insurance_repair: { Args: { p_id: string }; Returns: Json }
+      undo_advance_refund: { Args: { p_id: string }; Returns: undefined }
       undo_ledger_delete: { Args: { p_id: string }; Returns: Json }
       undo_ledger_move: { Args: { p_move: string }; Returns: Json }
       unignore_tax_invoice: { Args: { p_invoice: string }; Returns: undefined }
@@ -11953,6 +16235,10 @@ export type Database = {
       unlink_yanmar_settlement_unit: {
         Args: { p_machine: string }
         Returns: Json
+      }
+      unmark_payroll_paid: {
+        Args: { p_reason: string; p_run: string; p_slips: string[] }
+        Returns: number
       }
       unmount_machine: { Args: { p_unit: string }; Returns: Json }
       unmount_stock_attachment: {
@@ -11969,6 +16255,7 @@ export type Database = {
         Returns: Json
       }
       upsert_hometax_invoices: { Args: { p_rows: Json }; Returns: Json }
+      use_customer_advance: { Args: { p: Json }; Returns: Json }
       vat_detail: { Args: { p_company: string; p_key: string }; Returns: Json }
       vat_ready: { Args: { p_company: string; p_key: string }; Returns: Json }
       vat_summary: { Args: { p_from: string; p_to: string }; Returns: Json }
@@ -11989,6 +16276,13 @@ export type Database = {
           vendor_id: string
         }[]
       }
+      void_signed_doc: {
+        Args: { p_id: string; p_reason: string }
+        Returns: Json
+      }
+      work_month_list: { Args: Record<PropertyKey, never>; Returns: Json }
+      work_month_source: { Args: { p_month: string }; Returns: Json }
+      work_rule_list: { Args: Record<PropertyKey, never>; Returns: Json }
       yanmar_direct_payments: {
         Args: { p_from: string; p_to: string }
         Returns: {
