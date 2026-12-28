@@ -69,6 +69,12 @@ export function classificationForProduct(group: string, category?: string | null
   return "기타";
 }
 
+/** 손으로 적은 모델의 앞글자로 「기종」 짐작 (YR·VP 이앙기, YH·AW 콤바인, YT·EG 트랙터). 모르면 null */
+export function classificationForTyped(model: string): string | null {
+  const c = categoryOf(model, null);
+  return c === "부속장치" ? null : classificationForProduct(c);
+}
+
 const norm = (v: string | null | undefined) => (v ?? "").trim().toUpperCase().replace(/\s+/g, "");
 
 /** 친 글자와 똑같은 카탈로그 모델 (대소문자·띄어쓰기 무시) */

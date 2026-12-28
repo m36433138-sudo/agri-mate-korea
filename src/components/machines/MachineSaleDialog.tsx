@@ -269,10 +269,10 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
     if (sold.length) out.push(`달린 작업기 ${sold.map((u) => u.model_name).join(", ")}도 같은 손님에게 같이 팔아요${packageTotal("0", sold) > 0 ? ` · 작업기 값 ${won(packageTotal("0", sold))}` : ""}`);
     if (kept.length) out.push(`작업기 ${kept.map((u) => u.model_name).join(", ")}은(는) 떼어서 재고로 남겨요`);
     if (!linkOnly && f.tradeIn.on && f.tradeIn.mode === "taken") {
-      out.push(`먼저 받아 둔 ${pickedTaken?.model ?? "중고"}을(를) 이 판매의 보상 중고로 이어요 · 쳐 준 값 ${f.tradeIn.price ? won(Number(digits(f.tradeIn.price))) : "-"} (기계는 지금 재고 그대로)`);
+      out.push(`먼저 받아 둔 중고${pickedTaken?.model ? `(${pickedTaken.model})` : ""}를 이 판매의 보상 중고로 이어요 · 쳐 준 값 ${f.tradeIn.price ? won(Number(digits(f.tradeIn.price))) : "-"} (기계는 지금 재고 그대로)`);
     } else if (!linkOnly && f.tradeIn.on) {
       const t = f.tradeIn.mode === "existing" ? (pickedTrade ? `${pickedTrade.model_name}` : "고른 손님 기계") : (f.tradeIn.model.trim().toUpperCase() || "보상 기계");
-      out.push(`보상 중고 ${t}을(를) 중고 재고(판매 준비)로 넣어요 · 매입가 ${f.tradeIn.price ? won(Number(digits(f.tradeIn.price))) : "-"}, 전 주인은 구매자`);
+      out.push(`보상 중고(${t})를 중고 재고(판매 준비)로 넣어요 · 매입가 ${f.tradeIn.price ? won(Number(digits(f.tradeIn.price))) : "-"}, 전 주인은 구매자`);
     }
     return out;
   }, [f, linkOnly, listing, pickedTrade, pickedTaken, beforeSwitch, walkinBook, switchDate, costPayload, profit, units, useAdv, advAmount, held]);

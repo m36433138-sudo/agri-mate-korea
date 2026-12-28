@@ -230,7 +230,7 @@ export default function PurchaseFormDialog({ open, onOpenChange, initial, onSave
                   ))}
                 </div>
               )}
-              {isNewVendor && <p className="text-xs text-primary mt-1">「{vendorName.trim()}」 거래처가 새로 등록돼요</p>}
+              {isNewVendor && <p className="text-xs text-primary mt-1">「{vendorName.trim()}」 거래처가 새로 등록돼요{vendorHits.length > 0 && <b className="block text-amber-600 dark:text-amber-400">비슷한 거래처가 있어요. 이름 칸을 눌러 목록에서 골라 주세요</b>}</p>}
             </div>
             {isNewVendor && <div><Label>사업자등록번호</Label><Input inputMode="numeric" value={bizNo} onChange={(e) => setBizNo(e.target.value)} placeholder="선택" /></div>}
             <div><Label>매입일 *</Label><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></div>
