@@ -131,6 +131,7 @@ export default function DetailViewer({ kind }: { kind: Detail }) {
       });
       lighting.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();   // 창을 여닫을 때마다 그리는 자리가 쌓이지 않게 바로 놓아준다
       controls.current = null;
       draw.current = undefined;
     };

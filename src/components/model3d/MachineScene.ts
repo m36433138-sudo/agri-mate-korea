@@ -156,7 +156,7 @@ export class MachineScene extends Stage {
       p.mesh.material = p.shown === "solid" && p.unit === next.selected && (!next.alone || this.lit(p)) ? (this.lit(p) ? this.kit.lit : this.kit.near) : p.shown === "solid" ? (p.clear ? this.kit.pane : this.kit.solid) : p.shown ? this.kit[p.shown] : this.kit.ghost;
       if (p.lines) this.dress(p);
     }
-    if (first || was.area !== next.area || was.apart !== next.apart || !!was.alone !== !!next.alone || (next.alone && was.selected !== next.selected)) {
+    if (first || was.area !== next.area || was.apart !== next.apart || (!next.area && !next.apart && (was.on ?? null) !== (next.on ?? null)) || !!was.alone !== !!next.alone || (next.alone && was.selected !== next.selected)) {
       this.touched = false;
       this.spread();
       const cam = this.fit();
@@ -217,7 +217,8 @@ export class MachineScene extends Stage {
     const dir = this.direction().normalize(), right = new Vector3(0, 1, 0).cross(dir).normalize();
     return { right, up: dir.clone().cross(right) };
   }
-  private direction() { return vec(areaOf(this.machine, this.view.area)?.dir ?? this.machine.dir); }
+  /** 보는 쪽: 부위는 그 부위의 쪽에서. 따로 다는 것을 달면 그것이 보이는 쪽에서 (살포기는 뒤에 있다) */
+  private direction() { return vec((areaOf(this.machine, this.view.area) ?? (this.view.apart ? null : areaOf(this.machine, this.view.on)))?.dir ?? this.machine.dir); }
   private start(cam: Cam) {
     this.leash(false);
     for (const p of this.pieces) { p.from.copy(p.off); p.big0 = p.big; }
