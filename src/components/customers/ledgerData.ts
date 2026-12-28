@@ -12,6 +12,10 @@ export type LedgerMoveRow = {
   lines: { kind: string; origin_id: string | null; entry_date: string | null; label: string | null; amount: number }[];
 };
 
+/** 산 사람을 나중에 이은 판매: 앞쪽은 현장 손님 계정이라 고객 목록에서 안 보인다 (지운 고객과 다르다) */
+export const NO_BUYER = "고객 없는 판매";
+const partyName = (id: string | null, names: Map<string, string>) => (id ? names.get(id) ?? NO_BUYER : "지운 고객");
+
 /** 이 고객 장부에서 나가거나 들어온 「옮긴 기록」 (0125를 적용하기 전이면 조용히 비운다) */
 async function fetchMoves(customerId: string): Promise<LedgerMoveRow[]> {
   const { data, error } = await db.from("ledger_moves")
@@ -21,7 +25,7 @@ async function fetchMoves(customerId: string): Promise<LedgerMoveRow[]> {
   const ids = [...new Set((data as LedgerMoveRow[]).flatMap((m) => [m.from_customer, m.to_customer]).filter(Boolean))];
   const { data: people } = await db.from("customers").select("id, name").in("id", ids);
   const names = new Map(((people ?? []) as { id: string; name: string }[]).map((p) => [p.id, p.name]));
-  return (data as LedgerMoveRow[]).map((m) => ({ ...m, amount: Number(m.amount) || 0, from_name: names.get(m.from_customer ?? "") ?? "지운 고객", to_name: names.get(m.to_customer ?? "") ?? "지운 고객" }));
+  return (data as LedgerMoveRow[]).map((m) => ({ ...m, amount: Number(m.amount) || 0, from_name: partyName(m.from_customer, names), to_name: partyName(m.to_customer, names) }));
 }
 
 export type LedgerDeleteRow = {

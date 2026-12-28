@@ -70,7 +70,7 @@ export function OutsideSalesDialog({ open, onOpenChange }: { open: boolean; onOp
                         <div className="min-w-0 flex-1 basis-52 space-y-0.5">
                           <p className="text-xs text-muted-foreground">{[OUTSIDE_KIND_LABEL[r.kind], r.sale_date, r.branch].filter(Boolean).join(" · ")}</p>
                           <p className="text-sm font-semibold break-words">{r.label}</p>
-                          <p className="text-xs text-muted-foreground break-words">{[r.why, r.buyer?.trim() && `적어 둔 이름 ${r.buyer.trim()}`, r.method && `${r.method}로 받음`].filter(Boolean).join(" · ")}</p>
+                          <p className="text-xs text-muted-foreground break-words">{[r.why, r.buyer?.trim() && `적어 둔 이름 ${r.buyer.trim()}`, r.method && `받은 방법 ${r.method}`].filter(Boolean).join(" · ")}</p>
                           {r.state === "outside" && <p className="text-xs text-muted-foreground">{OUTSIDE_HINT[r.kind]}</p>}
                         </div>
                         <div className="flex items-center gap-2 max-sm:w-full max-sm:justify-between">

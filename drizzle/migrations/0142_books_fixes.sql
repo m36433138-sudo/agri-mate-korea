@@ -2242,7 +2242,9 @@ BEGIN
     IF _mode IS NULL AND coalesce(_orig.vat_amount, 0) > 0 AND _osum > 0 AND abs(_osum - _osup) < abs(_osum - _orig.total_amount) THEN _basis := '공급가';
     ELSIF _mode IS NOT NULL THEN _basis := CASE WHEN _mode IN ('면세', '영세') THEN '공급가' ELSE '포함' END; END IF;
   ELSE _basis := CASE WHEN _mode IN ('면세', '영세') THEN '공급가' WHEN _mode IS NOT NULL THEN '포함' END; END IF;
-  IF _mode IN ('면세', '영세') OR (_mode IS NULL AND _orig_id IS NOT NULL AND _orig.vat_amount = 0) THEN _supply := _total; _vat := 0;
+  -- 원래 매입에 부가세가 안 적혀 있으면(모름) 반품도 모름으로 둔다: 반품에서만 부가세를 빼면 순액이 틀어진다
+  IF _orig_id IS NOT NULL AND _orig.vat_amount IS NULL AND _mode IS DISTINCT FROM '면세' AND _mode IS DISTINCT FROM '영세' THEN _supply := NULL; _vat := NULL;
+  ELSIF _mode IN ('면세', '영세') OR (_mode IS NULL AND _orig_id IS NOT NULL AND _orig.vat_amount = 0) THEN _supply := _total; _vat := 0;
   ELSIF _basis = '공급가' THEN _supply := _total; _vat := round(_total * 0.1); _total := _supply + _vat;
   ELSE _supply := round(_total / 1.1); _vat := _total - _supply; END IF;
 

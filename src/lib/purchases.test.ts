@@ -237,7 +237,8 @@ describe("반품 부가세", () => {
   it("줄이 공급가인 매입(얀마 명세서)은 부가세를 더하고, 부가세 포함 매입은 그대로", () => {
     expect(returnTotals({ vat_mode: null, supply_amount: 100_000, vat_amount: 10_000, total_amount: 110_000, purchase_items: lines }, 10_000)).toEqual({ supply: 10_000, vat: 1_000, total: 11_000 });
     expect(returnTotals({ vat_mode: "포함", supply_amount: 90_909, vat_amount: 9_091, total_amount: 100_000, purchase_items: lines }, 11_000)).toEqual({ supply: 10_000, vat: 1_000, total: 11_000 });
-    expect(returnTotals({ vat_mode: null, supply_amount: null, vat_amount: null, total_amount: 100_000, purchase_items: lines }, 11_000)).toEqual({ supply: 10_000, vat: 1_000, total: 11_000 });
+    // 부가세가 안 적힌 예전 매입: 반품도 부가세를 지어내지 않는다
+    expect(returnTotals({ vat_mode: null, supply_amount: null, vat_amount: null, total_amount: 100_000, purchase_items: lines }, 11_000)).toEqual({ supply: 11_000, vat: 0, total: 11_000 });
   });
   it("면세·영세 매입은 부가세가 없다", () => {
     expect(returnTotals({ vat_mode: "영세", supply_amount: 100_000, vat_amount: 0, total_amount: 100_000, purchase_items: lines }, 11_000)).toEqual({ supply: 11_000, vat: 0, total: 11_000 });

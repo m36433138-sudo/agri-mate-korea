@@ -56,8 +56,8 @@ export default function AccountingPage() {
     <div className="space-y-4">
       <PageHeader title="세무·마감" sub={TAB_SUB[tab]} />
       <SectionNav label="세무·마감 화면" groups={ACCOUNTING_SECTIONS} value={tab} onChange={(t) => setTab(t as AccTab)} />
-      {tab === "close" ? <MonthCloseBoard /> : tab === "invoice" ? <TaxInvoiceBoard /> : tab === "stock" ? <StockLedgerBoard /> : tab === "export" ? <TaxExportBoard /> : <VatBoard />}
       {(tab === "vat" || tab === "close" || tab === "export") && <OutsideSalesNote onOpen={() => setOutside(true)} />}
+      {tab === "close" ? <MonthCloseBoard /> : tab === "invoice" ? <TaxInvoiceBoard /> : tab === "stock" ? <StockLedgerBoard /> : tab === "export" ? <TaxExportBoard /> : <VatBoard />}
       <OutsideSalesDialog open={outside} onOpenChange={setOutside} />
     </div>
   );

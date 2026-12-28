@@ -415,7 +415,8 @@ export type ReturnableLine =
  */
 export function returnTotals(orig: Pick<PurchaseRow, "vat_mode" | "vat_amount" | "supply_amount" | "total_amount"> & { purchase_items?: { amount: number | string }[] | null }, lineSum: number): { supply: number; vat: number; total: number } {
   const mode = orig.vat_mode ?? null, vat = Number(orig.vat_amount ?? 0), whole = Number(orig.total_amount) || 0;
-  if (mode === "면세" || mode === "영세" || (!mode && orig.vat_amount != null && vat === 0)) return { supply: lineSum, vat: 0, total: lineSum };
+  // 원래 매입에 부가세가 안 적혀 있으면(null) 반품도 부가세 없이 둔다
+  if (mode === "면세" || mode === "영세" || orig.vat_amount == null || (!mode && vat === 0)) return { supply: lineSum, vat: 0, total: lineSum };
   const items = (orig.purchase_items ?? []).reduce((s, i) => s + Number(i.amount), 0);
   const supplyAll = orig.supply_amount != null ? Number(orig.supply_amount) : whole - vat;
   if (!mode && vat > 0 && items > 0 && Math.abs(items - supplyAll) < Math.abs(items - whole)) {

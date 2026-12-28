@@ -398,6 +398,15 @@ describe.skipIf(!hasFullDb)("0142 숫자 바로잡기", () => {
     expect((await c.vat()).purchases.map((x) => [x.is_return, x.deduct, num(x.vat)]).sort()).toEqual([[false, true, 5000], [true, true, 1000]]);
   });
 
+  it("A-4 부가세가 안 적힌 예전 매입의 반품은 부가세를 지어내지 않는다", async () => {
+    const p = await buy({ vat_mode: null });
+    await c.db.exec(`UPDATE purchases SET vat_amount = NULL, supply_amount = NULL, vat_mode = NULL WHERE id = '${p}'`);
+    await receive(p);
+    const r = await back(p, 11_000);
+    expect(await c.one("SELECT supply_amount s, vat_amount v, total_amount::int t FROM purchases WHERE id = $1", [r])).toEqual({ s: null, v: null, t: 11_000 });
+    await c.db.as(CLERK, "SELECT delete_purchase($1)", [r]); await c.db.exec(`DELETE FROM purchases WHERE id = '${p}'`).catch(() => null);
+  });
+
   it("A-4 얀마 명세서(줄이 공급가) 반품은 부가세를 더해 외상에서 빠지고, 영세 매입 반품은 부가세 0", async () => {
     const p = await buy({ source: "yanmar", vendor_name: "얀마농기코리아", vat_mode: null, total_amount: 55_000, items: [{ item_kind: "부품", part_code: "CCC-1", name: "부품다", quantity: 5, unit_price: 10_000, amount: 50_000 }] });
     await receive(p);
