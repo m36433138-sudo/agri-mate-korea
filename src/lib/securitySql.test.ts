@@ -132,7 +132,8 @@ describe.skipIf(!hasFullDb)("데이터베이스 보안 약속", () => {
     }
     const board = async (db: FullDb) => (await db.as(ADMIN, "SELECT public.flow_board() b"))[0].b as { key: string; suggest: unknown[] }[];
     const [a, b] = [await board(old), await board(now)];
-    expect(b).toEqual(a);
+    // 0150 뒤에 더한 업무(기계 판매 마무리 …)는 옛 화면에 없으니 빼고 견준다
+    expect(b.filter((x) => a.some((y) => y.key === x.key))).toEqual(a);
     expect(b.find((x) => x.key === "sectest")?.suggest).toHaveLength(1);
   });
   it("휴지통에서 되살리기와 경영 현황이 전과 같다", async () => {
