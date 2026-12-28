@@ -1,5 +1,6 @@
 import { Fragment, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, Fingerprint, Loader2, Pencil, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,54 +13,17 @@ import { fetchAllRows } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
 import { kstDate } from "@/hooks/useMyAttendance";
 import { useHrEmployees } from "@/lib/hrApi";
+import { DayStamps } from "@/components/hr/DayStamps";
 import { SheetCompare } from "@/components/hr/SheetCompare";
 import {
-  DEFAULT_FP_RULES, DOW, computeWeeks, dotDate, hasAnyStamp, hoursText, monthPeriod, parseFingerprintSheet,
-  type FpDay, type FpFix, type FpRules, type FpSheet, type FpWeek,
+  DEFAULT_FP_RULES, dotDate, hasAnyStamp, hoursText, monthPeriod, parseFingerprintSheet,
+  type FpDay, type FpRules, type FpSheet, type FpWeek,
 } from "@/lib/fingerprintAttendance";
+import { FP_RULES_KEY, buildFpPeople, dowOf, groupFixes, loadFpRules, needsCheck, shiftMonth, type FpFixRow as FixRow, type FpRow as Row } from "@/lib/fingerprintPeople";
 
 const db = supabase as any;
 const BRANCHES = ["장흥", "강진"] as const;
-type Row = { employee_name: string; branch: string; work_date: string; stamps: string[] };
-type FixRow = FpFix & { employee_name: string; work_date: string };
 type Pending = { file: string; sheet: FpSheet; branch: string };
-
-const shiftMonth = (ym: string, n: number) => { const [y, m] = ym.split("-").map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); };
-const dowOf = (iso: string) => DOW[new Date(`${iso}T00:00:00Z`).getUTCDay()];
-/** 도장이 하나뿐이라 한쪽을 기본 시각으로 채운 날 (고치기 전) */
-const needsCheck = (d: FpDay) => !d.fixed && !d.later && d.stamps.length > 0 && d.defaulted.length > 0;
-
-// 규칙이 바뀌어(08:30 전 출근도 침) 예전에 저장한 스위치는 버리고 새로 시작한다
-const RULES_KEY = "hr.fingerprint.rules.v2";
-function loadRules(): FpRules {
-  try { return { ...DEFAULT_FP_RULES, ...JSON.parse(localStorage.getItem(RULES_KEY) ?? "{}") }; } catch { return DEFAULT_FP_RULES; }
-}
-
-/** 하루 줄: 찍힌 도장과 인정한 시간 (도장 두 개가 그대로 인정이면 한 번만 쓴다) */
-function DayStamps({ d }: { d: FpDay }) {
-  const muted = "text-muted-foreground";
-  if (d.later) return <span className={muted}>아직 안 올림</span>;
-  const range = d.inAt && d.outAt ? (
-    <span>
-      <span className={cn(d.defaulted.includes("in") && "text-amber-700 dark:text-amber-300")}>{d.inAt}</span>~<span className={cn(d.defaulted.includes("out") && "text-amber-700 dark:text-amber-300")}>{d.outAt}</span>
-    </span>
-  ) : null;
-  const plain = !d.fixed && d.stamps.length === 2 && !d.defaulted.length && d.inAt === d.stamps[0] && d.outAt === d.stamps[1];
-  const label = d.noData && !d.fixed ? "자료 없음" : d.stamps.length ? d.stamps.join(" · ") : "도장 없음";
-  const note = d.note && d.note !== label ? d.note : null;
-  return (
-    <span className={muted}>
-      {plain ? <span className="text-foreground">{range}</span> : (
-        <>
-          {label}
-          {range ? <> → {d.fixed ? "고침" : "인정"} {range}</> : d.kind !== "work" ? " · 쉼" : null}
-        </>
-      )}
-      {note && <span className={cn("ml-1", d.fixed && "text-sky-700 dark:text-sky-300")}>({note})</span>}
-      {needsCheck(d) && <span className="ml-1 rounded bg-amber-500/15 px-1 text-[11px] text-amber-700 dark:text-amber-300">확인</span>}
-    </span>
-  );
-}
 
 type FixTarget = { name: string; d: FpDay };
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -154,14 +118,16 @@ export default function FingerprintAttendance() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<Pending[] | null>(null);
   const [reading, setReading] = useState(false);
-  const [month, setMonth] = useState(() => kstDate().slice(0, 7));
+  // 초과근무 현황에서 넘어올 때 달과 보기를 주소로 받는다 (?m=2026-12&view=sheet)
+  const [params] = useSearchParams();
+  const [month, setMonth] = useState(() => (/^\d{4}-(0[1-9]|1[0-2])$/.test(params.get("m") ?? "") ? params.get("m")! : kstDate().slice(0, 7)));
   const [branch, setBranch] = useState<"all" | (typeof BRANCHES)[number]>("all");
-  const [rules, setRules] = useState<FpRules>(loadRules);
+  const [rules, setRules] = useState<FpRules>(loadFpRules);
   const [open, setOpen] = useState<string | null>(null);
   const [fixing, setFixing] = useState<FixTarget | null>(null);
   // 연장 계산 / 시트(직접 적은 시각)와 다른 날
-  const [view, setView] = useState<"calc" | "sheet">("calc");
-  const setRule = (patch: Partial<FpRules>) => setRules((r) => { const n = { ...r, ...patch }; try { localStorage.setItem(RULES_KEY, JSON.stringify(n)); } catch { /* 저장 못 해도 화면은 된다 */ } return n; });
+  const [view, setView] = useState<"calc" | "sheet">(params.get("view") === "sheet" ? "sheet" : "calc");
+  const setRule = (patch: Partial<FpRules>) => setRules((r) => { const n = { ...r, ...patch }; try { localStorage.setItem(FP_RULES_KEY, JSON.stringify(n)); } catch { /* 저장 못 해도 화면은 된다 */ } return n; });
 
   const range = useMemo(() => monthPeriod(month), [month]);
   const { data: rows = [], isLoading } = useQuery({
@@ -174,15 +140,7 @@ export default function FingerprintAttendance() {
     queryFn: () => fetchAllRows<FixRow>((a, b) => db.from("fingerprint_fixes").select("employee_name, work_date, in_at, out_at, note")
       .gte("work_date", range.from).lte("work_date", range.to).order("work_date").order("id").range(a, b)),
   });
-  const fixesByName = useMemo(() => {
-    const m = new Map<string, Map<string, FpFix>>();
-    for (const f of fixRows) {
-      const p = m.get(f.employee_name) ?? new Map<string, FpFix>();
-      p.set(f.work_date, { in_at: f.in_at, out_at: f.out_at, note: f.note });
-      m.set(f.employee_name, p);
-    }
-    return m;
-  }, [fixRows]);
+  const fixesByName = useMemo(() => groupFixes(fixRows), [fixRows]);
   const { data: latest } = useQuery({
     queryKey: ["fingerprint-days", "latest"],
     queryFn: async () => {
@@ -191,28 +149,7 @@ export default function FingerprintAttendance() {
     },
   });
 
-  const people = useMemo(() => {
-    const map = new Map<string, { branches: Set<string>; days: Map<string, string[]> }>();
-    for (const r of rows) {
-      if (branch !== "all" && r.branch !== branch) continue;
-      const p = map.get(r.employee_name) ?? { branches: new Set<string>(), days: new Map<string, string[]>() };
-      p.branches.add(r.branch);
-      p.days.set(r.work_date, [...new Set([...(p.days.get(r.work_date) ?? []), ...(r.stamps ?? [])])].sort());
-      map.set(r.employee_name, p);
-    }
-    const list = [...map.entries()].map(([name, p]) => {
-      // 마지막으로 올린 날 뒤는 아직 모르는 날 — 8시간으로 채우지 않는다
-      const until = [...p.days.keys()].sort().pop();
-      const weeks = computeWeeks(p.days, range.from, range.to, rules, undefined, until, fixesByName.get(name));
-      const allDays = weeks.flatMap((w) => w.days);
-      return {
-        name, branches: [...p.branches].sort(), days: p.days, stamped: hasAnyStamp(p.days), weeks,
-        total: weeks.reduce((s, w) => s + w.total, 0), overtime: weeks.reduce((s, w) => s + w.overtime, 0), evening: weeks.reduce((s, w) => s + w.evening, 0),
-        checks: allDays.filter(needsCheck).length, fixed: allDays.filter((d) => d.fixed).length,
-      };
-    });
-    return list.sort((a, b) => a.branches.join().localeCompare(b.branches.join()) || a.name.localeCompare(b.name));
-  }, [rows, branch, range, rules, fixesByName]);
+  const people = useMemo(() => buildFpPeople(rows, fixesByName, range, rules, branch === "all" ? undefined : branch), [rows, branch, range, rules, fixesByName]);
   const shown = people.filter((p) => p.stamped);
   const quiet = people.filter((p) => !p.stamped);
 

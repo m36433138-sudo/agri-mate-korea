@@ -116,7 +116,7 @@ function LinkMyself() {
   );
 }
 
-/** 홈: 출퇴근 카드 대신 작게 놓는 「출장 위치 공유」 */
+/** 홈에 작게 놓는 「출장 위치 공유」 */
 export function TripShareCard() {
   const { me, meLoading } = useTripShare();
   const { isAdmin, isEmployee } = useUserRole();
