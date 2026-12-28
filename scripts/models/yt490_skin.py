@@ -157,7 +157,7 @@ def relief(p):
     q = np.stack([x, y], -1).reshape(-1, 2)
     d = far(q, FLANGE) * np.where(within(q, FLANGE), 1, -1)
     out += (6.0 * smooth_(-12, 12, d) * smooth_(-90, -210, q[:, 0]) * smooth_(-520, -440, q[:, 0])).reshape(x.shape)
-    return out - 6 * smooth_(974, 968, y) * smooth_(250, 200, np.abs(p[..., 2])) * (x < -560)
+    return out - 6 * smooth_(974, 968, y) * smooth_(178, 96, np.abs(p[..., 2])) * (x < -560)
 
 
 def body(t, y):
@@ -233,7 +233,7 @@ def bonnet():
             out_.append((base[0] * (1 - u) + base[1] * u) * (1 - v) + (base[3] * (1 - u) + base[2] * u) * v)
         return np.array(out_)
     fold_ = [[xy(x, float(LINE1(x)) - d) for x in np.linspace(270, -420, 28)] for d in (-1.5, 1.5, 18, 36)] + [[xy(x, float(LINE2(x)) - d) for x in np.linspace(165, -436, 24)] for d in (-1.5, 1.5, 20, 40)]
-    fold_ += [[(t, y) for y in np.linspace(930, 1340, 16)] for t in (357, 363, 456, 464)] + [[zy(z, y) for z in np.linspace(0, 205, 9)] for y in (975, 967)]
+    fold_ += [[(t, y) for y in np.linspace(930, 1340, 16)] for t in (357, 363, 456, 464)] + [[zy(z, y) for z in np.linspace(0, 176, 9)] for y in (975, 967)]
     fold_ += [[xy(x + k * 5, y - k * 10) for x, y in FLANGE[1:6]] for k in (-1.2, 0, 1.2)]
     n_ = []
     for h, q, r in zip(H, (uvo, lvo), (uvi, lvi)):
@@ -423,7 +423,7 @@ GLYPH = {                                               # 획으로 그린 글�
     "A": (0.74, [[(0.03, 0), (0.37, 0.97), (0.71, 0)], [(0.16, 0.28), (0.58, 0.28)]])}
 
 
-def badge(word="YT5113A", x0=560.0, y0=1510.0, h=46.0):
+def badge(word="YT5113A", x0=440.0, y0=1494.0, h=56.0):
     """옆판의 도톰한 은색 모델 이름. 앱의 모형에는 넣지 않고 홈페이지 사진에만 쓴다."""
     out = []
     for s in (1, -1):                                    # 오른쪽은 뒤집어 찍히지 않게 따로 놓는다
