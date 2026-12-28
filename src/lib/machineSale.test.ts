@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  mistakenSale, restoredNotes,
   daysSince, emptyReturnForm, returnStats, emptySaleForm, returnPayload, returnProblems, returnRefund, suggestedRefund, saleEventLabel, salePayload, saleProblems, saleSummary,
   type ReturnForm, type SaleForm,
 } from "./machineSale";
@@ -99,5 +100,22 @@ describe("판매 실적의 반납", () => {
     expect(s.deduction).toBe(300_000);
     expect(s.list.map((r) => r.event_date)).toEqual(["2026-12-03", "2026-12-01"]);
     expect(returnStats([], "2026-01-01", "2026-12-31")).toMatchObject({ count: 0, refund: 0, deduction: 0 });
+  });
+});
+
+describe("잘못 누른 판매 되돌리기", () => {
+  const h = (event_type: string, event_date: string, created_at: string) => ({ event_type, event_date, created_at });
+  const old = h("trade_in", "2026-03-10", "2026-12-23T09:00"), sale = h("sale", "2026-12-28", "2026-12-28T08:17"), back = h("trade_in", "2026-12-28", "2026-12-28T08:18");
+  it("팔고 그날 바로 다시 들인 기계만 권한다 (순서는 저장한 때로)", () => {
+    expect(mistakenSale([back, sale, old])).toBe(sale);
+    expect(mistakenSale([sale, old])).toBeNull();
+    expect(mistakenSale([old, sale, { ...back, event_date: "2026-12-30" }])).toBeNull();
+    expect(mistakenSale([old, sale, back, h("sale", "2026-12-29", "2026-12-29T10:00")])).toBeNull();
+    expect(mistakenSale([old, sale, back, h("owner_change", "2026-12-29", "2026-12-29T10:00")])).toBe(sale); // 거래가 아닌 기록은 상관없다
+    expect(mistakenSale(undefined)).toBeNull();
+  });
+  it("같이 되돌아오는 칸을 말로 알려 준다", () => {
+    expect(restoredNotes({ storage_location: "강진 얀마", purchase_price: 17000000 })).toEqual(["보관 위치 강진 얀마, 매입가 17,000,000원도 팔기 전대로 돌아와요"]);
+    expect(restoredNotes({ notes: "키 두 개" })).toEqual([]);
   });
 });

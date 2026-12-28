@@ -48,6 +48,8 @@ export type SavedView = {
   /** 「지금 ○○님이 낼 돈」 */
   balance: { name: string; amount: number; customerId: string } | null;
   next: SavedAction[];
+  /** 방금 한 것을 잘못 눌렀을 때 */
+  undo?: SavedAction;
 };
 
 const won = (n: number) => `${Math.round(Math.abs(n)).toLocaleString("ko-KR")}원`;
@@ -97,6 +99,7 @@ export function savedView(f: SavedFacts, can: SavedCan): SavedView {
           ...act(f.buyerId, "거래 원장 보기", ledgerPath(f.ledger?.accountId ?? f.buyerId!)),
           ...act(!buyer, "기계 보기", `/machines/${f.machineId}`),
         ].slice(0, 3),
+        ...(can.machines ? { undo: { label: "잘못 눌렀어요 · 판매 취소", to: `/machines/${f.machineId}?cancelsale=1` } } : {}),
       };
     }
     case "machine_return":

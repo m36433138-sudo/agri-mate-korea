@@ -106,6 +106,25 @@ export const FIXABLE_EVENTS = ["sale", "return", "trade_in", "trade_in_back"];
 export const tradeCustomer = <T,>(h: { event_type: string; from_customer: T | null; to_customer: T | null }): T | null =>
   h.event_type === "sale" || h.event_type === "trade_in_back" ? h.to_customer : h.from_customer;
 
+/* ── 잘못 누른 판매 되돌리기 ─────────────────────────────────────── */
+
+type SaleHist = { event_type: string; event_date: string; created_at: string; price?: number | null };
+/**
+ * 팔았다가 그날 바로 다시 들인 기계: 대개 판매 처리를 잘못 누른 것 (수리하려고 1원에 판 것 포함).
+ * 그대로 두면 입고일이 바뀌고 매입가·보관 위치가 빠지므로 기계 화면이 되돌리기를 권한다. 그 뒤 다른 거래가 있으면 권하지 않는다.
+ */
+export function mistakenSale<T extends SaleHist>(history: T[] | null | undefined): T | null {
+  const rows = (history ?? []).filter((h) => FIXABLE_EVENTS.includes(h.event_type)).sort((a, b) => a.event_date.localeCompare(b.event_date) || a.created_at.localeCompare(b.created_at));
+  const [sale, back] = rows.slice(-2);
+  return back?.event_type === "trade_in" && sale?.event_type === "sale" && sale.event_date === back.event_date ? sale : null;
+}
+export type SaleRestored = { storage_location?: string; purchase_price?: number; notes?: string | null };
+/** 판매하면서 비워졌던 칸 가운데 같이 되돌아오는 것 */
+export const restoredNotes = (r: SaleRestored): string[] => {
+  const got = [r.storage_location && `보관 위치 ${r.storage_location}`, r.purchase_price && `매입가 ${Number(r.purchase_price).toLocaleString("ko-KR")}원`].filter(Boolean);
+  return got.length ? [`${got.join(", ")}도 팔기 전대로 돌아와요`] : [];
+};
+
 /* ── 판매 취소(반납) ─────────────────────────────────────────────── */
 
 /** 판매 뒤 이만큼 지나면 「중고 인수가 맞지 않나요?」라고 묻는다 */

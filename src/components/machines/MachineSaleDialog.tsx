@@ -203,7 +203,7 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
     invalidateUsed(qc);
     if (linkOnly || !showAfterSave({ kind: "machine_sale", machineId: machine.id, tradeInId: r.trade_in_machine_id })) toast.success(linkOnly ? "고객에게 연결했어요" : "판매 처리했어요", {
       description: saleSummary(f, linkOnly) + (costPayload?.purchase_cost != null ? ` · 손익 ${signedWon(profit)}` : ""),
-      ...(r.trade_in_machine_id ? { action: { label: "보상 중고 열기", onClick: () => navigate(`/used-machines?machine=${r.trade_in_machine_id}`) } } : {}),
+      ...(r.trade_in_machine_id ? { action: { label: "보상 중고 열기", onClick: () => navigate(`/used-machines?machine=${r.trade_in_machine_id}`) } } : linkOnly ? {} : { action: { label: "판매 취소", onClick: () => navigate(`/machines/${machine.id}?cancelsale=1`) } }),
     });
     onOpenChange(false);
     onSold?.(r);

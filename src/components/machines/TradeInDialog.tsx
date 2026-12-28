@@ -28,7 +28,7 @@ type Machine = { id: string; model_name: string; serial_number: string | null; s
  * 중고 인수: 손님 기계를 우리 재고(중고)로 받는다.
  * 새 기계를 팔면서 받는 일이 많아서, 같이 파는 기계가 있는지 물어보고 그 판매의 보상 중고로 잇는다 (나중에 이어도 된다).
  */
-export function TradeInDialog({ open, onOpenChange, machine }: { open: boolean; onOpenChange: (v: boolean) => void; machine: Machine }) {
+export function TradeInDialog({ open, onOpenChange, machine, onCancelSale }: { open: boolean; onOpenChange: (v: boolean) => void; machine: Machine; /** 판매를 잘못 누른 거면 여기서 바로 판매 취소로 */ onCancelSale?: () => void }) {
   const qc = useQueryClient();
   const today = todayKst();
   const [form, setForm] = useState({ price: "", date: today, notes: "" });
@@ -92,10 +92,13 @@ export function TradeInDialog({ open, onOpenChange, machine }: { open: boolean; 
           </DialogHeader>
           <div className="space-y-4">
             {soldDays != null && soldDays <= RETURN_SUGGEST_DAYS && (
-              <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
+              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
+                <p>
                 {soldDays === 0 ? "오늘" : `${soldDays}일 전에`} 판 기계예요. 「중고 인수」는 <b>이 기계</b>를 손님에게서 되사 올 때 써요.
-                손님이 타던 <b>다른 기계</b>를 받은 거면 판매 처리할 때 「보상 중고」에 넣고, 판매를 물리는 거면 「판매 취소(반납)」를 써 주세요. 잘못 넣은 판매는 판매 이력 줄의 ⋯에서 지워요.
-              </p>
+                손님이 타던 <b>다른 기계</b>를 받은 거면 판매 처리할 때 「보상 중고」에 넣어 주세요.
+                </p>
+                {onCancelSale && <Button type="button" size="sm" variant="outline" className="mt-2 text-foreground" onClick={() => { onOpenChange(false); onCancelSale(); }}>판매를 잘못 눌렀거나 물리는 거예요</Button>}
+              </div>
             )}
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1"><Label htmlFor="trade-in-date" className="text-xs">인수일 *</Label>
