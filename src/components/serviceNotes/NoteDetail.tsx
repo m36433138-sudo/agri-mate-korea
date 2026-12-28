@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useUserRole } from "@/hooks/useUserRole";
-import { bookLink } from "@/lib/knowledge";
+import { bookLink, pickPicture } from "@/lib/knowledge";
 import { noteBlocks, noteViews, spotsOf } from "@/lib/noteText";
 import { bookName, docOfBook, noteTitle, type ShownNote } from "@/lib/serviceNotes";
 import { cn } from "@/lib/utils";
@@ -25,7 +25,7 @@ export function NoteDetail({ n, className }: { n: ShownNote; className?: string 
   const views = useMemo(() => noteViews(n.views), [n.views]), blocks = useMemo(() => noteBlocks(n.body), [n.body]);
   const files = usePageFiles(doc?.id, views.map((v) => v.p));
   const own = views.flatMap((view) => { const file = files?.get(view.p); return file ? [{ view, file }] : []; });
-  const { data: urls } = useSignedPaths(own.map((s) => s.file.image_path));
+  const { data: urls } = useSignedPaths(own.flatMap(({ file: f }) => (f.clean_path ? [f.clean_path, f.image_path] : [f.image_path])));
   const box = useRef<HTMLDivElement>(null);
   if (editing) return <NoteEdit n={n} onClose={() => setEditing(false)} />;
   const shown = own.map((s) => s.view);
@@ -38,7 +38,7 @@ export function NoteDetail({ n, className }: { n: ShownNote; className?: string 
   };
   return (
     <div className={cn("space-y-3", className)}>
-      {doc && own.length > 0 && <div ref={box} className="scroll-mt-20"><NotePicture title={noteTitle(n)} docId={doc.id} lit={lit} onView={() => { setWire(null); setLit(null); }} shots={own.map((s) => ({ ...s, url: urls?.get(s.file.image_path) }))} /></div>}
+      {doc && own.length > 0 && <div ref={box} className="scroll-mt-20"><NotePicture title={noteTitle(n)} docId={doc.id} lit={lit} onView={() => { setWire(null); setLit(null); }} shots={own.map((s) => ({ ...s, url: urls && pickPicture(s.file, urls), scan: s.file.clean_path ? urls?.get(s.file.image_path) : undefined }))} /></div>}
       <NoteText blocks={blocks} wires={wires} />
       {n.from && <p className="text-xs text-amber-700 dark:text-amber-300">{n.from} 책의 내용이에요. 배치는 거의 같지만 압력·저항·번호 같은 값은 이 기계의 책으로 확인하세요.</p>}
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">

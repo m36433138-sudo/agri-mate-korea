@@ -7,6 +7,7 @@ import { Slider } from "@/components/ui/slider";
 import { MoreMenu } from "@/components/page/MoreMenu";
 import { spreadAt, spreadLabel, tocIndexAt, turnTo, type BookDoc } from "@/lib/knowledge";
 import { useReaderSource, type ReaderSource } from "./knowledgeData";
+import { OriginalToggle } from "./OriginalToggle";
 import { PageStage, type StageHandle } from "./PageStage";
 import { ReaderPanel, type PanelTab } from "./ReaderPanel";
 
@@ -41,6 +42,7 @@ export function BookReader({ doc, page, onPage, onClose, startQuery = "" }: { do
   const [zoom, setZoom] = useState(1);
   const [peek, setPeek] = useState<number | null>(null);
   const [typing, setTyping] = useState<string | null>(null);
+  const [original, setOriginal] = useState(false);
   const area = useRef<HTMLDivElement | null>(null);
   const setArea = useCallback((el: HTMLDivElement | null) => { area.current = el; if (el) setWide(el.clientWidth >= 760 && el.clientWidth > el.clientHeight); }, []);
   useEffect(() => {
@@ -93,6 +95,7 @@ export function BookReader({ doc, page, onPage, onClose, startQuery = "" }: { do
               <>
                 {source.indexed && <Button variant="ghost" size="icon" className="h-11 w-11 rounded-full" onClick={() => setPanel(panel === "find" ? null : "find")} aria-label="이 책에서 찾기"><Search className="h-5 w-5" /></Button>}
                 <Button variant="ghost" size="icon" className="h-11 w-11 rounded-full" onClick={() => setPanel(panel && panel !== "find" ? null : source.toc.length ? "toc" : "pages")} aria-label="목차와 쪽 모아 보기"><LayoutGrid className="h-5 w-5" /></Button>
+                {shown.some((n) => source.clean(n)) && <OriginalToggle on={original} onChange={setOriginal} />}
                 {canDouble && (
                   <Button variant="ghost" size="icon" className="h-11 w-11 rounded-full" onClick={toggleDouble} aria-label={double ? "한 쪽씩 보기" : "두 쪽 펼쳐 보기"} title={double ? "한 쪽씩 보기" : "두 쪽 펼쳐 보기"}>
                     {double ? <Square className="h-5 w-5" /> : <BookOpen className="h-5 w-5" />}
@@ -113,7 +116,7 @@ export function BookReader({ doc, page, onPage, onClose, startQuery = "" }: { do
           <div className="relative flex min-h-0 flex-1">
             {source && panel && <ReaderPanel source={source} docId={doc.id} tab={panel} setTab={setPanel} shown={shown} onGo={goFromPanel} onClose={() => setPanel(null)} query={query} setQuery={setQuery} />}
             <div ref={setArea} className="relative min-w-0 flex-1">
-              {source && count > 0 && <PageStage ref={stage} source={source} page={now} double={double} onPage={go} onZoom={setZoom} />}
+              {source && count > 0 && <PageStage ref={stage} source={source} page={now} double={double} original={original} onPage={go} onZoom={setZoom} />}
               {!source && !error && <Loader2 className="absolute left-1/2 top-1/2 h-7 w-7 -translate-x-1/2 -translate-y-1/2 animate-spin text-muted-foreground" />}
               {(error || (source && count === 0)) && <p className="absolute inset-x-6 top-1/3 text-center text-sm text-muted-foreground">{error ?? "아직 올라온 쪽이 없어요."}</p>}
             </div>

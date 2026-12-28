@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { BookOpen, ImageOff, Loader2, Maximize2, X } from "lucide-react";
 import { ZoomPane } from "@/components/diagrams/ZoomPane";
+import { OriginalToggle } from "@/components/knowledge/OriginalToggle";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { bookLink } from "@/lib/knowledge";
@@ -9,7 +10,7 @@ import type { NoteView } from "@/lib/noteText";
 import { cn } from "@/lib/utils";
 import type { PageFile } from "./serviceNoteData";
 
-type Shot = { view: NoteView; file: PageFile; url: string | undefined };
+type Shot = { view: NoteView; file: PageFile; url: string | undefined; /** 선명하게 다시 그린 쪽의 스캔한 원래 그림 */ scan?: string };
 /** 그림에서 지금 짚은 곳: 몇 번째 그림의 어느 표시들 */
 export type Lit = { view: number; at: number[] } | null;
 
@@ -89,7 +90,8 @@ function Names({ shots, at, onPick, className }: { shots: Shot[]; at: number; on
 }
 
 function PictureDialog({ shots, at, onPick, on, title, docId, onClose }: { shots: Shot[]; at: number; onPick: (i: number) => void; on: readonly number[]; title: string; docId: string; onClose: () => void }) {
-  const { view, file, url } = shots[at], [x, y, w, h] = view.b;
+  const [original, setOriginal] = useState(false);
+  const { view, file, scan } = shots[at], [x, y, w, h] = view.b, url = (original && scan) || shots[at].url;
   // 처음에는 자료의 그 자리를 당겨 보이고, 손으로 쪽 전체를 돌아다닐 수 있다
   const focus = { key: `${at}`, area: { x, y, w, h }, fill: 1 };
   return (
@@ -100,6 +102,7 @@ function PictureDialog({ shots, at, onPick, on, title, docId, onClose }: { shots
             <DialogTitle className="truncate text-base">{title}</DialogTitle>
             <DialogDescription className="truncate text-xs">두 손가락으로 키우고 밀어서 볼 수 있어요</DialogDescription>
           </div>
+          {scan && <OriginalToggle on={original} onChange={setOriginal} />}
           <Button type="button" variant="ghost" size="icon" className="h-11 w-11 shrink-0 rounded-full" aria-label="닫기" onClick={onClose}><X className="h-5 w-5" /></Button>
         </header>
         <Names shots={shots} at={at} onPick={onPick} className="border-b px-2 py-1.5" />

@@ -3518,6 +3518,7 @@ export type Database = {
       knowledge_pages: {
         Row: {
           claimed_at: string | null
+          clean_path: string | null
           content: string
           content_from: string
           created_at: string
@@ -3537,6 +3538,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           claimed_at?: string | null
+          clean_path?: string | null
           content?: string
           content_from?: string
           created_at?: string
@@ -3555,6 +3557,7 @@ export type Database = {
         }
         Update: {
           claimed_at?: string | null
+          clean_path?: string | null
           content?: string
           content_from?: string
           created_at?: string

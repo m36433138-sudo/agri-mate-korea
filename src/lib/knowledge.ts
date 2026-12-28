@@ -40,6 +40,13 @@ export const READ_KRW = 1.5;
 const pad = (n: number) => String(n).padStart(4, "0");
 export const pagePath = (docId: string, n: number, ext: string) => `books/${docId}/p${pad(n)}.${ext}`;
 export const pageThumbPath = (docId: string, n: number) => `books/${docId}/t${pad(n)}.jpg`;
+/** 흐린 배선도·회로도를 선명하게 다시 그린 그림 */
+export const cleanPagePath = (docId: string, n: number) => `books/${docId}/c${pad(n)}.webp`;
+
+/** 이 쪽에 보일 그림 주소: 선명하게 다시 그린 것이 먼저, 「원본」이거나 그 그림을 못 받으면 스캔한 그대로 */
+export function pickPicture(p: { image_path: string; clean_path: string | null }, urls: ReadonlyMap<string, string>, original = false): string | undefined {
+  return (!original && p.clean_path ? urls.get(p.clean_path) : undefined) ?? urls.get(p.image_path);
+}
 
 /** PDF 글자 조각 → 줄이 있는 글. DB가 못 받는 글자(널·짝 잃은 글자)는 뺀다 */
 export function joinPageText(items: { str?: string; hasEOL?: boolean }[]): string {

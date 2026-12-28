@@ -98,9 +98,9 @@ export async function uploadPages(docId: string, supplier: PageSupplier, onTick:
 export async function deleteBook(doc: { id: string; format: string; file_path: string }): Promise<void> {
   let paths = [doc.file_path];
   if (doc.format === "book") {
-    const rows = await fetchAllRows<{ image_path: string; thumb_path: string | null }>((a, b) =>
-      db.from("knowledge_pages").select("image_path, thumb_path").eq("document_id", doc.id).order("page_no").range(a, b));
-    paths = rows.flatMap((r) => [r.image_path, r.thumb_path]).filter((p): p is string => !!p);
+    const rows = await fetchAllRows<{ image_path: string; thumb_path: string | null; clean_path: string | null }>((a, b) =>
+      db.from("knowledge_pages").select("image_path, thumb_path, clean_path").eq("document_id", doc.id).order("page_no").range(a, b));
+    paths = rows.flatMap((r) => [r.image_path, r.thumb_path, r.clean_path]).filter((p): p is string => !!p);
   }
   for (let i = 0; i < paths.length; i += 200) {
     const { error } = await supabase.storage.from(BOOK_BUCKET).remove(paths.slice(i, i + 200));
