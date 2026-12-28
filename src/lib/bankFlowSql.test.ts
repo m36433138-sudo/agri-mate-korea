@@ -114,7 +114,11 @@ describe.skipIf(!hasFullDb)("통장 돈 제자리 찾기 (0146)", () => {
     expect((await db.as(ADMIN, "SELECT amount FROM bank_transactions WHERE id = $1", [t.id]))).toHaveLength(1);
     expect((await db.as(CLERK, "SELECT bank_outflow_options() r"))[0].r.habits.filter((h: Row) => h.kind === "payroll")).toEqual([]);
     const out = (await db.as(CLERK, "SELECT bank_flow_export('2026-11-01', '2026-11-30') r"))[0].r;
-    expect(out.rows.find((r: Row) => r.kind === "payroll")).toMatchObject({ amount: 2_700_000, party: "", n: 1 });
+    expect(JSON.stringify(out)).not.toMatch(/2700000|직원C/); // 그날 한 사람뿐이면 합계가 곧 그 사람 월급
+    expect(out.payroll_hidden).toBe(1);
+    const full = (await db.as(ADMIN, "SELECT bank_flow_export('2026-11-01', '2026-11-30') r"))[0].r;
+    expect(full.rows.find((r: Row) => r.kind === "payroll")).toMatchObject({ amount: 2_700_000, party: "", n: 1 });
+    expect(full.payroll_hidden).toBe(0);
     // 같은 이름이 다시 나오면 추천은 해 준다 (그 줄에 이미 이름이 보이므로)
     const t2 = await tx("out", 2_700_000, "2026-12-24", "직원C");
     expect((await db.as(CLERK, "SELECT bank_outflow_options() r"))[0].r.habits.filter((h: Row) => h.kind === "payroll")).toHaveLength(1);
@@ -193,6 +197,8 @@ describe.skipIf(!hasFullDb)("통장 돈 제자리 찾기 (0146)", () => {
     await mix(CLERK, t.id, [{ kind: "payroll", amount: 4_000_000, period: "2026-10", target_source: "payroll", target_ref: run }]);
     await mix(CLERK, t2.id, [{ kind: "tax", label: "국민연금", period: "2026-10", amount: 360_000, target_source: "payroll", target_ref: remit }]);
     expect(await paid()).toBe(3);
+    // 한꺼번에 보낸 이체는 한 사람 금액이 아니므로 세무사 자료에 합계로 나간다
+    expect((await db.as(CLERK, "SELECT bank_flow_export('2026-11-02', '2026-11-02') r"))[0].r).toMatchObject({ rows: [{ kind: "payroll", amount: 4_000_000, party: "" }], payroll_hidden: 0 });
     await revert(t.id); await revert(t2.id);
     expect(await paid()).toBe(0);
     await db.exec("DELETE FROM payroll_remits; DELETE FROM payroll_runs; DELETE FROM bank_target_sources");

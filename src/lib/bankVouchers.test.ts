@@ -47,5 +47,6 @@ describe("통장 전표", () => {
     expect(new Set(BANK_ACCOUNT_DEFAULTS.map((d) => d.key)).size).toBe(BANK_ACCOUNT_DEFAULTS.length);
     expect(JSON.stringify(bankGuideRows(null, []))).toContain("불러오지 못해");
     expect(JSON.stringify(bankGuideRows(normalizeFlow({ pending: 3 }), []))).toContain("3건은 전표가 없어요");
+    expect(JSON.stringify(bankGuideRows(normalizeFlow({ payroll_hidden: 2 }), []))).toContain("한 사람 금액이 드러나서");
   });
 });

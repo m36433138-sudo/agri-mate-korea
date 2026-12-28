@@ -16,6 +16,8 @@ export type BankFlow = {
   advances: { d: string; customer: string; amount: number; method: string; purpose: string }[];
   refunds: { d: string; customer: string; amount: number; method: string }[];
   pending: number; loans_by_hand: number; bills_by_hand: number;
+  /** 한 사람 월급이라 급여를 못 보는 사람에게는 뺀 줄 수 */
+  payroll_hidden: number;
 };
 
 const arr = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
@@ -27,7 +29,7 @@ export function normalizeFlow(raw: unknown): BankFlow {
     transfers: arr<BankFlow["transfers"][number]>(r.transfers).map((x) => ({ ...x, amount: n0(x.amount) })),
     advances: arr<BankFlow["advances"][number]>(r.advances).map((x) => ({ ...x, amount: n0(x.amount) })),
     refunds: arr<BankFlow["refunds"][number]>(r.refunds).map((x) => ({ ...x, amount: n0(x.amount) })),
-    pending: n0(r.pending), loans_by_hand: n0(r.loans_by_hand), bills_by_hand: n0(r.bills_by_hand),
+    pending: n0(r.pending), loans_by_hand: n0(r.loans_by_hand), bills_by_hand: n0(r.bills_by_hand), payroll_hidden: n0(r.payroll_hidden),
   };
 }
 
@@ -157,6 +159,7 @@ export const bankAccountSheetRows = (map: AccountMap): Record<string, string>[] 
 export function bankGuideRows(flow: BankFlow | null, vouchers: Voucher[]): Record<string, string | number>[] {
   if (!flow) return [{ 항목: "통장 전표", 내용: "통장 자료를 불러오지 못해 카드대금·월급·세금·대출·이체·계약금 전표가 빠져 있어요" }];
   const rows: [string, string | number][] = [["통장·계약금 전표", `${vouchers.filter(isBankVoucher).length}건 (카드대금·월급·세금·대출·어음·이체·계약금·대표 돈)`]];
+  if (flow.payroll_hidden) rows.push(["빠진 월급 전표", `${flow.payroll_hidden}건은 한 사람 금액이 드러나서 뺐어요. 급여를 보는 사람이 내려받으면 들어가요`]);
   if (flow.pending) rows.push(["정리 안 한 통장 거래", `${flow.pending}건은 전표가 없어요. 통장·자금에서 먼저 정리해 주세요`]);
   if (flow.loans_by_hand) rows.push(["손으로 적은 대출 기록", `${flow.loans_by_hand}건은 통장과 안 이어져 전표가 없어요`]);
   if (flow.bills_by_hand) rows.push(["손으로 표시한 어음 결제", `${flow.bills_by_hand}건은 통장과 안 이어져 전표가 없어요`]);

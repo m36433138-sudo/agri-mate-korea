@@ -183,6 +183,7 @@ export function TaxExportBoard() {
             <Note>매입매출 {sum.vatVouchers.toLocaleString("ko-KR")}건(부가세 신고용), 일반전표 {sum.generalVouchers.toLocaleString("ko-KR")}건(입금·할인·대물·환불·출금·부가세 없는 지출·통장에서 정리한 돈). 분개장 시트는 둘을 합친 확인용이에요.</Note>
             {sum.flags.map((x) => <Warn key={x.label}>{x.label} {x.n.toLocaleString("ko-KR")}건 — {FLAG_HINT[x.label] ?? BANK_FLAG_HINT[x.label] ?? "엑셀 「확인」 칸을 보고 세무사와 맞춰 주세요."}</Warn>)}
             {flow.error && <Warn>통장 자료를 못 불러와서 카드대금·월급·세금·대출·이체·계약금 전표가 빠져 있어요: {(flow.error as Error).message}</Warn>}
+            {!!flow.data?.payroll_hidden && <Warn>월급 전표 {flow.data.payroll_hidden.toLocaleString("ko-KR")}건은 한 사람 금액이 드러나서 뺐어요. 세무사에게 보낼 엑셀은 급여를 보는 사람이 내려받아 주세요.</Warn>}
             {!!flow.data?.pending && <Warn>아직 정리하지 않은 통장 거래가 {flow.data.pending.toLocaleString("ko-KR")}건 있어요. 전표에 안 들어가니 통장·자금에서 먼저 정리해 주세요.</Warn>}
             {!!flow.data && flow.data.loans_by_hand + flow.data.bills_by_hand > 0 && <Warn>통장과 잇지 않고 손으로 적은 대출 기록 {flow.data.loans_by_hand}건, 어음 결제 {flow.data.bills_by_hand}건은 전표가 없어요. 통장·자금에서 그 돈을 정리하면 이어져요.</Warn>}
             <Note>세금계산서·카드·현금영수증을 실제로 끊었는지는 CSGM에 없어서 매출은 과세 11 / 영세 12 / 면세 13으로만 나눠요. 세무사가 증빙에 맞게 유형을 고쳐요.</Note>

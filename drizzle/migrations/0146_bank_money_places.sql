@@ -1264,10 +1264,16 @@ END $function$;
 -- 거래처 출금·지출·고객 입금은 accounting_export 에 이미 있으니 뺀다. 월급은 이름 없이 날짜·통장별 합계만.
 CREATE OR REPLACE FUNCTION public.bank_flow_export(p_from date, p_to date)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE _pay jsonb; _sees boolean := public._bank_sees_payroll(); _staff text[] := ARRAY(SELECT e.name FROM public.employees e WHERE char_length(e.name) > 1);
 BEGIN
   IF NOT public._can_view_accounting() THEN RAISE EXCEPTION '세무·마감 권한이 있어야 볼 수 있어요'; END IF;
   IF p_from IS NULL OR p_to IS NULL OR p_to < p_from THEN RAISE EXCEPTION '기간을 확인해 주세요'; END IF;
   IF p_to - p_from > 400 THEN RAISE EXCEPTION '한 번에 1년까지만 볼 수 있어요'; END IF;
+  -- 월급은 날짜·통장별 합계만. 그날 한 번뿐이고 한꺼번에 보낸 이체로 보이지 않으면 그 합계가 곧 한 사람 금액이므로 급여를 못 보는 사람에게는 뺀다
+  SELECT coalesce(jsonb_agg(to_jsonb(g) || jsonb_build_object('one', g.n = 1 AND NOT (g.who ~ '급여|월급|상여|대량|일괄' AND NOT EXISTS (SELECT 1 FROM unnest(_staff) s WHERE strpos(g.who, s) > 0)))), '[]'::jsonb) INTO _pay FROM (
+    SELECT t.tx_date d, t.direction dir, a.period, b.nickname account, max(co.company_name) company, sum(a.amount)::bigint amount, count(DISTINCT t.id)::int n, max(coalesce(t.counterparty, t.description, '')) who
+      FROM public.bank_tx_allocations a JOIN public.bank_transactions t ON t.id = a.transaction_id JOIN public.bank_accounts b ON b.id = t.bank_account_id LEFT JOIN public.companies co ON co.id = b.company_id
+     WHERE t.tx_date BETWEEN p_from AND p_to AND t.match_status = 'matched' AND a.kind = 'payroll' GROUP BY t.tx_date, t.direction, a.period, b.id, b.nickname) g;
   RETURN jsonb_build_object(
     'rows', coalesce((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.d, x.dir, x.kind, x.amount DESC) FROM (
         SELECT t.tx_date d, t.direction dir, a.kind, a.amount::bigint amount, a.fee::bigint fee, a.label, a.period, a.note, coalesce(t.counterparty, t.description, '') party,
@@ -1278,9 +1284,9 @@ BEGIN
           LEFT JOIN public.vendors v ON v.id = a.vendor_id LEFT JOIN public.company_cards k ON k.id = a.card_id
          WHERE t.tx_date BETWEEN p_from AND p_to AND t.match_status = 'matched' AND a.kind NOT IN ('customer', 'vendor', 'expense', 'payroll')
         UNION ALL
-        SELECT t.tx_date, t.direction, 'payroll', sum(a.amount)::bigint, 0, NULL, a.period, NULL, '', b.nickname, max(co.company_name), NULL, NULL, NULL, NULL, NULL, NULL, false, count(*)::int
-          FROM public.bank_tx_allocations a JOIN public.bank_transactions t ON t.id = a.transaction_id JOIN public.bank_accounts b ON b.id = t.bank_account_id LEFT JOIN public.companies co ON co.id = b.company_id
-         WHERE t.tx_date BETWEEN p_from AND p_to AND t.match_status = 'matched' AND a.kind = 'payroll' GROUP BY t.tx_date, t.direction, a.period, b.id, b.nickname) x), '[]'::jsonb),
+        SELECT (g->>'d')::date, g->>'dir', 'payroll', (g->>'amount')::bigint, 0, NULL, g->>'period', NULL, '', g->>'account', g->>'company', NULL, NULL, NULL, NULL, NULL, NULL, false, (g->>'n')::int
+          FROM jsonb_array_elements(_pay) g WHERE _sees OR NOT (g->>'one')::boolean) x), '[]'::jsonb),
+    'payroll_hidden', (SELECT count(*) FROM jsonb_array_elements(_pay) g WHERE NOT _sees AND (g->>'one')::boolean),
     'transfers', coalesce((SELECT jsonb_agg(jsonb_build_object('d', t.tx_date, 'amount', t.amount, 'from', f.nickname, 'to', g.nickname, 'inter', t.inter_company, 'from_company', cf.company_name, 'to_company', cg.company_name) ORDER BY t.tx_date, t.amount DESC)
         FROM public.bank_transactions t JOIN public.bank_accounts f ON f.id = t.bank_account_id JOIN public.bank_accounts g ON g.id = t.to_account_id
         LEFT JOIN public.companies cf ON cf.id = f.company_id LEFT JOIN public.companies cg ON cg.id = g.company_id
