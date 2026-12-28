@@ -3,11 +3,11 @@ import { finishOf } from "@/lib/finish";
 import { SPREAD } from "./studio";
 
 /**
- * 재질들이 같이 보는 값. uShade: 틈새가 어두운 정도를 적어 둔 그림(shade.ts), uTurn: 사진관 조명이 돌아간 각도(cos, sin), uAbout: 보이는 것의 가운데와 1/등까지의 거리, uStand: 바닥의 높이와 1/바닥에서 가려진 넓이(0이면 바닥 없음),
+ * 재질들이 같이 보는 값. uShade: 틈새가 어두운 정도를 적어 둔 그림(shade.ts), uTurn: 사진관 조명이 돌아간 각도(cos, sin), uAbout: 보이는 것의 가운데와 1/등까지의 거리, uStand: 바닥의 높이와 1/바닥에서 가려진 넓이(0이면 바닥 없음), uGlare: 비친 등을 누르는 정도(내려다볼수록 세게),
  * uSpread·uFloor: 그림자 없이 넓게 퍼지는 빛 · 바닥에서 되비치는 빛(studio.ts), uSoft: 멈췄을 때 사방의 빛을 그림자까지 모아 둔 그림(still.ts), uFine: 그 그림을 쓴다
  */
-export type Shared = { uShade: { value: Texture | null }; uShadeOn: { value: number }; uPixel: { value: Vector2 }; uTurn: { value: Vector2 }; uAbout: { value: Vector4 }; uStand: { value: Vector2 }; uSpread: { value: Vector3[] }; uFloor: { value: Vector3[] }; uSoft: { value: Texture | null }; uFine: { value: number } };
-export const newShared = (): Shared => ({ uShade: { value: null }, uShadeOn: { value: 0 }, uPixel: { value: new Vector2(1, 1) }, uTurn: { value: new Vector2(1, 0) }, uAbout: { value: new Vector4(0, 0, 0, 0.3) }, uStand: { value: new Vector2(0, 0) }, uSpread: { value: SPREAD.rest }, uFloor: { value: SPREAD.floor }, uSoft: { value: null }, uFine: { value: 0 } });
+export type Shared = { uShade: { value: Texture | null }; uShadeOn: { value: number }; uPixel: { value: Vector2 }; uTurn: { value: Vector2 }; uAbout: { value: Vector4 }; uStand: { value: Vector2 }; uGlare: { value: number }; uSpread: { value: Vector3[] }; uFloor: { value: Vector3[] }; uSoft: { value: Texture | null }; uFine: { value: number } };
+export const newShared = (): Shared => ({ uShade: { value: null }, uShadeOn: { value: 0 }, uPixel: { value: new Vector2(1, 1) }, uTurn: { value: new Vector2(1, 0) }, uAbout: { value: new Vector4(0, 0, 0, 0.3) }, uStand: { value: new Vector2(0, 0) }, uGlare: { value: 0 }, uSpread: { value: SPREAD.rest }, uFloor: { value: SPREAD.floor }, uSoft: { value: null }, uFine: { value: 0 } });
 
 const srgb = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
 /** 점마다 재질 값을 적는다. 색이 몇 가지뿐이라 같은 색은 한 번만 가린다 */
@@ -59,7 +59,8 @@ vec3 mirrored(vec3 view, vec3 n, float rough, vec3 at) {
     vec2 hit = at.xz - uAbout.xz + r.xz * (at.y - uStand.x) / max(-r.y, 0.02);
     under = mix(1.0, mix(0.22, 1.0, smoothstep(0.25, 1.0, length(hit) * uStand.y)), smoothstep(0.0, 0.25, -r.y));
   }
-  return textureLod(envMap, toRoom(normalize(r + (at - uAbout.xyz) * uAbout.w)), roughnessToMip(rough)).rgb * under;
+  vec3 c = textureLod(envMap, toRoom(normalize(r + (at - uAbout.xyz) * uAbout.w)), roughnessToMip(rough)).rgb * under;
+  return c / (1.0 + max(0.0, c.g - 1.0) * uGlare);
 }
 `;
 
@@ -74,7 +75,7 @@ export function real(m: MeshStandardMaterial, shared: Shared, finish = true, cle
       .replace("#include <common>", `#include <common>\n${finish ? "attribute vec4 finish; varying vec4 vFinish;" : ""}\nvarying vec3 vSpot; varying vec3 vAt;`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>\n${finish ? "vFinish = finish;" : ""}\nvSpot = (modelMatrix * vec4(position, 0.0)).xyz; vAt = (modelMatrix * vec4(position, 1.0)).xyz;`);
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>\nuniform sampler2D uShade; uniform float uShadeOn; uniform vec2 uPixel;\n${finish ? "varying vec4 vFinish;" : ""}\nvarying vec3 vSpot; varying vec3 vAt;\n${NOISE}`)
+      .replace("#include <common>", `#include <common>\nuniform sampler2D uShade; uniform float uShadeOn; uniform vec2 uPixel; uniform float uGlare;\n${finish ? "varying vec4 vFinish;" : ""}\nvarying vec3 vSpot; varying vec3 vAt;\n${NOISE}`)
       .replace("#include <envmap_physical_pars_fragment>", `#include <envmap_physical_pars_fragment>\n${STUDIO}`)
       .replace("#include <color_fragment>", /* glsl */`#include <color_fragment>
         vec4 nook = mix(vec4(1.0, 0.5, 0.0, 0.0), texture2D(uShade, gl_FragCoord.xy * uPixel), uShadeOn);
@@ -89,6 +90,7 @@ export function real(m: MeshStandardMaterial, shared: Shared, finish = true, cle
         pane = 1.0 - step(0.1, vFinish.x);
         // 겉칠: 칠한 판에는 두껍게, 검은 틀과 플라스틱에는 얇게
         coat = (1.0 - vFinish.y) * mix(mix(1.0, 0.2, smoothstep(0.3, 0.4, vFinish.x)), 0.0, smoothstep(0.44, 0.54, vFinish.x)) * (1.0 - pane);
+        diffuseColor.rgb *= 1.0 - (0.16 + 0.6 * uGlare) * smoothstep(0.5, 0.9, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)));   // 흰 판도 굴곡이 보이게
         diffuseColor.rgb *= 1.0 + clamp(rim, 0.0, 1.0) * 0.15;` : ""}`)
       .replace("#include <roughnessmap_fragment>", finish ? "float roughnessFactor = clamp(vFinish.x + (wide - 0.5) * 0.22 * vFinish.z, 0.02, 1.0);" : "#include <roughnessmap_fragment>")
       .replace("#include <metalnessmap_fragment>", finish ? "float metalnessFactor = vFinish.y;" : "#include <metalnessmap_fragment>")
@@ -114,7 +116,8 @@ export function real(m: MeshStandardMaterial, shared: Shared, finish = true, cle
           seen = clamp(part * 1.5, 0.0, 1.0);
           irradiance = got + floorLight * open * clamp(part * 2.0, 0.15, 1.0); fine = 1.0;
         }`}
-        radiance = mirrored(geometryViewDir, geometryNormal, material.roughness, vAt);`)
+        radiance = mirrored(geometryViewDir, geometryNormal, material.roughness, vAt);
+        radiance /= 1.0 + max(0.0, radiance.g - 0.6) * uGlare * 4.0 * metalnessFactor;`)
       .replace("#include <aomap_fragment>", /* glsl */`
         // 등이 비치는 것은 환경 그림(반사)이 맡으므로 해의 반짝임은 뺀다
         reflectedLight.directSpecular = vec3(0.0);
@@ -131,7 +134,8 @@ export function real(m: MeshStandardMaterial, shared: Shared, finish = true, cle
         if (pane > 0.5) {
           float f = 0.04 + 0.96 * graze;
           vec3 shine = mirrored(geometryViewDir, geometryNormal, 0.03, vAt) * f;
-          diffuseColor.a = clamp(max(1.0 - 0.52 * (1.0 - f), max(shine.r, max(shine.g, shine.b))), 0.0, 0.96);
+          shine *= (1.0 - 2.2 * uGlare) * 0.4 / max(0.4, max(shine.r, max(shine.g, shine.b)));   // 큰 등이 비쳐도 속의 좌석은 보이게
+          diffuseColor.a = clamp(max(1.0 - 0.68 * (1.0 - f), max(shine.r, max(shine.g, shine.b))), 0.0, 0.96);
           outgoingLight = (shine + vec3(0.004, 0.006, 0.007)) / diffuseColor.a;
         } else diffuseColor.a = 1.0;
         #include <opaque_fragment>`);

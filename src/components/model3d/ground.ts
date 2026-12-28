@@ -1,4 +1,4 @@
-import { AddEquation, CustomBlending, Group, HalfFloatType, LinearFilter, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshLambertMaterial, OneFactor, OrthographicCamera, PlaneGeometry, ShaderMaterial, ShadowMaterial, WebGLRenderTarget, type Box3, type Scene, type WebGLRenderer } from "three";
+import { AddEquation, CustomBlending, Group, HalfFloatType, LinearFilter, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshLambertMaterial, OneFactor, OrthographicCamera, PlaneGeometry, ShaderMaterial, ShadowMaterial, Vector2, WebGLRenderTarget, type Box3, type Scene, type WebGLRenderer } from "three";
 import { SOLID } from "./shade";
 
 /** 바닥이 받는 빛을 모을 때만 보이는 층 */
@@ -35,9 +35,9 @@ export class Ground {
 
   constructor(private renderer: WebGLRenderer) {
     this.caught = new ShaderMaterial({
-      uniforms: { map: { value: this.light.texture }, full: { value: 1 } }, transparent: true, depthWrite: false,
+      uniforms: { map: { value: this.light.texture }, full: { value: 1 }, view: { value: new Vector2(1, 1) } }, transparent: true, depthWrite: false,
       vertexShader: "varying vec2 at; void main() { at = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-      fragmentShader: /* glsl */`uniform sampler2D map; uniform float full; varying vec2 at;
+      fragmentShader: /* glsl */`uniform sampler2D map; uniform float full; uniform vec2 view; varying vec2 at;
         // 밝은 가장자리일수록 넓게 번지게 읽는다: 한 방향씩 비춘 그림자의 층이 보이지 않고, 바퀴가 닿은 곳은 또렷하다
         float lit(float r) {
           vec2 s = vec2(0.0);
@@ -46,7 +46,9 @@ export class Ground {
         }
         void main() {
           float wide = lit(0.045), got = mix(lit(0.008), wide, smoothstep(0.15, 0.6, wide));
-          gl_FragColor = vec4(0.03, 0.035, 0.045, 0.9 * clamp(1.0 - got * 1.05, 0.0, 1.0) * (1.0 - smoothstep(0.2, 0.46, length(at))));
+          // 칸의 가장자리에서 그늘이 뚝 잘려 보이지 않게
+          vec2 side = min(gl_FragCoord.xy, view - gl_FragCoord.xy) / view.y;
+          gl_FragColor = vec4(0.03, 0.035, 0.045, 0.9 * clamp(1.0 - got * 1.05, 0.0, 1.0) * (1.0 - smoothstep(0.2, 0.46, length(at))) * smoothstep(0.0, 0.14, min(side.x, side.y)));
         }`,
     });
     // 가까울수록 짙게: 바닥에서 본 거리를 투명도로 적는다
@@ -82,7 +84,7 @@ export class Ground {
     scene.environment = env;
   }
   /** full: 가리는 것이 없을 때 바닥이 받는 빛. 빛을 다 모았으면 그 빛으로, 아니면 해의 그림자와 닿는 곳의 그늘로 */
-  fine(on: boolean, full = 1) { this.caught.uniforms.full.value = full; this.dim.visible = !on; this.pad.material = on ? this.caught : this.sun; }
+  fine(on: boolean, full = 1) { const u = this.caught.uniforms; u.full.value = full; this.renderer.getDrawingBufferSize(u.view.value); this.dim.visible = !on; this.pad.material = on ? this.caught : this.sun; }
   /** 보이는 것(box) 밑에 놓고 그늘을 다시 만든다 */
   update(scene: Scene, box: Box3) {
     const w = (box.max.x - box.min.x) * 1.35, d = (box.max.z - box.min.z) * 1.35, h = (box.max.y - box.min.y) * 0.42;

@@ -18,6 +18,8 @@ const LAMPS = [
   lamp(0, 0, 1.77, 1.6, 1.6, 30),
   lamp(170, 1.7, 0.67, 1.4, 0.5, 42),
 ];
+/** 머리 위 등은 비칠 때만 약하게: 내려다보는 화면에서 지붕과 덮개가 하얗게 날아가지 않게 */
+const SHINE = [1, 1, 0.55, 1];
 const SKY = [0.28, 0.3, 0.333], FLOOR = 1.25;
 
 const f = (n: number) => n.toFixed(5), v3 = (v: Vector3) => `vec3(${f(v.x)}, ${f(v.y)}, ${f(v.z)})`;
@@ -38,7 +40,7 @@ export function studioScene() {
         vec3 d = normalize(at), sky = vec3(${SKY.map(f).join(", ")});
         // 바닥은 기계 둘레가 가장 밝고, 멀면 어둡고, 바로 밑은 기계의 그늘이다
         vec3 c = mix(sky, vec3(${f(FLOOR)}) * mix(1.0, 0.35, smoothstep(0.55, 0.95, -d.y)), smoothstep(0.02, 0.4, -d.y));
-        ${LAMPS.map((l) => `c = mix(c, vec3(${l.color.map(f).join(", ")}), box(d, ${v3(l.at)}, ${v3(l.u)}, ${v3(l.v)}, ${v3(l.n)}, ${f(l.w)}, ${f(l.h)}));`).join("\n        ")}
+        ${LAMPS.map((l, i) => `c = mix(c, vec3(${l.color.map((x) => f(x * SHINE[i])).join(", ")}), box(d, ${v3(l.at)}, ${v3(l.u)}, ${v3(l.v)}, ${v3(l.n)}, ${f(l.w)}, ${f(l.h)}));`).join("\n        ")}
         gl_FragColor = vec4(c, 1.0);
       }`,
   })));

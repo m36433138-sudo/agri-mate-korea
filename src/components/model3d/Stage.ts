@@ -390,6 +390,10 @@ export abstract class Stage {
     this.yawed = yaw;
     shared.uTurn.value.set(Math.cos(yaw), Math.sin(yaw));
     shared.uAbout.value.set(center.x, center.y, center.z, 0.36 / (radius || 1));
+    // 옆에서 보면 큰 등이 판에 길게 비쳐 멋있지만, 내려다보면 넓은 판이 통째로 하얘진다
+    const down = Math.min(1, Math.max(0, (v.y / (v.length() || 1) - 0.17) / 0.33));
+    shared.uGlare.value = 0.3 * down * down * (3 - 2 * down);
+    renderer.toneMappingExposure = 1 - 0.8 * shared.uGlare.value;
     shared.uStand.value.set(ground.group.position.y, ground.group.visible ? 1 / (radius || 1) : 0);
     if (Math.abs(yaw - this.yaw) < 0.01 || (light && !Number.isNaN(this.yaw))) return;
     this.yaw = yaw;
