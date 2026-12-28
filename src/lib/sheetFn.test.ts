@@ -23,7 +23,9 @@ beforeAll(async () => {
     return ok({ values: [["가"]] });
   });
   vi.spyOn(console, "error").mockImplementation(() => {});
-  await import("../../supabase/functions/google-sheets/index.ts");
+  // 이름을 변수로 두어 tsc 가 서버 함수(Deno) 쪽까지 읽지 않게 한다
+  const fn = "../../supabase/functions/google-sheets/index.ts";
+  await import(/* @vite-ignore */ fn);
 });
 beforeEach(() => { sent = []; h.perms = []; h.admin = false; broken = false; });
 const call = async (b: unknown) => { const r = await h.run(new Request("http://f.test", { method: "POST", body: JSON.stringify(b) })); return { status: r.status, body: await r.json() }; };
