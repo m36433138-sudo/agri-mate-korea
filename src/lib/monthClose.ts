@@ -31,6 +31,10 @@ export type CloseChecks = {
   bank_out_pending?: number;
   /** 고객이 없거나 청구를 안 올려서 거래 원장에 없는 거래 (0145부터) */
   outside_ledger?: number;
+  /** 어느 대출·어음인지 안 고르고 정리한 출금 (0146부터) */
+  bank_loose?: number;
+  /** 석 달 넘게 맡고 있는 계약금 (0146부터) */
+  advances_old?: number;
 };
 
 export type ClosePreview = {
@@ -159,7 +163,9 @@ export type CheckKey = keyof CloseChecks;
 /** 마감 전에 볼 것: 이름, 어디서 고치는지, 막는 건 아니고 확인만 */
 export const CLOSE_CHECKS: { key: CheckKey; label: string; hint: string; to: string }[] = [
   { key: "deposits_pending", label: "아직 처리 안 한 입금 문자", hint: "입금 문자를 고객 입금으로 넣거나 무시로 정리해 주세요", to: "/receivables" },
-  { key: "bank_out_pending", label: "정리 안 한 통장 출금", hint: "통장·자금에서 거래처·지출·카드대금·이체로 정리해 주세요", to: "/bank" },
+  { key: "bank_out_pending", label: "정리 안 한 통장 출금", hint: "통장·자금에서 무슨 돈인지 골라 정리해 주세요", to: "/bank" },
+  { key: "bank_loose", label: "어느 대출·어음인지 안 고른 출금", hint: "거래 내역에서 되돌린 뒤 대출이나 어음을 골라 주세요", to: "/bank?tab=tx" },
+  { key: "advances_old", label: "석 달 넘게 맡고 있는 계약금", hint: "판 기계 값으로 쓰거나 돌려줬는지 확인해 주세요", to: "/receivables?tab=advance" },
   { key: "outside_ledger", label: "장부에 안 들어간 거래", hint: "고객 없는 판매, 구매자 모르는 기계 판매, 장부에 안 올린 보험 청구예요. 매출·부가세에서 빠져 있어요", to: "/accounting?tab=close&outside=1" },
   { key: "onsite_unrecorded", label: "수리 기록 없는 완료 방문수리", hint: "수리 이력을 넣거나 「기록 없이 정리」해 주세요", to: "/onsite-repairs?need=1" },
   { key: "receipts_waiting", label: "입고 대기 부품 명세서", hint: "부품관리 「부품 입고」에서 받기를 눌러 주세요", to: "/parts?tab=receiving" },

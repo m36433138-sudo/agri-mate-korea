@@ -10,7 +10,9 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CustomerSearchInput } from "@/components/CustomerSearchInput";
 import { db } from "@/components/partReceipts/receiptData";
-import { invalidateReceivables, kstToday } from "@/components/receivables/receivableData";
+import { AdvanceDialog } from "@/components/receivables/AdvanceDialog";
+import { invalidateAdvances, useAdvances, useOutstanding, usableOn, type FamilyHead } from "@/components/receivables/advanceData";
+import { kstToday } from "@/components/receivables/receivableData";
 import { roundingDiscount, slipSummary } from "@/lib/paymentSlips";
 import { CUSTOMER_PAYMENT_METHODS } from "@/types/workspace";
 import { isYanmarDirect } from "@/lib/yanmarEarlyPay";
@@ -25,27 +27,6 @@ const recall = (k: string) => { try { return localStorage.getItem(k) ?? ""; } ca
 /** 이름 칸 + 입력 칸 한 줄 (컴포넌트 밖에 둬야 입력하는 동안 칸이 다시 만들어지지 않는다) */
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="grid grid-cols-[5.5rem_1fr] items-center gap-2"><Label className="text-sm">{label}</Label><div className="min-w-0">{children}</div></div>;
-}
-
-type FamilyHead = { id: string; name: string };
-
-/**
- * 이 고객의 남은 미수 = 거래 원장 잔액 (고객 계정 한 건, 합쳐진 옛 미수금은 빼고).
- * 미수 함께(가족 대표 장부)면 대표 장부 잔액까지 더한다: 입금은 자기 장부 먼저, 남으면 대표 장부로 들어간다.
- */
-async function outstandingOf(customerId: string): Promise<{ total: number; head: FamilyHead | null }> {
-  const { data: me } = await db.from("customers").select("bill_to").eq("id", customerId).maybeSingle();
-  const headId = ((me as { bill_to: string | null } | null)?.bill_to) ?? null;
-  const ids = headId && headId !== customerId ? [customerId, headId] : [customerId];
-  const { data: recs } = await db.from("finance_records").select("amount, paid_amount, is_paid, merged_into").in("customer_id", ids).eq("record_type", "receivable");
-  const rows = (recs ?? []) as { amount: number; paid_amount: number; is_paid: boolean; merged_into: string | null }[];
-  const total = rows.reduce((t, r) => t + (r.is_paid || r.merged_into ? 0 : Math.max(0, Number(r.amount) - Number(r.paid_amount))), 0);
-  let head: FamilyHead | null = null;
-  if (ids.length > 1) {
-    const { data: h } = await db.from("customers").select("id, name").eq("id", headId).maybeSingle();
-    head = (h as FamilyHead | null) ?? { id: headId!, name: "가족 대표" };
-  }
-  return { total, head };
 }
 
 /**
@@ -79,12 +60,11 @@ export function PaymentSlipDialog({ open, onOpenChange, customer, balance, famil
     setDate(kstToday()); setAmount(""); setDiscount(""); setNote("");
   }, [open, customer]);
 
-  const { data: fetched, isFetching } = useQuery({
-    queryKey: ["customer-outstanding", cust?.id],
-    enabled: open && !!cust && balance == null,
-    staleTime: 0,
-    queryFn: () => outstandingOf(cust!.id),
-  });
+  const { data: fetched, isFetching } = useOutstanding(cust?.id, open && balance == null);
+  // 이 고객에게 맡아 둔 계약금이 있으면 새 돈으로 적기 전에 알려 준다 (같은 돈을 또 받은 것으로 적지 않게)
+  const { data: advances } = useAdvances(cust?.id, { enabled: open });
+  const held = usableOn(advances, date);
+  const [usingAdvance, setUsingAdvance] = useState(false);
   const before = balance ?? fetched?.total ?? 0;
   const head = balance != null ? familyHead ?? null : fetched?.head ?? null;
   const { data: banks = [] } = useQuery({
@@ -113,9 +93,7 @@ export function PaymentSlipDialog({ open, onOpenChange, customer, balance, famil
       const rest = Number((data as { remaining: number }).remaining);
       const more = keepGoing && !customer;
       if (more || !showAfterSave({ kind: "payment", customerId: cust.id, customerName: cust.name, amount: amt, discount: disc })) toast.success(`${cust.name}님 입금 ${won(amt)}${disc ? ` · 할인 ${won(disc)}` : ""} 처리했어요`, { description: `현미수 ${won(rest)} · 천년경영에도 입금전표를 넣어 주세요.` });
-      invalidateReceivables(qc);
-      qc.invalidateQueries({ queryKey: ["payment-slips"] });
-      qc.invalidateQueries({ queryKey: ["customer-outstanding"] });
+      invalidateAdvances(qc);
       if (more) {
         setCust(null); setCustText(""); setAmount(""); setDiscount(""); setNote("");
       } else onOpenChange(false);
@@ -156,7 +134,7 @@ export function PaymentSlipDialog({ open, onOpenChange, customer, balance, famil
           )}
           {method === "계좌이체" && (
             <Row label="받은 통장">
-              <Input list="payment-banks" value={bank} onChange={(e) => setBank(e.target.value)} placeholder="예: 농협 (주)광문지점 301-0151-1052-31" className="h-9" />
+              <Input list="payment-banks" value={bank} onChange={(e) => setBank(e.target.value)} placeholder="예: 농협 장흥 통장" className="h-9" />
               <datalist id="payment-banks">{banks.map((b) => <option key={b} value={b} />)}</datalist>
             </Row>
           )}
@@ -165,6 +143,12 @@ export function PaymentSlipDialog({ open, onOpenChange, customer, balance, famil
             <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
               미수 함께: 전미수에 <b>{head.name}</b>님 장부(대표) 잔액까지 들어 있어요. {cust.name}님 자기 장부가 먼저 채워지고, 남는 돈은 대표 장부에 「{cust.name} 님이 냄」으로 들어가요.
             </p>
+          )}
+          {cust && held > 0 && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl bg-violet-500/10 px-3 py-2 text-sm text-violet-800 dark:text-violet-300">
+              <span className="min-w-0 flex-1">맡아 둔 계약금 <b className="tabular-nums">{won(held)}</b>이 있어요. 새로 받은 돈이 아니면 이걸 쓰세요.</span>
+              <Button type="button" size="sm" variant="outline" className="h-9 bg-background/60" disabled={before <= 0} onClick={() => setUsingAdvance(true)}>계약금 쓰기</Button>
+            </div>
           )}
           <div className="rounded-2xl border p-3 space-y-3">
             <p className="flex items-baseline justify-between text-sm"><span className="text-muted-foreground">전미수</span>
@@ -198,6 +182,7 @@ export function PaymentSlipDialog({ open, onOpenChange, customer, balance, famil
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>닫기</Button>
           <Button onClick={save} disabled={busy || !cust || sum.total <= 0 || sum.over} className="gap-1.5">{busy && <Loader2 className="h-4 w-4 animate-spin" />}저장</Button>
         </DialogFooter>
+        {usingAdvance && cust && <AdvanceDialog mode="use" customer={cust} advances={advances ?? []} due={before} on={date} onClose={() => setUsingAdvance(false)} onDone={() => { if (balance != null) onOpenChange(false); }} />}
       </DialogContent>
     </Dialog>
   );

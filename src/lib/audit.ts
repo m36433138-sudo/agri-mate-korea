@@ -15,7 +15,7 @@ export const TABLE_LABEL: Record<string, string> = {
   machine_sale_costs: "판매 손익", customer_relations: "가족·관계",
   bank_accounts: "통장", bank_transactions: "통장 거래", bank_deposits: "입금 확인", bank_tx_allocations: "통장 거래 정리",
   tax_invoices: "세금계산서", tax_invoice_links: "세금계산서 연결",
-  loans: "대출", loan_events: "대출 기록",
+  loans: "대출", loan_events: "대출 기록", customer_advances: "맡아 둔 계약금", customer_advance_refunds: "계약금 돌려줌",
   cash_book_entries: "현금 출납부", cash_book_settings: "현금 기초 잔액",
   stock_counts: "재고 실사",
   company_rules: "어느 사업자 일인지", company_picks: "거래의 사업자", zero_rate_rules: "영세율 품목", customer_farm_proofs: "농민 확인",

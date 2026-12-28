@@ -1,10 +1,10 @@
-import { useQuery, type QueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, type QueryClient } from "@tanstack/react-query";
 import { db, invalidatePurchases } from "@/components/purchases/purchaseData";
 import { fetchAllRows } from "@/lib/pagination";
-import type { BankAccountRow, BankTxRow, OutflowCandidates, OutflowOptions } from "@/lib/bankReconcile";
+import type { AllocKind, BankAccountRow, BankTxRow, NearRecord, OutflowCandidates, OutflowOptions } from "@/lib/bankReconcile";
 import type { ExistingTx } from "@/lib/bankExcel";
 
-export const TX_SELECT = "id, bank_account_id, direction, amount, occurred_at, tx_date, time_known, balance_after, counterparty, description, memo, source, match_status, match_type, pair_tx_id, to_account_id, inter_company, cross_company, card_id, note, decided_by_name, decided_at";
+export const TX_SELECT = "id, bank_account_id, direction, amount, occurred_at, tx_date, time_known, balance_after, counterparty, description, memo, source, match_status, match_type, match_kinds, pair_tx_id, to_account_id, inter_company, cross_company, card_id, note, decided_by_name, decided_at";
 const normTx = (t: BankTxRow): BankTxRow => ({ ...t, amount: Number(t.amount), balance_after: t.balance_after == null ? null : Number(t.balance_after) });
 
 export type DbError = { message: string; hint?: string | null };
@@ -66,7 +66,17 @@ export function useMonthTransactions(ym: string, accountIds: string[]) {
   });
 }
 
-export const EMPTY_OPTIONS: OutflowOptions = { vendors: [], cards: [], aliases: [], rules: [] };
+/** 급여를 볼 수 없는 사람에게 빠진 월급 줄 (이름·금액 없이 날짜와 통장만). 급여를 보는 사람에게는 늘 빈 목록 */
+export type HiddenPayroll = { id: string; bank_account_id: string; tx_date: string; decided_by_name: string | null; mine: boolean };
+export function useHiddenPayroll(ym: string) {
+  const [y, m] = ym.split("-").map(Number);
+  return useQuery({
+    queryKey: ["bank-tx", "hidden-payroll", ym], staleTime: 15_000, retry: false,
+    queryFn: async () => (await bankRpc<HiddenPayroll[]>("bank_hidden_payroll", { p_from: `${ym}-01`, p_to: new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10) })) ?? [],
+  });
+}
+
+export const EMPTY_OPTIONS: OutflowOptions = { vendors: [], cards: [], aliases: [], rules: [], loans: [], habits: [] };
 export function useOutflowOptions() {
   return useQuery({
     queryKey: ["bank-options"], staleTime: 60_000,
@@ -77,11 +87,33 @@ export function useOutflowOptions() {
 export function useOutflowCandidates(ids: string[]) {
   return useQuery({
     queryKey: ["bank-candidates", ids.join(",")], enabled: ids.length > 0, staleTime: 15_000,
+    // 한 건 정리할 때마다 줄이 바뀌어도 나머지 줄의 추천이 깜빡이지 않게
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       const out: Record<string, OutflowCandidates> = {};
       for (let i = 0; i < ids.length; i += 200) Object.assign(out, await bankRpc("bank_outflow_candidates", { p_ids: ids.slice(i, i + 200) }));
       return out;
     },
+  });
+}
+
+/** 이 출금과 이을 수 있는 것들: 낼 월급·세금, 남은 어음, 맡아 둔 계약금, 손으로 적은 환불·대출 기록 */
+export interface OutflowTargets {
+  targets: { source: string; ref: string; kind: "payroll" | "tax"; title: string; due_on: string | null; same: boolean; amount: number | null }[];
+  bills: { id: string; branch: string; due_on: string; same: boolean; left: number | null }[];
+  advances: { id: string; customer: string; left: number; purpose: string; on: string }[];
+  refunds: { id: string; customer: string; amount: number; on: string; same: boolean }[];
+  loan_events: { id: string; loan_id: string; kind: string; amount: number; date: string }[];
+}
+export function useOutflowTargets(txId: string, enabled: boolean) {
+  return useQuery({ queryKey: ["bank-candidates", "targets", txId], enabled, staleTime: 15_000, queryFn: () => bankRpc<OutflowTargets>("bank_outflow_targets", { p_tx: txId }) });
+}
+/** 새 지출을 만들기 전에: 앞뒤 한 달 안의 같은 거래처 매입·지출 */
+export function useNearRecords(txId: string, name: string, amount: number, enabled: boolean) {
+  const key = name.trim();
+  return useQuery({
+    queryKey: ["bank-candidates", "near", txId, key, amount], enabled: enabled && key.length >= 2 && amount > 0, staleTime: 15_000,
+    queryFn: async () => (await bankRpc<NearRecord[]>("bank_near_records", { p_tx: txId, p_name: key, p_amount: amount })) ?? [],
   });
 }
 
@@ -131,23 +163,28 @@ export function useSyncRuns(accountId: string | null) {
 }
 
 export type TxAllocation = {
-  id: string; kind: "customer" | "vendor" | "expense" | "card_settlement"; amount: number; created_record: boolean; cross_company: boolean;
+  id: string; kind: AllocKind; amount: number; created_record: boolean; cross_company: boolean; label: string | null; period: string | null; note: string | null; fee: number;
   customer_id: string | null; vendor_id: string | null; customers: { name: string } | null; vendors: { name: string } | null; company_cards: { name: string } | null;
+  loans: { nickname: string | null; lender: string } | null; yanmar_bills: { branch: string; due_on: string } | null; expenses: { category: string | null; vendor: string | null } | null;
 };
 export function useTxAllocations(txId: string | null) {
   return useQuery({
     queryKey: ["bank-allocations", txId], enabled: !!txId,
     queryFn: async () => {
       const { data, error } = await db.from("bank_tx_allocations")
-        .select("id, kind, amount, created_record, cross_company, customer_id, vendor_id, customers(name), vendors(name), company_cards(name)").eq("transaction_id", txId).order("created_at");
+        .select("id, kind, amount, created_record, cross_company, label, period, note, fee, customer_id, vendor_id, customers(name), vendors(name), company_cards(name), loans(nickname, lender), yanmar_bills(branch, due_on), expense_id").eq("transaction_id", txId).order("created_at");
       if (error) throw new BankError(error);
-      return (data ?? []) as TxAllocation[];
+      const rows = (data ?? []) as (Omit<TxAllocation, "expenses"> & { expense_id: string | null })[], ids = rows.map((r) => r.expense_id).filter(Boolean);
+      // expense_id 에는 외래 키가 없어 따로 읽는다 (지출을 볼 권한이 없으면 이름만 빠진다)
+      const { data: ex } = ids.length ? await db.from("expenses").select("id, category, vendor").in("id", ids) : { data: [] };
+      const of = new Map(((ex ?? []) as { id: string; category: string | null; vendor: string | null }[]).map((e) => [e.id, e]));
+      return rows.map(({ expense_id, ...r }) => ({ ...r, expenses: expense_id ? of.get(expense_id) ?? null : null })) as TxAllocation[];
     },
   });
 }
 
 export function invalidateBank(qc: QueryClient) {
-  for (const k of ["bank-accounts", "bank-tx", "bank-options", "bank-candidates", "bank-runs", "bank-allocations", "bank-deposits", "bank-account-labels", "bank-party-companies", "bank-aliases", "tax-cash", "accounting-close-preview"]) {
+  for (const k of ["bank-accounts", "bank-tx", "bank-options", "bank-candidates", "bank-runs", "bank-allocations", "bank-deposits", "bank-account-labels", "bank-party-companies", "bank-aliases", "tax-cash", "accounting-close-preview", "loans", "yanmar-bills", "customer-advances", "flow"]) {
     qc.invalidateQueries({ queryKey: [k] });
   }
   invalidatePurchases(qc);
