@@ -1,3 +1,4 @@
+import { callRpc } from "@/lib/callRpc";
 import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -104,17 +105,8 @@ function AccountsTab() {
 
   const changeRoleMutation = useMutation({
     mutationFn: async ({ userId, newRole }: { userId: string; newRole: AppRole }) => {
-      await supabase.from("user_roles").delete().eq("user_id", userId);
-      const { error } = await supabase.from("user_roles").insert({ user_id: userId, role: newRole });
-      if (error) throw error;
-      if (newRole === "employee") {
-        const { data: existing } = await supabase.from("employee_permissions").select("id").eq("employee_id", userId);
-        if (!existing || existing.length === 0) {
-          await supabase.from("employee_permissions").insert(
-            Object.keys(PERMISSION_LABELS).map(key => ({ employee_id: userId, permission_key: key, is_allowed: false }))
-          );
-        }
-      }
+      // 옛 역할 지우기와 새 역할 넣기를 한 거래로 (0156): 중간에 끊겨 역할이 없는 계정이 생기지 않는다
+      await callRpc("set_user_role", { p_user: userId, p_role: newRole, p_permissions: Object.keys(PERMISSION_LABELS) });
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["all-users"] }); qc.invalidateQueries({ queryKey: ["permission-overview"] }); toast({ title: "역할이 변경되었습니다." }); },
     onError: (e: any) => toast({ title: "오류", description: e.message, variant: "destructive" }),

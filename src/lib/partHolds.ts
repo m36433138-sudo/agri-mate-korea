@@ -1,3 +1,5 @@
+import { callRpc } from "@/lib/callRpc";
+import { isOffline } from "@/lib/saveKey";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { db } from "@/components/partReceipts/receiptData";
@@ -87,9 +89,10 @@ export async function shrinkPhoto(file: File): Promise<Blob> {
 /** 사진을 먼저 올리고 한 번에 저장한다. 저장이 실패하면 올린 사진을 지운다. */
 export async function createHold(input: {
   branch: string; purpose: string; customer_id: string | null; customer_name: string; assignee: string; spot: string;
-  items: PartHoldItem[]; photos: File[];
+  items: PartHoldItem[]; photos: File[]; /** 저장 열쇠 (창을 연 동안 하나) */ key: string;
 }): Promise<string> {
   const paths: string[] = [];
+  let sent = false;
   try {
     for (const f of input.photos.slice(0, 6)) {
       const blob = await shrinkPhoto(f);
@@ -98,22 +101,18 @@ export async function createHold(input: {
       if (up.error) throw new Error(up.error.message);
       paths.push(path);
     }
-    const { data, error } = await db.from("part_holds").insert({
-      branch: input.branch, purpose: input.purpose.trim(), customer_id: input.customer_id,
+    sent = true;
+    // 머리와 부품 줄을 한 거래로 (0156)
+    const { id } = await callRpc<{ id: string }>("save_part_hold", { p: {
+      client_key: input.key, branch: input.branch, purpose: input.purpose.trim(), customer_id: input.customer_id,
       customer_name: input.customer_name.trim() || null, assignee: input.assignee.trim() || null,
       spot: input.spot.trim() || null, photo_paths: paths,
-    }).select("id").single();
-    if (error) throw new Error(error.message);
-    const { error: itemErr } = await db.from("part_hold_items").insert(
-      input.items.map((i) => ({ hold_id: data.id, part_code: i.part_code, part_name: i.part_name, quantity: i.quantity })),
-    );
-    if (itemErr) {
-      await db.from("part_holds").delete().eq("id", data.id);
-      throw new Error(itemErr.message);
-    }
-    return data.id as string;
+      items: input.items.map((i) => ({ part_code: i.part_code, part_name: i.part_name, quantity: i.quantity })),
+    } });
+    return id;
   } catch (e) {
-    if (paths.length) await supabase.storage.from(HOLD_PHOTO_BUCKET).remove(paths);
+    // 답을 못 받았으면 저장됐을 수도 있으니 사진을 지우지 않는다
+    if (paths.length && !(sent && isOffline(e))) await supabase.storage.from(HOLD_PHOTO_BUCKET).remove(paths);
     throw e;
   }
 }

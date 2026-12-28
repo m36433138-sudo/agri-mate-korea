@@ -128,19 +128,9 @@ export function VisitPhotoParts({ visitId, photos, onClose }: { visitId: string 
 
   const close = () => { added.current = false; setParts(null); onClose(); };
 
-  /** 새로 저장한 수리를 이 방문 건과 잇는다 (고객이 비어 있으면 그 기계 주인으로) */
-  const link = async (repairId: string) => {
-    let customerId = visit.customer_id;
-    if (!customerId) {
-      const { data: r } = await db.from("repairs").select("machine_id, machines(customer_id)").eq("id", repairId).maybeSingle();
-      customerId = r?.machines?.customer_id ?? data.found.customer?.id ?? null;
-    }
-    const { error } = await db.from("onsite_visits").update({ repair_id: repairId, no_repair_reason: null, customer_id: customerId ?? null }).eq("id", visit.id);
-    if (error) {
-      toast.error(`수리는 저장했는데 방문 건과 잇지 못했어요: ${/duplicate|repair_id_key/i.test(error.message) ? "이 수리 이력은 벌써 다른 방문 건에 이어져 있어요" : error.message}`);
-    } else {
-      toast.success("방문 건과 수리 이력을 이었어요");
-    }
+  /** 새 수리와 방문 건은 같은 저장에서 이어진다: 목록만 새로 읽는다 (못 이었으면 수리 창이 알린다) */
+  const refresh = (_id: string, linked: boolean) => {
+    if (linked) toast.success("방문 건과 수리 이력을 이었어요");
     for (const k of ["onsite-visits", "onsite-repair-find", "perf-onsite", "visits-for-parts", "my-assigned-work"]) qc.invalidateQueries({ queryKey: [k] });
   };
 
@@ -163,7 +153,7 @@ export function VisitPhotoParts({ visitId, photos, onClose }: { visitId: string 
           open
           onOpenChange={(v) => { if (!v) close(); }}
           draftPrefill={prefill}
-          onCreated={(id) => void link(id)}
+          onCreated={refresh}
         />
       ))}
     </>

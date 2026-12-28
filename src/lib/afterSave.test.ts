@@ -32,6 +32,13 @@ describe("저장 뒤 결과 창", () => {
     expect(v.next[0]).toEqual({ label: "받은 돈 넣기", to: "/receivables?pay=c1" });
     expect(savedView(sale, none).next.map((a) => a.label)).toEqual(["거래 원장 보기"]);
   });
+  it("재고에 없는 번호는 빠졌다고 하지 않고 따로 알린다", () => {
+    const missing = [{ branch: "장흥", part_code: "ZZZ-9" }];
+    expect(text({ ...repair, missing })).toContain("쓴 부품 2가지가 재고에서 빠졌어요 (장흥 2)\n재고에 없는 번호 1가지는 재고 숫자가 안 바뀌었어요: ZZZ-9(장흥)");
+    const only = text({ ...repair, parts: [], missing });
+    expect(only).not.toContain("쓴 부품을 안 적어서");
+    expect(only).toContain("ZZZ-9(장흥)");
+  });
   it("장부에 안 적혔으면 적혔다고 하지 않고 이유를 말한다", () => {
     const before = { ...sale, ledger: null, balance: null, date: "2026-11-20" };
     expect(text(before)).toContain("11월 20일 거래라 이 전산 장부에는 안 적혔어요. 12월 1일 전 거래는 천년경영에 적어야 해요");

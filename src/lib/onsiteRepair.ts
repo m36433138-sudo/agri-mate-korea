@@ -112,12 +112,13 @@ export const gapLabel = (gap: number) => (gap === 0 ? "같은 날" : gap > 0 ? `
 
 /** 수리 입력 창 기본값 (RepairInputModal DraftPrefill 모양) */
 export function onsiteRepairPrefill(
-  v: { customer_name: string; phone: string | null; machine: string | null; model: string | null; technician: string | null; detail: string | null; address: string | null } & VisitLink,
+  v: { id?: string; customer_name: string; phone: string | null; machine: string | null; model: string | null; technician: string | null; detail: string | null; address: string | null } & VisitLink,
   pick: { customerId?: string | null; machineId?: string | null } = {},
 ) {
   const { model } = splitModelSerial(v.model);
   return {
     sourceLabel: "방문수리",
+    visitId: v.id,
     customerId: pick.customerId || undefined,
     machineId: pick.machineId || undefined,
     customerName: v.customer_name,

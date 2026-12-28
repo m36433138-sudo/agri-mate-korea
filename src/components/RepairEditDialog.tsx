@@ -1,3 +1,5 @@
+import { callRpc } from "@/lib/callRpc";
+import { missingText, negativeText, saveErrorText, useEditKey, type SavedRepair } from "@/lib/saveKey";
 import { invalidateRepairViews } from "@/lib/serviceLinks";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StaffPicker } from "@/components/StaffPicker";
@@ -62,6 +64,7 @@ type Props = {
 export default function RepairEditDialog({ open, onOpenChange, repair, addParts, branch }: Props) {
   const { toast } = useToast();
   const qc = useQueryClient();
+  const editKey = useEditKey();
 
   const [repairDate, setRepairDate] = useState("");
   const [repairContent, setRepairContent] = useState("");
@@ -278,6 +281,7 @@ export default function RepairEditDialog({ open, onOpenChange, repair, addParts,
   const closedBlocked = closedRepair && !moneyUnchanged;
 
   const updateMutation = useMutation({
+    // 수리와 부품(재고·원장)을 DB가 한 거래로 고친다 (migration 0156): 부품이 거절되면 금액도 안 바뀐다
     mutationFn: async () => {
       if (!repair) return;
       const money = {
@@ -290,9 +294,9 @@ export default function RepairEditDialog({ open, onOpenChange, repair, addParts,
         // 청구 고객을 모르는 화면에서 열었으면(값이 안 넘어옴) 그대로 둔다
         ...("bill_customer_id" in repair ? { bill_customer_id: stockRepair ? null : billCustomerForSave(billId, bill.owner?.id) } : {}),
       };
-      const { error } = await supabase
-        .from("repairs")
-        .update({
+      const payload = {
+        id: repair.id,
+        repair: {
           // 마감한 수리는 금액 칸을 아예 보내지 않는다 (예전 합계가 다시 계산한 값과 조금 달라도 내용·메모는 고쳐지게)
           ...(closedRepair && moneyUnchanged ? {} : money),
           repair_content: repairContent,
@@ -303,95 +307,34 @@ export default function RepairEditDialog({ open, onOpenChange, repair, addParts,
           accounting_posted: accountingPosted,
           // YDS 값을 모르는 화면에서 열었으면(값이 안 넘어옴) 그대로 둔다
           ...("yds_posted" in repair ? { yds_posted: ydsPosted } : {}),
-        } as never)
-        .eq("id", repair.id);
-      if (error) throw error;
-
-      // 부품을 안 바꿨으면 지우고 다시 넣지 않는다 (재고 기록·원장 줄이 다시 생기지 않게)
-      if (partsUnchanged) return;
-
-      // Resolve parts: create rows in `parts` for manual entries
-      const resolved: any[] = [];
-      for (const row of partRows) {
-        let partId = row.part_id;
-        if (!partId) {
-          // find or create by part_number if provided, else by name
-          const query = supabase.from("parts").select("id").limit(1);
-          const { data: existing } = row.part_number
-            ? await query.eq("part_number", row.part_number).maybeSingle()
-            : await query.eq("part_name", row.part_name).maybeSingle();
-
-          if (existing) {
-            partId = existing.id;
-          } else {
-            const { data: created, error: createError } = await supabase
-              .from("parts")
-              .insert({
-                part_number: row.part_number || `MANUAL-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                part_name: row.part_name,
-                unit: row.unit || "개",
-              })
-              .select("id")
-              .single();
-            if (createError) throw createError;
-            partId = created.id;
-          }
-        }
-        resolved.push({
-          repair_id: repair.id,
-          part_id: partId,
-          quantity: row.quantity || 1,
-          unit_price: Number(row.unit_price) || 0,
-          branch: row.branch || defaultBranch,
-          notes: null,
-          _partNumber: row.part_number,
-        });
-      }
-
-      // Replace existing repair_parts
-      const { error: delError } = await supabase.from("repair_parts").delete().eq("repair_id", repair.id);
-      if (delError) throw delError;
-
-      if (resolved.length > 0) {
-        const insertPayload = resolved.map(({ _partNumber, ...rest }: any) => rest);
-        const { error: insError } = await supabase.from("repair_parts").insert(insertPayload);
-        if (insError) throw insError;
-
-        // 재고 마이너스 확인
-        const negatives: string[] = [];
-        const seen = new Set<string>();
-        for (const rp of resolved) {
-          if (!rp._partNumber) continue;
-          const key = `${rp._partNumber}::${rp.branch}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          const { data: invRow } = await supabase
-            .from("inventory")
-            .select("part_code, part_name, quantity, branch")
-            .eq("part_code", rp._partNumber)
-            .eq("branch", rp.branch)
-            .maybeSingle();
-          if (invRow && Number(invRow.quantity) < 0) {
-            negatives.push(`[${invRow.branch}] ${invRow.part_code} ${invRow.part_name} (${invRow.quantity})`);
-          }
-        }
-        if (negatives.length > 0) {
-          toast({
-            title: "재고 수량을 확인해주세요",
-            description: `다음 부품의 재고가 마이너스입니다:\n${negatives.join("\n")}`,
-            variant: "destructive",
-          });
-        }
-      }
+        },
+        // 부품을 안 바꿨으면 보내지 않는다: 지우고 다시 넣지 않아 재고 기록·원장 줄이 다시 생기지 않는다
+        ...(partsUnchanged ? {} : {
+          parts: partRows.map((row) => ({
+            part_id: row.part_id || null,
+            number: row.part_number,
+            name: row.part_name,
+            unit: row.unit || "개",
+            quantity: row.quantity || 1,
+            unit_price: Number(row.unit_price) || 0,
+            branch: row.branch || defaultBranch,
+          })),
+        }),
+      };
+      const res = await callRpc<SavedRepair>("save_repair", { p: { client_key: editKey(payload), ...payload } });
+      editKey.done();
+      return res;
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
       invalidateRepairViews(qc);
       qc.invalidateQueries({ queryKey: ["repair-parts-edit", repair?.id] });
       for (const k of COST_QUERY_KEYS) qc.invalidateQueries({ queryKey: [k] });
-      toast({ title: "수정되었습니다." });
+      const warn = [res?.negatives.length ? negativeText(res.negatives) : null, res?.missing.length ? missingText(res.missing) : null].filter(Boolean);
+      if (warn.length > 0) toast({ title: "고쳤어요. 재고 수량을 확인해주세요", description: warn.join("\n"), variant: "destructive" });
+      else toast({ title: "수정되었습니다." });
       onOpenChange(false);
     },
-    onError: (e: any) => toast({ title: "수정 실패", description: e.message, variant: "destructive" }),
+    onError: (e) => toast({ title: "수정 실패", description: saveErrorText(e), variant: "destructive" }),
   });
 
   const valid = repairDate && repairContent;

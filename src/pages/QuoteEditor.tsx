@@ -1,3 +1,5 @@
+import { callRpc } from "@/lib/callRpc";
+import { saveErrorText, useEditKey } from "@/lib/saveKey";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -62,6 +64,7 @@ export default function QuoteEditor() {
   const [shareOpen, setShareOpen] = useState(false);
   const [savedId, setSavedId] = useState<string | null>(id !== "new" ? id || null : null);
   const [saving, setSaving] = useState(false);
+  const editKey = useEditKey();
 
   const sigRef = useRef<SignatureCanvas>(null);
   const printRef = useRef<HTMLDivElement>(null);
@@ -147,37 +150,25 @@ export default function QuoteEditor() {
 
     setSaving(true);
     try {
-      const { data: u } = await supabase.auth.getUser();
-      const basePayload = {
-        quote_number: quoteNumber, quote_date: quoteDate,
-        company_id: companyId, customer_id: customerId,
-        customer_name: customerName, customer_phone: customerPhone,
-        customer_address: customerAddress, customer_ssn: null,
-        trade_in_amount: tradeIn, memo, signature_data: sig, assignee: assignee.trim() || null,
-        subtotal: totals.subtotal, discount_total: totals.discount, total_amount: totals.total,
+      const body = {
+        id: savedId,
+        quote: {
+          quote_number: quoteNumber, quote_date: quoteDate,
+          company_id: companyId, customer_id: customerId,
+          customer_name: customerName, customer_phone: customerPhone,
+          customer_address: customerAddress,
+          trade_in_amount: tradeIn, memo, signature_data: sig, assignee: assignee.trim() || null,
+          subtotal: totals.subtotal, discount_total: totals.discount, total_amount: totals.total,
+        },
+        items: items.map((it) => ({
+          product_id: it.product_id, product_name: it.product_name, spec: it.spec,
+          quantity: it.quantity, unit_price: it.unit_price, discount_rate: it.discount_rate, line_total: it.line_total,
+        })),
       };
-      // created_by is set only on insert — never overwrite the original author on update
-      const payload = savedId ? basePayload : { ...basePayload, created_by: u.user?.id };
-      let quoteId = savedId;
-      if (savedId) {
-        const { error } = await (supabase as any).from("quotes").update(payload).eq("id", savedId);
-        if (error) throw error;
-        await (supabase as any).from("quote_items").delete().eq("quote_id", savedId);
-      } else {
-        const { data, error } = await (supabase as any).from("quotes").insert(payload).select("id").single();
-        if (error) throw error;
-        quoteId = data.id;
-        setSavedId(quoteId);
-      }
-      const rows = items.map((it, idx) => ({
-        quote_id: quoteId, product_id: it.product_id, product_name: it.product_name, spec: it.spec,
-        quantity: it.quantity, unit_price: it.unit_price, discount_rate: it.discount_rate,
-        line_total: it.line_total, sort_order: idx,
-      }));
-      if (rows.length) {
-        const { error } = await (supabase as any).from("quote_items").insert(rows);
-        if (error) throw error;
-      }
+      // 견적서와 제품 줄을 한 거래로 저장한다 (0156). 만든 사람은 처음 저장할 때 DB가 적는다
+      const { id: quoteId } = await callRpc<{ id: string }>("save_machine_quote", { p: { client_key: editKey(body), ...body } });
+      editKey.done();
+      setSavedId(quoteId);
       toast.success("저장되었습니다");
       // 담당자가 새로 정해지면 그 사람 휴대폰에 알림 (내 업무에도 뜬다)
       void notifyAssignees(assignee, prevAssignee, { title: `견적서 담당 · ${customerName}`, body: `${quoteNumber} · ${totals.total.toLocaleString("ko-KR")}원`, url: `/quotes/${quoteId}`, tag: `quote-${quoteId}` });
@@ -185,7 +176,7 @@ export default function QuoteEditor() {
       if (isNew && quoteId) navigate(`/quotes/${quoteId}`, { replace: true });
       return quoteId;
     } catch (e: any) {
-      toast.error("저장 실패: " + e.message);
+      toast.error("저장 실패: " + saveErrorText(e));
       return null;
     } finally {
       setSaving(false);

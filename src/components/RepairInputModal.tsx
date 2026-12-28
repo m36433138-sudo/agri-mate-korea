@@ -51,6 +51,8 @@ import { BillCustomerPicker } from "@/components/customers/BillCustomerPicker";
 import { useBillOptions, useRelatedMachines } from "@/components/customers/sharedMachineData";
 import { billCustomerForSave, defaultBillId } from "@/lib/billCustomer";
 import { todayKst } from "@/lib/kstDate";
+import { callRpc } from "@/lib/callRpc";
+import { missingText, negativeText, saveErrorText, useSaveKey, type SavedRepair } from "@/lib/saveKey";
 
 type PartRow = {
   part_id: string;
@@ -86,8 +88,12 @@ export type DraftPrefill = {
   repairDate?: string;
   /** 부품을 뺄 창고 (작업현황판 지점) */
   branch?: "장흥" | "강진";
+  /** 방문수리에서 왔으면 그 방문 건: 수리와 같은 저장에서 바로 잇는다 */
+  visitId?: string;
 };
 
+/** 부품 목록(parts)의 번호인지, 아직 없는 부품의 임시 번호인지 */
+const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
 const PRINT_AFTER_KEY = "repair.printStatementAfterSave";
 
@@ -108,8 +114,8 @@ type Props = {
   onDraftFinalized?: (draftId: string) => void;
   /** 「저장 후 거래명세서」를 켜고 저장했을 때 새 수리 id */
   onSaved?: (repairId: string) => void;
-  /** 저장할 때마다 새 수리 id (방문수리 연결 등) */
-  onCreated?: (repairId: string) => void;
+  /** 저장할 때마다 새 수리 id (방문 건 연결은 저장이 스스로 한다) */
+  onCreated?: (repairId: string, visitLinked: boolean) => void;
 };
 
 const reorderList = <T,>(items: T[], fromIndex: number, toIndex: number) => {
@@ -122,6 +128,7 @@ const reorderList = <T,>(items: T[], fromIndex: number, toIndex: number) => {
 export default function RepairInputModal({ open, onOpenChange, machineId, machineName, draftPrefill, onDraftFinalized, onSaved, onCreated }: Props) {
   const { toast } = useToast();
   const qc = useQueryClient();
+  const saveKey = useSaveKey(open);
   const scrollRef = useRef<HTMLDivElement>(null);
   const isDragging = useRef(false);
   const startY = useRef(0);
@@ -666,21 +673,13 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
   const isFree = paymentMode === "free";
 
   const saveMutation = useMutation({
+    // 수리·부품(재고·원장)·에러코드·받은 돈·작업현황판과 방문수리 연결을 DB가 한 거래로 저장한다 (migration 0156).
+    // 어느 하나라도 거절되면 아무것도 안 남고, 같은 창에서 저장을 두 번 눌러도 한 번만 들어간다.
     mutationFn: async () => {
-      // 작업현황판 임시 수리를 이미 수리이력으로 올렸으면 또 올리지 않는다 (같은 작업 두 번 청구 막기)
-      const draftId = draftPrefill?.draftId ?? boardDraftId;
-      if (draftId) {
-        const { data: d } = await (supabase as any).from("operation_repair_drafts").select("repair_id, is_finalized").eq("id", draftId).maybeSingle();
-        if (d?.repair_id) {
-          const { data: prev } = await supabase.from("repairs").select("repair_date").eq("id", d.repair_id).maybeSingle();
-          if (prev) throw new Error(`이 작업은 이미 ${prev.repair_date} 수리이력으로 올렸어요. 같은 수리를 두 번 올리지 않게 막았어요. 고칠 게 있으면 수리이력에서 그 수리를 고쳐 주세요.`);
-        }
-        // repair_id를 남기기 전의 예전 전환도 막는다 (삭제된 연결 작업은 「다시 열기」 후 is_finalized=false가 된다)
-        if (d?.is_finalized) throw new Error("이미 수리이력으로 올린 작업이에요. 같은 수리를 두 번 올리지 않게 막았어요. 고칠 게 있으면 수리이력에서 고쳐 주세요.");
-      }
-      const { data, error } = await supabase
-        .from("repairs")
-        .insert({
+      const paidNow = isFree ? 0 : paymentMode === "paid" ? totalCost : paymentMode === "partial" ? Math.min(totalCost, Math.max(0, parseInt(partialPaid) || 0)) : 0;
+      const res = await callRpc<SavedRepair>("save_repair", { p: {
+        client_key: saveKey.get(),
+        repair: {
           machine_id: selectedMachineId,
           repair_date: repairDate,
           repair_content: repairContent,
@@ -696,23 +695,17 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
           yds_posted: ydsPosted,
           // 기계 주인이 아닌 관계 고객(법인 등)에게 청구할 때만 적는다
           bill_customer_id: stockMachine ? null : billCustomerForSave(billId, bill.owner?.id),
-        })
-        .select("id")
-        .single();
-
-      if (error) throw error;
-
-      if (draftId) {
-        // 이 임시 수리 → 이 수리이력: 다시 열려 또 올라가지 않게 잇는다
-        const { error: linkErr } = await (supabase as any).from("operation_repair_drafts")
-          .update({ repair_id: data.id, is_finalized: true, updated_at: new Date().toISOString() })
-          .eq("id", draftId);
-        if (linkErr) toast({ title: "수리는 저장됐지만 작업현황판 임시 수리와 잇지 못했어요", description: linkErr.message, variant: "destructive" });
-      }
-
-      if (errorCodes.length > 0) {
-        const { error: codeErr } = await supabase.from("repair_error_codes" as any).insert(errorCodes.map((c) => ({
-          repair_id: data.id,
+        },
+        parts: partRows.map((row) => ({
+          part_id: isUuid(row.part_id) ? row.part_id : null,
+          number: row.part_number || row.part_id,
+          name: row.part_name,
+          unit: row.unit || "개",
+          quantity: row.quantity,
+          unit_price: Number(row.unit_price) || 0,
+          branch: row.branch || defaultBranch,
+        })),
+        codes: errorCodes.map((c) => ({
           error_code: c.code,
           symptom: c.entry?.part ?? null,
           action_taken: repairContent.trim().slice(0, 500) || null,
@@ -720,97 +713,17 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
           technician: technician || null,
           is_resolved: codesResolved,
           resolved_at: codesResolved ? repairDate : null,
-          notes: null,
-          photo_paths: [],
-        })) as any);
-        if (codeErr) toast({ title: "수리는 저장됐지만 에러코드 기록에 실패했어요", description: codeErr.message, variant: "destructive" });
-      }
-
-      if (partRows.length > 0) {
-        const resolvedParts: any[] = [];
-
-        for (const row of partRows) {
-          let partId = row.part_id;
-          const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(partId);
-
-          if (!isUuid) {
-            const { data: existing } = await supabase
-              .from("parts")
-              .select("id")
-              .eq("part_number", row.part_number || partId)
-              .maybeSingle();
-
-            if (existing) {
-              partId = existing.id;
-            } else {
-              const { data: created, error: createError } = await supabase
-                .from("parts")
-                .insert({
-                  part_number: row.part_number || partId,
-                  part_name: row.part_name,
-                  unit: row.unit || "개",
-                })
-                .select("id")
-                .single();
-
-              if (createError) throw createError;
-              partId = created.id;
-            }
-          }
-
-          resolvedParts.push({
-            repair_id: data.id,
-            part_id: partId,
-            quantity: row.quantity,
-            unit_price: Number(row.unit_price) || 0,
-            branch: row.branch || defaultBranch,
-            notes: null,
-            _partNumber: row.part_number,
-          } as any);
-        }
-
-        const insertPayload = resolvedParts.map(({ _partNumber, ...rest }: any) => rest);
-        const { error: partsError } = await supabase.from("repair_parts").insert(insertPayload);
-        if (partsError) throw partsError;
-
-        // 재고 차감 후 마이너스 확인
-        const negatives: string[] = [];
-        const uniqueKeys = new Set<string>();
-        for (const rp of resolvedParts) {
-          if (!rp._partNumber) continue;
-          const key = `${rp._partNumber}::${rp.branch}`;
-          if (uniqueKeys.has(key)) continue;
-          uniqueKeys.add(key);
-          const { data: invRow } = await supabase
-            .from("inventory")
-            .select("part_code, part_name, quantity, branch")
-            .eq("part_code", rp._partNumber)
-            .eq("branch", rp.branch)
-            .maybeSingle();
-          if (invRow && Number(invRow.quantity) < 0) {
-            negatives.push(`[${invRow.branch}] ${invRow.part_code} ${invRow.part_name} (${invRow.quantity})`);
-          }
-        }
-        if (negatives.length > 0) {
-          toast({
-            title: "재고 수량을 확인해주세요",
-            description: `다음 부품의 재고가 마이너스입니다:\n${negatives.join("\n")}`,
-            variant: "destructive",
-          });
-        }
-      }
-      // 거래 원장: 수리를 저장하는 순간 DB가 부품·공임 줄을 고객 거래 원장에 적었다 (장부 전환일부터, 고객 있는 기계만).
-      // 그 자리에서 받은 돈만 입금으로 남긴다. 나머지는 외상으로 원장 잔액(미수금)에 그대로 남는다.
-      const paidNow = isFree ? 0 : paymentMode === "paid" ? totalCost : paymentMode === "partial" ? Math.min(totalCost, Math.max(0, parseInt(partialPaid) || 0)) : 0;
-      const { count: posted } = await (supabase as any).from("ledger_entries").select("id", { count: "exact", head: true })
-        .eq("origin_type", "repair").eq("origin_id", data.id);
-      if (paidNow > 0 && posted) {
-        const { error: payErr } = await (supabase as any).rpc("record_sale_payment", { p: { origin_type: "repair", origin_id: data.id, amount: paidNow } });
-        if (payErr) toast({ title: "수리는 저장됐지만 받은 돈을 원장에 못 적었어요", description: `${payErr.message} — 고객 거래 원장의 「입금」으로 넣어 주세요.`, variant: "destructive" });
-      }
-      return { id: data.id, receivable: posted ? Math.max(0, (isFree ? 0 : totalCost) - paidNow) : 0, posted: !!posted };
+        })),
+        // 작업현황판 임시 수리는 한 번만 수리이력으로 올라간다 (이미 올렸으면 DB가 거절한다)
+        draft_id: draftPrefill?.draftId ?? boardDraftId ?? null,
+        visit_id: draftPrefill?.visitId ?? null,
+        visit_customer_id: draftPrefill?.customerId ?? null,
+        // 그 자리에서 받은 돈만 입금으로 남긴다. 나머지는 외상으로 원장 잔액(미수금)에 남는다
+        paid: paidNow,
+      } });
+      return { ...res, receivable: res.posted ? Math.max(0, (isFree ? 0 : totalCost) - paidNow) : 0 };
     },
-    onSuccess: (res: any) => {
+    onSuccess: (res) => {
       invalidateRepairViews(qc);
       qc.invalidateQueries({ queryKey: ["repair-error-codes"] });
       qc.invalidateQueries({ queryKey: ["error-code-log"] });
@@ -820,16 +733,21 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
       if (draftPrefill?.draftId && onDraftFinalized) {
         onDraftFinalized(draftPrefill.draftId);
       }
-      if (res?.id) onCreated?.(res.id);
+      if (res?.id) onCreated?.(res.id, res.visit_linked === true);
 
+      // 저장은 됐지만 직원이 알아야 할 것. 알림은 한 번에 하나만 보이니 한 알림에 모은다
+      const warn: { title: string; text: string }[] = [];
+      if (res.negatives.length > 0) warn.push({ title: "재고 수량을 확인해주세요", text: negativeText(res.negatives) });
+      if (res.code_error) warn.push({ title: "수리는 저장됐지만 에러코드 기록에 실패했어요", text: res.code_error });
+      if (res.visit_linked === false) warn.push({ title: "수리는 저장됐지만 방문 건과 잇지 못했어요", text: "방문수리를 고칠 권한이 없거나 방문 건이 지워졌어요. 방문수리 화면에서 이 수리와 이어 달라고 부탁해 주세요." });
       // 바로 인쇄할 때는 인쇄 창이 뜨니 결과 창 대신 짧게 알린다
-      const told = !!res?.id && !(printAfter && onSaved) && showAfterSave({ kind: "repair", id: res.id });
-      if (!told) toast({
-        title: "수리 이력이 저장되었습니다.",
-        description: res?.receivable > 0 ? `외상 ${formatPrice(res.receivable)}이 거래 원장 잔액에 더해졌어요.`
-          : isFree && totalCost > 0 ? `무상(서비스) ${formatPrice(totalCost)} 처리로 기록했어요.`
-          : res?.posted ? "거래 원장에 올렸어요." : undefined,
-      });
+      const told = !(printAfter && onSaved) && showAfterSave({ kind: "repair", id: res.id, missing: res.missing });
+      if (!told && res.missing.length > 0) warn.push({ title: "부품 번호를 확인해 주세요", text: missingText(res.missing) });
+      const plain = res.receivable > 0 ? `외상 ${formatPrice(res.receivable)}이 거래 원장 잔액에 더해졌어요.`
+        : isFree && totalCost > 0 ? `무상(서비스) ${formatPrice(totalCost)} 처리로 기록했어요.`
+        : res.posted ? "거래 원장에 올렸어요." : undefined;
+      if (warn.length > 0) toast({ title: warn[0].title, description: [warn[0].text, ...warn.slice(1).map((w) => `${w.title}: ${w.text}`), told ? null : `수리 이력은 저장했어요. ${plain ?? ""}`.trim()].filter(Boolean).join("\n"), variant: "destructive" });
+      else if (!told) toast({ title: "수리 이력이 저장되었습니다.", description: plain });
       try { localStorage.setItem(PRINT_AFTER_KEY, printAfter ? "1" : "0"); } catch { /* 기억 못 해도 저장은 끝났다 */ }
       rememberNotifyTo(notifyTo);
       if (res?.id && notifyTo.trim()) {
@@ -846,7 +764,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
       onOpenChange(false);
       if (printAfter && res?.id) onSaved?.(res.id);
     },
-    onError: (error: any) => toast({ title: "오류", description: error.message, variant: "destructive" }),
+    onError: (error) => toast({ title: "저장하지 못했어요", description: saveErrorText(error), variant: "destructive" }),
   });
 
   // 저장이 안 되는 이유를 콕 집어 (아래 안내·흐린 저장 버튼·도우미에 같이 쓴다)
