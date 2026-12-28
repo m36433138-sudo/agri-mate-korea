@@ -14,8 +14,9 @@ import { ConfirmPayDialog, IssueDialog, TransferDialog } from "./PayActions";
 import { Card, Chip, Field, HideWon, Note, PayDialog, Tile, Won } from "./PayParts";
 import { saveXlsx, useCall, useHide } from "./payrollData";
 import { CheckNote, SlipDialog } from "./SlipDialog";
+import { TaxDialog } from "./TaxDialog";
 
-type Open = "confirm" | "issue" | "pay" | "basis" | "reopen" | "recall" | "unpay" | "log" | null;
+type Open = "confirm" | "issue" | "pay" | "basis" | "reopen" | "recall" | "unpay" | "log" | "tax" | null;
 
 export function PayRunBoard({ m, company, month }: { m: PayMonth | undefined; company: string; month: string }) {
   const [, setParams] = useSearchParams();
@@ -23,7 +24,7 @@ export function PayRunBoard({ m, company, month }: { m: PayMonth | undefined; co
   const prepare = useCall<string>("prepare_payroll"), log = useCall("log_payroll_export"), last = useCall("edit_payroll"), undo = { reopen: useCall("reopen_payroll"), recall: useCall("recall_payslips"), unpay: useCall("unmark_payroll_paid") };
   if (!m) return <Skeleton className="h-96 rounded-3xl" />;
   const go = (tab: string, extra: Record<string, string> = {}) => setParams({ tab, company, month, ...extra });
-  const step = nextStep(m), run = m.run, blocks = m.checks.filter((c) => c.level === "block"), warns = m.checks.filter((c) => c.level === "warn");
+  const step = nextStep(m), run = m.run, blocks = m.checks.filter((c) => c.level === "block"), taxes = blocks.filter((c) => c.key === "itax"), others = blocks.filter((c) => c.key !== "itax"), warns = m.checks.filter((c) => c.level === "warn");
   const calc = () => prepare.mutate({ p_company: company, p_month: month, p_pay_date: null, p_basis: null }, { onSuccess: () => toast.success("계산했어요", { description: "지난달과 달라진 사람부터 봐 주세요" }) });
   const excel = async () => { await log.mutateAsync({ p_run: run!.id, p_what: "사람별 임금대장" }); await saveXlsx(`임금대장_${m.company!.name}_${month}.xlsx`, { 임금대장: ledgerRows(m), 합계: totalRows(m) }); };
   const no = m.no_terms.map((x) => x.name).join(", ");
@@ -32,7 +33,8 @@ export function PayRunBoard({ m, company, month }: { m: PayMonth | undefined; co
     work: { t: `${monthShort(month)} 근태가 아직 확정 전이에요`, d: "하루하루 시간을 확정해야 수당을 셈할 수 있어요.", b: "근태 확정하러 가기", f: () => go("work") },
     prepare: { t: "계산할 준비가 됐어요", d: no ? `${no}님은 급여 조건이 비어 있어서 빠져요. 먼저 넣어도 되고, 나중에 다시 계산해도 돼요.` : "근태와 급여 조건으로 한 번에 셈해요.", b: "계산하기", f: calc },
     stale: { t: "그 사이 바뀐 것이 있어요", d: "근태·조건·요율이나 직원 정보가 바뀌었어요. 고쳐 둔 금액과 소득세는 그대로 남아요.", b: "다시 계산", f: calc },
-    blocks: { t: `확정하기 전에 볼 것 ${blocks.length}가지`, d: "아래 빨간 줄을 하나씩 풀면 확정할 수 있어요.", b: "금액 확정하기", f: () => toast.error(blocks[0].text) },
+    blocks: !others.length ? { t: "소득세를 넣을 차례예요", d: `세무사가 준 ${taxes.length}명의 소득세만 넣으면 돼요. 지방소득세는 그 10%로 저절로 들어가요.`, b: "소득세 넣기", f: () => setOpen("tax") }
+      : { t: `확정하기 전에 볼 것 ${others.length + (taxes.length ? 1 : 0)}가지`, d: "아래 빨간 줄을 하나씩 풀면 확정할 수 있어요.", b: taxes.length ? "소득세 넣기" : "금액 확정하기", f: () => (taxes.length ? setOpen("tax") : void toast.error(others[0].text)) },
     confirm: { t: "금액을 확정할 수 있어요", d: "달라진 사람만 한 번 더 보고 눌러 주세요.", b: "금액 확정하기", f: () => setOpen("confirm") },
     issue: { t: "명세서를 보낼 차례예요", d: `${m.slips.filter((s) => !s.issued_at).length}명이 아직 못 받았어요. 알림에는 금액이 안 들어가요.`, b: "명세서 보내기", f: () => setOpen("issue") },
     pay: { t: "이체할 차례예요", d: `월급날은 ${dayText(run?.pay_date)}이에요. 은행에서 보내고 표시만 해 주세요.`, b: "이체하기", f: () => setOpen("pay") },
@@ -46,8 +48,8 @@ export function PayRunBoard({ m, company, month }: { m: PayMonth | undefined; co
       <div className="space-y-4">
         <Card className={cn(step !== "done" && "border-primary/40")}>
           <h2 className="text-lg font-bold sm:text-xl">{n.t}</h2><p className="mt-1 text-[15px] leading-relaxed text-muted-foreground [word-break:keep-all]">{n.d}</p>
-          {step === "blocks" && <div className="mt-3 space-y-2">{blocks.map((c) => <CheckNote key={c.key + c.text} c={c} />)}</div>}
-          {n.b && (m.can || step === "remit" ? <Button className={cn("mt-4 h-[52px] w-full rounded-2xl text-base font-bold sm:w-auto sm:min-w-64", step === "blocks" && "opacity-50")} aria-disabled={step === "blocks"} disabled={prepare.isPending} onClick={n.f}>{prepare.isPending ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : step === "prepare" || step === "stale" ? <Calculator className="mr-2 h-5 w-5" /> : null}{n.b}</Button> : <p className="mt-3 text-sm text-muted-foreground">볼 수만 있어요.</p>)}
+          {step === "blocks" && others.length > 0 && <div className="mt-3 space-y-2">{others.map((c) => <CheckNote key={c.key + c.text} c={c} />)}{taxes.length > 0 && <CheckNote c={{ ...taxes[0], text: `소득세를 아직 안 넣은 사람이 ${taxes.length}명 있어요` }} />}</div>}
+          {n.b && (m.can || step === "remit" ? <Button className={cn("mt-4 h-[52px] w-full rounded-2xl text-base font-bold sm:w-auto sm:min-w-64", step === "blocks" && !taxes.length && "opacity-50")} aria-disabled={step === "blocks" && !taxes.length} disabled={prepare.isPending} onClick={n.f}>{prepare.isPending ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : step === "prepare" || step === "stale" ? <Calculator className="mr-2 h-5 w-5" /> : null}{n.b}</Button> : <p className="mt-3 text-sm text-muted-foreground">볼 수만 있어요.</p>)}
         </Card>
 
         {run && (
@@ -85,6 +87,7 @@ export function PayRunBoard({ m, company, month }: { m: PayMonth | undefined; co
         </>}
       </div>
       {current && <SlipDialog key={current.id} m={m} slip={current} onClose={() => setSlip(null)} />}
+      {open === "tax" && <TaxDialog m={m} onClose={() => setOpen(null)} />}
       {open === "confirm" && <ConfirmPayDialog m={m} onClose={() => setOpen(null)} onDone={() => setOpen(null)} />}
       {open === "issue" && <IssueDialog m={m} onClose={() => setOpen(null)} onDone={() => setOpen(null)} />}
       {open === "pay" && <TransferDialog m={m} onClose={() => setOpen(null)} onDone={() => setOpen(null)} />}

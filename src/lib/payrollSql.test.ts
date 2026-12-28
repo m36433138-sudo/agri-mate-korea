@@ -242,7 +242,11 @@ describe.skipIf(!hasFullDb)("급여 SQL", () => {
     expect(v.prev_month).toBe("2027-01"); expect(slipOf(v, "직원C").changed).toBe(true);
     await one(OFFICE, "SELECT public.save_payroll_compare($1, $2::jsonb, true) AS r", [v.run.id, j([{ employee_id: id.직원C, amounts: { gross: 3500000, itax: 99000 } }])]);
     v = await month("2027-02"); expect(slipOf(v, "직원C").compare.amounts.gross).toBe(3500000); expect(amounts(slipOf(v, "직원C"))).toMatchObject({ itax: 99000, ltax: 9900 });
+    expect(await db.refused(() => edit(v, { op: "itax_all", rows: [{ slip_id: slipOf(v, "직원B").id, amount: -1 }] }))).toMatch(/0원 이상/);
+    expect(await db.refused(() => edit(v, { op: "itax_all", rows: [{ slip_id: v.run.id, amount: 1 }] }))).toMatch(/찾지 못했어요/);
     await edit(v, { op: "itax_last" }); expect(amounts(slipOf(await month("2027-02"), "직원E")).itax).toBe(20000);   // 과세 급여가 지난달과 같은 사람만
+    v = await month("2027-02"); await edit(v, { op: "itax_all", rows: [{ slip_id: slipOf(v, "직원E").id, amount: 21000 }] }); expect(amounts(slipOf(await month("2027-02"), "직원E"))).toMatchObject({ itax: 21000, ltax: 2100 });
+    v = await month("2027-02"); await edit(v, { op: "itax_all", rows: [{ slip_id: slipOf(v, "직원E").id, amount: 20000 }] });
     expect(line(slipOf(await month("2027-02"), "직원B"), "itax")!.filled).toBe(true);
   });
 

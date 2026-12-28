@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { useUserRole } from "@/hooks/useUserRole";
+import { callRpc } from "@/lib/callRpc";
 import { withBack } from "@/lib/flows";
 import { atText, dayText, monthShort } from "@/lib/payroll";
 import { DOW, dayLine, defaultWorkMonth, normalAnswer, timesText, type AnswerRow } from "@/lib/workView";
@@ -16,7 +18,7 @@ import { computeWorkMonth, dowOf, minText, toRows, WORK_ENGINE, type WorkDay, ty
 import { cn } from "@/lib/utils";
 import { DayDialog } from "./DayDialog";
 import { Card, Chip, Field, Go, MonthStep, Note, PayDialog, selectClass, Tile } from "./PayParts";
-import { pushTo, useCall, useWorkMonth, useWorkMonths, type WorkMonthSource, type WorkPerson } from "./payrollData";
+import { pushTo, useBackRun, useCall, usePayMonths, usePayrollAccess, usePinned, useReloadPay, useWorkMonth, useWorkMonths, type WorkMonthSource, type WorkPerson } from "./payrollData";
 import { WorkRulesDialog } from "./WorkRulesDialog";
 
 export type PersonMonth = { p: WorkPerson; m: WorkMonth };
@@ -33,13 +35,13 @@ export function monthOf(s: WorkMonthSource): PersonMonth[] {
 
 export function WorkClose() {
   const [params, setParams] = useSearchParams();
-  const months = useWorkMonths();
-  const month = params.get("month") ?? defaultWorkMonth(months.data);
+  const months = useWorkMonths(), from = useBackRun(), wait = !!params.get("back") && !params.get("month") && !from.month && !months.data;
+  const guess = usePinned("work", months.data ? defaultWorkMonth(months.data) : undefined), month = params.get("month") ?? from.month ?? guess;
   const set = (m: string) => { const n = new URLSearchParams(params); n.set("month", m); setParams(n, { replace: true }); };
   return (
     <div className="space-y-4">
-      <div className="sm:max-w-xs"><MonthStep month={month} onChange={set} /></div>
-      {params.get("month") || months.data || months.error ? <Month key={month} month={month} /> : <Skeleton className="h-80 rounded-3xl" />}
+      {month && <div className="sm:max-w-xs"><MonthStep month={month} onChange={set} /></div>}
+      {month && !wait ? <Month key={month} month={month} /> : months.error ? <Card><p className="text-sm text-destructive">{(months.error as Error).message}</p></Card> : <Skeleton className="h-80 rounded-3xl" />}
     </div>
   );
 }
@@ -51,6 +53,7 @@ function Month({ month }: { month: string }) {
   const { data: s, error } = useWorkMonth(month);
   const [open, setOpen] = useState<Open>(null);
   const confirm = useCall<{ already: boolean }>("confirm_work_month"), reopen = useCall("reopen_work_month"), answer = useCall<number>("save_work_answers");
+  const { userId } = useUserRole(), { data: pay } = usePayMonths(!!usePayrollAccess(userId).data), reload = useReloadPay();
   const list = useMemo(() => (s ? monthOf(s) : []), [s]);
   if (error) return <Card><p className="text-sm text-destructive">{(error as Error).message}</p></Card>;
   if (!s) return <Skeleton className="h-96 rounded-3xl" />;
@@ -60,7 +63,15 @@ function Month({ month }: { month: string }) {
   const later = ask.flatMap((x) => x.m.open).filter((d) => d.checkKind === "later").length;
   const back = params.get("back"), flow = params.get("backTitle");
   const save = () => confirm.mutate({ p: { month, engine: WORK_ENGINE, rules: s.rules, people: list.map(({ p, m }) => ({ id: p.id, hash: p.hash, legacy_ot_min: m.legacyOt, over52: m.over52.length, days: toRows(m.days) })) } },
-    { onSuccess: () => toast.success(`${monthShort(month)} 근태를 확정했어요`, { description: "급여를 계산할 수 있어요" }) });
+    { onSuccess: () => { toast.success(`${monthShort(month)} 근태를 확정했어요`); void calc(); } });
+  // 급여 담당이 확정했으면 급여도 이어서 계산해 둔다 (작성 중인 초안일 뿐이라 언제든 다시 계산된다). 안 되면 급여대장이 까닭을 말해 준다
+  const calc = async () => {
+    const firms = (pay?.level === "edit" || pay?.level === "owner" ? pay.companies : []).filter((c) => c.first_month && c.first_month <= month && !pay!.runs.some((r) => r.company_id === c.id && r.month === month && r.status === "확정"));
+    if (!firms.length) return;
+    const done = await Promise.allSettled(firms.map((c) => callRpc("prepare_payroll", { p_company: c.id, p_month: month, p_pay_date: null, p_basis: null })));
+    if (done.some((x) => x.status === "fulfilled")) toast.success("급여도 계산해 뒀어요", { description: "급여대장에서 확인해 주세요" });
+    void reload();
+  };
   const bulk = (rows: AnswerRow[], done?: () => void) => answer.mutate({ p: rows }, { onSuccess: (n) => { toast.success(`${n}일을 답했어요`); done?.(); } });
   const cur = open && "id" in open ? list.find((x) => x.p.id === open.id) : undefined;
   const head = closed ? { t: `${monthShort(month)} 근태를 확정했어요`, d: `${s.closing!.by} · ${atText(s.closing!.at)}` }

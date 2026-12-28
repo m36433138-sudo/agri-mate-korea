@@ -9,7 +9,7 @@ export const payday: Flow = {
       ask: "이상한 날만 답해 주고 「이 달 확정」을 누르면 저절로 넘어가요.",
       go: { label: "근태 확정", url: "/payroll?tab=work" }, undo: "급여를 확정하기 전이면 근태 확정 화면에서 이유를 적고 다시 열어요" },
     { key: "lines", kind: "confirm", title: "수당·공제 확인", button: "맞아요, 다음",
-      ready: (f) => (f.made ? (num(f, "changed") > 0 ? `${num(f, "people")}명 가운데 ${num(f, "changed")}명이 지난달과 달라요` : `${num(f, "people")}명 모두 지난달과 같아요`) : "근태와 급여 조건으로 계산할 준비가 됐어요"),
+      ready: (f) => (f.made ? (f.first ? `${num(f, "people")}명을 처음 계산했어요` : num(f, "changed") > 0 ? `${num(f, "people")}명 가운데 ${num(f, "changed")}명이 지난달과 달라요` : `${num(f, "people")}명 모두 지난달과 같아요`) : "근태와 급여 조건으로 계산할 준비가 됐어요"),
       ask: "지난달과 다른 사람만 보면 돼요. 바뀐 까닭이 맞나요?", undo: "「확인 풀기」로 다시 볼 수 있어요" },
     { key: "confirm", kind: "action", title: "금액 확정", button: "금액 확정하기",
       ready: (f) => `${num(f, "people")}명 월급을 이대로 잠가요`,

@@ -6,6 +6,7 @@ import { ConfirmPayDialog, IssueDialog, TransferDialog } from "@/components/payr
 import { Won } from "@/components/payroll/PayParts";
 import { useCall, usePayMonth } from "@/components/payroll/payrollData";
 import { SlipDialog } from "@/components/payroll/SlipDialog";
+import { TaxDialog } from "@/components/payroll/TaxDialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { changesOf, monthShort, nextStep, signed, type PayMonth } from "@/lib/payroll";
@@ -19,15 +20,16 @@ const withMonth = (Dialog: (p: { m: PayMonth; onClose: () => void; onDone: () =>
 /** 달라진 사람만 앞에. 누르면 그 사람의 항목을 보고 고친다 */
 function Lines({ run, onDone }: FlowPartProps) {
   const { data: m, error } = usePayMonth(run.company ?? undefined, run.subject);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null), [tax, setTax] = useState(false);
   const prepare = useCall<string>("prepare_payroll");
   if (error) return <p className="text-sm text-destructive">{(error as Error).message}</p>;
   if (!m) return <Skeleton className="h-24 rounded-xl" />;
-  const step = nextStep(m), list = m.slips.filter((s) => s.changed), current = m.slips.find((s) => s.id === open);
+  const step = nextStep(m), list = m.slips.filter((s) => s.changed), current = m.slips.find((s) => s.id === open), noTax = m.run?.status === "작성중" && m.checks.some((c) => c.key === "itax");
   const calc = () => prepare.mutate({ p_company: run.company, p_month: run.subject, p_pay_date: null, p_basis: null }, { onSuccess: () => { toast.success("계산했어요"); onDone(); } });
   return (
     <div className="space-y-2">
       {m.can && (step === "prepare" || step === "stale") && <Button variant="outline" className="h-12 w-full gap-2 rounded-xl text-[15px] font-bold" disabled={prepare.isPending} onClick={calc}>{prepare.isPending ? <Loader2 className="h-5 w-5 animate-spin" /> : <Calculator className="h-5 w-5" />}{step === "prepare" ? "계산하기" : "다시 계산"}</Button>}
+      {m.can && noTax && <Button variant="outline" className="h-12 w-full rounded-xl text-[15px] font-bold" onClick={() => setTax(true)}>소득세 넣기</Button>}
       {m.run && !list.length && <p className="text-sm text-muted-foreground">지난달과 달라진 사람이 없어요.</p>}
       {list.length > 0 && <ul className="divide-y rounded-2xl border">{list.map((s) => {
         const diff = changesOf(s);
@@ -40,6 +42,7 @@ function Lines({ run, onDone }: FlowPartProps) {
           </button></li>
         );
       })}</ul>}
+      {tax && <TaxDialog m={m} onClose={() => { setTax(false); onDone(); }} />}
       {current && <SlipDialog key={current.id} m={m} slip={current} onClose={() => { setOpen(null); onDone(); }} />}
     </div>
   );

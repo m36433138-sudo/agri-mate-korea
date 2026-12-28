@@ -432,7 +432,7 @@ BEGIN
     _slip := _l.slip_id;
   ELSE
     SELECT s.id INTO _slip FROM public.payroll_slips s WHERE s.id = (p->>'slip_id')::uuid AND s.run_id = p_run;
-    IF _slip IS NULL AND _op <> 'itax_last' THEN RAISE EXCEPTION '고칠 사람을 찾지 못했어요' USING HINT = 'payroll_changed'; END IF;
+    IF _slip IS NULL AND coalesce(_op, '') NOT IN ('itax_last', 'itax_all') THEN RAISE EXCEPTION '고칠 사람을 찾지 못했어요' USING HINT = 'payroll_changed'; END IF;
   END IF;
   IF _op = 'fix' THEN
     IF _l.item_code = 'itax' THEN RAISE EXCEPTION '소득세는 소득세 칸에 넣어 주세요'; END IF;
@@ -448,6 +448,14 @@ BEGIN
   ELSIF _op = 'itax' THEN
     IF _amt IS NULL OR _amt < 0 THEN RAISE EXCEPTION '소득세를 0원 이상으로 넣어 주세요'; END IF;
     UPDATE public.payroll_slip_lines SET amount = _amt, calc_amount = _amt, filled = true WHERE slip_id = _slip AND item_code = 'itax';
+  ELSIF _op = 'itax_all' THEN          -- 세무사가 준 금액을 한 번에: [{slip_id, amount}]
+    IF jsonb_typeof(p->'rows') IS DISTINCT FROM 'array' OR jsonb_array_length(p->'rows') = 0 THEN RAISE EXCEPTION '소득세를 넣은 사람이 없어요'; END IF;
+    FOR _x IN SELECT (v->>'slip_id')::uuid AS id, (v->>'amount')::bigint AS amount FROM jsonb_array_elements(p->'rows') v LOOP
+      IF _x.amount IS NULL OR _x.amount < 0 THEN RAISE EXCEPTION '소득세를 0원 이상으로 넣어 주세요'; END IF;
+      IF NOT EXISTS (SELECT 1 FROM public.payroll_slips s WHERE s.id = _x.id AND s.run_id = p_run) THEN RAISE EXCEPTION '고칠 사람을 찾지 못했어요' USING HINT = 'payroll_changed'; END IF;
+      UPDATE public.payroll_slip_lines SET amount = _x.amount, calc_amount = _x.amount, filled = true WHERE slip_id = _x.id AND item_code = 'itax';
+      PERFORM public._payroll_build(_x.id);
+    END LOOP;
   ELSIF _op = 'itax_last' THEN
     _prev := public._payroll_prev(p_run);
     IF _prev IS NULL THEN RAISE EXCEPTION '지난달 급여가 없어요'; END IF;
@@ -472,7 +480,7 @@ BEGIN
     SELECT employee_id INTO _emp FROM public.payroll_slips WHERE id = _slip;
   END IF;
   PERFORM public._payroll_sum(p_run);
-  PERFORM public._payroll_say('줄 고침', _emp, p_run, concat_ws(' · ', CASE _op WHEN 'fix' THEN _l.name WHEN 'calc' THEN _l.name || ' 계산값으로' WHEN 'remove' THEN _l.name || ' 지움' WHEN 'itax' THEN '소득세' WHEN 'itax_last' THEN '지난달 소득세 그대로' WHEN 'add' THEN _i.name || ' 더함' ELSE '한마디' END, nullif(btrim(coalesce(p->>'reason', '')), '')));
+  PERFORM public._payroll_say('줄 고침', _emp, p_run, concat_ws(' · ', CASE _op WHEN 'fix' THEN _l.name WHEN 'calc' THEN _l.name || ' 계산값으로' WHEN 'remove' THEN _l.name || ' 지움' WHEN 'itax' THEN '소득세' WHEN 'itax_all' THEN '소득세 ' || jsonb_array_length(p->'rows') || '명' WHEN 'itax_last' THEN '지난달 소득세 그대로' WHEN 'add' THEN _i.name || ' 더함' ELSE '한마디' END, nullif(btrim(coalesce(p->>'reason', '')), '')));
   RETURN (SELECT rev FROM public.payroll_runs WHERE id = p_run);
 END $$;
 
@@ -932,7 +940,7 @@ BEGIN
   RETURN jsonb_build_array(
     jsonb_build_object('key', 'work', 'kind', 'auto', 'done', _done OR coalesce(_c.status = '확정', false), 'facts', jsonb_build_object('rev', _c.rev),
       'blocked', CASE WHEN NOT _set THEN jsonb_build_array(jsonb_build_object('text', '월급날과 시작하는 달을 먼저 정해 주세요', 'url', '/payroll?tab=rates&company=' || p_company)) ELSE '[]'::jsonb END),
-    jsonb_build_object('key', 'lines', 'kind', 'confirm', 'done', _done, 'facts', jsonb_build_object('people', _n, 'changed', _changed, 'left', jsonb_array_length(_block), 'rev', _r.rev, 'made', _r.id IS NOT NULL),
+    jsonb_build_object('key', 'lines', 'kind', 'confirm', 'done', _done, 'facts', jsonb_build_object('people', _n, 'changed', _changed, 'left', jsonb_array_length(_block), 'rev', _r.rev, 'made', _r.id IS NOT NULL, 'first', _r.id IS NOT NULL AND public._payroll_prev(_r.id) IS NULL),
       'blocked', CASE WHEN _r.id IS NULL THEN jsonb_build_array(jsonb_build_object('text', '아직 계산하기 전이에요. 급여대장에서 「계산하기」를 눌러 주세요', 'url', _url)) ELSE _block END),
     jsonb_build_object('key', 'confirm', 'kind', 'action', 'done', _done, 'facts', jsonb_build_object('people', _n, 'pay_date', _r.pay_date),
       'blocked', CASE WHEN _done THEN '[]'::jsonb ELSE _block END),

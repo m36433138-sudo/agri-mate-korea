@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { callRpc } from "@/lib/callRpc";
 import { sendPush } from "@/lib/appPush";
+import { useFlowRun } from "@/hooks/useFlow";
 import type { MySlip, PayDoc, PayMonth, PayMonths, PaySettings, TransferRow } from "@/lib/payroll";
 import type { OffDay, PersonInput, WorkDayRow, WorkReport, WorkRule, WorkSource, WorkSums } from "@/lib/workRules";
 
@@ -15,7 +17,7 @@ export function usePayrollAccess(userId: string | null | undefined, enabled = tr
   return useQuery({ queryKey: [...PAY_KEY, "access", userId ?? null], enabled: !!userId && enabled, staleTime: 30 * 60_000,
     queryFn: async () => { try { return await callRpc<"view" | "edit" | "owner" | null>("payroll_access"); } catch { return null; } } });
 }
-export const usePayMonths = () => useQuery({ queryKey: [...PAY_KEY, "months"], staleTime: 30_000, queryFn: () => callRpc<PayMonths>("payroll_months") });
+export const usePayMonths = (enabled = true) => useQuery({ queryKey: [...PAY_KEY, "months"], enabled, staleTime: 30_000, queryFn: () => callRpc<PayMonths>("payroll_months") });
 export const usePayMonth = (company: string | undefined, month: string | undefined) => useQuery({
   queryKey: [...PAY_KEY, "month", company, month], enabled: !!company && !!month, staleTime: 0, refetchOnMount: "always", queryFn: () => callRpc<PayMonth>("payroll_month", { p_company: company, p_month: month }),
 });
@@ -81,4 +83,16 @@ export async function saveXlsx(file: string, sheets: Record<string, (string | nu
     XLSX.utils.book_append_sheet(wb, ws, name);
   }
   XLSX.writeFile(wb, file);
+}
+
+/** 처음 정해진 값을 그대로 둔다: 확정하고 나면 「다음 할 달」이 바뀌는데, 보던 달에서 저절로 넘어가면 안 된다 */
+export function usePinned(key: string, value: string | undefined): string {
+  const kept = useRef({ key, value });
+  if (kept.current.key !== key || !kept.current.value) kept.current = { key, value };
+  return kept.current.value ?? "";
+}
+/** 「순서대로 하기」에서 달 없이 왔으면 그 순서의 달과 회사 */
+export function useBackRun(): { month?: string; company?: string | null } {
+  const [params] = useSearchParams(), back = params.get("back"), { data } = useFlowRun(back && !params.get("month") ? back : undefined);
+  return data && /^20\d{2}-\d{2}$/.test(data.subject) ? { month: data.subject, company: data.company } : {};
 }

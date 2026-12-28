@@ -122,7 +122,7 @@ function TermsForm({ s, p, base, edit, onClose }: { s: PaySetup; p: PayPerson; b
         <Field label="언제부터" hint={!base && p.join ? "처음 넣는 조건은 입사한 날부터 적어 두면 돼요." : undefined}><Input type="date" value={t.starts_on} onChange={(e) => set({ starts_on: e.target.value })} className="h-11 rounded-xl" /></Field>
         <Field label="소속 사업자"><select value={t.company_id} onChange={(e) => set({ company_id: e.target.value })} className={selectClass}><option value="">골라 주세요</option>{s.companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
         <Field label="하는 일" hint="임금대장에 들어가요. 예: 농기계 수리"><Input value={t.job} maxLength={60} onChange={(e) => set({ job: e.target.value })} className="h-11 rounded-xl" /></Field>
-        <Field label="고용 형태"><select value={t.kind} onChange={(e) => set({ kind: e.target.value, ...(e.target.value === "임원" ? { overtime: false } : {}) })} className={selectClass}>{KINDS.map((k) => <option key={k}>{k}</option>)}</select></Field>
+        <Field label="고용 형태"><select value={t.kind} onChange={(e) => set({ kind: e.target.value, ...(e.target.value === "임원" ? { overtime: false, ei_on: false, wc_on: false } : {}) })} className={selectClass}>{KINDS.map((k) => <option key={k}>{k}</option>)}</select></Field>
       </div>
       {head(2, "달마다 주는 돈")}
       <Field label="기본급 (한 달)" hint={p.old_salary && t.base_pay == null ? <button type="button" className="font-semibold text-primary underline underline-offset-4" onClick={() => set({ base_pay: p.old_salary })}>인사카드에 적힌 {won(p.old_salary)} 쓰기</button> : undefined}><WonInput value={t.base_pay} onChange={(n) => set({ base_pay: n })} label="기본급" /></Field>
