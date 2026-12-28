@@ -1,4 +1,5 @@
 /** 통장·자금: 사업자 필터, 다른 사업자 통장, 사업자간 이체, 출금 추천. 추천만 하고 돈은 사람이 승인할 때만 움직인다. */
+import { OLD_CATEGORY } from "@/lib/expenses";
 
 export interface BankAccountRow {
   id: string; company_id: string; company_name: string; entity_type: "corp" | "sole" | null; branch: string | null; nickname: string;
@@ -145,7 +146,10 @@ export interface OutflowSuggestion {
 export const KEYWORD_CATEGORIES: [RegExp, string][] = [
   [/한국전력|한전|전기요금|전기료|상수도|수도요금|도시가스|수도사업/, "전기·수도·가스"],
   [/케이티|^kt|kt\d|sk텔레콤|skt|엘지유플러스|lgu|유플러스|통신|인터넷요금/i, "통신비"],
-  [/수수료|등기/, "세금·수수료"],
+  [/수수료|등기/, "수수료"],
+  [/과태료|범칙금|협회비/, "세금·공과금"],
+  [/교육비/, "교육"],
+  [/축의|조의금|부의금|화환/, "경조사"],
   [/보험|손해|화재|생명/, "보험료"],
   [/임대료|월세|임차/, "임대료"],
   [/주유|오일|석유|유류/, "유류비"],
@@ -153,9 +157,9 @@ export const KEYWORD_CATEGORIES: [RegExp, string][] = [
   [/광고|인쇄|현수막/, "광고·인쇄"],
 ];
 /** 이 분류는 이름만으로 거의 틀리지 않는다 */
-const SURE_CATEGORIES = ["전기·수도·가스", "통신비", "보험료", "임대료", "운송·택배", "세금·수수료"];
+const SURE_CATEGORIES = ["전기·수도·가스", "통신비", "보험료", "임대료", "운송·택배", "수수료", "세금·공과금"];
 /** 계산서가 따로 오지 않는 지출 (「계산서 없음」을 붙이지 않는다) */
-const NO_BILL_CATEGORIES = ["보험료", "세금·수수료"];
+const NO_BILL_CATEGORIES = ["보험료", "수수료", "세금·공과금", "경조사", "이자"];
 /** 이 추천이면 계산서를 견줘 볼 만한 돈인지. 월급·세금·대출·보험료처럼 계산서가 안 오는 돈이면 아니다 */
 export const wantsBill = (s: OutflowSuggestion | undefined) => !s || s.kind === "vendor" || (s.kind === "expense" && !NO_BILL_CATEGORIES.includes(s.category ?? ""));
 
@@ -283,7 +287,7 @@ export function suggestOutflow(tx: SuggestTx, opts: OutflowOptions, cand: Outflo
     if (h.kind === "internal_transfer" && h.ref && acc.get(h.ref) && !(cand?.transfers ?? []).length) {
       out.push({ kind: "internal_transfer", score: 72, title: `${acc.get(h.ref)!.nickname}(으)로 옮긴 돈`, reason: `${reason} · 받은 쪽 입금은 아직 없어요`, toAccountId: h.ref });
     }
-    if (h.kind === "expense" && h.label) out.push({ kind: "expense", score: near.length ? 57 : 76 + habitScore(h), title: `${h.label} 지출`, reason, category: h.label });
+    if (h.kind === "expense" && h.label && h.label !== OLD_CATEGORY) out.push({ kind: "expense", score: near.length ? 57 : 76 + habitScore(h), title: `${h.label} 지출`, reason, category: h.label });
     if (["owner", "deposit", "other"].includes(h.kind) && !out.some((s) => s.kind === h.kind)) out.push({ kind: h.kind as OutflowKind, score: 62, title: OUT_LABEL[h.kind as OutflowKind], reason: `${reason} · 메모만 적어 주세요` });
   }
   const loan = loanSuggestion(tx, words, name, opts.loans ?? [], habits, on);
@@ -322,7 +326,7 @@ export function suggestOutflow(tx: SuggestTx, opts: OutflowOptions, cand: Outflo
     out.push({ kind: "card_settlement", score: card ? 75 : 45, title: card ? `${card.name} 카드대금` : "카드대금", reason: "적요에 「카드」가 있어요", cardId: card?.id });
   }
   const rule = [...opts.rules].sort((a, b) => b.keyword.length - a.keyword.length).find((r) => words.toLowerCase().includes(r.keyword.trim().toLowerCase()));
-  const category = rule?.category ?? (tax || /보증금/.test(words) ? undefined : KEYWORD_CATEGORIES.find(([re]) => re.test(words) || re.test(name))?.[1]);
+  const category = (rule?.category !== OLD_CATEGORY ? rule?.category : undefined) ?? (tax || /보증금/.test(words) ? undefined : KEYWORD_CATEGORIES.find(([re]) => re.test(words) || re.test(name))?.[1]);
   if (category && !out.some((s) => s.kind === "expense" && s.category === category)) {
     out.push({ kind: "expense", score: near.length ? 56 : rule ? 74 : SURE_CATEGORIES.includes(category) ? 72 : 58, title: `${category} 지출`, reason: rule ? `「${rule.keyword}」 규칙` : "적요로 보면", category });
   }

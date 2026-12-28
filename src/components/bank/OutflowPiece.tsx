@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Note, Warn } from "@/components/accounting/AccParts";
 import { won } from "@/components/purchases/purchaseData";
-import { EXPENSE_CATEGORIES } from "@/lib/expenses";
+import { categoryChoices } from "@/lib/expenses";
 import { NEEDS_NOTE, NOTE_IDEAS, type OutPiece } from "@/lib/bankOutflow";
 import {
   isCrossCompany, moveMonth, normalizeParty, periodText, TAX_LABELS, transferInfo,
@@ -66,12 +66,12 @@ function ExpenseFields({ tx, piece, onChange }: Props) {
       {!piece.category ? (
         <div className="space-y-1.5">
           <p className="text-xs font-semibold text-muted-foreground">무엇에 썼어요?</p>
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="지출 분류">{EXPENSE_CATEGORIES.map((c) => <Chip key={c} on={false} onClick={() => onChange({ category: c })}>{c}</Chip>)}</div>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="지출 분류">{categoryChoices().map((c) => <Chip key={c} on={false} onClick={() => onChange({ category: c })}>{c}</Chip>)}</div>
         </div>
       ) : (
         <Select value={piece.category} onValueChange={(c) => onChange({ category: c })}>
           <SelectTrigger aria-label="지출 분류"><SelectValue placeholder="지출 분류 고르기" /></SelectTrigger>
-          <SelectContent>{EXPENSE_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+          <SelectContent>{categoryChoices(piece.category).map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
         </Select>
       )}
       <div className="grid grid-cols-2 gap-2">

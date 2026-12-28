@@ -13,7 +13,7 @@ import { FormDialogTopBar, formDialogBodyClass, formDialogContentClass } from "@
 import { Note, Section, Warn } from "@/components/accounting/AccParts";
 import { useCloseState } from "@/components/accounting/closeData";
 import { db, won } from "@/components/purchases/purchaseData";
-import { EXPENSE_CATEGORIES } from "@/lib/expenses";
+import { categoryChoices } from "@/lib/expenses";
 import type { BankAccountRow, OutflowOptions } from "@/lib/bankReconcile";
 import { cn } from "@/lib/utils";
 import { bankRpc, invalidateBank } from "./bankData";
@@ -162,7 +162,7 @@ function Rules({ rules }: { rules: OutflowOptions["rules"] }) {
       <div className="grid grid-cols-[1fr_1fr_auto] gap-2">
         <Input value={keyword} maxLength={40} onChange={(e) => setKeyword(e.target.value)} placeholder="적요에 든 말" aria-label="적요에 든 말" className="min-w-0" />
         <Select value={category} onValueChange={setCategory}><SelectTrigger className="min-w-0" aria-label="분류"><SelectValue placeholder="분류" /></SelectTrigger>
-          <SelectContent>{EXPENSE_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select>
+          <SelectContent>{categoryChoices().map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select>
         <Button size="icon" aria-label="규칙 추가" disabled={keyword.trim().length < 2 || !category || add.isPending} onClick={() => add.mutate({ keyword: keyword.trim(), category }, { onSuccess: () => { setKeyword(""); setCategory(""); } })}><Plus className="h-4 w-4" /></Button>
       </div>
     </Section>

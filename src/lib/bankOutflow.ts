@@ -1,4 +1,4 @@
-/** 출금 정리 창의 셈: 고른 종류와 칸 → 빠진 것, 저장할 자료. 한 출금을 여러 몫(piece)으로 나눌 수 있다 (DB: approve_bank_outflow_mix, 0143) */
+/** 출금 정리 창의 셈: 고른 종류와 칸 → 빠진 것, 저장할 자료. 한 출금을 여러 몫(piece)으로 나눌 수 있다 (DB: approve_bank_outflow_mix, 0146) */
 import { defaultPeriod, OUT_LABEL, periodText, type BankTxRow, type OutflowKind, type OutflowSuggestion } from "./bankReconcile";
 
 export interface OutPiece {

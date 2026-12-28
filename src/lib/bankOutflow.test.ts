@@ -78,7 +78,7 @@ describe("정리 창의 셈", () => {
   it("거래처만이면 예전 함수, 섞이면 새 함수", () => {
     const v = { ...emptyPiece(t, "vendor"), vendorId: "v1" };
     expect(outflowCall(t, [v], {})).toEqual({ rpc: "approve_bank_outflow_vendor", args: { p: { tx_id: "t", note: null, force: false, allocations: [{ vendor_id: "v1", amount: 1_050_000 }] } } });
-    expect(outflowCall(t, [v, { ...emptyPiece(t, "expense", 500), category: "세금·수수료" }], { branch: "장흥" })).toMatchObject({ rpc: "approve_bank_outflow_mix", args: { p: { rows: [{ kind: "vendor" }, { kind: "expense", branch: "장흥", vendor: "은행가" }] } } });
+    expect(outflowCall(t, [v, { ...emptyPiece(t, "expense", 500), category: "수수료" }], { branch: "장흥" })).toMatchObject({ rpc: "approve_bank_outflow_mix", args: { p: { rows: [{ kind: "vendor" }, { kind: "expense", branch: "장흥", vendor: "은행가" }] } } });
     expect(outflowCall(t, [{ ...emptyPiece(t, "internal_transfer"), toAccountId: "b1" }], {}).rpc).toBe("approve_bank_outflow_transfer");
   });
   it("추천을 누르면 그대로 저장할 수 있는 몫이 된다", () => {

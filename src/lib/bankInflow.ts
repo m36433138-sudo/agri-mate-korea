@@ -1,4 +1,4 @@
-/** 미수금이 아닌 입금의 제자리: 종류, 추천, 빠진 것, 저장할 자료 (DB: settle_bank_deposit · ignore_bank_deposit, 0143) */
+/** 미수금이 아닌 입금의 제자리: 종류, 추천, 빠진 것, 저장할 자료 (DB: settle_bank_deposit · ignore_bank_deposit, 0146) */
 import { normalizeParty, type PartyHabit } from "./bankReconcile";
 
 export type InKind = "customer" | "advance" | "loan_in" | "insurance" | "card_payout" | "interest_income" | "subsidy" | "vendor_refund" | "owner" | "tax_refund" | "deposit" | "other";

@@ -93,7 +93,7 @@ describe("출금 추천", () => {
     expect(top("임대보증금", {})).toMatchObject({ kind: "deposit" });
   });
   it("보험료·월세·택배·수수료는 한 번에, 보증금은 월세로 보지 않고, 체크카드는 카드대금이 아니라 지출", () => {
-    for (const [w, c] of [["자동차보험", "보험료"], ["12월 월세", "임대료"], ["택배사아", "운송·택배"], ["이체수수료", "세금·수수료"]]) {
+    for (const [w, c] of [["자동차보험", "보험료"], ["12월 월세", "임대료"], ["택배사아", "운송·택배"], ["이체수수료", "수수료"], ["주차 과태료", "세금·공과금"]]) {
       const s = go(w)[0];
       expect(s).toMatchObject({ kind: "expense", category: c });
       expect(s.score).toBeGreaterThanOrEqual(ONE_TAP);

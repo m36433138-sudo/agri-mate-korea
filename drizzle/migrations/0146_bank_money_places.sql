@@ -1,4 +1,4 @@
--- 0143 통장에서 나가고 들어온 돈이 모두 제자리를 찾게 (통장·자금, 입금 확인, 맡아 둔 계약금)
+-- 0146 통장에서 나가고 들어온 돈이 모두 제자리를 찾게 (통장·자금, 입금 확인, 맡아 둔 계약금)
 --  · 출금 종류: 월급 / 세금·4대보험 / 대출 갚음 / 어음 갚음 / 대표가 가져감 / 보증금 / 계약금 돌려줌 / 그 밖 (섞어 나누기)
 --  · 입금 종류: 대출금·보험금·카드사·이자·보조금·거래처 환불·계약금·대표가 넣음·세금 환급·보증금·그 밖, 「이미 적은 입금」 잇기
 --  · customer_advances: 맡아 둔 계약금 (쓴 돈은 finance_payments.advance_id 로 센다)
@@ -1371,3 +1371,9 @@ GRANT EXECUTE ON FUNCTION public.bank_hidden_payroll(date, date), public.add_cus
   public.delete_customer_advance(uuid), public.customer_advance_list(uuid), public.sell_machine_with_advance(jsonb), public.bank_near_records(uuid, text, bigint), public.approve_bank_outflow_mix(jsonb),
   public.bank_outflow_targets(uuid), public.settle_bank_deposit(jsonb), public.ignore_bank_deposit(uuid, text), public.bank_deposit_candidates(uuid[]), public.bank_deposit_payments_of(uuid, uuid),
   public.bank_deposit_options(), public.bank_flow_export(date, date) TO authenticated;
+
+-- 세금 달력(0144)이 먼저 들어간 전산에서는 거기서 줄을 못 넣었으므로 여기서 넣는다. 급여(payroll)는 뒤에 들어오면 스스로 넣는다
+INSERT INTO public.bank_target_sources (key, label)
+SELECT v.key, v.label FROM (VALUES ('tax', '세금'), ('payroll', '월급·세금보험')) v(key, label)
+ WHERE to_regprocedure(format('public.%I()', '_bank_targets_' || v.key)) IS NOT NULL
+ON CONFLICT (key) DO NOTHING;

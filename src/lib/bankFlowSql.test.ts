@@ -3,7 +3,7 @@ import { ADMIN, CLERK, STAFF, hasFullDb, openFullDb, uid, type FullDb, type Row 
 
 const [CORP, SOLE, ACC, ACC2, KIM, LEE, VENDOR, OIL, CARD] = [21, 23, 401, 402, 101, 102, 301, 303, 501].map(uid);
 
-describe.skipIf(!hasFullDb)("통장 돈 제자리 찾기 (0143)", () => {
+describe.skipIf(!hasFullDb)("통장 돈 제자리 찾기 (0146)", () => {
   let db: FullDb;
   let n = 600;
   /** 출금/입금 한 줄 (입금은 입금 확인에도) */
@@ -23,6 +23,7 @@ describe.skipIf(!hasFullDb)("통장 돈 제자리 찾기 (0143)", () => {
   const mix = (u: string, id: string, rows: Row[], extra: Row = {}) => db.as(u, "SELECT approve_bank_outflow_mix($1::jsonb) r", [JSON.stringify({ tx_id: id, rows, ...extra })]);
   const settle = (u: string, dep: string, rows: Row[], extra: Row = {}) => db.as(u, "SELECT settle_bank_deposit($1::jsonb) r", [JSON.stringify({ deposit_id: dep, rows, ...extra })]);
   const revert = (id: string, u = CLERK) => db.as(u, "SELECT revert_bank_outflow($1)", [id]);
+  const has = async (table: string) => !!(await one("SELECT to_regclass('public.' || $1) t", [table])).t;
   const one = async (sql: string, p: unknown[] = []) => (await db.q(sql, p))[0];
   const owe = async (c: string) => Number((await one("SELECT coalesce(sum(amount - paid_amount), 0) v FROM finance_records WHERE customer_id = $1 AND record_type = 'receivable' AND merged_into IS NULL", [c])).v);
   const advances = async (c: string | null = KIM) => (await db.as(CLERK, "SELECT customer_advance_list($1) r", [c]))[0].r as Row[];
@@ -39,6 +40,8 @@ describe.skipIf(!hasFullDb)("통장 돈 제자리 찾기 (0143)", () => {
       INSERT INTO customers (id, name, phone) VALUES ('${KIM}', '고객가', '010-0000-0001'), ('${LEE}', '고객나', '010-0000-0002');
       INSERT INTO vendors (id, name) VALUES ('${VENDOR}', '부품상사바'), ('${OIL}', '주유소사');
       INSERT INTO company_cards (id, name, issuer, last4) VALUES ('${CARD}', '법인카드1', '카드사', '1234');`);
+    // 급여(0149)가 들어간 전산에서는 관리자도 급여 명단에 있어야 월급이 보인다
+    if (await has("payroll_viewers")) await db.exec(`INSERT INTO payroll_viewers (user_id, level) VALUES ('${ADMIN}', 'owner')`);
   }, 240_000);
   afterAll(async () => { await db?.close(); });
 
@@ -160,6 +163,41 @@ describe.skipIf(!hasFullDb)("통장 돈 제자리 찾기 (0143)", () => {
     await db.exec("DELETE FROM bank_target_sources");
   });
 
+  it("세무 달력의 낼 돈과 이으면 거기도 「냄」이 되고, 되돌리면 같이 풀린다", async () => {
+    await db.exec("INSERT INTO bank_target_sources (key, label) VALUES ('tax', '세금') ON CONFLICT DO NOTHING");
+    const task = (await one("INSERT INTO tax_tasks (rule_key, period_key, title, due_on, state, amount) VALUES ('vat_test', '2026-2', '부가세 확정신고', '2026-11-25', '신고됨', 880000) RETURNING id")).id;
+    const state = async () => (await one("SELECT state FROM tax_tasks WHERE id = $1", [task])).state;
+    const t = await tx("out", 880_000, "2026-11-24", "국세청");
+    const c = (await db.as(CLERK, "SELECT bank_outflow_candidates(ARRAY[$1]::uuid[]) r", [t.id]))[0].r[t.id];
+    expect(c.targets).toMatchObject([{ source: "tax", ref: task, kind: "tax", title: "부가세 확정신고" }]);
+    await mix(CLERK, t.id, [{ kind: "tax", label: "부가세", amount: 880_000, target_source: "tax", target_ref: task }]);
+    expect(await state()).toBe("냄");
+    await revert(t.id);
+    expect(await state()).toBe("신고됨");
+    await db.exec("DELETE FROM tax_tasks; DELETE FROM bank_target_sources");
+  });
+
+  it("급여가 들어간 전산이면 월급 이체 한 번을 급여대장과 잇고, 되돌리면 같이 풀린다", async (ctx) => {
+    if (!(await has("payroll_runs"))) return ctx.skip();
+    await db.exec("INSERT INTO bank_target_sources (key, label) VALUES ('payroll', '월급·세금보험') ON CONFLICT DO NOTHING");
+    const run = (await one("INSERT INTO payroll_runs (company_id, pay_month, pay_date, status) VALUES ($1, '2026-10', '2026-11-02', '확정') RETURNING id", [CORP])).id;
+    await db.q("INSERT INTO payroll_slips (run_id, employee_id, emp_name, emp_no, gross, net) SELECT $1, id, name, '00', 2000000, 2000000 FROM (SELECT id, name FROM employees ORDER BY id LIMIT 2) e", [run]);
+    const remit = (await one("INSERT INTO payroll_remits (company_id, kind, base_month, due_on, employee_part, company_part) VALUES ($1, '국민연금', '2026-10', '2026-11-10', 180000, 180000) RETURNING id", [CORP])).id;
+    const paid = async () => Number((await one("SELECT count(*) c FROM payroll_payments WHERE bank_transaction_id IS NOT NULL")).c);
+    const t = await tx("out", 4_000_000, "2026-11-02", "급여이체"), t2 = await tx("out", 360_000, "2026-11-10", "국민연금공단");
+    const c = (await db.as(CLERK, "SELECT bank_outflow_candidates(ARRAY[$1, $2]::uuid[]) r", [t.id, t2.id]))[0].r;
+    expect(c[t.id].targets).toMatchObject([{ source: "payroll", ref: run, kind: "payroll", title: "월급" }]); // 급여를 못 보면 제목도 「월급」까지만
+    expect(c[t2.id].targets).toMatchObject([{ source: "payroll", ref: remit, kind: "tax", title: "10월분 국민연금" }]);
+    // 급여를 못 보는 사람에게 한 사람 몫은 고를 목록에도 없다
+    expect(JSON.stringify((await db.as(CLERK, "SELECT bank_outflow_targets($1) r", [t.id]))[0].r)).not.toContain("한 사람 몫");
+    await mix(CLERK, t.id, [{ kind: "payroll", amount: 4_000_000, period: "2026-10", target_source: "payroll", target_ref: run }]);
+    await mix(CLERK, t2.id, [{ kind: "tax", label: "국민연금", period: "2026-10", amount: 360_000, target_source: "payroll", target_ref: remit }]);
+    expect(await paid()).toBe(3);
+    await revert(t.id); await revert(t2.id);
+    expect(await paid()).toBe(0);
+    await db.exec("DELETE FROM payroll_remits; DELETE FROM payroll_runs; DELETE FROM bank_target_sources");
+  });
+
   it("새 지출을 만들기 전에 한 달 안의 같은 거래처 매입을 알려 준다", async () => {
     await db.as(ADMIN, "SELECT create_purchase($1::jsonb)", [JSON.stringify({ vendor_id: OIL, purchase_date: "2026-10-28", payment_method: "외상", branch: "장흥", source: "manual", items: [{ kind: "기타", name: "경유", quantity: 1, unit_price: 330_000, amount: 330_000 }], total_amount: 330_000 })]);
     const t = await tx("out", 330_000, "2026-11-15", "주유소사");
@@ -174,7 +212,7 @@ describe.skipIf(!hasFullDb)("통장 돈 제자리 찾기 (0143)", () => {
 
   it("한 출금을 거래처·지출·카드·그 밖으로 섞어 나눈다", async () => {
     const t = await tx("out", 1_000_500, "2026-11-16", "부품상사바");
-    await mix(CLERK, t.id, [{ kind: "vendor", vendor_id: VENDOR, amount: 700_000 }, { kind: "expense", category: "세금·수수료", description: "이체 수수료", vendor: "은행가", amount: 500 },
+    await mix(CLERK, t.id, [{ kind: "vendor", vendor_id: VENDOR, amount: 700_000 }, { kind: "expense", category: "수수료", description: "이체 수수료", vendor: "은행가", amount: 500 },
       { kind: "card_settlement", card_id: CARD, amount: 200_000 }, { kind: "owner", amount: 100_000, note: "대표 개인 물품값" }]);
     expect((await one("SELECT match_type, match_kinds FROM bank_transactions WHERE id = $1", [t.id]))).toEqual({ match_type: "other_out", match_kinds: ["vendor", "card_settlement", "owner", "expense"] });
     await revert(t.id);
@@ -401,7 +439,7 @@ describe.skipIf(!hasFullDb)("통장 돈 제자리 찾기 (0143)", () => {
     const { readFileSync } = await import("node:fs");
     const snap = () => one("SELECT (SELECT count(*) FROM bank_tx_allocations)::int a, (SELECT count(*) FROM customer_advances)::int c, (SELECT count(*) FROM bank_party_habits)::int h");
     const before = await snap();
-    await db.exec(readFileSync("drizzle/migrations/0143_bank_money_places.sql", "utf8"));
+    await db.exec(readFileSync("drizzle/migrations/0146_bank_money_places.sql", "utf8"));
     await db.exec("SET search_path = public, extensions;");
     expect(await snap()).toEqual(before);
   });
