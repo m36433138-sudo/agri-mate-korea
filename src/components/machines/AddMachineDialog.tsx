@@ -127,7 +127,7 @@ function AttachmentHint({ model }: { model: string }) {
   if (!att) return null;
   return (
     <p className="mt-1 rounded-xl bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-800 dark:text-amber-300">
-      {att.name}는 작업기예요. 기계로 등록하지 말고 고객의 {att.rows}조 이앙기({att.host}) 상세 → 「작업기 추가」에서 등록해 주세요.
+      {att.name}는 작업기예요. 기계로 등록하지 말고 고객의 {att.rows}조 이앙기({att.hosts.join("·")}) 상세 → 「작업기 추가」에서 등록해 주세요.
     </p>
   );
 }

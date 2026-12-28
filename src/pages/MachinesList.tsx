@@ -550,4 +550,4 @@ function BulkMachineDialog({ open, onOpenChange }: { open: boolean; onOpenChange
   );
 }
 
-/** 약제살포기(PS6D·PS8D)·묘매트살포기(TS6DH·TS8DH, 신형 TS06·TS08)는 기계가 아니라 이앙기 작업기 */
+/** 약제살포기(PS6D·PS8D, 신형 PS01)·묘매트살포기(TS6DH·TS8DH, 신형 TS06·TS08)는 기계가 아니라 이앙기 작업기 */
