@@ -72,6 +72,24 @@ export function machineFormReady(f: { manufacturer: string; model_name: string; 
   return !!f.manufacturer.trim() && !!f.classification && !!f.purchase_price;
 }
 
+/**
+ * 손님이 쓰는 기계를 고객에 등록할 때 비어 있는 칸. 우리가 산 기계가 아니라서 매입가는 묻기만 하고 막지 않는다
+ * (막았더니 직원이 매입가에 1을 적었다). 제조번호는 얀마만 꼭 있어야 한다.
+ */
+export function customerMachineProblems(f: { manufacturer: string; model_name: string; serial_number: string; entry_date: string }): string[] {
+  return [
+    !f.model_name.trim() && "모델명을 적어 주세요",
+    isYanmar(f.manufacturer) && !f.serial_number.trim() && "얀마 기계는 제조번호를 적어 주세요",
+    !f.entry_date && "날짜를 골라 주세요",
+  ].filter((x): x is string => !!x);
+}
+
+/** 제조사를 바꾸면 구분도 따라간다: 얀마가 아니면 「타사기계」(판매 실적·50시간 대상에서 빠진다), 얀마로 돌아오면 「새기계」 */
+export function machineTypeForMaker(manufacturer: string, current: string): string {
+  if (!isYanmar(manufacturer)) return "타사기계";
+  return current === "타사기계" ? "새기계" : current;
+}
+
 /** 기계 키 번호(열쇠·키 봉투에 적힌 번호, 예: A5127): 앞뒤 공백·겹친 공백을 정리하고 영문은 대문자로. 비면 null */
 export function keyNumberForSave(v: string | null | undefined): string | null {
   const s = (v ?? "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, 40);

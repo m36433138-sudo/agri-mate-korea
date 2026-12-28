@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { SheetRow } from "@/types/operations";
 import { useRepairDrafts, RepairDraft, RepairDraftPart, draftState, type DraftState } from "@/hooks/useRepairDrafts";
 import { supabase } from "@/integrations/supabase/client";
@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
+import { fetchPartPrices } from "@/lib/diagramInventory";
 import PartCodeAutocomplete from "@/components/PartCodeAutocomplete";
 import { Trash2, Save, Plus, Package, Wrench, ArrowRightCircle, GripVertical, CheckCircle2, AlertTriangle, RotateCcw, ShieldCheck, Camera } from "lucide-react";
 import { PartPhotoDialog, type PhotoPartLine } from "./PartPhotoDialog";
@@ -78,6 +79,7 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpe
   const [newPartCode, setNewPartCode] = useState("");
   const [newPartQty, setNewPartQty] = useState(1);
   const [newPartPrice, setNewPartPrice] = useState(0);
+  const partPick = useRef("");
   // 새 부품을 보험으로 적을지 (보험+일반 작업에서만 고른다)
   const [newPartIns, setNewPartIns] = useState(false);
   const [sending, setSending] = useState(false);
@@ -288,6 +290,7 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpe
       });
       const updated = await fetchDraftWithParts(row._branch, row._rowIndex);
       if (updated) setParts(updated.parts || []);
+      partPick.current = "";
       setNewPartName("");
       setNewPartCode("");
       setNewPartQty(1);
@@ -359,6 +362,11 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpe
   const handlePartSelect = (item: { part_code: string; part_name: string }) => {
     setNewPartCode(item.part_code);
     setNewPartName(item.part_name);
+    // 손님께 받을 값을 채워 둔다 (수리 등록 창과 같은 값). 그사이 직접 적었거나 다른 부품을 골랐으면 두고, 못 읽으면 비워 둔다
+    partPick.current = item.part_code;
+    void fetchPartPrices([item.part_code])
+      .then((m) => { const price = m.get(item.part_code)?.price; if (price && partPick.current === item.part_code) setNewPartPrice((v) => v || price); })
+      .catch(() => {});
   };
 
   const handlePartDrop = (dropIndex: number) => {
@@ -723,7 +731,8 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpe
               {sending ? "넣는 중..." : `보험 견적에 넣기 (${unsentIns.length})`}
             </Button>
           )}
-          {onTransferToRepair && draft && state.kind === "open" && kinds.general && !folded && (
+          {/* 방금 처음 저장한 내역은 state 가 아직 none 이다: 창을 닫았다 열지 않아도 바로 넘길 수 있게 */}
+          {onTransferToRepair && draft && (state.kind === "open" || state.kind === "none") && kinds.general && !folded && (
             <Button
               variant="secondary"
               onClick={() => {

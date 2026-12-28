@@ -89,7 +89,7 @@ export function CustomerSearchInput({ value, onChange, onSelect, placeholder = "
         )}
       </div>
       {open && (
-        <div className="absolute z-50 top-full left-0 right-0 mt-1 bg-popover border rounded-lg shadow-lg max-h-48 overflow-y-auto">
+        <div className="absolute z-50 top-full left-0 mt-1 min-w-full w-max max-w-[min(22rem,calc(100vw-3.5rem))] bg-popover border rounded-lg shadow-lg max-h-48 overflow-y-auto">
           {filtered.length === 0 ? (
             <p className="text-xs text-muted-foreground p-3 text-center">
               {search ? "검색 결과 없음 (직접 입력 가능)" : "등록된 고객이 없습니다"}
@@ -102,8 +102,8 @@ export function CustomerSearchInput({ value, onChange, onSelect, placeholder = "
                 onClick={() => handleSelect(c)}
                 className="w-full text-left px-3 py-2 hover:bg-muted/60 transition-colors text-sm flex items-center gap-2"
               >
-                <span className="font-medium">{c.name}</span>
-                <span className="text-xs text-muted-foreground">{c.phone}</span>
+                <span className="shrink-0 max-w-[60%] truncate font-medium">{c.name}</span>
+                <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{c.phone}</span>
                 {c.address && <span className="text-xs text-muted-foreground truncate ml-auto">{c.address}</span>}
               </button>
             ))
