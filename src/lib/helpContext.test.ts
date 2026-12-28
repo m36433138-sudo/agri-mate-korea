@@ -61,3 +61,12 @@ describe("screenSnapshot", () => {
     ]);
   });
 });
+
+describe("비밀 화면", () => {
+  it("급여 화면이나 급여 창이 하나라도 있으면 도우미에게 아무 글자도 보내지 않는다", () => {
+    document.body.innerHTML = '<main><h1>급여</h1><div data-help-private="true">기본급 3,000,000원</div></main><div role="dialog" data-state="open"><h2>직원A</h2><p>소득세 65,000원</p></div>';
+    const s = JSON.stringify(screenSnapshot());
+    expect(s).not.toMatch(/\d{3}/); expect(s).not.toContain("직원A"); expect(s).toContain("보내지 않았어요");
+    document.body.innerHTML = "";
+  });
+});

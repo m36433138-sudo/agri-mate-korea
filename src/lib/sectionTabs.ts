@@ -38,7 +38,7 @@ export const RECEIVABLE_SECTIONS: SectionGroup[] = [
 export const HR_SECTIONS: SectionGroup[] = [
   single("people", "직원", "인사카드"),
   { id: "leave", label: "휴가", tabs: [{ value: "leave", label: "휴가 승인", also: "연차" }, { value: "calendar", label: "휴가 달력" }] },
-  { id: "attendance", label: "근태", tabs: [{ value: "fingerprint", label: "지문 근태", also: "연장 계산 출퇴근 도장" }, { value: "attendance", label: "근태 현황", also: "지각 조퇴" }] },
+  { id: "attendance", label: "근태", tabs: [{ value: "fingerprint", label: "지문 근태", also: "연장 계산 출퇴근 도장" }, { value: "attendance", label: "근태 현황", also: "지각 조퇴" }, { value: "workclose", label: "근태 확정", also: "달 마감 급여 시간" }] },
 ];
 
 export const BANK_SECTIONS: SectionGroup[] = [
@@ -51,6 +51,13 @@ export const ACCOUNTING_SECTIONS: SectionGroup[] = [
   single("company", "사업자", "사업자별 나누기 어느 사업자"),
   { id: "books", label: "장부", tabs: [{ value: "close", label: "월마감", also: "마감 잠금" }, { value: "stock", label: "수불부", also: "재고 수불부 기말 재고" }, { value: "export", label: "세무사 자료", also: "더존 전표 분개" }] },
 ];
+
+export const PAYROLL_SECTIONS: SectionGroup[] = [
+  { id: "month", label: "이번 월급", tabs: [{ value: "run", label: "급여대장", also: "월급 계산 임금대장" }, { value: "work", label: "근태 확정" }, { value: "remits", label: "세금·보험", also: "원천세 4대보험" }, { value: "compare", label: "세무사와 맞춰 보기" }] },
+  { id: "setup", label: "조건·설정", tabs: [{ value: "terms", label: "직원 조건", also: "기본급 연봉 계좌" }, { value: "rates", label: "요율·설정", also: "최저임금 국민연금 건강보험 월급날" }, { value: "viewers", label: "볼 사람", also: "급여 권한" }] },
+];
+
+export const MY_PAY_SECTIONS: SectionGroup[] = [single("slips", "임금명세서", "월급 급여 명세서"), single("work", "내 근태", "출퇴근 도장 기록")];
 
 export const WORK_SECTIONS: SectionGroup[] = [
   single("assigned", "내 담당", "맡은 일"), single("tasks", "할 일"),
@@ -84,7 +91,7 @@ type MenuItem = { title: string; url: string; short?: string };
 type MenuGroup = { label: string; hubs: { title: string; tabs: MenuItem[] }[] };
 
 const PAGE_SECTIONS: Record<string, SectionGroup[]> = {
-  "/parts": PART_SECTIONS, "/purchases": PURCHASE_SECTIONS, "/receivables": RECEIVABLE_SECTIONS, "/hr": HR_SECTIONS,
+  "/parts": PART_SECTIONS, "/purchases": PURCHASE_SECTIONS, "/receivables": RECEIVABLE_SECTIONS, "/hr": HR_SECTIONS, "/payroll": PAYROLL_SECTIONS, "/my-pay": MY_PAY_SECTIONS,
   "/bank": BANK_SECTIONS, "/accounting": ACCOUNTING_SECTIONS, "/assets": ASSET_SECTIONS, "/users": USER_SECTIONS, "/workspace": WORK_SECTIONS,
 };
 
