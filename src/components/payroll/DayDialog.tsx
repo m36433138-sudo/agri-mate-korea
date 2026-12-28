@@ -32,7 +32,7 @@ export function DayDialog({ s, p, d, onClose }: { s: WorkMonthSource; p: WorkPer
     ? [{ v: "time", t: "일했어요" }, ...(leave ? [{ v: "off" as const, t: `${leave.kind} 맞아요` }] : [{ v: "leave" as const, t: "휴가예요" }]), { v: "absent", t: "결근이에요" }, ...(leave ? [] : [{ v: "off" as const, t: "회사가 쉰 날" }])]
     : [{ v: "time", t: "일했어요" }, { v: "off", t: "일 안 했어요" }];
   return (
-    <PayDialog title={`${p.name} · ${dayText(d.work_date)} ${DOW[dowOf(d.work_date)]}`} onClose={onClose} onSave={s.can ? submit : undefined} saving={save.isPending || reply.isPending} blocked={s.can ? bad : []} saveLabel={report ? "고치고 답하기" : "저장"}>
+    <PayDialog title={`${p.name} · ${dayText(d.work_date)} ${DOW[dowOf(d.work_date)]}`} onClose={onClose} onSave={s.can ? submit : undefined} saving={save.isPending || reply.isPending} blocked={s.can ? bad : []} saveLabel={report ? "고치기" : "저장"}>
       {report ? <Note tone="info"><b>본인이 알렸어요</b><br />{report.message}{report.in != null && report.out != null && <><br /><span className="tabular-nums">{timesText(report.in, report.out)}</span></>}</Note> : d.check && <Note tone="warn">{d.check}</Note>}
       <p className="text-sm text-muted-foreground">도장 {d.stamps.length ? <b className="tabular-nums text-foreground">{d.stamps.join(" · ")}</b> : "없음"}{d.holiday && ` · ${d.holiday}`}{old && ` · ${old.by ?? ""} 답함`}</p>
       <div className="grid grid-cols-2 gap-2">{choices.map((c) => <button key={c.v + c.t} type="button" aria-pressed={kind === c.v} onClick={() => setKind(c.v)} className={cn("min-h-12 rounded-2xl border px-3 text-[15px] font-semibold", kind === c.v && "border-primary bg-primary/[0.08] text-primary")}>{c.t}</button>)}</div>

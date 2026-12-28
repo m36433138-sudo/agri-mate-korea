@@ -56,12 +56,13 @@ export function atText(iso: string | null | undefined): string {
 export const shiftMonth = (m: string, n: number) => { const d = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + n, 1)); return d.toISOString().slice(0, 7); };
 
 export const amountsOf = (s: Pick<Slip, "lines">): Amounts => s.lines.reduce<Amounts>((a, l) => { a[l.item_code] = (a[l.item_code] ?? 0) + l.amount; return a; }, {});
-/** 지난달과 달라진 항목 (공제는 더 떼면 +). 처음이면 null */
+/** 지난달과 달라진 항목 (공제는 더 떼면 +). 처음이면 null. 소득세를 아직 안 넣었으면 세금 두 줄은 세지 않는다(SQL _payroll_changed 와 같게) */
 export function changesOf(s: Slip): { name: string; diff: number }[] | null {
   if (!s.prev) return null;
   const now = amountsOf(s), names = new Map(s.lines.map((l) => [l.item_code, l.name]));
   const codes = new Set([...Object.keys(now), ...Object.keys(s.prev)]);
-  return [...codes].filter((c) => !c.endsWith("_co")).map((c) => ({ code: c, name: names.get(c) ?? ITEM_NAME[c] ?? c, diff: (now[c] ?? 0) - (s.prev![c] ?? 0) }))
+  const noTax = s.lines.some((l) => l.item_code === "itax" && !l.filled);
+  return [...codes].filter((c) => !c.endsWith("_co") && !(noTax && (c === "itax" || c === "ltax"))).map((c) => ({ code: c, name: names.get(c) ?? ITEM_NAME[c] ?? c, diff: (now[c] ?? 0) - (s.prev![c] ?? 0) }))
     .filter((x) => x.diff !== 0).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)).map(({ name, diff }) => ({ name, diff }));
 }
 export const ITEM_NAME: Record<string, string> = {

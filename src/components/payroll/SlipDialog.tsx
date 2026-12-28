@@ -152,7 +152,7 @@ function CorrectDialog({ m, s, onClose }: { m: PayMonth; s: Slip; onClose: () =>
   } });
   return (
     <PayDialog title="정정 명세서" onClose={onClose} saving={call.isPending} blocked={bad} saveLabel={see ? "정정 보내기" : "차이 보기"} onSave={() => run(!see)}
-      hint="원래 명세서는 그대로 두고, 고친 명세서를 하나 더 보내요. 바뀐 칸에만 고친 뒤 금액을 적어 주세요.">
+      hint="원래 명세서는 그대로 두고, 고친 명세서를 하나 더 보내요. 바뀐 칸에만 고친 뒤 금액을 적어 주세요. 보험료와 세금은 저절로 안 바뀌니, 바꿀 것이 있으면 같이 적어요.">
       {see && (
         <div className="rounded-2xl border-2 border-foreground/80 p-4"><p className="text-sm text-muted-foreground">줄 돈</p><p className="text-lg font-bold tabular-nums">{won(see.before.net)} → {won(see.after.net)}</p>
           <p className="mt-1 text-sm font-semibold">{see.diff > 0 ? `${won(see.diff)}을 더 줘요. ${dayText(on)}에 이체해 주세요.` : see.diff < 0 ? `${won(-see.diff)}을 더 줬어요. 다음 급여에서 빼거나 돌려받아 주세요 (본인 동의가 필요해요).` : "줄 돈은 그대로예요."}</p></div>

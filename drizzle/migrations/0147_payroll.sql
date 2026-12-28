@@ -307,7 +307,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
    WHERE s.run_id = p_run AND (o.id IS NULL OR EXISTS (
      SELECT 1 FROM (SELECT l.item_code, sum(l.amount) AS a FROM public.payroll_slip_lines l WHERE l.slip_id = s.id AND l.side <> '회사부담' GROUP BY 1) n
        FULL JOIN (SELECT l.item_code, sum(l.amount) AS a FROM public.payroll_slip_lines l WHERE l.slip_id = o.id AND l.side <> '회사부담' GROUP BY 1) p ON p.item_code = n.item_code
-      WHERE coalesce(n.a, 0) <> coalesce(p.a, 0)))
+      WHERE coalesce(n.a, 0) <> coalesce(p.a, 0) AND NOT (coalesce(n.item_code, p.item_code) IN ('itax', 'ltax')
+        AND EXISTS (SELECT 1 FROM public.payroll_slip_lines t WHERE t.slip_id = s.id AND t.item_code = 'itax' AND NOT t.filled))))
 $$;
 
 /** 확정을 막는 것(block)과 알고만 있으면 되는 것(warn). 글에 금액은 넣지 않는다 */

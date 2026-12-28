@@ -37,7 +37,7 @@ export function PayRunBoard({ m, company, month }: { m: PayMonth | undefined; co
       : { t: `확정하기 전에 볼 것 ${others.length + (taxes.length ? 1 : 0)}가지`, d: "아래 빨간 줄을 하나씩 풀면 확정할 수 있어요.", b: taxes.length ? "소득세 넣기" : "금액 확정하기", f: () => (taxes.length ? setOpen("tax") : void toast.error(others[0].text)) },
     confirm: { t: "금액을 확정할 수 있어요", d: "달라진 사람만 한 번 더 보고 눌러 주세요.", b: "금액 확정하기", f: () => setOpen("confirm") },
     issue: { t: "명세서를 보낼 차례예요", d: `${m.slips.filter((s) => !s.issued_at).length}명이 아직 못 받았어요. 알림에는 금액이 안 들어가요.`, b: "명세서 보내기", f: () => setOpen("issue") },
-    pay: { t: "이체할 차례예요", d: `월급날은 ${dayText(run?.pay_date)}이에요. 은행에서 보내고 표시만 해 주세요.`, b: "이체하기", f: () => setOpen("pay") },
+    pay: m.slips.every((s) => s.paid || s.net <= 0) ? { t: "정정 차액을 보낼 차례예요", d: "은행에서 보내고 표시만 해 주세요.", b: "이체하기", f: () => setOpen("pay") } : { t: "이체할 차례예요", d: `월급날은 ${dayText(run?.pay_date)}이에요. 은행에서 보내고 표시만 해 주세요.`, b: "이체하기", f: () => setOpen("pay") },
     remit: { t: "세금·보험이 남았어요", d: "합계 자료를 세무사에게 넘기고, 낸 뒤에 표시해 주세요.", b: "세금·보험 보기", f: () => go("remits") },
     done: { t: `${monthShort(month)} 월급을 다 끝냈어요`, d: "고칠 것이 생기면 사람을 눌러 정정 명세서를 보내요.", b: "", f: () => undefined },
   };

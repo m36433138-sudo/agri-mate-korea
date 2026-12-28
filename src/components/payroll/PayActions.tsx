@@ -105,7 +105,7 @@ export function TransferDialog({ m, onClose, onDone }: Props) {
       </ul>
       {todo.length > 0 && m.can && (
         <div>
-          <Button className="h-12 w-full rounded-xl text-base font-bold" disabled={call.isPending || !on} onClick={() => paid(todo)}>{call.isPending && <Loader2 className="mr-2 h-5 w-5 animate-spin" />}{todo.length}명 모두 보냈어요</Button>
+          <Button className="h-12 w-full rounded-xl text-base font-bold" disabled={call.isPending || !on} onClick={() => paid(todo)}>{call.isPending && <Loader2 className="mr-2 h-5 w-5 animate-spin" />}{todo.length > 1 ? `${todo.length}명 모두 보냈어요` : `${todo[0].name}님께 보냈어요`}</Button>
         </div>
       )}
     </PayDialog>
