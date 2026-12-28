@@ -94,7 +94,12 @@ export function real(m: MeshStandardMaterial, shared: Shared, finish = true, cle
         diffuseColor.rgb *= 1.0 + clamp(rim, 0.0, 1.0) * 0.15;` : ""}`)
       .replace("#include <roughnessmap_fragment>", finish ? "float roughnessFactor = clamp(vFinish.x + (wide - 0.5) * 0.22 * vFinish.z, 0.02, 1.0);" : "#include <roughnessmap_fragment>")
       .replace("#include <metalnessmap_fragment>", finish ? "float metalnessFactor = vFinish.y;" : "#include <metalnessmap_fragment>")
-      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>${finish ? /* glsl */`
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>${clear ? /* glsl */`
+        {
+          // 얇은 유리는 앞뒤 면이 점을 나눠 써 법선이 옆을 본다: 그러면 비스듬히 본 유리처럼 새까매지므로 면의 방향을 쓴다
+          vec3 plain = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+          if (pane > 0.5 && dot(plain, normal) < 0.94) normal = plain;
+        }` : ""}${finish ? /* glsl */`
         {
           vec3 q = vSpot * 420.0; float far = length(fwidth(q));
           float k = vFinish.z * 0.16 * (1.0 - smoothstep(0.35, 1.1, far));
@@ -114,10 +119,11 @@ export function real(m: MeshStandardMaterial, shared: Shared, finish = true, cle
           // 사방의 빛이 얼마나 닿는가: 막힌 곳은 등이 비치지도 않는다 (지붕 밑, 바퀴 안쪽)
           float part = (got.g + 0.3) / (irradiance.g - floorLight.g + 0.3);
           seen = clamp(part * 1.5, 0.0, 1.0);
-          irradiance = got + floorLight * open * clamp(part * 2.0, 0.15, 1.0); fine = 1.0;
+          irradiance = got + floorLight * open * clamp(part * 2.0, 0.5, 1.0); fine = 1.0;
         }`}
         radiance = mirrored(geometryViewDir, geometryNormal, material.roughness, vAt);
-        radiance /= 1.0 + max(0.0, radiance.g - 0.6) * uGlare * 4.0 * metalnessFactor;`)
+        radiance /= 1.0 + max(0.0, radiance.g - 0.8) * uGlare * 3.0 * metalnessFactor;
+        radiance = max(radiance, vec3(2.0, 2.05, 2.1) * uGlare * metalnessFactor);   // 위에서 보면 쇠가 어두운 하늘만 비춰 새까매진다`)
       .replace("#include <aomap_fragment>", /* glsl */`
         // 등이 비치는 것은 환경 그림(반사)이 맡으므로 해의 반짝임은 뺀다
         reflectedLight.directSpecular = vec3(0.0);
@@ -134,8 +140,8 @@ export function real(m: MeshStandardMaterial, shared: Shared, finish = true, cle
         if (pane > 0.5) {
           float f = 0.04 + 0.96 * graze;
           vec3 shine = mirrored(geometryViewDir, geometryNormal, 0.03, vAt) * f;
-          shine *= (1.0 - 2.2 * uGlare) * 0.4 / max(0.4, max(shine.r, max(shine.g, shine.b)));   // 큰 등이 비쳐도 속의 좌석은 보이게
-          diffuseColor.a = clamp(max(1.0 - 0.68 * (1.0 - f), max(shine.r, max(shine.g, shine.b))), 0.0, 0.96);
+          shine *= max(0.3, 1.0 - 3.0 * uGlare) * 0.4 / max(0.4, max(shine.r, max(shine.g, shine.b)));   // 큰 등이 비쳐도 속의 좌석은 보이게
+          diffuseColor.a = clamp(max(1.0 - min(0.86, 0.68 + uGlare) * (1.0 - f), max(shine.r, max(shine.g, shine.b))), 0.0, 0.96);
           outgoingLight = (shine + vec3(0.004, 0.006, 0.007)) / diffuseColor.a;
         } else diffuseColor.a = 1.0;
         #include <opaque_fragment>`);

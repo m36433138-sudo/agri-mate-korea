@@ -309,7 +309,7 @@ export abstract class Stage {
           const { dir, color } = all[s.used++];
           this.light(dir, color);
           renderer.shadowMap.needsUpdate = true;
-          for (const m of this.panes) m.castShadow = s.used % 3 !== 0;   // 짙은 유리: 빛을 셋 가운데 하나만 들인다
+          for (const m of this.panes) m.castShadow = s.used % 4 === 0;   // 유리는 빛을 조금만 가린다: 캐빈 속 좌석이 보이게
           this.shift(s.used);
           still.gather(this.scene, this.camera);
           ground.gather(this.scene);
