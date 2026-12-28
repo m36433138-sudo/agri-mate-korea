@@ -71,7 +71,7 @@ function Headline({ pl, old, name, vsName, partial, running, today }: { pl: Pl; 
     <section className="rounded-3xl border bg-card p-4 sm:p-5">
       <p className="text-sm text-muted-foreground">{name} {pl.net === null ? "판 돈" : main < 0 ? "모자란 돈" : "번 돈"}{pl.net !== null && partial ? " · 아직 빠진 것이 있어요" : ""}</p>
       <p className={cn("text-[28px] font-extrabold leading-tight tabular-nums sm:text-4xl", pl.net !== null && main < 0 && "text-rose-700 dark:text-rose-300")}>{won(Math.abs(main))}</p>
-      <p className="mt-1 text-sm text-muted-foreground">{d ? `${vsName}보다 ${d.text}`.replace("보다 그대로", "과 같아요") : pl.net !== null && old?.mj ? `${vsName}는 산 값을 다 알 수 없어 견주지 않아요` : ""}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{d ? `${vsName}보다 ${d.text}`.replace("보다 그대로", "과 같아요") : pl.net !== null && (old?.mj || old?.noCost) ? `${vsName === "지난달" ? "지난달은" : `${vsName}는`} 산 값을 다 알 수 없어 견주지 않아요` : ""}</p>
       <p className="mt-1 text-xs text-muted-foreground">부가세를 뺀 금액이고, 소득세·법인세 내기 전이에요.{running ? ` 이번 달은 아직 ${md(today)}까지라 지난달보다 작게 보여요.` : ""}</p>
     </section>
   );
@@ -82,7 +82,7 @@ function Flow({ pl, old, vsName, noPay }: { pl: Pl; old: Pl | null; vsName: stri
   return (
     <div className="divide-y">
       <Block b={b.sales} was={o?.sales.total} vsName={vsName} />
-      <Block b={b.cogs} was={old?.mj ? null : o?.cogs.total} vsName={vsName} minus unknown={pl.mj ? "모름" : undefined} />
+      <Block b={b.cogs} was={old?.mj || old?.noCost ? null : o?.cogs.total} vsName={vsName} minus unknown={pl.mj || pl.noCost ? "모름" : undefined} />
       <Total label="남은 돈" v={pl.gross} was={old?.gross} vsName={vsName} sub="판 돈에서 물건 값을 뺀 돈" />
       <Block b={b.pay} was={o?.pay.total} vsName={vsName} minus unknown={noPay && !b.pay.lines.length ? "아직 없음" : undefined} />
       <Block b={b.cost} was={o?.cost.total} vsName={vsName} minus />

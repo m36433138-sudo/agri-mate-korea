@@ -176,8 +176,8 @@ BEGIN
   ELSE
     SELECT jsonb_build_object('n', count(*), 'sales', coalesce(sum((v.vat->>'total')::bigint) FILTER (WHERE v.source IN ('매출', '매출 취소')), 0), 'buys', coalesce(sum((v.vat->>'total')::bigint) FILTER (WHERE v.source IN ('매입', '매입 반품')), 0),
              'flagged', count(*) FILTER (WHERE cardinality(v.flags) > 0)) INTO _tot FROM public.gl_vouchers v WHERE v.company_id = _co AND v.d BETWEEN _from AND _to;
-    INSERT INTO public.tax_packages (company_id, period_from, period_to, version, snapshot, snap_hash, totals, made_by_name)
-    VALUES (_co, _from, _to, coalesce(_last.version, 0) + 1, _snap, _h, _tot, left(coalesce(public._actor_name(auth.uid()), '직원'), 40)) RETURNING id INTO _id;
+    INSERT INTO public.tax_packages (company_id, period_from, period_to, version, snapshot, snap_hash, totals, notes, made_by_name)
+    VALUES (_co, _from, _to, coalesce(_last.version, 0) + 1, _snap, _h, _tot, coalesce(_last.notes, '[]'::jsonb), left(coalesce(public._actor_name(auth.uid()), '직원'), 40)) RETURNING id INTO _id;
     _new := true;
   END IF;
   -- 마지막으로 「보냈어요」 한 묶음과 견준다

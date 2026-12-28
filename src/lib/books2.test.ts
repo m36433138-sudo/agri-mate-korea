@@ -14,7 +14,7 @@ const sums = (x: Partial<GlSums> = {}): GlSums => ({
   from: "2026-08-01", to: "2026-08-31", start_on: "2026-07-01", ran_at: null,
   rows: [row("2026-08", "sales_machine", 0, 1000), row("2026-08", "sales_goods", 100, 400), row("2026-08", "sales_discount", 50, 0), row("2026-08", "cogs:machine", 700, 0), row("2026-08", "cogs", 100, 0), row("2026-08", "pay:wage", 200, 0),
     row("2026-08", "exp:접대", 30, 0), row("2026-08", "exp:없는분류", 20, 0), row("2026-08", "exp:부품 매입", 999, 0), row("2026-08", "bank:interest_income", 0, 5), row("2026-08", "bank:loan_interest", 7, 0), row("2026-08", "receivable", 1400, 0), row("2026-08", "bank", 0, 2206)],
-  unknown: { machines: 0, parts: 0, machine_price: 0, no_company: { n: 0, sales: 0 }, no_branch: 0, pay_hidden: 0, pay_months: ["2026-08"], asset_months: ["2026-08"], adjusts: 0, parts_from: "2026-07-01", bank_pending: 0 }, ...x,
+  unknown: { machines: 0, parts: 0, machine_price: 0, no_company: { all: 0, n: 0, sales: 0 }, no_branch: 0, pay_hidden: 0, pay_months: ["2026-08"], asset_months: ["2026-08"], adjusts: 0, parts_from: "2026-07-01", bank_pending: 0, loose: 0 }, ...x,
 });
 
 describe("월 손익", () => {
@@ -29,10 +29,21 @@ describe("월 손익", () => {
     expect(p).toMatchObject({ mj: true, sales: 1250, gross: null, net: null });
     expect(plSheetRows(sums({ start_on: "2026-12-01" }), accounts).at(-1)).toMatchObject({ 항목: "번 돈", 합계: "모름" });
   });
+  it("부품을 팔았는데 원가 기록이 시작되기 전이면 물건 값을 0원으로 치지 않는다", () => {
+    const u = { ...sums().unknown, parts_from: "2026-09-10" }, rows = [row("2026-08", "sales_goods", 0, 300)];
+    expect(buildPl(sums({ unknown: u, rows }), accounts)).toMatchObject({ noCost: true, sales: 300, gross: null, net: null });
+    expect(buildPl(sums({ unknown: u, rows: [row("2026-08", "sales_labor", 0, 300)] }), accounts)).toMatchObject({ noCost: false, net: 300 });
+    expect(plNotes(sums({ from: "2026-01-01", unknown: { ...u, machines: 1 } }), "2026-09-20", { company: false, branch: false }).map((n) => n.key)).toEqual(["machines", "parts_from", "pay", "mj"]); // 시작일이 가운데 든 기간: 월급은 7월부터만 묻는다
+  });
+  it("엑셀에서도 모르는 원가와 없는 월급은 0이 아니다", () => {
+    const u = { ...sums().unknown, parts_from: "2026-09-10" }, x = plSheetRows(sums({ from: "2026-08-01", to: "2026-09-30", unknown: u, rows: [row("2026-08", "sales_goods", 0, 300), row("2026-09", "sales_goods", 0, 100), row("2026-09", "cogs", 40, 0)] }), accounts);
+    const at = (n: string) => x.find((r) => r.항목 === n)!;
+    expect(at("물건 값")).toMatchObject({ "2026.08": "모름", "2026.09": 40 }); expect(at("월급·보험")).toMatchObject({ 합계: "없음" });
+  });
   it("모르는 것을 말해 주고, 빠진 것이 있으면 온전하지 않다고 한다", () => {
     const ok = plNotes(sums(), "2026-10-01", { company: false, branch: false });
     expect(ok).toEqual([]);
-    const u = { ...sums().unknown, machines: 2, pay_months: [], asset_months: [], no_company: { n: 3, sales: 9 } };
+    const u = { ...sums().unknown, machines: 2, pay_months: [], asset_months: [], no_company: { all: 3, n: 3, sales: 9 } };
     const all = plNotes(sums({ unknown: u }), "2026-10-01", { company: false, branch: false });
     expect(all.map((n) => n.key)).toEqual(["machines", "pay", "asset"]); expect(plIncomplete(all)).toBe(true); expect(all[0].text).toContain("2대");
     expect(plNotes(sums({ unknown: u }), "2026-10-01", { company: true, branch: false }).map((n) => n.key)).toEqual(["machines", "no_company", "pay_company", "asset"]);

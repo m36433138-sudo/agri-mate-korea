@@ -72,7 +72,7 @@ export function buildPackFiles(x: PackInput): PackFile[] {
     ...(x.stock.length ? [{ path: "07_재고.xlsx", what: "부품 재고 금액", sheets: x.stock }] : []),
   ];
   const guide: [string, string | number][] = [
-    ["사업자", p.company], ["기간", `${from} ~ ${to}`], ["묶음", `${p.version}번째 · ${p.made_at.slice(0, 10)}에 만듦`],
+    ["사업자", p.company], ["기간", `${from} ~ ${to}`], ["묶음", `${p.version}번째 · ${new Date(Date.parse(p.made_at) + 9 * 3600_000).toISOString().slice(0, 10)}에 만듦`],
     ["월마감", locked ? `${x.closedThrough}까지 잠갔어요. 이 기간 숫자는 바뀌지 않아요` : "아직 다 잠그지 않았어요. 숫자가 바뀔 수 있어요"],
     ["전표 수", vs.length], ["차변 합 = 대변 합", dr === cr ? `맞음 (${won(dr)})` : `안 맞음 (${won(dr)} / ${won(cr)})`], ["매출 (부가세 포함)", p.totals.sales], ["매입 (부가세 포함)", p.totals.buys],
     ...(from < x.startOn ? [["장부 시작일", `${x.startOn} 전 전표는 없어요. 그 전 매출은 CSGM 「세무사 자료」에서 따로 받아요`] as [string, string]] : []),
@@ -82,7 +82,8 @@ export function buildPackFiles(x: PackInput): PackFile[] {
   ];
   const ask = [
     ...flags.map((f) => ({ 확인할것: f.label, 건수: f.n, 비고: "「02_전표」의 확인 칸에 같은 말이 적혀 있어요" })),
-    ...notes.filter((n) => n.tone === "warn").map((n) => ({ 확인할것: n.text, 건수: "", 비고: "손익에 영향" })),
+    ...notes.filter((n) => n.tone === "warn" || n.key === "pay_company").map((n) => ({ 확인할것: n.text, 건수: "", 비고: "손익에 영향" })),
+    ...(x.sums.unknown.no_company.all ? [{ 확인할것: "어느 사업자 것인지 몰라 이 묶음에 없는 전표 (입금 포함)", 건수: x.sums.unknown.no_company.all, 비고: "CSGM 「전표」에서 사업자를 「모르는 것」으로 고르면 보여요" }] : []),
   ];
   files.unshift({ path: "01_안내.xlsx", what: "먼저 볼 것", sheets: [
     { name: "안내", rows: guide.map(([항목, 내용]) => ({ 항목, 내용 })) }, { name: "들어 있는 파일", rows: files.map((f) => ({ 파일: f.path, 내용: f.what, 줄수: f.sheets.reduce((n, s) => n + s.rows.length, 0) })) },

@@ -234,7 +234,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' SET jit TO 'off' AS $
          CASE WHEN x.how = '모름' THEN ARRAY['기계 원가 모름'] ELSE '{}'::text[] END, public._gl_lines(ARRAY['cogs:machine', 'inventory'], ARRAY[x.sg * x.cost, -x.sg * x.cost]), NULL, false
     FROM sold2 x
   UNION ALL
-  SELECT 'nodeduct|' || e.id, 'close', '공제 안 되는 부가세', 'expense', e.id, e.d, e.company_id, e.branch, coalesce(nullif(btrim(e.vendor), ''), '(거래처 없음)'), NULL, public._gl_clip(concat_ws(' · ', e.category, e.reason)), NULL, '{}'::text[],
+  SELECT 'nodeduct|' || e.id, 'close', '공제 안 되는 부가세', 'expense', e.id, e.d, e.company_id, e.branch, coalesce(nullif(btrim(e.vendor), ''), '(거래처 없음)'), NULL, public._gl_clip(concat_ws(' · ', e.category, nullif(e.reason, e.category))), NULL, '{}'::text[],
          public._gl_lines(ARRAY['exp:' || coalesce(nullif(e.category, ''), '기타'), 'vat_paid'], ARRAY[z.v, -z.v]), NULL, false
     FROM public._expense_vat(p_from, p_to) e, LATERAL (SELECT sign(e.amount)::bigint * least(abs(e.vat), abs(e.amount)) AS v) z WHERE e.ok = false AND NOT e.owned AND z.v <> 0
   UNION ALL
@@ -420,13 +420,17 @@ BEGIN
     'unknown', jsonb_build_object(
       'machines', (SELECT count(*) FROM f WHERE '기계 원가 모름' = ANY (f.flags)), 'parts', (SELECT count(*) FROM f WHERE '단가 모르는 부품' = ANY (f.flags)),
       'machine_price', (SELECT count(*) FROM f WHERE f.source = '기계 원가' AND f.lines <> '[]'::jsonb),
-      'no_company', (SELECT jsonb_build_object('n', count(*), 'sales', coalesce(sum((a.vat->>'supply')::bigint) FILTER (WHERE a.source IN ('매출', '매출 취소')), 0)) FROM a WHERE a.company_id IS NULL AND a.grp = 'trade' AND a.source IN ('매출', '매출 취소', '매입', '매입 반품', '지출')),
+      'no_company', (SELECT jsonb_build_object('all', (SELECT count(*) FROM a AS y WHERE y.company_id IS NULL), 'n', count(*), 'sales', coalesce(sum((a.vat->>'supply')::bigint) FILTER (WHERE a.source IN ('매출', '매출 취소')), 0)) FROM a WHERE a.company_id IS NULL AND a.grp = 'trade' AND a.source IN ('매출', '매출 취소', '매입', '매입 반품', '지출')),
       'no_branch', (SELECT count(*) FROM a WHERE a.branch IS NULL AND a.source IN ('매출', '매출 취소', '지출')),
       'pay_hidden', (SELECT count(*) FROM f WHERE f.secret AND f.source = '급여' AND NOT _pay),
       'pay_months', coalesce((SELECT jsonb_agg(DISTINCT to_char(f.d, 'YYYY-MM')) FROM f WHERE f.source = '급여'), '[]'::jsonb),
       'asset_months', coalesce((SELECT jsonb_agg(DISTINCT to_char(f.d, 'YYYY-MM')) FROM f WHERE f.source = '감가상각'), '[]'::jsonb),
       'adjusts', (SELECT count(*) FROM f WHERE f.grp = 'adjust'),
       'parts_from', (SELECT min(m.move_date) FROM public.inventory_moves m),
+      -- 거래 입력에서 창고 부품과 잇지 않고 이름만 적어 판 줄: 산 값을 알 수 없다
+      'loose', (SELECT count(*) FROM public.ledger_entries l WHERE l.book = 'app' AND l.kind = 'sale' AND l.origin_type = 'slip' AND l.entry_date BETWEEN greatest(p_from, _s) AND p_to AND l.stock_branch IS NULL AND l.total_amount > 0
+                  AND coalesce(l.item_name, '') !~ '^(공임|출장|환불 지급)'
+                  AND EXISTS (SELECT 1 FROM public.gl_vouchers v WHERE v.origin_type = 'slip' AND v.origin_id = l.origin_id AND v.source = '매출' AND (_co IS NULL OR (_co = 'none' AND v.company_id IS NULL) OR v.company_id::text = _co) AND (_br IS NULL OR (_br = 'none' AND v.branch IS NULL) OR v.branch = _br))),
       'bank_pending', (SELECT count(*) FROM public.bank_transactions t WHERE t.match_status = 'pending' AND t.tx_date BETWEEN p_from AND p_to))) INTO _out;
   RETURN _out;
 END $$;

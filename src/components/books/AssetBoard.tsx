@@ -40,8 +40,8 @@ export function AssetBoard() {
         <Tile label="이번 달 비용" value={won(sum("month"))} sub="월 손익에 들어가요" /><Tile label="올해 비용" value={won(sum("year"))} sub="이번 달까지" />
       </div>
       {data.can && data.waiting.length > 0 && <Waiting list={data.waiting} onPick={(w) => start(null, { ...formWaiting(w), company_id: data.companies.length === 1 ? data.companies[0].id : "" })} />}
-      <div className="flex items-center gap-2"><FilterChips label="보기" className="min-w-0 flex-1" value={view} onChange={(v) => setView(v as View)} options={[{ value: "", label: "쓰고 있는 것", count: live.length }, { value: "todo", label: "정하고 확인할 것", count: todo.length }, { value: "gone", label: "팔거나 버린 것", count: gone.length }]} />
-        {data.can && <Button className="h-11 shrink-0 gap-1.5 rounded-xl" onClick={add}><Plus className="h-4 w-4" />넣기</Button>}</div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><FilterChips label="보기" className="max-sm:order-2 max-sm:w-full" value={view} onChange={(v) => setView(v as View)} options={[{ value: "", label: "쓰고 있는 것", count: live.length }, { value: "todo", label: "정하고 확인할 것", count: todo.length }, { value: "gone", label: "팔거나 버린 것", count: gone.length }]} />
+        {data.can && <Button className="h-11 shrink-0 gap-1.5 rounded-xl max-sm:order-1 max-sm:w-full" onClick={add}><Plus className="h-4 w-4" />넣기</Button>}</div>
       {!show.length ? <p className="rounded-3xl border bg-card px-4 py-10 text-center text-sm text-muted-foreground">{view === "todo" ? "모두 확인했어요." : view === "gone" ? "팔거나 버린 것이 없어요." : "아직 넣은 것이 없어요. 회사 차량이나 지게차부터 넣어 보세요."}</p> : (
         <ul className="divide-y rounded-3xl border bg-card">{show.map((r) => (
           <li key={r.id}><button type="button" onClick={() => start(r, formOf(r))} className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/40">

@@ -8,18 +8,18 @@ import { accountOf, glKey, plGroup, type PlGroup } from "./glAccounts";
 export type GlSumRow = { ym: string; grp: string; k: string; dr: number; cr: number };
 export type GlSums = {
   from: string; to: string; start_on: string; ran_at: string | null; rows: GlSumRow[];
-  unknown: { machines: number; parts: number; machine_price: number; no_company: { n: number; sales: number }; no_branch: number; pay_hidden: number; pay_months: string[]; asset_months: string[]; adjusts: number; parts_from: string | null; bank_pending: number };
+  unknown: { machines: number; parts: number; machine_price: number; no_company: { /** 입금 전표까지 모두 */ all: number; n: number; sales: number }; no_branch: number; pay_hidden: number; pay_months: string[]; asset_months: string[]; adjusts: number; parts_from: string | null; /** 창고에서 빠지지 않은 거래 입력 줄 */ loose: number; bank_pending: number };
 };
 export type PlLine = { key: string; label: string; code: string; account: string; sure: boolean; amount: number };
 export type PlBlock = { key: PlGroup; label: string; total: number; lines: PlLine[] };
 export type Pl = {
-  from: string; to: string; mj: boolean; blocks: Record<PlGroup, PlBlock>; sales: number; /** null = 원가를 알 수 없음 */ gross: number | null; net: number | null; empty: boolean;
+  from: string; to: string; mj: boolean; /** 부품 원가를 전혀 모르는 기간 */ noCost: boolean; blocks: Record<PlGroup, PlBlock>; sales: number; /** null = 원가를 알 수 없음 */ gross: number | null; net: number | null; empty: boolean;
 };
 export const PL_LABEL: Record<PlGroup, string> = { sales: "판 돈", cogs: "물건 값", pay: "월급·보험", cost: "그 밖의 비용", other_in: "이자 받은 것 등", other_out: "대출 이자" };
 const GROUPS = Object.keys(PL_LABEL) as PlGroup[];
 const INCOME: PlGroup[] = ["sales", "other_in"];
 
-export function buildPl(s: Pick<GlSums, "from" | "to" | "start_on" | "rows">, accounts: AccountMap, only?: (ym: string) => boolean): Pl {
+export function buildPl(s: Pick<GlSums, "from" | "to" | "start_on" | "rows" | "unknown">, accounts: AccountMap, only?: (ym: string) => boolean): Pl {
   const sum = new Map<string, number>();
   for (const r of s.rows) {
     if (only && !only(r.ym)) continue;
@@ -34,8 +34,10 @@ export function buildPl(s: Pick<GlSums, "from" | "to" | "start_on" | "rows">, ac
     return [g, { key: g, label: PL_LABEL[g], total: lines.reduce((n, l) => n + l.amount, 0), lines }];
   })) as Record<PlGroup, PlBlock>;
   const mj = s.from < s.start_on, t = (g: PlGroup) => blocks[g].total;
-  const gross = mj ? null : t("sales") - t("cogs");
-  return { from: s.from, to: s.to, mj, blocks, sales: t("sales"), gross, net: gross === null ? null : gross - t("pay") - t("cost") + t("other_in") - t("other_out"), empty: !sum.size };
+  // 부품을 팔았는데 부품 원가 기록이 아직 시작되지 않은 기간: 0원으로 치지 않고 모름
+  const noCost = !!s.unknown.parts_from && s.unknown.parts_from > s.to && !blocks.cogs.lines.length && blocks.sales.lines.some((l) => l.key === "sales_goods");
+  const gross = mj || noCost ? null : t("sales") - t("cogs");
+  return { from: s.from, to: s.to, mj, noCost, blocks, sales: t("sales"), gross, net: gross === null ? null : gross - t("pay") - t("cost") + t("other_in") - t("other_out"), empty: !sum.size };
 }
 /** 화면에 쓰는 쉬운 이름 */
 const LABEL: Record<string, string> = {
@@ -57,12 +59,13 @@ export function monthsOf(from: string, to: string): string[] {
 export function plNotes(s: GlSums, today: string, pick: { company: boolean; branch: boolean }): PlNote[] {
   const u = s.unknown, out: PlNote[] = [], warn = (key: string, text: string, to?: string) => out.push({ key, tone: "warn", text, to }), info = (key: string, text: string, to?: string) => out.push({ key, tone: "info", text, to });
   if (s.from < s.start_on) info("mj", `${dayText(s.start_on)} 전은 천년경영 장부예요. 그때 산 값을 다 알 수 없어 남은 돈과 번 돈은 셈하지 않아요.`);
-  else {
+  if (s.to >= s.start_on) {
     if (u.machines) warn("machines", `산 값을 모르는 기계가 ${u.machines}대 있어요. 그만큼 남은 돈이 실제보다 많게 보여요.`, "/used-machines?view=profit");
     if (u.parts) warn("parts", `산 값을 모르는 부품이 나간 달이 있어요. 부품관리에서 매입가를 적으면 바로 맞춰져요.`, "/accounting?tab=stock");
-    if (u.parts_from && u.parts_from > s.from) info("parts_from", `나간 부품 값은 ${dayText(u.parts_from)}부터 알 수 있어요.`);
+    if (u.parts_from && u.parts_from > s.from && u.parts_from > s.start_on) warn("parts_from", `나간 부품 값은 ${dayText(u.parts_from)}부터 알 수 있어요. 그 전 것은 물건 값에 없어요.`);
+    if (u.loose) warn("loose", `창고와 이어지지 않은 판매 줄이 ${u.loose}개 있어요. 산 값을 알 수 없어 물건 값에 없어요.`);
     if (u.pay_hidden) warn("pay_hidden", "월급은 적은 사람의 합계라 급여를 볼 수 있는 사람에게만 보여요. 여기 번 돈에는 빠져 있어요.");
-    const miss = monthsOf(s.from, s.to).filter((m) => m < today.slice(0, 7) && !u.pay_months.includes(m));
+    const miss = monthsOf(s.from > s.start_on ? s.from : s.start_on, s.to).filter((m) => m < today.slice(0, 7) && !u.pay_months.includes(m));
     if (miss.length && pick.company && !u.pay_hidden && !pick.branch) info("pay_company", `${miss.map(ymText).join("·")} 월급이 이 사업자에는 없어요. 다른 사업자에서 주면 그대로 두면 돼요.`);
     else if (miss.length && !u.pay_hidden && !pick.branch) warn("pay", `${miss.map(ymText).join("·")} 월급이 아직 없어요. 급여를 확정하면 들어와요. 그만큼 번 돈이 많게 보여요.`);
     if (pick.branch) info("pay_branch", "월급은 지점으로 나누지 않아요. 「전체」나 「공통」에서 보여요.");
@@ -76,13 +79,14 @@ export function plNotes(s: GlSums, today: string, pick: { company: boolean; bran
   return out.sort((a, b) => Number(b.tone === "warn") - Number(a.tone === "warn"));
 }
 /** 번 돈이 아직 온전하지 않은가 */
-export const plIncomplete = (notes: PlNote[]) => notes.some((n) => ["machines", "parts", "pay", "pay_hidden", "no_company"].includes(n.key));
+export const plIncomplete = (notes: PlNote[]) => notes.some((n) => ["machines", "parts", "parts_from", "loose", "pay", "pay_hidden", "no_company"].includes(n.key));
 
 const pad = (n: number) => String(n).padStart(2, "0");
 export function plRange(ym: string, mode: "month" | "ytd"): [string, string] {
   const y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7)), end = `${ym}-${pad(new Date(Date.UTC(y, m, 0)).getUTCDate())}`;
   return [mode === "ytd" ? `${y}-01-01` : `${ym}-01`, end];
 }
+const monthRange = (m: string) => { const [from, to] = plRange(m, "month"); return { from, to }; };
 export const addMonth = (ym: string, n: number) => { const v = Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5, 7)) - 1 + n; return `${Math.floor(v / 12)}-${pad((v % 12) + 1)}`; };
 /** 견줌: 얼마나 늘고 줄었나. 견줄 것이 없으면 null */
 export function diffText(now: number | null, was: number | null | undefined, won: (n: number) => string): { text: string; up: boolean | null } | null {
@@ -96,14 +100,15 @@ export function diffText(now: number | null, was: number | null | undefined, won
 export type SheetRow = Record<string, string | number>;
 /** 엑셀: 항목마다 한 줄, 달마다 한 칸 + 합계 */
 export function plSheetRows(s: GlSums, accounts: AccountMap): SheetRow[] {
-  const months = monthsOf(s.from, s.to), all = buildPl(s, accounts), by = months.map((m) => buildPl({ ...s, from: `${m}-01` }, accounts, (x) => x === m));
+  const months = monthsOf(s.from, s.to), all = buildPl(s, accounts), by = months.map((m) => buildPl({ ...s, ...monthRange(m) }, accounts, (x) => x === m));
   const cell = (v: number | null) => v ?? "모름";
   const row = (name: string, code: string, get: (p: Pl) => number | null, memo = ""): SheetRow => ({ 항목: name, 계정: code, ...Object.fromEntries(months.map((m, i) => [`${m.slice(0, 4)}.${m.slice(5)}`, cell(get(by[i]))])), 합계: cell(get(all)), 비고: memo });
   const block = (g: PlGroup) => all.blocks[g].total || all.blocks[g].lines.length ? [
-    row(PL_LABEL[g], "", (p) => p.blocks[g].total),
-    ...[...new Set([...all.blocks[g].lines, ...by.flatMap((p) => p.blocks[g].lines)].map((l) => l.key))].map((k) => { const l = [all, ...by].flatMap((p) => p.blocks[g].lines).find((x) => x.key === k)!; return row(`  ${l.label}`, `${l.code} ${l.account}`, (p) => p.blocks[g].lines.find((x) => x.key === k)?.amount ?? 0, l.sure ? "" : "계정 세무사 확인 전"); }),
+    row(PL_LABEL[g], "", (p) => (g === "cogs" && (p.mj || p.noCost) ? null : p.blocks[g].total)),
+    ...[...new Set([...all.blocks[g].lines, ...by.flatMap((p) => p.blocks[g].lines)].map((l) => l.key))].map((k) => { const l = [all, ...by].flatMap((p) => p.blocks[g].lines).find((x) => x.key === k)!; return row(`  ${l.label}`, `${l.code} ${l.account}`, (p) => g === "cogs" && (p.mj || p.noCost) ? null : p.blocks[g].lines.find((x) => x.key === k)?.amount ?? 0, l.sure ? "" : "계정 세무사 확인 전"); }),
   ] : [];
-  return [...block("sales"), ...block("cogs"), row("남은 돈 (판 돈 − 물건 값)", "", (p) => p.gross), ...block("pay"), ...block("cost"), ...block("other_in"), ...block("other_out"), row("번 돈", "", (p) => p.net, "세금 내기 전")];
+  const pay = block("pay"); if (!pay.length) pay.push({ ...row(PL_LABEL.pay, "", () => 0), ...Object.fromEntries([...months.map((m) => `${m.slice(0, 4)}.${m.slice(5)}`), "합계"].map((k) => [k, s.unknown.pay_hidden ? "못 봄" : "없음"])), 비고: s.unknown.pay_hidden ? "급여를 볼 수 있는 사람만 봐요" : "확정한 급여가 없어요" });
+  return [...block("sales"), ...block("cogs"), row("남은 돈 (판 돈 − 물건 값)", "", (p) => p.gross), ...pay, ...block("cost"), ...block("other_in"), ...block("other_out"), row("번 돈", "", (p) => p.net, "세금 내기 전")];
 }
 /** 전문가용 합계 잔액: 모든 계정의 차변·대변 */
 export function trialRows(s: Pick<GlSums, "rows">, accounts: AccountMap) {

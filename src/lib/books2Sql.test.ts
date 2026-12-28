@@ -122,7 +122,9 @@ describe.skipIf(!hasFullDb)("저장되는 전표와 월 손익 (0157·0158)", ()
   it("원가: 원가표 41,000,000 + 매입가 30,000,000, 모르는 기계 한 대는 0원이 아니라 「모름」", async () => {
     const s = await call(ADMIN, "gl_sums", "2026-07-01", "2026-08-31", null, null) as Row;
     const net = (k: string) => (s.rows as Row[]).filter((r) => r.k === k).reduce((x, r) => x + r.dr - r.cr, 0);
-    expect(net("cogs:machine")).toBe(71_000_000); expect(s.unknown).toMatchObject({ machines: 1, machine_price: 2 });
+    expect(net("cogs:machine")).toBe(71_000_000); expect(s.unknown).toMatchObject({ machines: 1, machine_price: 2, loose: 1 }); // 「부품나」는 창고 번호 없이 적었다
+    expect(s.unknown.no_company.all).toBeGreaterThanOrEqual(s.unknown.no_company.n);
+    expect((await call(ADMIN, "gl_sums", "2026-07-01", "2026-08-31", A, null) as Row).unknown.loose).toBe(0); expect((await call(ADMIN, "gl_sums", "2026-07-01", "2026-08-31", "none", null) as Row).unknown.loose).toBe(1); // 창고가 없어 지점도 사업자도 모른다
     expect(net("exp:접대")).toBe(110_000); // 공제 안 되는 부가세 10,000원은 비용으로 옮긴다
     // 사업자·지점으로 나눠 더하면 전체와 같다
     let sum = 0; for (const co of [A, B, "none"]) sum += ((await call(ADMIN, "gl_sums", "2026-07-01", "2026-08-31", co, null)) as Row).rows.reduce((x: number, r: Row) => x + r.dr, 0);
@@ -247,6 +249,9 @@ describe.skipIf(!hasFullDb)("저장되는 전표와 월 손익 (0157·0158)", ()
     await call(CLERK, "tax_package_note", { id: c.pack.id, q: "식당 영수증이 있나요?" }); await call(CLERK, "tax_package_note", { id: c.pack.id, q: "식당 영수증이 있나요?" });
     expect((await call(CLERK, "tax_package_note", { id: c.pack.id, i: 0, q: "식당 영수증이 있나요?", a: "보냈어요" })).notes).toMatchObject([{ a: "보냈어요" }]);
     expect(await db.refused(() => call(CLERK, "tax_package_note", { id: c.pack.id, q: "900101-1234567 확인" }))).toContain("주민등록번호");
+    // 다시 받은 묶음에도 물음과 답이 따라간다
+    await db.q("UPDATE expenses SET amount = 330000, vat = 30000 WHERE id = $1", [uid(611)]); const d2 = await make(); expect(d2.pack).toMatchObject({ version: 3, notes: [{ q: "식당 영수증이 있나요?", a: "보냈어요" }] });
+    await db.q("UPDATE expenses SET amount = 220000, vat = 20000 WHERE id = $1", [uid(611)]); await rebuild();
     expect(await call(CLERK, "tax_package_sent", { id: a.pack.id, on: null })).toMatchObject({ sent_on: null, sent_how: null });
     expect(await db.refused(() => call(CLERK, "tax_package_make", { company_id: A, from: "2026-05-01", to: "2026-05-31" }))).toContain("시작하기 전");
   });
