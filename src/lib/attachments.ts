@@ -1,34 +1,37 @@
 /**
  * 이앙기 작업기: 약제살포기(PS6D·PS8D)와 묘매트살포기(TS6DH·TS8DH)는 기계가 아니라
  * 같은 조수의 이앙기(6조 YR6D, 8조 YR8D)에 다는 작업기예요.
+ * 26년 신형은 TS06 → YR06, TS08 → YR08 전용이고 옛 이앙기(YR6D·YR8D)에는 안 맞아요 (명판 이름은 「승용이앙기용약제살포기」).
  */
-export type PlanterAttachment = { name: "약제살포기" | "묘매트살포기"; rows: "6" | "8" };
+export type PlanterAttachment = { name: "약제살포기" | "묘매트살포기"; rows: "6" | "8"; host: string };
 
 const clean = (model: string | null | undefined) => (model ?? "").trim().toUpperCase().replace(/\s+/g, "");
 
-/** PS6D·PS8D·TS6DH·TS8DH(뒤에 붙는 글자 포함)면 작업기 종류와 조수, 아니면 null */
+/** PS6D·PS8D·TS6DH·TS8DH(뒤에 붙는 글자 포함)와 신형 TS06·TS08이면 작업기 종류·조수·다는 이앙기, 아니면 null */
 export function planterAttachment(model: string | null | undefined): PlanterAttachment | null {
-  const m = clean(model).match(/^(PS|TS)([68])D/);
+  const m = clean(model).match(/^(PS|TS)([68])D|^(TS)0([68])(?!\d)/);
   if (!m) return null;
-  return { name: m[1] === "PS" ? "약제살포기" : "묘매트살포기", rows: m[2] as "6" | "8" };
+  const rows = (m[2] ?? m[4]) as "6" | "8";
+  return { name: m[1] === "PS" ? "약제살포기" : "묘매트살포기", rows, host: m[4] ? `YR0${rows}` : `YR${rows}D` };
 }
 
-/** 이앙기 모델의 조수: YR6D… → "6", YR8D… → "8" */
-export function planterRows(model: string | null | undefined): "6" | "8" | null {
-  const m = clean(model).match(/^YR([68])D/);
-  return m ? (m[1] as "6" | "8") : null;
+/** 살포기를 다는 이앙기로 본 모델: YR6D… → "YR6D", YR08G-F → "YR08" (YR60D 같은 다른 이앙기는 null) */
+export function planterSeries(model: string | null | undefined): string | null {
+  return clean(model).match(/^YR(?:[68]D|0[68](?!\d))/)?.[0] ?? null;
 }
 
-/** 이 이앙기에 이 작업기를 달면 조수가 안 맞을 때 안내 문구 */
+/** 이 이앙기에 이 작업기를 달면 안 맞을 때 안내 문구 */
 export function attachmentFitWarning(hostModel: string | null | undefined, attachmentModel: string | null | undefined): string | null {
   const att = planterAttachment(attachmentModel);
   if (!att) return null;
-  const rows = planterRows(hostModel);
-  if (rows === att.rows) return null;
-  const want = `YR${att.rows}D (${att.rows}조 이앙기)`;
-  return rows
-    ? `${clean(attachmentModel)}는 ${att.rows}조용이에요. 이 기계는 ${rows}조 이앙기라 ${want}에 다는 게 맞아요.`
-    : `${clean(attachmentModel)}는 ${want}에 다는 작업기예요.`;
+  const host = planterSeries(hostModel);
+  if (host === att.host) return null;
+  const want = `${att.host} (${att.rows}조 이앙기)`;
+  if (!host) return `${clean(attachmentModel)}는 ${want}에 다는 작업기예요.`;
+  const rows = planterRowCount(host);
+  return rows === att.rows
+    ? `${clean(attachmentModel)}는 ${att.host} 전용이에요. 이 기계(${host})와는 안 맞아요.`
+    : `${clean(attachmentModel)}는 ${att.rows}조용이에요. 이 기계는 ${rows}조 이앙기라 ${want}에 다는 게 맞아요.`;
 }
 
 // ───────── 재고 작업기를 기계에 달기 (측조시비기 FT06·FT08 등) ─────────
@@ -61,13 +64,18 @@ const upper = (s: string | null | undefined) => (s ?? "").trim().toUpperCase();
 
 /**
  * 재고 작업기를 이 기계에 달 만한 정도와 까닭 (높을수록 먼저 보여 준다).
- * 3 = 기계 제조번호에 이 작업기 번호가 적혀 있거나 같은 명세서로 들어옴, 2 = 이앙기 조수가 맞는 측조시비기, 0 = 그 밖.
- * 조수가 안 맞는 측조시비기는 -1 (맨 뒤).
+ * 3 = 기계 제조번호에 이 작업기 번호가 적혀 있거나 같은 명세서로 들어옴, 2 = 이앙기에 맞는 측조시비기·살포기, 0 = 그 밖.
+ * 조수나 이앙기가 안 맞는 측조시비기·살포기는 -1 (맨 뒤).
  */
 export function stockFitScore(host: FitHost, unit: FitUnit): { score: number; reason: string | null } {
+  // 살포기는 다는 이앙기가 정해져 있다: 같은 명세서로 같이 들어왔어도 안 맞는 이앙기에는 권하지 않는다
+  const sprayer = planterAttachment(unit.catalogModel) ?? planterAttachment(unit.model_name);
+  const series = planterSeries(host.model_name);
+  if (sprayer && series && sprayer.host !== series) return { score: -1, reason: `${sprayer.host} 전용이라 이 이앙기(${series})와 안 맞아요` };
   const us = upper(unit.serial_number);
   if (us && !us.startsWith("미확인-") && upper(host.serial_number).includes(us)) return { score: 3, reason: "이 기계 제조번호에 적힌 번호예요" };
   if (host.purchaseIds?.length && unit.purchaseIds?.some((p) => host.purchaseIds!.includes(p))) return { score: 3, reason: "같은 명세서로 들어왔어요" };
+  if (sprayer && series) return { score: 2, reason: `${series}용 살포기예요` };
   const fr = fertilizerRows(unit.catalogModel) ?? fertilizerRows(unit.model_name);
   const hr = planterRowCount(host.model_name);
   if (fr && hr) return fr === hr ? { score: 2, reason: `${hr}조 이앙기용이에요` } : { score: -1, reason: `${fr}조용이라 이 이앙기(${hr}조)와 안 맞아요` };
