@@ -15,11 +15,10 @@ from scipy.interpolate import PchipInterpolator as Pchip
 import jdreal as R
 from tractor import *  # noqa: F403
 
-GRN, YLW = (0.135, 0.44, 0.118), (0.985, 0.865, 0.015)
+GRN, YLW = (0.158, 0.485, 0.132), (0.985, 0.865, 0.015)
 BLK = (0.135, 0.14, 0.15)                                 # 검은 플라스틱
 INK = (0.105, 0.108, 0.115)                               # 그릴 속, 틈
 MESH1, MESH2 = (0.15, 0.154, 0.163), (0.122, 0.125, 0.133)  # 촘촘한 망의 살과 구멍
-GMESH = (0.105, 0.33, 0.095)                               # 초록 망의 구멍
 TIRE, TIRE2 = (0.182, 0.183, 0.187), (0.212, 0.213, 0.217)
 CHM = (0.775, 0.785, 0.79)                              # 거울 같은 크롬
 CHR, WHT, LENS = (0.80, 0.815, 0.83), (0.90, 0.92, 0.94), (0.88, 0.91, 0.95)
@@ -89,7 +88,7 @@ def shell(F, us, vs, c, t=4.0, b=2.5, away=(0, 0, 0), off=0.0, back=(0.12, 0.12,
     A, B = q[ii, jj], low[ii, jj]
     d = np.roll(A, -1, 0) - A
     w = nz(np.cross(n[ii, jj], d))
-    w = np.where(((w * (A - p.reshape(-1, 3).mean(0))).sum(1, keepdims=True)) < 0, -w, w) if False else w * (1 if (w * tanout(tu, tv, ii, jj, m, k)).sum() > 0 else -1)
+    w = w * (1 if (w * tanout(tu, tv, ii, jj, m, k)).sum() > 0 else -1)
     o = np.arange(len(A)); o2 = np.roll(o, -1)
     P_ = np.concatenate([A, A[o2], B[o2], B])
     N_ = np.concatenate([w, w, w, w])
@@ -277,7 +276,6 @@ SX = lambda pts: [(float(sx(x)), float(at_y(sx(x), y)), *r) for x, y, *r in pts]
 SH = lambda pts: [(float(sx(x)), h, *r) for x, h, *r in pts]
 SZ = lambda pts: [(float(sz(z)), h, *r) for z, h, *r in pts]                          # 앞에서 본 (z, h) → (s, h)
 HC = (0, 1100, 0)                                          # 본네트 속의 한 점
-place_on = lambda f, d=0.0: (lambda s, h: body(s, h))
 
 
 def on_body(s, h, off=0.0):
@@ -292,7 +290,6 @@ def on_body(s, h, off=0.0):
 
 
 # 노란 줄 아래, 망 옆 가장자리, 옆판과 아래 판의 틈
-MESH_TOP, MESH_LOW = (-62, None), (-205, 1238)
 SEAM = Pchip([-470, -330, -235, -130, 0, 200, 500, 930], [1084, 1116, 1163, 1218, 1260, 1292, 1307, 1312])
 LAMP_LO = [(58, 34), (74, 92), (106, 130), (160, 140), (205, 132), (240, 116)]                     # 헤드램프 아래 선 (앞에서 본 z, h)
 LAMP_LO2 = [(-452, 98), (-400, 68), (-350, 30)]              # 이어서 옆 (x, h)
@@ -331,7 +328,7 @@ def hood_low():
 def hood_liner():
     """판 사이 틈으로 속이 비치지 않게 받치는 검은 속판."""
     deep = lambda s: np.clip((1.12 - s) / 0.12, 0, 1)[..., None]
-    a = shell(lambda s, h: body(s, h) * (1 - 0.0 * deep(s)) + (np.array(HC) + (0, 260, 0) - body(s, h)) * 0.13 * deep(s), np.r_[lin(0, 0.9, 10), lin(1, 2, 14)], lin(4, 500, 6), INK, single=True, b=0, off=-24, away=HC)
+    a = shell(lambda s, h: body(s, h) + (np.array(HC) + (0, 260, 0) - body(s, h)) * 0.13 * deep(s), np.r_[lin(0, 0.9, 10), lin(1, 2, 14)], lin(4, 500, 6), INK, single=True, b=0, off=-24, away=HC)
     return [a, Raw(a.p, -a.n, a.c, a.t[:, ::-1])]
 
 
@@ -442,7 +439,7 @@ def fog():
     ring = lambda k, x: [(x, b * k, a * k) for a, b in pf]
     o = [loft([ring(1.06, 30), ring(1.0, -4), ring(0.95, -12), ring(0.86, -12)], BLK, False), loft([ring(0.86, -12), ring(0.66, 14), ring(0.60, 15)], BLK, False), loft([ring(0.62, 14.5), ring(0.05, 15)], BLK)]
     o = [_front_x(r) for r in o]
-    o += [_front_x(lathe([(33, 12), (34, -4), (31, -7), (28, -4), (24, 6), (0, 10)][::-1], CHR, (2, 0, 0), (1, 0, 0), 30, 2)), _front_x(lathe([(28, -4), (22, -9), (12, -12), (0, -13)][::-1], LENS, (2, 0, 0), (1, 0, 0), 26, 5))]
+    o += [_front_x(lathe([(33, 12), (34, -4), (31, -7), (28, -4), (24, 6), (0, 10)][::-1], CHM, (2, 0, 0), (1, 0, 0), 30, 2)), _front_x(lathe([(27, -3), (22, -6), (12, -8), (0, -8.5)][::-1], (0.60, 0.635, 0.665), (2, 0, 0), (1, 0, 0), 26, 5))]
     return tilt(o, d, p + n * 6)
 
 
@@ -530,7 +527,6 @@ def tyre(Ro, W, r0, lugs, lug=52, c=TIRE, c2=TIRE2, twist=0.30):
     one.append(Raw(e1, np.tile((0, 0, 1.0), (6, 1)), c, [(0, i, i + 1) for i in range(1, 5)]))
     r = join(*one)
     v = r.p[r.t]                                           # 세모마다 바깥을 보게
-    mid = np.array([0, 0, 0.0])
     axis_pt = g.reshape(-1, 6, 3).mean(1)
     cen = v.mean(1)
     near = axis_pt[np.argmin(((cen[:, None] - axis_pt[None]) ** 2).sum(2), 1)]
@@ -776,6 +772,7 @@ _RT = Pchip([980, 1150, 1500, 2000, 2300, 2460], [2486, 2500, 2514, 2510, 2494, 
 _RD = Pchip([0, 0.5, 0.75, 0.88, 0.955, 0.985, 1], [0, 5, 16, 30, 48, 60, 78])
 
 
+_ARCH = lambda z: 34 * (1 - np.clip(np.abs(np.asarray(z, float)) / 700, 0, 1) ** 2.4)      # 가운데가 이만큼 솟는다
 _side = lambda t: (lambda k: k * k * (3 - 2 * k))(np.clip((np.abs(t) - 0.26) / 0.16, 0, 1))      # 앞 모서리의 등 자리를 지나면 초록이 더 내려온다
 
 
@@ -786,11 +783,11 @@ def roof_cap():
         x, z = o(t)
         cx = np.clip(x, 1330, 2150)
         X, Z_ = cx + q * (x - cx), q * z
-        return np.stack([X, _RT(np.clip(X, 980, 2460)) - _RD(q) * (1 + 0.72 * _side(t)), Z_], -1)
+        return np.stack([X, _RT(np.clip(X, 980, 2460)) + _ARCH(Z_) - _RD(q) * (1 + 0.72 * _side(t)), Z_], -1)
     t = np.r_[lin(-1, -0.5, 13), lin(-0.44, -0.10, 14), lin(-0.075, 0.075, 7), lin(0.10, 0.44, 14), lin(0.5, 1, 13)]
     cap_ = shell(f, t, np.r_[0, 0.25, 0.5, 0.65, 0.78, 0.88, 0.94, 0.975, 1], GRN, 8, 4, (1700, 2300, 0), back=INK)
     # 위에 눌러 놓은 낮은 단 (환기구 뚜껑 자리)
-    pad = shell(lambda x, z: np.stack(np.broadcast_arrays(x, _RT(x) - _RD(np.clip(np.abs(z) / 640, 0, 1)) + 0 * z, z), -1), lin(1560, 2240, 9), lin(-330, 330, 9), GRN, 9, 5, (1700, 2300, 0), off=7)
+    pad = shell(lambda x, z: np.stack(np.broadcast_arrays(x, _RT(x) + _ARCH(z) - _RD(np.clip(np.abs(z) / 640, 0, 1)) + 0 * z, z), -1), lin(1560, 2240, 9), lin(-330, 330, 9), GRN, 9, 5, (1700, 2300, 0), off=7)
     return [cap_, pad]
 
 
@@ -802,7 +799,7 @@ def roof_band():
         a, b = _outline(push)(t), _outline(push - 15)(t)
         k = _side(t)
         x, z = a[0] * (1 - k) + b[0] * k, a[1] * (1 - k) + b[1] * k
-        rows.append(np.stack([x, np.full(len(t), float(y)), z], 1))
+        rows.append(np.stack([x, y + _ARCH(z) * np.interp(y, [2342, 2352, 2440], [0.0, 0.35, 1.0]) * (np.abs(t) < 0.5), z], 1))
     g = np.array(rows)
     r = surf(g, lambda i, j: BLK)
     d = (r.n * (r.p - np.array([1700, 2400, 0]))).sum()
@@ -814,16 +811,13 @@ def roof_lamps():
     out = []
     for z, x, d, w in ((262, 996, (-1, -0.16, 0.10), 84), (430, 1012, (-1, -0.16, 0.42), 78)):
         k = w / 84
-        oval = lambda s, y: [(s * a * k, y, s * b * k) for a, b in [(-0, 0)]]
-        o = _oval_lamp(80 * k, 46 * k)
-        out += tilt(o, d, (x - 4, 2396, z))
+        out += tilt(_oval_lamp(80 * k, 46 * k), d, (x - 4, 2397 + 0.72 * float(_ARCH(z)), z))
     return out
 
 
 def _oval_lamp(a, b, depth=26):
     """−x를 보는 타원 등: 검은 테, 은빛 속, 볼록한 유리와 세로 결."""
     el = lambda ka, kb, x, n=32: [(x, kb * math.sin(t), ka * math.cos(t)) for t in np.arange(n) * 2 * pi / n]
-    fx = lambda r: r
     o = [loft([el(a * 0.86, b * 0.80, 40), el(a, b, 22), el(a, b, -8), el(a * 0.95, b * 0.93, -14)], BLK), loft([el(a * 0.95, b * 0.93, -14), el(a * 0.88, b * 0.84, -13)], BLK, False), loft([el(a * 0.90, b * 0.86, -8), el(a * 0.88, b * 0.84, -15), el(a * 0.66, b * 0.62, -21), el(a * 0.30, b * 0.28, -24)], LENS)]
     return o + [bar((-23.4 + abs(z) * 0.09, -b * 0.5, z * a / 80), (-23.4 + abs(z) * 0.09, b * 0.5, z * a / 80), 2.6, 2.4, CHR, (1, 0, 0)) for z in (-42, -21, 0, 21, 42)]
 
@@ -840,7 +834,7 @@ def gps():
     el = lambda a, b, y, dx=0, n=36, e=2.5: [(1090 + dx + a * np.sign(math.cos(t)) * abs(math.cos(t)) ** (2 / e), y, b * np.sign(math.sin(t)) * abs(math.sin(t)) ** (2 / e)) for t in np.arange(n) * 2 * pi / n]
     base = [el(92, 98, 2482, 4), el(112, 118, 2490), el(118, 124, 2508, -2), el(116, 122, 2532, -2)]
     dome = [el(115, 121, 2533, -2), el(116, 122, 2546, -2), el(108, 114, 2574), el(88, 96, 2598, 4), el(54, 62, 2613, 8), el(14, 16, 2618, 10)]
-    return [loft(base, GRN), loft(dome, YLW), R.rbox(1030, 1160, 2440, 2486, -70, 70, BLK, 8), rbar((1096, 2452, -170), (1096, 2452, 170), 40, 22, BLK, 5)]
+    return [r.move(0, 28, 0) for r in (loft(base, GRN), loft(dome, YLW), R.rbox(1030, 1160, 2440, 2486, -70, 70, BLK, 8), rbar((1096, 2452, -170), (1096, 2452, 170), 40, 22, BLK, 5))]
 
 
 # ── 거울과 등 ──

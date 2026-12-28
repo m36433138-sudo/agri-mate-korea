@@ -336,7 +336,7 @@ P("e-elec", "aid", *[r.turn((1, 0, 0), -24).move(x + 40, 1100, -92) for x in CYL
 P("e-elec", "sensor", *[g for p, d, c in (((40, 1150, -120), (-0.3, 0.8, -0.5), 0), ((320, 806, -150), (0, -0.2, -1), 1), ((300, 806, 150), (0, -0.2, 1), 0), ((610, 940, 172), (0.2, 0.3, 1), 1)) for g in [r.move(*p) for r in seat0(R.sensor(d=d, cap=BLK if c else (0.27, 0.16, 0.11)), 1.2, False)]])
 # 수리 키트: 기계에 자리가 없는 것은 그 묶음만 볼 때 나온다 (own)
 GK = (0.30, 0.32, 0.35)
-P("e-kit", "gasket", *[r.move(0, 1084 - CY - 200, 0) for r in R.head_gasket(CYL)])
+P("e-kit", "gasket", *[r.move(0, 1084 - CY - 200, 0) for r in R.head_gasket(CYL)], own=True)
 kitbox = lambda x, z, w=150, d=110: [box(x - w, x + w, 0, 14, z - d, z + d, (0.62, 0.50, 0.34), 3), *[bar((x - w, 34, z + s * d), (x + w, 34, z + s * d), 8, 66, (0.66, 0.54, 0.37)) for s in (-1, 1)], *[bar((x + s * w, 34, z - d), (x + s * w, 34, z + d), 8, 66, (0.66, 0.54, 0.37)) for s in (-1, 1)]]
 liner = lambda x, z, h=190: spin([(50, 0), (58, 0), (58, h - 14), (64, h - 14), (64, h), (50, h), (50, 0)], CASE, (x, 0, z), (0, 1, 0), 28)
 pist = lambda x, z: [yd(49, 0, 74, SILVER, x, z, 28, 4), *[ringed(49, 2.2, IRON, (x, 62 - 10 * k, z), (0, 1, 0), 28, 5) for k in range(3)], zd(14, z - 52, z + 52, STEEL, x, 26, 14, 3)]
