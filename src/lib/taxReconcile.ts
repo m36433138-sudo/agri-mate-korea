@@ -106,8 +106,10 @@ export function suggestCategory(name: string, items: string): string | null {
 export type CompareRow = {
   customer_id: string | null; customer: string | null; biz_no: string | null; address: string | null; email: string | null; tax_type: string;
   ledger_supply: number; ledger_vat: number; ledger_total: number; invoice_n: number; invoice_supply: number; invoice_vat: number; invoice_total: number;
+  /** 현장 손님 계정: 누구인지 몰라 세금계산서를 끊을 수 없다 (0145) */
+  walkin?: boolean;
 };
-export type CompareState = "ok" | "rounding" | "vat" | "missing" | "over";
+export type CompareState = "ok" | "rounding" | "walkin" | "vat" | "missing" | "over";
 /** diff = 원장 − 계산서 (합계), diffSupply·diffVat 는 공급가액·세액 */
 export type CompareLine = CompareRow & { type: TaxType; diff: number; diffSupply: number; diffVat: number; state: CompareState };
 export type CompareCustomer = { id: string | null; name: string; bizNo: string | null; lines: CompareLine[]; diff: number; state: CompareState };
@@ -120,7 +122,7 @@ const stateOf = (diff: number, supply: number, vat: number): CompareState => {
   if (Math.abs(diff) > ROUNDING) return diff > 0 ? "missing" : "over";
   return Math.max(Math.abs(supply), Math.abs(vat)) > ROUNDING ? "vat" : "rounding";
 };
-export const COMPARE_LABEL: Record<CompareState, string> = { ok: "맞음", rounding: "끝수 차이", vat: "세액 불일치", missing: "발급 부족", over: "초과 발급" };
+export const COMPARE_LABEL: Record<CompareState, string> = { ok: "맞음", rounding: "끝수 차이", walkin: "현장 손님", vat: "세액 불일치", missing: "발급 부족", over: "초과 발급" };
 /** 직원이 확인해야 하는 차이 */
 export const needsCheck = (s: CompareState) => s === "missing" || s === "over" || s === "vat";
 
@@ -131,12 +133,12 @@ export function compareSales(raw: CompareRow[] | null | undefined): CompareCusto
     for (const k of ["ledger_supply", "ledger_vat", "ledger_total", "invoice_n", "invoice_supply", "invoice_vat", "invoice_total"] as const) r[k] = Number(r[k]) || 0;
     const diff = r.ledger_total - r.invoice_total, diffSupply = r.ledger_supply - r.invoice_supply, diffVat = r.ledger_vat - r.invoice_vat, k = r.customer_id ?? "";
     const c = m.get(k) ?? { id: r.customer_id, name: r.customer ?? "고객 미확인 계산서·매출", bizNo: r.biz_no, lines: [], diff: 0, state: "ok" as CompareState };
-    c.lines.push({ ...r, type: asTaxType(r.tax_type), diff, diffSupply, diffVat, state: stateOf(diff, diffSupply, diffVat) });
+    c.lines.push({ ...r, type: asTaxType(r.tax_type), diff, diffSupply, diffVat, state: r.walkin ? "walkin" : stateOf(diff, diffSupply, diffVat) });
     c.diff += diff;
     m.set(k, c);
   }
   // 과세는 부족, 영세는 초과라 합계만 맞는 고객을 「맞음」이라고 하지 않게 줄 상태로 정한다
-  const rank: CompareState[] = ["missing", "over", "vat", "rounding", "ok"];
+  const rank: CompareState[] = ["missing", "over", "vat", "walkin", "rounding", "ok"];
   for (const c of m.values()) {
     c.lines.sort((a, b) => TAX_TYPES.indexOf(a.type) - TAX_TYPES.indexOf(b.type));
     c.state = rank.find((s) => c.lines.some((l) => l.state === s)) ?? "ok";

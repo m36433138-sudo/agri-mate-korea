@@ -21,6 +21,8 @@ export interface PartSaleRow {
   payment_mode: "paid" | "unpaid" | "partial";
   paid_amount: number;
   payment_method: string | null;
+  /** 고객 없는 판매를 지점 현장 손님 장부에 적었는지 */
+  walkin?: boolean;
   notes: string | null;
   created_at: string;
   customers?: { id: string; name: string; phone: string | null; address: string | null } | null;

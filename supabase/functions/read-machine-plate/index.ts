@@ -85,6 +85,7 @@ Deno.serve(async (req) => {
       return { plate, existing, degraded: run.degraded || undefined };
     }, "명판을 읽지 못했습니다.");
   } catch (e) {
-    return json({ error: e instanceof Error ? e.message : "판독 실패" }, 500);
+    console.error("read-machine-plate", e);
+    return json({ error: "사진을 읽지 못했어요. 잠시 뒤 다시 해 주세요." }, 500);
   }
 });

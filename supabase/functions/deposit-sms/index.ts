@@ -24,7 +24,9 @@ Deno.serve(async (req) => {
 
   // 전달 앱이 GET(주소 뒤 ?text=...)으로 보내도 받는다
   const url = new URL(req.url);
-  const raw = req.method === "POST" ? await req.text() : "";
+  // 문자 한 통은 몇 KB 를 넘지 않는다. 키를 보기 전이라 큰 요청은 읽지 않는다
+  if (Number(req.headers.get("content-length") ?? 0) > 64_000) return json({ error: "too large" }, 413);
+  const raw = req.method === "POST" ? (await req.text()).slice(0, 64_000) : "";
   let body: unknown = req.method === "GET" ? Object.fromEntries(url.searchParams) : raw;
   const ctype = req.headers.get("content-type") ?? (req.method === "GET" ? "GET" : "");
   if (req.method === "POST") try {
@@ -53,7 +55,9 @@ Deno.serve(async (req) => {
   if (sErr || !settings?.token) return json({ error: "not configured" }, 503);
   if (!token || !safeEqual(String(token), settings.token)) {
     // 키가 틀린 요청은 내용을 남기지 않는다 (아무나 보낼 수 있으므로)
-    await log("unauthorized", null);
+    // 아무나 부를 수 있으니 한 시간에 몇 번만 적는다 (설정 화면에서 「키가 틀림」 을 알아볼 만큼)
+    const { count } = await admin.from("deposit_sms_inbox").select("id", { count: "exact", head: true }).eq("result", "unauthorized").gte("received_at", new Date(Date.now() - 3_600_000).toISOString());
+    if ((count ?? 0) < 20) await log("unauthorized", null);
     return json({ error: "unauthorized" }, 401);
   }
 

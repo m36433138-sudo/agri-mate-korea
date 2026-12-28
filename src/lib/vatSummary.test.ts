@@ -32,16 +32,26 @@ describe("부가세 집계", () => {
     expect(s.discounts).toEqual({ mj: 0, app: 70, n: 2 });
   });
 
-  it("매입 반품은 빼고 지출 부가세를 더해 예상 납부세액을 낸다", () => {
+  it("계산서·카드로 산 매입만 공제하고, 반품은 빼고 지출 부가세를 더한다", () => {
     const s = summarize(data);
     expect(s.purchases.net).toEqual({ n: 3, supply: 1100, vat: 110, total: 1210 });
     expect(s.purchases.returns.vat).toBe(10);
     expect(s.purchases.nNoVat).toBe(1);
-    expect(s.inputVat).toBe(160);
-    expect(s.inputVatInvoice).toBe(80 - 10 + 50);
+    expect(s.purchases.deduct.vat).toBe(80);
+    expect(s.purchases.pending.vat).toBe(40);
+    expect(s.inputVat).toBe(80 - 10 + 50);
+    expect(s.pendingVat).toBe(40);
     expect(s.outputVat).toBe(300);
-    expect(s.payable).toBe(140);
+    expect(s.payable).toBe(180);
     expect(s.customers).toEqual({ 과세: 10, 영세: 4, 면세: 0 });
+  });
+
+  it("서버가 보낸 공제 여부(카드 매입)를 계산서 표시보다 먼저 본다", () => {
+    const s = summarize({ ...data, purchases: [
+      { ym: "2026-12", invoice: false, deduct: true, is_return: false, n: 1, supply: 100, vat: 10, total: 110, n_no_vat: 0 },
+      { ym: "2026-12", invoice: false, deduct: false, is_return: true, n: 1, supply: 50, vat: 5, total: 55, n_no_vat: 0 },
+    ], expenses: [] });
+    expect([s.inputVat, s.pendingVat, s.purchases.net.vat]).toEqual([10, -5, 5]);
   });
 
   it("빈 결과도 0으로", () => {
@@ -55,7 +65,7 @@ describe("부가세 집계", () => {
     expect(m.map((r) => r.ym)).toEqual(["2026-10", "2026-11", "2026-12"]);
     expect(m[0].payable).toBe(0);
     expect(m[1]).toMatchObject({ salesSupply: 1000, salesVat: 100, zeroSales: 500, purchaseVat: 80, payable: 20 });
-    expect(m[2]).toMatchObject({ salesVat: 200, exemptSales: 300, purchaseVat: 30, expenseVat: 50, payable: 120 });
+    expect(m[2]).toMatchObject({ salesVat: 200, exemptSales: 300, purchaseVat: -10, pendingVat: 40, expenseVat: 50, payable: 160 });
   });
 });
 

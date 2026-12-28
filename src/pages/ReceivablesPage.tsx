@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { useFinance } from "@/hooks/useFinance";
+import { isWalkinAccount, useFinance } from "@/hooks/useFinance";
 import { useUserRole } from "@/hooks/useUserRole";
 import { FinanceModal } from "@/components/workspace/modals/FinanceModal";
 import { PageHeader, SearchField, SectionNav, Segmented, ShowMore } from "@/components/page/PageParts";
@@ -12,6 +12,7 @@ import { DepositInbox } from "@/components/deposits/DepositInbox";
 import { MjReceivables } from "@/components/receivables/MjReceivables";
 import { PromisesBoard } from "@/components/receivables/PromisesBoard";
 import { PromiseDialog } from "@/components/receivables/PromiseDialog";
+import { AdvancesBoard } from "@/components/receivables/AdvancesBoard";
 import { PaymentSlipDialog } from "@/components/receivables/PaymentSlipDialog";
 import { PaymentsBoard } from "@/components/receivables/PaymentsBoard";
 import { LedgerOverlapBoard } from "@/components/receivables/LedgerOverlapBoard";
@@ -164,7 +165,7 @@ export default function ReceivablesPage() {
   const canManage = hasPermission("manage_receivables");
 
   const [filter, setFilter] = useState<Filter>("all");
-  type Source = "app" | "payments" | "promise" | "overlap" | "mj";
+  type Source = "app" | "payments" | "promise" | "advance" | "overlap" | "mj";
   // 주소에 ?tab= 이 있으면 그 탭, 없으면 이 기기에서 마지막에 본 탭
   const [params, setParams] = useSearchParams();
   const [saved] = useState(() => { try { return localStorage.getItem("receivables.source"); } catch { return null; } });
@@ -206,7 +207,7 @@ export default function ReceivablesPage() {
   const monthPromises = monthSummary(promiseViews, thisMonth);
 
   const receivables = useMemo(
-    () => finance.filter((f) => f.record_type === "receivable"),
+    () => finance.filter((f) => f.record_type === "receivable" && !isWalkinAccount(f)),
     [finance]
   );
 
@@ -298,6 +299,7 @@ export default function ReceivablesPage() {
       <SectionNav label="미수금 관리 화면" groups={RECEIVABLE_SECTIONS} value={source} onChange={(v) => pickSource(v as Source)} counts={{ promise: monthPromises.count, overlap: overlapCount }} />
 
       {source === "mj" ? <MjReceivables appOutstanding={csgmBalance} /> : source === "promise" ? <PromisesBoard /> : source === "payments" ? <PaymentsBoard canManage={canManage || isAdmin} />
+        : source === "advance" ? <AdvancesBoard canManage={canManage || isAdmin} />
         : source === "overlap" ? <LedgerOverlapBoard canManage={canManage || isAdmin} canFixDate={canFixSaleDate} /> : <>
       {/* 고객 찾기가 먼저: 요약·입금 확인을 지나지 않고 바로 찾게 */}
       <SearchField value={q} onChange={(v) => { setQ(v); setShown(100); }} placeholder="고객·가족 이름, 메모, 담당으로 찾기" className="max-w-md" />

@@ -1,5 +1,6 @@
 import { requireCaller, type Caller } from "../_shared/auth.ts";
 import { ownersOfTab, personalTabRefusal, type TabPerson } from "../_shared/personalTabs.ts";
+import { cellValue, cellValues, colName, isMoneyTab, rowNo, sheetError, tabRef } from "../_shared/sheetSafe.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
 const corsHeaders = {
@@ -118,7 +119,9 @@ serve(async (req) => {
     if (!sheetId) throw new Error("GOOGLE_SHEETS_ID is not configured");
 
     const body = await req.json();
-    const { tab, action, rowIndex } = body;
+    const { tab, action } = body;
+    // 줄 번호는 여기서 한 번만 확인한다 (숫자가 아니면 범위를 넓혀 다른 줄까지 건드릴 수 있다)
+    const rowIndex = body.rowIndex == null ? undefined : rowNo(body.rowIndex);
     let sheetName: string | undefined = body.sheetName;
 
     // 탭 이름의 공백/대소문자 차이를 실제 탭 이름으로 보정 (읽기·쓰기 모두)
@@ -145,7 +148,7 @@ serve(async (req) => {
       return name;
     };
     if (sheetName && action) {
-      sheetName = await resolveTab(sheetName, action === "addRow" || action === "updateCell");
+      sheetName = await resolveTab(String(sheetName), true);
     }
     const reply = (status: number, out: unknown) =>
       new Response(JSON.stringify(out), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -165,6 +168,11 @@ serve(async (req) => {
         if (why) return reply(403, { error: why });
       }
     }
+    if (targets.some(isMoneyTab)) {
+      const [admin, view, manage] = await Promise.all([callerIsAdmin(caller), ...["view_bank", "manage_bank"].map((k) =>
+        caller.userClient.rpc("has_permission", { _user_id: caller.userId, _permission: k }).then((r) => r.data === true))]);
+      if (!admin && !view && !manage) return reply(403, { error: "돈이 적힌 탭은 통장·자금 권한이 있어야 볼 수 있어요" });
+    }
     // 내 개인 탭으로 바로 가는 주소 (관리자는 시트 첫 화면). 시트 자체의 열람 권한은 구글이 정한다.
     if (action === "personTabLink") {
       const base = `https://docs.google.com/spreadsheets/d/${sheetId}/edit`;
@@ -183,9 +191,9 @@ serve(async (req) => {
     // WRITE operation — mark row as complete
     if (action === "markComplete") {
       if (!rowIndex || !sheetName) throw new Error("rowIndex and sheetName are required for markComplete");
-      const col = body.col || "P";
+      const col = colName(body.col || "P");
       const accessToken = await getAccessToken();
-      const range = encodeURIComponent(`'${sheetName}'!${col}${rowIndex}`);
+      const range = encodeURIComponent(`${tabRef(sheetName)}!${col}${rowIndex}`);
       const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${range}?valueInputOption=USER_ENTERED`;
 
       const writeRes = await fetch(url, {
@@ -205,48 +213,18 @@ serve(async (req) => {
       });
     }
 
-    // Utility: copy formulas from one row to another
-    if (action === "copyFormulas") {
-      const { fromRow, toRow, cols } = body;
-      if (!sheetName || !fromRow || !toRow || !cols) throw new Error("sheetName, fromRow, toRow, cols required");
-      const accessToken = await getAccessToken();
-      const colRange = `${cols[0]}${fromRow}:${cols[cols.length-1]}${fromRow}`;
-      const fmtRange = encodeURIComponent(`'${sheetName}'!${colRange}`);
-      const fmtUrl = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${fmtRange}?valueRenderOption=FORMULA`;
-      const fmtRes = await fetch(fmtUrl, { headers: { Authorization: `Bearer ${accessToken}` } });
-      if (!fmtRes.ok) throw new Error(`Failed to read formulas: ${await fmtRes.text()}`);
-      const fmtData = await fmtRes.json();
-      const formulas = fmtData.values?.[0] || [];
-      const adjusted = formulas.map((f: unknown) => {
-        const s = String(f ?? "");
-        if (!s || !s.startsWith("=")) return s;
-        return s.replace(new RegExp(String(fromRow), "g"), String(toRow));
-      });
-      const writeRange = encodeURIComponent(`'${sheetName}'!${cols[0]}${toRow}:${cols[cols.length-1]}${toRow}`);
-      const writeUrl = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${writeRange}?valueInputOption=USER_ENTERED`;
-      const writeRes = await fetch(writeUrl, {
-        method: "PUT",
-        headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ values: [adjusted] }),
-      });
-      if (!writeRes.ok) throw new Error(`Formula copy error: ${await writeRes.text()}`);
-      const result = await writeRes.json();
-      return new Response(JSON.stringify({ success: true, formulas: adjusted, result }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
     if (action === "updateCell") {
-      const { col, value } = body;
-      if (!sheetName || !rowIndex || !col) throw new Error("sheetName, rowIndex, and col are required for updateCell");
+      const { value } = body;
+      if (!sheetName || !rowIndex || !body.col) throw new Error("sheetName, rowIndex, and col are required for updateCell");
+      const col = colName(body.col);
       const accessToken = await getAccessToken();
-      const range = encodeURIComponent(`'${sheetName}'!${col}${rowIndex}`);
+      const range = encodeURIComponent(`${tabRef(sheetName)}!${col}${rowIndex}`);
       const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${range}?valueInputOption=USER_ENTERED`;
 
       const writeRes = await fetch(url, {
         method: "PUT",
         headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ values: [[value ?? ""]] }),
+        body: JSON.stringify({ values: [[cellValue(value)]] }),
       });
 
       if (!writeRes.ok) {
@@ -264,13 +242,13 @@ serve(async (req) => {
     if (action === "addRow") {
       if (!sheetName || !body.values) throw new Error("sheetName and values are required for addRow");
       const accessToken = await getAccessToken();
-      const range = encodeURIComponent(`'${sheetName}'!A:R`);
+      const range = encodeURIComponent(`${tabRef(sheetName)}!A:R`);
       const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${range}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`;
 
       const writeRes = await fetch(url, {
         method: "POST",
         headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ values: [body.values] }),
+        body: JSON.stringify({ values: [cellValues(body.values)] }),
       });
 
       if (!writeRes.ok) {
@@ -288,13 +266,13 @@ serve(async (req) => {
     if (action === "updateRow") {
       if (!sheetName || !rowIndex || !body.values) throw new Error("sheetName, rowIndex, and values are required for updateRow");
       const accessToken = await getAccessToken();
-      const range = encodeURIComponent(`'${sheetName}'!A${rowIndex}:R${rowIndex}`);
+      const range = encodeURIComponent(`${tabRef(sheetName)}!A${rowIndex}:R${rowIndex}`);
       const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${range}?valueInputOption=USER_ENTERED`;
 
       const writeRes = await fetch(url, {
         method: "PUT",
         headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ values: [body.values] }),
+        body: JSON.stringify({ values: [cellValues(body.values)] }),
       });
 
       if (!writeRes.ok) {
@@ -313,7 +291,7 @@ serve(async (req) => {
     if (action === "updateRowWithoutSerial") {
       if (!sheetName || !rowIndex || !body.values) throw new Error("sheetName, rowIndex, and values are required for updateRowWithoutSerial");
       const accessToken = await getAccessToken();
-      const values = body.values as unknown[];
+      const values = cellValues(body.values);
       const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values:batchUpdate`;
       const writeRes = await fetch(url, {
         method: "POST",
@@ -321,8 +299,8 @@ serve(async (req) => {
         body: JSON.stringify({
           valueInputOption: "USER_ENTERED",
           data: [
-            { range: `'${sheetName}'!A${rowIndex}:I${rowIndex}`, values: [values.slice(0, 9)] },
-            { range: `'${sheetName}'!K${rowIndex}:R${rowIndex}`, values: [values.slice(10, 18)] },
+            { range: `${tabRef(sheetName)}!A${rowIndex}:I${rowIndex}`, values: [values.slice(0, 9)] },
+            { range: `${tabRef(sheetName)}!K${rowIndex}:R${rowIndex}`, values: [values.slice(10, 18)] },
           ],
         }),
       });
@@ -342,7 +320,7 @@ serve(async (req) => {
     if (action === "clearRow") {
       if (!sheetName || !rowIndex) throw new Error("sheetName and rowIndex are required for clearRow");
       const accessToken = await getAccessToken();
-      const range = encodeURIComponent(`'${sheetName}'!A${rowIndex}:R${rowIndex}`);
+      const range = encodeURIComponent(`${tabRef(sheetName)}!A${rowIndex}:R${rowIndex}`);
       const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${range}:clear`;
 
       const clearRes = await fetch(url, {
@@ -363,6 +341,9 @@ serve(async (req) => {
 
     // IMPORT operation — sync customers & machines from sheets to Supabase
     if (action === "importCustomersAndMachines") {
+      // 서버 열쇠로 고객·기계를 넣는 일이라, 앱에서 고객을 넣을 수 있는 사람만
+      const { data: canEdit } = await caller.userClient.rpc("has_permission", { _user_id: caller.userId, _permission: "edit_customers" });
+      if (canEdit !== true && !(await callerIsAdmin(caller))) return reply(403, { error: "고객 등록 권한이 있어야 시트에서 가져올 수 있어요" });
       const accessToken = await getAccessToken();
       const supabaseUrl = Deno.env.get("SUPABASE_URL");
       const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -599,38 +580,13 @@ serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-    // WRITE operation — clear a row (delete content)
-    if (action === "clearRow") {
-      if (!sheetName || !rowIndex) throw new Error("sheetName and rowIndex are required for clearRow");
-      const accessToken = await getAccessToken();
-      const range = encodeURIComponent(`'${sheetName}'!A${rowIndex}:R${rowIndex}`);
-      const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${range}?valueInputOption=USER_ENTERED`;
-
-      const writeRes = await fetch(url, {
-        method: "PUT",
-        headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ values: [["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""]] }),
-      });
-
-      if (!writeRes.ok) {
-        const errBody = await writeRes.text();
-        throw new Error(`Google Sheets clearRow error [${writeRes.status}]: ${errBody}`);
-      }
-
-      const result = await writeRes.json();
-      return new Response(JSON.stringify({ success: true, result }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
     // READ operation — use service account OAuth for restricted sheets
     if (!tab) throw new Error("Tab name is required");
 
     const realTab = await resolveTab(String(tab), true);
     const accessToken = await getAccessToken();
-    const range = encodeURIComponent(`'${realTab}'!A:R`);
+    const range = encodeURIComponent(`${tabRef(realTab)}!A:R`);
     const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${range}`;
-    console.log("Fetching URL (OAuth):", url);
 
     const response = await fetch(url, {
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -647,8 +603,7 @@ serve(async (req) => {
     });
   } catch (error: unknown) {
     console.error("Google Sheets error:", error);
-    const message = error instanceof Error ? error.message : "Unknown error";
-    return new Response(JSON.stringify({ error: message }), {
+    return new Response(JSON.stringify({ error: sheetError(error) }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

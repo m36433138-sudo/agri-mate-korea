@@ -81,6 +81,38 @@ describe("통장·자금", () => {
     await waitFor(() => expect(called("approve_bank_outflow_vendor")[1]).toMatchObject({ p: { force: true } }));
   });
 
+  it("뚜렷한 추천은 줄에서 한 번에, 여러 건은 목록을 보고 한꺼번에 정리한다", async () => {
+    const row = (id: string, party: string, amount: number) => ({ ...OUT, id, counterparty: party, amount });
+    state.txs = [row("t1", "업체A", 110000), row("t2", "국민연금공단", 270000), row("t3", "국민건강보험", 231400), row("t4", "모르는곳", 5000)];
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: /이대로 정리: 국민연금/ }));
+    await waitFor(() => expect(called("approve_bank_outflow_mix")[0]).toMatchObject({ p: { tx_id: "t2", rows: [{ kind: "tax", label: "국민연금", period: "2026-11", amount: 270000 }] } }));
+    fireEvent.click(await screen.findByRole("button", { name: /뚜렷한 \d+건 한꺼번에/ }));
+    const dlg = within(await screen.findByRole("dialog"));
+    expect(dlg.queryByText("모르는곳")).not.toBeInTheDocument();
+    fireEvent.click(dlg.getByText("업체A"));
+    fireEvent.click(dlg.getByRole("button", { name: /1건 정리/ }));
+    await waitFor(() => expect(called("approve_bank_outflow_mix").map((c) => c.p.tx_id)).toEqual(["t2", "t3"]));
+    expect(called("approve_bank_outflow_vendor")).toHaveLength(0);
+  });
+
+  it("한 출금을 나누면 합계가 맞아야 저장된다", async () => {
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: /업체A.*110,000원/ }));
+    const dlg = within(await screen.findByRole("dialog"));
+    fireEvent.click(await dlg.findByRole("button", { name: /\(주\)업체A 대금/ }));
+    fireEvent.click(dlg.getByRole("button", { name: /나누기/ }));
+    fireEvent.change(dlg.getByRole("textbox", { name: "1번째 금액" }), { target: { value: "100000" } });
+    fireEvent.click(within(dlg.getByRole("group", { name: /2번째/ })).getByRole("button", { name: "대표가 가져감" }));
+    fireEvent.click(dlg.getByRole("button", { name: "대표님 개인 사용" }));
+    fireEvent.change(dlg.getByRole("textbox", { name: "2번째 금액" }), { target: { value: "9000" } });
+    fireEvent.click(dlg.getByRole("button", { name: "정리하기" }));
+    expect(called("approve_bank_outflow_mix")).toHaveLength(0);
+    fireEvent.change(dlg.getByRole("textbox", { name: "2번째 금액" }), { target: { value: "10000" } });
+    fireEvent.click(dlg.getByRole("button", { name: "정리하기" }));
+    await waitFor(() => expect(called("approve_bank_outflow_mix")[0]).toMatchObject({ p: { tx_id: "t1", rows: [{ kind: "vendor", vendor_id: "v1", amount: 100000 }, { kind: "owner", amount: 10000, note: "대표님 개인 사용" }] } }));
+  });
+
   it("추천을 못 불러오면 추천이 없는 것과 구분해 알린다", async () => {
     state.noCandidates = true;
     open();

@@ -18,6 +18,10 @@ import {
   isUnsureAccount, journalSheetRows, normalizeExport, periodLabel, resolveAccounts, summarizeVouchers, totalsSheetRows, vatSheetRows, withoutMjBook,
   type AccountDef, type AccountMap, type AccountOverride, type ClosingStock, type ExportPeriod, type Voucher, type VoucherSource,
 } from "@/lib/douzoneExport";
+import {
+  BANK_ACCOUNT_DEFAULTS, BANK_FLAG_HINT, bankAccountSheetRows, bankGuideRows, bankVouchers, isBankVoucher, joinVouchers, normalizeFlow, splitAdvanceReceipts, withBankAccounts,
+} from "@/lib/bankVouchers";
+import { callRpc } from "@/lib/callRpc";
 import { ledgerTotals, type StockStatus } from "@/lib/stockLedger";
 import { fetchInventoryLedger } from "./stockLedgerData";
 import { cn } from "@/lib/utils";
@@ -27,7 +31,7 @@ const won = (n: number) => `${n < 0 ? "−" : ""}${Math.abs(Math.round(n)).toLoc
 const MAP_KEY = ["accounting-account-map"] as const;
 const PERIODS: ExportPeriod[] = ["h1", "h2", "year", 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
-type Filter = "all" | "check" | "sales" | "money" | "buy" | "spend";
+type Filter = "all" | "check" | "sales" | "money" | "buy" | "spend" | "bank";
 const FILTERS: { value: Filter; label: string; has: (v: Voucher) => boolean }[] = [
   { value: "all", label: "전체", has: () => true },
   { value: "check", label: "확인할 것", has: (v) => v.flags.length > 0 },
@@ -35,6 +39,7 @@ const FILTERS: { value: Filter; label: string; has: (v: Voucher) => boolean }[] 
   { value: "money", label: "입금·할인·대물", has: (v) => (["입금", "할인", "대물", "환불"] as VoucherSource[]).includes(v.source) },
   { value: "buy", label: "매입·출금", has: (v) => (["매입", "매입 반품", "출금"] as VoucherSource[]).includes(v.source) },
   { value: "spend", label: "지출", has: (v) => v.source === "지출" },
+  { value: "bank", label: "통장", has: isBankVoucher },
 ];
 
 const SOURCE_TONE: Partial<Record<VoucherSource, string>> = {
@@ -78,11 +83,18 @@ export function TaxExportBoard() {
     },
   });
 
-  const accounts = useMemo(() => resolveAccounts(overrides.data), [overrides.data]);
+  // 통장·자금에서 정리한 월급·세금·대출·어음·이체·계약금 (못 읽어도 나머지 자료는 그대로 낸다)
+  const flow = useQuery({ queryKey: ["accounting-export", "bank", from, to], retry: false, queryFn: async () => normalizeFlow(await callRpc("bank_flow_export", { p_from: from, p_to: to })) });
+
+  const accounts = useMemo(() => withBankAccounts(resolveAccounts(overrides.data), overrides.data), [overrides.data]);
   const switchDate = raw.data?.switch_date ?? "";
   const hasMj = !!switchDate && from < switchDate;
   const data = useMemo(() => (raw.data ? (hasMj && !includeMj ? withoutMjBook(raw.data) : raw.data) : null), [raw.data, hasMj, includeMj]);
-  const vouchers = useMemo(() => (data ? buildVouchers(data, accounts) : []), [data, accounts]);
+  const vouchers = useMemo(() => {
+    if (!data) return [];
+    const split = splitAdvanceReceipts(data);
+    return joinVouchers(buildVouchers(split.data, accounts), bankVouchers(flow.data ?? null, split.used, accounts));
+  }, [data, accounts, flow.data]);
   const sum = useMemo(() => summarizeVouchers(vouchers), [vouchers]);
   const f = FILTERS.find((x) => x.value === filter) ?? FILTERS[0];
   const shown = useMemo(() => vouchers.filter(f.has), [vouchers, f]);
@@ -108,12 +120,12 @@ export function TaxExportBoard() {
         if (widths) ws["!cols"] = widths.map((wch) => ({ wch }));
         XLSX.utils.book_append_sheet(wb, ws, name);
       };
-      add(guideSheetRows({ from, to, switchDate, includeMj, closedThrough, summary: sum, stock, machines: data.stock_machines, madeAt: new Date().toLocaleString("ko-KR") }), "안내", [24, 90]);
+      add([...guideSheetRows({ from, to, switchDate, includeMj, closedThrough, summary: sum, stock, machines: data.stock_machines, madeAt: new Date().toLocaleString("ko-KR") }), ...bankGuideRows(flow.data ?? null, vouchers)], "안내", [24, 90]);
       add(vatSheetRows(vouchers), "매입매출", [11, 5, 6, 9, 16, 13, 36, 12, 10, 12, 26, 26, 12, 18]);
       add(generalSheetRows(vouchers), "일반전표", [4, 4, 5, 5, 8, 14, 9, 16, 40, 12, 12, 12, 13, 14]);
       add(journalSheetRows(vouchers), "분개장", [4, 4, 5, 5, 8, 14, 9, 16, 40, 12, 12, 9, 12, 13, 14]);
       add(totalsSheetRows(vouchers), "계정별 합계", [9, 16, 14, 14, 14]);
-      add(accountSheetRows(accounts), "계정 대응", [6, 36, 9, 14, 16, 6]);
+      add([...accountSheetRows(accounts), ...bankAccountSheetRows(accounts)], "계정 대응", [6, 36, 9, 14, 16, 6]);
       XLSX.writeFile(wb, `세무사자료_더존_${from}_${to}.xlsx`);
     } catch (e) {
       toast.error(`엑셀을 만들지 못했어요: ${(e as Error).message}`);
@@ -130,7 +142,7 @@ export function TaxExportBoard() {
           <span className="px-1 font-bold tabular-nums">{year}년</span>
           <Button variant="ghost" size="icon" className="h-11 w-11" aria-label="다음 해" onClick={() => setYear((y) => y + 1)}><ChevronRight className="h-4 w-4" /></Button>
         </div>
-        <Button className="h-11 rounded-xl gap-1.5 ml-auto" onClick={exportXlsx} disabled={busy || raw.isLoading || !!raw.error}>
+        <Button className="h-11 rounded-xl gap-1.5 ml-auto" onClick={exportXlsx} disabled={busy || raw.isLoading || flow.isLoading || !!raw.error}>
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}더존용 엑셀
         </Button>
       </div>
@@ -168,8 +180,12 @@ export function TaxExportBoard() {
             {sum.unbalanced === 0 && sum.debit === sum.credit
               ? <p className="flex items-center gap-1.5 text-sm text-emerald-700 dark:text-emerald-300"><CheckCircle2 className="h-4 w-4" />전표 {sum.vouchers.toLocaleString("ko-KR")}건, 차변 합과 대변 합이 맞아요 ({won(sum.debit)})</p>
               : <Warn>차변·대변이 안 맞는 전표가 {sum.unbalanced}건 있어요. 관리자에게 알려 주세요.</Warn>}
-            <Note>매입매출 {sum.vatVouchers.toLocaleString("ko-KR")}건(부가세 신고용), 일반전표 {sum.generalVouchers.toLocaleString("ko-KR")}건(입금·할인·대물·환불·출금·부가세 없는 지출). 분개장 시트는 둘을 합친 확인용이에요.</Note>
-            {sum.flags.map((x) => <Warn key={x.label}>{x.label} {x.n.toLocaleString("ko-KR")}건 — {FLAG_HINT[x.label] ?? "엑셀 「확인」 칸을 보고 세무사와 맞춰 주세요."}</Warn>)}
+            <Note>매입매출 {sum.vatVouchers.toLocaleString("ko-KR")}건(부가세 신고용), 일반전표 {sum.generalVouchers.toLocaleString("ko-KR")}건(입금·할인·대물·환불·출금·부가세 없는 지출·통장에서 정리한 돈). 분개장 시트는 둘을 합친 확인용이에요.</Note>
+            {sum.flags.map((x) => <Warn key={x.label}>{x.label} {x.n.toLocaleString("ko-KR")}건 — {FLAG_HINT[x.label] ?? BANK_FLAG_HINT[x.label] ?? "엑셀 「확인」 칸을 보고 세무사와 맞춰 주세요."}</Warn>)}
+            {flow.error && <Warn>통장 자료를 못 불러와서 카드대금·월급·세금·대출·이체·계약금 전표가 빠져 있어요: {(flow.error as Error).message}</Warn>}
+            {!!flow.data?.payroll_hidden && <Warn>월급 전표 {flow.data.payroll_hidden.toLocaleString("ko-KR")}건은 한 사람 금액이 드러나서 뺐어요. 세무사에게 보낼 엑셀은 급여를 보는 사람이 내려받아 주세요.</Warn>}
+            {!!flow.data?.pending && <Warn>아직 정리하지 않은 통장 거래가 {flow.data.pending.toLocaleString("ko-KR")}건 있어요. 전표에 안 들어가니 통장·자금에서 먼저 정리해 주세요.</Warn>}
+            {!!flow.data && flow.data.loans_by_hand + flow.data.bills_by_hand > 0 && <Warn>통장과 잇지 않고 손으로 적은 대출 기록 {flow.data.loans_by_hand}건, 어음 결제 {flow.data.bills_by_hand}건은 전표가 없어요. 통장·자금에서 그 돈을 정리하면 이어져요.</Warn>}
             <Note>세금계산서·카드·현금영수증을 실제로 끊었는지는 CSGM에 없어서 매출은 과세 11 / 영세 12 / 면세 13으로만 나눠요. 세무사가 증빙에 맞게 유형을 고쳐요.</Note>
           </Section>
 
@@ -236,16 +252,17 @@ function VoucherRow({ v }: { v: Voucher }) {
 }
 
 function AccountSection({ accounts, isAdmin, onEdit }: { accounts: AccountMap; isAdmin: boolean; onEdit: (d: AccountDef) => void }) {
-  const changed = ACCOUNT_DEFAULTS.filter((d) => accounts[d.key]?.custom).length;
+  const defs = [...ACCOUNT_DEFAULTS, ...BANK_ACCOUNT_DEFAULTS];
+  const changed = defs.filter((d) => accounts[d.key]?.custom).length;
   return (
     <Section title="계정과목" action={changed ? <span className="text-xs text-muted-foreground">바꾼 것 {changed}개</span> : undefined}>
       <Note>더존 기본 계정이에요. 세무사가 쓰는 코드와 다르면 {isAdmin ? "눌러서 바꿔 주세요" : "관리자에게 바꿔 달라고 해 주세요"}. 바꾼 코드는 엑셀 「계정 대응」 시트에도 나와요.</Note>
       <div className="space-y-3">
-        {ACCOUNT_GROUPS.map((g) => (
+        {[...ACCOUNT_GROUPS, "통장"].map((g) => (
           <div key={g}>
             <p className="text-xs font-semibold text-muted-foreground mb-1">{g}</p>
             <ul className="divide-y rounded-2xl border">
-              {ACCOUNT_DEFAULTS.filter((d) => d.group === g).map((d) => {
+              {(g === "통장" ? BANK_ACCOUNT_DEFAULTS : ACCOUNT_DEFAULTS.filter((d) => d.group === g)).map((d) => {
                 const a = accounts[d.key];
                 const body = (
                   <>

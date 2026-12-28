@@ -79,8 +79,9 @@ ${catalog || "(재고 없음)"}
     return { parts: validated };
     }, "사진 인식 실패");
   } catch (e: any) {
+    console.error("recognize-parts", e);
     return new Response(
-      JSON.stringify({ error: e.message }),
+      JSON.stringify({ error: "사진을 읽지 못했어요. 잠시 뒤 다시 해 주세요." }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   }

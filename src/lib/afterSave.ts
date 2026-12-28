@@ -26,6 +26,8 @@ export type LedgerFact = {
   accountId: string; accountName: string;
   /** 매출 줄 합계 (할인 뺀 값) */
   sale: number;
+  /** 누군지 모르는 손님을 모아 적는 지점 「현장 손님」 장부 (고객 화면에는 안 보인다) */
+  walkin?: boolean;
 };
 /** 지금 그 손님이 낼 돈 (장부 잔액, 모르면 null) */
 export type Common = { ledger: LedgerFact | null; balance: number | null; switchDate: string | null };
@@ -62,6 +64,7 @@ const payPath = (id: string) => `/receivables?pay=${id}`;
 
 /** 원장 줄: 적혔으면 금액, 안 적혔으면 그 이유 */
 function ledgerLines(c: Common, date: string, amount: number, who: string | null, what: string): SavedLine[] {
+  if (c.ledger?.walkin) return [done(`「현장 손님」 장부에 ${what} ${won(c.ledger.sale)}과 받은 돈이 같이 적혔어요 (부가세 집계에 들어가고, 받을 돈은 안 남아요)`)];
   if (c.ledger && c.ledger.sale !== 0) {
     const other = who && c.ledger.accountName !== who ? ` (${who}님 거래는 ${c.ledger.accountName}님 장부에 함께 적어요)` : "";
     return [done(`${c.ledger.accountName}님 거래 원장에 ${what} ${won(c.ledger.sale)}이 적혔어요${other}`)];
@@ -72,7 +75,7 @@ function ledgerLines(c: Common, date: string, amount: number, who: string | null
   return [todo("거래 원장에 적힌 줄을 못 찾았어요. 손님 거래 원장에서 한 번 확인해 주세요")];
 }
 const balanceOf = (c: Common): SavedView["balance"] =>
-  c.ledger && c.balance != null ? { name: c.ledger.accountName, amount: c.balance, customerId: c.ledger.accountId } : null;
+  c.ledger && !c.ledger.walkin && c.balance != null ? { name: c.ledger.accountName, amount: c.balance, customerId: c.ledger.accountId } : null;
 
 export type SavedCan = { money: boolean; purchases: boolean; parts: boolean; machines: boolean };
 
@@ -88,13 +91,14 @@ export function savedView(f: SavedFacts, can: SavedCan): SavedView {
           done(`${josa(f.model, "이", "가")} 재고에서 빠졌어요`),
           buyer ? done(`${buyer}님 보유 기계로 등록됐어요`) : todo("산 손님을 아직 몰라요. 알게 되면 기계 화면에서 「구매자 고객 연결」을 눌러 주세요"),
           ...f.units.map((u) => done(`달린 작업기 ${u}도 같이 넘어갔어요`)),
-          ...(buyer ? ledgerLines(f, f.date, f.price, buyer, "판매가") : []),
+          ...(buyer || f.ledger?.walkin ? ledgerLines(f, f.date, f.price, buyer, "판매가")
+            : f.price > 0 && !(f.switchDate && f.date < f.switchDate) ? [todo("구매자를 몰라서 거래 원장과 부가세 집계에 안 들어갔어요. 기계 화면에서 구매자를 정해 주세요")] : []),
           ...(f.tradeIn ? [done(`받은 ${josa(f.tradeIn.model, "이", "가")} 중고 재고로 들어왔어요${f.tradeIn.price > 0 ? ` (쳐 준 값 ${won(f.tradeIn.price)})` : ""}`)] : []),
           ...(f.firstService ? [done("「50시간 A/S」 받을 기계 명단에 올라갔어요")] : []),
         ],
         balance: balanceOf(f),
         next: [
-          ...act(can.money && f.ledger && (f.balance ?? 0) > 0, "받은 돈 넣기", payPath(f.buyerId ?? f.ledger?.accountId ?? "")),
+          ...act(can.money && f.ledger && !f.ledger.walkin && (f.balance ?? 0) > 0, "받은 돈 넣기", payPath(f.buyerId ?? f.ledger?.accountId ?? "")),
           ...act(f.tradeIn && can.machines, "받은 중고 사진·가격 넣기", `/used-machines?machine=${f.tradeIn?.id}`),
           ...act(f.buyerId, "거래 원장 보기", ledgerPath(f.ledger?.accountId ?? f.buyerId!)),
           ...act(!buyer, "기계 보기", `/machines/${f.machineId}`),
@@ -108,7 +112,7 @@ export function savedView(f: SavedFacts, can: SavedCan): SavedView {
         lines: [
           done(`${josa(f.model, "이", "가")} 다시 재고로 돌아왔어요`),
           ...(f.customerName ? [done(`${f.customerName}님 보유 기계에서 빠졌어요`)] : []),
-          ...(f.ledger ? [done(`${f.ledger.accountName}님 거래 원장에서 판매가가 빠졌어요`)]
+          ...(f.ledger ? [done(f.ledger.walkin ? "「현장 손님」 장부에서 판매가와 받은 돈이 같이 빠졌어요" : `${f.ledger.accountName}님 거래 원장에서 판매가가 빠졌어요`)]
             : f.customerName ? [f.switchDate && f.date < f.switchDate
               ? todo(`${day(f.date)} 반납이라 이 전산 장부에는 안 적혔어요. ${day(f.switchDate)} 전 거래는 천년경영에서 빼야 해요`)
               : note("거래 원장에는 바뀐 것이 없어요")] : []),
@@ -159,7 +163,7 @@ export function savedView(f: SavedFacts, can: SavedCan): SavedView {
         title: "부품 판매를 저장했어요",
         lines: [
           done(`${f.branch} 재고에서 부품 ${f.qty}개가 빠졌어요`),
-          ...(f.customerId ? ledgerLines(f, f.date, f.total, f.buyerName, "부품값")
+          ...(f.customerId || f.ledger?.walkin ? ledgerLines(f, f.date, f.total, f.buyerName, "부품값")
             : [note(rest > 0 ? "등록한 손님이 아니라 거래 원장에는 안 적혔어요. 외상이면 손님을 등록해서 적는 게 안전해요" : "지나가는 손님이라 거래 원장에는 안 적혔어요")]),
           ...(f.paid > 0 ? [done(`받은 돈 ${won(f.paid)}도 적혔어요`)] : []),
         ],

@@ -44,7 +44,7 @@ async function common(origin: string, ids: string[]): Promise<Common> {
   const money = lines.filter((l) => l.kind === "sale" || l.kind === "discount");
   const first = money[0];
   const ledger: LedgerFact | null = first
-    ? { accountId: first.customer_id, accountName: first.customers?.name ?? "손님", sale: money.reduce((s, l) => s + num(l.total_amount) - num(l.discount_amount), 0) }
+    ? { accountId: first.customer_id, accountName: first.customers?.name ?? "현장 손님", walkin: !first.customers, sale: money.reduce((s, l) => s + num(l.total_amount) - num(l.discount_amount), 0) }
     : null;
   return { ledger, switchDate: sw, balance: ledger ? await balanceOf(ledger.accountId) : null };
 }

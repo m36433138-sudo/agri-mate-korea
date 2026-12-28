@@ -162,7 +162,8 @@ describe.skipIf(!hasFullDb)("경영 현황 (0142)", () => {
   });
 
   it("월급은 다섯 명이 넘는 달의 합계만, 관리자에게만 보인다", async () => {
-    expect(await view(ADMIN)).not.toHaveProperty("payroll");
+    // 급여(0149)는 있지만 확정한 달이 없으면 비어 있다
+    expect((await view(ADMIN)).payroll).toBeNull();
     const make = (n: number) => db.exec(`CREATE OR REPLACE FUNCTION payroll_totals(p_from date, p_to date) RETURNS TABLE (payroll_run_id uuid, company_id uuid, branch text, pay_month date, pay_date date, headcount int, gross bigint, nontax bigint, income_tax bigint, local_tax bigint, emp_insurance bigint, co_insurance bigint, other_deduct bigint, net bigint, confirmed_at timestamptz)
       LANGUAGE sql AS $$ SELECT NULL::uuid, NULL::uuid, '장흥', date_trunc('month', p_to)::date, p_to, ${n}, 10000000::bigint, 0::bigint, 0::bigint, 0::bigint, 0::bigint, 900000::bigint, 0::bigint, 0::bigint, now() $$`);
     await make(4);

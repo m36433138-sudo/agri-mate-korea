@@ -8,6 +8,7 @@ import { useUnseenUpdates } from "@/lib/appUpdates";
 import { defaultFavorites, resolveFavorites } from "@/lib/navFavorites";
 import { staffNavGroups, type NavGroup, type NavItem } from "./navItems";
 import { usePriceBookAccess } from "@/components/priceBook/priceBookData";
+import { usePayrollAccess } from "@/components/payroll/payrollData";
 
 const db = supabase as any;
 const CACHE_KEY = "agrimate-nav-favorites-v1";
@@ -39,6 +40,7 @@ export function useStaffNav() {
   const unseenUpdates = useUnseenUpdates();
   const me = useMe();
   const priceBook = usePriceBookAccess(userId, !isCustomer).data === true;
+  const payroll = !!usePayrollAccess(userId, !isCustomer).data;
   const staff = !!userId && !isCustomer;
 
   const saved = useQuery<string[] | null>({
@@ -56,10 +58,10 @@ export function useStaffNav() {
   });
 
   const groups: NavGroup[] = useMemo(
-    () => (isCustomer ? [] : staffNavGroups({ isAdmin, hasPermission, unreadMessages, unseenUpdates, priceBook })),
+    () => (isCustomer ? [] : staffNavGroups({ isAdmin, hasPermission, unreadMessages, unseenUpdates, priceBook, payroll })),
     // hasPermission은 렌더마다 새 함수라 권한 값이 바뀔 때만 다시 만든다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [role, isAdmin, isCustomer, unreadMessages, unseenUpdates, priceBook, JSON.stringify(permissions)],
+    [role, isAdmin, isCustomer, unreadMessages, unseenUpdates, priceBook, payroll, JSON.stringify(permissions)],
   );
   const all: NavItem[] = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const fallback = useMemo(() => defaultFavorites(me.data?.team, isAdmin), [me.data?.team, isAdmin]);

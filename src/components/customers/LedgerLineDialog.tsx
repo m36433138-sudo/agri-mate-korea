@@ -13,7 +13,7 @@ import { machineRepairsPath } from "@/lib/serviceLinks";
 import { cn } from "@/lib/utils";
 
 export const SOURCE_LABEL: Record<LedgerLine["source"], string> = {
-  mjsoft: "천년경영", repair: "수리", part_sale: "부품판매", machine: "기계", manual: "직접 입력", app: "거래 입력", app_pay: "입금",
+  mjsoft: "천년경영", repair: "수리", part_sale: "부품판매", machine: "기계", insurance: "보험수리", manual: "직접 입력", app: "거래 입력", app_pay: "입금",
 };
 const won = (v: number) => v.toLocaleString("ko-KR");
 
@@ -86,6 +86,9 @@ export function LedgerLineDialog({ line, onClose, canManage, edited, onEdit, onR
               {l.source === "repair" ? (
                 <Act icon={PencilLine} title="수리 이력 고치기" hint={can("manage_repairs") ? "날짜·부품·공임을 고치면 원장도 바로 바뀌어요" : "「수리 관리」 권한이 있어야 고칠 수 있어요"} busy={isLoading}
                   disabled={!can("manage_repairs") || !origin?.repair} onClick={go(() => onRepair(origin!.repair))} />
+              ) : l.source === "insurance" ? (
+                <Act icon={PencilLine} title="보험수리에서 보기" hint={can("view_insurance") || can("manage_insurance") ? block! : "「보험수리」 권한이 있어야 열 수 있어요"}
+                  disabled={!(can("view_insurance") || can("manage_insurance"))} onClick={go(() => nav(`/insurance-repairs?bill=${l.originId}`))} />
               ) : block ? (
                 <Act icon={PencilLine} title="기계 화면에서 고치기" hint={block} busy={isLoading} disabled={!origin?.machineId} onClick={go(() => nav(`/machines/${origin!.machineId}`))} />
               ) : (

@@ -13,6 +13,8 @@ export function editBlock(l: LedgerLine): string | null {
   if (isOldBook(l)) return "구천년(2025-10-31까지) 기록은 참고용이라 고치지 않아요";
   if (l.kind === "adjust" || l.kind === "carry") return "이월 줄은 직접 못 고쳐요. 잔액이 다르면 「정정」으로 맞는 잔액을 적어 주세요";
   if (l.source === "repair") return "수리에서 온 줄이에요. 수리 이력을 고치면 여기도 바로 바뀌어요";
+  if (l.source === "insurance") return "보험수리 청구에서 온 줄이에요. 보험수리에서 「청구 취소」를 하고 다시 청구해 주세요";
+  if (l.source === "machine" && l.kind === "payment" && l.name.startsWith("입금")) return "기계를 팔면서 그 자리에서 받은 돈이에요. 금액은 그 기계 판매를 따라가요";
   if (l.source === "machine" && !isMachineSale(l)) return "보상 중고·반납에서 온 줄이에요. 그 기계 화면에서 고쳐 주세요";
   return null;
 }

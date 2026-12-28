@@ -21,6 +21,7 @@ import {
 import { LeaveBalanceCard, LeaveCalendar, LeaveRequestDialog, StatusBadge, periodText } from "@/components/hr/LeaveParts";
 import { Check, Download, Loader2, Plane, Plus, Trash2, UserRound, X, Fingerprint } from "lucide-react";
 import FingerprintAttendance from "@/components/hr/FingerprintAttendance";
+import { WorkClose } from "@/components/payroll/WorkClose";
 
 const EMPLOYMENT = ["정규직", "계약직", "파트타임", "일용직", "수습"];
 const TEAMS = ["사무팀", "기사팀", "영업팀"];
@@ -40,6 +41,7 @@ export default function HRPage() {
         : tab === "calendar" ? <LeaveCalendar />
         : tab === "attendance" ? <Attendance onOpenFingerprint={() => setParams({ tab: "fingerprint" }, { replace: true })} />
         : tab === "fingerprint" ? <FingerprintAttendance />
+        : tab === "workclose" ? <WorkClose />
         : <People />}
     </div>
   );

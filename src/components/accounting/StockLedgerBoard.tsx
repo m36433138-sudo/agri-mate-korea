@@ -12,7 +12,7 @@ import { Note, Section, Tile, Warn } from "@/components/accounting/AccParts";
 import { fetchInventoryLedger } from "@/components/accounting/stockLedgerData";
 import { kstToday } from "@/components/used/usedData";
 import {
-  combineBranches, filterLedger, kindLabel, ledgerRange, ledgerSheetRows, ledgerTotals, LEDGER_SORTS, LEDGER_VIEWS,
+  basisLabel, combineBranches, filterLedger, isNoBasis, kindLabel, ledgerRange, ledgerSheetRows, ledgerTotals, LEDGER_SORTS, LEDGER_VIEWS,
   moveSheetRows, sortLedger, startNotice, totalsSheetRows,
   type LedgerSort, type LedgerView, type StockLedgerRow, type StockMove, type StockStatus,
 } from "@/lib/stockLedger";
@@ -109,14 +109,19 @@ export function StockLedgerBoard() {
             <FlowRow label="기초 재고" q={qty(t.open_qty)} a={won(t.open_amt)} />
             <FlowRow label="+ 매입" q={qty(t.in_qty)} a={won(t.in_amt)} />
             <FlowRow label="− 출고" q={qty(t.out_qty)} a={won(t.out_amt)} />
+            {t.mach_qty !== 0 && <FlowRow label="− 재고 기계 수리" q={qty(t.mach_qty)} a={won(t.mach_amt)} />}
             {branch !== "all" && <FlowRow label="± 창고 이동" q={signed(t.move_qty)} a={signedWon(t.move_amt)} />}
             <FlowRow label="± 조정" q={signed(t.adj_qty)} a={signedWon(t.adj_amt)} />
             {t.reval_amt !== 0 && <FlowRow label="± 단가 보정" a={signedWon(t.reval_amt)} />}
             <FlowRow label="기말 재고" q={qty(t.close_qty)} a={won(t.close_amt)} strong />
-            <Note>출고는 부품 판매·수리 부품·거래 입력(반품은 빼고), 조정은 재고 직접 수정·실사·새 부품 등록·삭제예요.</Note>
+            <Note>출고는 부품 판매·수리·보험수리 부품·거래 입력(반품은 빼고), 조정은 재고 직접 수정·실사·새 부품 등록·삭제예요.</Note>
             <Note>금액은 이동평균단가예요. 입고하면 그 매입가로 평균을 다시 내고, 판매·수리·조정은 그때 평균단가로 매겨요. 매입가가 없는 부품은 얀마 공급가로 시작해요.</Note>
+            {t.mach_qty !== 0 && <Note>재고 기계를 고치는 데 쓴 부품은 팔린 게 아니라 그 기계의 원가라서 출고(매출원가)와 따로 셌어요.</Note>}
             {t.noCost > 0 && (
               <Warn>매입가도 공급가도 없어 0원으로 잡힌 부품이 {t.noCost}개 있어요. 다음에 매입가를 적어 입고하면 그때부터 금액이 잡혀요.</Warn>
+            )}
+            {t.noBasis > 0 && (
+              <Warn>매입가가 공급가인지 부가세 포함인지 모르는 부품이 {t.noBasis.toLocaleString("ko-KR")}개({won(t.noBasisAmt)}) 있어요. 금액은 적힌 매입가 그대로 셌어요. 새로 입고하면 그때부터 기준이 붙어요. 결산 재고로 쓰기 전에 세무사와 확인해 주세요.</Warn>
             )}
             {t.negative > 0 && <Warn>재고가 마이너스인 부품이 {t.negative}개 있어요. 부품관리에서 실제 수량으로 맞춰 주세요.</Warn>}
           </Section>
@@ -150,6 +155,7 @@ export function StockLedgerBoard() {
                       기초 {qty(r.open_qty)}
                       {r.in_qty !== 0 && <> · 매입 {signed(r.in_qty)}</>}
                       {r.out_qty !== 0 && <> · 출고 {signed(-r.out_qty)}</>}
+                      {r.mach_qty !== 0 && <> · 재고 기계 {signed(-r.mach_qty)}</>}
                       {r.move_qty !== 0 && <> · 이동 {signed(r.move_qty)}</>}
                       {r.adj_qty !== 0 && <> · 조정 {signed(r.adj_qty)}</>}
                       {" → "}기말 <b className={cn("font-semibold", r.close_qty < 0 ? "text-destructive" : "text-foreground")}>{qty(r.close_qty)}</b>
@@ -160,6 +166,9 @@ export function StockLedgerBoard() {
                     <span className="block text-[11px] text-muted-foreground tabular-nums">
                       {r.avg_cost == null || r.avg_cost === 0 ? (r.close_qty !== 0 ? "단가 모름" : "") : `평균 ${won(r.avg_cost)}`}
                     </span>
+                    {!!r.avg_cost && r.close_qty !== 0 && (
+                      <span className={cn("block text-[11px]", isNoBasis(r) ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>{basisLabel(r.basis)}</span>
+                    )}
                   </span>
                   <ChevronRight className="h-4 w-4 shrink-0 mt-1 text-muted-foreground" />
                 </button>

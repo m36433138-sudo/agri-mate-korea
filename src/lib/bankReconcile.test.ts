@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  ALL_COMPANIES, balanceProblem, balanceTotals, companyOptions, filterAccounts, isCrossCompany, KEYWORD_CATEGORIES, matchLabel, normalizeParty, splitProblem, suggestOutflow, transferInfo,
+  ALL_COMPANIES, balanceProblem, balanceTotals, companyOptions, filterAccounts, isCrossCompany, KEYWORD_CATEGORIES, matchLabel, normalizeParty, ONE_TAP, splitProblem, suggestionReady, suggestOutflow, transferInfo, wantsBill,
   type BankAccountRow, type OutflowCandidates, type OutflowOptions,
 } from "./bankReconcile";
 import { EXPENSE_CATEGORIES } from "./expenses";
@@ -80,6 +80,29 @@ describe("출금 추천", () => {
     expect(go("캡스12월")[0]).toMatchObject({ kind: "expense", category: "기타", score: 74 });
     expect(go("한국전력공사")[0].category).toBe("전기·수도·가스");
     expect(go("KT12월")[0].category).toBe("통신비");
+  });
+  it("계약금을 맡긴 손님·대표님 이름·보증금을 알아본다 (대표 돈과 보증금은 메모를 적어야 저장된다)", () => {
+    const adv = { id: "v", customer: "고객라", purpose: "이앙기 계약금", same: true, refund: null };
+    const top = (words: string, extra: Partial<OutflowCandidates>) => go(words, extra, 1_000_000)[0];
+    expect(top("고객라", { advances: [adv] })).toMatchObject({ kind: "advance", advanceId: "v" });
+    expect(suggestionReady(top("고객라", { advances: [adv] }))).toBe(true);
+    expect(top("고객라", { advances: [{ ...adv, refund: "r1" }] })).toMatchObject({ kind: "advance", refundId: "r1" });
+    expect(top("고객라", { advances: [{ ...adv, same: false }] }).score).toBeLessThan(ONE_TAP);
+    expect(top("대표가", { owner: true })).toMatchObject({ kind: "owner" });
+    expect(suggestionReady(top("대표가", { owner: true }))).toBe(false);
+    expect(top("임대보증금", {})).toMatchObject({ kind: "deposit" });
+  });
+  it("보험료·월세·택배·수수료는 한 번에, 보증금은 월세로 보지 않고, 체크카드는 카드대금이 아니라 지출", () => {
+    for (const [w, c] of [["자동차보험", "보험료"], ["12월 월세", "임대료"], ["택배사아", "운송·택배"], ["이체수수료", "수수료"], ["주차 과태료", "세금·공과금"]]) {
+      const s = go(w)[0];
+      expect(s).toMatchObject({ kind: "expense", category: c });
+      expect(s.score).toBeGreaterThanOrEqual(ONE_TAP);
+    }
+    expect(go("임차보증금").map((s) => s.kind)).toEqual(["deposit"]);
+    const check = go("편의점자 체크카드");
+    expect(check.map((s) => s.kind)).toEqual(["expense"]);
+    expect(suggestionReady(check[0])).toBe(false);
+    expect([wantsBill(undefined), wantsBill(go("자동차보험")[0]), wantsBill(go("택배사아")[0]), wantsBill(go("국민연금")[0])]).toEqual([true, false, true, false]);
   });
   it("근거가 없으면 추천하지 않는다", () => expect(go("누구세요")).toEqual([]));
   it("추천하는 분류는 모두 지출 관리에 있는 이름", () => {

@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { lazyWithRetry as lazy } from "@/lib/lazyWithRetry";
 import { warm3d } from "@/components/model3d/lazy3d";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { forgetUserOnSignOut } from "@/lib/forgetUser";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
 import { Toaster } from "@/components/ui/toaster";
@@ -73,6 +74,8 @@ const AuditLog = lazy(() => import("@/pages/AuditLog"));
 const TrashPage = lazy(() => import("@/pages/TrashPage"));
 const AccountingPage = lazy(() => import("@/pages/AccountingPage"));
 const PriceBookPage = lazy(() => import("@/pages/PriceBookPage"));
+const PayrollPage = lazy(() => import("@/pages/PayrollPage"));
+const MyPayPage = lazy(() => import("@/pages/MyPayPage"));
 const BankPage = lazy(() => import("@/pages/BankPage"));
 const AiUsage = lazy(() => import("@/pages/AiUsage"));
 const AppUpdates = lazy(() => import("@/pages/AppUpdates"));
@@ -88,6 +91,9 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+// 로그아웃·사람 바뀜: 앞 사람이 본 자료를 지운다
+forgetUserOnSignOut(queryClient);
 
 // 페이지 전환 로딩 스피너
 function PageLoader() {
@@ -139,6 +145,8 @@ const App = () => (
                         <Route path="/leave" element={<ProtectedRoute allowedRoles={["admin", "employee"]}><MyLeave /></ProtectedRoute>} />
                         <Route path="/management" element={<ProtectedRoute requiredPermission="view_management"><ManagementPage /></ProtectedRoute>} />
                         <Route path="/due" element={<ProtectedRoute allowedRoles={["admin", "employee"]}><DuePage /></ProtectedRoute>} />
+                        <Route path="/my-pay" element={<ProtectedRoute allowedRoles={["admin", "employee"]}><MyPayPage /></ProtectedRoute>} />
+                        <Route path="/payroll" element={<ProtectedRoute allowedRoles={["admin", "employee"]}><PayrollPage /></ProtectedRoute>} />
                         <Route path="/calendar" element={<ProtectedRoute allowedRoles={["admin", "employee"]}><CompanyCalendar /></ProtectedRoute>} />
                         <Route path="/dashboard/overtime" element={<ProtectedRoute requiredPermission="view_overtime"><OvertimeDashboard /></ProtectedRoute>} />
                         <Route path="/onsite-repairs" element={<ProtectedRoute requiredPermission="view_onsite"><OnsiteRepairs /></ProtectedRoute>} />

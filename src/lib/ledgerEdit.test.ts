@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fromLedgerEntries, type LedgerEntryRow, type LedgerLine } from "./customerLedger";
 import { changeField, editBlock, editChanges, editFields, editForm, editNotes, editProblem, editSet, toNum } from "./ledgerEdit";
+import { deleteBlock, moveBlock } from "./ledgerMove";
 
 const line = (p: Partial<LedgerEntryRow>): LedgerLine => fromLedgerEntries([{ id: "x", book: "new", source_key: "k", entry_date: "2026-11-28", kind: "sale", item_code: null, item_name: "엔진오일", spec: null, quantity: 2, unit: null, unit_price: 1000,
   supply_amount: 1818, vat_amount: 182, total_amount: 2000, paid_amount: 0, discount_amount: 0, is_free: false, recorded_at: null, ...p }])[0];
@@ -21,6 +22,10 @@ describe("원장 줄 고치기", () => {
     expect(editBlock(app("machine", { item_name: "매출 취소(반납) · 얀마 YT1" }))).toContain("기계 화면");
     expect(editBlock(app("machine", { kind: "payment", item_name: "보상 중고 (대물) · YT1" }))).toContain("기계 화면");
     expect(editBlock(app("repair"))).toContain("수리 이력");
+    expect(editBlock(app("insurance", { item_name: "보험수리 · YT1" }))).toContain("청구 취소");
+    expect(moveBlock(app("insurance"))).toContain("청구 취소");
+    expect(deleteBlock(app("insurance"))).toContain("청구 취소");
+    expect(editBlock(app("machine", { kind: "payment", item_name: "입금(현금) · 그 자리에서 받은 돈" }))).toContain("그 자리에서");
     expect(editBlock(line({ kind: "carry" }))).toContain("정정");
     expect(editBlock(line({ book: "old-jh" }))).toContain("구천년");
     expect(editFields(app("repair"))).toEqual([]);

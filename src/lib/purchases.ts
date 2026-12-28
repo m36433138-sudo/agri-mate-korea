@@ -409,6 +409,24 @@ export type ReturnableLine =
  * 이 매입에서 아직 반품할 수 있는 것: 부품은 실제로 받은 수량(입고 처리한 줄) − 반품한 수량, 기계·작업기는 아직 재고인 것.
  * 입고를 취소한 매입은 부품이 없다. 입고 기록이 없으면 산 수량 기준 (DB create_purchase_return과 같은 규칙)
  */
+/**
+ * 반품 합계: 원래 매입의 부가세 구분을 이어받는다 (create_purchase_return과 같은 계산).
+ * 얀마 명세서처럼 줄이 공급가로 적힌 매입은 부가세 10%를 더해야 줄 돈에서 제대로 빠진다.
+ */
+export function returnTotals(orig: Pick<PurchaseRow, "vat_mode" | "vat_amount" | "supply_amount" | "total_amount"> & { purchase_items?: { amount: number | string }[] | null }, lineSum: number): { supply: number; vat: number; total: number } {
+  const mode = orig.vat_mode ?? null, vat = Number(orig.vat_amount ?? 0), whole = Number(orig.total_amount) || 0;
+  // 원래 매입에 부가세가 안 적혀 있으면(null) 반품도 부가세 없이 둔다
+  if (mode === "면세" || mode === "영세" || orig.vat_amount == null || (!mode && vat === 0)) return { supply: lineSum, vat: 0, total: lineSum };
+  const items = (orig.purchase_items ?? []).reduce((s, i) => s + Number(i.amount), 0);
+  const supplyAll = orig.supply_amount != null ? Number(orig.supply_amount) : whole - vat;
+  if (!mode && vat > 0 && items > 0 && Math.abs(items - supplyAll) < Math.abs(items - whole)) {
+    const v = Math.round(lineSum * 0.1);
+    return { supply: lineSum, vat: v, total: lineSum + v };
+  }
+  const supply = Math.round(lineSum / 1.1);
+  return { supply, vat: lineSum - supply, total: lineSum };
+}
+
 export function returnableLines(orig: PurchaseRow, all: PurchaseRow[]): ReturnableLine[] {
   const receipt = orig.part_receipts ?? null;
   const receivedQty = receipt?.part_receipt_items ? new Map<string, number>() : null;

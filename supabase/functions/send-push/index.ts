@@ -3,6 +3,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { pushToUsers, PUSH_TOPICS, PUSH_VERSION, type PushTopic } from "../_shared/push.ts";
+import { inAppUrl } from "../_shared/pushUrl.ts";
 import { fcmConfigState } from "../_shared/fcm.ts";
 
 const json = (body: unknown, status = 200) =>
@@ -20,14 +21,15 @@ Deno.serve(async (req) => {
     if (!u?.user) return json({ error: "로그인이 필요합니다." }, 401);
     const me = u.user.id;
     const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-    const { data: roles } = await admin.from("user_roles").select("role").eq("user_id", me);
-    if (!(roles ?? []).some((r: { role: string }) => r.role === "admin" || r.role === "employee")) return json({ error: "직원만 알림을 보낼 수 있어요." }, 403);
+    // 퇴사 처리한 계정도 여기서 걸러진다
+    const { data: staff } = await userClient.rpc("is_staff", { _user_id: me });
+    if (staff !== true) return json({ error: "직원만 알림을 보낼 수 있어요." }, 403);
 
     const b = await req.json().catch(() => ({}));
     const topic: PushTopic = PUSH_TOPICS.includes(b.topic) ? b.topic : "general";
     const title = clip(b.title, 80);
     if (!title) return json({ error: "제목이 없어요" }, 400);
-    const msg = { title, body: clip(b.body, 240), url: clip(b.url, 200).startsWith("/") ? clip(b.url, 200) : "/", tag: clip(b.tag, 60) || undefined };
+    const msg = { title, body: clip(b.body, 240), url: inAppUrl(clip(b.url, 200)), tag: clip(b.tag, 60) || undefined };
     const to = b.to ?? {};
     const ids = new Set<string>();
 
@@ -58,6 +60,6 @@ Deno.serve(async (req) => {
     return json({ ok: true, ...result });
   } catch (e) {
     console.error(e);
-    return json({ error: e instanceof Error ? e.message : String(e) }, 500);
+    return json({ error: "알림을 보내지 못했어요. 잠시 뒤 다시 해 주세요" }, 500);
   }
 });

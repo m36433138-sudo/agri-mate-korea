@@ -8,8 +8,8 @@ import { taxTypeOfLines, type TaxType } from "./taxType";
 
 /** adjust = 신천년 이월 조정 (화면에서만 만든다) */
 export type LedgerKind = "sale" | "payment" | "discount" | "memo" | "carry" | "adjust";
-/** app = 거래 입력, app_pay = 입금·할인, repair·part_sale·machine·manual = CSGM이 그 거래에서 적은 줄 */
-export type LedgerSource = "mjsoft" | "repair" | "part_sale" | "machine" | "manual" | "app" | "app_pay";
+/** app = 거래 입력, app_pay = 입금·할인, repair·part_sale·machine·insurance·manual = CSGM이 그 거래에서 적은 줄 */
+export type LedgerSource = "mjsoft" | "repair" | "part_sale" | "machine" | "insurance" | "manual" | "app" | "app_pay";
 export type LedgerLine = {
   key: string;
   date: string;
@@ -59,7 +59,7 @@ export type LedgerEntryRow = {
   tax_type?: string | null;
 };
 
-const ORIGIN_SOURCE: Record<string, LedgerSource> = { repair: "repair", part_sale: "part_sale", machine: "machine", manual: "manual", payment: "app_pay", slip: "app" };
+const ORIGIN_SOURCE: Record<string, LedgerSource> = { repair: "repair", part_sale: "part_sale", machine: "machine", insurance: "insurance", manual: "manual", payment: "app_pay", slip: "app" };
 
 /**
  * 장부에 쓰는 줄: 전환일 전은 천년경영 장부, 전환일부터는 CSGM 장부(app).

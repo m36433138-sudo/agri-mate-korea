@@ -18,6 +18,7 @@ import { toastDeleted } from "@/components/trash/undoDelete";
 
 const won = (n: number) => Math.round(n).toLocaleString("ko-KR");
 
+const WALKIN = "현장 손님";
 type Raw = Omit<PaymentRow, "customer_id" | "customer_name"> & { finance_records: { customer_id: string | null; customers: { name: string } | null } };
 
 /** 「입금 내역」: 천년경영 입금 검색처럼 기간의 입금전표(입금·할인)를 한 줄씩, 합계·엑셀·지우기 */
@@ -38,7 +39,8 @@ export function PaymentsBoard({ canManage }: { canManage: boolean }) {
         .select("id, amount, paid_date, method, notes, is_discount, bank_account, batch_id, created_by, created_at, finance_records!inner(customer_id, record_type, customers(name))")
         .eq("finance_records.record_type", "receivable").gte("paid_date", from).lte("paid_date", to)
         .order("paid_date", { ascending: false }).order("created_at", { ascending: false }).range(a, b));
-      return raw.map(({ finance_records: f, ...p }) => ({ ...p, customer_id: f?.customer_id ?? null, customer_name: f?.customers?.name ?? null }));
+      // 이름 없이 고객 번호만 오면 고객 없는 판매의 「현장 손님」 계정이다 (열어 볼 고객 화면이 없다)
+      return raw.map(({ finance_records: f, ...p }) => ({ ...p, customer_id: f?.customers ? f.customer_id : null, customer_name: f?.customers?.name ?? (f?.customer_id ? WALKIN : null) }));
     },
   });
   const slips = useMemo(() => {
@@ -109,14 +111,14 @@ export function PaymentsBoard({ canManage }: { canManage: boolean }) {
               {slips.map((s) => (
                 <tr key={s.key}>
                   <td className="px-4 py-2.5 tabular-nums">{s.date}</td>
-                  <td className="px-3">{s.customer_id ? <Link to={`/customers/${s.customer_id}`} className="font-semibold hover:text-primary">{s.customer_name}</Link> : "–"}</td>
+                  <td className="px-3">{s.customer_id ? <Link to={`/customers/${s.customer_id}`} className="font-semibold hover:text-primary">{s.customer_name}</Link> : s.customer_name ?? "–"}</td>
                   <td className="px-3 text-right tabular-nums font-semibold">{won(s.amount)}</td>
                   <td className="px-3 text-right tabular-nums">{s.discount ? won(s.discount) : ""}</td>
                   <td className="px-3">{s.method === "계좌이체" ? "통장" : s.method ?? ""}</td>
                   <td className="px-3 text-muted-foreground">{s.bank ?? ""}</td>
                   <td className="px-3 text-muted-foreground max-w-[14rem] truncate">{s.note ?? ""}</td>
                   <td className="px-3 text-muted-foreground">{nameOf(s.created_by)}</td>
-                  <td className="px-2">{canManage && <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="입금전표 지우기" onClick={() => void remove(s.firstId, s.customer_name)}><Trash2 className="h-4 w-4" /></Button>}</td>
+                  <td className="px-2">{canManage && s.customer_name !== WALKIN && <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="입금전표 지우기" onClick={() => void remove(s.firstId, s.customer_name)}><Trash2 className="h-4 w-4" /></Button>}</td>
                 </tr>
               ))}
             </tbody>
@@ -129,14 +131,14 @@ export function PaymentsBoard({ canManage }: { canManage: boolean }) {
               <li key={s.key} className="flex items-center gap-2 px-4 py-3">
                 <div className="min-w-0 flex-1">
                   <p className="flex items-baseline gap-2"><span className="text-xs tabular-nums text-muted-foreground">{s.date.slice(5)}</span>
-                    {s.customer_id ? <Link to={`/customers/${s.customer_id}`} className="font-semibold truncate">{s.customer_name}</Link> : <span>–</span>}</p>
+                    {s.customer_id ? <Link to={`/customers/${s.customer_id}`} className="font-semibold truncate">{s.customer_name}</Link> : <span>{s.customer_name ?? "–"}</span>}</p>
                   <p className="text-xs text-muted-foreground truncate">{[s.method === "계좌이체" ? "통장" : s.method, s.bank, s.note, nameOf(s.created_by)].filter(Boolean).join(" · ")}</p>
                 </div>
                 <div className="text-right shrink-0 tabular-nums">
                   <p className="font-bold">{won(s.amount)}원</p>
                   {s.discount > 0 && <p className="text-[11px] text-muted-foreground">할인 {won(s.discount)}</p>}
                 </div>
-                {canManage && <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" aria-label="입금전표 지우기" onClick={() => void remove(s.firstId, s.customer_name)}><Trash2 className="h-4 w-4" /></Button>}
+                {canManage && s.customer_name !== WALKIN && <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" aria-label="입금전표 지우기" onClick={() => void remove(s.firstId, s.customer_name)}><Trash2 className="h-4 w-4" /></Button>}
               </li>
             ))}
           </ul>

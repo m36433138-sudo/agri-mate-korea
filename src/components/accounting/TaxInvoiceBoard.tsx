@@ -39,7 +39,7 @@ const STATUS_TONE: Record<ReconcileStatus, string> = {
   unmatched: "bg-amber-500/15 text-amber-700 dark:text-amber-300", partial: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
   matched: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300", ignored: "bg-muted text-muted-foreground",
 };
-const COMPARE_TONE: Record<CompareState, string> = { ok: STATUS_TONE.matched, rounding: STATUS_TONE.ignored, missing: STATUS_TONE.unmatched, vat: "bg-violet-500/15 text-violet-700 dark:text-violet-300", over: "bg-rose-500/15 text-rose-700 dark:text-rose-300" };
+const COMPARE_TONE: Record<CompareState, string> = { ok: STATUS_TONE.matched, rounding: STATUS_TONE.ignored, walkin: STATUS_TONE.ignored, missing: STATUS_TONE.unmatched, vat: "bg-violet-500/15 text-violet-700 dark:text-violet-300", over: "bg-rose-500/15 text-rose-700 dark:text-rose-300" };
 const Badge = ({ tone, children }: { tone: string; children: string }) => <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold", tone)}>{children}</span>;
 
 /** 세무·마감 「세금계산서」: 홈택스 매출·매입 엑셀을 올려 매입·지출과 연결하고, 매출은 거래 원장과 비교한다 (월 고정비 없음) */
@@ -192,14 +192,14 @@ function SalesCompare({ from, to, today, companies, companyId, canManage, hasSal
       {canManage && issue.review.length > 0 && <IssueReviewNote review={issue.review} />}
       <SearchField value={q} onChange={(v) => { setQ(v); setLimit(100); }} placeholder="고객 이름·사업자번호" />
       <div className="flex flex-wrap gap-1.5">
-        {(["diff", "missing", "over", "vat", "rounding", "ok"] as const).map((f) => <Chip key={f} on={only === f} onClick={() => { setOnly(f); setLimit(100); }}>{f === "diff" ? "차이 있음" : COMPARE_LABEL[f]} {all.filter((c) => match(c, f)).length.toLocaleString("ko-KR")}</Chip>)}
+        {(["diff", "missing", "over", "vat", "rounding", "ok", "walkin"] as const).filter((f) => f !== "walkin" || all.some((c) => c.state === "walkin")).map((f) => <Chip key={f} on={only === f} onClick={() => { setOnly(f); setLimit(100); }}>{f === "diff" ? "차이 있음" : COMPARE_LABEL[f]} {all.filter((c) => match(c, f)).length.toLocaleString("ko-KR")}</Chip>)}
       </div>
       <ul className="rounded-3xl border bg-card divide-y overflow-hidden">
         {list.slice(0, limit).map((c) => (
           <li key={c.id ?? "none"} className="px-4 py-3 space-y-1.5">
             <div className="flex items-start justify-between gap-3">
-              <span className="min-w-0"><span className="block font-semibold break-words">{c.id ? <Link to={`/customers/${c.id}`} className="hover:underline">{c.name}</Link> : c.name}</span>
-                {c.id && <span className="block text-xs text-muted-foreground tabular-nums">{c.bizNo ? fmtBizNo(c.bizNo) : "사업자번호 없음"}</span>}</span>
+              <span className="min-w-0"><span className="block font-semibold break-words">{c.id && c.state !== "walkin" ? <Link to={`/customers/${c.id}`} className="hover:underline">{c.name}</Link> : c.name}</span>
+                {c.state === "walkin" ? <span className="block text-xs text-muted-foreground">고객을 모르는 판매 모음이라 세금계산서를 끊을 수 없어요</span> : c.id && <span className="block text-xs text-muted-foreground tabular-nums">{c.bizNo ? fmtBizNo(c.bizNo) : "사업자번호 없음"}</span>}</span>
               <Badge tone={COMPARE_TONE[c.state]}>{COMPARE_LABEL[c.state]}</Badge>
             </div>
             {c.lines.map((l) => (

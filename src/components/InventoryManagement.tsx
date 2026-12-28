@@ -28,6 +28,7 @@ import { toastDeleted } from "@/components/trash/undoDelete";
 import { LocationBoard, LocationColumns } from "@/components/parts/LocationBoard";
 import { useBranchStock, type Branch, type InventoryItem } from "@/components/parts/locationData";
 import { bayRange, columnQuery, findLoc, parseLocQuery } from "@/lib/partLocation";
+import { priceBasisNote } from "@/lib/priceBasis";
 
 // 검색어 디바운스 훅 (300ms)
 function useDebounce<T>(value: T, delay = 300): T {
@@ -680,6 +681,7 @@ function EditInventoryDialog({ item, onOpenChange }: { item: InventoryItem; onOp
             <div>
               <Label>매입가</Label>
               <Input type="number" value={form.purchase_price} onChange={(e) => setForm((f) => ({ ...f, purchase_price: e.target.value }))} />
+              <p className="mt-1 text-[11px] text-muted-foreground">{form.purchase_price === String(item.purchase_price ?? "") ? priceBasisNote(item.purchase_price, (item as { price_basis?: string | null }).price_basis) : "손으로 고친 값은 부가세 기준을 모르는 것으로 적혀요"}</p>
             </div>
             <div>
               <Label>매출가</Label>
