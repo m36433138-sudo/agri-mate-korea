@@ -325,13 +325,13 @@ function PayableBoard({ payable, purchases, alloc, canManage, onPay, onPayAny, o
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-2">
-        <div className="rounded-2xl bg-primary/10 px-4 py-3"><p className="text-xs text-muted-foreground">줄 돈 (미지급 합계)</p><p className="text-2xl font-extrabold tabular-nums text-primary">{won(total)}</p></div>
+        <div className="col-span-2 rounded-2xl bg-primary/10 px-4 py-3 lg:col-span-1"><p className="text-xs text-muted-foreground">줄 돈 (미지급 합계)</p><p className="text-2xl font-extrabold tabular-nums text-primary">{won(total)}</p></div>
         <div className={cn("rounded-2xl px-4 py-3", overdue.length ? "bg-rose-500/10" : "bg-muted/60")}>
           <p className="text-xs text-muted-foreground">결제일 지난 외상</p>
-          <p className={cn("text-2xl font-extrabold tabular-nums", overdue.length && "text-rose-600")}>{won(overdue.reduce((s, d) => s + d.remaining, 0))}</p>
+          <p className={cn("whitespace-nowrap text-lg font-extrabold tabular-nums sm:text-2xl", overdue.length && "text-rose-600")}>{won(overdue.reduce((s, d) => s + d.remaining, 0))}</p>
           <p className="text-[11px] text-muted-foreground">{overdue.length}건</p>
         </div>
-        <div className="rounded-2xl bg-muted/60 px-4 py-3 col-span-2 lg:col-span-1"><p className="text-xs text-muted-foreground">2주 안에 줄 돈</p><p className="text-2xl font-extrabold tabular-nums">{won(due.filter((d) => !d.overdue).reduce((s, d) => s + d.remaining, 0))}</p></div>
+        <div className="rounded-2xl bg-muted/60 px-4 py-3"><p className="text-xs text-muted-foreground">2주 안에 줄 돈</p><p className="whitespace-nowrap text-lg font-extrabold tabular-nums sm:text-2xl">{won(due.filter((d) => !d.overdue).reduce((s, d) => s + d.remaining, 0))}</p></div>
       </div>
 
       {due.length > 0 && (

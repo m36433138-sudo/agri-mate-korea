@@ -310,11 +310,12 @@ export function suggestOutflow(tx: SuggestTx, opts: OutflowOptions, cand: Outflo
     const alias = opts.aliases.find((a) => a.vendor_id === v.id && a.alias_norm === name);
     const holder = v.holders.some((h) => nameFit(name, normalizeParty(h)) === 3);
     const fit = nameFit(name, normalizeParty(v.name));
-    let score = fit === 3 ? 80 : holder ? 78 : alias ? 72 + Math.min(alias.hits, 5) : fit === 2 ? 50 : 0;
+    let score = fit === 3 ? 79 : holder ? 78 : alias ? 72 + Math.min(alias.hits, 5) : fit === 2 ? 50 : 0;
     if (!score) continue;
+    // 이름만 같으면 줄에서 고를 수는 있어도 「한꺼번에 정리」(BATCH)에는 미리 넣지 않는다: 금액까지 맞아야 한다
     const full = Number(v.balance) > 0 && Number(v.balance) === Number(tx.amount);
     const buy = near.find((n) => n.type === "purchase" && n.vendor_id === v.id && n.method !== "계좌이체");
-    if (full || buy) score += 10;
+    if (full || buy) score += fit === 3 ? 11 : 10;
     const why = fit === 3 ? "이름이 같아요" : holder ? "예금주가 같아요" : alias ? "전에 이 이름을 이 거래처로 정리했어요" : "이름이 비슷해요";
     out.push({ kind: "vendor", score, title: `${v.name} 대금`, reason: `${why}${full ? " · 미지급과 금액이 같아요" : buy ? ` · ${dayText(buy.date)} 매입과 금액이 같아요` : ""}`, vendorId: v.id });
   }

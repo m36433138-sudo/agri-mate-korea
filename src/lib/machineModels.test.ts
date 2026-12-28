@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classificationChoices, classificationForProduct, matchProducts, modelOptionsFromDiagrams, optionFor, productByName } from "./machineModels";
+import { classificationChoices, classificationForProduct, classificationForTyped, matchProducts, modelOptionsFromDiagrams, optionFor, productByName } from "./machineModels";
 
 const rows = [
   { model_name: "YT4105 / YT5115 / YT5125", machine_type: "트랙터", manufacturer: "얀마", figures: 368 },
@@ -45,5 +45,11 @@ describe("기계 등록 모델 목록", () => {
     expect(productByName("YR6", products)).toBeNull();
     expect(classificationChoices("약제살포기")).toContain("약제살포기");
     expect(classificationChoices("콤바인")).not.toContain("약제살포기");
+  });
+
+  it("손으로 적은 모델은 앞글자로 기종을 짐작하고 모르면 그대로 둔다", () => {
+    expect([classificationForTyped("yr6d"), classificationForTyped("YH6115"), classificationForTyped("YT5113A")]).toEqual(["이앙기", "콤바인", "농업용트랙터"]);
+    expect(classificationForTyped("6140M")).toBeNull();
+    expect(classificationForTyped("")).toBeNull();
   });
 });

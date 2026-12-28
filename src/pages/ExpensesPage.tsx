@@ -354,6 +354,8 @@ export default function ExpensesPage() {
                     <td className="p-3 whitespace-nowrap tabular-nums">{r.expense_date.slice(5).replace("-", ".")}</td>
                     <td className="p-3 max-w-[11rem]" title={r.vendor ?? ""}>
                       <span className="block truncate">{r.vendor ?? "-"}</span>
+                      {/* 휴대폰은 금액 칸이 화면 밖이라 여기에도 보여 준다 */}
+                      <span className="block font-semibold tabular-nums md:hidden">{won(Number(r.amount))}</span>
                       {(r.card_id || r.used_by) && <span className="block text-[11px] text-muted-foreground truncate">💳 {[cardLabel(cards.find((c) => c.id === r.card_id)), r.used_by].filter(Boolean).join(" · ")}</span>}
                     </td>
                     <td className="p-3 min-w-[10rem]">{r.description}{r.quantity ? <span className="text-xs text-muted-foreground"> ×{r.quantity}</span> : null}
@@ -411,8 +413,8 @@ export default function ExpensesPage() {
               </div>
               <div className="space-y-2">
                 {review.rows.map((r, i) => (
-                  <div key={i} className="grid grid-cols-[1fr_8rem_7rem_2rem] gap-1.5 items-center">
-                    <Input value={r.description} aria-label="내용" onChange={(e) => setReview({ ...review, rows: review.rows.map((x, j) => j === i ? { ...x, description: e.target.value } : x) })} />
+                  <div key={i} className="grid grid-cols-[minmax(0,1fr)_7rem_2rem] items-center gap-1.5 sm:grid-cols-[1fr_8rem_7rem_2rem]">
+                    <Input value={r.description} aria-label="내용" className="col-span-3 sm:col-span-1" onChange={(e) => setReview({ ...review, rows: review.rows.map((x, j) => j === i ? { ...x, description: e.target.value } : x) })} />
                     <Select value={r.category} onValueChange={(v) => setReview({ ...review, rows: review.rows.map((x, j) => j === i ? { ...x, category: v } : x) })}>
                       <SelectTrigger className="text-xs" aria-label="분류"><SelectValue /></SelectTrigger>
                       <SelectContent>{categoryChoices(r.category).map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>

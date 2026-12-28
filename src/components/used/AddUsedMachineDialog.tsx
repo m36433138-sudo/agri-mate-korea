@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MachineModelField } from "@/components/machines/MachineModelField";
-import { classificationChoices, classificationLabel } from "@/lib/machineModels";
+import { classificationChoices, classificationForTyped, classificationLabel } from "@/lib/machineModels";
 import { isYanmar, machineFormReady, serialForSave, validateMachineTypeClassification } from "@/lib/machineValidation";
 import { StorageLocationChips } from "@/components/machines/StorageLocation";
 import { storageLocationForSave } from "@/lib/storageLocation";
@@ -85,7 +85,7 @@ export default function AddUsedMachineDialog({ open, onOpenChange, onCreated, pr
         </DialogHeader>
         <div className="space-y-3">
           <div><Label>모델명 *</Label>
-            <MachineModelField value={f.model_name} onChange={(v) => setF((x) => ({ ...x, model_name: v }))}
+            <MachineModelField value={f.model_name} onChange={(v) => setF((x) => ({ ...x, model_name: v, classification: classificationForTyped(v) ?? x.classification }))}
               onPick={(m) => setF((x) => ({ ...x, model_name: m.model, classification: m.classification, manufacturer: m.manufacturer && MANUFACTURERS.includes(m.manufacturer) ? m.manufacturer : x.manufacturer }))} />
           </div>
           <div className="grid grid-cols-2 gap-3">
