@@ -51,6 +51,7 @@ export const ACCOUNTING_SECTIONS: SectionGroup[] = [
   { id: "vatgroup", label: "부가세", tabs: [{ value: "vat", label: "집계", also: "부가세 집계 신고 예상" }, { value: "invoice", label: "계산서", also: "세금계산서 홈택스" }, { value: "farm", label: "영세율·농민", also: "농민 확인 농업경영체 영세율" }, { value: "deduct", label: "지출 공제", also: "증빙 접대 승용차 불공제" }] },
   single("company", "사업자", "사업자별 나누기 어느 사업자"),
   { id: "books", label: "장부", tabs: [{ value: "close", label: "월마감", also: "마감 잠금" }, { value: "stock", label: "수불부", also: "재고 수불부 기말 재고" }, { value: "export", label: "세무사 자료", also: "더존 전표 분개" }] },
+  { id: "result", label: "손익·전표", tabs: [{ value: "profit", label: "월 손익", also: "번 돈 이익 매출총이익 손익계산서" }, { value: "vouchers", label: "전표", also: "분개 정정 전표 저장된 전표" }, { value: "assets", label: "장부 자산", also: "고정자산 감가상각 내용연수" }, { value: "pack", label: "세무사 꾸러미", also: "세무사 보내기 묶음 자료" }] },
 ];
 
 export const PAYROLL_SECTIONS: SectionGroup[] = [
