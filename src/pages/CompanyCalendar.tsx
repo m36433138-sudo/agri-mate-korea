@@ -11,8 +11,8 @@ import { useStaffDirectory } from "@/hooks/useTechnicians";
 import { useLeaveCalendar } from "@/lib/hrApi";
 import { knowsHolidayYear } from "@/lib/krHolidays";
 import {
-  DEFAULT_FILTER, DOW, FILTER_KEYS, TONE_STYLE, filterTone, agendaDays, buildCalendar, cellChips, dayLabel, dowOf, gridRange, isOffDay,
-  monthGrid, relLabel, shiftMonth, visibleDay, visitSummary,
+  DEFAULT_FILTER, DOW, addDays, FILTER_KEYS, TONE_STYLE, filterTone, agendaDays, barText, buildCalendar, dayLabel, dowOf, gridRange, isOffDay,
+  monthEvents, monthGrid, relLabel, shiftMonth, visibleDay, visitSummary, weekBars,
   type CalFilter, type CalFilterKey, type CalItem, type CompanyEvent,
 } from "@/lib/companyCalendar";
 import { useCalendarVisits, useCompanyEvents, useUndatedVisitCount } from "@/components/calendar/calendarData";
@@ -35,9 +35,9 @@ function readView(): "month" | "list" {
 }
 function save(key: string, v: string) { try { localStorage.setItem(key, v); } catch { /* 무시 */ } }
 
-/** 화면 폭에 따라 달력 칸 하나에 넣을 일정 수 (휴대폰 2 · 태블릿 3 · PC 4) */
-function useCellMax() {
-  const q = () => (typeof window === "undefined" ? 2 : window.innerWidth >= 1024 ? 4 : window.innerWidth >= 640 ? 3 : 2);
+/** 화면 폭에 따라 한 주에 겹쳐 보일 줄 수 (휴대폰 3 · 그보다 넓으면 4) */
+function useLaneMax() {
+  const q = () => (typeof window === "undefined" || window.innerWidth < 640 ? 3 : 4);
   const [n, setN] = useState(q);
   useEffect(() => {
     const on = () => setN(q());
@@ -61,7 +61,7 @@ export default function CompanyCalendar() {
   const [formDate, setFormDate] = useState(sel);
   const [editing, setEditing] = useState<CompanyEvent | null>(null);
   const [detail, setDetail] = useState<CompanyEvent | null>(null);
-  const cellMax = useCellMax();
+  const laneMax = useLaneMax();
 
   // 알림을 눌러 ?d= 로 다시 들어오면 그날로
   const dParam = params.get("d");
@@ -119,6 +119,8 @@ export default function CompanyCalendar() {
   const listFrom = isThisMonth && !showPast ? today : monthStart;
   const listDays = Math.round((Date.parse(monthEnd) - Date.parse(listFrom)) / 86_400_000);
   const agenda = agendaDays(map, listFrom, listDays, filter, myName);
+
+  const coming = monthEvents(map, ym, isThisMonth ? today : monthStart, filter, myName);
 
   const selItems = visibleDay(map.get(sel), filter, myName);
 
@@ -183,38 +185,45 @@ export default function CompanyCalendar() {
             <div className="grid grid-cols-7 gap-1 pb-1 text-center text-xs font-semibold">
               {DOW.map((d, i) => <span key={d} className={cn(i === 0 ? "text-rose-600" : i === 6 ? "text-sky-600" : "text-muted-foreground")}>{d}</span>)}
             </div>
-            <div className="grid grid-cols-7 gap-1">
-              {weeks.flat().map((d) => {
-                const items = visibleDay(map.get(d), filter, myName);
-                const c = cellChips(items, cellMax - (cellMax === 2 && items.some((i) => i.source === "holiday") ? 1 : 0));
-                const w = dowOf(d);
-                const red = w === 0 || !!c.holiday || items.some((i) => i.filter === "휴무");
-                const outside = d.slice(0, 7) !== ym;
-                const isToday = d === today;
+            <div className="overflow-hidden rounded-2xl border border-border/70 divide-y divide-border/70">
+              {weeks.map((week) => {
+                const days = week.map((d) => visibleDay(map.get(d), filter, myName));
+                const { bars, lanes, more } = weekBars(days, laneMax);
                 return (
-                  <button key={d} type="button" onClick={() => pick(d)} aria-pressed={d === sel}
-                    aria-label={`${dayLabel(d)}${c.holiday ? ` ${c.holiday}` : ""} 일정 ${items.filter((i) => i.source !== "holiday").length}개`}
-                    className={cn(
-                      "min-h-[78px] sm:min-h-[104px] lg:min-h-[116px] rounded-xl border p-1 sm:p-1.5 text-left flex flex-col gap-0.5 min-w-0 overflow-hidden transition-colors",
-                      d === sel ? "border-primary ring-2 ring-primary/40" : "border-border/60 hover:border-primary/40",
-                      isOffDay(d, items) && d !== sel && "bg-muted/40",
-                      outside && "opacity-45",
-                    )}>
-                    <span className={cn("grid h-6 w-6 place-items-center rounded-full text-[13px] sm:text-sm font-bold tabular-nums",
-                      isToday ? "bg-primary text-primary-foreground" : red ? "text-rose-600" : w === 6 ? "text-sky-600" : "")}>{Number(d.slice(8))}</span>
-                    {c.holiday && <span className="text-[10px] sm:text-xs leading-tight text-rose-600 dark:text-rose-400 whitespace-nowrap overflow-hidden sm:truncate">{c.holiday}</span>}
-                    {c.chips.map((it) => (
-                      <span key={it.key} className={cn("rounded px-0.5 sm:px-1 text-[10px] sm:text-xs leading-[1.45] whitespace-nowrap overflow-hidden sm:truncate font-medium", TONE_STYLE[it.tone].chip, it.dim && "opacity-55")}>
-                        {it.time && cellMax > 2 ? `${it.time} ` : ""}{it.short}
-                      </span>
+                  // --l = 막대 한 줄 높이. 겹치는 일정이 많은 주만 키가 커진다
+                  <div key={week[0]} className="relative [--l:20px] sm:[--l:26px]" style={{ height: `max(var(--week), calc(34px + ${lanes} * var(--l) + ${more.some(Boolean) ? 20 : 4}px))`, ["--week" as string]: "clamp(76px, 12vw, 108px)" }}>
+                    <div className="grid h-full grid-cols-7 divide-x divide-border/70">
+                      {week.map((d, i) => {
+                        const holiday = days[i].find((x) => x.source === "holiday")?.title;
+                        const w = dowOf(d);
+                        const red = w === 0 || !!holiday || days[i].some((x) => x.filter === "휴무");
+                        return (
+                          <button key={d} type="button" onClick={() => pick(d)} aria-pressed={d === sel}
+                            aria-label={`${dayLabel(d)}${holiday ? ` ${holiday}` : ""} 일정 ${days[i].filter((x) => x.source !== "holiday").length}개`}
+                            className={cn("flex min-w-0 flex-col justify-between overflow-hidden p-1 text-left transition-colors hover:bg-primary/5",
+                              d === sel ? "bg-primary/10 ring-2 ring-inset ring-primary" : isOffDay(d, days[i]) && "bg-muted/40")}>
+                            <span className={cn("flex min-w-0 items-center gap-1", d.slice(0, 7) !== ym && "opacity-45")}>
+                              <span className={cn("grid h-6 w-6 shrink-0 place-items-center rounded-full text-sm font-bold tabular-nums",
+                                d === today ? "bg-primary text-primary-foreground" : red ? "text-rose-600" : w === 6 ? "text-sky-600" : "")}>{Number(d.slice(8))}</span>
+                              {holiday && <span className="min-w-0 truncate text-[10px] sm:text-xs font-medium text-rose-600 dark:text-rose-400">{holiday}</span>}
+                            </span>
+                            {more[i] > 0 && <span className="text-[11px] leading-4 text-muted-foreground">+{more[i]}개</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {bars.map((b) => (
+                      // 휴대폰에서는 막대가 작아 날짜를 누른 것으로 보고, 넓은 화면에서는 바로 자세히 연다
+                      <button key={b.key} type="button" tabIndex={-1} onClick={() => (b.item.source === "event" ? openItem(b.item) : pick(week[b.from]))} title={b.visits ? `방문수리 ${b.visits}건` : barText(b.item)}
+                        className={cn("pointer-events-none lg:pointer-events-auto absolute flex items-center gap-1 overflow-hidden bg-card text-left", b.before ? "rounded-l-none" : "rounded-l-md", b.after ? "rounded-r-none" : "rounded-r-md")}
+                        style={{ top: `calc(32px + ${b.lane} * var(--l))`, height: "calc(var(--l) - 3px)", left: `calc(${(b.from / 7) * 100}% + ${b.before ? 0 : 3}px)`, width: `calc(${((b.to - b.from + 1) / 7) * 100}% - ${(b.before ? 0 : 3) + (b.after ? 0 : 3)}px)` }}>
+                        <span className={cn("flex h-full w-full min-w-0 items-center gap-1 px-1 sm:px-1.5 text-[11px] sm:text-[13px] font-semibold", TONE_STYLE[b.visits ? "visit" : b.item.tone].chip, !b.before && `border-l-[3px] ${TONE_STYLE[b.visits ? "visit" : b.item.tone].bar}`, !b.visits && b.item.dim && "opacity-60")}>
+                          {b.visits ? <><Truck className="h-3.5 w-3.5 shrink-0" aria-hidden /><span className="truncate"><span className="hidden sm:inline">방문수리 </span>{b.visits}건</span></>
+                            : <span className="truncate">{b.item.time && b.from !== b.to ? `${b.item.time} ` : ""}{barText(b.item)}</span>}
+                        </span>
+                      </button>
                     ))}
-                    {c.visits > 0 && (
-                      <span className={cn("inline-flex w-fit items-center gap-0.5 rounded px-1 text-[10px] sm:text-xs leading-[1.45] font-semibold tabular-nums", TONE_STYLE.visit.chip)}>
-                        <Truck className="h-3 w-3" aria-hidden />{c.visits}<span className="hidden sm:inline">건</span>
-                      </span>
-                    )}
-                    {c.more > 0 && <span className="text-[10px] sm:text-xs text-muted-foreground leading-tight">+{c.more}</span>}
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -232,6 +241,24 @@ export default function CompanyCalendar() {
               <Link to="/onsite-repairs" className="flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground">
                 <Truck className="h-4 w-4" /> 날짜 안 잡은 방문수리 {undated.data}건은 달력에 안 나와요 · 방문수리에서 보기 ›
               </Link>
+            )}
+            {coming.length > 0 && (
+              <div className="space-y-2 border-t border-border/70 pt-3">
+                <h3 className="font-bold">{isThisMonth ? "이 달에 남은 일정" : `${m}월 일정`} <span className="text-muted-foreground">{coming.length}</span></h3>
+                <ul className="space-y-1">
+                  {coming.map((it) => (
+                    <li key={it.key}>
+                      <button type="button" onClick={() => (it.source === "event" ? openItem(it) : pick(it.date))} className="flex w-full items-start gap-2.5 rounded-xl px-2 py-2 text-left hover:bg-muted/60">
+                        <i className={cn("mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full", TONE_STYLE[it.tone].dot)} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block break-words text-[15px] font-semibold leading-snug">{barText(it)}</span>
+                          <span className="block text-sm text-muted-foreground tabular-nums">{whenOf(it)}</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
           </section>
         </div>
@@ -266,13 +293,20 @@ export default function CompanyCalendar() {
   );
 }
 
+/** 「1월 14일 (목) ~ 1월 31일 (일) · 18일 동안」 */
+function whenOf(it: CalItem) {
+  if (!it.span) return `${dayLabel(it.date)}${it.timeText ? ` ${it.timeText}` : ""}`;
+  const start = addDays(it.date, -it.span.index);
+  return `${dayLabel(start)} ~ ${dayLabel(addDays(start, it.span.total - 1))} · ${it.span.total}일 동안`;
+}
+
 function Legend({ canVisits }: { canVisits: boolean }) {
   const rows: [keyof typeof TONE_STYLE, string][] = [
     ["holiday", "공휴일·쉬는 날"], ["leave", "휴가"], ["edu", "교육"], ["company", "회사"], ["trip", "출장·외근"], ["duty", "출근·당번"], ["personal", "개인"],
     ...(canVisits ? [["visit", "방문수리"] as [keyof typeof TONE_STYLE, string]] : []),
   ];
   return (
-    <div className="flex flex-wrap gap-x-3 gap-y-1 px-1 pt-2 text-[11px] text-muted-foreground">
+    <div className="flex flex-wrap gap-x-3 gap-y-1 px-1 pt-2.5 text-xs text-muted-foreground">
       {rows.map(([t, l]) => <span key={t} className="flex items-center gap-1"><i className={cn("h-2 w-2 rounded-full", TONE_STYLE[t].dot)} />{l}</span>)}
       <span>흐린 휴가 = 승인 대기</span>
     </div>
