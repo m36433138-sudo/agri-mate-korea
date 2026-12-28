@@ -174,7 +174,7 @@ const App = () => (
                         <Route path="/diagrams/yr6d-planting3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Model3dPage key="planting6" id="planting6" /></ProtectedRoute>} />
                         <Route path="/diagrams/yr6d-shafts3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Model3dPage key="shafts6" id="shafts6" /></ProtectedRoute>} />
                         <Route path="/repair-templates" element={<ProtectedRoute requiredPermission="view_repair_templates"><RepairTemplates /></ProtectedRoute>} />
-                        <Route path="/chat" element={<ChatBot />} />
+                        <Route path="/chat" element={<ProtectedRoute allowedRoles={["admin", "employee"]}><ChatBot /></ProtectedRoute>} />
                         <Route path="/knowledge" element={<ProtectedRoute requiredPermission="view_knowledge"><KnowledgeBase /></ProtectedRoute>} />
                         <Route path="/users" element={
                           <ProtectedRoute allowedRoles={["admin"]}>

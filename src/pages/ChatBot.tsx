@@ -1,235 +1,102 @@
-import { useState, useRef, useEffect } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { BookOpen, Send, Bot, User, Loader2 } from "lucide-react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { Gauge, History, ListChecks, Sparkles, SquarePen } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { toast } from "@/hooks/use-toast";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/page/PageParts";
-import { supabase } from "@/integrations/supabase/client";
-import { bookLink, splitCites, type AnswerSource } from "@/lib/knowledge";
+import { MoreMenu } from "@/components/page/MoreMenu";
+import { AskBox } from "@/components/ask/AskBox";
+import { AskThread } from "@/components/ask/AskThread";
+import { ChatHistory } from "@/components/ask/ChatHistory";
+import { useUserRole } from "@/hooks/useUserRole";
+import { useMe } from "@/hooks/useMyAttendance";
+import { exampleQuestions } from "@/lib/ask";
+import { askQuestion, askStop, newChat, openChat, useAsk } from "@/lib/askStore";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
 
-type Message = { role: "user" | "assistant"; content: string; sources?: AnswerSource[] };
+const AskLog = lazyWithRetry(() => import("@/components/ask/AskLog"));
+const ASK_NOTE = "AI가 전산을 찾아보고 답해요. 돈·재고는 화면에서 한 번 더 보세요. 물어본 것은 관리자도 볼 수 있어요.";
 
-/** 답변 글. [자료 N]은 지식베이스 책의 그 쪽을 여는 버튼으로 보인다 */
-function AnswerText({ msg }: { msg: Message }) {
-  return (
-    <>
-      {splitCites(msg.content, msg.sources).map((part, i) => typeof part === "string" ? <span key={i}>{part}</span> : (
-        <Link key={i} to={bookLink(part.id, part.page)} title={part.title}
-          className="mx-0.5 inline-flex max-w-full items-center gap-1 whitespace-normal rounded-full border bg-background px-2 py-0.5 align-middle text-xs font-medium text-primary hover:bg-primary/10">
-          <BookOpen className="h-3 w-3 shrink-0" /><span className="max-w-[12rem] truncate">{part.title}</span>{part.page && <span className="shrink-0">{part.page}쪽</span>}
-        </Link>
-      ))}
-    </>
-  );
-}
-
-const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/chat`;
-
-const EXAMPLE_QUESTIONS = [
-  "현재 재고 현황을 알려주세요",
-  "수리 이력을 요약해 주세요",
-  "이번 달 판매 실적은 어떤가요?",
-  "가장 수리비가 많이 든 기계는?",
-];
-
+/**
+ * 물어보기 전체 화면. 홈·옆 창과 같은 대화를 본다.
+ * ?c=<대화> 그 대화를 열고, ?q=<글> 묻는 칸에 채우기만 한다 (보내기는 사람이 누른다).
+ */
 export default function ChatBot() {
-  const [messages, setMessages] = useState<Message[]>([]);
-  // 대시보드 AI 카드에서 넘어온 질문(?q=)은 입력칸에만 채운다 — 보내기는 직원이 누른다
-  const [params] = useSearchParams();
-  const [input, setInput] = useState(() => params.get("q") ?? "");
-  const [isLoading, setIsLoading] = useState(false);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const { isAdmin, hasPermission, permissions } = useUserRole();
+  const { data: me } = useMe();
+  const { chat, msgs, busy, loading, problem } = useAsk();
+  const [params, setParams] = useSearchParams();
+  const [draft, setDraft] = useState(() => params.get("q") ?? "");
+  const [listOpen, setListOpen] = useState(false), [logOpen, setLogOpen] = useState(false);
+  const wanted = params.get("c"), q = params.get("q");
 
+  // 주소의 대화를 연다
+  useEffect(() => { if (wanted) void openChat(wanted); }, [wanted]);
+  // ?q= 는 칸에 채운 뒤 주소에서 지운다 (이미 이 화면에 있을 때 눌러도 채워진다)
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
-  }, [messages]);
+    if (q == null) return;
+    setDraft(q); newChat();
+    setParams((p) => { const n = new URLSearchParams(p); n.delete("q"); n.delete("c"); return n; }, { replace: true });
+  }, [q, setParams]);
+  // 대화가 생기면 주소에 적어 둔다: 새로고침해도, 뒤로 왔을 때도 그 대화가 보인다. 주소가 앞서 있으면(여는 중) 건드리지 않는다
+  const shown = useRef<string | null>(null);
+  useEffect(() => {
+    const id = chat?.id ?? null;
+    if (id === shown.current) return;
+    shown.current = id;
+    if (id && id !== wanted) setParams((p) => { const n = new URLSearchParams(p); n.set("c", id); return n; }, { replace: true });
+  }, [chat?.id, wanted, setParams]);
 
-  const sendMessage = async (text?: string) => {
-    const messageText = text || input.trim();
-    if (!messageText || isLoading) return;
-
-    const userMsg: Message = { role: "user", content: messageText };
-    setMessages((prev) => [...prev, userMsg]);
-    setInput("");
-    setIsLoading(true);
-
-    let assistantSoFar = "";
-    let sources: AnswerSource[] | undefined;
-
-    try {
-      const resp = await fetch(CHAT_URL, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${(await supabase.auth.getSession()).data.session?.access_token ?? ""}`,
-          apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-        },
-        body: JSON.stringify({ messages: [...messages, userMsg].map(({ role, content }) => ({ role, content })) }),
-      });
-
-      if (!resp.ok) {
-        const errData = await resp.json().catch(() => null);
-        throw new Error(errData?.error || `오류 ${resp.status}`);
-      }
-
-      if (!resp.body) throw new Error("스트림을 시작할 수 없습니다.");
-
-      const reader = resp.body.getReader();
-      const decoder = new TextDecoder();
-      let textBuffer = "";
-      let streamDone = false;
-
-      const upsert = (chunk: string) => {
-        assistantSoFar += chunk;
-        setMessages((prev) => {
-          const last = prev[prev.length - 1];
-          if (last?.role === "assistant") {
-            return prev.map((m, i) => (i === prev.length - 1 ? { ...m, content: assistantSoFar, sources } : m));
-          }
-          return [...prev, { role: "assistant", content: assistantSoFar, sources }];
-        });
-      };
-
-      while (!streamDone) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        textBuffer += decoder.decode(value, { stream: true });
-
-        let newlineIndex: number;
-        while ((newlineIndex = textBuffer.indexOf("\n")) !== -1) {
-          let line = textBuffer.slice(0, newlineIndex);
-          textBuffer = textBuffer.slice(newlineIndex + 1);
-          if (line.endsWith("\r")) line = line.slice(0, -1);
-          if (line.startsWith(":") || line.trim() === "") continue;
-          if (!line.startsWith("data: ")) continue;
-          const jsonStr = line.slice(6).trim();
-          if (jsonStr === "[DONE]") { streamDone = true; break; }
-          try {
-            const parsed = JSON.parse(jsonStr);
-            if (Array.isArray(parsed.sources)) sources = parsed.sources;
-            const content = parsed.choices?.[0]?.delta?.content as string | undefined;
-            if (content) upsert(content);
-          } catch {
-            textBuffer = line + "\n" + textBuffer;
-            break;
-          }
-        }
-      }
-
-      // Final flush
-      if (textBuffer.trim()) {
-        for (let raw of textBuffer.split("\n")) {
-          if (!raw) continue;
-          if (raw.endsWith("\r")) raw = raw.slice(0, -1);
-          if (raw.startsWith(":") || raw.trim() === "") continue;
-          if (!raw.startsWith("data: ")) continue;
-          const jsonStr = raw.slice(6).trim();
-          if (jsonStr === "[DONE]") continue;
-          try {
-            const parsed = JSON.parse(jsonStr);
-            if (Array.isArray(parsed.sources)) sources = parsed.sources;
-            const content = parsed.choices?.[0]?.delta?.content as string | undefined;
-            if (content) upsert(content);
-          } catch { /* ignore */ }
-        }
-      }
-    } catch (e: any) {
-      console.error(e);
-      toast({ title: "오류", description: e.message || "AI 응답 중 오류가 발생했습니다.", variant: "destructive" });
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      sendMessage();
-    }
-  };
+  const examples = useMemo(() => exampleQuestions(me?.team, isAdmin, hasPermission, 6), [me?.team, isAdmin, permissions]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fresh = () => { newChat(); shown.current = null; setListOpen(false); setDraft(""); setParams({}, { replace: true }); };
+  const open = (id: string) => { setListOpen(false); setParams({ c: id }); void openChat(id); };
+  const history = <ChatHistory active={chat?.id ?? null} onOpen={open} onDeleted={(id) => { if (wanted === id) fresh(); }} />;
+  const round = "h-11 w-11 shrink-0 rounded-xl bg-card p-0";
 
   return (
-    <div className="flex flex-col h-[calc(100vh-7rem)]">
-      <PageHeader className="mb-4" title="AI 어시스턴트" sub="재고, 수리 이력, 고객, 올려 둔 매뉴얼·카탈로그에 대해 물어보세요" />
-
-      <div className="flex-1 border rounded-lg bg-card overflow-hidden flex flex-col">
-        <ScrollArea className="flex-1 p-4" ref={scrollRef}>
-          {messages.length === 0 && (
-            <div className="flex flex-col items-center justify-center h-full py-12 text-center">
-              <Bot className="h-12 w-12 text-muted-foreground/40 mb-4" />
-              <p className="text-muted-foreground mb-6">무엇이 궁금하신가요?</p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-w-md">
-                {EXAMPLE_QUESTIONS.map((q) => (
-                  <button
-                    key={q}
-                    onClick={() => sendMessage(q)}
-                    className="text-sm text-left px-3 py-2 rounded-md border bg-background hover:bg-accent transition-colors text-foreground"
-                  >
-                    {q}
-                  </button>
-                ))}
+    // Layout 의 여백을 지우고 화면을 꽉 채운다: 머리 막대 56px, 휴대폰은 아래 탭 56px
+    <div className="-mx-4 -mb-24 -mt-5 flex h-[calc(100dvh-112px-var(--sat)-var(--sab))] sm:-mx-6 sm:-mt-8 md:-mb-8 md:h-[calc(100dvh-56px-var(--sat))] lg:-mx-8">
+      <aside className="hidden w-72 shrink-0 flex-col border-r pt-4 lg:flex">
+        <div className="px-3 pb-3"><Button variant="outline" className="h-11 w-full justify-start gap-2 rounded-xl bg-card" onClick={fresh}><SquarePen className="h-4 w-4" /> 새 대화</Button></div>
+        <div className="min-h-0 flex-1">{history}</div>
+      </aside>
+      <section aria-label="대화" className="flex min-w-0 flex-1 flex-col">
+        <PageHeader className="border-b px-4 py-2.5 sm:px-6" title="물어보기" actions={<>
+          <Button variant="outline" className={`${round} lg:hidden`} aria-label="지난 대화" title="지난 대화" onClick={() => setListOpen(true)}><History className="h-5 w-5" /></Button>
+          <Button variant="outline" className={`${round} lg:hidden`} aria-label="새 대화" title="새 대화" onClick={fresh}><SquarePen className="h-5 w-5" /></Button>
+          <MoreMenu actions={[isAdmin && { label: "직원들이 물어본 것", icon: ListChecks, onSelect: () => setLogOpen(true) }, isAdmin && { label: "AI 사용량·한도", icon: Gauge, to: "/ai-usage" }]} />
+        </>} />
+        {loading ? <div className="mx-auto w-full max-w-3xl flex-1 space-y-3 px-4 py-6"><Skeleton className="ml-auto h-11 w-3/5 rounded-3xl" /><Skeleton className="h-32 rounded-2xl" /></div>
+          : problem ? <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"><p className="text-sm text-muted-foreground">{problem}</p><Button variant="outline" className="h-11 rounded-xl" onClick={fresh}>새로 물어보기</Button></div>
+          : (
+            <AskThread msgs={msgs} busy={busy} inner="mx-auto max-w-3xl sm:px-6" head={
+              <div className="pt-[4vh] sm:pt-[10vh]">
+                <Sparkles className="mb-3 h-8 w-8 text-primary" aria-hidden />
+                <h2 className="text-xl font-bold sm:text-2xl">{me?.name ? `${me.name} 님, ` : ""}무엇을 찾아 드릴까요?</h2>
+                <p className="mt-1.5 text-sm text-muted-foreground [word-break:keep-all]">재고, 고객, 수리, 고장, 일정, 전산 쓰는 법까지 말하듯 물어보세요. 사진을 붙여도 돼요.</p>
+                <ul className="mt-5 grid gap-2 sm:grid-cols-2">
+                  {examples.map((e) => <li key={e}><button type="button" onClick={() => askQuestion(e)} className="min-h-12 w-full rounded-2xl border bg-card px-4 py-2.5 text-left text-[15px] font-medium hover:bg-muted [word-break:keep-all]">{e}</button></li>)}
+                </ul>
               </div>
-            </div>
+            } />
           )}
-
-          <div className="space-y-4">
-            {messages.map((msg, i) => (
-              <div key={i} className={`flex gap-3 ${msg.role === "user" ? "justify-end" : ""}`}>
-                {msg.role === "assistant" && (
-                  <div className="shrink-0 w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
-                    <Bot className="h-4 w-4 text-primary" />
-                  </div>
-                )}
-                <div
-                  className={`max-w-[75%] rounded-lg px-4 py-3 text-sm whitespace-pre-wrap ${
-                    msg.role === "user"
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-muted text-foreground"
-                  }`}
-                >
-                  {msg.role === "assistant" ? <AnswerText msg={msg} /> : msg.content}
-                </div>
-                {msg.role === "user" && (
-                  <div className="shrink-0 w-8 h-8 rounded-full bg-primary flex items-center justify-center">
-                    <User className="h-4 w-4 text-primary-foreground" />
-                  </div>
-                )}
-              </div>
-            ))}
-            {isLoading && messages[messages.length - 1]?.role === "user" && (
-              <div className="flex gap-3">
-                <div className="shrink-0 w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
-                  <Bot className="h-4 w-4 text-primary" />
-                </div>
-                <div className="bg-muted rounded-lg px-4 py-3">
-                  <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-                </div>
-              </div>
-            )}
+        <div className="border-t px-3 pb-2.5 pt-2.5 sm:px-6 sm:pb-4">
+          <div className="mx-auto max-w-3xl">
+            <AskBox value={draft} onChange={setDraft} busy={busy} disabled={loading} onStop={askStop} autoFocus
+              onSend={(t, photos) => { setDraft(""); askQuestion(t, { photos }); }} placeholder={msgs.length ? "이어서 물어보세요" : "무엇이든 물어보세요"} />
+            <p className="mt-1.5 px-2 text-center text-[11px] leading-snug text-muted-foreground [word-break:keep-all] sm:text-xs">{ASK_NOTE}</p>
           </div>
-        </ScrollArea>
-
-        <div className="border-t p-3 flex gap-2">
-          <Textarea
-            ref={textareaRef}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="질문을 입력하세요..."
-            className="resize-none min-h-[44px] max-h-[120px]"
-            rows={1}
-            disabled={isLoading}
-          />
-          <Button onClick={() => sendMessage()} disabled={!input.trim() || isLoading} size="icon" className="shrink-0">
-            <Send className="h-4 w-4" />
-          </Button>
         </div>
-      </div>
+      </section>
+      <Sheet open={listOpen} onOpenChange={setListOpen}>
+        <SheetContent side="left" className="flex w-[86vw] flex-col gap-0 p-0 pb-[var(--sab)] pt-[calc(var(--sat)+0.75rem)] sm:max-w-sm">
+          <SheetTitle className="flex h-10 items-center px-4 text-lg">지난 대화</SheetTitle>
+          <SheetDescription className="sr-only">전에 물어본 대화를 골라 이어서 물을 수 있어요</SheetDescription>
+          <div className="min-h-0 flex-1 pt-3">{history}</div>
+        </SheetContent>
+      </Sheet>
+      {isAdmin && logOpen && <Suspense fallback={null}><AskLog open onOpenChange={setLogOpen} /></Suspense>}
     </div>
   );
 }

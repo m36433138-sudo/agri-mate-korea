@@ -42,7 +42,7 @@ export function FormDialogTopBar({
   extra?: ReactNode;
   /** 저장이 안 되는 이유: 있으면 흐린 저장 버튼을 눌렀을 때 무엇이 빠졌는지 알려 준다 */
   blockedReasons?: string[];
-  /** 「도우미」 버튼 (기본 켜짐) */
+  /** 「물어보기」 버튼 (기본 켜짐) */
   help?: boolean;
 }) {
   const blocked = !!saveDisabled && !saving && !!blockedReasons?.length;
@@ -57,7 +57,7 @@ export function FormDialogTopBar({
           {title}
         </DialogTitle>
         {help && (
-          <Button type="button" variant="ghost" size="icon" className="h-11 w-11 shrink-0 text-muted-foreground" aria-label="도우미에게 묻기" title="잘 안 되면 도우미에게 물어보세요"
+          <Button type="button" variant="ghost" size="icon" className="h-11 w-11 shrink-0 text-muted-foreground" aria-label="물어보기" title="잘 안 되면 물어보세요"
             onClick={() => openHelp({ from: screen, problems: blockedReasons })}>
             <CircleHelp className="h-5 w-5" />
           </Button>
@@ -65,7 +65,7 @@ export function FormDialogTopBar({
         <Button type="button" size="lg" className={cn("h-11 px-4 gap-1 shrink-0", blocked && "opacity-50")}
           onClick={blocked ? () => toast.error("아직 저장할 수 없어요", {
             description: blockedReasons!.join("\n"),
-            action: { label: "도우미", onClick: () => openHelp({ from: screen, problems: blockedReasons, question: "왜 저장이 안 돼요?" }) },
+            action: { label: "물어보기", onClick: () => openHelp({ from: screen, problems: blockedReasons, question: "왜 저장이 안 돼요?" }) },
           }) : onSave}
           disabled={blocked ? false : saveDisabled || saving} aria-disabled={blocked || undefined}>
           <Check className="h-5 w-5" /> {saving ? "저장 중..." : saveLabel}
