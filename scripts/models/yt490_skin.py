@@ -410,7 +410,7 @@ def shift(x=0.0, y=0.0, z=0.0, sz=1.0):
     return m
 
 
-FIT = {**{f"ecu_E{i}": shift(y=90) for i in (21, 22)}, "oilcooler_199": shift(sz=0.76), "radiator_2": shift(sz=0.77), "radiator_19": shift(sz=0.75), "oilcooler_198": shift(sz=0.80), "condenser_320": shift(y=36, sz=0.74), "hoodframe_234": shift(sz=0.84), "meter_339": shift(x=190, y=-40), "aircleaner_20": shift(sz=0.90), "hoodframe_235": shift(sz=0.92), "ecu_E19": shift(x=70, y=90, z=-30), "ecu_E20": shift(x=70, y=90, z=-40), "scr_E24": shift(x=-46, y=-62), "horn_335": shift(x=-150, y=52)}
+FIT = {**{f"ecu_E{i}": shift(y=90) for i in (21, 22)}, "oilcooler_199": shift(sz=0.76), "radiator_2": shift(sz=0.77), "radiator_19": shift(sz=0.75), "oilcooler_198": shift(sz=0.80), "condenser_320": shift(y=36, sz=0.74), "hoodframe_234": shift(sz=0.84), "meter_339": shift(x=190, y=-40), "aircleaner_20": shift(sz=0.90), "hoodframe_235": shift(sz=0.92), "ecu_E19": shift(x=70, y=90, z=-30), "ecu_E20": shift(x=70, y=90, z=-40), "scr_E24": shift(x=-46, y=-62), "horn_335": shift(x=-150, y=68)}
 TUCK = ("harness_205", "condenser_320", "fuel_16", "radiator_2", "radiator_19", "oilcooler_198", "oilcooler_199", "water_E13")     # 보닛 앞쪽의 밑단 밖으로 나온 자리만 안으로 눌러 넣는 조각
 
 
