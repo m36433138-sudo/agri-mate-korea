@@ -17,6 +17,7 @@ export const TABLE_LABEL: Record<string, string> = {
   tax_invoices: "세금계산서", tax_invoice_links: "세금계산서 연결",
   loans: "대출", loan_events: "대출 기록",
   cash_book_entries: "현금 출납부", cash_book_settings: "현금 기초 잔액",
+  stock_counts: "재고 실사",
 };
 
 const FIELD_LABEL: Record<string, string> = {

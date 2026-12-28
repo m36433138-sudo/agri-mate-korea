@@ -981,6 +981,13 @@
       "when": 1798464790967,
       "tag": "0139_clock_privacy",
       "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1798465084721,
+      "tag": "0140_stock_count",
+      "breakpoints": true
     }
   ]
 }
