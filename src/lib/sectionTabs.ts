@@ -46,8 +46,10 @@ export const BANK_SECTIONS: SectionGroup[] = [
 ];
 
 export const ACCOUNTING_SECTIONS: SectionGroup[] = [
-  single("vat", "부가세", "부가세 집계 신고"), single("invoice", "계산서", "세금계산서 홈택스"), single("stock", "수불부", "재고 수불부 기말 재고"),
-  single("export", "세무사 자료", "더존 전표 분개"), single("close", "월마감", "마감 잠금"),
+  { id: "todo", label: "할 일", tabs: [{ value: "now", label: "지금 할 일", also: "세무 마감 순서" }, { value: "calendar", label: "세무 달력", also: "신고 납부 기한 원천세 법인세 종합소득세" }] },
+  { id: "vatgroup", label: "부가세", tabs: [{ value: "vat", label: "집계", also: "부가세 집계 신고 예상" }, { value: "invoice", label: "계산서", also: "세금계산서 홈택스" }, { value: "farm", label: "영세율·농민", also: "농민 확인 농업경영체 영세율" }, { value: "deduct", label: "지출 공제", also: "증빙 접대 승용차 불공제" }] },
+  single("company", "사업자", "사업자별 나누기 어느 사업자"),
+  { id: "books", label: "장부", tabs: [{ value: "close", label: "월마감", also: "마감 잠금" }, { value: "stock", label: "수불부", also: "재고 수불부 기말 재고" }, { value: "export", label: "세무사 자료", also: "더존 전표 분개" }] },
 ];
 
 export const WORK_SECTIONS: SectionGroup[] = [

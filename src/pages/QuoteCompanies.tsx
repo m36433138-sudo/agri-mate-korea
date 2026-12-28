@@ -29,6 +29,7 @@ async function stampToDataUrl(file: File): Promise<string> {
 }
 import { toast } from "sonner";
 import { PageHeader } from "@/components/page/PageParts";
+import { CompanyRulesCard } from "@/components/vat/CompanyRulesCard";
 import type { Company } from "@/lib/quoteTypes";
 
 /** 세금계산서에만 쓰는 칸. 0114 적용 전에는 칸이 없으니 고친 것만 보낸다 */
@@ -119,6 +120,8 @@ export default function QuoteCompanies() {
           </Card>
         ))}
       </div>
+
+      <CompanyRulesCard />
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[92dvh] overflow-y-auto">

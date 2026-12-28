@@ -10,7 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { EXPENSE_CATEGORIES, expenseSheet, receiptToRows, totalsByCategory, type Expense, type ReceiptRead } from "@/lib/expenses";
+import { EXPENSE_CATEGORIES, categoryChoices, expenseSheet, receiptToRows, spreadVat, totalsByCategory, type Expense, type ReceiptRead } from "@/lib/expenses";
 import { Camera, CreditCard, Download, FileText, Loader2, Plus, Receipt, Trash2, Upload, Image as ImageIcon } from "lucide-react";
 import { PageHeader, SearchField, SectionTabs, Segmented } from "@/components/page/PageParts";
 import { readPdfText } from "@/lib/pdfText";
@@ -27,6 +27,9 @@ import { useNavigate } from "react-router-dom";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CardsPanel, PayInfoDialog, cardByLast4, cardLabel, useCards } from "@/components/expenses/Cards";
 import { StaffPicker } from "@/components/StaffPicker";
+import { ProofDialog, type ProofTarget } from "@/components/expenses/ProofDialog";
+import { ManualExpenseDialog } from "@/components/expenses/ManualExpenseDialog";
+import { countsInPurchase, deductText, proofNote, proofView } from "@/lib/expenseProof";
 import { useVendorBalances } from "@/components/vendors/VendorPayables";
 import { useMe } from "@/hooks/useMyAttendance";
 import { isPdf, toDataUrl } from "@/lib/receiptFile";
@@ -51,11 +54,12 @@ export default function ExpensesPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [review, setReview] = useState<{
     rows: Draft[]; fileName: string; total: number | null; vendor: string | null;
-    docType: ReceiptRead["doc_type"]; statementBalance: number | null; cardId: string; usedBy: string; payStatus: "외상" | "결제완료"; vatMode: VatMode; check: ReceiptCheck | null;
+    docType: ReceiptRead["doc_type"]; statementBalance: number | null; cardId: string; usedBy: string; payStatus: "외상" | "결제완료"; vatMode: VatMode; check: ReceiptCheck | null; vat: number | null; guests: string;
   } | null>(null);
   const [view, setView] = useState<"list" | "cards">("list");
   const [cardFilter, setCardFilter] = useState("all");
   const [payRow, setPayRow] = useState<Expense | null>(null);
+  const [proofRows, setProofRows] = useState<ProofTarget[] | null>(null);
   const { data: cards = [] } = useCards();
   const { data: vendorBalances } = useVendorBalances();
   const { data: me } = useMe();
@@ -158,7 +162,7 @@ export default function ExpensesPage() {
         // 카드·현금으로 바로 낸 것은 미지급에 넣지 않는다
         payStatus: card || /카드|현금/.test(read.payment_method ?? "") ? "결제완료" : "외상",
         vatMode: read.doc_type === "카드명세서" ? "포함" : guessVatMode(read),
-        check: read.check ?? null,
+        check: read.check ?? null, vat: read.vat ?? null, guests: "",
       });
     } catch (e: any) {
       const hint = notYanmarPdf ? " (얀마 거래명세서 형식이 아니어서 AI로 읽으려 했습니다. 얀마 사이트에서 받은 원본 PDF는 AI 없이 바로 읽힙니다.)" : "";
@@ -180,8 +184,9 @@ export default function ExpensesPage() {
     if (reviewGap && !window.confirm(`합계가 종이에 찍힌 ${won(review.total)}과 ${won(Math.abs(reviewGap))} 달라요.\n\n이대로 저장할까요?`)) return;
     const card = cards.find((c) => c.id === review.cardId);
     // 단가가 부가세 별도면 낸 금액(10% 더한 값)으로 저장한다
-    const valid = applyVatMode(review.rows.filter((r) => r.description.trim() && Number(r.amount)), review.vatMode)
-      .map((r) => ({ ...r, card_id: card?.id ?? null, used_by: review.usedBy.trim() || card?.holder || null, payment_method: card ? "카드" : r.payment_method }));
+    const kept = applyVatMode(review.rows.filter((r) => r.description.trim() && Number(r.amount)), review.vatMode);
+    const valid = (review.vatMode === "포함" && review.docType !== "카드명세서" ? spreadVat(kept, review.total, review.vat) : kept)
+      .map((r) => ({ ...r, ...(review.docType === "세금계산서" ? { proof_type: "세금계산서" } : {}), ...(r.category === "접대" ? { guests: review.guests.trim() || null } : {}), card_id: card?.id ?? null, used_by: review.usedBy.trim() || card?.holder || null, payment_method: card ? "카드" : r.payment_method }));
     const partRows = valid.filter((r) => r.category === "부품 매입");
     const { error } = await db.from("expenses").insert(valid);
     if (error) { toast({ title: "저장 실패", description: error.message, variant: "destructive" }); return; }
@@ -241,7 +246,7 @@ export default function ExpensesPage() {
 
   const exportXlsx = () => {
     const ws = XLSX.utils.aoa_to_sheet(expenseSheet(filtered));
-    ws["!cols"] = [10, 18, 14, 10, 30, 6, 10, 12, 10, 6, 16].map((wch) => ({ wch }));
+    ws["!cols"] = [10, 18, 14, 10, 30, 6, 10, 12, 10, 10, 10, 16, 16, 6, 16].map((wch) => ({ wch }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "지출");
     const sumWs = XLSX.utils.aoa_to_sheet([["분류", "금액"], ...totalsByCategory(filtered).map((t) => [t.category, t.amount])]);
@@ -347,14 +352,16 @@ export default function ExpensesPage() {
                       <span className="block truncate">{r.vendor ?? "-"}</span>
                       {(r.card_id || r.used_by) && <span className="block text-[11px] text-muted-foreground truncate">💳 {[cardLabel(cards.find((c) => c.id === r.card_id)), r.used_by].filter(Boolean).join(" · ")}</span>}
                     </td>
-                    <td className="p-3 min-w-[10rem]">{r.description}{r.quantity ? <span className="text-xs text-muted-foreground"> ×{r.quantity}</span> : null}</td>
+                    <td className="p-3 min-w-[10rem]">{r.description}{r.quantity ? <span className="text-xs text-muted-foreground"> ×{r.quantity}</span> : null}
+                      <div className="md:hidden"><ProofLine row={r} onOpen={canManage ? () => setProofRows([r]) : undefined} /></div></td>
                     <td className="p-3">
                       {canManage ? (
                         <Select value={r.category} onValueChange={(v) => update.mutate({ id: r.id, category: v })}>
                           <SelectTrigger className="h-8 w-32 text-xs" aria-label="분류 바꾸기"><SelectValue /></SelectTrigger>
-                          <SelectContent>{EXPENSE_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+                          <SelectContent>{categoryChoices(r.category).map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
                         </Select>
                       ) : r.category}
+                      <div className="hidden md:block"><ProofLine row={r} onOpen={canManage ? () => setProofRows([r]) : undefined} /></div>
                     </td>
                     <td className="p-3 text-right tabular-nums font-medium whitespace-nowrap">{won(Number(r.amount))}</td>
                     <td className="p-3">
@@ -404,7 +411,7 @@ export default function ExpensesPage() {
                     <Input value={r.description} aria-label="내용" onChange={(e) => setReview({ ...review, rows: review.rows.map((x, j) => j === i ? { ...x, description: e.target.value } : x) })} />
                     <Select value={r.category} onValueChange={(v) => setReview({ ...review, rows: review.rows.map((x, j) => j === i ? { ...x, category: v } : x) })}>
                       <SelectTrigger className="text-xs" aria-label="분류"><SelectValue /></SelectTrigger>
-                      <SelectContent>{EXPENSE_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+                      <SelectContent>{categoryChoices(r.category).map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
                     </Select>
                     <Input type="number" inputMode="numeric" value={r.amount} aria-label="금액" className="text-right tabular-nums"
                       onChange={(e) => setReview({ ...review, rows: review.rows.map((x, j) => j === i ? { ...x, amount: Number(e.target.value) } : x) })} />
@@ -414,6 +421,7 @@ export default function ExpensesPage() {
                   </div>
                 ))}
               </div>
+              {review.rows.some((r) => r.category === "접대") && <Input value={review.guests} maxLength={200} aria-label="누구와" placeholder="접대: 누구와 썼나요? (예: 거래처가 담당자 외 2명)" onChange={(e) => setReview({ ...review, guests: e.target.value })} />}
               {review.rows.some((r) => r.category === "부품 매입") && (() => {
                 const v = matchVendor(vendorList, review.rows[0]?.vendor ?? null, review.rows[0]?.business_number ?? null);
                 const n = review.rows.filter((r) => r.category === "부품 매입").length;
@@ -498,38 +506,19 @@ export default function ExpensesPage() {
         />
       )}
 
+      <ProofDialog rows={proofRows} onClose={() => setProofRows(null)} />
       <PayInfoDialog row={payRow} onClose={() => setPayRow(null)} />
       <ManualExpenseDialog open={manualOpen} onOpenChange={setManualOpen} onSaved={(d) => { setMonth(d.slice(0, 7)); qc.invalidateQueries({ queryKey: ["expenses"] }); }} />
     </div>
   );
 }
 
-function ManualExpenseDialog({ open, onOpenChange, onSaved }: { open: boolean; onOpenChange: (v: boolean) => void; onSaved: (date: string) => void }) {
-  const { toast } = useToast();
-  const [f, setF] = useState({ expense_date: todayStr(), vendor: "", description: "", category: "기타", amount: "" });
-  const save = async () => {
-    const { error } = await db.from("expenses").insert({ ...f, vendor: f.vendor || null, amount: Number(f.amount), source: "manual" });
-    if (error) { toast({ title: "저장 실패", description: error.message, variant: "destructive" }); return; }
-    onSaved(f.expense_date);
-    onOpenChange(false);
-    setF({ expense_date: todayStr(), vendor: "", description: "", category: "기타", amount: "" });
-  };
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader><DialogTitle>지출 직접 입력</DialogTitle></DialogHeader>
-        <div className="space-y-2">
-          <Input type="date" value={f.expense_date} onChange={(e) => setF({ ...f, expense_date: e.target.value })} aria-label="날짜" />
-          <Input value={f.vendor} placeholder="거래처" onChange={(e) => setF({ ...f, vendor: e.target.value })} />
-          <Input value={f.description} placeholder="내용 (예: 경유 50L)" onChange={(e) => setF({ ...f, description: e.target.value })} />
-          <Select value={f.category} onValueChange={(v) => setF({ ...f, category: v })}>
-            <SelectTrigger aria-label="분류"><SelectValue /></SelectTrigger>
-            <SelectContent>{EXPENSE_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
-          </Select>
-          <Input type="number" inputMode="numeric" value={f.amount} placeholder="금액 (원)" onChange={(e) => setF({ ...f, amount: e.target.value })} />
-        </div>
-        <DialogFooter><Button onClick={save} disabled={!f.description.trim() || !Number(f.amount)}>저장</Button></DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
+/** 분류 아래 한 줄: 증빙과 공제. 눌러서 고친다 (매입 전표 줄은 매입에서 세므로 안 보인다) */
+function ProofLine({ row, onOpen }: { row: Expense; onOpen?: () => void }) {
+  if (countsInPurchase(row.category)) return null;
+  const note = proofNote(row), v = proofView(row);
+  const text = note?.text ?? [v.proof, deductText(row)].filter(Boolean).join(" · ");
+  if (!onOpen && !text) return null;
+  const cls = cn("mt-1 block text-left text-[11px] leading-snug", note?.tone === "warn" ? "font-semibold text-destructive" : note?.tone === "ask" ? "font-semibold text-amber-700 dark:text-amber-300" : "text-muted-foreground");
+  return onOpen ? <button type="button" className={cn(cls, "min-h-7 underline-offset-2 hover:underline")} onClick={onOpen} title="증빙과 부가세 고치기">{text || "증빙 고르기"}</button> : <span className={cls}>{text}</span>;
 }
