@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { callRpc } from "@/lib/callRpc";
-import { ITEM_NAME, won } from "@/lib/payroll";
+import { fromText, ITEM_NAME, won } from "@/lib/payroll";
 import { cn } from "@/lib/utils";
 import { Card, Chip, Field, Go, Note, PayDialog, selectClass, Won, WonInput } from "./PayParts";
 import { useCall, usePaySetup, type PayPerson, type PaySetup, type PayTerms } from "./payrollData";
@@ -41,7 +41,7 @@ export function PeopleTerms({ hide }: { hide?: boolean }) {
           const t = termsNow(p, s.today), miss = p.active ? lacks(p, t) : [], next = p.terms.find((x) => x.starts_on > s.today);
           return (
             <li key={p.id}><button type="button" onClick={() => pick(p.id)} className="flex min-h-16 w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-foreground/[0.04]">
-              <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold">{p.name}{!p.active && <Chip>퇴사</Chip>}{miss.map((x) => <Chip key={x} tone={x === "조건 없음" ? "red" : "amber"}>{x}</Chip>)}{next && <Chip tone="blue">{next.starts_on}부터 바뀜</Chip>}</span>
+              <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold">{p.name}{!p.active && <Chip>퇴사</Chip>}{miss.map((x) => <Chip key={x} tone={x === "조건 없음" ? "red" : "amber"}>{x}</Chip>)}{next && <Chip tone="blue">{fromText(next.starts_on)} 바뀜</Chip>}</span>
                 <span className="mt-0.5 block text-[13px] text-muted-foreground">{[p.branch, t?.job ?? p.position, s.companies.find((c) => c.id === (t?.company_id ?? p.company_id))?.name].filter(Boolean).join(" · ")}</span></span>
               {t && !hide && <span className="shrink-0 text-right text-[15px] font-semibold"><Won n={t.base_pay + t.items.reduce((n, x) => n + x.amount, 0) + t.fixed_ot_pay} /><span className="block text-xs font-normal text-muted-foreground">매달</span></span>}<ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
             </button></li>
@@ -77,7 +77,7 @@ function PersonDialog({ s, p, can, onClose }: { s: PaySetup; p: PayPerson; can: 
       {form && <TermsForm s={s} p={p} base={form.base} edit={form.edit} onClose={() => setForm(null)} />}
       {acc && <AccountForm p={p} onClose={() => setAcc(false)} />}
       {skip && <ReasonDialog title={`${p.name}님 급여를 안 만들까요?`} hint="다른 회사에서 월급을 받거나 무보수인 사람이에요. 언제든 되돌릴 수 있어요." label="이유" button="안 만들기" busy={setSkipCall.isPending} onClose={() => setSkip(false)} onSubmit={(r) => setSkipCall.mutate({ p_employee: p.id, p_reason: r }, { onSuccess: () => setSkip(false) })} />}
-      <AlertDialog open={!!del} onOpenChange={(v) => !v && setDel(null)}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{del?.starts_on}부터 쓰는 조건을 지울까요?</AlertDialogTitle><AlertDialogDescription>급여 표는 휴지통에 남지 않아서 되돌릴 수 없어요. 아직 확정한 급여에 쓰지 않은 조건만 지울 수 있어요.</AlertDialogDescription></AlertDialogHeader>
+      <AlertDialog open={!!del} onOpenChange={(v) => !v && setDel(null)}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{del && fromText(del.starts_on)} 쓰는 조건을 지울까요?</AlertDialogTitle><AlertDialogDescription>급여 표는 휴지통에 남지 않아서 되돌릴 수 없어요. 아직 확정한 급여에 쓰지 않은 조건만 지울 수 있어요.</AlertDialogDescription></AlertDialogHeader>
         <AlertDialogFooter><AlertDialogCancel>그만두기</AlertDialogCancel><AlertDialogAction disabled={drop.isPending} onClick={() => del && drop.mutate({ p_id: del.id }, { onSuccess: () => { toast.success("지웠어요"); setDel(null); } })}>지우기</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     </PayDialog>
   );
@@ -90,7 +90,7 @@ function Terms({ t, s, state, can, onEdit, onDelete }: { t: PayTerms; s: PaySetu
     ["국민연금 기준", t.np_on ? t.np_base ? <Won key="n" n={t.np_base} /> : "비어 있음" : "안 냄"], ["건강보험 기준", t.hi_on ? t.hi_base ? <Won key="h" n={t.hi_base} /> : "비어 있음" : "안 냄"], ["고용·산재보험", `${t.ei_on ? "고용 냄" : "고용 안 냄"} · ${t.wc_on ? "산재 냄" : "산재 안 냄"}`], ["부양가족", `${t.dependents}명 (본인 포함)${t.children_8_20 ? ` · 8~20세 자녀 ${t.children_8_20}명` : ""}${t.children_u6 ? ` · 6세 이하 ${t.children_u6}명` : ""}`]];
   return (
     <li className={cn("rounded-2xl border", state === "예전" && "opacity-80")}>
-      <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="flex min-h-14 w-full items-center gap-2 px-4 py-2.5 text-left"><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-1.5 text-[15px] font-bold">{t.starts_on}부터 <Chip tone={state === "지금" ? "green" : state === "앞으로" ? "blue" : "gray"}>{state}</Chip></span><span className="block text-[13px] text-muted-foreground">{t.kind} · {t.job} · {s.companies.find((c) => c.id === t.company_id)?.name}</span></span><ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", more && "rotate-180")} /></button>
+      <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="flex min-h-14 w-full items-center gap-2 px-4 py-2.5 text-left"><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-1.5 text-[15px] font-bold">{fromText(t.starts_on)} <Chip tone={state === "지금" ? "green" : state === "앞으로" ? "blue" : "gray"}>{state}</Chip></span><span className="block text-[13px] text-muted-foreground">{t.kind} · {t.job} · {s.companies.find((c) => c.id === t.company_id)?.name}</span></span><ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", more && "rotate-180")} /></button>
       {more && <div className="border-t px-4 pb-3 pt-1"><dl className="divide-y">{rows.map(([k, v]) => <div key={k} className="flex items-baseline justify-between gap-3 py-2 text-sm"><dt className="shrink-0 text-muted-foreground">{k}</dt><dd className="min-w-0 text-right font-medium [word-break:keep-all]">{v}</dd></div>)}</dl>
         {t.min_wage_note && <p className="pb-2 text-[13px] text-muted-foreground">최저임금 까닭: {t.min_wage_note}</p>}{t.note && <p className="pb-2 text-[13px] text-muted-foreground">{t.note}</p>}
         {can && (t.used ? <p className="text-[13px] text-muted-foreground">이미 확정한 급여에 쓴 조건이라 고칠 수 없어요. 바뀌면 새 조건을 더해 주세요.</p> : <div className="flex gap-2"><Button variant="outline" className="h-10 gap-1.5 rounded-xl" onClick={onEdit}><Pencil className="h-4 w-4" />고치기</Button><Button variant="ghost" className="h-10 gap-1.5 rounded-xl text-muted-foreground" onClick={onDelete}><Trash2 className="h-4 w-4" />지우기</Button></div>)}</div>}

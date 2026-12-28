@@ -898,7 +898,7 @@ CREATE OR REPLACE FUNCTION public._flow_can_payday(p_write boolean) RETURNS bool
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$ SELECT CASE WHEN p_write THEN public._can_manage_payroll() ELSE public._can_view_payroll() END $$;
 CREATE OR REPLACE FUNCTION public._flow_suggest_payday() RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
-  SELECT coalesce(jsonb_agg(jsonb_build_object('subject', z.m, 'title', to_char((z.m || '-01')::date, 'YYYY"년" FMMM"월 월급"') || ' · ' || z.name, 'company', z.company_id, 'due_on', z.d) ORDER BY z.d, z.name), '[]'::jsonb)
+  SELECT coalesce(jsonb_agg(jsonb_build_object('subject', z.m, 'title', to_char((z.m || '-01')::date, 'FMMM"월 월급"') || CASE WHEN (SELECT count(*) FROM public.payroll_company_settings) > 1 THEN ' · ' || z.name ELSE '' END, 'company', z.company_id, 'due_on', z.d) ORDER BY z.d, z.name), '[]'::jsonb)
     FROM (SELECT s.company_id, c.company_name AS name, to_char(g.m, 'YYYY-MM') AS m, public._payroll_pay_date(s.company_id, to_char(g.m, 'YYYY-MM')) AS d
             FROM public.payroll_company_settings s JOIN public.companies c ON c.id = s.company_id
             CROSS JOIN LATERAL generate_series(greatest((s.first_month || '-01')::date, (date_trunc('month', now()) - interval '3 months')::date)::timestamp, date_trunc('month', now() AT TIME ZONE 'Asia/Seoul'), interval '1 month') g(m)) z

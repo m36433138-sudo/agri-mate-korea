@@ -45,6 +45,8 @@ export const readWon = (s: string): number | null => { const d = s.replace(/[^\d
 export const monthLabel = (m: string) => `${Number(m.slice(0, 4))}년 ${Number(m.slice(5, 7))}월`;
 export const monthShort = (m: string) => `${Number(m.slice(5, 7))}월`;
 export const dayText = (iso: string | null | undefined) => (iso ? `${Number(iso.slice(5, 7))}월 ${Number(iso.slice(8, 10))}일` : "");
+/** "2026-07-01" → "2026년 7월 1일부터" */
+export const fromText = (iso: string) => `${monthLabel(iso)} ${Number(iso.slice(8, 10))}일부터`;
 /** 서버 시각(UTC) → 한국 날짜와 시각 */
 export function atText(iso: string | null | undefined): string {
   if (!iso) return "";

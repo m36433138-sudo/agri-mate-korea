@@ -17,7 +17,7 @@ import { useFlowActions, useFlowRun } from "@/hooks/useFlow";
 import { useUserRole } from "@/hooks/useUserRole";
 import { runPath } from "@/lib/flows";
 import { todayKst } from "@/lib/kstDate";
-import { monthLabel, monthShort, shiftMonth, type PayMonths } from "@/lib/payroll";
+import { monthShort, shiftMonth, type PayMonths } from "@/lib/payroll";
 import { PAYROLL_SECTIONS, validTab, withoutTabs } from "@/lib/sectionTabs";
 import { cn } from "@/lib/utils";
 
@@ -54,10 +54,10 @@ function Inside({ owner }: { owner: boolean }) {
   const { data: m, error: monthError } = usePayMonth(needs && list ? company : undefined, month || undefined);
   const go = (x: Record<string, string>) => { const n = new URLSearchParams(params); for (const [k, v] of Object.entries(x)) { if (v) n.set(k, v); else n.delete(k); } if (!("who" in x)) n.delete("who"); setParams(n, { replace: true }); };
   const asked = list?.runs.filter((r) => r.questions > 0) ?? [], firms = list?.companies ?? [], used = firms.filter((c) => c.first_month), show = used.length ? used : firms;
-  const start = () => open.mutate({ flow: "payday", subject: month, title: `${monthLabel(month)} 월급 · ${firms.find((c) => c.id === company)?.name ?? ""}`, company, due: m?.pay_date ?? null }, { onSuccess: (id) => navigate(runPath(id)), onError: (e) => toast.error((e as Error).message) });
+  const start = () => open.mutate({ flow: "payday", subject: month, title: `${monthShort(month)} 월급${used.length > 1 ? ` · ${firms.find((c) => c.id === company)?.name ?? ""}` : ""}`, company, due: m?.pay_date ?? null }, { onSuccess: (id) => navigate(runPath(id)), onError: (e) => toast.error((e as Error).message) });
   return (
     <div className="space-y-4" data-help-private>
-      <PageHeader title="급여" sub="근태를 확정하고, 계산하고, 명세서를 보내요. 여기 내용은 명단에 있는 사람만 봐요"
+      <PageHeader title="급여" sub="근태 확정부터 명세서까지. 정해진 사람만 봐요"
         actions={tab === "run" && m?.settings && m.can ? <Button variant="outline" className="h-11 gap-1.5 rounded-xl" disabled={open.isPending} onClick={start}>{open.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ListChecks className="h-4 w-4" />}순서대로 하기</Button> : undefined} />
       <SectionNav label="급여 화면" groups={groups} value={tab} counts={{ run: asked.reduce((n, r) => n + r.questions, 0) }} onChange={(v) => go({ tab: v })} />
       {error ? <Card><p className="text-sm text-destructive">{(error as Error).message}</p></Card> : !list ? <Skeleton className="h-96 rounded-3xl" /> : <>
