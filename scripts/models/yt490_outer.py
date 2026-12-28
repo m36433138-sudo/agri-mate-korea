@@ -12,6 +12,7 @@ from tractor import *  # noqa: F403
 from yt490_skin import CHROME, LENS, MESH, PLAS, WHITE_, again, mould, quad, ring2, tubeq
 
 HUBC = (0.255, 0.26, 0.275)                              # 검게 칠한 바퀴통 (고무로 보이지 않게 조금 밝게)
+WHEEL = (0.82, 0.79, 0.55)                                # 실물의 누런 휠: CREAM보다 노란 기가 덜하다
 RX, RY, FY, TF, TR = 2400, 740, 535, 765, 710
 
 
@@ -107,10 +108,10 @@ def lug_tyre(R, W, r0, lugs, lug, flat, wide=1.0):
 def rim(r0, W, dish, hub, holes, lobes=4, bite=0.80, half=0.44, slot=None):
     """휠: 둥글게 말린 테, 계단진 통, 물결치듯 도려낸 원판과 볼트. slot은 (안 반지름, 바깥 반지름, 반각)의 긴 구멍."""
     h = W / 2
-    soft = lambda q: spin(q, CREAM, (0, 0, 0), (0, 0, 1), 72, True)
+    soft = lambda q: spin(q, WHEEL, (0, 0, 0), (0, 0, 1), 72, True)
     out = [soft([(r0 + 2, h * 0.70), (r0 + 6, h * 0.80), (r0 + 15, h * 0.845), (r0 + 17, h * 0.875), (r0 + 10, h * 0.90), (r0 - 2, h * 0.885), (r0 - 9, h * 0.84), (r0 - 11, h * 0.74)])]
     barrel = [(r0 - 11, h * 0.74), (r0 - 14, h * 0.56), (r0 - 30, h * 0.47), (r0 - 36, h * 0.30), (r0 - 50, h * 0.20), (r0 - 50, -h * 0.40), (r0 - 26, -h * 0.55), (r0 - 11, -h * 0.72)]
-    out += [spin(barrel[i:i + 2], CREAM, (0, 0, 0), (0, 0, 1), 72, True) for i in range(len(barrel) - 1)]
+    out += [spin(barrel[i:i + 2], WHEEL, (0, 0, 0), (0, 0, 1), 72, True) for i in range(len(barrel) - 1)]
     out += [soft([(r0 - 11, -h * 0.72), (r0 - 2, -h * 0.885), (r0 + 10, -h * 0.90), (r0 + 17, -h * 0.86), (r0 + 4, -h * 0.74)])]
     ri = r0 - 49
     zf = through([(0, dish), (hub * 1.34, dish), (hub * 1.44, dish + 4), (hub * 1.80, dish + 27), (hub * 1.92, dish + 31), (ri * 0.80, dish + 34), (ri * 0.90, dish + 40), (ri + 6, dish + 42)])
@@ -129,7 +130,7 @@ def rim(r0, W, dish, hub, holes, lobes=4, bite=0.80, half=0.44, slot=None):
             c = (k + 0.5) * 2 * math.pi / lobes
             cut.append([(b * math.cos(c + q), b * math.sin(c + q)) for q in np.linspace(-w, w, 9)] + [(a * math.cos(c + q), a * math.sin(c + q)) for q in np.linspace(w, -w, 9)])
     ringf = [[(r * math.cos(a), r * math.sin(a)) for a in np.linspace(0, 2 * math.pi, max(24, int(r / 5)))] for r in (hub * 1.34, hub * 1.44, hub * 1.80, hub * 1.92, ri * 0.80)]
-    out += [plate(s, edge, cut, CREAM, 34, 26, 4, 15, 0, ringf, 13, None)]
+    out += [plate(s, edge, cut, WHEEL, 34, 26, 4, 15, 0, ringf, 13, None)]
     for k in range(lobes):                               # 다리 끝의 받침과 큰 볼트 두 개씩
         c = k * 2 * math.pi / lobes
         for q in (-0.15, 0.15):

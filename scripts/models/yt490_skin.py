@@ -410,8 +410,8 @@ def shift(x=0.0, y=0.0, z=0.0, sz=1.0):
     return m
 
 
-FIT = {**{f"ecu_E{i}": shift(y=90) for i in (21, 22)}, "oilcooler_199": shift(sz=0.76), "radiator_2": shift(sz=0.77), "radiator_19": shift(sz=0.75), "oilcooler_198": shift(sz=0.80), "condenser_320": shift(y=36, sz=0.74), "hoodframe_234": shift(sz=0.84), "meter_339": shift(x=190, y=-40), "aircleaner_20": shift(sz=0.90), "hoodframe_235": shift(sz=0.92), "ecu_E19": shift(x=70, y=90, z=-30), "ecu_E20": shift(x=70, y=90, z=-40), "scr_E24": shift(x=-46, y=-62)}
-TUCK = ("harness_205", "condenser_320", "fuel_16", "radiator_2", "radiator_19")     # 보닛 앞쪽의 밑단 밖으로 나온 자리만 안으로 눌러 넣는 조각
+FIT = {**{f"ecu_E{i}": shift(y=90) for i in (21, 22)}, "oilcooler_199": shift(sz=0.76), "radiator_2": shift(sz=0.77), "radiator_19": shift(sz=0.75), "oilcooler_198": shift(sz=0.80), "condenser_320": shift(y=36, sz=0.74), "hoodframe_234": shift(sz=0.84), "meter_339": shift(x=190, y=-40), "aircleaner_20": shift(sz=0.90), "hoodframe_235": shift(sz=0.92), "ecu_E19": shift(x=70, y=90, z=-30), "ecu_E20": shift(x=70, y=90, z=-40), "scr_E24": shift(x=-46, y=-62), "horn_335": shift(x=-150, y=52)}
+TUCK = ("harness_205", "condenser_320", "fuel_16", "radiator_2", "radiator_19", "oilcooler_198", "oilcooler_199", "water_E13")     # 보닛 앞쪽의 밑단 밖으로 나온 자리만 안으로 눌러 넣는 조각
 
 
 GLYPH = {                                               # 획으로 그린 글자: 너비와 (0~1 높이의) 획들
@@ -471,7 +471,7 @@ def dress(name=False):
             q = T.mesh[s]
             e = FIT.get(base, np.eye(4))[2, 2]
             p = q.p.copy()
-            lim = (226 + 90 * np.clip((p[:, 0] + 60) / 160, 0, 1) + 90 * np.clip((p[:, 1] - 1010) / 200, 0, 1)) / e
+            lim = (206 + 110 * np.clip((p[:, 0] + 80) / 140, 0, 1) + 100 * np.clip((p[:, 1] - 900) / 250, 0, 1)) / e
             on = p[:, 0] < 60
             p[on, 2] = np.clip(p[on, 2], -lim[on], lim[on])
             T.mesh[s] = Raw(p, q.n, q.c, q.t)
