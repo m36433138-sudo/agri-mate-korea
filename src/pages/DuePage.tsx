@@ -14,7 +14,7 @@ import { invalidateDue, useDueActions, useDueList } from "@/components/due/dueDa
 import { useOpenParam } from "@/hooks/useOpenParam";
 import { useUserRole } from "@/hooks/useUserRole";
 import { callRpc } from "@/lib/callRpc";
-import { DUE_TONE_STYLE, areaCounts, dayLabel, dueGroups, dueTone, repeatLabel, whenLabel, whoLabel, type DueItem } from "@/lib/due";
+import { DUE_TONE_STYLE, areaCounts, areaOf, dayLabel, dueGroups, dueTone, repeatLabel, whenLabel, whoLabel, type DueItem } from "@/lib/due";
 import { cn } from "@/lib/utils";
 
 const ALL = "모두", FIRST = 12;
@@ -49,10 +49,10 @@ export default function DuePage() {
   const items = data?.items ?? [];
   const areas = areaCounts(items);
   const cur = areas.some((a) => a.value === area) ? area : ALL;
-  const groups = data ? dueGroups(cur === ALL ? items : items.filter((i) => i.area === cur), data.today) : [];
+  const groups = data ? dueGroups(cur === ALL ? items : items.filter((i) => areaOf(i.area) === cur), data.today) : [];
 
   const row = (i: DueItem) => {
-    const sub = [i.kind !== "auto" && i.area, i.repeat && repeatLabel(i.repeat, i.legal_on), whoLabel(i)].filter(Boolean).join(" · ") || i.area;
+    const sub = [i.kind !== "auto" && i.area, i.repeat && repeatLabel(i.repeat, i.legal_on), whoLabel(i)].filter(Boolean).join(" · ") || areaOf(i.area);
     const body = (
       <>
         <span className={cn("w-[4.6rem] shrink-0 rounded-full px-1 py-1 text-center text-xs font-bold tabular-nums", i.status === "done" || i.status === "skip" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : DUE_TONE_STYLE[dueTone(i.days)])}>

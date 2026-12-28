@@ -47,7 +47,7 @@ describe("목록 나누기", () => {
     expect(dueGroups([item({ days: 20, due_on: "2027-01-25" })], "2027-01-05").map((x) => [x.label, x.items.length])).toEqual([["지난 것", 0], ["이번 주", 0], ["이번 달", 1], ["그 뒤", 0]]);
   });
   it("분야는 정한 순서로 센다", () => {
-    expect(areaCounts([{ area: "사내" }, { area: "세금" }, { area: "세금" }, { area: "새 분야" }])).toEqual([{ value: "세금", count: 2 }, { value: "사내", count: 1 }, { value: "새 분야", count: 1 }]);
+    expect(areaCounts([{ area: "사내" }, { area: "세금" }, { area: "세무" }, { area: "새 분야" }])).toEqual([{ value: "세금", count: 2 }, { value: "사내", count: 1 }, { value: "새 분야", count: 1 }]);
   });
 });
 

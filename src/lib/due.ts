@@ -59,7 +59,7 @@ export function dueDetail(r: Pick<DueFeedRow, "source" | "due_on" | "area">, tod
   if (r.source === "vehicle") return inspectionStatus(r.due_on, today).detail;
   if (r.source === "loan") return maturityStatus({ status: "active", maturity_date: r.due_on, repaid_on: null }, today).detail;
   if (r.source === "loan_interest") return `${dayLabel(r.due_on)} · 통장 잔액을 확인해 주세요`;
-  return `${dayLabel(r.due_on)} · ${r.area}`;
+  return `${dayLabel(r.due_on)} · ${areaOf(r.area)}`;
 }
 /** 카드 제목 옆 한마디 */
 export function homeSummary(rows: Pick<DueFeedRow, "days">[]): string {
@@ -77,10 +77,12 @@ export function dueGroups(items: DueItem[], today: string): DueGroup[] {
   const label = { late: "지난 것", week: "이번 주", month: m === today.slice(0, 7) ? "이번 달" : "다음 달", later: "그 뒤" };
   return (["late", "week", "month", "later"] as const).map((key) => ({ key, label: label[key], items: g[key] }));
 }
-const AREA_ORDER = ["세금", "4대보험", "노무", "거래처", "얀마", "대출", "미수금", "차량", "등기·허가", "보험·계약", "사내"];
+/** 다른 화면이 넣는 분야 이름이 조금 달라도 거르기에서는 한 칸으로 */
+export const areaOf = (area: string) => (area === "세무" ? "세금" : area);
+const AREA_ORDER = ["세금", "4대보험", "급여", "노무", "거래처", "얀마", "대출", "미수금", "차량", "등기·허가", "보험·계약", "사내"];
 export function areaCounts(items: Pick<DueItem, "area">[]): { value: string; count: number }[] {
   const n = new Map<string, number>();
-  for (const i of items) n.set(i.area, (n.get(i.area) ?? 0) + 1);
+  for (const i of items) n.set(areaOf(i.area), (n.get(areaOf(i.area)) ?? 0) + 1);
   const at = (a: string) => (AREA_ORDER.indexOf(a) + 1 || 99);
   return [...n].map(([value, count]) => ({ value, count })).sort((a, b) => at(a.value) - at(b.value));
 }
