@@ -40,6 +40,6 @@ export function listenNativeTaps() {
   if (!isNativeApp()) return;
   void PushNotifications.addListener("pushNotificationActionPerformed", (a) => {
     const url = (a.notification.data as { url?: string } | undefined)?.url;
-    if (url && url.startsWith("/")) window.location.assign(url);
+    if (url && /^\/(?![/\\])/.test(url)) window.location.assign(url);
   });
 }
