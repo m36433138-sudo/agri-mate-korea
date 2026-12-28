@@ -1016,7 +1016,7 @@ def dress(mesh, head):
     }
     for name, raws in new.items():
         assert name in mesh, name
-        mesh[name] = join(*raws)
+        mesh[name] = join(*([raws] if isinstance(raws, Raw) else raws))
     t = mesh["tank_345"]                                            # 곡물탱크: 흰 칠, 뒤가 덜 낮아진다
     recolor(t, (0.72, 0.74, 0.76), TANK)
     up = t.p[:, 1] > 1990
