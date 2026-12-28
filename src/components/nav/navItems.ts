@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, Tractor, Users, Wrench, Sparkles, Package, ListChecks, UserCog, User, Home, LibraryBig, Settings,
   MessageSquare, ClipboardList, BarChart3, Clock, Truck, Briefcase, Building2, MapPin, Landmark, Store,
-  FileText, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane, History, Megaphone, Gauge, PackageOpen, Recycle, Trash2, Calculator, CalendarDays, Signpost, Banknote, Lock, CalendarClock, HandCoins,
+  FileSignature, FileText, FolderLock, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane, History, Megaphone, Gauge, PackageOpen, Recycle, Trash2, Calculator, CalendarDays, Signpost, Banknote, Lock, CalendarClock, HandCoins,
 } from "lucide-react";
 
 export type NavItem = { title: string; url: string; icon: LucideIcon; badge?: number; /** 휴대폰 아래 탭·즐겨찾기 칸에 쓰는 짧은 이름 */ short?: string };
@@ -51,7 +51,8 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, un
         [{ title: "회사 달력", url: "/calendar", icon: CalendarDays, short: "달력" }],
         [{ title: "다가오는 기한", url: "/due", icon: CalendarClock, short: "기한" }],
         [{ title: "내 휴가", url: "/leave", icon: Plane, short: "휴가" }],
-        [{ title: "내 급여", url: "/my-pay", icon: HandCoins, short: "급여" }]),
+        [{ title: "내 급여", url: "/my-pay", icon: HandCoins, short: "급여" }],
+        [{ title: "내 서류", url: "/my-docs", icon: FileSignature, short: "내 서류" }]),
       one({ title: "사내 메신저", url: "/messenger", icon: MessageSquare, badge: unreadMessages, short: "메신저" }),
     ),
     group("field", "수리 · 현장",
@@ -98,6 +99,7 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, un
         pick(can("view_stats"), { title: "실적 현황", url: "/dashboard/stats", icon: BarChart3, short: "실적" }),
         pick(priceBook, { title: "공급가·원가표", url: "/price-book", icon: Lock, short: "원가표" })),
       hub("company", "회사 관리", Landmark,
+        [{ title: "문서함", url: "/documents", icon: FolderLock, short: "문서" }],
         pick(isAdmin, { title: "인사관리", url: "/hr", icon: IdCard, short: "인사" }),
         pick(payroll, { title: "급여", url: "/payroll", icon: HandCoins, short: "급여대장" }),
         pick(can("view_overtime"), { title: "초과근무", url: "/dashboard/overtime", icon: Clock, short: "초과근무" }),
@@ -113,7 +115,8 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, un
         pick(isAdmin, { title: "사용자 관리", url: "/users", icon: UserCog, short: "사용자" }),
         pick(isAdmin, { title: "변경 기록", url: "/audit", icon: History, short: "기록" }),
         pick(isAdmin, { title: "위치 이력", url: "/location-history", icon: MapPin, short: "위치" }),
-        pick(isAdmin, { title: "AI 사용량", url: "/ai-usage", icon: Gauge, short: "AI 사용량" })),
+        pick(isAdmin, { title: "AI 사용량", url: "/ai-usage", icon: Gauge, short: "AI 사용량" }),
+        pick(isAdmin, { title: "개인정보 정리", url: "/privacy", icon: ShieldCheck, short: "개인정보" })),
     ),
   ];
   return groups.filter((g) => g.hubs.length > 0);

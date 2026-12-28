@@ -9,7 +9,7 @@ export type Source = { n: number; kind: SourceKind; label: string; url: string; 
 export type Json = any;
 
 /** 화면 글을 AI에 보내지 않는 주소: 원가표·급여·주민번호·기록이 보이는 곳. 화면 이름만 보낸다 */
-export const PRIVATE_ROUTES = /^\/(price-book|hr|pay|payroll|salary|users|my-page|audit|ai-usage|location-history|leave|trash)(\/|$)/;
+export const PRIVATE_ROUTES = /^\/(price-book|hr|pay|payroll|salary|users|my-page|audit|ai-usage|location-history|leave|trash|privacy|documents|my-docs)(\/|$)/;
 
 /** 글 속 [자료 1, 2] 의 번호들 */
 export const citeNumbers = (text: string): number[] => [...text.matchAll(/\[자료([^\]\n]*)\]/g)].flatMap((m) => (m[1].match(/\d+/g) ?? []).map(Number));

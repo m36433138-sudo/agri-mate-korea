@@ -68,3 +68,5 @@ export function FileView({ files, onDrop }: { files: DocFile[]; onDrop?: (f: Doc
     })}</ul>
   );
 }
+/** 근거 글로 가는 바깥 주소 */
+export const Src = ({ url }: { url: string | null | undefined }) => (url && /^https:\/\//.test(url) ? <a href={url} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap font-medium underline underline-offset-4">근거 보기</a> : null);
