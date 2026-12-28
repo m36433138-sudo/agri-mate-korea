@@ -12,7 +12,7 @@ import { SignaturePad } from "@/components/forms/SignaturePad";
 import { useCompanies } from "@/components/print/CompanyPicker";
 import { CustomerPickerDialog } from "@/components/quotes/PickerDialogs";
 import { callRpc, isHint } from "@/lib/callRpc";
-import { RELATIONS, bodyLines, hasResident, koTime, missingFields, mustCount, prefill, signedHtml, ymd, type DocTemplate, type SignedDoc, type TplField } from "@/lib/documents";
+import { kstYmd, RELATIONS, bodyLines, hasResident, koTime, missingFields, mustCount, prefill, signedHtml, ymd, type DocTemplate, type SignedDoc, type TplField } from "@/lib/documents";
 import { todayKst } from "@/lib/kstDate";
 import { printHtmlDocument } from "@/lib/printInsuranceEstimate";
 import { cn } from "@/lib/utils";
@@ -182,7 +182,7 @@ function Done({ d, onClose, onOpen, onRewrite }: { d: SignedDoc; onClose: () => 
     <DocDialog title={d.title} onClose={onClose}>
       <div className="flex flex-wrap items-center gap-1.5"><Chip tone={ok ? "green" : "red"}>{d.status}</Chip><Chip>{d.doc_no}</Chip>{d.practice && <Chip tone="amber">연습용</Chip>}</div>
       {ok ? <div className="flex items-center gap-3 rounded-2xl bg-emerald-500/10 px-3.5 py-3"><CheckCircle2 className="h-6 w-6 shrink-0 text-emerald-600" /><p className="min-w-0 text-sm [word-break:keep-all]"><b>{d.signer_name}</b>{d.signer_relation !== "본인" && ` (${d.party_name} 님의 ${d.signer_relation})`} 님이 {koTime(d.signed_at!)}에 {d.signed_how}에 서명했어요</p></div>
-        : <Note tone="bad">{ymd(d.voided_at)} 무효 · {d.void_reason}{d.next_id && <> <button type="button" className="font-semibold underline underline-offset-4" onClick={() => onOpen(d.next_id!)}>새 문서 보기</button></>}</Note>}
+        : <Note tone="bad">{kstYmd(d.voided_at)} 무효 · {d.void_reason}{d.next_id && <> <button type="button" className="font-semibold underline underline-offset-4" onClick={() => onOpen(d.next_id!)}>새 문서 보기</button></>}</Note>}
       {d.hash_ok === false && <Note tone="bad">서명한 뒤 내용이 달라진 흔적이 있어요. 관리자에게 알려 주세요.</Note>}
       <Practice d={d} />
       <Button className="h-[52px] w-full gap-2 rounded-2xl text-base font-bold" onClick={print}><Printer className="h-5 w-5" />인쇄해서 한 부 주기</Button>

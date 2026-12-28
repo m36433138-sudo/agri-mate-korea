@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ReasonDialog } from "@/components/flow/ReasonDialog";
 import { callRpc } from "@/lib/callRpc";
-import { docState, koTime, whoSees, ymd, type DocsHome } from "@/lib/documents";
+import { kstYmd, docState, koTime, whoSees, ymd, type DocsHome } from "@/lib/documents";
 import { Chip, DocDialog, FileView, Note, State } from "./DocParts";
 import { DocFormDialog } from "./DocFormDialog";
 import { dropFiles, invalidateDocs, useCompanyDoc, useDocCall } from "./docsData";
@@ -32,7 +32,7 @@ export function DocDetailDialog({ id, home, onClose, onOpen }: { id: string; hom
       toast.success("지웠어요", ok ? undefined : { description: "파일은 「개인정보 정리」의 주인 없는 파일에서 지워 주세요" });
     } catch (e) { toast.error("지우지 못했어요", { description: (e as Error).message }); } finally { setBusy(false); }
   };
-  const info: [string, string | null | undefined][] = [["종류", d.kind_title], ["누구", d.employee_name], ["차", d.vehicle_name], ["상대", d.party], ["지점", d.branch], ["시작한 날", ymd(d.issued_on)], ["끝나는 날", d.valid_until ? ymd(d.valid_until) : d.no_expiry ? "없어요" : ""], ["메모", d.note], ["보는 사람", d.level === "self" ? null : whoSees({ who: d.pay ? "pay" : d.employee_id ? "staff" : "office" }, d.secret)], ["넣은 사람", d.created_by_name && `${d.created_by_name} · ${ymd(d.created_at)}`],
+  const info: [string, string | null | undefined][] = [["종류", d.kind_title], ["누구", d.employee_name], ["차", d.vehicle_name], ["상대", d.party], ["지점", d.branch], ["시작한 날", ymd(d.issued_on)], ["끝나는 날", d.valid_until ? ymd(d.valid_until) : d.no_expiry ? "없어요" : ""], ["메모", d.note], ["보는 사람", d.level === "self" ? null : whoSees({ who: d.pay ? "pay" : d.employee_id ? "staff" : "office" }, d.secret)], ["넣은 사람", d.created_by_name && `${d.created_by_name} · ${kstYmd(d.created_at)}`],
     ["보관", d.keep_until ? `${ymd(d.keep_until)}까지 · ${d.keep_basis}` : [d.keep_basis, d.keep_checked].filter(Boolean).join(" · ")]];
   return (
     <DocDialog title={d.title} onClose={onClose}>

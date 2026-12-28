@@ -31,6 +31,8 @@ export function docState(d: Dated, today: string): { key: "late" | "soon" | "nod
   return { key: "ok", label: `${ymd(d.valid_until)}까지`, tone: "green" };
 }
 export const ymd = (d: string | null | undefined) => (d ? d.slice(0, 10).replace(/-/g, ".") : "");
+/** 시각 → 한국 날짜 */
+export const kstYmd = (at: string | null | undefined) => (at ? ymd(new Date(new Date(at).getTime() + 9 * 3600e3).toISOString()) : "");
 export const koDay = (d: string) => { const [y, m, n] = d.slice(0, 10).split("-").map(Number); return `${y}년 ${m}월 ${n}일`; };
 /** 서명한 시각 (한국) */
 export const koTime = (at: string) => new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(at));

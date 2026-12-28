@@ -6,15 +6,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { FilterPick, SearchField } from "@/components/page/PageParts";
 import { todayKst } from "@/lib/kstDate";
-import { ymd, type DocTemplate, type SignedRow } from "@/lib/documents";
+import { kstYmd, type DocTemplate, type SignedRow } from "@/lib/documents";
 import { Card, Chip, DocDialog, Field, Note, RowButton, Src } from "./DocParts";
 import { FillDialog, SignedDocDialog, type SignStart } from "./SignedDocDialog";
 import { useDocCall, useSignedList, useTemplates } from "./docsData";
 
 const TONE = { "작성 중": "amber", 서명함: "green", 무효: "gray" } as const;
-const kst = (at: string) => ymd(new Date(new Date(at).getTime() + 9 * 3600e3).toISOString());
 export const SignedLine = ({ r, onOpen }: { r: Pick<SignedRow, "id" | "title" | "status" | "doc_no" | "practice" | "signed_at" | "created_at"> & { party_name?: string }; onOpen: () => void }) => (
-  <RowButton title={r.party_name ? `${r.party_name} · ${r.title}` : r.title} sub={[r.doc_no, r.signed_at ? `${kst(r.signed_at)} 서명` : `${kst(r.created_at)} 만듦`, r.practice && "연습용"].filter(Boolean).join(" · ")} onClick={onOpen} right={<><Chip tone={TONE[r.status]}>{r.status === "작성 중" ? "서명 전" : r.status}</Chip><ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" /></>} />
+  <RowButton title={r.party_name ? `${r.party_name} · ${r.title}` : r.title} sub={[r.doc_no, r.signed_at ? `${kstYmd(r.signed_at)} 서명` : `${kstYmd(r.created_at)} 만듦`, r.practice && "연습용"].filter(Boolean).join(" · ")} onClick={onOpen} right={<><Chip tone={TONE[r.status]}>{r.status === "작성 중" ? "서명 전" : r.status}</Chip><ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" /></>} />
 );
 
 /** 서명 문서 목록과 새로 쓰기 */

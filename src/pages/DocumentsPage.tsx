@@ -27,8 +27,8 @@ export default function DocumentsPage() {
   const { data: pay } = usePayrollAccess(userId, !seesDocs);
   const box = seesDocs || !!pay;
   const groups = box ? DOC_SECTIONS : withoutTabs(DOC_SECTIONS, ["box"]);
-  const doc = uuid(params.get("doc")), sign = uuid(params.get("sign"));
-  const tab = doc || params.has("up") ? "box" : validTab(groups, params.get("tab") ?? (box ? "box" : "sign"));
+  const doc = box ? uuid(params.get("doc")) : null, sign = uuid(params.get("sign"));
+  const tab = doc || (box && params.has("up")) ? "box" : validTab(groups, params.get("tab") ?? (box ? "box" : "sign"));
   const home = useDocsHome(box);
   const [form, setForm] = useState<{ kind?: string; employee?: string } | null>(null);
   const [start, setStart] = useState<SignStart | null>(null);
