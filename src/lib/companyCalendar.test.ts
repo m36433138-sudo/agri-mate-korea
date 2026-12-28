@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  agendaDays, buildCalendar, cellChips, dayLabel, emptyEventForm, eventPayload, eventProblems, eventPush, formFromEvent,
-  gridRange, isOffDay, monthGrid, periodText, relLabel, shiftMonth, shortArea, timeOn, visibleDay, visitSummary,
+  addDays, agendaDays, barText, buildCalendar, dayLabel, emptyEventForm, eventPayload, eventProblems, eventPush, formFromEvent,
+  gridRange, isOffDay, monthEvents, monthGrid, periodText, relLabel, shiftMonth, shortArea, timeOn, visibleDay, visitSummary, weekBars,
   DEFAULT_FILTER, type CompanyEvent, type LeaveLite, type VisitLite,
 } from "./companyCalendar";
 import { holidayName, holidaysIn, knowsHolidayYear } from "./krHolidays";
@@ -132,11 +132,28 @@ describe("filters and cells", () => {
     expect(visibleDay(day, { ...DEFAULT_FILTER, mine: true }, "직원A").map((i) => i.id)).toEqual(["co", "me", "v2"]);
   });
 
-  it("groups visits into one chip", () => {
-    const c = cellChips(day, 3);
-    expect(c.visits).toBe(2);
-    expect(c.chips.map((i) => i.id)).toEqual(["l1", "co"]);
-    expect(c.more).toBe(2);
+  it("여러 날 일정은 주마다 막대 하나로 잇고, 겹치면 아래 줄로 내린다", () => {
+    const map = buildCalendar({ from: "2027-01-10", to: "2027-01-23", events: [
+      ev({ id: "a", kind: "개인", title: "견학", people: "직원A", start_date: "2027-01-14", end_date: "2027-01-31" }),
+      ev({ id: "b", kind: "회사", title: "연수", people: "직원A, 직원B, 직원C", start_date: "2027-01-15", end_date: "2027-01-15" }),
+    ], visits: [] });
+    const week = (from: string) => Array.from({ length: 7 }, (_, i) => map.get(addDays(from, i)) ?? []);
+    const one = weekBars(week("2027-01-10"), 3);
+    expect(one.bars.map((b) => [b.item.id, b.from, b.to, b.lane, b.before, b.after])).toEqual([["a", 4, 6, 0, false, true], ["b", 5, 5, 1, false, false]]);
+    expect(one.lanes).toBe(2);
+    expect(one.bars.map((b) => barText(b.item))).toEqual(["견학 · 직원A", "연수 · 직원A 외 2명"]);
+    const two = weekBars(week("2027-01-17"), 3);
+    expect(two.bars).toHaveLength(1);
+    expect(two.bars[0]).toMatchObject({ from: 0, to: 6, before: true, after: true });
+    // 줄이 모자라면 그날에만 몇 개 더 있는지
+    expect(weekBars(week("2027-01-10"), 1)).toMatchObject({ lanes: 1, more: [0, 0, 0, 0, 0, 1, 0] });
+    expect(monthEvents(map, "2027-01", "2027-01-15", DEFAULT_FILTER, null).map((x) => x.id)).toEqual(["a", "b"]);
+  });
+
+  it("방문수리는 하루에 한 막대로 묶는다", () => {
+    const { bars } = weekBars([day], 9);
+    expect(bars.filter((b) => b.visits).map((b) => b.visits)).toEqual([2]);
+    expect(bars).toHaveLength(5);
     expect(visitSummary(day)).toBe("방문수리 2건 · 직원C 1, 직원A 1");
   });
 

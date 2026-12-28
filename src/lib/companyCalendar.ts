@@ -92,7 +92,7 @@ export const TONE_STYLE: Record<Tone, { chip: string; dot: string; bar: string }
   company: { chip: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300", dot: "bg-emerald-500", bar: "border-l-emerald-500" },
   trip: { chip: "bg-orange-500/15 text-orange-700 dark:text-orange-300", dot: "bg-orange-500", bar: "border-l-orange-500" },
   duty: { chip: "bg-teal-500/15 text-teal-700 dark:text-teal-300", dot: "bg-teal-500", bar: "border-l-teal-500" },
-  personal: { chip: "bg-slate-500/15 text-slate-700 dark:text-slate-300", dot: "bg-slate-500", bar: "border-l-slate-500" },
+  personal: { chip: "bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300", dot: "bg-fuchsia-500", bar: "border-l-fuchsia-500" },
   visit: { chip: "bg-amber-500/15 text-amber-800 dark:text-amber-300", dot: "bg-amber-500", bar: "border-l-amber-500" },
 };
 const KIND_BADGE: Record<EventKind, string> = { 교육: "교육", 회사: "회사", 출장: "출장", 근무: "출근", 개인: "개인", 휴무: "쉬는 날" };
@@ -279,13 +279,64 @@ export function visibleItem(it: CalItem, f: CalFilter, myName: string | null | u
 export const visibleDay = (items: CalItem[] | undefined, f: CalFilter, myName: string | null | undefined) =>
   (items ?? []).filter((it) => visibleItem(it, f, myName));
 
-/** 달력 칸에 넣을 칩: 공휴일 이름은 따로, 방문수리는 「방문 N」 하나로 묶고, 넘치면 「+N」 */
-export function cellChips(items: CalItem[], max: number): { holiday: string | null; chips: CalItem[]; visits: number; more: number } {
-  const holiday = items.find((i) => i.source === "holiday")?.title ?? null;
-  const rest = items.filter((i) => i.source !== "holiday" && i.source !== "visit");
-  const visits = items.filter((i) => i.source === "visit").length;
-  const room = Math.max(0, max - (visits ? 1 : 0));
-  return { holiday, chips: rest.slice(0, room), visits, more: Math.max(0, rest.length - room) };
+/** 달력 막대 글: 「선진지 견학 · 직원A」. 전 직원 일정은 제목만 */
+export function barText(it: CalItem): string {
+  if (it.source !== "event") return it.source === "leave" ? it.title : it.short;
+  const who = it.people.length > 2 ? `${it.people[0]} 외 ${it.people.length - 1}명` : it.people.join(", ");
+  return who ? `${it.title} · ${who}` : it.title;
+}
+
+export type WeekBar = {
+  key: string;
+  item: CalItem;
+  /** 그 주의 몇 번째 칸부터 몇 번째 칸까지 (0~6) */
+  from: number;
+  to: number;
+  lane: number;
+  /** 지난주에서 이어지거나 다음 주로 이어진다 */
+  before: boolean;
+  after: boolean;
+  /** 방문수리 묶음이면 몇 건인지 */
+  visits: number;
+};
+/**
+ * 한 주의 일정을 막대로: 여러 날 일정은 끊지 않고 한 줄로 잇고, 겹치면 아래 줄로 내린다.
+ * 공휴일은 날짜 옆에 적으니 뺀다. max 줄을 넘는 것은 날마다 몇 개인지만 more 로 준다.
+ */
+export function weekBars(days: CalItem[][], max: number): { bars: WeekBar[]; lanes: number; more: number[] } {
+  const found: Omit<WeekBar, "lane">[] = [];
+  days.forEach((items, i) => {
+    for (const it of items) {
+      if (it.source === "holiday" || it.source === "visit") continue;
+      const id = `${it.source}:${it.id}`;
+      const on = found.find((b) => b.key.startsWith(`${id}:`) && b.to === i - 1);
+      if (on) { on.to = i; on.after = !!it.span && it.span.index < it.span.total - 1; continue; }
+      found.push({ key: `${id}:${i}`, item: it, from: i, to: i, before: !!it.span && it.span.index > 0, after: !!it.span && it.span.index < it.span.total - 1, visits: 0 });
+    }
+  });
+  const len = (b: { from: number; to: number }) => b.to - b.from;
+  found.sort((a, b) => a.from - b.from || len(b) - len(a) || rankOf(a.item) - rankOf(b.item) || (a.item.time ?? "").localeCompare(b.item.time ?? ""));
+  days.forEach((items, i) => {
+    const v = items.filter((x) => x.source === "visit");
+    if (v.length) found.push({ key: `visit:${i}`, item: v[0], from: i, to: i, before: false, after: false, visits: v.length });
+  });
+  const used: number[][] = days.map(() => []);
+  const bars = found.map((b) => {
+    let lane = 0;
+    while (used.slice(b.from, b.to + 1).some((u) => u.includes(lane))) lane++;
+    for (let i = b.from; i <= b.to; i++) used[i].push(lane);
+    return { ...b, lane };
+  });
+  return { bars: bars.filter((b) => b.lane < max), lanes: Math.min(max, Math.max(0, ...used.flat().map((l) => l + 1))), more: used.map((u) => u.filter((l) => l >= max).length) };
+}
+
+/** 이 달 일정을 하나에 한 줄씩 (공휴일·방문수리 빼고, 시작하는 날 순서). since 보다 먼저 끝난 것은 뺀다 */
+export function monthEvents(map: Map<string, CalItem[]>, ym: string, since: string, f: CalFilter, myName: string | null | undefined): CalItem[] {
+  const out = new Map<string, CalItem>();
+  for (const d of [...map.keys()].filter((x) => x.slice(0, 7) === ym && x >= since).sort())
+    for (const it of visibleDay(map.get(d), f, myName)) if ((it.source === "event" || it.source === "leave") && !out.has(`${it.source}:${it.id}`)) out.set(`${it.source}:${it.id}`, it);
+  const start = (it: CalItem) => (it.span ? addDays(it.date, -it.span.index) : it.date);
+  return [...out.values()].sort((a, b) => start(a).localeCompare(start(b)));
 }
 
 /** 목록 보기: from 부터 days 일 동안, 보이는 일정이 있는 날만 */
