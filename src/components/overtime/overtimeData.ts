@@ -12,7 +12,7 @@ import { nameKey, parsePayoutRows, type PayoutRow, type Person, type Signature }
 const db = supabase as any;
 type Range = { from: string; to: string };
 
-/** 본인 지문 도장 (my_fingerprint, migration 0140): 서버가 계정으로 사람을 찾고, 같은 이름이 있으면 지점까지 본다 */
+/** 본인 지문 도장 (my_fingerprint, migration 0139): 서버가 계정으로 사람을 찾고, 같은 이름이 있으면 지점까지 본다 */
 export type MyFingerprint = {
   state: "ok" | "branch_only" | "same_name" | "no_employee";
   name: string | null; branch: string | null;

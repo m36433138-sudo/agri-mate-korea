@@ -81,7 +81,7 @@ function PayoutCard({ it, isAdmin, busy, onSign, onPay, onSync }: { it: Item; is
 
 /**
  * 「인사관리」 시트의 달별 초과수당을 확인하고 서명한다. 서명(본인)과 지급(관리자)은 따로다.
- * 누구에게 무엇을 줄지는 서버가 정한다: hr-overtime-sheet 가 본인 줄만 보내고, 서명·지급은 0140 의 함수로만 적는다.
+ * 누구에게 무엇을 줄지는 서버가 정한다: hr-overtime-sheet 가 본인 줄만 보내고, 서명·지급은 0139 의 함수로만 적는다.
  * 옛 함수가 게시돼 있는 동안에는 모든 줄이 오므로 화면에서도 본인 줄만 남긴다.
  */
 export default function OvertimePayoutPanel({ isAdmin }: { isAdmin: boolean }) {

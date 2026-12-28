@@ -1,4 +1,4 @@
-// 0140: 본인 지문 도장, 수당 서명·지급 나누기, 위치 권한과 정리, 직원·고객 지우기 막기, 변경 기록의 월급
+// 0139: 본인 지문 도장, 수당 서명·지급 나누기, 위치 권한과 정리, 직원·고객 지우기 막기, 변경 기록의 월급
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { ADMIN, CLERK, GONE, GUEST, STAFF, hasFullDb, openFullDb, uid, type FullDb, type Row } from "@/test/fullDb";
@@ -6,7 +6,7 @@ import { ADMIN, CLERK, GONE, GUEST, STAFF, hasFullDb, openFullDb, uid, type Full
 const PNG = `data:image/png;base64,${"A".repeat(400)}`;
 const row = (o: Row = {}) => ({ tab: "2026.10", row_index: 3, name: "직원B", period_start: "2026.09.28", period_end: "2026.10.25", hours: 10, amount: 100000, bonus: 0, total: 100000, signature: PNG, ...o });
 
-describe.skipIf(!hasFullDb)("0140 출퇴근·개인정보", () => {
+describe.skipIf(!hasFullDb)("0139 출퇴근·개인정보", () => {
   let d: FullDb;
   const mine = async (user: string, from = "2026-10-01", to = "2026-10-31") => (await d.as(user, "SELECT my_fingerprint($1::date, $2::date) r", [from, to]))[0].r;
   const sign = async (user: string, o: Row = {}) => (await d.as(user, "SELECT sign_overtime_payout($1::jsonb) r", [JSON.stringify(row(o))]))[0].r;
@@ -25,7 +25,7 @@ describe.skipIf(!hasFullDb)("0140 출퇴근·개인정보", () => {
   afterAll(() => d?.close());
 
   it("다시 부어도 된다 (있는 것을 지우거나 고치지 않는다)", async () => {
-    await d.exec(readFileSync("drizzle/migrations/0140_clock_privacy.sql", "utf8"));
+    await d.exec(readFileSync("drizzle/migrations/0139_clock_privacy.sql", "utf8"));
     expect(await d.q("SELECT count(*)::int n FROM fingerprint_days")).toEqual([{ n: 4 }]);
   });
 

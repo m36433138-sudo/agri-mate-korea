@@ -81,7 +81,7 @@ export function changeLines(e: Pick<AuditEntry, "action" | "changed"> & { table_
   const c = e.changed ?? {};
   if (e.action === "수정") {
     return Object.entries(c).filter(([k]) => !HIDDEN.has(k)).map(([k, v]) => {
-      // 월급·시급은 0140 부터 값 없이 「바뀜」만 남는다. 그 전 기록에 남은 금액도 화면에는 보이지 않게 한다
+      // 월급·시급은 0139 부터 값 없이 「바뀜」만 남는다. 그 전 기록에 남은 금액도 화면에는 보이지 않게 한다
       if (NO_VALUE.has(k)) return `${fieldLabel(k, e.table_name)}: 바뀜 (금액은 남기지 않아요)`;
       const [a, b] = Array.isArray(v) ? v : [undefined, v];
       return `${fieldLabel(k, e.table_name)}: ${formatValue(a)} → ${formatValue(b)}`;

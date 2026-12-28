@@ -8,7 +8,7 @@ type Target = { id: string; name: string; is_active?: boolean | null };
 
 /**
  * 직원 지우기: 근태·휴가·서명·계정이 이어진 직원은 지우지 못하고 「퇴사 처리」로만 간다.
- * 지울 수 있는지는 서버가 정한다 (employee_delete_check, 트리거 employees_keep_guard, migration 0140).
+ * 지울 수 있는지는 서버가 정한다 (employee_delete_check, 트리거 employees_keep_guard, migration 0139).
  */
 export default function RemoveEmployeeDialog({ target, busy, onClose, onResign, onDelete }: {
   target: Target; busy: boolean; onClose: () => void; onResign: () => void; onDelete: () => void;
