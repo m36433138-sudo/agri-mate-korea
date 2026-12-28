@@ -114,6 +114,27 @@ export const WORK_GUIDES: WorkGuide[] = [
     next: ["parts-wait", "repair-done"], screens: ["새 작업 추가", "작업 수정"],
   },
   {
+    id: "promise-day", group: "repair", title: "손님께 언제까지 된다고 했어요", hint: "약속한 날을 적으면 잊지 않게 알려 줘요",
+    say: "약속 날짜 언제 찾아가 완성일 납기 급해요", need: ["view_operations"], starts: [{ label: "작업현황판 열기", to: "/dashboard/operations", need: ["view_operations"] }],
+    steps: ["그 손님 카드의 색 줄을 눌러요", "약속한 날을 골라요", "맡을 기사를 골라요"],
+    auto: ["맡은 기사의 「내 업무」와 홈 「이번 주에 할 일」에 나와요"],
+    careful: "부품이 약속한 날보다 늦게 오면 카드에 알려 줘요. 그때는 손님께 미리 말씀드리세요.",
+    next: ["day-plan", "ask-price"], screens: ["작업 챙기기"],
+  },
+  {
+    id: "day-plan", group: "repair", title: "오늘 할 일을 나눠요", hint: "기사마다 오늘 할 수리와 방문수리를 봐요",
+    say: "하루 일감 배정 누가 오늘 일정 나누기 기사 맡기기", need: ["view_operations"], starts: [{ label: "하루 일감 열기", to: "/dashboard/operations?view=day", need: ["view_operations"] }],
+    steps: ["날짜를 골라요", "아래 「아직 언제 할지 안 정한 일」에서 「오늘」을 눌러요", "맡을 기사를 골라요"],
+    auto: ["새로 맡은 기사에게 알림이 가요"], next: ["promise-day"],
+  },
+  {
+    id: "ask-price", group: "repair", title: "고장을 봤어요, 손님께 금액을 여쭤 봐요", hint: "손님이 뭐라고 하셨는지 남겨 둬요",
+    say: "견적 예상 금액 진단 고칠까요 허락 동의 문자", need: ["view_operations"], starts: [{ label: "작업현황판 열기", to: "/dashboard/operations", need: ["view_operations"] }],
+    steps: ["그 손님 카드의 색 줄을 눌러요", "「어디가 고장이에요?」에 고장과 예상 금액을 적고 저장해요", "「손님께 알리기」에서 「예상 금액」 글을 문자 앱으로 열거나 복사해 보내요", "답을 들으면 「고쳐 달래요」나 「안 고친대요」를 눌러요"],
+    auto: ["카드에 손님 답이 보여요"], careful: "예상 금액은 장부에 안 들어가요. 금액을 바꾸면 답을 다시 받아야 해요. 문자는 저절로 나가지 않아요.",
+    undo: "「다시 적기」를 누르면 답을 지워요", next: ["repair-done"],
+  },
+  {
     id: "parts-wait", group: "repair", title: "고치는데 부품이 없어요", hint: "조달 메모를 남기면 사무실에 알림이 가요",
     say: "조달 필요사항 부품 주문 발주 부품요청 부품 시켜주세요",
     need: ["view_operations"], starts: [{ label: "작업현황판 열기", to: "/dashboard/operations", need: ["view_operations"] }],
