@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Plus, Pencil, Trash2, CheckCircle2, Link2 } from "lucide-react";
 import type { FinanceRecord, WorkspaceFilters } from "@/types/workspace";
 import { FINANCE_TYPE_LABELS } from "@/types/workspace";
-import { useFinance } from "@/hooks/useFinance";
+import { isWalkinAccount, useFinance } from "@/hooks/useFinance";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useToast } from "@/hooks/use-toast";
 import { differenceInDays, format } from "date-fns";
@@ -28,6 +28,7 @@ export function FinanceDashboard({ filters, onAdd, onEdit }: Props) {
 
   // 필터 적용
   const filtered = finance.filter((f) => {
+    if (isWalkinAccount(f)) return false;
     if (filters.myOnly && f.created_by !== userId) return false;
     if (!showPaid && f.is_paid) return false;
     if (filters.customerSearch) {

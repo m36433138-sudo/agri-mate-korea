@@ -13,7 +13,7 @@ import { FormDialogTopBar, formDialogBodyClass, formDialogContentClass } from "@
 import { db, invalidateUsed, kstToday, manwon, won } from "@/components/used/usedData";
 import { isUnknownSerial } from "@/lib/machineValidation";
 import {
-  RETURN_SUGGEST_DAYS, daysSince, emptyReturnForm, returnPayload, returnProblems, returnRefund, suggestedRefund, type FuelMoved, type ReturnForm, type ReturnTradeIn,
+  REFUND_METHODS, RETURN_SUGGEST_DAYS, daysSince, emptyReturnForm, returnPayload, returnProblems, returnRefund, suggestedRefund, type FuelMoved, type ReturnForm, type ReturnTradeIn,
 } from "@/lib/machineSale";
 import { useHelpForm } from "@/lib/helpContext";
 import { useCustomerFamily } from "@/components/customers/familyData";
@@ -94,12 +94,12 @@ export default function MachineReturnDialog({ open, onOpenChange, machine, onUse
   const owed = !machine.customer_id || !fam ? null : fam.outstanding[fam.head?.id ?? machine.customer_id] ?? 0;
   const autoRefund = suggestedRefund(fullRefund, owed);
   const refund = f.refundTouched ? Number(digits(f.refund)) || 0 : autoRefund;
-  const problems = [...returnProblems(f, tradeIns, machine.sale_date), ...(famLoading && !f.refundTouched ? ["손님 잔액을 확인하는 중이에요. 잠깐만 기다려 주세요"] : [])];
+  const problems = [...returnProblems(f, tradeIns, machine.sale_date, refund), ...(famLoading && !f.refundTouched ? ["손님 잔액을 확인하는 중이에요. 잠깐만 기다려 주세요"] : [])];
   const set = <K extends keyof ReturnForm>(k: K, v: ReturnForm[K]) => setF((x) => ({ ...x, [k]: v }));
 
   const steps = useMemo(() => {
     const out = [`기계가 재고로 돌아가요 · ${buyer} 연결이 풀리고 판매가·판매일이 지워져 판매 실적에서 빠져요 (매입가·입고일은 그대로)`];
-    out.push(`판매 이력에 「판매 취소(반납)」 · 환불 ${won(refund)}${Number(digits(f.deduction)) ? ` · 공제 ${won(Number(digits(f.deduction)))}` : ""}`);
+    out.push(`판매 이력에 「판매 취소(반납)」 · 환불 ${won(refund)}${refund > 0 && f.method ? ` (${f.method === "계좌이체" ? "통장" : f.method})` : ""}${Number(digits(f.deduction)) ? ` · 공제 ${won(Number(digits(f.deduction)))}` : ""}`);
     if (used) out.push(`중고 매물은 「판매 준비」로 돌아가요 (마켓 공개는 꺼져요)${f.fuel !== "no" ? " · 면세유는 「정리 전」으로 표시" : ""}`);
     else out.push("새기계로 판 거라 새기계 재고로 돌아가요. 많이 썼으면 「기계 정보 수정」에서 구분을 중고기계로 바꿔 주세요");
     for (const u of units) {
@@ -124,11 +124,11 @@ export default function MachineReturnDialog({ open, onOpenChange, machine, onUse
   const save = async () => {
     if (!window.confirm(`정말 판매를 취소할까요?\n\n${steps.map((s) => `• ${s}`).join("\n")}`)) return;
     setSaving(true);
-    const payload = { ...returnPayload(f, machine.id, machine.sale_price, tradeIns), refund_amount: refund, ...(units.length ? { attachments: returnUnitsPayload(units, unitPicks) } : {}) };
+    const payload = { ...returnPayload({ ...f, refund: String(refund), refundTouched: true }, machine.id, machine.sale_price, tradeIns), ...(units.length ? { attachments: returnUnitsPayload(units, unitPicks) } : {}) };
     const { error } = await supabase.rpc("cancel_machine_sale" as never, { p: payload } as never);
     setSaving(false);
     if (error) { toast.error("판매 취소를 못 했어요", { description: error.message }); return; }
-    for (const k of ["machine", "machines", "machine-units", "machine-sales-history", "customers", "customer-machines", "customer-machine-history", "sale-trade-ins", "sale-units", "sale-buyer-machines", "trade-link-options"]) qc.invalidateQueries({ queryKey: [k] });
+    for (const k of ["machine", "machines", "machine-units", "machine-sales-history", "customers", "customer-machines", "customer-machine-history", "sale-trade-ins", "sale-units", "sale-buyer-machines", "trade-link-options", "customer-ledger", "customer-family", "finance", "outside-sales", "vat-summary"]) qc.invalidateQueries({ queryKey: [k] });
     invalidateUsed(qc);
     if (!showAfterSave({ kind: "machine_return", machineId: machine.id })) toast.success("판매를 취소했어요", { description: `환불 ${won(refund)} · 고객 거래 원장에 매출 취소·공제·환불이 적혔어요`, duration: 8000 });
     onOpenChange(false);
@@ -228,6 +228,12 @@ export default function MachineReturnDialog({ open, onOpenChange, machine, onUse
                 </p>
               </div>
             </div>
+            {refund > 0 && (
+              <div className="space-y-1.5">
+                <Label className="text-xs">어떻게 돌려줬어요? *</Label>
+                <div className="flex flex-wrap gap-1.5">{REFUND_METHODS.map((m) => chip(f.method === m, m === "계좌이체" ? "통장" : m, () => set("method", m), { key: m }))}</div>
+              </div>
+            )}
             {owed != null && owed > 0 && autoRefund < fullRefund && (
               <p className="rounded-xl bg-amber-500/10 p-2.5 text-xs text-amber-800 dark:text-amber-300">
                 {buyer}님에게 아직 못 받은 돈이 {won(owed)} 있어요. {autoRefund === 0 ? "받은 돈이 없으니 돌려줄 돈도 0원으로 뒀어요." : `그래서 돌려줄 돈을 ${won(autoRefund)}으로 뒀어요.`} 판매가는 장부에서 따로 빠져요. 실제로 돌려준 돈이 다르면 고쳐 주세요.

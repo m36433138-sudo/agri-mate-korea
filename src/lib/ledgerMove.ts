@@ -20,6 +20,7 @@ export type MoveItem = {
 /** 옮길 수 없는 줄이면 까닭 */
 export function moveBlock(l: LedgerLine): string | null {
   if (isOldBook(l)) return "구천년 기록은 참고용이라 옮기지 않아요";
+  if (l.source === "insurance") return "보험수리 청구는 옮기지 않아요. 보험수리에서 「청구 취소」를 하고 맞는 분께 다시 청구해 주세요";
   return null;
 }
 
@@ -38,7 +39,8 @@ export function moveItems(lines: LedgerLine[]): MoveItem[] {
 }
 
 /** 지울 수 없는 줄이면 까닭. 천년경영에서 온 줄도 지운다 (다시 가져와도 지운 채로 이어진다, 0128) */
-export const deleteBlock = (l: LedgerLine): string | null => (isOldBook(l) ? "구천년 기록은 참고용이라 지우지 않아요" : null);
+export const deleteBlock = (l: LedgerLine): string | null => (isOldBook(l) ? "구천년 기록은 참고용이라 지우지 않아요"
+  : l.source === "insurance" ? "보험수리 청구는 보험수리에서 「청구 취소」로 빼요" : null);
 export const deleteItems = (lines: LedgerLine[]): MoveItem[] => moveItems(lines).map((i) => ({ ...i, blocked: deleteBlock(i.lines[0]) }));
 
 /** 고른 거래의 원장 줄 번호 (move_ledger_lines · delete_ledger_lines keys) */

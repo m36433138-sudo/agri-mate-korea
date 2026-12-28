@@ -35,6 +35,8 @@ export type StatementDoc = {
   total: number;
   paid: number;
   payLabel: string;
+  /** 지금 남은 돈. 안 주면 합계 − 받은 금액, null이면 알 수 없음: 받은 금액·미수금은 「-」, 「영수·청구」라고 쓰지 않는다 */
+  due?: number | null;
   notes?: string | null;
   /** 무상(서비스) 처리: 원래 금액과 이유 — 합계는 0원으로 찍힌다 */
   freeService?: { waived: number; reason?: string | null } | null;
@@ -49,7 +51,8 @@ export function statementHtml(d: StatementDoc, opt: PartSalePrintOptions = {}) {
   const c = opt.company ?? {};
   const total = Number(d.total) || 0;
   const paid = Number(d.paid) || 0;
-  const due = Math.max(0, total - paid);
+  const known = d.due !== null;
+  const due = Math.max(0, d.due ?? (known ? total - paid : 0));
   // 빼기(반납·반품) 전표: 합계가 음수면 「차감」으로 찍는다
   const neg = total < 0;
   const tax = d.taxType ?? "과세";
@@ -109,8 +112,8 @@ ${copy ? `<div class="copy">${copy}</div>` : ""}
   <div class="left">
     <div class="pay">
       <div><span>결제 방법</span><b>${esc(payLabel)}</b></div>
-      <div><span>받은 금액</span><b>${won(paid)}원</b></div>
-      <div class="${due > 0 ? "due" : ""}"><span>미수금</span><b>${won(due)}원</b></div>
+      <div><span>받은 금액</span><b>${known ? `${won(paid)}원` : "-"}</b></div>
+      <div class="${due > 0 ? "due" : ""}"><span>미수금</span><b>${known ? `${won(due)}원` : "-"}</b></div>
     </div>
     ${free ? `<div class="note freebox"><h3>무 상 (서 비 스)</h3>정상 금액 ${won(free.waived)}원을 무상으로 처리했습니다.${free.reason ? `\n사유: ${esc(free.reason)}` : ""}</div>` : ""}
     ${d.notes ? `<div class="note"><h3>비 고</h3>${esc(d.notes)}</div>` : ""}
@@ -125,7 +128,7 @@ ${copy ? `<div class="copy">${copy}</div>` : ""}
   </div>
 </div>
 <div class="sign">
-  <span>위 금액을 정히 ${neg ? "차감" : due > 0 ? "청구" : "영수"}합니다.</span>
+  <span>${known ? `위 금액을 정히 ${neg ? "차감" : due > 0 ? "청구" : "영수"}합니다.` : "위와 같이 거래하였습니다."}</span>
   <span class="who">인수자 <i></i> (인)</span>
 </div>
 <div class="foot"><span>${footer}</span><span>${esc(docNo)}</span></div>

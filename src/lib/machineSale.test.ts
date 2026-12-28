@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  mistakenSale, restoredNotes,
+  mistakenSale, onWalkinBook, restoredNotes,
   daysSince, emptyReturnForm, returnStats, emptySaleForm, returnPayload, returnProblems, returnRefund, suggestedRefund, saleEventLabel, salePayload, saleProblems, saleSummary,
   type ReturnForm, type SaleForm,
 } from "./machineSale";
@@ -19,6 +19,19 @@ describe("판매 처리", () => {
     expect(saleProblems(F({ buyerMode: "unknown" }), true)).toEqual(["고객 연결은 고객을 골라야 해요"]);
     expect(salePayload(F({ buyerMode: "new", newName: " 새손님 ", newPhone: "" }), "m1").buyer).toEqual({ mode: "new", name: "새손님", phone: "", address: null });
     expect(salePayload(F({ buyerMode: "unknown", unknownName: "장날 손님" }), "m1").buyer).toEqual({ mode: "unknown", name: "장날 손님" });
+  });
+
+  it("이름 모름은 장부 전환일 뒤면 현장 손님 장부에: 지점과 받은 방법을 묻는다", () => {
+    const u = F({ buyerMode: "unknown" });
+    expect(onWalkinBook(u, "2026-12-01")).toBe(true);
+    expect(onWalkinBook({ ...u, date: "2026-11-30" }, "2026-12-01")).toBe(false);
+    expect(onWalkinBook(F(), "2026-12-01")).toBe(false);
+    expect(onWalkinBook(u, null)).toBe(false);
+    expect(saleProblems(u, false, true)).toEqual(["어느 지점에서 팔았는지 골라 주세요", "돈을 어떻게 받았는지 골라 주세요 (외상이면 새 고객으로 등록해요)"]);
+    const ok = { ...u, walkin: { branch: "장흥", method: "현금" } };
+    expect(saleProblems(ok, false, true)).toEqual([]);
+    expect(salePayload(ok, "m1", false, true).walkin).toEqual({ branch: "장흥", method: "현금" });
+    expect(salePayload(ok, "m1")).not.toHaveProperty("walkin");
   });
 
   it("보상 중고: 새로 적기는 모델·보상가, 얀마는 제조번호까지, 구매자 기계 고르기는 기존 고객만", () => {
@@ -69,6 +82,11 @@ describe("판매 취소(반납)", () => {
     expect(returnProblems(R(), T, "2026-12-01")).toEqual(["보상 중고 EF453T을(를) 돌려줄지 우리가 가질지 골라 주세요"]);
     expect(returnProblems(R({ tradeIns: { t1: "back" } }), [{ ...T[0], status: "판매완료" }], "2026-12-01")).toEqual(["보상 중고 EF453T은(는) 이미 재고가 아니라 돌려줄 수 없어요"]);
     expect(returnProblems(R({ tradeIns: { t1: "keep" } }), [{ ...T[0], status: "판매완료" }], "2026-12-01")).toEqual([]);
+    // 돌려준 돈이 있으면 방법도 (세무사 자료에 「현금」인지 「통장」인지 남게)
+    expect(returnProblems(R(), [], "2026-12-01", 3_000_000)).toEqual(["돈을 어떻게 돌려줬는지 골라 주세요"]);
+    expect(returnProblems(R({ method: "계좌이체" }), [], "2026-12-01", 3_000_000)).toEqual([]);
+    expect(returnPayload(R({ method: "계좌이체" }), "m1", 3_000_000, []).refund_method).toBe("계좌이체");
+    expect(returnPayload(R({ method: "계좌이체", refund: "0", refundTouched: true }), "m1", 3_000_000, [])).not.toHaveProperty("refund_method");
     expect(returnProblems(R({ refundTouched: true, refund: "" }), [], null)).toEqual(["환불액을 넣어 주세요 (안 돌려주면 0)"]);
   });
 

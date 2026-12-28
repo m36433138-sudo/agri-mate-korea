@@ -7,7 +7,6 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import {
   BOARD_STATUSES,
-  INSURANCE_STATUSES,
   useDeleteInsuranceRepair,
   useInsuranceRepairs,
   useUpdateInsuranceStatus,
@@ -15,9 +14,12 @@ import {
   type InsuranceStatus,
 } from "@/hooks/useInsurance";
 import InsuranceRepairModal from "@/components/insurance/InsuranceRepairModal";
+import { InsuranceBillingDialog } from "@/components/insurance/InsuranceBillingDialog";
+import { billingState, needsBilling, nextStep } from "@/lib/insuranceBilling";
+import { useOpenParam } from "@/hooks/useOpenParam";
 import InsuranceCompanyDialog from "@/components/insurance/InsuranceCompanyDialog";
 import {
-  Building2, ChevronRight, Pencil, Plus, Trash2, Camera, CheckCircle2, MoreHorizontal, ClipboardList,
+  Banknote, Building2, ChevronRight, Pencil, Plus, Trash2, Camera, CheckCircle2, MoreHorizontal, ClipboardList,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader, SearchField, SectionTabs } from "@/components/page/PageParts";
@@ -61,6 +63,9 @@ export default function InsuranceRepairs() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<InsuranceRepair | null>(null);
   const [companyOpen, setCompanyOpen] = useState(false);
+  // 청구·입금 창 (장부에 안 들어간 거래 목록에서는 ?bill=<건> 으로 온다)
+  const [billId, setBillId] = useState<string | null>(null);
+  useOpenParam("bill", !isLoading, setBillId);
   // 휴대폰: 칸반 대신 단계를 하나 골라 그 단계만 보여 준다
   const [phoneStatus, setPhoneStatus] = useState<InsuranceStatus | "전체">("전체");
 
@@ -108,13 +113,8 @@ export default function InsuranceRepairs() {
     }
   };
 
-  const nextStatus = (s: InsuranceStatus): InsuranceStatus | null => {
-    const i = INSURANCE_STATUSES.indexOf(s);
-    return i >= 0 && i < INSURANCE_STATUSES.length - 1 ? INSURANCE_STATUSES[i + 1] : null;
-  };
-
   const ItemCard = ({ r }: { r: InsuranceRepair }) => {
-    const next = nextStatus(r.status);
+    const next = nextStep(r);
     return (
       <div
         className="rounded-2xl border border-border/70 bg-card p-3.5 space-y-2 cursor-pointer hover:bg-foreground/[0.02]"
@@ -147,13 +147,14 @@ export default function InsuranceRepairs() {
           {r.technician && <span className="truncate">{r.technician}</span>}
           {r.claim_amount != null && <span className="ml-auto font-bold text-foreground tabular-nums whitespace-nowrap">{won(r.claim_amount)}</span>}
         </div>
+        {needsBilling(r) && <p className="text-[11px] text-amber-700 dark:text-amber-300">거래 원장에 청구가 아직 없어요</p>}
         {next && (
           <Button
             size="sm" variant="secondary" className="w-full h-9 rounded-full text-xs font-semibold"
-            onClick={(e) => { e.stopPropagation(); changeStatus(r, next); }} disabled={updateStatus.isPending}
+            onClick={(e) => { e.stopPropagation(); if (next.act === "money") setBillId(r.id); else void changeStatus(r, next.status!); }} disabled={updateStatus.isPending}
           >
-            {next === "완료" ? <CheckCircle2 className="h-3.5 w-3.5 mr-1" /> : <ChevronRight className="h-3.5 w-3.5 mr-1" />}
-            {next}로 이동
+            {next.act === "money" ? <Banknote className="h-3.5 w-3.5 mr-1" /> : next.status === "완료" ? <CheckCircle2 className="h-3.5 w-3.5 mr-1" /> : <ChevronRight className="h-3.5 w-3.5 mr-1" />}
+            {next.label}
           </Button>
         )}
       </div>
@@ -292,6 +293,7 @@ export default function InsuranceRepairs() {
                         <td className="px-3 py-3 text-right tabular-nums whitespace-nowrap">
                           <span className="font-semibold">{won(r.claim_amount)}</span>
                           <span className="block text-xs text-muted-foreground">입금 {won(r.paid_amount)}</span>
+                          {needsBilling(r) && <span className="block text-[11px] text-amber-700 dark:text-amber-300">거래 원장에 없음</span>}
                         </td>
                         <td className="px-3 py-3 text-muted-foreground tabular-nums">{r.paid_at || "-"}</td>
                         <td className="px-2 py-3" onClick={(e) => e.stopPropagation()}>
@@ -329,6 +331,7 @@ export default function InsuranceRepairs() {
       </p>
 
       <InsuranceRepairModal open={modalOpen} onOpenChange={setModalOpen} repair={editing} />
+      <InsuranceBillingDialog repair={repairs.find((x) => x.id === billId) ?? null} onClose={() => setBillId(null)} />
       <InsuranceCompanyDialog open={companyOpen} onOpenChange={setCompanyOpen} />
     </div>
   );
@@ -343,6 +346,7 @@ export default function InsuranceRepairs() {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
           <DropdownMenuItem onSelect={() => openEdit(r)}><Pencil className="h-4 w-4 mr-2" /> 열기 · 수정</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setBillId(r.id)}><Banknote className="h-4 w-4 mr-2" /> {billingState(r) === "billed" ? "받은 돈 · 청구 취소" : billingState(r) === "skipped" ? "장부에 안 올린 까닭" : "청구하기"}</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => remove(r)} className="text-destructive focus:text-destructive">
             <Trash2 className="h-4 w-4 mr-2" /> 삭제
           </DropdownMenuItem>

@@ -54,6 +54,9 @@ const FIELD_LABEL: Record<string, string> = {
   scope: "업무", valid_from: "언제부터", origin: "거래 종류", item_class: "품목", zero_ok: "영세율로 팔 수 있음", basis: "근거", checked_on: "확인한 날", valid_until: "언제까지",
   period_key: "기간", diff: "차이", vat_prelim: "4월·10월 부가세", withholding: "원천세 내는 때", sincere_filing: "성실신고 확인 대상", rule_flags: "켜고 끈 것",
   title: "제목", due_on: "기한", state: "상태",
+  price_basis: "매입가 부가세 기준", walkin: "현장 손님 장부", walkin_branch: "현장 손님 지점", onspot_paid: "그 자리에서 받은 돈", onspot_method: "받은 방법", refund_method: "돌려준 방법",
+  billed_on: "청구한 날", billed_insurer_amount: "보험사에 청구", billed_customer_amount: "고객에게 청구(자기부담금)", no_ledger_reason: "장부에 안 올린 까닭", paid_elsewhere: "다른 곳에서 적은 입금",
+  claim_amount: "청구금액", deductible: "자기부담금", estimate_amount: "견적금액", accident_date: "사고일", claim_number: "접수번호", claimed_at: "청구일", paid_at: "입금일",
 };
 /** 같은 칸 이름이 표마다 뜻이 다를 때 (통장 nickname = 통장 이름, 대출 nickname = 대출 이름) */
 const TABLE_FIELD_LABEL: Record<string, Record<string, string>> = {
@@ -68,6 +71,7 @@ export const fieldLabel = (k: string, table?: string) => (table ? TABLE_FIELD_LA
 const HIDDEN = new Set(["mj_posted_by", "mj_posted_at", "yds_posted_by", "yds_posted_at", "id", "user_id", "created_by", "lat", "lng", "latitude_in", "longitude_in", "latitude_out", "longitude_out", "sheet_raw", "source_key", "photo_paths", "receipt_path", "receipt_group",
   "account_number_hash", "tx_fingerprint", "raw_text", "dedupe_key", "sync_run_id", "line_no", "seq_no", "decided_by", "decided_by_name", "decided_at", "allocations",
   "raw_summary", "created_by_name", "nts_confirm_num", "flagged_purchase", "created_expense",
+  "billed_insurer", "billed_customer", "billed_parts", "billed_at", "billed_by", "billed_by_name", "ledger_customer_id",
   "photo_path", "picked_by_name", "picked_at", "confirmed_by_name", "checked_by", "checked_by_name", "by_name", "updated_by_name", "updated_at", "proof_checked_by"]);
 
 /** 바뀐 사실만 보여 주고 값은 보이지 않는 칸 */

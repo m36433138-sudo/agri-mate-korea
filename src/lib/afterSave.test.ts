@@ -40,6 +40,13 @@ describe("저장 뒤 결과 창", () => {
     expect(text({ ...before, price: 0 })).toContain("금액이 0원이라");
     expect(text({ ...before, buyerId: null, buyerName: null })).toContain("산 손님을 아직 몰라요");
   });
+  it("현장 손님 장부에 적힌 판매: 숨은 계정의 이름·잔액·링크를 보이지 않는다", () => {
+    const w = savedView({ ...sale, buyerId: null, buyerName: null, balance: 0, ledger: { accountId: "w1", accountName: "현장 손님", sale: 30_000_000, walkin: true } }, all);
+    expect(w.lines.map((l) => l.text).join("\n")).toContain("「현장 손님」 장부에 판매가 30,000,000원과 받은 돈이 같이 적혔어요");
+    expect(w.balance).toBeNull();
+    expect(JSON.stringify(w)).not.toContain("w1");
+    expect(text({ ...sale, buyerId: null, buyerName: null, balance: null, ledger: null })).toContain("부가세 집계에 안 들어갔어요");
+  });
   it("보상 중고와 가족 대표 장부", () => {
     const v = savedView({ ...sale, ledger: { ...ledger, accountId: "h1", accountName: "고객나" }, tradeIn: { id: "m2", model: "YT380", price: 5_000_000 } }, all);
     expect(v.lines.map((l) => l.text).join("\n")).toContain("고객나님 거래 원장에 판매가 30,000,000원이 적혔어요 (고객가님 거래는 고객나님 장부에 함께 적어요)");

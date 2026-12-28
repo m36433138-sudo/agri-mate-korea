@@ -4,6 +4,9 @@ import type { Document, FinancePayment, FinanceRecord } from "@/types/workspace"
 
 const db = supabase as any;
 
+/** 고객 없는 판매를 적는 지점 「현장 손님」 계정: 고객 이름이 숨겨져 와서 이름 없이 고객 번호만 있다. 미수 목록에는 안 보여 준다 */
+export const isWalkinAccount = (f: Pick<FinanceRecord, "customer_id" | "customers">) => !!f.customer_id && !f.customers;
+
 export function useDocuments() {
   const qc = useQueryClient();
 

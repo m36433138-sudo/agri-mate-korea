@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FormDialogTopBar, formDialogBodyClass, formDialogContentClass } from "@/components/forms/FormDialogTopBar";
 import { isUnknownSerial } from "@/lib/machineValidation";
-import { isCredit, returnableLines, type PurchaseRow } from "@/lib/purchases";
+import { isCredit, returnTotals, returnableLines, type PurchaseRow } from "@/lib/purchases";
 import { cn } from "@/lib/utils";
 import { db, invalidatePurchases, kstToday, won } from "./purchaseData";
 
@@ -65,7 +65,7 @@ export default function PurchaseReturnDialog({ orig, purchases, open, onOpenChan
       ? [{ item_kind: l.kind, machine_id: l.machine_id, name: l.name, quantity: 1, unit_price: l.unit_price }] : [])),
     ...lines.flatMap((l, i) => (l.kind === "기타" && (etc[i] ?? 0) > 0 ? [{ item_kind: "기타", name: l.name, quantity: 1, unit_price: etc[i] }] : [])),
   ];
-  const total = items.reduce((s, i) => s + Math.round(i.quantity * i.unit_price), 0);
+  const { supply, vat, total } = returnTotals(orig, items.reduce((s, i) => s + Math.round(i.quantity * i.unit_price), 0));
   const short = lines.find((l) => l.kind === "부품" && (qty[l.part_code] ?? 0) > 0 && stock && (qty[l.part_code] ?? 0) > (stock.get(l.part_code) ?? 0));
 
   const save = async () => {
@@ -198,7 +198,8 @@ export default function PurchaseReturnDialog({ orig, purchases, open, onOpenChan
 
           <div className="rounded-2xl bg-violet-500/10 px-4 py-3 flex items-center gap-2">
             <Undo2 className="h-5 w-5 text-violet-700 dark:text-violet-300" />
-            <span className="text-sm flex-1">반품 {items.length}줄</span>
+            <span className="text-sm flex-1">반품 {items.length}줄
+              {vat > 0 && <span className="block text-xs text-muted-foreground tabular-nums">공급가 {won(supply)} + 부가세 {won(vat)}</span>}</span>
             <span className="text-xl font-extrabold tabular-nums text-violet-700 dark:text-violet-300">{won(total)}</span>
           </div>
         </div>

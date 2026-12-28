@@ -14,7 +14,7 @@ const keyOf = (branch?: string | null) => `partSale.companyId.${branch || "공�
 const COPY_KEY = "partSale.withSupplierCopy";
 
 /** 거래명세서 인쇄 전: 공급자(사업장)와 보관용 2장 여부를 고른다. 사업장은 지점별로 지난번 선택을 기억한다. (부품 판매·수리·거래 원장 공용) */
-export function StatementPrintDialog({ doc: given, open, onOpenChange }: { doc: StatementDoc; open: boolean; onOpenChange: (v: boolean) => void }) {
+export function StatementPrintDialog({ doc: given, open, onOpenChange, hint }: { doc: StatementDoc; open: boolean; onOpenChange: (v: boolean) => void; /** 종이에는 안 찍히는 안내 */ hint?: string }) {
   // 부가세 구분을 모르는 명세서(부품 판매)는 받는 고객의 구분을 읽어 온다 (영세율이면 공급가 = 합계, 부가세 0)
   const lookup = open && !given.taxType && !!given.taxCustomerId;
   const { data: customerTax } = useQuery({
@@ -51,6 +51,7 @@ export function StatementPrintDialog({ doc: given, open, onOpenChange }: { doc: 
               {TAX_TYPE_LABEL[doc.taxType]} 고객이라 공급가액 = 합계, 부가세 0원으로 찍혀요.
             </p>
           )}
+          {hint && <p className="rounded-xl bg-muted/60 px-3 py-2 text-xs text-muted-foreground">{hint}</p>}
           <CompanyPicker open={open} value={companyId} rememberKey={keyOf(doc.branch)} branch={doc.branch}
             onChange={(id, c) => { setCompanyId(id); setCompany(c); }} />
           <label className="flex items-start gap-3 rounded-2xl border p-3 cursor-pointer">

@@ -49,6 +49,7 @@ import { MachineStorageLocation } from "@/components/machines/StorageLocation";
 import { MachineBoardReservation } from "@/components/operations/BoardReservation";
 import { MachineBoardWork } from "@/components/operations/MachineBoardWork";
 import { classificationChoices, classificationLabel } from "@/lib/machineModels";
+import { priceBasisNote } from "@/lib/priceBasis";
 
 const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "존디어", "펜트", "도이치바", "기타"];
 const MACHINE_TYPES = ["새기계", "중고기계", "타사기계"];
@@ -225,7 +226,7 @@ export default function MachineDetail() {
             <InfoItem label="제조사" value={machine.manufacturer || "-"} />
             <InfoItem label="기종" value={`${(machine as any).classification ? ((machine as any).classification === "농업용트랙터" ? "트랙터" : (machine as any).classification) : "-"} · ${kind}`} />
             <InfoItem label="입고일" value={formatDate(machine.entry_date)} />
-            <InfoItem label="매입가" value={formatPrice(machine.purchase_price)} bold />
+            <InfoItem label="매입가" bold value={<>{formatPrice(machine.purchase_price)}<BasisNote price={machine.purchase_price} basis={(machine as { price_basis?: string | null }).price_basis} /></>} />
             {(machine as any).engine_number && <InfoItem label="엔진번호" value={(machine as any).engine_number} />}
             {(machine as any).salesperson && <InfoItem label="영업담당" value={(machine as any).salesperson} />}
             {machine.status === "판매완료" && (
@@ -508,6 +509,12 @@ export default function MachineDetail() {
       <ChangeHistory table="machines" rowId={machine.id} className="mt-6" />
     </div>
   );
+}
+
+/** 매입가가 부가세를 넣은 값인지 뺀 값인지 (예전 값·손으로 고친 값은 모름) */
+function BasisNote({ price, basis }: { price: number | null; basis?: string | null }) {
+  const t = priceBasisNote(price, basis);
+  return t ? <span className="block text-[11px] font-normal text-muted-foreground">{t}</span> : null;
 }
 
 function InfoItem({ label, value, bold, primary }: { label: string; value: any; bold?: boolean; primary?: boolean }) {

@@ -2,9 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Loader2 } from "lucide-react";
 import { StatementPrintDialog } from "@/components/print/StatementPrintDialog";
-import { loadRepairForStatement, repairToStatement } from "@/lib/repairStatement";
+import { loadRepairForStatement, repairSettleHint, repairToStatement } from "@/lib/repairStatement";
 
-/** 수리 한 건의 거래명세서: 부품·공임·미수금을 불러와 인쇄 창을 연다 (수리 목록 ⋯ 메뉴, 수리 저장 직후) */
+/** 수리 한 건의 거래명세서: 부품·공임·결제 상태를 불러와 인쇄 창을 연다 (수리 목록 ⋯ 메뉴, 수리 저장 직후) */
 export function RepairStatementDialog({ repairId, onClose }: { repairId: string | null; onClose: () => void }) {
   const { data, isLoading, error } = useQuery({
     queryKey: ["repair-statement", repairId],
@@ -27,5 +27,5 @@ export function RepairStatementDialog({ repairId, onClose }: { repairId: string 
       </Dialog>
     );
   }
-  return <StatementPrintDialog doc={repairToStatement(data)} open onOpenChange={(v) => !v && onClose()} />;
+  return <StatementPrintDialog doc={repairToStatement(data)} hint={repairSettleHint(data)} open onOpenChange={(v) => !v && onClose()} />;
 }

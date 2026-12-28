@@ -13,6 +13,7 @@ import { MonthCloseBoard } from "@/components/accounting/MonthCloseBoard";
 import { StockLedgerBoard } from "@/components/accounting/StockLedgerBoard";
 import { TaxExportBoard } from "@/components/accounting/TaxExportBoard";
 import { TaxInvoiceBoard } from "@/components/accounting/TaxInvoiceBoard";
+import { OutsideSalesDialog, OutsideSalesNote } from "@/components/accounting/OutsideSales";
 import { Note, Section, Tile, Warn } from "@/components/accounting/AccParts";
 import { TaxNow } from "@/components/vat/TaxNow";
 import { TaxCalendarBoard } from "@/components/vat/TaxCalendarBoard";
@@ -62,11 +63,16 @@ export default function AccountingPage() {
   const [params, setParams] = useSearchParams();
   const tab = validTab(ACCOUNTING_SECTIONS, params.get("tab")) as AccTab;
   const setTab = (t: AccTab) => setParams((p) => { const n = new URLSearchParams(p); n.delete("d"); if (t === "now") n.delete("tab"); else n.set("tab", t); return n; }, { replace: true });
+  // 장부에 안 들어간 거래(고객 없는 판매 등): 월마감 확인 목록·부가세 집계에서 ?outside=1 로 연다
+  const outside = params.get("outside") === "1";
+  const setOutside = (v: boolean) => setParams((p) => { const n = new URLSearchParams(p); if (v) n.set("outside", "1"); else n.delete("outside"); return n; }, { replace: true });
   return (
     <div className="space-y-4">
       <PageHeader title="세무·마감" sub={TAB_SUB[tab]} />
       <SectionNav label="세무·마감 화면" groups={ACCOUNTING_SECTIONS} value={tab} onChange={(t) => setTab(t as AccTab)} />
+      {(tab === "now" || tab === "vat" || tab === "close" || tab === "export") && <OutsideSalesNote onOpen={() => setOutside(true)} />}
       {tab === "now" ? <TaxNow /> : tab === "calendar" ? <TaxCalendarBoard /> : tab === "farm" ? <FarmBoard /> : tab === "deduct" ? <DeductBoard /> : tab === "company" ? <CompanyBoard /> : tab === "close" ? <MonthCloseBoard /> : tab === "invoice" ? <TaxInvoiceBoard /> : tab === "stock" ? <StockLedgerBoard /> : tab === "export" ? <TaxExportBoard /> : <VatTab />}
+      <OutsideSalesDialog open={outside} onOpenChange={setOutside} />
     </div>
   );
 }
@@ -138,7 +144,8 @@ function VatBoard() {
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
             <Tile label="매출세액" value={won(s.outputVat)} sub={`과세 매출 ${s.sales.과세.n.toLocaleString("ko-KR")}건의 부가세`} />
-            <Tile label="매입세액" value={won(s.inputVat)} sub="매입(반품 뺌) + 지출 부가세" />
+            <Tile label="매입세액" value={won(s.inputVat)}
+              sub={`계산서·카드로 산 것 + 지출${s.pendingVat ? ` · 아직 계산서가 없는 부가세 ${won(s.pendingVat)}은 뺐어요` : ""}`} />
             <Tile label={s.payable < 0 ? "예상 환급세액" : "예상 납부세액"} value={won(Math.abs(s.payable))}
               valueTone={s.payable < 0 ? "text-sky-700 dark:text-sky-300" : undefined} sub="매출세액 − 매입세액 · 세무사 확인 전 참고값" />
             <Tile label="영세율·면세 매출" value={won(s.sales.영세.total + s.sales.면세.total)} sub={`부가세 0 · ${(s.sales.영세.n + s.sales.면세.n).toLocaleString("ko-KR")}건`} />
@@ -161,12 +168,12 @@ function VatBoard() {
             </Section>
 
             <Section title="매입" action={<Link to="/purchases" className="text-xs text-primary underline-offset-2 hover:underline">매입관리</Link>}>
-              <AmtRow label="계산서 받음 표시" a={s.purchases.invoice} />
-              <AmtRow label="표시 안 됨" a={s.purchases.noInvoice} />
+              <AmtRow label="계산서 받음·카드" a={s.purchases.deduct} />
+              <AmtRow label="아직 계산서가 없는 것" a={s.purchases.pending} />
               {s.purchases.returns.n > 0 && <AmtRow label="반품 (빼기)" a={s.purchases.returns} minus />}
               <AmtRow label="합계" a={s.purchases.net} strong />
-              {s.purchases.noInvoice.n > 0 && (
-                <Warn>「계산서 받음」 표시가 안 된 매입이 {s.purchases.noInvoice.n}건 (부가세 {won(s.purchases.noInvoice.vat)}) 있어요. 세금계산서를 실제로 받은 매입만 공제되니 매입관리에서 확인해 주세요. 표시된 것만 치면 매입세액은 {won(s.inputVatInvoice)}이에요.</Warn>
+              {s.purchases.pending.n > 0 && (
+                <Warn>「계산서 받음」 표시가 없는 매입이 {s.purchases.pending.n}건 (부가세 {won(s.purchases.pending.vat)}) 있어요. 세금계산서를 받아야 공제되니 매입세액에는 안 넣었어요. 받은 것은 매입관리에서 표시하면 바로 들어가요. 다 받으면 매입세액은 {won(s.inputVat + s.pendingVat)}이에요.</Warn>
               )}
               {s.purchases.nNoVat > 0 && <Warn>부가세 칸이 빈 매입 전표가 {s.purchases.nNoVat}건 있어요.</Warn>}
             </Section>
@@ -176,7 +183,7 @@ function VatBoard() {
               {s.expenses.nNoVat > 0 && (
                 <Warn>부가세가 안 적힌 지출이 {s.expenses.nNoVat}건 있어요. 카드·영수증의 부가세를 적어야 매입세액에 들어가요 (면세 품목이면 그대로 두세요).</Warn>
               )}
-              <Note>매입 전표에서 같이 생긴 지출은 매입에서 세서 여기선 뺐어요.</Note>
+              <Note>매입 전표에서 같이 생긴 지출은 매입에서 세서 여기선 뺐어요. 지출 부가세는 적힌 만큼 다 넣었어요. 공제가 안 되는 것(접대비, 승용차 기름값, 간이영수증 등)은 세무사와 확인해 주세요.</Note>
             </Section>
 
             <Section title="고객 과세 구분" action={<Button variant="ghost" size="sm" className="h-8 gap-1 text-xs" onClick={() => setCustOpen(true)}><Users className="h-3.5 w-3.5" />영세율·면세 고객</Button>}>
@@ -200,6 +207,7 @@ function VatBoard() {
                     <p className="font-semibold tabular-nums">{Number(m.ym.slice(5))}월 <span className="text-xs text-muted-foreground font-normal">{m.ym.slice(0, 4)}</span></p>
                     <p className="text-xs text-muted-foreground tabular-nums">
                       매출세액 {won(m.salesVat)} · 매입세액 {won(m.purchaseVat + m.expenseVat)}
+                      {m.pendingVat ? ` · 계산서 없는 것 ${won(m.pendingVat)}` : ""}
                       {m.zeroSales + m.exemptSales ? ` · 영세율·면세 ${won(m.zeroSales + m.exemptSales)}` : ""}
                     </p>
                   </div>

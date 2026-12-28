@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { todayKst } from "@/lib/kstDate";
+import { callRpc } from "@/lib/callRpc";
+import type { BillingFields } from "@/lib/insuranceBilling";
 
 const db = supabase as any;
 
@@ -30,7 +32,7 @@ export type InsuranceCompany = {
   is_active: boolean;
 };
 
-export type InsuranceRepair = {
+export type InsuranceRepair = BillingFields & {
   id: string;
   customer_id: string | null;
   machine_id: string | null;
@@ -133,24 +135,11 @@ export function useInsuranceRepairs() {
   });
 }
 
+/** 건 정보와 견적 줄을 한 번에 저장한다 (save_insurance_repair). 새 건은 화면이 만든 new_id로 두 번 눌러도 한 건 */
 export function useSaveInsuranceRepair() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (payload: Record<string, any>) => {
-      if (payload.id) {
-        const { id, ...rest } = payload;
-        const { error } = await db.from("insurance_repairs").update(rest).eq("id", id);
-        if (error) throw error;
-        return id as string;
-      }
-      const { data, error } = await db
-        .from("insurance_repairs")
-        .insert(payload)
-        .select("id")
-        .single();
-      if (error) throw error;
-      return data.id as string;
-    },
+    mutationFn: (p: { id?: string; new_id?: string; row: Record<string, unknown>; items?: unknown[] }) => callRpc<string>("save_insurance_repair", { p }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["insurance-repairs"] }),
   });
 }

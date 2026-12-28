@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { db } from "@/components/partReceipts/receiptData";
-import { invalidateLedgerMoves, type LedgerDeleteRow, type LedgerMoveRow } from "@/components/customers/ledgerData";
+import { NO_BUYER, invalidateLedgerMoves, type LedgerDeleteRow, type LedgerMoveRow } from "@/components/customers/ledgerData";
 import { editChanges } from "@/lib/ledgerEdit";
 import { dayRange } from "@/lib/ledgerMove";
 import { signedWon } from "@/lib/ledgerSlip";
@@ -65,7 +65,7 @@ export function LedgerHistoryDialog({ open, onOpenChange, customer, moves, delet
               {m.note && <p className="text-xs">{m.note}</p>}
               <p className="line-clamp-2 break-words text-xs text-muted-foreground">{m.lines.filter((l) => l.kind !== "carry").map((l) => l.label).filter(Boolean).join(", ")}</p>
               {m.undone_at ? <p className="text-xs font-medium">되돌렸어요 · {m.undone_by_name ?? ""} {kst(m.undone_at)}</p>
-                : canManage && <Button size="sm" variant="outline" className="gap-1" disabled={busy === id} onClick={() => void run(id, `${m.to_name}님 장부로 옮긴 거래 ${m.line_count}건을 ${m.from_name}님 장부로 되돌릴까요?`, undoMove)}><Undo2 className="h-4 w-4" />되돌리기</Button>}
+                : canManage && <Button size="sm" variant="outline" className="gap-1" disabled={busy === id} onClick={() => void run(id, `${m.to_name}님 장부로 옮긴 거래 ${m.line_count}건을 ${m.from_name === NO_BUYER ? "잇기 전으로" : `${m.from_name}님 장부로`} 되돌릴까요?`, undoMove)}><Undo2 className="h-4 w-4" />되돌리기</Button>}
             </li>
           ) : d && d.action === "edit" ? (
             <li key={id} className={cn("p-3 space-y-1 text-sm", undone && "opacity-60")}>
