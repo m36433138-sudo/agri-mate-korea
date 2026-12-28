@@ -7,15 +7,16 @@ import { ReasonDialog } from "@/components/flow/ReasonDialog";
 import { MoreMenu } from "@/components/page/MoreMenu";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { withBack } from "@/lib/flows";
 import { atText, dayText, monthShort } from "@/lib/payroll";
 import { DOW, dayLine, defaultWorkMonth, normalAnswer, timesText, type AnswerRow } from "@/lib/workView";
-import { computeWorkMonth, dowOf, minText, toRows, WORK_ENGINE, type WorkDay, type WorkMonth } from "@/lib/workRules";
+import { computeWorkMonth, dowOf, minText, toRows, WORK_ENGINE, type WorkDay, type WorkMonth, type WorkReport } from "@/lib/workRules";
 import { cn } from "@/lib/utils";
 import { DayDialog } from "./DayDialog";
-import { Card, Chip, Go, MonthStep, Note, PayDialog, selectClass, Tile } from "./PayParts";
-import { useCall, useWorkMonth, useWorkMonths, type WorkMonthSource, type WorkPerson } from "./payrollData";
+import { Card, Chip, Field, Go, MonthStep, Note, PayDialog, selectClass, Tile } from "./PayParts";
+import { pushTo, useCall, useWorkMonth, useWorkMonths, type WorkMonthSource, type WorkPerson } from "./payrollData";
 import { WorkRulesDialog } from "./WorkRulesDialog";
 
 export type PersonMonth = { p: WorkPerson; m: WorkMonth };
@@ -43,7 +44,7 @@ export function WorkClose() {
   );
 }
 
-type Open = { t: "day"; id: string; date: string } | { t: "person"; id: string } | { t: "rules" } | { t: "reopen" } | { t: "log" } | { t: "skips" } | { t: "bulk"; rows: AnswerRow[]; name: string } | null;
+type Open = { t: "day"; id: string; date: string } | { t: "person"; id: string } | { t: "rules" } | { t: "reopen" } | { t: "log" } | { t: "skips" } | { t: "reply"; id: string; r: WorkReport } | { t: "bulk"; rows: AnswerRow[]; name: string } | null;
 
 function Month({ month }: { month: string }) {
   const [params] = useSearchParams();
@@ -55,6 +56,7 @@ function Month({ month }: { month: string }) {
   if (!s) return <Skeleton className="h-96 rounded-3xl" />;
 
   const closed = s.closing?.status === "확정", early = s.to >= s.today, ask = list.filter((x) => x.m.open.length), total = ask.reduce((n, x) => n + x.m.open.length, 0);
+  const late = closed ? list.flatMap(({ p }) => p.reports.filter((r) => r.status === "보냄").map((r) => ({ p, r }))) : [];   // 확정한 뒤에 본인이 알린 것
   const later = ask.flatMap((x) => x.m.open).filter((d) => d.checkKind === "later").length;
   const back = params.get("back"), flow = params.get("backTitle");
   const save = () => confirm.mutate({ p: { month, engine: WORK_ENGINE, rules: s.rules, people: list.map(({ p, m }) => ({ id: p.id, hash: p.hash, legacy_ot_min: m.legacyOt, over52: m.over52.length, days: toRows(m.days) })) } },
@@ -81,6 +83,9 @@ function Month({ month }: { month: string }) {
 
       {!closed && s.unknown.length > 0 && <Unknown s={s} />}
       {!closed && later > 0 && <Note tone="warn">지문 기록이 아직 덜 올라왔어요{Object.keys(s.uploads).length ? ` (${Object.entries(s.uploads).map(([b, d]) => `${b} ${dayText(d)}까지`).join(", ")})` : ""}. <Go to={back ? withBack("/hr?tab=fingerprint", { id: back, title: flow ?? "" }) : "/hr?tab=fingerprint"}>지문 기록 올리기</Go></Note>}
+
+      {late.length > 0 && <Card className="px-2 pb-2 sm:px-2"><h3 className="px-3 pb-1 text-[17px] font-bold">확정한 뒤에 알린 것 <span className="text-sm font-semibold text-muted-foreground">{late.length}건</span></h3>
+        <ul>{late.map(({ p, r }) => <li key={r.id}><button type="button" onClick={() => setOpen({ t: "reply", id: p.id, r })} className="flex min-h-14 w-full items-center gap-3 rounded-2xl px-3 py-2 text-left hover:bg-foreground/[0.04]"><span className="min-w-0 flex-1"><span className="block text-[15px] font-semibold">{p.name} · {dayText(r.date)}</span><span className="block text-[13px] leading-snug text-muted-foreground">{timesText(r.in, r.out)} {r.message}</span></span><ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" /></button></li>)}</ul></Card>}
 
       {ask.map(({ p, m }) => {
         const days = m.open.filter((d) => d.checkKind !== "later"), easy = days.filter((d) => d.checkKind === "none" || (d.checkKind === "single" && d.day_kind === "근무일"));
@@ -109,6 +114,7 @@ function Month({ month }: { month: string }) {
       </Card>
 
       {cur && open?.t === "day" && <DayDialog s={s} p={cur.p} d={cur.m.days.find((d) => d.work_date === open.date)!} onClose={() => setOpen(null)} />}
+      {cur && open?.t === "reply" && <ReplyDialog name={cur.p.name} r={open.r} can={s.can} onClose={() => setOpen(null)} />}
       {cur && open?.t === "person" && <PersonDialog s={s} x={cur} closed={closed} onClose={() => setOpen(null)} onDay={(date) => setOpen({ t: "day", id: cur.p.id, date })} />}
       {open?.t === "rules" && <WorkRulesDialog s={s} list={list} onClose={() => setOpen(null)} />}
       {open?.t === "skips" && <SkipDialog s={s} onClose={() => setOpen(null)} />}
@@ -123,6 +129,19 @@ function Month({ month }: { month: string }) {
   );
 }
 export const sumText = ({ sums: x }: Pick<WorkMonth, "sums">) => [`${x.work_days}일`, x.ot_min && `연장 ${minText(x.ot_min)}`, x.night_min && `야간 ${minText(x.night_min)}`, x.hol_min + x.hol_over_min && `휴일 ${minText(x.hol_min + x.hol_over_min)}`, x.absent_min && `결근·무급 ${minText(x.absent_min)}`].filter(Boolean).join(" · ");
+
+/** 확정한 달에 온 알림: 시간은 잠겨 있으니 답만 하고, 고칠 것이 맞으면 확정을 풀거나 정정 명세서로 간다 */
+function ReplyDialog({ name, r, can, onClose }: { name: string; r: WorkReport; can: boolean; onClose: () => void }) {
+  const reply = useCall<string>("answer_work_report"), [note, setNote] = useState("");
+  const send = (fixed: boolean) => reply.mutate({ p_id: r.id, p_fixed: fixed, p_note: note.trim() || null }, { onSuccess: (who) => { void pushTo([who], "알려 준 근태에 답이 왔어요", `${dayText(r.date)} 근태를 확인했어요`, "/my-pay?tab=work", `work-${r.id}`); toast.success("본인에게 답을 보냈어요"); onClose(); } });
+  return (
+    <PayDialog title={`${name} · ${dayText(r.date)}`} onClose={onClose} hint="이 달은 시간이 잠겨 있어요. 고칠 것이 맞으면 명세서를 보내기 전에는 확정을 풀어 고치고, 보낸 뒤에는 급여대장에서 정정 명세서를 보내 주세요.">
+      <Note tone="info">{r.message}{r.in != null && r.out != null && <><br /><b className="tabular-nums">{timesText(r.in, r.out)}</b></>}</Note>
+      {can && <><Field label="본인에게 보낼 말"><Textarea rows={2} maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        <div className="grid grid-cols-2 gap-2"><Button variant="outline" className="h-12 rounded-xl" disabled={reply.isPending} onClick={() => send(false)}>그대로 둘게요</Button><Button className="h-12 rounded-xl" disabled={reply.isPending} onClick={() => send(true)}>고쳤어요</Button></div></>}
+    </PayDialog>
+  );
+}
 
 function Unknown({ s }: { s: WorkMonthSource }) {
   const call = useCall("set_fingerprint_name");

@@ -348,7 +348,7 @@ BEGIN
      WHERE s.run_id = p_run ORDER BY s.emp_name LOOP
     _a := '{}';   -- level, key, text 를 셋씩
     IF (SELECT min(y.starts_on) FROM public.employee_pay_terms y WHERE y.employee_id = _x.employee_id) > greatest(_m1, coalesce(_x.j, _m1)) THEN _a := _a || ARRAY['block', 'gap', '님 급여 조건이 이 달 중간부터 시작해요. 첫날부터 쓰는 조건을 적어 주세요']; END IF;
-    IF _x.j IS NULL THEN _a := _a || ARRAY['block', 'join', '님 입사일이 비어 있어요 (직원 관리에서 넣어 주세요)']; END IF;
+    IF _x.j IS NULL THEN _a := _a || ARRAY['block', 'join', '님 입사일이 비어 있어요 (인사관리에서 넣어 주세요)']; END IF;
     IF _x.t_kind <> '임원' AND _x.per_hour < _wage THEN
       IF _x.min_wage_note IS NULL THEN _a := _a || ARRAY['block', 'min', '님 월급이 최저임금보다 적어요']; ELSE _a := _a || ARRAY['warn', 'min', '님 월급이 최저임금보다 적어요 (적어 둔 까닭: ' || _x.min_wage_note || ')']; END IF;
     END IF;

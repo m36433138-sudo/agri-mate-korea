@@ -1,6 +1,7 @@
 /** 근태 화면에 보여 줄 말과 답의 모양 (순수 함수) */
 import { todayKst } from "@/lib/kstDate";
-import { clockText, minText, readClock, ruleOf, type WorkDay, type WorkDayRow, type WorkRule } from "@/lib/workRules";
+import { addDaysIso, clockText, dowOf, minText, readClock, ruleOf, type WorkDay, type WorkDayRow, type WorkReport, type WorkRule, type WorkSource } from "@/lib/workRules";
+import { holidayName } from "@/lib/krHolidays";
 import { shiftMonth } from "@/lib/payroll";
 
 export const DOW = ["일", "월", "화", "수", "목", "금", "토"];
@@ -30,4 +31,18 @@ export function readTimes(i: string, o: string, nextDay: boolean): { in: number;
   if (a == null || b == null) return null;
   const out = nextDay ? b + 1440 : b;
   return out > a && out <= 2160 ? { in: a, out } : null;
+}
+export type MyDay = { date: string; dow: number; holiday: string | null; text: string; /** 비었거나 도장이 하나라 살펴볼 날 */ look: boolean; leave: string | null; report: WorkReport | null };
+/** 본인 화면의 하루하루. 확정 전에는 찍힌 시각만, 확정한 달은 셈한 결과를 보여 준다 (규칙과 금액은 보내지 않는다) */
+export function myDays(w: Pick<WorkSource, "stamps" | "fixes" | "answers" | "leaves"> & { from: string; to: string; today: string; join: string | null; reports: WorkReport[]; days: WorkDayRow[] }): MyDay[] {
+  const out: MyDay[] = [];
+  for (let d = w.from; d <= w.to && d <= w.today; d = addDaysIso(d, 1)) {
+    if (w.join && d < w.join) continue;
+    const dow = dowOf(d), holiday = holidayName(d), work = dow !== 0 && dow !== 6 && !holiday, done = w.days.find((x) => x.work_date === d), fix = w.fixes[d], a = w.answers[d], st = w.stamps[d] ?? [];
+    const leave = w.leaves.find((l) => l.from <= d && d <= l.to && l.status === "승인")?.kind ?? null, report = w.reports.filter((r) => r.date === d).at(-1) ?? null;
+    const text = done ? dayLine({ ...done, holiday }) : a ? (a.kind === "time" ? timesText(a.in, a.out) : a.kind === "absent" ? "결근" : a.kind === "leave" ? leave ?? "휴가" : "쉰 날") : fix ? `${fix.in} ~ ${fix.out}`
+      : st.length > 1 ? `${st[0]} ~ ${st[st.length - 1]}` : st.length === 1 ? `${st[0]} 하나만 찍힘` : leave ? leave : work ? "도장 없음" : holiday ?? (dow === 0 ? "일요일" : "토요일");
+    out.push({ date: d, dow, holiday, leave, report, look: !done && !a && !fix && !leave && ((work && st.length < 2) || st.length === 1), text });
+  }
+  return out;
 }

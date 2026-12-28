@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, Tractor, Users, Wrench, Sparkles, Package, ListChecks, UserCog, User, Home, LibraryBig, Settings,
   MessageSquare, ClipboardList, BarChart3, Clock, Truck, Briefcase, Building2, MapPin, Landmark, Store,
-  FileText, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane, History, Megaphone, Gauge, PackageOpen, Recycle, Trash2, Calculator, CalendarDays, Signpost, Banknote, Lock,
+  FileText, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane, History, Megaphone, Gauge, PackageOpen, Recycle, Trash2, Calculator, CalendarDays, Signpost, Banknote, Lock, HandCoins,
 } from "lucide-react";
 
 export type NavItem = { title: string; url: string; icon: LucideIcon; badge?: number; /** 휴대폰 아래 탭·즐겨찾기 칸에 쓰는 짧은 이름 */ short?: string };
@@ -15,13 +15,15 @@ type Access = {
   isAdmin: boolean; hasPermission: (key: string) => boolean; unreadMessages: number; unseenUpdates?: number;
   /** 공급가·원가표를 볼 수 있는 계정인지 (price_book_viewers, 관리자라도 따로 지정) */
   priceBook?: boolean;
+  /** 급여 명단에 있는 계정인지 (payroll_viewers, 관리자라도 따로 지정) */
+  payroll?: boolean;
 };
 
 /**
  * 직원 메뉴. 하는 일 기준으로 묶고, 함께 보는 화면은 한 메뉴(hub)로 합친다.
  * 권한 없는 화면은 빠지고, 화면이 하나만 남은 메뉴는 그 화면 이름으로 보인다. 주소·권한은 화면마다 그대로다.
  */
-export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, unseenUpdates = 0, priceBook = false }: Access): NavGroup[] {
+export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, unseenUpdates = 0, priceBook = false, payroll = false }: Access): NavGroup[] {
   const pick = (cond: boolean, item: NavItem) => (cond ? [item] : []);
   const hub = (id: string, title: string, icon: LucideIcon, ...tabs: NavItem[][]): NavHub[] => {
     const list = tabs.flat();
@@ -44,7 +46,8 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, un
       one({ title: "내 업무", url: "/workspace", icon: Briefcase }),
       hub("schedule", "달력·휴가", CalendarDays,
         [{ title: "회사 달력", url: "/calendar", icon: CalendarDays, short: "달력" }],
-        [{ title: "내 휴가", url: "/leave", icon: Plane, short: "휴가" }]),
+        [{ title: "내 휴가", url: "/leave", icon: Plane, short: "휴가" }],
+        [{ title: "내 급여", url: "/my-pay", icon: HandCoins, short: "급여" }]),
       one({ title: "사내 메신저", url: "/messenger", icon: MessageSquare, badge: unreadMessages, short: "메신저" }),
     ),
     group("field", "수리 · 현장",
@@ -92,6 +95,7 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, un
         pick(priceBook, { title: "공급가·원가표", url: "/price-book", icon: Lock, short: "원가표" })),
       hub("company", "회사 관리", Landmark,
         pick(isAdmin, { title: "인사관리", url: "/hr", icon: IdCard, short: "인사" }),
+        pick(payroll, { title: "급여", url: "/payroll", icon: HandCoins, short: "급여대장" }),
         pick(can("view_overtime"), { title: "초과근무", url: "/dashboard/overtime", icon: Clock, short: "초과근무" }),
         pick(can("view_assets"), { title: "자산관리", url: "/assets", icon: Landmark, short: "자산" }),
         pick(isAdmin, { title: "사업자 관리", url: "/quotes/companies", icon: Building2, short: "사업자" })),

@@ -64,7 +64,7 @@ function PersonDialog({ s, p, can, onClose }: { s: PaySetup; p: PayPerson; can: 
   return (
     <PayDialog title={`${p.name} 급여 조건`} onClose={onClose}>
       {p.skip ? <Note><b>급여를 안 만드는 사람</b>이에요. {p.skip}{can && <> <button type="button" className="font-semibold underline underline-offset-4" onClick={() => setSkipCall.mutate({ p_employee: p.id, p_reason: "" }, { onSuccess: () => toast.success("다시 급여를 만들어요") })}>다시 만들기</button></>}</Note> : <>
-        {(!p.join || !p.birth) && <Note tone="warn">{[!p.join && "입사일", !p.birth && "생년월일"].filter(Boolean).join("과 ")}이 비어 있어요. 명세서와 연차에 필요해요. <Go to="/users?tab=employees">직원 관리에서 넣기</Go></Note>}
+        {(!p.join || !p.birth) && <Note tone="warn">{[!p.join && "입사일", !p.birth && "생년월일"].filter(Boolean).join("과 ")}이 비어 있어요. 명세서와 연차에 필요해요. <Go to="/hr">인사관리에서 넣기</Go></Note>}
         {list.length === 0 ? <div className="rounded-2xl border border-dashed px-4 py-6 text-center"><p className="text-[15px] font-semibold">아직 급여 조건이 없어요</p><p className="mt-1 text-sm text-muted-foreground">근로계약서를 보고 한 번만 넣으면 달마다 저절로 셈해요.</p>{can && <Button className="mt-4 h-12 rounded-2xl px-6 text-base font-bold" onClick={() => setForm({ base: null, edit: false })}>급여 조건 넣기</Button>}</div>
           : <><ul className="space-y-2.5">{list.map((t) => <Terms key={t.id} t={t} s={s} state={t.id === now?.id ? "지금" : t.starts_on > s.today ? "앞으로" : "예전"} can={can} onEdit={() => setForm({ base: t, edit: true })} onDelete={() => setDel(t)} />)}</ul>
             {can && <Button variant="outline" className="h-12 w-full gap-2 rounded-xl text-[15px] font-bold" onClick={() => setForm({ base: list[0], edit: false })}><Plus className="h-4 w-4" />월급이 바뀌어요 (새 조건)</Button>}</>}

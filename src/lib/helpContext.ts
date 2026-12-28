@@ -68,6 +68,8 @@ export function screenSnapshot(doc: Document = document, maxChars = 3500): { tit
   const dialogs = [...doc.querySelectorAll<HTMLElement>('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')]
     .filter((d) => !d.closest("[data-help-panel]"));
   const root: HTMLElement | null = dialogs.at(-1) ?? doc.querySelector("main");
+  // 급여처럼 도우미에게 한 줄도 보내지 않는 화면 (창이 위에 떠 있어도 마찬가지)
+  if (doc.querySelector("[data-help-private]")) return { title: "급여", lines: ["비밀 화면이라 내용은 보내지 않았어요"] };
   if (!root) return { title: "", lines: [] };
   const title = clean(root.querySelector("h1, h2, [role=heading]")?.textContent);
   const lines: string[] = [];
