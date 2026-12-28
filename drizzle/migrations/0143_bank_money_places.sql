@@ -817,6 +817,13 @@ BEGIN
           'title', CASE WHEN g.kind = 'payroll' AND NOT public._bank_sees_payroll() THEN '월급' ELSE g.title END) ORDER BY abs(coalesce(g.due_on, t.tx_date) - t.tx_date))
         FROM tg g WHERE g.amount = t.amount), '[]'::jsonb),
     'near', public._bank_near(t.tx_date, public._bank_norm_name(t.counterparty), t.amount),
+    -- 받는 사람이 계약금을 맡긴 고객이면 돌려준 돈일 수 있다. 손으로 적어 둔 「돌려줌」이 있으면 그것부터
+    'advances', coalesce((SELECT jsonb_agg(jsonb_build_object('id', a.id, 'customer', c.name, 'purpose', a.purpose, 'same', x.remain = t.amount, 'refund', r.id) ORDER BY (r.id IS NOT NULL) DESC, (x.remain = t.amount) DESC, a.received_on)
+        FROM public.customer_advances a JOIN public.customers c ON c.id = a.customer_id CROSS JOIN LATERAL (SELECT public._advance_left(a.id) AS remain) x
+        LEFT JOIN LATERAL (SELECT f.id FROM public.customer_advance_refunds f WHERE f.advance_id = a.id AND f.bank_transaction_id IS NULL AND f.method = '계좌이체' AND f.amount = t.amount
+                              AND f.refunded_on BETWEEN t.tx_date - 7 AND t.tx_date + 7 ORDER BY abs(f.refunded_on - t.tx_date) LIMIT 1) r ON true
+       WHERE public._bank_norm_name(c.name) = public._bank_norm_name(t.counterparty) AND length(public._bank_norm_name(c.name)) >= 2 AND a.received_on <= t.tx_date AND (x.remain >= t.amount OR r.id IS NOT NULL)), '[]'::jsonb),
+    'owner', EXISTS (SELECT 1 FROM public.companies o WHERE length(public._bank_norm_name(o.ceo_name)) >= 2 AND public._bank_norm_name(o.ceo_name) = public._bank_norm_name(t.counterparty)),
     'staff', EXISTS (SELECT 1 FROM st WHERE st.n = regexp_replace(public._bank_norm_name(t.counterparty), '([0-9]{1,2}월)?분?(급여|월급|상여금?|봉급)', ''))))
     FROM public.bank_transactions t WHERE t.id = ANY (p_ids[1:300]) AND t.direction = 'out' AND (NOT (t.match_kinds @> ARRAY['payroll']) OR public._bank_sees_payroll())), '{}'::jsonb);
 END $function$;

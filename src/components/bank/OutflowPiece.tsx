@@ -62,10 +62,18 @@ function ExpenseFields({ tx, piece, onChange }: Props) {
   return (
     <div className="space-y-2">
       <NearAsk rows={near.data ?? []} onChange={onChange} />
-      <Select value={piece.category ?? ""} onValueChange={(c) => onChange({ category: c })}>
-        <SelectTrigger aria-label="지출 분류"><SelectValue placeholder="지출 분류 고르기" /></SelectTrigger>
-        <SelectContent>{EXPENSE_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
-      </Select>
+      {/* 아직 안 골랐으면 펼쳐 두어 한 번에 고르고, 고른 뒤에는 접는다 */}
+      {!piece.category ? (
+        <div className="space-y-1.5">
+          <p className="text-xs font-semibold text-muted-foreground">무엇에 썼어요?</p>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="지출 분류">{EXPENSE_CATEGORIES.map((c) => <Chip key={c} on={false} onClick={() => onChange({ category: c })}>{c}</Chip>)}</div>
+        </div>
+      ) : (
+        <Select value={piece.category} onValueChange={(c) => onChange({ category: c })}>
+          <SelectTrigger aria-label="지출 분류"><SelectValue placeholder="지출 분류 고르기" /></SelectTrigger>
+          <SelectContent>{EXPENSE_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+        </Select>
+      )}
       <div className="grid grid-cols-2 gap-2">
         <Input value={piece.vendor ?? ""} onChange={(e) => onChange({ vendor: e.target.value })} placeholder="어디에" aria-label="지출한 곳" maxLength={100} />
         <Input value={piece.description ?? ""} onChange={(e) => onChange({ description: e.target.value })} placeholder="내용" aria-label="지출 내용" maxLength={200} />

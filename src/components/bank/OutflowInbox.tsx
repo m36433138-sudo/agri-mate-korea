@@ -107,7 +107,8 @@ export function OutflowInbox({ accounts, all, canManage }: { accounts: BankAccou
                   <span className="min-w-0 break-words">{[acc.get(t.bank_account_id)?.nickname, t.description, t.memo].filter(Boolean).join(" · ")}</span>
                   {canManage && <ChevronRight className="h-4 w-4 ml-auto shrink-0" />}
                 </span>
-                <CashTaxBadge tx={tax?.byTx.get(t.id)} />
+                {/* 월급·세금·대출처럼 계산서를 안 받는 돈으로 보이면 「계산서 없음」을 붙이지 않는다 */}
+                {(!top || ["vendor", "expense"].includes(top.kind)) && <CashTaxBadge tx={tax?.byTx.get(t.id)} />}
                 {t.note && <span className="block text-xs text-amber-700 dark:text-amber-300 break-words">{t.note}</span>}
               </button>
               {top && (

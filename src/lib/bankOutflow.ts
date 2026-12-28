@@ -36,7 +36,7 @@ export function pieceOf(s: OutflowSuggestion, tx: Tx): OutPiece {
   return {
     ...emptyPiece(tx, s.kind), vendorId: s.vendorId, paymentId: s.paymentId, expenseIds: s.expenseIds, category: s.category, cardId: s.cardId, toAccountId: s.toAccountId, pairTxId: s.pairTxId,
     label: s.label, period: s.period ?? (s.kind === "payroll" ? defaultPeriod("payroll", tx.tx_date) : undefined), target: s.target, loanId: s.loanId, loanEvents: s.loanEvents,
-    interest: s.interest == null ? undefined : fmt(s.interest) || "0", billId: s.billId,
+    interest: s.interest == null ? undefined : fmt(s.interest) || "0", billId: s.billId, advanceId: s.advanceId, refundId: s.refundId,
   };
 }
 

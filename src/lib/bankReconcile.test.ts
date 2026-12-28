@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  ALL_COMPANIES, balanceProblem, balanceTotals, companyOptions, filterAccounts, isCrossCompany, KEYWORD_CATEGORIES, matchLabel, normalizeParty, splitProblem, suggestOutflow, transferInfo,
+  ALL_COMPANIES, balanceProblem, balanceTotals, companyOptions, filterAccounts, isCrossCompany, KEYWORD_CATEGORIES, matchLabel, normalizeParty, ONE_TAP, splitProblem, suggestionReady, suggestOutflow, transferInfo,
   type BankAccountRow, type OutflowCandidates, type OutflowOptions,
 } from "./bankReconcile";
 import { EXPENSE_CATEGORIES } from "./expenses";
@@ -80,6 +80,17 @@ describe("출금 추천", () => {
     expect(go("캡스12월")[0]).toMatchObject({ kind: "expense", category: "기타", score: 74 });
     expect(go("한국전력공사")[0].category).toBe("전기·수도·가스");
     expect(go("KT12월")[0].category).toBe("통신비");
+  });
+  it("계약금을 맡긴 손님·대표님 이름·보증금을 알아본다 (대표 돈과 보증금은 메모를 적어야 저장된다)", () => {
+    const adv = { id: "v", customer: "고객라", purpose: "이앙기 계약금", same: true, refund: null };
+    const top = (words: string, extra: Partial<OutflowCandidates>) => go(words, extra, 1_000_000)[0];
+    expect(top("고객라", { advances: [adv] })).toMatchObject({ kind: "advance", advanceId: "v" });
+    expect(suggestionReady(top("고객라", { advances: [adv] }))).toBe(true);
+    expect(top("고객라", { advances: [{ ...adv, refund: "r1" }] })).toMatchObject({ kind: "advance", refundId: "r1" });
+    expect(top("고객라", { advances: [{ ...adv, same: false }] }).score).toBeLessThan(ONE_TAP);
+    expect(top("대표가", { owner: true })).toMatchObject({ kind: "owner" });
+    expect(suggestionReady(top("대표가", { owner: true }))).toBe(false);
+    expect(top("임대보증금", {})).toMatchObject({ kind: "deposit" });
   });
   it("근거가 없으면 추천하지 않는다", () => expect(go("누구세요")).toEqual([]));
   it("추천하는 분류는 모두 지출 관리에 있는 이름", () => {

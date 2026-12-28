@@ -106,6 +106,10 @@ export interface OutflowCandidates {
   loan_events?: { id: string; loan_id: string; loan: string; lender: string; kind: string; date: string }[];
   targets?: { source: string; ref: string; kind: "payroll" | "tax"; title: string; due_on: string | null }[];
   near?: NearRecord[];
+  /** 받는 사람 이름으로 맡아 둔 계약금 (refund: 손으로 적어 둔 「돌려줌」 기록) */
+  advances?: { id: string; customer: string; purpose: string; same: boolean; refund: string | null }[];
+  /** 받는 사람이 우리 사업자의 대표 이름과 같다 */
+  owner?: boolean;
   /** 받는 사람이 직원 이름과 같다 */
   staff?: boolean;
 }
@@ -121,6 +125,8 @@ export interface OutflowSuggestion {
   expenseIds?: string[];
   category?: string;
   cardId?: string;
+  advanceId?: string;
+  refundId?: string;
   pairTxId?: string;
   toAccountId?: string;
   /** 세금·보험료 이름 */
@@ -189,6 +195,7 @@ export function suggestionReady(s: OutflowSuggestion): boolean {
     case "tax": return !!(s.label || s.target);
     case "loan": return !!s.loanEvents?.length || (!!s.loanId && s.interest != null);
     case "bill": return !!s.billId;
+    case "advance": return !!(s.advanceId || s.refundId);
     default: return false;
   }
 }
@@ -216,11 +223,11 @@ export function suggestOutflow(tx: SuggestTx, opts: OutflowOptions, cand: Outflo
   }
   for (const p of cand?.payments ?? []) {
     const fit = nameFit(name, normalizeParty(p.vendor)) || (opts.aliases.some((a) => a.alias_norm === name && a.vendor_id === p.vendor_id) ? 3 : 0);
-    out.push({ kind: "vendor", score: fit ? 92 : 65, title: `${p.vendor} 출금 기록과 잇기`, reason: `${p.date} 에 같은 금액을 이미 적어 뒀어요`, vendorId: p.vendor_id, paymentId: p.id });
+    out.push({ kind: "vendor", score: fit ? 92 : 65, title: `${p.vendor} 출금 기록과 잇기`, reason: `${dayText(p.date)}에 같은 금액을 이미 적어 뒀어요`, vendorId: p.vendor_id, paymentId: p.id });
   }
   for (const e of cand?.expenses ?? []) {
     const fit = nameFit(name, normalizeParty(e.vendor));
-    out.push({ kind: "expense", score: fit ? 90 : 60, title: `${e.vendor || e.category || "지출"} 지출과 잇기`, reason: `${e.date} 에 같은 금액 지출이 이미 있어요`, expenseIds: e.ids });
+    out.push({ kind: "expense", score: fit ? 90 : 60, title: `${e.vendor || e.category || "지출"} 지출과 잇기`, reason: `${dayText(e.date)}에 같은 금액 지출이 이미 있어요`, expenseIds: e.ids });
   }
   // 한 달 안의 같은 거래처 지출·계좌이체 매입 (위 7일 안의 것은 빼고)
   const seenExpense = new Set((cand?.expenses ?? []).flatMap((e) => e.ids));
@@ -246,6 +253,15 @@ export function suggestOutflow(tx: SuggestTx, opts: OutflowOptions, cand: Outflo
     out.push({ kind: "loan", score: fit ? 91 : 66, title: `${e.lender} ${e.loan} ${e.kind} 기록과 잇기`, reason: `${dayText(e.date)}에 같은 금액을 대출에 적어 뒀어요`, loanId: e.loan_id, loanEvents: [{ id: e.id, kind: e.kind, amount: tx.amount }] });
   }
 
+  for (const a of (cand?.advances ?? []).slice(0, 2)) {
+    out.push({
+      kind: "advance", score: a.refund ? 91 : a.same ? 78 : 63, title: `${a.customer}님 계약금 돌려준 돈`, ...(a.refund ? { refundId: a.refund } : { advanceId: a.id }),
+      reason: a.refund ? "「돌려줌」으로 이미 적어 둔 돈과 같아요" : `맡아 둔 「${a.purpose}」${a.same ? "과 금액이 같아요" : "의 일부일 수 있어요 · 맞는지 확인"}`,
+    });
+  }
+  if (cand?.owner) out.push({ kind: "owner", score: 73, title: OUT_LABEL.owner, reason: "대표님 이름으로 나간 돈이에요 · 무엇 때문인지만 골라 주세요" });
+  if (/보증금/.test(words)) out.push({ kind: "deposit", score: 64, title: OUT_LABEL.deposit, reason: "적요에 「보증금」이 있어요 · 무슨 보증금인지 적어 주세요" });
+
   // 전에 같은 상대를 이렇게 정리했다
   const habits = key.length >= 2 ? (opts.habits ?? []).filter((h) => h.n === key) : [];
   const habitScore = (h: PartyHabit) => Math.min(h.hits, 5);
@@ -264,7 +280,7 @@ export function suggestOutflow(tx: SuggestTx, opts: OutflowOptions, cand: Outflo
       out.push({ kind: "internal_transfer", score: 72, title: `${acc.get(h.ref)!.nickname}(으)로 옮긴 돈`, reason: `${reason} · 받은 쪽 입금은 아직 없어요`, toAccountId: h.ref });
     }
     if (h.kind === "expense" && h.label) out.push({ kind: "expense", score: near.length ? 57 : 76 + habitScore(h), title: `${h.label} 지출`, reason, category: h.label });
-    if (["owner", "deposit", "other"].includes(h.kind)) out.push({ kind: h.kind as OutflowKind, score: 62, title: OUT_LABEL[h.kind as OutflowKind], reason: `${reason} · 메모만 적어 주세요` });
+    if (["owner", "deposit", "other"].includes(h.kind) && !out.some((s) => s.kind === h.kind)) out.push({ kind: h.kind as OutflowKind, score: 62, title: OUT_LABEL[h.kind as OutflowKind], reason: `${reason} · 메모만 적어 주세요` });
   }
   const loan = loanSuggestion(tx, words, name, opts.loans ?? [], habits, on);
   if (loan && !out.some((s) => s.kind === "loan" && s.score >= 90)) out.push(loan);

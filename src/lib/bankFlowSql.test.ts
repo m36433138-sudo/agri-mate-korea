@@ -206,7 +206,11 @@ describe.skipIf(!hasFullDb)("통장 돈 제자리 찾기 (0143)", () => {
     expect(await db.refused(() => db.as(CLERK, "SELECT revert_bank_deposit($1)", [t.dep]))).toContain("이미 쓰거나 돌려줬어요");
 
     // 40만 원은 통장에서 돌려준다
-    const o = await tx("out", 400_000, "2026-11-08", "고객가");
+    const o = await tx("out", 400_000, "2026-11-08", "고객가"), boss = await tx("out", 300_000, "2026-11-08", "대표가");
+    // 받는 사람 이름으로 맡아 둔 계약금·대표 이름을 알아본다
+    const cand = (await db.as(CLERK, "SELECT bank_outflow_candidates($1) r", [[o.id, boss.id]]))[0].r;
+    expect(cand[o.id]).toMatchObject({ owner: false, advances: [{ id: a.id, customer: "고객가", same: true, refund: null }] });
+    expect(cand[boss.id]).toMatchObject({ owner: true, advances: [] });
     expect(await db.refused(() => mix(CLERK, o.id, [{ kind: "advance", advance_id: a.id, amount: 300_000 }]))).toContain("합계");
     await mix(CLERK, o.id, [{ kind: "advance", advance_id: a.id, amount: 400_000 }]);
     const after = (await advances())[0];

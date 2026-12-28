@@ -97,7 +97,7 @@ export function OutflowDialog({ tx, accounts, options, candidates, failed, dupMe
             <p className="text-xs text-muted-foreground break-words">{[fmtTxTime(tx), from?.nickname, tx.description, tx.memo].filter(Boolean).join(" · ")}</p>
             {left > 0 && (
               <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/60 pt-2 text-xs text-muted-foreground">
-                <span>정리하면 다음 출금이 나와요 · {left.toLocaleString("ko-KR")}건 더 있어요</span>
+                <span>정리하면 다음 것이 나와요 · {left.toLocaleString("ko-KR")}건 남음</span>
                 {onSkip && <Button type="button" variant="outline" size="sm" className="h-9 shrink-0" onClick={onSkip}>건너뛰기</Button>}
               </div>
             )}

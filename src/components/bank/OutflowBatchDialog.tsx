@@ -50,7 +50,7 @@ export function OutflowBatchDialog({ picks, options, accounts, branchOf, onDone,
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
       <DialogContent hideClose className={cn(formDialogContentClass, "sm:max-w-xl max-h-[92vh] flex flex-col overflow-hidden")} onInteractOutside={(e) => e.preventDefault()} onOpenAutoFocus={(e) => e.preventDefault()}>
-        <FormDialogTopBar title="한꺼번에 정리" onClose={() => { if (!busy) onClose(); }} onSave={() => void run()} saving={busy} saveDisabled={on.length === 0} blockedReasons={["정리할 출금을 골라 주세요"]} saveLabel={`${on.length}건 정리하기`} />
+        <FormDialogTopBar title="한꺼번에 정리" onClose={() => { if (!busy) onClose(); }} onSave={() => void run()} saving={busy} saveDisabled={on.length === 0} blockedReasons={["정리할 출금을 골라 주세요"]} saveLabel={`${on.length}건 정리`} />
         <DialogDescription className="sr-only">추천이 뚜렷한 출금을 확인하고 한 번에 정리해요</DialogDescription>
         <div className={cn(formDialogBodyClass, "flex-1 overflow-y-auto overflow-x-hidden space-y-3 pb-4")}>
           <Note>전에 정리한 대로, 또는 이름과 금액이 맞는 것만 모았어요. 아닌 것은 표시를 빼 주세요. 뺀 것은 그대로 남아 있어요.</Note>
