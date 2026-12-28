@@ -17,7 +17,7 @@ export function HomeAsk() {
   const navigate = useNavigate();
   const { isAdmin, isEmployee, hasPermission, permissions } = useUserRole();
   const { data: me } = useMe();
-  const { data: recent = [] } = useRecentChats(2, isAdmin || isEmployee);
+  const { data: recent = [], isLoading } = useRecentChats(2, isAdmin || isEmployee);
   const [text, setText] = useState("");
   const examples = useMemo(() => exampleQuestions(me?.team, isAdmin, hasPermission, 5), [me?.team, isAdmin, permissions]); // eslint-disable-line react-hooks/exhaustive-deps
   const ask = (q: string, photos: AskPhoto[] = []) => { newChat(); askQuestion(q, { photos }); navigate("/chat"); };
@@ -28,6 +28,7 @@ export function HomeAsk() {
       <ScrollRow activeKey="" className="mt-2 gap-1.5" aria-label="예시 질문">
         {examples.map((e) => <button key={e} type="button" onClick={() => ask(e)} className="h-9 shrink-0 rounded-full border bg-background/70 px-3 text-[13px] font-medium hover:bg-muted">{e}</button>)}
       </ScrollRow>
+      {!isLoading && !recent.length && <p className="mt-2 px-1.5 text-xs text-muted-foreground">물어본 것은 관리자도 볼 수 있어요</p>}
       {recent.length > 0 && (
         <div className="mt-1.5 flex items-center border-t border-border/60 pt-1.5">
           <ul className="min-w-0 flex-1 sm:flex sm:gap-4" aria-label="최근에 물어본 것">
