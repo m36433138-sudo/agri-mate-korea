@@ -2,6 +2,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Box, Boxes, Check, ChevronRight, Layers, Loader2, RotateCcw, Tag, Ungroup, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { DetailButton } from "@/components/model3d/DetailButton";
 import { viewer } from "@/components/model3d/viewerStyles";
 import { Button } from "@/components/ui/button";
 import { FilterPick, PageHeader, SearchField, Segmented } from "@/components/page/PageParts";
@@ -212,6 +213,8 @@ export default function Machine3dPage({ id }: { id: string }) {
               </div>}
             </div>
           )}
+          {unit?.key === "lateral" && <DetailButton kind="lateral" />}
+          {unit?.key === "rdivider" && machine.model === "YH6140 / YH7140" && <DetailButton kind="divider" />}
         </div>
 
         <div className="space-y-4">
