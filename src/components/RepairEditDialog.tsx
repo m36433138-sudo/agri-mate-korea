@@ -11,7 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { PostingChecks } from "@/components/repairs/PostingBadges";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { FormDialogTopBar, formDialogBodyClass, formDialogContentClass } from "@/components/forms/FormDialogTopBar";
-import { useUnsavedGuard } from "@/hooks/useUnsavedGuard";
+import { UNSAVED_CONFIRM, useUnsavedGuard } from "@/hooks/useUnsavedGuard";
 import { COST_QUERY_KEYS } from "@/components/machines/costData";
 import { useToast } from "@/hooks/use-toast";
 import { Plus, Trash2, Search, Map as MapIcon, Camera, Gift, Lock } from "lucide-react";
@@ -36,6 +36,7 @@ import { billCustomerForSave } from "@/lib/billCustomer";
 import { samePartRows } from "@/lib/repairPartsDiff";
 import { isClosedDate, krDate } from "@/lib/monthClose";
 import { useCloseState } from "@/components/accounting/closeData";
+import { StockRepairPlaces } from "@/components/operations/StockRepairPlaces";
 
 type PartRow = {
   key: string;
@@ -54,9 +55,11 @@ type Props = {
   repair: any | null;
   /** 열면서 덧붙일 부품 (방문수리 라벨 사진에서 읽은 것). 저장 안 한 변경으로 잡혀 닫을 때 묻는다 */
   addParts?: { part_code: string; part_name: string; quantity: number; unit_price: number }[] | null;
+  /** 새로 넣는 부품을 뺄 창고 (작업현황판 지점). 안 주면 장흥 */
+  branch?: "장흥" | "강진";
 };
 
-export default function RepairEditDialog({ open, onOpenChange, repair, addParts }: Props) {
+export default function RepairEditDialog({ open, onOpenChange, repair, addParts, branch }: Props) {
   const { toast } = useToast();
   const qc = useQueryClient();
 
@@ -76,7 +79,7 @@ export default function RepairEditDialog({ open, onOpenChange, repair, addParts 
   const bill = useBillOptions(repair?.machine_id ?? null, open && !!repair?.machine_id);
 
   const [partRows, setPartRows] = useState<PartRow[]>([]);
-  const [defaultBranch, setDefaultBranch] = useState<"장흥" | "강진">("장흥");
+  const [defaultBranch, setDefaultBranch] = useState<"장흥" | "강진">(branch ?? "장흥");
   const [partSearch, setPartSearch] = useState("");
   const [partOpen, setPartOpen] = useState(false);
   const [manualName, setManualName] = useState("");
@@ -398,7 +401,7 @@ export default function RepairEditDialog({ open, onOpenChange, repair, addParts 
     parts: partRows.map((r) => [r.part_id, r.part_name, r.part_number, r.quantity, r.unit_price, r.branch]),
   });
   const closeNow = useCallback(() => onOpenChange(false), [onOpenChange]);
-  const { requestClose } = useUnsavedGuard({ open, ready: partsLoaded, snapshot, onClose: closeNow });
+  const { requestClose, dirty } = useUnsavedGuard({ open, ready: partsLoaded, snapshot, onClose: closeNow });
 
   // 덧붙일 부품은 기존 부품을 다 불러온 뒤 한 번만 (가드가 기준값을 잡은 다음이라 저장 안 한 변경으로 보인다)
   const addedFor = useRef<string | null>(null);
@@ -503,6 +506,7 @@ export default function RepairEditDialog({ open, onOpenChange, repair, addParts 
                 ? "거래 원장에 올리지 않고 이 기계 판매 손익의 부품대금·공임(원가)으로 넣어요. 팔기 전에 한 상품화 수리에 켜요."
                 : "판매 전에 우리 재고로 한 수리였다면 켜세요. 켜면 손님 원장에서 빠지고 판매 손익 원가로 들어가요."}
             </p>
+            {repair?.stock_repair && repair.machine_id && <StockRepairPlaces machineId={repair.machine_id} canLeave={() => !dirty || confirm(UNSAVED_CONFIRM)} />}
           </div>
 
           {!stockRepair && "bill_customer_id" in (repair ?? {}) && (
@@ -514,6 +518,7 @@ export default function RepairEditDialog({ open, onOpenChange, repair, addParts 
               <Checkbox id="edit-free" checked={isFree} onCheckedChange={(v) => setIsFree(!!v)} />
               <Label htmlFor="edit-free" className="cursor-pointer text-sm flex items-center gap-1"><Gift className="h-4 w-4 text-emerald-600" /> 무상(서비스) 처리</Label>
             </div>
+            {stockRepair && <p className="text-xs text-muted-foreground">우리 재고 수리는 원래 손님 청구가 없어서 무상으로 바꾸지 않아도 돼요. 바꿔도 원가는 그대로 들어가요.</p>}
             {isFree && (
               <>
                 <Input value={freeReason} onChange={(e) => setFreeReason(e.target.value)} className="h-9" placeholder="무상 사유 (예: 보증기간 내 불량, 단골 서비스)" />

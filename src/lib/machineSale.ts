@@ -34,7 +34,10 @@ export function saleProblems(f: SaleForm, linkOnly = false): string[] {
   if (f.buyerMode === "new" && !f.newName.trim()) out.push("새 고객 이름을 적어 주세요");
   if (f.buyerMode === "unknown" && linkOnly) out.push("고객 연결은 고객을 골라야 해요");
   if (!linkOnly) {
+    const price = Number(digits(f.price));
     if (digits(f.price) === "") out.push("판매가를 넣어 주세요");
+    // 1원 같은 값으로 판매했다가 다시 들이면 매입가·수리 원가가 그 판매로 넘어가 버린다
+    else if (price > 0 && price < 10_000) out.push(`판매가가 ${price.toLocaleString("ko-KR")}원이에요. 실제 판 값을 적어 주세요 (수리하거나 작업현황판에 올릴 때는 판매 처리를 안 해도 돼요)`);
     if (!f.date) out.push("판매일을 넣어 주세요");
   }
   const t = f.tradeIn;

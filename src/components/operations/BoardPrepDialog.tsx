@@ -317,13 +317,15 @@ function PrepTemplateDialog({ open, onOpenChange, initialKind }: { open: boolean
 /**
  * 재고 기계 출고 완료: 남은 할 일 · 출고 손님 확인 → 판매 처리(권한 있으면)까지 이어서, 또는 출고만.
  */
-export function BoardDeliveryDialog({ open, onOpenChange, row, machine, items, buyer, canSell, onBuyerChange, onComplete, busy }: {
+export function BoardDeliveryDialog({ open, onOpenChange, row, machine, items, buyer, canSell, onBuyerChange, onComplete, busy, onRepairs }: {
   open: boolean; onOpenChange: (v: boolean) => void; row: SheetRow; machine?: BoardStockInfo;
   items: PrepItem[] | null; buyer: BoardBuyer | null; canSell: boolean;
   onBuyerChange: (b: BoardBuyer | null) => void;
   /** sell: 판매 처리 창을 열고 판매되면 출고 완료 */
   onComplete: (sell: boolean) => void;
   busy?: boolean;
+  /** 수리 기록을 아직 확인하지 않은 기계면: 수리 내역 창 열기 (원가에서 빠진 채 나가지 않게) */
+  onRepairs?: () => void;
 }) {
   const [leftOk, setLeftOk] = useState(false);
   const [noBuyerOk, setNoBuyerOk] = useState(false);
@@ -363,6 +365,13 @@ export function BoardDeliveryDialog({ open, onOpenChange, row, machine, items, b
               <label className="flex items-center gap-2 cursor-pointer"><Checkbox checked={leftOk} onCheckedChange={(v) => setLeftOk(v === true)} />그래도 출고할게요</label>
             </div>
           ))}
+
+          {onRepairs && (
+            <div className="flex items-center gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-sm">
+              <p className="min-w-0 flex-1 text-amber-800 dark:text-amber-200">수리 기록을 아직 확인하지 않았어요. 빠진 수리는 원가에 안 들어가요.</p>
+              <Button type="button" size="sm" variant="outline" className="shrink-0 bg-card" onClick={onRepairs}>확인하기</Button>
+            </div>
+          )}
 
           <div className="rounded-xl border px-3 py-2 space-y-1.5">
             <p className="text-xs text-muted-foreground">출고 손님</p>

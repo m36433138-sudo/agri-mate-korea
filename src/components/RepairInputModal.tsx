@@ -44,6 +44,9 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { repairSaveProblems } from "@/lib/repairSaveHint";
 import { useHelpForm } from "@/lib/helpContext";
 import { COST_QUERY_KEYS } from "@/components/machines/costData";
+import { useMachineBoardWork, useStockRepairs } from "@/components/operations/stockRepairData";
+import { partsForRepair } from "@/lib/draftParts";
+import { draftHasContent, repairSum } from "@/lib/stockRepairs";
 import { BillCustomerPicker } from "@/components/customers/BillCustomerPicker";
 import { useBillOptions, useRelatedMachines } from "@/components/customers/sharedMachineData";
 import { billCustomerForSave, defaultBillId } from "@/lib/billCustomer";
@@ -81,6 +84,8 @@ export type DraftPrefill = {
   machineId?: string;
   /** 수리일 (기본 오늘) */
   repairDate?: string;
+  /** 부품을 뺄 창고 (작업현황판 지점) */
+  branch?: "장흥" | "강진";
 };
 
 
@@ -199,6 +204,11 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
     },
   });
   const stockMachine = pickedMachine?.status === "재고중";
+  // 재고 기계가 작업현황판에도 올라 있으면: 적어 둔 내용을 불러오고, 이미 올라간 수리를 알려 준다 (두 번 올리지 않게)
+  const { data: boardWork0 } = useMachineBoardWork(selectedMachineId, open && stockMachine);
+  const { repairs: stockRepairMap } = useStockRepairs(open && stockMachine && selectedMachineId ? [selectedMachineId] : []);
+  const stockBefore = stockRepairMap.get(selectedMachineId) ?? [];
+  const [boardDraftId, setBoardDraftId] = useState<string | null>(null);
   const otherMachine = isOtherMachine(pickedMachine?.machine_type);
   // 관계 고객(법인·가족) 기계도 같이 보고 고른다 — 기계는 주인에게 두고 계산만 따로 하는 경우가 많다
   const related = useRelatedMachines(open && !machineId ? selectedCustomerId || null : null);
@@ -385,6 +395,8 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
       setLaborCost(draftPrefill?.laborCost ? String(draftPrefill.laborCost) : "");
       setOperatingHours(draftPrefill?.operatingHours ? String(draftPrefill.operatingHours) : "");
       setNotes(draftPrefill?.notes || "");
+      setBoardDraftId(null);
+      if (draftPrefill?.branch) setDefaultBranch(draftPrefill.branch);
       setPartRows(
         draftPrefill?.parts?.length
           ? draftPrefill.parts.map((p, i) => ({
@@ -394,7 +406,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
               unit: "개",
               quantity: p.quantity,
               unit_price: p.unit_price || 0,
-              branch: defaultBranch,
+              branch: draftPrefill.branch ?? defaultBranch,
             }))
           : [],
       );
@@ -634,6 +646,21 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
         branch: defaultBranch,
       })),
     );
+  const boardDraft = !draftPrefill?.draftId && stockMachine && draftHasContent(boardWork0?.draft) ? boardWork0!.draft! : null;
+  /** 작업현황판에 적어 둔 내용을 이 창으로: 빈칸만 채우고 부품을 더한다. 저장하면 그 작업과 이어진다 */
+  const loadBoardDraft = () => {
+    if (!boardDraft || !boardWork0) return;
+    const where = boardWork0.row._branch;
+    setTechnician((v) => v || boardDraft.technician || boardWork0.row.수리기사 || "");
+    setRepairContent((v) => (v.trim() ? v : boardDraft.description ?? ""));
+    setLaborCost((v) => v || (boardDraft.labor_cost ? String(boardDraft.labor_cost) : ""));
+    setOperatingHours((v) => v || (boardDraft.operating_hours ? String(boardDraft.operating_hours) : ""));
+    setDefaultBranch(where);
+    setPartRows((prev) => [...prev, ...partsForRepair((boardDraft.parts ?? []).filter((x) => !x.for_insurance)).map((x, i) => ({
+      part_id: x.part_code || `draft-${i}`, part_name: x.part_name, part_number: x.part_code || "", unit: "개", quantity: x.quantity, unit_price: x.unit_price || 0, branch: where,
+    }))]);
+    setBoardDraftId(boardDraft.id);
+  };
   const partsSubtotal = partRows.reduce((sum, r) => sum + (Number(r.unit_price) || 0) * (Number(r.quantity) || 0), 0);
   const totalCost = laborCostNum + partsSubtotal;
   const isFree = paymentMode === "free";
@@ -641,7 +668,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
   const saveMutation = useMutation({
     mutationFn: async () => {
       // 작업현황판 임시 수리를 이미 수리이력으로 올렸으면 또 올리지 않는다 (같은 작업 두 번 청구 막기)
-      const draftId = draftPrefill?.draftId;
+      const draftId = draftPrefill?.draftId ?? boardDraftId;
       if (draftId) {
         const { data: d } = await (supabase as any).from("operation_repair_drafts").select("repair_id, is_finalized").eq("id", draftId).maybeSingle();
         if (d?.repair_id) {
@@ -789,6 +816,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
       qc.invalidateQueries({ queryKey: ["error-code-log"] });
       for (const k of COST_QUERY_KEYS) qc.invalidateQueries({ queryKey: [k] });
 
+      qc.invalidateQueries({ queryKey: ["repair-drafts"] });
       if (draftPrefill?.draftId && onDraftFinalized) {
         onDraftFinalized(draftPrefill.draftId);
       }
@@ -985,6 +1013,25 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
                 </div>
               )}
 
+              {stockMachine && ((boardDraft && !boardDraftId) || stockBefore.length > 0) && (
+                <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                  {stockBefore.length > 0 && (
+                    <div>
+                      <p className="font-semibold">이 기계에 이미 올라간 수리가 있어요</p>
+                      <ul className="mt-0.5 text-xs text-muted-foreground">
+                        {stockBefore.slice(-3).map((r) => <li key={r.id} className="truncate">{r.repair_date.slice(2).replace(/-/g, ".")} · {r.repair_content?.trim() || "정비"} · {formatPrice(repairSum(r).total)}</li>)}
+                      </ul>
+                      <p className="mt-1 text-xs">같은 수리면 새로 올리지 말고 그 수리를 고쳐 주세요. 다른 수리면 그대로 적으면 돼요.</p>
+                    </div>
+                  )}
+                  {boardDraft && !boardDraftId && (
+                    <div className="flex items-center gap-2">
+                      <p className="min-w-0 flex-1 text-xs">작업현황판에 적어 둔 내용이 있어요{boardDraft.parts?.length ? ` (부품 ${boardDraft.parts.length}개)` : ""}.</p>
+                      <Button type="button" size="sm" variant="outline" className="shrink-0 bg-card" onClick={loadBoardDraft}>불러오기</Button>
+                    </div>
+                  )}
+                </div>
+              )}
               {machineId ? (
                 <div>
                   <Label>기계</Label>
@@ -1479,6 +1526,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
                 <p className="text-xs text-sky-900/80 dark:text-sky-200/80">
                   거래 원장에 올라가지 않고, 부품·공임 {formatPrice(totalCost)}이 이 기계 판매 손익의 원가로 들어가요. 부품 재고는 그대로 빠져요.
                 </p>
+                {boardWork0 && <p className="text-xs text-sky-900/80 dark:text-sky-200/80">작업현황판 {boardWork0.row._branch} 「{boardWork0.row.손님성명}」 작업의 수리 내역에도 같이 보여요.</p>}
               </div>
             ) : (
             <div className="rounded-lg border p-3 space-y-2">

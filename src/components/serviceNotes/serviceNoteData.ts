@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { booksWith, noteCodes, type ServiceNote } from "@/lib/serviceNotes";
+import { booksWith, noteCodes, NOTE_BOOKS, type ServiceNote } from "@/lib/serviceNotes";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- 자동으로 만든 타입에 이 표가 없다
 const db = supabase as any;
@@ -41,6 +41,21 @@ export function useBookNotes(book: string | null) {
     },
   });
   return { notes: data, isLoading, isError };
+}
+
+/** 자료가 들어 있는 책만 (자리만 만들어 둔 책의 단추는 자료가 들어온 뒤부터 보인다) */
+export function useFilledBooks() {
+  return useQuery<Set<string>>({
+    queryKey: [KEY, "books"], staleTime: 60 * 60_000,
+    queryFn: async () => {
+      const has = await Promise.all(Object.keys(NOTE_BOOKS).map(async (b) => {
+        const { data, error } = await db.from("service_notes").select("book").is("hidden_at", null).eq("book", b).limit(1);
+        if (error) throw error;
+        return data.length ? b : null;
+      }));
+      return new Set(has.filter((b): b is string => !!b));
+    },
+  });
 }
 
 export type PageFile = { page_no: number; width: number; height: number; image_path: string; thumb_path: string | null; clean_path: string | null };

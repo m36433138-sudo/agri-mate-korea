@@ -8,8 +8,7 @@ import { SheetRow, getStatus, OperationStatus, getMachineTypeColor, getTechnicia
 import { RowFormModal } from "@/components/operations/RowFormModal";
 import { RepairNoteModal } from "@/components/operations/RepairNoteModal";
 import { RepairDraftModal } from "@/components/operations/RepairDraftModal";
-import RepairInputModal from "@/components/RepairInputModal";
-import type { DraftPrefill } from "@/components/RepairInputModal";
+import { useBoardRepairInput } from "@/components/operations/BoardRepairInput";
 import { useRepairNotes } from "@/hooks/useRepairNotes";
 import { useRepairDrafts, draftState } from "@/hooks/useRepairDrafts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -30,7 +29,9 @@ import { db } from "@/components/partReceipts/receiptData";
 import { canMoveToOnsite, onsiteDefaultsFromRow, phoneDigits, pickCustomerByPhone, type OnsiteDefaults } from "@/lib/onsiteMove";
 import { FilterPick, PageHeader } from "@/components/page/PageParts";
 import { cn } from "@/lib/utils";
-import { stockMachineLabel, type PrevOwner } from "@/lib/stockBoard";
+import { type PrevOwner } from "@/lib/stockBoard";
+import { draftHasContent, repairChip, repairLinkState } from "@/lib/stockRepairs";
+import { useStockRepairs } from "@/components/operations/stockRepairData";
 import { setBoardBuyer, useStockBoardMachines, useStockPrevOwners, type BoardStockInfo } from "@/components/operations/stockBoardData";
 import { BoardDeliveryDialog, BoardPrepDialog, BuyerLine, PrepChip, buyerOfRow, type BoardBuyer } from "@/components/operations/BoardPrepDialog";
 import { StorageLocationBadge } from "@/components/machines/StorageLocation";
@@ -105,7 +106,11 @@ function RowName({ row, owner, stock, big }: { row: SheetRow; owner?: PrevOwner;
 }
 
 /** 재고 기계 줄: 지금 있는 곳 + 출고 준비 꼬리표 */
-function StockTags({ row, stock, onPrep }: { row: SheetRow; stock?: BoardStockInfo; onPrep: () => void }) {
+function StockTags({ row, stock, chip, onRepairs, onPrep }: {
+  row: SheetRow; stock?: BoardStockInfo; onPrep: () => void;
+  /** 이 기계에 올라간 수리: 「수리 N건」, 수리가 끝났는데 확인 전이면 「수리 기록 확인」 */
+  chip: { label: string; ask: boolean } | null; onRepairs: () => void;
+}) {
   if (!row._machineId) return null;
   return (
     <>
@@ -117,6 +122,13 @@ function StockTags({ row, stock, onPrep }: { row: SheetRow; stock?: BoardStockIn
             <MapPin className="h-3 w-3" />위치 안 적음
           </button>
         ))}
+      {chip && (
+        <button type="button" onClick={onRepairs} title="이 기계에 올라간 수리 기록 보기"
+          className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ring-1 ring-inset",
+            chip.ask ? "bg-amber-500/15 text-amber-800 dark:text-amber-300 ring-amber-500/40" : "bg-sky-500/10 text-sky-800 dark:text-sky-300 ring-sky-500/30")}>
+          <Wrench className="h-3 w-3" />{chip.label}
+        </button>
+      )}
       <PrepChip items={row._prepChecks} onClick={onPrep} showEmpty />
     </>
   );
@@ -310,13 +322,12 @@ export default function OperationsDashboard() {
   const [editRow, setEditRow] = useState<SheetRow | null>(null);
   const [noteRow, setNoteRow] = useState<SheetRow | null>(null);
   const [draftRow, setDraftRow] = useState<SheetRow | null>(null);
-  const [repairModalOpen, setRepairModalOpen] = useState(false);
-  const [draftPrefill, setDraftPrefill] = useState<DraftPrefill | null>(null);
-  // 재고 기계 작업을 넘길 때: 손님 없이 그 기계로 바로 연다 (재고 수리 = 청구 없음)
-  const [repairMachine, setRepairMachine] = useState<{ id: string; name: string } | null>(null);
+  const repairInput = useBoardRepairInput();
   const [expandedReq, setExpandedReq] = useState<Set<string>>(new Set());
   const [logOpen, setLogOpen] = useState(false);
   useOpenParam("new", true, () => { setEditRow(null); setFormOpen(true); });
+  // 다른 화면(수리 수정·중고 매물)에서 이 작업의 수리 내역으로 바로
+  useOpenParam("row", !isLoading, (id) => { const r = allData.find((x) => x._id === id); if (r) setDraftRow(r); });
   // 보험수리 · 일반 수리 창 / 보험수리만 보기
   const [insRow, setInsRow] = useState<SheetRow | null>(null);
   const [insOnly, setInsOnly] = useState(false);
@@ -331,7 +342,7 @@ export default function OperationsDashboard() {
   const otherOf = (row: SheetRow) => row._machineId || otherMachines.length === 0 ? null
     : boardOtherMachine({ customerName: row.손님성명, phone: row.전화번호, model: row.품목, serial: row.제조번호 }, otherMachines);
   const { getNotesForRow } = useRepairNotes();
-  const { getDraftForRow, getConvertedForRow, finalizeDraft } = useRepairDrafts();
+  const { getDraftForRow, getConvertedForRow } = useRepairDrafts();
   const { toast } = useToast();
 
   const technicians = useMemo(() => {
@@ -358,6 +369,19 @@ export default function OperationsDashboard() {
   // 재고 기계의 지금 상태 (보관 위치·재고중/판매완료)
   const { data: stockMachines } = useStockBoardMachines(stockIds);
   const stockOf = (row: SheetRow) => (row._machineId ? stockMachines?.get(row._machineId) : undefined);
+  // 재고 기계마다 지금까지 올라간 수리 (수리이력·중고기계에서 적은 것까지) → 줄마다 「수리 N건」·「수리 기록 확인」
+  const { repairs: stockRepairs } = useStockRepairs(stockIds);
+  /** 줄의 수리 기록 상태: 적는 중(hasDraft) / 올림(posted) / 재고 기계 꼬리표(chip) */
+  const repairInfo = (row: SheetRow) => {
+    const draft = getDraftForRow(row._branch, row._rowIndex), open = draftState(draft, row.손님성명).kind === "open";
+    const converted = getConvertedForRow(row._branch, row._rowIndex, row.손님성명);
+    if (!row._machineId) return { hasDraft: open, posted: !open && !!converted, chip: null };
+    const list = stockRepairs.get(row._machineId) ?? [];
+    const state = repairLinkState(list, converted?.repair_id ? converted : open ? draft : null);
+    const hasDraft = open && (draftHasContent(draft) || !list.length);
+    const chip = repairChip({ state, count: list.length, status: getStatus(row), used: stockOf(row)?.machine_type === "중고기계" });
+    return { hasDraft, posted: !hasDraft && !chip?.ask && (list.length > 0 || !!converted), chip };
+  };
   const handleTransition = (row: SheetRow) => {
     const transition = STATUS_TRANSITIONS[getStatus(row)];
     if (!transition) return;
@@ -372,9 +396,12 @@ export default function OperationsDashboard() {
 
   const handleConfirmTransition = async () => {
     if (!confirmRow || !confirmAction) return;
-    await applyTransition(confirmRow, confirmAction);
+    const row = confirmRow, next = confirmAction.next;
+    await applyTransition(row, confirmAction);
     setConfirmRow(null);
     setConfirmAction(null);
+    // 재고 기계 수리가 끝나면 바로 기록을 확인하게 수리 내역 창을 연다 (올라간 수리·적어 둔 내용이 맞는지)
+    if (next !== "완료" && repairInfo({ ...row, status_label: next }).chip?.ask) setDraftRow({ ...row, status_label: next });
   };
 
   /** 진행상태 바꾸기 / 출고 완료 (확인 창 · 출고 준비 창이 같이 쓴다) */
@@ -437,25 +464,6 @@ export default function OperationsDashboard() {
     setDeliver(null);
     if (sell && machine) { setSaleFor({ row, machine, buyer }); return; }
     void applyTransition({ ...row, _buyerName: buyer?.name ?? row._buyerName }, { label: "출고완료", next: "완료" });
-  };
-
-  /** 수리내역 → 수리이력: 재고 기계 작업이면 그 기계로 바로 연다 (손님 고르기 없음, DB가 재고 수리로 표시) */
-  const transferToRepair = async (prefill: DraftPrefill) => {
-    let machine: { id: string; name: string } | null = null;
-    if (prefill.machineId) {
-      const { data: m } = await db.from("machines").select("id, model_name, serial_number, status").eq("id", prefill.machineId).maybeSingle();
-      if (m) {
-        machine = { id: m.id, name: stockMachineLabel(m) };
-        if (m.status !== "재고중") {
-          toast({ title: `이 기계는 이제 「${m.status ?? "재고 아님"}」 상태예요`, description: "재고 수리가 아니라 그 기계 주인 수리로 들어가요. 맞는지 확인하고 저장해 주세요." });
-        }
-      } else {
-        toast({ title: "이어 둔 재고 기계를 찾지 못했어요", description: "지워진 것 같아요. 손님·기계를 직접 골라 주세요." });
-      }
-    }
-    setRepairMachine(machine);
-    setDraftPrefill(prefill);
-    setRepairModalOpen(true);
   };
 
   /** 방문수리로 옮기기: 입력 칸을 채워 열고(같은 전화번호 고객이 한 명이면 이어 둔다), 저장하면 한 번에 옮긴다 */
@@ -632,9 +640,8 @@ export default function OperationsDashboard() {
             const rowKey = `${row._branch}-${row._rowIndex}`;
             const reqExpanded = expandedReq.has(rowKey);
             const pendingNotes = getNotesForRow(row._branch, row._rowIndex).filter(n => !n.is_done);
-            // 쓰는 중인 임시 수리 (같은 손님) / 이미 수리이력으로 올림
-            const hasDraft = draftState(getDraftForRow(row._branch, row._rowIndex), row.손님성명).kind === "open";
-            const posted = !hasDraft && !!getConvertedForRow(row._branch, row._rowIndex, row.손님성명);
+            // 쓰는 중인 임시 수리 (같은 손님) / 이미 수리이력으로 올림 / 재고 기계의 수리 기록
+            const { hasDraft, posted, chip } = repairInfo(row);
             const other = otherOf(row);
             const owner = ownerOf(row);
             const contact = contactOf(row, owner);
@@ -657,7 +664,7 @@ export default function OperationsDashboard() {
                       {row.품목 && <span className="text-sm font-medium font-mono [overflow-wrap:anywhere]">{row.품목}</span>}
                     </div>
                     {row.제조번호 && <p className="text-xs font-mono text-muted-foreground [overflow-wrap:anywhere] mt-0.5">{row.제조번호}</p>}
-                    <div className="mt-1 empty:hidden flex flex-wrap items-center gap-1">{other && <OtherTag m={other} />}<StockTags row={row} stock={stockOf(row)} onPrep={() => setPrepRow(row)} /><KindTags row={row} insMap={insMap} onOpen={() => setInsRow(row)} /></div>
+                    <div className="mt-1 empty:hidden flex flex-wrap items-center gap-1">{other && <OtherTag m={other} />}<StockTags row={row} stock={stockOf(row)} chip={chip} onRepairs={() => setDraftRow(row)} onPrep={() => setPrepRow(row)} /><KindTags row={row} insMap={insMap} onOpen={() => setInsRow(row)} /></div>
                   </div>
                   <div className="min-w-0 pr-3">
                     {contact ? (
@@ -721,9 +728,8 @@ export default function OperationsDashboard() {
             const rowKey = `${row._branch}-${row._rowIndex}`;
             const reqExpanded = expandedReq.has(rowKey);
             const pendingNotes = getNotesForRow(row._branch, row._rowIndex).filter(n => !n.is_done);
-            // 쓰는 중인 임시 수리 (같은 손님) / 이미 수리이력으로 올림
-            const hasDraft = draftState(getDraftForRow(row._branch, row._rowIndex), row.손님성명).kind === "open";
-            const posted = !hasDraft && !!getConvertedForRow(row._branch, row._rowIndex, row.손님성명);
+            // 쓰는 중인 임시 수리 (같은 손님) / 이미 수리이력으로 올림 / 재고 기계의 수리 기록
+            const { hasDraft, posted, chip } = repairInfo(row);
             const other = otherOf(row);
             const owner = ownerOf(row);
             const contact = contactOf(row, owner);
@@ -749,7 +755,7 @@ export default function OperationsDashboard() {
                     {row.품목 && <span className="text-sm font-semibold font-mono">{row.품목}</span>}
                     {row.제조번호 && <span className="text-[13px] text-muted-foreground font-mono">{row.제조번호}</span>}
                   </div>
-                  <div className="mt-1.5 empty:hidden flex flex-wrap items-center gap-1">{other && <OtherTag m={other} />}<StockTags row={row} stock={stockOf(row)} onPrep={() => setPrepRow(row)} /><KindTags row={row} insMap={insMap} onOpen={() => setInsRow(row)} /></div>
+                  <div className="mt-1.5 empty:hidden flex flex-wrap items-center gap-1">{other && <OtherTag m={other} />}<StockTags row={row} stock={stockOf(row)} chip={chip} onRepairs={() => setDraftRow(row)} onPrep={() => setPrepRow(row)} /><KindTags row={row} insMap={insMap} onOpen={() => setInsRow(row)} /></div>
                 </div>
                 {(contact || row.주소) && (
                   <div className="flex flex-col gap-1 text-sm text-muted-foreground">
@@ -845,6 +851,7 @@ export default function OperationsDashboard() {
           onBuyerChange={(buyer) => setDeliver((d) => (d ? { ...d, buyer } : d))}
           onComplete={completeDelivery}
           busy={isMarking}
+          onRepairs={repairInfo(deliver.row).chip?.ask ? () => { setDraftRow(deliver.row); setDeliver(null); } : undefined}
         />
       )}
 
@@ -885,7 +892,7 @@ export default function OperationsDashboard() {
           open={!!draftRow}
           onClose={() => setDraftRow(null)}
           row={draftRow}
-          onTransferToRepair={(prefill) => void transferToRepair(prefill)}
+          onTransferToRepair={(prefill) => void repairInput.transfer(prefill)}
           onOpenInsurance={() => { setInsRow(draftRow); setDraftRow(null); }}
         />
       )}
@@ -897,17 +904,7 @@ export default function OperationsDashboard() {
         onChanged={refresh}
       />
 
-      <RepairInputModal
-        open={repairModalOpen}
-        onOpenChange={(v) => { setRepairModalOpen(v); if (!v) setRepairMachine(null); }}
-        machineId={repairMachine?.id}
-        machineName={repairMachine?.name}
-        draftPrefill={draftPrefill}
-        onDraftFinalized={(draftId) => {
-          finalizeDraft.mutate(draftId);
-          setDraftPrefill(null);
-        }}
-      />
+      {repairInput.dialog}
 
     </div>
   );

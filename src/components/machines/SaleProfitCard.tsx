@@ -60,7 +60,7 @@ export function SaleProfitCard({ machine, history, repairs, canEdit, canFixDate 
   if (!show) return null;
 
   const stockRepairs = (repairs ?? []).filter((r) => r.stock_repair);
-  const bySale = groupStockRepairs(sales, stockRepairs);
+  const bySale = groupStockRepairs(history, stockRepairs);
   const name = machine.model_name ?? "기계";
 
   const block = (o: {

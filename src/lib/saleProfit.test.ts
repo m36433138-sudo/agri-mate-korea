@@ -105,20 +105,33 @@ describe("재고 수리 → 판매 원가", () => {
   });
 
   it("수리일과 같거나 뒤인 가장 이른 판매로, 판매 뒤 수리는 재고 원가(null)로", () => {
-    const sales = activeSales([H("s1", "sale", "2026-02-01"), H("t1", "trade_in", "2026-05-01"), H("s2", "sale", "2026-08-01")]);
-    expect(stockRepairSale(sales, "2026-01-20")?.id).toBe("s1");
-    expect(stockRepairSale(sales, "2026-02-01")?.id).toBe("s1");
-    expect(stockRepairSale(sales, "2026-06-10")?.id).toBe("s2");
-    expect(stockRepairSale(sales, "2026-09-01")).toBeNull();
-    const g = groupStockRepairs(sales, [Rp("a", "2026-06-10"), Rp("b", "2026-01-05"), Rp("c", "2026-09-01")]);
+    const history = [H("s1", "sale", "2026-02-01"), H("t1", "trade_in", "2026-05-01"), H("s2", "sale", "2026-08-01")];
+    const on = (repair_date: string) => stockRepairSale(history, { repair_date })?.id ?? null;
+    expect(on("2026-01-20")).toBe("s1");
+    expect(on("2026-02-01")).toBe("s1");
+    expect(on("2026-06-10")).toBe("s2");
+    expect(on("2026-09-01")).toBeNull();
+    const g = groupStockRepairs(history, [Rp("a", "2026-06-10"), Rp("b", "2026-01-05"), Rp("c", "2026-09-01")]);
     expect(g.get("s1")?.map((r) => r.id)).toEqual(["b"]);
     expect(g.get("s2")?.map((r) => r.id)).toEqual(["a"]);
     expect(g.get(null)?.map((r) => r.id)).toEqual(["c"]);
   });
 
   it("반납된 판매는 건너뛴다 (수리는 다음 판매로)", () => {
-    const sales = activeSales([H("s1", "sale", "2026-02-01"), H("x", "return", "2026-02-10"), H("s2", "sale", "2026-04-01")]);
-    expect(stockRepairSale(sales, "2026-01-15")?.id).toBe("s2");
+    const history = [H("s1", "sale", "2026-02-01"), H("x", "return", "2026-02-10"), H("s2", "sale", "2026-04-01")];
+    expect(stockRepairSale(history, { repair_date: "2026-01-15" })?.id).toBe("s2");
+  });
+
+  it("같은 날 팔았다가 다시 들여온 기계: 들여온 뒤 적은 수리는 지금 재고로, 그전에 적은 수리는 그 판매로", () => {
+    const at = (t: string) => `2026-12-28T${t}:00.000000+00:00`;
+    const history: HistoryEvent[] = [
+      { id: "s1", event_type: "sale", event_date: "2026-12-28", created_at: at("01:00"), price: 1 },
+      { id: "t1", event_type: "trade_in", event_date: "2026-12-28", created_at: at("01:01"), price: null },
+    ];
+    expect(stockRepairSale(history, { repair_date: "2026-12-28", created_at: at("09:00") })).toBeNull();
+    expect(stockRepairSale(history, { repair_date: "2026-12-28", created_at: at("00:30") })?.id).toBe("s1");
+    // 팔기 전날 한 수리를 늦게 적었으면 그 판매 원가다
+    expect(stockRepairSale(history, { repair_date: "2026-12-27", created_at: at("09:00") })?.id).toBe("s1");
   });
 });
 

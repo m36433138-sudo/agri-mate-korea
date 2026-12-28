@@ -21,6 +21,10 @@ import { cn } from "@/lib/utils";
 import { sameName } from "@/lib/boardRepairMatch";
 import { defaultPartInsurance, generalPartsForRepair, isSent, splitCost, unsentInsuranceParts, workKinds } from "@/lib/boardInsurance";
 import { sendPartsToInsurance } from "./boardInsuranceData";
+import { draftHasContent } from "@/lib/stockRepairs";
+import { useBoardMachine } from "./StockMachineField";
+import { StockRepairPanel } from "./StockRepairPanel";
+import { useStockRepairs } from "./stockRepairData";
 
 interface Props {
   open: boolean;
@@ -63,6 +67,12 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpe
   const [operatingHours, setOperatingHours] = useState<number | null>(null);
   const [technician, setTechnician] = useState(row.수리기사 || "");
   const [draggedPartIndex, setDraggedPartIndex] = useState<number | null>(null);
+  // 재고 기계 작업: 어느 화면에서 적었든 이 기계에 올라간 수리를 위에 같이 보여 준다
+  const { repairs: stockRepairs, isLoading: stockLoading } = useStockRepairs(open && row._machineId ? [row._machineId] : []);
+  const machineRepairs = row._machineId ? stockRepairs.get(row._machineId) ?? [] : [];
+  const { data: machine } = useBoardMachine(open ? row._machineId : null);
+  // 올라간 수리가 있으면 적던 내용이 있을 때만 아래 적는 칸을 펼친다
+  const [writing, setWriting] = useState(false);
 
   const [newPartName, setNewPartName] = useState("");
   const [newPartCode, setNewPartCode] = useState("");
@@ -95,6 +105,7 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpe
         });
       }
       const existing = st.kind === "stale" ? null : found;
+      setWriting(draftHasContent(existing));
       if (existing) {
         setDraft(existing);
         setParts(existing.parts || []);
@@ -385,19 +396,44 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpe
     </div>
   );
 
+  /** 이 기계에 올라간 수리 (재고 기계 작업). 있으면 적는 칸은 접어 둔다 */
+  const recorded = machineRepairs.length > 0;
+  /** 이미 올린 것과 다른 수리를 이 기계에 하나 더: 적던 내용 없이 수리 등록 창을 연다 */
+  const addAnother = onTransferToRepair && row._machineId ? () => {
+    onTransferToRepair({ technician, operatingHours: operatingHours ?? undefined, machineId: row._machineId, branch: row._branch, sourceLabel: "작업현황판 재고" });
+    onClose();
+  } : undefined;
+  const panel = recorded && (
+    <StockRepairPanel row={row} repairs={machineRepairs} draft={state.kind === "stale" ? null : draft} parts={parts} technician={technician} hours={operatingHours}
+      used={machine?.machine_type === "중고기계"} onChanged={() => void loadDraft()} onAdd={addAnother} />
+  );
+  // 확인한 수리가 이 기계 기록에 있으면 「이미 올렸어요」 안내 대신 기록을 바로 보여 준다
+  const linkedHere = state.kind === "converted" && machineRepairs.some((r) => r.id === state.repairId);
+  const folded = recorded && !writing && (state.kind === "none" || state.kind === "open");
+
   return (
     <>
     <Dialog open={open} onOpenChange={(value) => !value && onClose()}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto [&>*]:min-w-0">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Wrench className="h-5 w-5" />
+          <DialogTitle className="flex items-center gap-2 text-left">
+            <Wrench className="h-5 w-5 shrink-0" />
             수리 내역 — {row.손님성명}
           </DialogTitle>
+          {row._machineId && <p className="text-left text-sm text-muted-foreground">{[row.기계, row.품목, row.제조번호].filter(Boolean).join(" · ")}</p>}
         </DialogHeader>
 
-        {loading ? (
+        {!loading && panel}
+        {!loading && row._machineId && !recorded && !stockLoading && !locked && (
+          <p className="rounded-xl bg-muted/60 px-3 py-2 text-xs text-muted-foreground">이 기계에 올라간 수리 기록은 아직 없어요. 여기 적고 「수리이력으로 전환」을 누르거나, 수리이력·중고기계에서 바로 적어도 이 창에 같이 보여요.</p>
+        )}
+
+        {loading || (row._machineId && stockLoading) ? (
           <div className="py-8 text-center text-muted-foreground">불러오는 중...</div>
+        ) : linkedHere ? (unsentIns.length > 0 && insuranceBanner) : folded ? (
+          <button type="button" onClick={() => setWriting(true)} className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed text-sm text-muted-foreground hover:text-foreground">
+            <Package className="h-4 w-4" />가져간 부품·메모 적어 두기
+          </button>
         ) : state.kind === "converted" || state.kind === "legacy" ? (
           <div className="space-y-3">
             <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm space-y-1">
@@ -445,6 +481,7 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpe
           </div>
         ) : (
           <div className="space-y-4">
+            {recorded && <p className="border-t pt-3 text-sm font-bold">현황판에 적어 둔 내용 <span className="font-normal text-muted-foreground">(아직 수리이력에 안 올림)</span></p>}
             {insuranceBanner}
             {state.kind === "stale" && (
               <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
@@ -681,7 +718,7 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpe
               {sending ? "넣는 중..." : `보험 견적에 넣기 (${unsentIns.length})`}
             </Button>
           )}
-          {onTransferToRepair && draft && state.kind === "open" && kinds.general && (
+          {onTransferToRepair && draft && state.kind === "open" && kinds.general && !folded && (
             <Button
               variant="secondary"
               onClick={() => {
@@ -701,7 +738,9 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpe
                   parts: kinds.insurance ? generalPartsForRepair(parts) : partsForRepair(parts),
                   // 재고 기계 작업: 손님 없이 이 기계로 (재고 수리 — 청구 없음)
                   ...(row._machineId ? { machineId: row._machineId, sourceLabel: "작업현황판 재고" } : {}),
+                  branch: row._branch,
                 };
+                if (recorded && !confirm(`이 기계에는 이미 올라간 수리가 있어요.\n같은 수리면 취소하고 위에서 「맞아요, 확인했어요」를 눌러 주세요.\n\n다른 수리로 하나 더 올릴까요?`)) return;
                 const unchecked = uncheckedCount(parts);
                 if (unchecked > 0 && !confirm(`확인 안 한 부품 ${unchecked}개는 다 들어간 것으로 넘길까요?`)) return;
                 const back = leftoverText(parts);
@@ -712,10 +751,10 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpe
               disabled={loading}
             >
               <ArrowRightCircle className="h-4 w-4 mr-1" />
-              {mixed ? "일반 수리만 수리이력으로" : "수리이력으로 전환"}
+              {mixed ? "일반 수리만 수리이력으로" : recorded ? "다른 수리로 올리기" : "수리이력으로 전환"}
             </Button>
           )}
-          {!locked && <Button onClick={handleSave} disabled={saving || loading}>
+          {!locked && !folded && <Button onClick={handleSave} disabled={saving || loading}>
             <Save className="h-4 w-4 mr-1" />
             {saving ? "저장 중..." : "임시 저장"}
           </Button>}

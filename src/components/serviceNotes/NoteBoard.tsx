@@ -22,7 +22,7 @@ import { NoteDetail } from "./NoteDetail";
 import { PageCrop } from "./NotePicture";
 import { Bits } from "./NoteText";
 import { FoundLine, KindTag } from "./ServiceNotes";
-import { useBookNotes, usePageFiles } from "./serviceNoteData";
+import { useBookNotes, useFilledBooks, usePageFiles } from "./serviceNoteData";
 
 const STEP = 40;
 /** 이 탭은 배선을 보러 오는 곳이라 배선 · 유압이 먼저 */
@@ -52,9 +52,10 @@ export default function NoteBoard({ book, onBook, diagrams, onOpen }: Props) {
     setParams((q) => { const next = new URLSearchParams(q); next.delete("na"); next.delete("n"); return next; }, { replace: true });
     onBook(b);
   };
+  const { data: filled } = useFilledBooks();
   return (
     <div className="space-y-3">
-      <FilterChips wrap label="기종" value={book} onChange={change} options={Object.entries(NOTE_BOOKS).filter(([, b]) => !b.of).map(([value, b]) => ({ value, label: b.models }))} />
+      <FilterChips wrap label="기종" value={book} onChange={change} options={Object.entries(NOTE_BOOKS).filter(([key, b]) => !b.of && (filled ? filled.has(key) : key !== "yt470") || key === book).map(([value, b]) => ({ value, label: b.models }))} />
       <BookNotes key={book} book={book} diagrams={diagrams} onOpen={onOpen} />
     </div>
   );

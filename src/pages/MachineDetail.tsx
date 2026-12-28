@@ -45,6 +45,7 @@ import { MachineModelField } from "@/components/machines/MachineModelField";
 import { MachineKeyNumber } from "@/components/machines/MachineKeyNumber";
 import { MachineStorageLocation } from "@/components/machines/StorageLocation";
 import { MachineBoardReservation } from "@/components/operations/BoardReservation";
+import { MachineBoardWork } from "@/components/operations/MachineBoardWork";
 import { classificationChoices, classificationLabel } from "@/lib/machineModels";
 
 const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "존디어", "펜트", "도이치바", "기타"];
@@ -176,6 +177,7 @@ export default function MachineDetail() {
               {machine.status === "재고중" && <MachineStorageLocation machineId={machine.id} value={(machine as any).storage_location} />}
               {/* 작업현황판에서 출고 준비 중이면 누구에게 나갈지 (판매 처리는 출고할 때) */}
               {machine.status === "재고중" && <MachineBoardReservation machineId={machine.id} />}
+              {machine.status === "재고중" && machine.machine_type === "중고기계" && <MachineBoardWork machineId={machine.id} storageLocation={(machine as { storage_location?: string | null }).storage_location} hideWhenOn className="mt-2 h-9 print:hidden" />}
               <LastModifiedInfo
                 updatedBy={(machine as any).updated_by}
                 updatedAt={(machine as any).updated_at}
