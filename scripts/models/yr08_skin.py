@@ -16,6 +16,7 @@ WHITE, RED, WINE = (0.90, 0.905, 0.90), (0.66, 0.035, 0.075), (0.56, 0.04, 0.115
 NAVY, BLACK, COAT, FRAME = (0.175, 0.195, 0.225), (0.085, 0.09, 0.10), (0.13, 0.135, 0.15), (0.20, 0.21, 0.24)
 CHROME, STEEL, GREY, ALU = (0.78, 0.785, 0.79), (0.68, 0.70, 0.73), (0.74, 0.76, 0.77), (0.80, 0.81, 0.79)
 LED, SMOKE, ORANGE, GOLD = (0.95, 0.96, 0.97), (0.27, 0.30, 0.29), (0.93, 0.48, 0.10), (0.80, 0.70, 0.42)
+IRON, YELLOW, TYRE = (0.30, 0.325, 0.36), (0.96, 0.76, 0.08), (0.12, 0.125, 0.13)
 SIX = S.N == 6
 
 
@@ -68,7 +69,7 @@ class Shell:
 
     def at(self, u, v):
         u, v = np.broadcast_arrays(np.asarray(u, float), np.asarray(v, float))
-        shape, u, v = u.shape, u.ravel(), v.ravel()
+        shape, side, u, v = u.shape, np.where(u.ravel() < 0, -1.0, 1.0), np.abs(u.ravel()) if self.even else u.ravel(), v.ravel()
         out = np.zeros((len(u), 3))
         rows = []
         for r in self.q:
@@ -79,6 +80,8 @@ class Shell:
         rows = np.array(rows)
         for j in range(len(u)):
             lo, hi = self.slope(rows[:, j], self.vs, self.fold); out[j] = self.along(rows[:, j], self.vs, v[j:j + 1], lo, hi)[0]
+        if self.even:
+            out[:, 2] *= side
         return out.reshape(*shape, 3)
 
     def normal(self, u, v, e=0.04):
@@ -138,7 +141,7 @@ def sheet(shell, a, b, color, up=0.0, m=30, n=12, deep=9.0, gap=0.02, roll="abse
     if lift is not None:
         h = h + lift(uv[..., 0], uv[..., 1])
     g = shell.put(uv[..., 0], uv[..., 1], h)
-    i, j = len(t) // 2, len(s) // 2
+    i, j = min(len(t) // 2, len(t) - 2), min(len(s) // 2, len(s) - 2)
     c = np.cross(g[i, j + 1] - g[i, j], g[i + 1, j] - g[i, j])
     r = surf(g if c @ shell.normal(*uv[i, j]) > 0 else g[::-1], lambda i, j: color)
     return both(r) if mirror else r
@@ -185,8 +188,8 @@ HOOD = Shell([
 
 EDGE = [(0.87, 1.05), (0.94, 1.49), (1.05, 1.88), (1.42, 2.65), (1.76, 3.5), (2.1, 4.3), (2.87, 5.01), (4.6, 4.97), (7.0, 4.76), (10.66, 4.72), (10.66, 6.2), (10.66, 7.57)]      # 빨간 판의 바깥 선
 RIDGE = [(0.70, 1.05), (0.70, 1.5), (0.71, 1.95), (0.74, 2.84), (0.77, 3.6), (0.74, 4.4), (0.76, 4.9), (0.79, 5.4), (0.85, 5.9), (0.95, 6.5), (1.1, 7.0), (1.25, 7.57)]          # 가운데 도드라진 곳의 능선
-FRONT = [(2.46, 1.03), (2.59, 1.6), (2.77, 2.18), (2.93, 2.73), (3.04, 3.27), (3.17, 3.81), (3.35, 4.12), (3.6, 4.28), (4.3, 4.14), (6.3, 4.07), (8.2, 3.98), (8.36, 3.75), (8.12, 2.14), (7.62, 0.95), (7.2, 0.36), (6.6, 0.03), (5.6, 0.03), (4.6, 0.03), (3.3, 0.05), (2.88, 0.5), (2.46, 1.03)]      # 흰 테의 바깥
-MOUTH = [(3.46, 1.01), (3.55, 1.47), (3.68, 2.0), (3.79, 2.55), (3.93, 2.98), (4.1, 3.12), (4.4, 3.2), (5.0, 3.23), (5.8, 3.24), (6.8, 3.22), (7.72, 3.15), (7.68, 2.9), (7.3, 1.95), (6.85, 0.92), (6.6, 0.55), (6.2, 0.33), (5.4, 0.29), (4.7, 0.28), (3.86, 0.30), (3.62, 0.66), (3.46, 1.01)]     # 바람구멍
+FRONT = [(2.46, 1.03), (2.59, 1.6), (2.77, 2.18), (2.93, 2.73), (3.04, 3.27), (3.17, 3.81), (3.35, 4.12), (3.6, 4.28), (4.3, 4.14), (6.3, 4.07), (7.95, 4.01), (8.24, 3.86), (8.31, 3.55), (8.12, 2.14), (7.62, 0.95), (7.2, 0.36), (6.6, 0.03), (5.6, 0.03), (4.6, 0.03), (3.3, 0.05), (2.88, 0.5), (2.46, 1.03)]      # 흰 테의 바깥
+MOUTH = [(3.46, 1.01), (3.55, 1.47), (3.68, 2.0), (3.79, 2.55), (3.93, 2.98), (4.1, 3.12), (4.4, 3.2), (5.0, 3.23), (5.8, 3.24), (6.8, 3.22), (7.40, 3.19), (7.62, 3.13), (7.68, 2.96), (7.3, 1.95), (6.85, 0.92), (6.6, 0.55), (6.2, 0.33), (5.4, 0.29), (4.7, 0.28), (3.86, 0.30), (3.62, 0.66), (3.46, 1.01)]     # 바람구멍
 
 
 def lamp():
@@ -207,7 +210,7 @@ def lamp():
 
 def bonnet():
     keep = lambda q, k0, k1: q[k0:k1]
-    out = [surf(HOOD.put(*np.meshgrid(np.linspace(-10.7, 10.7, 70), np.linspace(0, 7.6, 30)), -13.0), lambda i, j: BLACK)]
+    out = [surf(HOOD.put(*np.meshgrid(np.linspace(-10.7, 10.7, 40), np.linspace(0, 7.6, 16)), -30.0), lambda i, j: BLACK)]
     rise = lambda u, v: 4.5 * np.clip((v - 2.7) / 0.9, 0, 1) ** 2 * (3 - 2 * np.clip((v - 2.7) / 0.9, 0, 1)) + 3.0 * np.clip((v - 6.30) / 0.16, 0, 1)
     spine = [(0, v) for _, v in RIDGE]
     out += [sheet(HOOD, spine, [(u - 0.05, v) for u, v in RIDGE], RED, 1.5, 54, 8, roll="se", gap=0.0, lift=rise), sheet(HOOD, [(u - 0.05, v) for u, v in RIDGE], RIDGE, RED, 1.5, 54, 2, roll="se", gap=0.0, across=[(0, 0), (1, 0)], lift=lambda u, v: 0 * u + rise(u, v) * np.linspace(1, 0, len(u))[:, None] + (3.0 * np.clip((v - 6.30) / 0.16, 0, 1)) * np.linspace(0, 1, len(u))[:, None]),
@@ -216,9 +219,376 @@ def bonnet():
     out.append(sheet(HOOD, [(0.93, 1.05), (1.0, 1.5), (1.12, 1.92), (1.32, 2.36), (1.80, 2.43), (2.45, 2.69), (2.70, 3.25), (2.80, 3.85), (2.86, 4.35), (3.0, 4.93), (4.4, 4.90), (8.42, 4.64)],
                      [(2.40, 1.05), (2.52, 1.55), (2.65, 2.0), (2.75, 2.35), (2.82, 2.6), (2.90, 2.9), (2.98, 3.3), (3.11, 3.8), (3.28, 4.16), (3.56, 4.35), (4.4, 4.21), (8.42, 4.05)], NAVY, 0, 60, 12, gap=0.0))
     out.append(sheet(HOOD, [(2.03, 0.02), (3.2, 0.02)], [(0.94, 0.985), (2.4, 0.985)], BLACK, 0, 16, 10, gap=0.0))
-    out.append(sheet(HOOD, [(6.75, 0.03), (7.3, 0.36), (7.72, 0.95), (8.22, 2.15), (8.47, 3.75), (8.5, 4.64)], [(10.6, 0.03), (10.6, 0.36), (10.6, 0.95), (10.6, 2.15), (10.6, 3.75), (10.6, 4.64)], NAVY, 0, 26, 10))
+    out.append(sheet(HOOD, [(6.75, 0.03), (7.3, 0.36), (7.72, 0.95), (8.22, 2.15), (8.47, 3.75), (8.5, 4.64)], [(10.6, 0.03), (10.6, 0.36), (10.6, 0.95), (10.6, 2.15), (10.6, 3.75), (10.6, 4.64)], NAVY, 0, 26, 10, lift=lambda u, v: -46.0 * np.clip((u - 8.55) / 0.5, 0, 1)))
     out.append(sheet(HOOD, FRONT, MOUTH, WHITE, 0, 110, 9, roll="", across=[(0, -8), (0.02, 2), (0.06, 6.5), (0.13, 9), (0.45, 11), (0.72, 10), (0.80, 6), (1, -15)]))
-    q = [(3.78, 0.30), (3.56, 0.66), (3.40, 1.0), (3.49, 1.47), (3.62, 2.0), (3.74, 2.55), (3.88, 3.0), (4.36, 3.24)], [(6.26, 0.33), (6.70, 0.66), (6.95, 1.0), (7.15, 1.47), (7.38, 2.0), (7.62, 2.55), (7.76, 3.0), (7.78, 3.18)]
-    out.append(sheet(HOOD, *q, (0.10, 0.115, 0.11), -17, 16, 8, roll=""))
-    out.append(lattice(HOOD, q[0] + q[1][::-1], -10, SMOKE))
+    q = [(3.72, 0.22), (3.50, 0.62), (3.36, 1.0), (3.45, 1.47), (3.58, 2.0), (3.69, 2.55), (3.82, 3.04), (4.30, 3.33)], [(6.40, 0.22), (6.78, 0.62), (7.05, 1.0), (7.25, 1.47), (7.48, 2.0), (7.70, 2.55), (7.86, 3.0), (7.88, 3.28)]
+    out.append(sheet(HOOD, *q, (0.10, 0.115, 0.11), -24, 16, 8, roll=""))
+    out.append(lattice(HOOD, q[0] + q[1][::-1], -19, (0.155, 0.165, 0.165), 0.125, 0.019))
     return out + lamp()
+
+
+# ══ 매끈한 판금 도구 ══════════════════════════════════════════════
+def toward(g, color, out):
+    """점 격자를 곡면으로. out(가운데에서 바깥을 가리키는 방향)을 보게 뒤집는다."""
+    g = np.asarray(g, float); i, j = min(g.shape[0] // 2, g.shape[0] - 2), min(g.shape[1] // 2, g.shape[1] - 2)
+    c = np.cross(g[i, j + 1] - g[i, j], g[i + 1, j] - g[i, j])
+    return surf(g if c @ np.asarray(out, float) > 0 else g[::-1], lambda i, j: color)
+
+
+def fold(line, section, color, side=1):
+    """위에서 본 선(x, z)을 따라 도는 접힌 판. section은 [(바깥으로, 높이)] 또는 선의 자리 s(0~1)를 받아 그것을 주는 함수. 법선 방향이 반대면 side=-1."""
+    q = np.asarray(line, float); d = np.gradient(q, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True)
+    n = np.c_[-d[:, 1], d[:, 0]] * side
+    k = np.r_[0, np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]; k /= k[-1]
+    sec = np.array([section(s) if callable(section) else section for s in k], float)      # 자리 × 점 × 2
+    g = np.stack([q[:, None, 0] + n[:, None, 0] * sec[..., 0], sec[..., 1], q[:, None, 1] + n[:, None, 1] * sec[..., 0]], -1).transpose(1, 0, 2)
+    m, j = g.shape[0] // 2, len(q) // 2
+    return toward(g, color, (n[j, 0], 0.35, n[j, 1]))
+
+
+def flat(points, y, color):
+    """위를 보는 얇은 판 (볼록한 윤곽)."""
+    q = np.array([(x, y, z) for x, z in points], float); c = q.mean(0)
+    p = np.vstack([c, q]); n = len(q); t = [(0, i + 1, (i + 1) % n + 1) for i in range(n)]
+    if np.cross(p[t[0][1]] - c, p[t[0][2]] - c)[1] < 0:
+        t = [(a, b2, b1) for a, b1, b2 in t]
+    return Raw(p, np.tile((0, 1.0, 0), (len(p), 1)), color, t)
+
+
+def pad(x0, x1, y0, y1, z0, z1, color, r=16, tol=1.2):
+    """모서리를 둥글린 폭신한 덩어리."""
+    return rbox(x0, x1, y0, y1, z0, z1, r, color, None, tol, 0.6)
+
+
+def ribbon(points, w, h, color, up=(0, 1, 0)):
+    """길을 따라 굽는 납작한 띠 (w 너비, h 두께)."""
+    q = np.asarray(points, float); d = np.gradient(q, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True)
+    s = np.cross(d, up); s /= np.linalg.norm(s, axis=1, keepdims=True); v = np.cross(s, d); out = []
+    c = [q - s * w / 2 - v * h / 2, q + s * w / 2 - v * h / 2, q + s * w / 2 + v * h / 2, q - s * w / 2 + v * h / 2]
+    for k in range(4):
+        a, b = c[k], c[(k + 1) % 4]; m = (a + b) / 2 - q; out.append(toward(np.array([a, b]), color, m[len(q) // 2]))
+    for e, sgn in ((0, -1), (-1, 1)):
+        f = np.array([[c[0][e], c[1][e]], [c[3][e], c[2][e]]]); out.append(toward(f, color, d[e] * sgn))
+    return join(*out)
+
+
+# ══ 조작패널 · 핸들 · 레버 ═════════════════════════════════════════
+HUB, TILT = np.array([-20.0, 1485.0, 0.0]), math.radians(20.6)
+AX = np.array([math.sin(TILT), math.cos(TILT), 0.0])
+
+
+def dash():
+    """본네트 위 끝에서 이어지는 빨간 테, 그 안에 내려앉은 검은 판, 앞쪽 뚜껑, 스위치 무리, 컵 자리."""
+    u = np.linspace(0, 10.7, 26); top = HOOD.at(u, np.full(len(u), 7.6))
+    side = np.vstack([top[:, [0, 2]], curve([(44, 240, 0), (74, 206, 0), (92, 140, 0), (98, 60, 0), (99, 0, 0)], 22)[1:, :2]])
+    lift = lambda x: 1374.0 - 0.141 * (x + 296.0)
+    def ring(points, c, close=False):      # (안으로, 위로)
+        q = side; d = np.gradient(q, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True); n = np.c_[d[:, 1], -d[:, 0]]
+        if ((q - q.mean(0) * (1, 0.5)) * n).sum(1).mean() > 0:
+            n = -n
+        n[0] = (1, 0); n[-1] = (-1, 0)
+        g = np.array([np.c_[q[:, 0] + n[:, 0] * a, lift(q[:, 0]) + h, q[:, 1] + n[:, 1] * a] for a, h in points])
+        j = 8; c0 = np.cross(g[1, j + 1] - g[1, j], g[2 if len(points) > 2 else 1, j] - g[1 if len(points) > 2 else 0, j])
+        return both(surf(g if c0[1] > 0 or (abs(c0[1]) < 1 and c0 @ (-n[j, 0], 0, -n[j, 1]) > 0) else g[::-1], lambda i, j: c))
+    out = [ring([(1, 0), (4, 4), (10, 6), (36, 3), (42, -1), (45, -8), (46, -30)], RED), ring([(44, -24), (90, -26), (170, -26), (235, -26)], COAT)]
+    rear = side[len(top) - 3:]      # 뒤를 감싸 내려가는 면
+    k = np.array([(0, 0), (3, -8), (0, -40), (-2, -44), (-10, -52), (-34, -120), (-64, -210)], float)
+    d = np.gradient(rear, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True); n = np.c_[-d[:, 1], d[:, 0]]; n = n if n[-1, 0] > 0 else -n
+    g = np.array([np.c_[rear[:, 0] + n[:, 0] * a, lift(rear[:, 0]) + h, rear[:, 1] + n[:, 1] * a] for a, h in k])
+    out += [both(toward(g[:4], RED, (1, 0.2, 0.3))), both(toward(g[3:], COAT, (1, -0.2, 0.3)))]
+    on = lambda r: join(r).turn((0, 0, 1), -8.0, (-296, 0, 0)).move(0, 1374 - 24, 0)      # 높이 0 = 검은 판
+    lid = [pad(-262, -118, 2, 24, -118, 118, COAT, 9), *[block(-246, -132, 22, 31, z - 5, z + 5, COAT, 3) for z in (-58, 0, 58)]]
+    cup = [spin([(46, 0), (46, 10), (40, 13), (35, 10), (34, -26), (0, -26)][::-1][::-1], COAT, (-196, 0, 176), (0, 1, 0), 26, True)]
+    GRN, LCD = (0.10, 0.36, 0.24), (0.30, 0.36, 0.38)
+    meter = [pad(-96, 52, 0, 16, -132, 128, COAT, 7), block(-72, -20, 15, 18, -96, 40, LCD), block(4, 38, 15, 18, -112, 108, GRN), block(-76, -18, 15, 18, 60, 116, GRN), *[drum(11, 17, 27, COAT, (21, 0, z), (0, 1, 0), 14, 2) for z in (-88, -46, -4)], drum(16, 17, 32, ORANGE, (21, 0, 42), (0, 1, 0), 18, 3), drum(16, 17, 30, COAT, (-46, 0, 88), (0, 1, 0), 18, 3), drum(13, 17, 28, RED, (21, 0, 84), (0, 1, 0), 16, 3)]
+    pods = [both(pad(-88, 30, 0, 12, 142, 204, COAT, 6)), block(-74, 14, 11, 14, 152, 194, GRN), block(-74, 14, 11, 14, -194, -152, GRN), *[drum(10, 12, 22, COAT, (x, 0, z), (0, 1, 0), 14, 2) for x in (-54, -8) for z in (-172, 172)]]
+    knob = [drum(8, 8, 58, STEEL, (12, 0, -196), (0, 1, 0), 10), spin([(0, 52), (13, 54), (18, 66), (15, 80), (0, 86)], GOLD, (12, 0, -196), (0, 1, 0), 16, True)]
+    return out + [on([*lid, *cup, *meter, *pods, *knob])]
+
+
+def handle():
+    """핸들: 손잡이 테, 가운데 넓은 뚜껑, 좌우의 납작한 살 둘과 아래 살."""
+    e = np.cross(AX, (0, 0, 1)); e = e if e[0] > 0 else -e      # 운전석 쪽
+    out = [ringed(188, 15, COAT, HUB, AX, 56, 12)]
+    for a, b, w in ((np.array([0, 0, 1.0]), 0.18, 40), (np.array([0, 0, -1.0]), 0.18, 40), (e, 0, 52)):
+        d = a + e * b; d /= np.linalg.norm(d); t = np.linspace(0, 1, 9)
+        q = np.array([HUB + d * (34 + 148 * k) - AX * (30 * math.cos(k * math.pi / 2) ** 1.4 + 2) for k in t]); s = np.cross(d, AX)
+        for up in (1, -1):
+            r = [q + s * (w / 2 * (1 - 0.28 * math.sin(k_ * math.pi)) if False else w / 2) * j + AX * up * h for j, h in ((-1, 0), (-0.8, 6), (0, 8), (0.8, 6), (1, 0))]; out.append(toward(np.array(r), COAT, AX * up))
+    cap = lambda k, h: [(k * 62 * math.copysign(abs(math.cos(a)) ** 0.8, math.cos(a)), h, k * 86 * math.copysign(abs(math.sin(a)) ** 0.8, math.sin(a))) for a in np.linspace(0, 2 * math.pi, 29)]
+    m = np.stack([e, AX, np.cross(e, AX)], 0); g = np.array([cap(k, h) for k, h in ((0.86, -52), (1.0, -40), (1.0, -26), (0.93, -14), (0.7, -8), (0.35, -5), (0.02, -4))]) @ m + HUB
+    c = np.cross(g[2, 8] - g[2, 7], g[3, 7] - g[2, 7]); out.append(surf(g if c @ (g[2, 7] - HUB) > 0 else g[::-1], lambda i, j: COAT))
+    out.append(spin([(0, 0), (22, 0), (25, -1), (27, -4)][::-1], RED, HUB - AX * 3.5, AX, 24, True))
+    return out
+
+
+def shaft():
+    base = HUB - AX * 175
+    return [tube([HUB - AX * 330, HUB - AX * 46], 12, STEEL, 0, 14), spin([(54, 0), (50, 14), (34, 40), (29, 64), (24, 88), (0, 90)], COAT, base - AX * 6, AX, 22, True), *[drum(6, -26, 26, GOLD, HUB - AX * k, (0, 0, 1), 10) for k in (318, 296)]]
+
+
+def column():
+    foot, head = np.array([-126.0, 716, 0]), HUB - AX * 330
+    return [tube([foot, (-122, 960, 0), head], 30, FRAME, 200, 16), rbox(-190, -60, 706, 726, -62, 62, 8, FRAME, "|Y"), drum(48, 590, 706, (0.62, 0.65, 0.67), (-126, 0, 0), (0, 1, 0), c=5), block(-150, -118, 780, 940, -95, 95, FRAME, 4),
+            *[bar((-134, 730, s * 50), (-104, 1180, s * 78), 8, 34, FRAME, (0, 0, 1)) for s in (1, -1)], block(-150, -70, 1168, 1180, -90, 90, FRAME, 3), *[hexbolt((x, 726, z), (0, 1, 0), 9, 8) for x in (-172, -78) for z in (-44, 44)]]
+
+
+def shiftlever():
+    """핸들 왼쪽의 주변속레버: 홈이 난 판에서 나와 앞으로 눕는 주황 손잡이."""
+    grip = curve([(-92, 1378, 232), (-150, 1392, 262), (-206, 1384, 286), (-248, 1366, 300)], 14)
+    return [sweep(grip, np.interp(np.linspace(0, 1, len(grip)), [0, 0.15, 0.6, 0.9, 1], [8, 15, 19, 17, 9]), ORANGE, 14), tube([(-70, 900, 214), (-66, 1240, 214), (-86, 1372, 228)], 8, STEEL, 60, 10), rbox(-150, 20, 1318, 1330, 196, 236, 5, COAT, "|Y"), block(-140, 10, 1329, 1333, 210, 222, BLACK),
+            block(-100, -40, 860, 912, 184, 220, FRAME, 4), drum(12, 178, 234, STEEL, (-70, 886, 0), n=14), tube([(-70, 870, 210), (-80, 620, 204), (120, 600, 164)], 6, STEEL, 30, 8), *[drum(10, 196, 218, STEEL, c, n=10) for c in ((-70, 870, 0), (-80, 622, 0))]]
+
+
+def handlever():
+    return [tube([(-40, 1110, -216), (-20, 1300, -226), (6, 1392, -238)], 6, STEEL, 60, 10), spin([(0, 0), (12, 2), (17, 16), (14, 34), (0, 40)], ORANGE, (6, 1386, -238), (0.15, 1, -0.1), 16, True), polyz([(-60, 1090), (-60, 1132), (-24, 1140), (-20, 1090)], -224, -216, STEEL, 5),
+            tube([(-44, 1100, -212), (-120, 1040, -190), (-240, 960, -120), (-300, 900, -60)], 4, BLACK, 60, 6)]
+
+
+# ══ 발판 ═══════════════════════════════════════════════════════════
+FLOOR, STAGE = 821.0, 1046.0                         # 앞 발판과 의자 뒤 높은 판의 높이
+NOSE = curve([(-880, 0, 0), (-878, 130, 0), (-868, 245, 0), (-827, 375, 0), (-764, 492, 0), (-694, 584, 0), (-640, 624, 0), (-560, 636, 0), (-430, 637, 0), (-300, 636, 0)], 54)[:, :2]
+WALL = curve([(352, 0, 0), (352, 160, 0), (354, 300, 0), (374, 374, 0), (430, 448, 0), (520, 546, 0), (606, 640, 0), (664, 684, 0), (740, 694, 0), (905, 694, 0)], 60)[:, :2]
+LIP = [(-70, -8), (-34, -2), (-14, 0), (-5, -4), (0, -13), (3, -42), (5, -82), (4, -122), (0, -138), (-6, -143), (-15, -141), (-17, -118)]
+
+
+def apron():
+    """앞을 감싸는 흰 치마: 위 모서리가 둥글게 접히고 아래가 안으로 말린다."""
+    out = [fold(NOSE, [(a, FLOOR + h) for a, h in LIP], WHITE)]
+    side = [(-290, 636), (-100, 636), (200, 636), (352, 636)]
+    low = [(-70, -8), (-34, -2), (-14, 0), (-5, -4), (0, -13), (1, -34), (0, -58), (-4, -68), (-12, -70), (-14, -58)]
+    out.append(fold(np.array(side, float), [(a, FLOOR + h) for a, h in low], WHITE))
+    out += [polyz([(-304, FLOOR - 140), (-304, FLOOR - 4), (-298, FLOOR - 4), (-298, FLOOR - 140)], 560, 634, WHITE), polyz([(-290, FLOOR - 68), (-290, FLOOR - 4), (-284, FLOOR - 4), (-284, FLOOR - 68)], 560, 634, WHITE)]
+    return out
+
+
+def grid_floor():
+    """바닥: 흰 판, 옆 앞의 살창, 발 놓는 자리의 빨간 매트."""
+    out = [polyy([(-812, 0), (-808, 180), (-772, 330), (-690, 490), (-600, 572), (-300, 574), (354, 574), (354, 0)], FLOOR - 16, FLOOR - 5, WHITE)]
+    out += [drum(r, FLOOR - 5.2, FLOOR - 4, FRAME, (x, 0, z), (0, 1, 0), 14) for x, z, r in ((-640, 392, 13), (-600, 432, 8), (-560, 392, 8), (-480, 420, 13), (-440, 470, 8), (-520, 520, 8), (-600, 520, 13), (-420, 540, 8), (-700, 420, 8), (-380, 400, 8))]
+    # 살창: 흰 틀 안에 앞뒤로 가는 살과 비스듬한 살
+    hole = [(-268, 424), (-268, 566), (326, 566), (326, 366), (-60, 366)]
+    inner = lambda x: float(np.interp(x, [-268, -60, 326], [424, 366, 366]))
+    out += [polyy(hole, FLOOR - 5, FLOOR - 3.6, BLACK)]
+    rim = [(*hole[i], *hole[(i + 1) % 5]) for i in range(5)]
+    out += [bar((a, FLOOR - 1, b), (c, FLOOR - 1, d), 12, 8, WHITE) for a, b, c, d in rim]
+    for z in (416, 466, 516):
+        x0 = -268 if z > 424 else float(np.interp(z, [366, 424], [-60, -268])); out.append(bar((x0, FLOOR - 1.4, z), (326, FLOOR - 1.4, z), 10, 7, WHITE))
+    for x in np.arange(-232, 300, 62):
+        a, b = float(x), float(min(x + 44, 326)); out.append(bar((a, FLOOR - 1.9, inner(a)), (b, FLOOR - 1.9, inner(a) + (566 - inner(a)) * (b - a) / 44), 9, 6, WHITE))
+    # 매트
+    mat = [(-96, 330), (-150, 296), (-150, 262), (-60, 258), (24, 206), (60, 96), (340, 96), (340, 346), (-30, 346)]
+    m = S.plate([(x, z) for x, z in mat], FLOOR - 6, FLOOR + 6, 14)
+    out.append(cad(S.soft(m, ">Y", 4), RED, 1.2, 0.6))
+    out += [ribbon([(x, FLOOR + 6.5, 106 if x > 60 else 214), (x + 26, FLOOR + 6.5, 226 if x > 60 else 276), (x, FLOOR + 6.5, 334)], 7, 5, WINE) for x in np.arange(-48, 300, 38)]
+    out += [ribbon([(x, FLOOR + 6.5, 232), (min(x + 330, 322), FLOOR + 6.5, 232)], 6, 5, WINE) for x in (0,)]
+    return out
+
+
+def pedestal():
+    """의자 밑의 흰 상자: 앞은 곧게 서고 옆은 비스듬히 벌어져 뒷바퀴 위로 넘어간다. 옆면에 빨간 무늬."""
+    sec = [(12, FLOOR - 6), (5, FLOOR - 1), (0, FLOOR + 10), (0, 900), (0, 960), (-1, 1004), (-5, 1024), (-13, 1038), (-26, STAGE - 1), (-60, STAGE)]
+    out = [fold(WALL, sec, WHITE)]
+    out += [polyy([(400, 0), (402, 250), (430, 372), (560, 520), (660, 632), (740, 650), (905, 650), (905, 0)], STAGE - 10, STAGE - 0.6, WHITE), block(899, 905, STAGE - 60, STAGE - 4, 0, 690, WHITE)]
+    out += [polyz([(740, 960), (740, STAGE - 6), (905, STAGE - 6), (905, 986)], 688, 693, WHITE)]
+    top, low = [(0.429, 940), (0.434, 948), (0.445, 952), (0.519, 965), (0.629, 982), (0.734, 994)], [(0.429, 836), (0.47, 836), (0.554, 838), (0.566, 888), (0.60, 924), (0.734, 990)]
+    k = np.linspace(0, 1, 22); a, b = pairs(top, low, k); t = np.linspace(0, 1, 6)[:, None, None]; uv = a * (1 - t) + b * t
+    out.append(toward(wall(uv[..., 0], uv[..., 1], 2.2), RED, (-0.7, 0, 0.7)))
+    # 환기구 두 줄, 가운데 뚜껑
+    out += [block(664 + 26 * k, 680 + 26 * k, STAGE - 1.2, STAGE + 0.6, z, z + 84, BLACK) for k in range(6) for z in (268, 366)]
+    out += [drum(8, STAGE - 1.2, STAGE + 1.5, FRAME, (x, 0, z), (0, 1, 0), 12) for x, z in ((590, 470), (850, 300), (850, 560), (700, 560))]
+    return out
+
+
+def wall(s, y, up=0.0):
+    """의자 밑 상자 옆면의 점: s는 앞에서부터의 길이(0~1)."""
+    k = np.r_[0, np.cumsum(np.linalg.norm(np.diff(WALL, axis=0), axis=1))]; k /= k[-1]
+    x, z = np.interp(s, k, WALL[:, 0]), np.interp(s, k, WALL[:, 1]); e = 0.01
+    d = np.stack([np.interp(np.asarray(s) + e, k, WALL[:, 0]) - np.interp(np.asarray(s) - e, k, WALL[:, 0]), np.interp(np.asarray(s) + e, k, WALL[:, 1]) - np.interp(np.asarray(s) - e, k, WALL[:, 1])], -1); d /= np.linalg.norm(d, axis=-1, keepdims=True)
+    return np.stack([x - d[..., 1] * up, np.asarray(y, float) * np.ones_like(x), z + d[..., 0] * up], -1)
+
+
+def hooks():
+    """치마 앞의 검은 걸이 셋."""
+    out = []
+    for z, up in ((-298, 0), (0, 26), (298, 0)):
+        x = float(np.interp(abs(z), NOSE[:30, 1], NOSE[:30, 0]))
+        out += [rbox(x - 15, x + 4, FLOOR - 150, FLOOR - 40 + up, z - 17, z + 17, 6, BLACK, "|X"), rbox(x - 24, x - 8, FLOOR - 146, FLOOR - 112, z - 21, z + 21, 5, BLACK), drum(7, -24, 24, STEEL, (x - 16, FLOOR - 128, z), (0, 0, 1), 10)]
+    return out
+
+
+def bumper():
+    """코 밑의 검은 뼈대: 양옆에서 내려와 가로지르는 굵은 관, 가운데의 가는 관, 작업등, 주름 호스, 밑판."""
+    out = [tube([(-560, 690, s * 652), (-800, 690, s * 652), (-812, 560, s * 640), (-812, 556, s * 250)], 14, BLACK, 74, 14) for s in (1, -1)]
+    out += [tube([(-690, 560, -196), (-846, 648, -196), (-846, 650, 60), (-836, 560, 318), (-700, 548, 330)], 11, BLACK, 60, 12)]
+    out += [block(-822, -806, 548, 668, z - 26, z + 26, FRAME, 3) for z in (-238, 306)] + [block(-816, -800, 640, 668, -260, 330, FRAME, 3), block(-816, -796, 548, 566, -264, 332, FRAME, 3)]
+    out += [polyz([(-800, 548), (-744, 486), (-500, 470), (-300, 480), (-300, 492), (-500, 484), (-740, 500), (-794, 556)], -150, 210, COAT), drum(13, 0, 10, CHROME, (-822, 612, 262), (-1, 0, 0), 18, 2), drum(6, 9, 13, BLACK, (-822, 612, 262), (-1, 0, 0), 12)]
+    out += [rbox(-852, -770, 604, 670, -470, -384, 8, COAT), rbox(-857, -851, 612, 662, -460, -394, 4, CHROME, "|X"), *[block(-859, -857, 616 + 11 * k, 619 + 11 * k, -458, -396, SMOKE) for k in range(4)], rbox(-836, -740, 616, 664, -380, -262, 6, BLACK)]
+    out.append(hose([(-700, 640, 344), (-770, 636, 372), (-790, 622, 440), (-760, 604, 520), (-660, 596, 560)], 40, BLACK, 16, 16, 40))
+    return out
+
+
+# ══ 의자 ═══════════════════════════════════════════════════════════
+def seat():
+    """앉는 자리와 등받이: 옆을 감싸는 테두리와 가로로 누빈 방석, 앞으로 뻗은 팔걸이."""
+    L, B = (0.125, 0.138, 0.148), (0.145, 0.158, 0.168)
+    cush = [pad(0, 424, 0, 76, -218, 218, L, 30), *[pad(14 + 74 * k, 86 + 74 * k, 44, 98, -150, 150, B, 17) for k in range(5)], both(pad(24, 414, 34, 112, 146, 226, L, 26)), pad(-14, 60, 18, 84, -196, 196, L, 26)]
+    back = [pad(0, 72, 0, 452, -206, 206, L, 30), *[pad(-24, 40, 20 + 76 * k, 94 + 76 * k, -140 + 5 * k, 140 - 5 * k, B, 17) for k in range(5)], both(pad(-40, 52, 24, 372, 134, 214, L, 26)), pad(-14, 60, 400, 462, -176, 176, L, 26)]
+    arm = [pad(-250, 36, -18, 20, 236, 284, L, 13), tube([(20, 0, 246), (40, -40, 240), (52, -120, 222)], 11, BLACK, 24, 10)]
+    lever = [tube([(420, 1104, -230), (380, 1104, -262)], 6, STEEL, 0, 8), rbox(330, 384, 1096, 1114, -272, -250, 6, ORANGE)]
+    return [join(*cush).turn((0, 0, 1), -5).move(262, 1156, 0), join(*back).turn((0, 0, 1), -11).move(606, 1172, 0), both(join(*arm).turn((0, 0, 1), 3).move(612, 1444, 0)), *lever]
+
+
+def rails():
+    y = 1108
+    return [block(300, 650, y, y + 20, -150, 150, FRAME, 5), both(rbox(290, 660, y - 22, y, 116, 150, 4, STEEL, "|X"), block(306, 672, y - 30, y - 20, 108, 158, FRAME)), tube([(262, y - 14, -110), (232, y - 18, -110), (232, y - 18, 110), (262, y - 14, 110)], 7, STEEL, 20, 8), polyz([(300, y + 20), (300, y + 44), (640, y + 26), (640, y + 20)], -140, 140, BLACK)]
+
+
+def suspension():
+    """의자를 받치는 뼈대: 접히는 다리와 고무 주름통."""
+    a, b = STAGE, 1080.0
+    return [both(block(330, 660, a - 1, a + 10, 118, 152, FRAME, 2), bar((350, a + 8, 134), (380, b + 2, 134), 34, 26, FRAME, (1, 0, 0)), bar((640, a + 8, 134), (610, b + 2, 134), 34, 26, FRAME, (1, 0, 0)), *[hexbolt((x, a + 10, 134), (0, 1, 0), 8, 7) for x in (420, 570)]),
+            *[rbox(400 - 6 * (k % 2), 590 + 6 * (k % 2), a + 1 + 10 * k, a + 10 + 10 * k, -88 - 6 * (k % 2), 88 + 6 * (k % 2), 4, BLACK, "|Y") for k in range(4)], bar((420, a + 24, -150), (420, a + 24, 150), 26, 10, FRAME)]
+
+
+# ══ 예비묘대 · 안테나 아치 ═════════════════════════════════════════
+PX, QX, PZ = -645.0, -225.0, 660.0                     # 앞 기둥, 뒤 기둥, 옆 자리
+SHELF = [1101, 1305, 1520, 1734][:3 if SIX else 4]
+PEAK = SHELF[-1] + 66
+
+
+def tray():
+    """예비묘판 한 장: 길게 난 살 사이가 비치고, 앞 양 모서리가 도드라진다. 바깥이 조금 높다. 놓는 자리(at)의 원점은 기둥 옆 안쪽 모서리."""
+    x0, x1, w = -350, 344, 388
+    r = [block(x0 + 16, x1 - 4, 0, 11, z, z + 23, RED, 2.5) for z in np.linspace(22, w - 45, 11)]
+    r += [block(x, x + 30, -7, 7, 14, w - 10, RED, 2) for x in (x0 + 12, -190, -12, 166, x1 - 32)]
+    r += [cad(S.soft(S.soft(S.box(x0, x1, -10, 26, w - 20, w), "|Y", 9), ">Y", 5), RED, 1.2, 0.6), cad(S.soft(S.box(x0, x1, -8, 20, 0, 18), ">Y", 5), RED, 1.2, 0.6), cad(S.soft(S.box(x1 - 18, x1, -8, 24, 4, w - 6), ">Y", 5), RED, 1.2, 0.6), block(x0, x0 + 18, -8, 12, 20, w - 20, RED, 2)]
+    big = cq.Workplane("YZ").polyline([(-14, w - 142), (30, w - 136), (58, w - 116), (58, w - 24), (40, w), (-14, w)]).close().extrude(128).translate((x0 - 16, 0, 0))
+    small = cq.Workplane("YZ").polyline([(-12, -2), (34, 0), (44, 12), (42, 52), (24, 74), (-12, 80)]).close().extrude(96).translate((x0 - 16, 0, 0))
+    r += [cad(S.soft(big, None, 8), RED, 1.2, 0.6), cad(S.soft(small, None, 7), RED, 1.2, 0.6)]
+    r += [ribbon([(x, -16, -30), (x, -14, w - 26)], 26, 9, WHITE, (1, 0, 0) if False else (0, 1, 0)) for x in (x0 + 274, x1 - 116)]
+    return [join(*r).turn((1, 0, 0), -8.5)]
+
+
+def trays():
+    out = [tube([(QX, 706, PZ), (QX, PEAK, PZ), (PX + 40, PEAK + 34, PZ), (PX + 6, PEAK + 60, PZ)], 16, WHITE, 90, 16), tube([(PX, 706, PZ), (PX, PEAK + 60, PZ)], 17, WHITE, 0, 16)]
+    out += [drum(22, y - 66, y - 18, WHITE, (x, 0, PZ), (0, 1, 0), 18, 4) for y in SHELF for x in (PX, QX)]
+    out += [polyz([(x - 14, y - 66), (x - 14, y - 26), (x + 24, y - 22), (x + 24, y - 60)], PZ + 16, PZ + 40, WHITE, 5) for y in SHELF for x in (PX, QX)]
+    out += [block(x - 46, x + 46, 688, 700, 560, 684, WHITE, 3) for x in (PX, QX)] + [drum(24, 698, 790, WHITE, (x, 0, PZ), (0, 1, 0), 18, 4) for x in (PX, QX)] + [hexbolt((x + k, 700, PZ + 2), (0, 1, 0), 8, 8) for x in (PX, QX) for k in (-34, 34)] + [hexbolt((x, y, PZ + 20), (0, 0, 1), 8, 10) for x in (PX, QX) for y in (724, 764)]
+    # 기둥을 타고 내려오는 전선과 묶음
+    out += [ringed(19, 3.5, BLACK, (PX, y, PZ), (0, 1, 0), 16, 6) for y in (940, 1420)]
+    return [both(*out)]
+
+
+def antenna():
+    """자율주행 안테나: 접히는 아치 위의 둥근 검은 상자, 관을 따라가는 전선."""
+    top, hinge = 2500.0, 2272.0
+    out = [both(tube([(PX, PEAK + 50, PZ), (PX, hinge - 10, PZ + 6)], 16, WHITE, 0, 16), tube([(PX - 44, hinge - 44, PZ + 10), (PX - 46, hinge + 70, PZ + 10), (PX - 70, top - 100, PZ - 34), (PX - 66, top, 392), (PX - 62, top + 8, 0)], 16, WHITE, 90, 16),
+                polyz([(PX - 74, hinge - 96), (PX + 22, hinge - 96), (PX + 30, hinge + 26), (PX - 6, hinge + 48), (PX - 74, hinge + 48)], PZ - 18, PZ - 12, WHITE, 8), polyz([(PX - 74, hinge - 96), (PX + 22, hinge - 96), (PX + 30, hinge + 26), (PX - 6, hinge + 48), (PX - 74, hinge + 48)], PZ + 26, PZ + 32, WHITE, 8),
+                *[drum(9, -24, 40, GOLD, (PX + x, hinge + y, PZ), (0, 0, 1), 6) for x, y in ((8, -76), (8, -20), (-52, 26))], *[drum(20, y, y + 44, WHITE, (PX, 0, PZ + 2), (0, 1, 0), 18, 4) for y in (PEAK + 90, hinge - 170)],
+                *[ringed(18, 3.5, BLACK, (PX, y, PZ + 2), (0, 1, 0), 16, 6) for y in (PEAK + 170, PEAK + 330)])]
+    cx = PX - 62
+    dome = [(1.0, 0), (1.03, 14), (1.03, 44), (0.99, 66), (0.90, 82), (0.74, 90), (0.40, 95), (0.01, 97)]
+    ring = lambda k, h: [(cx + k * 128 * math.copysign(abs(math.cos(a)) ** 0.55, math.cos(a)), top + 48 + h, k * 172 * math.copysign(abs(math.sin(a)) ** 0.55, math.sin(a))) for a in np.linspace(0, 2 * math.pi, 41)]
+    out += [toward(np.array([ring(*q) for q in dome[:5]]), COAT, (0, 0.2, 1.0) if False else (math.cos(math.radians(180)), 0.2, 0)), toward(np.array([ring(*q) for q in dome[4:]]), COAT, (0, 1, 0)), rbox(cx - 126, cx + 126, top + 38, top + 50, -168, 168, 46, FRAME, "|Y")]
+    out += [both(polyz([(cx - 60, top + 20), (cx - 80, top + 40), (cx + 80, top + 40), (cx + 60, top + 20)], 96, 104, WHITE), block(cx - 24, cx + 24, top - 14, top + 24, 88, 112, WHITE, 3))]
+    out += [sweep(curve([(cx + 60, top + 36, -30), (cx + 10, top - 26, -80), (cx + 26, top - 14, -200), (PX - 50, top - 22, -390), (PX - 44, top - 110, -616), (PX - 22, hinge - 30, -644), (PX + 10, hinge - 180, -640), (PX + 26, PEAK + 260, -650), (PX + 20, PEAK + 120, -646), (PX + 24, 1500, -640), (PX + 22, 1000, -640), (PX + 24, 850, -634)], 110), 5, BLACK, 8), hose([(cx + 90, top + 40, -40), (cx + 60, top + 10, -60), (cx + 10, top - 22, -84)], 9, BLACK, 8, 10, 14)]
+    return out
+
+
+# ══ 화면 · 거울 · 표시봉 ═══════════════════════════════════════════
+def display():
+    """오른쪽 뒤 기둥에서 나온 검은 각팔 끝에서 운전석을 보는 화면과 스위치 상자."""
+    a, b = np.array([-190.0, 1236, -590]), np.array([-116.0, 1488, -416])
+    out = [rbox(QX - 34, QX + 42, 1196, 1272, -700, -626, 8, COAT), drum(26, 1190, 1280, COAT, (QX, 0, -PZ), (0, 1, 0), 18, 4), rbox(-222, -164, 1206, 1266, -634, -566, 8, COAT), bar(a, b, 40, 34, COAT), drum(30, -38, 38, COAT, b, (0.75, 0, -0.66), 20, 5), drum(12, -46, 46, STEEL, b, (0.75, 0, -0.66), 10)]
+    screen = [rbox(-26, 26, -78, 78, -118, 118, 12, COAT), rbox(22, 29, -58, 60, -100, 100, 5, (0.30, 0.42, 0.44), "|X"), *[drum(7, 26, 31, FRAME, (0, -68, z), (1, 0, 0), 12) for z in range(-72, 73, 36)], rbox(-44, -20, -50, 50, -70, 70, 8, BLACK), *[block(-46, -43, y - 3, y + 3, -56, 56, FRAME) for y in (-30, -10, 10, 30)]]
+    keys = [rbox(-26, 26, -52, 52, -56, 56, 10, COAT), *[block(25, 30, y - 15, y + 15, z - 17, z + 17, (0.50, 0.52, 0.54), 2) for y in (-24, 24) for z in (-28, 28)], rbox(-46, -22, -30, 34, -36, 36, 8, BLACK)]
+    aim = lambda r, p, t, k: join(*r).turn((0, 0, 1), t).turn((0, 1, 0), k).move(*p)
+    out += [aim(screen, (-86, 1608, -372), 14, -24), aim(keys, (-44, 1524, -470), 26, -24), tube([b + (0, 20, 0), b + (6, 70, 20), (-104, 1590, -384)], 13, COAT, 20, 12), tube([b + (10, 6, -8), (-74, 1512, -452)], 11, COAT, 0, 10)]
+    out += [sweep(curve([(-110, 1560, -420), (-170, 1500, -470), (-190, 1380, -520), (-216, 1290, -604), (QX + 20, 1150, -636), (QX + 18, 900, -636)], 40), 5, BLACK, 7), sweep(curve([(-60, 1560, -460), (-120, 1440, -480), (-160, 1420, -500), (-196, 1300, -560)], 20), 4, BLACK, 6)]
+    # 기둥 사이 받침
+    out += [block(PX, QX, 984, 992, -648, -606, COAT, 1), block(PX, QX, 1028, 1036, -648, -606, COAT, 1), *[drum(22, 980, 1040, COAT, (x, 0, -PZ), (0, 1, 0), 16, 3) for x in (PX, QX)], *[block(x, x + 8, 990, 1030, -644, -610, COAT) for x in (-560, -470, -380, -310)]]
+    return out
+
+
+def mirror():
+    c = np.array([-300.0, 2004, -572])
+    m = [pad(-13, 16, -66, 66, -92, 92, COAT, 11), rbox(14, 18.5, -54, 54, -80, 80, 10, (0.62, 0.78, 0.93) if False else CHROME, "|X"), rbox(-24, -10, -20, 20, -22, 22, 6, BLACK), spin([(0, -14), (11, -10), (14, 0), (11, 10), (0, 14)], CHROME, (-28, 0, 0), (0, 1, 0), 14, True)]
+    return [join(*m).turn((0, 0, 1), -8).turn((0, 1, 0), 16).move(*c), sweep(curve([c + (-28, -4, 0), (-316, 1900, -604), (-296, 1820, -624), (-262, 1770, -640)], 20), 6, BLACK, 10), drum(20, PEAK - 60, PEAK - 24, COAT, (QX, 0, -PZ), (0, 1, 0), 16, 3), rbox(-280, -224, PEAK - 58, PEAK - 28, -668, -622, 5, COAT)]
+
+
+def cmarker():
+    q = curve([(-846, 706, 6), (-872, 760, 6), (-892, 900, -76), (-906, 1100, -126), (-930, 1300, -168), (-948, 1450, -196)], 40)
+    g = curve([(-944, 1420, -190), (-960, 1540, -212), (-976, 1660, -232)], 16)
+    return [sweep(q, np.interp(np.linspace(0, 1, len(q)), [0, 0.3, 1], [8, 7, 5.5]), BLACK, 10), sweep(g, np.interp(np.linspace(0, 1, len(g)), [0, 0.12, 0.7, 0.95, 1], [6, 13, 17, 14, 8]), COAT, 14), rbox(-866, -826, 690, 724, -22, 32, 6, BLACK)]
+
+
+def smarker():
+    """옆 표시봉: 앞으로 눕지 않고 옆으로 뻗은 검은 막대 끝에 노란 추."""
+    x, y, z = -300, 856, 1240 if SIX else 1300
+    return [both(rbox(x - 30, x + 34, y - 26, y + 26, 640, 700, 6, COAT), sweep([(x, y, 660), (x - 6, y - 2, 900), (x - 10, y - 4, z + 24)], [10, 9, 7], BLACK, 12), rbox(x - 24, x + 4, y - 16, y + 10, z - 14, z + 14, 5, COAT), tube([(x - 10, y + 70, z), (x - 10, 520, z)], 4.5, YELLOW, 0, 8), spin([(0, -20), (13, -15), (19, 0), (14, 14), (6, 24), (0, 26)], YELLOW, (x - 10, 506, z), (0, 1, 0), 18, True))]
+
+
+# ══ 바퀴 ═══════════════════════════════════════════════════════════
+def lug(turn, side, R, r0, z0, z1, sweep_deg, w0, w1, m=7, drop=26):
+    """물갈퀴 하나: 옆벽에서 솟아 가운데로 휘며 넘어간다. 단면은 위가 좁다."""
+    t = np.linspace(0, 1, m); z = side * (z0 + (z1 - z0) * t); a = np.radians(turn + sweep_deg * t ** 1.15)
+    top = R - drop * (1 - np.sin(np.clip(t * 2.0, 0, 1) * math.pi / 2)) - 5 * t ** 3; w = w0 + (w1 - w0) * t
+    row = lambda k, h, dz=0: np.stack([np.cos(a) * h - np.sin(a) * w * k, np.sin(a) * h + np.cos(a) * w * k, z + side * dz], -1)
+    g = np.array([row(-1.0, r0), row(-0.72, top - 9), row(-0.5, top), row(0.5, top), row(0.72, top - 9), row(1.0, r0)])
+    out = [toward(g[[1, 2, 3, 4]], TYRE, (math.cos(a[m // 2]), math.sin(a[m // 2]), 0))]
+    for k, s_ in ((slice(0, 2), -1), (slice(4, 6), 1)):
+        out.append(toward(g[k], TYRE, (-math.sin(a[m // 2]) * s_, math.cos(a[m // 2]) * s_, 0)))
+    for e, s_ in ((0, side), (-1, -side)):
+        q = g[:, e]; c = np.cross(q[2] - q[0], q[4] - q[0]); q = q if c[2] * s_ > 0 else q[::-1]; out.append(Raw(q, np.tile((0, 0, float(s_)), (6, 1)), TYRE, [(0, i, i + 1) for i in range(1, 5)]))
+    return join(*out)
+
+
+def tyre():
+    """앞바퀴 고무: 둥근 옆벽과 테두리, 좌우로 어긋난 큰 물갈퀴."""
+    wall_ = [(232, -20), (238, -33), (248, -39), (262, -44), (276, -45), (287, -39), (294, -26), (297, 0), (294, 26), (287, 39), (276, 45), (262, 44), (248, 39), (238, 33), (232, 20)]
+    out = [spin(wall_, TYRE, n=64, soft=True), *[ringed(255, 2.6, TYRE, (0, 0, z), (0, 0, 1), 56, 6) for z in (-42.5, 42.5)]]
+    for k in range(20):
+        for side in (1, -1):
+            out.append(lug(18 * k + (9 if side < 0 else 0), side, 325, 268, 60, -6, 17, 21, 13))
+    return out
+
+
+def disc():
+    """흰 원판: 앞뒤 두 면을 따로 그려 두께가 있다 (안쪽에서 봐도 희다). 가운데 허브 자리의 홈과 볼트."""
+    out = [spin([(0, -6), (62, -6), (74, 2), (150, -1), (208, -9), (219, -16), (231, -17), (236, -22), (239, -22), (239, 22), (236, 22), (231, 17), (222, 16), (212, 8), (150, 12), (78, 16), (64, 9), (0, 9)], WHITE, n=72, soft=False)]
+    out += [spin([(232, 21), (236, 24.5), (241, 21)][::-1], WHITE, n=64, soft=True), spin([(241, -21), (236, -24.5), (232, -21)][::-1], WHITE, n=64, soft=True)]
+    for k in range(4):
+        a = math.radians(90 * k + 28); c = np.array([math.cos(a), math.sin(a)]) * 92; t = np.array([-math.sin(a), math.cos(a)])
+        for h0, h1 in ((15.5, 17.2), (-1.0, 0.6)):
+            out.append(rbox(-13, 13, -30, 30, h0, h1, 9, FRAME, "|Z", 1.2, 0.6).turn((0, 0, 1), math.degrees(a)).move(c[0], c[1], 0))
+    out += [spin([(0, 32), (17, 32), (22, 28), (24, 14), (46, 14), (50, 11), (50, 8)][::-1], FRAME, n=28), *[hexbolt((36 * math.cos(a), 36 * math.sin(a), 13), (0, 0, 1), 6, 9, CHROME) for a in np.arange(4) * math.pi / 2 + 0.5]]
+    return out
+
+
+def rearwheel():
+    """뒷바퀴: 가는 고무 테에 옆으로 벌어진 물갈퀴, 넓적한 살 여섯."""
+    out = [spin([(388, -13), (398, -26), (416, -31), (432, -28), (441, -16), (444, 0), (441, 16), (432, 28), (416, 31), (398, 26), (388, 13), (384, 0), (388, -13)], TYRE, n=72, soft=True)]
+    for k in range(18):
+        for side in (1, -1):
+            out.append(lug(20 * k + (10 if side < 0 else 0), side, 470, 424, 84, -8, 11, 25, 15, 7, 20))
+    out += [spin([(0, -46), (40, -46), (46, -40), (46, -14), (104, -8), (108, -4), (108, 6), (104, 10), (46, 16), (44, 40), (38, 46), (0, 46)], IRON, n=40), spin([(376, -10), (388, -11), (388, 11), (376, 10), (374, 0), (376, -10)], IRON, n=60)]
+    for k in range(6):
+        a = math.radians(60 * k); d, t = np.array([math.cos(a), math.sin(a), 0]), np.array([-math.sin(a), math.cos(a), 0]); s = np.linspace(0, 1, 9); r = 84 + 298 * s; w = 34 - 34 * 0.52 * np.sin(s * math.pi * 0.62) + 10 * s ** 5
+        for up in (1, -1):
+            q = np.array([[d * r[i] + t * w[i] * j + (0, 0, up * h) for i in range(9)] for j, h in ((-1, 3), (-0.86, 7), (-0.55, 7.5), (-0.42, 13), (0.42, 13), (0.55, 7.5), (0.86, 7), (1, 3))]); out.append(toward(q, IRON, (0, 0, up)))
+        for j in (1, -1):
+            q = np.array([[d * r[i] + t * w[i] * j + (0, 0, h) for i in range(9)] for h in (-3, 3)]); out.append(toward(q, IRON, t * j))
+        out.append(hexbolt((78 * math.cos(a + 0.52), 78 * math.sin(a + 0.52), 9), (0, 0, 1), 9, 9, STEEL))
+    return out
+
+
+def pieces():
+    """{조각 이름: (모양을 만드는 함수, 놓는 자리 또는 None)}. yr8d.py의 put이 신모델을 놓을 때 같은 이름의 모양 대신 이것을 쓴다."""
+    from soup import put_at as at
+    one = lambda *f: (lambda: [r for g in f for r in g()], None)
+    side = lambda *f: (lambda: [both(*[r for g in f for r in g()])], None)
+    return {"bonnet": one(bonnet), "panel": one(dash), "wheel_84": one(handle), "wheel_85": one(shaft), "column_86": one(column), "levers_92": one(shiftlever), "levers_97": one(handlever),
+            "deck_74": (lambda: [both(*apron(), *grid_floor()), *hooks()], None), "deck_76": side(pedestal), "seat_80": one(seat), "seat_81": one(rails), "seat_82": one(suspension),
+            "trays_167": (tray, [at((PX + QX) / 2, y - 44, s * (PZ + 34), s < 0) for s in (1, -1) for y in SHELF]), "trays_164": one(trays), "antenna": one(antenna), "display": one(display), "mirror": one(mirror), "cmarker": one(cmarker), "smarker": one(smarker),
+            "fwheel_63": (tyre, [at(0, 325, s * 610, s < 0) for s in (1, -1)]), "fwheel_232": (disc, [at(0, 325, s * 610, s < 0) for s in (1, -1)]), "rwheel": (rearwheel, [at(1200, 475, s * 615, s < 0) for s in (1, -1)])}
