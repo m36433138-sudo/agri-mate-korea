@@ -10,7 +10,8 @@ const FILES = import.meta.glob<string>("../assets/models/parts/*.webp", { eager:
 const COLS = 6;
 /** 그림에 늘어놓은 부위의 차례: 모형 이름들 → 부위 */
 const ORDER: [string, string][] = [
-  ["yr8d yr08 yr6d yr06", "body deck frame engine electric mission front rear shafts lift planting leveler table marker fert auto"],
+  ["yr8d yr6d", "body deck frame engine electric mission front rear shafts lift planting leveler table marker fert auto"],
+  ["yr08 yr06", "body deck frame engine electric mission front rear shafts lift planting leveler table marker fert auto spray"],
   ["vp60 yr60 vp80", "body deck frame engine electric mission front rear shafts lift planting leveler table marker fert"],
   ["combine6115 combine6140 combine5101 combine570 combine470 combineaw combine573 combine465", "head cab ctrl engine hyd mission track counter thresh sort straw tank auger elec"],
   ["yh6115 yh7115 yh6140 yh5101 yh470 aw6114 aw7114 aw573 aw465", "cover divider pick frame cutter drive star low upper tail"],

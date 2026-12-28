@@ -1,7 +1,8 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Box, Boxes, ChevronRight, Layers, Loader2, RotateCcw, Tag, Ungroup, X } from "lucide-react";
+import { ArrowLeft, Box, Boxes, Check, ChevronRight, Layers, Loader2, RotateCcw, Tag, Ungroup, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { DetailButton } from "@/components/model3d/DetailButton";
 import { viewer } from "@/components/model3d/viewerStyles";
 import { Button } from "@/components/ui/button";
 import { FilterPick, PageHeader, SearchField, Segmented } from "@/components/page/PageParts";
@@ -30,6 +31,7 @@ const NO_SHEETS: Diagram[] = [];
  * 기계 전체 3D (시험: 이앙기 YR8D · YR6D 한 대, 콤바인 YH6115 · YH6140 한 대와 그 예취부가 같이 쓴다): 전체 → 부위 → 묶음을 고르면 그 자리의 부품책 도면이 나온다. 앞차축·식부부는 하나씩 떼어 보는 모형으로 이어진다.
  * 이앙기는 여러 모델(YR8D · YR8DA · YR8DAG · YR08)을 한 화면에서 본다: 위에서 고른 모델의 부품책으로 그림 번호와 도면이 바뀌고, 신모델(YR08 · YR06)은 모형도 바뀐다.
  * 콤바인도 YH6115 · YH6140 · YH5101 · YH570 · YH470을 같은 자리에서 고른다: 배치가 같고 그림 번호와 줄 수, 크기, 겉 커버, 예취부 T자가 다르다. 전체에서 예취부를 고르면 예취부 3D로 이어진다.
+ * 따로 사서 다는 것(로더, 살포기, 캐노피)은 전체에서 눌러 기계에 단 모습으로 본다 (?on=부위).
  * 보는 자리는 주소에 남긴다 (?m=모델&a=부위&u=묶음&f=그림 번호&p=부품번호): 휴대폰 뒤로가기는 한 단계 위로.
  */
 export default function Machine3dPage({ id }: { id: string }) {
@@ -42,6 +44,8 @@ export default function Machine3dPage({ id }: { id: string }) {
   const area = params.get("a") ? areaOf(machine, unit?.area ?? params.get("a")) : null;
   const [bare, setBare] = useState(false);
   const apart = params.get("x") === "1", keep = { x: apart ? "1" : null };
+  // 따로 사서 다는 부위: 조립한 전체에서 켜면 기계에 단 모습으로 나온다
+  const addons = machine.areas.filter((a) => a.extra), on = addons.find((a) => a.key === params.get("on"))?.key ?? null;
   const [names, setNames] = useState(true);
   const [term, setTerm] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
@@ -50,7 +54,7 @@ export default function Machine3dPage({ id }: { id: string }) {
   const { data, isLoading } = useModelSheets(machine.model, machine);
   const { hits, pending } = useBookPartSearch(book, term);
 
-  const go = (next: { a?: string | null; u?: string | null; f?: string | null; p?: string | null; x?: string | null }, replace = false) => {
+  const go = (next: { a?: string | null; u?: string | null; f?: string | null; p?: string | null; x?: string | null; on?: string | null }, replace = false) => {
     const q = new URLSearchParams(params);
     for (const [k, v] of Object.entries(next)) if (v) q.set(k, v); else q.delete(k);
     setParams(q, { replace });
@@ -108,7 +112,7 @@ export default function Machine3dPage({ id }: { id: string }) {
   };
 
   const piece = pieceOfFig(unit, asked);
-  const view = useMemo<MachineView>(() => ({ area: area?.key ?? null, selected: unit?.key ?? null, piece, bare, apart }), [area?.key, unit?.key, piece, bare, apart]);
+  const view = useMemo<MachineView>(() => ({ area: area?.key ?? null, selected: unit?.key ?? null, piece, bare, apart, on }), [area?.key, unit?.key, piece, bare, apart, on]);
   // 같이 볼 도면: 이 자리의 것 먼저, 그다음 3D에서 붙어 있는 부품의 것
   const same: RelatedSheet[] = unit ? [...own].map(([f, [sheet]]) => ({ key: f, sheet, no: f.startsWith("e") ? labelOf(f) : figText(f), name: nameOf(f), spec: specOf(machine, f)?.name, on: f === fig, open: () => go({ f, p: leadOf(unit, f) }, true) })) : [];
   const beside: RelatedSheet[] = nearOf(machine, unit, piece).flatMap(({ unit: u, fig: f }) => {
@@ -182,6 +186,16 @@ export default function Machine3dPage({ id }: { id: string }) {
                 </button>
               ))}
             </div>
+            {addons.length > 0 && !area && !apart && (
+              <div className="relative flex flex-wrap items-center gap-1.5 border-t bg-card px-3 py-2" role="group" aria-label="따로 다는 것">
+                <span className="mr-0.5 text-xs text-muted-foreground">달아 보기</span>
+                {addons.map((a) => (
+                  <Button key={a.key} type="button" size="sm" variant={on === a.key ? "default" : "outline"} className="h-9 gap-1.5 rounded-full px-3" aria-pressed={on === a.key} title={a.hint} onClick={() => go({ on: on === a.key ? null : a.key }, true)}>
+                    {on === a.key && <Check className="h-4 w-4" />}{a.name}
+                  </Button>
+                ))}
+              </div>
+            )}
           </div>
           {unit && (
             <div className="rounded-xl border border-primary/30 bg-card p-3 shadow-sm" aria-live="polite">
@@ -199,6 +213,8 @@ export default function Machine3dPage({ id }: { id: string }) {
               </div>}
             </div>
           )}
+          {unit?.key === "lateral" && <DetailButton kind="lateral" />}
+          {unit?.key === "rdivider" && machine.model === "YH6140 / YH7140" && <DetailButton kind="divider" />}
         </div>
 
         <div className="space-y-4">
@@ -211,6 +227,7 @@ export default function Machine3dPage({ id }: { id: string }) {
           ) : (
             <section aria-label="볼 곳">
               <h2 className="mb-2 text-sm font-semibold">{area ? area.name : "어디를 볼까요?"}</h2>
+              {area?.extra && <Button type="button" variant="outline" className="mb-2 h-11 w-full gap-1.5" onClick={() => go({ a: null, u: null, f: null, p: null, x: null, on: area.key })}><Box className="h-4 w-4" /> 기계에 단 모습 보기</Button>}
               {near && <Button type="button" className="mb-2 h-11 w-full gap-1.5" onClick={() => navigate(nearer!)}><Boxes className="h-4 w-4" /> {close ? `자세한 ${close.only} 3D로 보기` : `${near.short} 하나씩 떼어 보기`}</Button>}
               {area ? <ul className="divide-y overflow-hidden rounded-xl border bg-card">
                 {unitsOf(machine, area.key).map((u) => (

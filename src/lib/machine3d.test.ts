@@ -45,7 +45,9 @@ const small = (m: Machine) => /^(YH5101|YH470|AW4)/.test(m.model), old = (m: Mac
 const split = (m: Machine) => m.units.every((u) => u.parts);
 /** 트랙터: YT490 책 350장, AR 책 364장, YT488 책 271장 가운데 도면이 등록된 것과 엔진 책 24장 */
 const TRACTOR: Record<string, string[]> = { [YT490.model]: spread("1-112 114-144 146 148-150 152 157-160 162-262 264-350").map(String), [YT5113AR.model]: spread("1-241 243-364").map(String), YT488: spread("1-193 195-271").map(String) };
-const figsOf = (m: Machine): string[] => (m.id === "yt490" ? [...TRACTOR[m.model], ...named("E", 24)].sort(byNo) : m === YM359 ? [...named("", 235), ...named("E", 19)].sort(byNo) : m === SRF6000 ? named("", 7) : m === WLZ6100 ? named("", 28) : whole(m) && (small(m) || old(m)) ? [...WHOLE_SMALL[m.model]].sort(byNo) : m === YH1150 ? [...YH1150_FIGS].sort(byNo) : m === YH700M ? [...named("", 224), ...named("E", 18)].sort(byNo) : m === YH6115_ALL ? [...named("", 373), ...named("E", 21), ...named("K", 15), ...named("A", 7)] : m === YH6140_ALL ? [...named("", 358), ...named("K", 15), ...named("T", 36)] : m === YH6115 ? FIGS[m.model].filter((f) => !ONLY.seven.includes(f)).map(String) : m === YH7115 ? FIGS[m.model].filter((f) => !ONLY.six.includes(f)).map(String) : FIGS[m.model].map(String)).sort(byNo);
+/** 신모델에 다는 묘매트살포기 책(19장): 6조와 8조가 같이 쓰는 그림 6장에 각자의 것 7장 */
+const SPRAY: Record<string, string[]> = { YR08: spread("2-5 7 9 11 12 14-17 19").map((f) => `P${f}`), YR06: spread("1 3-6 8 10 12 13 15-18").map((f) => `P${f}`) };
+const figsOf = (m: Machine): string[] => (fresh(m) ? [...FIGS[m.model].map(String), ...SPRAY[m.model]].sort(byNo) : m.id === "yt490" ? [...TRACTOR[m.model], ...named("E", 24)].sort(byNo) : m === YM359 ? [...named("", 235), ...named("E", 19)].sort(byNo) : m === SRF6000 ? named("", 7) : m === WLZ6100 ? named("", 28) : whole(m) && (small(m) || old(m)) ? [...WHOLE_SMALL[m.model]].sort(byNo) : m === YH1150 ? [...YH1150_FIGS].sort(byNo) : m === YH700M ? [...named("", 224), ...named("E", 18)].sort(byNo) : m === YH6115_ALL ? [...named("", 373), ...named("E", 21), ...named("K", 15), ...named("A", 7)] : m === YH6140_ALL ? [...named("", 358), ...named("K", 15), ...named("T", 36)] : m === YH6115 ? FIGS[m.model].filter((f) => !ONLY.seven.includes(f)).map(String) : m === YH7115 ? FIGS[m.model].filter((f) => !ONLY.six.includes(f)).map(String) : FIGS[m.model].map(String)).sort(byNo);
 /** 조각 이름의 바탕이 되는 책 */
 const BASE: Record<string, Machine> = { yr8d: YR8D, yr6d: YR8D };
 /** VP60 계열과 그 8조: VP60 · DX · SDX는 한 모형에 세 모델의 조각을 다 그려 두고, 그 책에 없는 것은 화면이 뺀다 */
@@ -728,6 +730,38 @@ describe("트랙터 YT490 · AR · YT488", () => {
   it("로더와 델타 크롤러는 따로 다는 것이고, YT488에는 델타가 없다", () => {
     expect(YT490.areas.filter((a) => a.extra).map((a) => a.key)).toEqual(["delta", "loader"]);
     expect(YT488.areas.filter((a) => a.extra).map((a) => a.key)).toEqual(["loader"]);
-    expect(ALL_MACHINES.filter((m) => m.id !== "yt490" && m !== YM359 && m.areas.some((a) => a.extra))).toEqual([]);
+    expect(ALL_MACHINES.filter((m) => m.id !== "yt490" && m !== YM359 && m.areas.some((a) => a.extra)).map((m) => m.model)).toEqual(["YR08", "YR06"]);
+  });
+});
+
+describe("신모델에 다는 살포기 (TS08 · TS06, PS01)", () => {
+  const TS = (fig: number, name = "") => ({ title: `Fig.${fig}. ${name} (TS06 / TS08)`, model_name: "TS06 / TS08", catalog_edition: "0CNP7-M04340KO · Dec., 2026" });
+  it("부위는 신모델에만 있고, 조립한 전체에서는 빠지는 따로 다는 것이다", () => {
+    expect(areaOf(YR08, "spray")).toMatchObject({ extra: true, hint: "따로 다는 것: 묘매트살포기 TS08, 약제살포기 PS01" });
+    expect(areaOf(YR06, "spray")?.hint).toContain("TS06");
+    expect([YR8D, YR8DAG, YR6D, YR6DAG].filter((m) => areaOf(m, "spray"))).toEqual([]);
+    expect(unitsOf(YR06, "spray").map((u) => u.name).join()).not.toContain("TS08");
+  });
+  it("살포기 책의 그림 번호는 본기계 책의 같은 번호와 섞이지 않는다", () => {
+    expect(figIn(YR08, TS(5))).toBe("P5");
+    expect(figIn(YR08, { ...TS(5), catalog_edition: null })).toBeNull();
+    expect(figIn(YR8D, TS(5))).toBeNull();
+    expect(unitOfFig(YR08, "P5")?.key).toBe("sphopper");
+    expect(unitOfFig(YR08, "5")?.area).not.toBe("spray");
+    expect(figName("P5")).toContain("살포기");
+    expect(modelsOfBook(YR08)).toEqual(["YR08", "TS06 / TS08"]);
+  });
+  it("6조와 8조의 도면이 다르면 제 이앙기로, 같이 쓰는 도면은 8조로 간다", () => {
+    expect(sorted(new Set([...SPRAY.YR08, ...SPRAY.YR06])).length).toBe(19);
+    expect(placePath(TS(9, "프레임"))).toBe("/diagrams/yr8d3d?m=YR08&a=spray&u=spframe&f=P9");
+    expect(placePath(TS(8, "프레임"))).toBe("/diagrams/yr6d3d?m=YR06&a=spray&u=spframe&f=P8");
+    expect(placePath(TS(4, "호퍼(좌측)"))).toBe("/diagrams/yr8d3d?m=YR08&a=spray&u=sphopper&f=P4");
+    expect(pieceOfFig(unitOf(YR06, "spframe"), "P8")).toBe("P9");
+  });
+  it("부품책이 없는 PS01은 모양만 있고, 까닭을 적어 둔다", () => {
+    for (const m of [YR08, YR06]) {
+      expect(m.units.filter((u) => !u.figs.length).map((u) => u.key)).toEqual(["pshopper", "psbody", "psmotor", "psctrl"]);
+      expect(m.unlisted).toContain("PS01");
+    }
   });
 });

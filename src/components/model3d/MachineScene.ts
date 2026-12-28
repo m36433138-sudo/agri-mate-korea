@@ -6,7 +6,7 @@ import { explode, hullOf, rimsOf, type Part, type Pt } from "@/lib/spread";
 import { M, Stage, TOP, corner, edgesOf, vec, type Cam, type Spot } from "./Stage";
 
 /** 지금 보는 것: area가 없으면 전체. selected는 고른 묶음, piece는 그 안의 조각(도면 한 장), bare는 덮개를 벗겼는지, apart는 분해해서 벌려 놓았는지, alone은 고른 묶음만 보는지 */
-export type MachineView = { area: string | null; selected: string | null; piece: string | null; bare: boolean; apart: boolean; alone?: boolean };
+export type MachineView = { area: string | null; selected: string | null; piece: string | null; bare: boolean; apart: boolean; alone?: boolean; /** 조립한 전체에 같이 달아 볼, 따로 다는 부위 (로더, 살포기) */ on?: string | null };
 type Piece = {
   unit: string; part: string | null; mesh: Mesh; lines: LineSegments | null; box: Bounds; /** 이름표가 가리킬 겉면의 한 점 */ tip: Vec; shown: "solid" | "shell" | "ghost" | null;
   /** 속을 가리는 덮개 (이름이 _lid로 끝나는 조각): 속과 같은 도면이지만 따로 움직인다 */
@@ -135,7 +135,7 @@ export class MachineScene extends Stage {
     const own = areaOf(this.machine, next.area), open = !!own?.open || !!chosen?.inside;
     const through = !next.area && seeThrough(this.machine, next.bare, next.selected), around = own?.around;
     // 따로 다는 것(로더, 델타 크롤러)은 그 부위를 볼 때만: 다 겹쳐 그리면 기본 기계가 안 보인다
-    const extras = new Set(this.machine.areas.filter((a) => a.extra && a.key !== next.area && a.key !== chosen?.area && (next.area || !next.apart)).map((a) => a.key));
+    const extras = new Set(this.machine.areas.filter((a) => a.extra && a.key !== next.area && a.key !== chosen?.area && (next.area || (!next.apart && a.key !== next.on))).map((a) => a.key));
     for (const p of this.pieces) {
       const u = unitOf(this.machine, p.unit);
       // 벌려 놓았을 때는 가리는 것이 없으므로 비치게 할 것도, 자리를 알려 줄 것도 없다
@@ -147,6 +147,8 @@ export class MachineScene extends Stage {
       if (p.own && !(next.alone && next.apart) && !(next.area && u?.area === next.area && this.loose.has(p.unit))) p.shown = null;
       if (inside && !next.apart && p.shown === "solid" && p.unit === next.selected && p.part !== this.part) p.shown = "shell";
       if (next.area && !next.apart && p.shown === "solid" && p.unit === chosen?.within) p.shown = "shell";
+      // 횡이송축은 묘판과 세로 이송 벨트 뒤에 있어 두 겹 모두 비쳐야 보인다.
+      if (next.area === "table" && !next.apart && chosen?.key === "lateral" && p.shown && (p.unit === "tablefeed" || p.unit === "table")) p.shown = "ghost";
       if (p.lid && !next.apart && p.shown === "solid") p.shown = next.bare ? null : !next.alone && p.unit === next.selected && (!this.part || p.part === this.part) ? "shell" : "solid";
       if (p.deep && !next.area && !next.apart && !next.bare && !through && p.unit !== next.selected) p.shown = null;
       p.mesh.visible = !!p.shown;
@@ -154,7 +156,7 @@ export class MachineScene extends Stage {
       p.mesh.material = p.shown === "solid" && p.unit === next.selected && (!next.alone || this.lit(p)) ? (this.lit(p) ? this.kit.lit : this.kit.near) : p.shown === "solid" ? (p.clear ? this.kit.pane : this.kit.solid) : p.shown ? this.kit[p.shown] : this.kit.ghost;
       if (p.lines) this.dress(p);
     }
-    if (first || was.area !== next.area || was.apart !== next.apart || !!was.alone !== !!next.alone || (next.alone && was.selected !== next.selected)) {
+    if (first || was.area !== next.area || was.apart !== next.apart || (!next.area && !next.apart && (was.on ?? null) !== (next.on ?? null)) || !!was.alone !== !!next.alone || (next.alone && was.selected !== next.selected)) {
       this.touched = false;
       this.spread();
       const cam = this.fit();
@@ -215,7 +217,8 @@ export class MachineScene extends Stage {
     const dir = this.direction().normalize(), right = new Vector3(0, 1, 0).cross(dir).normalize();
     return { right, up: dir.clone().cross(right) };
   }
-  private direction() { return vec(areaOf(this.machine, this.view.area)?.dir ?? this.machine.dir); }
+  /** 보는 쪽: 부위는 그 부위의 쪽에서. 따로 다는 것을 달면 그것이 보이는 쪽에서 (살포기는 뒤에 있다) */
+  private direction() { return vec((areaOf(this.machine, this.view.area) ?? (this.view.apart ? null : areaOf(this.machine, this.view.on)))?.dir ?? this.machine.dir); }
   private start(cam: Cam) {
     this.leash(false);
     for (const p of this.pieces) { p.from.copy(p.off); p.big0 = p.big; }
