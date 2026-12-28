@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -23,12 +23,15 @@ import EstimatePrintDialog from "./EstimatePrintDialog";
 import {
   INSURANCE_STATUSES,
   useInsuranceCompanies,
+  useInsuranceRepairs,
   useSaveInsuranceRepair,
   statusSideEffects,
   type InsuranceRepair,
   type InsuranceStatus,
 } from "@/hooks/useInsurance";
 import { ExternalLink, FileText, ShieldCheck } from "lucide-react";
+import { InsuranceBillingDialog } from "./InsuranceBillingDialog";
+import { billingState, canPickStatus, isAfterBill } from "@/lib/insuranceBilling";
 
 const selectCls =
   "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -60,7 +63,7 @@ const num = (v: string) => (v.trim() === "" ? null : Math.round(Number(v.replace
 export default function InsuranceRepairModal({
   open,
   onOpenChange,
-  repair,
+  repair: opened,
   prefill,
   onSaved,
   notice,
@@ -78,6 +81,15 @@ export default function InsuranceRepairModal({
   const { toast } = useToast();
   const { data: companies = [] } = useInsuranceCompanies();
   const save = useSaveInsuranceRepair();
+  const qc = useQueryClient();
+  // 새 건 번호는 창을 열 때 한 번 만든다: 저장을 두 번 눌러도 한 건만 생긴다
+  const newId = useRef("");
+  const [savedId, setSavedId] = useState<string | null>(null);
+  // 청구·입금은 이 창을 연 채로 바뀔 수 있어 목록에서 지금 값을 다시 찾는다
+  const { data: list } = useInsuranceRepairs();
+  const live = list?.find((x) => x.id === savedId) ?? opened ?? null;
+  const bill = billingState(live);
+  const [billOpen, setBillOpen] = useState(false);
 
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [customerName, setCustomerName] = useState("");
@@ -101,7 +113,6 @@ export default function InsuranceRepairModal({
   const [claimAmount, setClaimAmount] = useState("");
   const [deductible, setDeductible] = useState("");
   const [paidAmount, setPaidAmount] = useState("");
-  const [savedId, setSavedId] = useState<string | null>(null);
   const [machineModel, setMachineModel] = useState<string | null>(null);
   const [items, setItems] = useState<EstimateItem[]>([]);
   // 기존 건의 견적 항목을 다 불러온 뒤에만 저장 때 덮어쓴다 (못 불러왔는데 빈 목록으로 지우지 않게)
@@ -127,7 +138,10 @@ export default function InsuranceRepairModal({
   useEffect(() => {
     if (!open) return;
     setChangingCustomer(false);
+    setBillOpen(false);
+    newId.current = crypto.randomUUID();
     customerBackup.current = null;
+    const repair = opened;
     if (repair) {
       setCustomerId(repair.customer_id);
       setCustomerName(repair.customers?.name || "");
@@ -178,7 +192,7 @@ export default function InsuranceRepairModal({
       setSavedId(null);
       setMachineModel(p.machineModel ?? null); setItems([]); setItemsReady(true);
     }
-  }, [open, repair, prefill]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, opened, prefill]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const snapshot = JSON.stringify({
     customerId, customerName, machineId, companyId, branch, technician, status, accidentDate, claimNumber,
@@ -206,15 +220,26 @@ export default function InsuranceRepairModal({
     if (q && !estimateAmount) setEstimateAmount(String(Math.round(q.total_amount || 0)));
   }, [quoteId, quotes]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleSave = async () => {
+  // 청구·입금 창에서 단계와 금액이 바뀌면 이 창의 칸도 따라간다
+  const liveKey = live ? `${live.status}|${live.claim_amount ?? ""}|${live.deductible ?? ""}|${live.paid_amount ?? ""}|${live.billed_on ?? ""}` : "";
+  useEffect(() => {
+    if (!open || !live) return;
+    setStatus(live.status);
+    setClaimAmount(live.claim_amount?.toString() || ""); setDeductible(live.deductible?.toString() || ""); setPaidAmount(live.paid_amount?.toString() || "");
+  }, [liveKey]); // eslint-disable-line react-hooks/exhaustive-deps -- 장부 쪽 값이 바뀔 때만
+
+  /** 저장. stay = 저장하고 이 창을 그대로 둔다 (청구하기로 이어 갈 때) */
+  const handleSave = async (stay = false): Promise<boolean> => {
+    if (save.isPending) return false;
     if (!customerId && !customerName.trim()) {
       toast({ title: "고객을 선택하세요", variant: "destructive" });
-      return;
+      return false;
     }
-    const prevStatus = repair?.status;
+    const prevStatus = live?.status;
     try {
       const id = await save.mutateAsync({
-        ...(savedId ? { id: savedId } : {}),
+        ...(savedId ? { id: savedId } : { new_id: newId.current }),
+        row: {
         customer_id: customerId,
         machine_id: machineId,
         insurance_company_id: companyId || null,
@@ -227,35 +252,33 @@ export default function InsuranceRepairModal({
         notes: notes || null,
         quote_id: quoteId || null,
         estimate_amount: items.length > 0 ? total : num(estimateAmount),
-        claim_amount: num(claimAmount),
-        deductible: num(deductible),
-        paid_amount: num(paidAmount),
+        // 청구를 올린 뒤에는 금액이 장부에서 온다 (「청구 취소」로만 바꾼다)
+        ...(bill === "billed" ? {} : { claim_amount: num(claimAmount), deductible: num(deductible), paid_amount: num(paidAmount) }),
         ...(status !== prevStatus ? statusSideEffects(status) : {}),
+        },
+        // 견적을 다 불러온 뒤에만 같이 보낸다 (못 불러왔는데 빈 목록으로 지우지 않게)
+        ...(itemsReady ? { items: items.map(({ key: _k, ...it }) => it) } : {}),
       });
       setSavedId(id);
       onSaved?.(id, !savedId);
       // 새로 담당 기사가 된 사람에게 알림 (내 업무 「내 담당」에도 뜬다)
-      void notifyAssignees(technician, repair?.technician, { title: "보험수리 담당", body: [claimNumber, description].filter(Boolean).join(" · ").slice(0, 160) || "보험수리 건이 배정됐어요", url: "/insurance-repairs", tag: `ins-${id}` });
-      if (itemsReady) {
-        const { error: itemErr } = await (supabase as any).rpc("replace_insurance_estimate_items", {
-          _repair_id: id,
-          _items: items.map(({ key: _k, ...it }) => it),
-        });
-        if (itemErr) {
-          toast({ title: "보험수리는 저장했지만 견적 항목 저장에 실패했습니다", description: itemErr.message, variant: "destructive" });
-          return;
-        }
-      }
+      void notifyAssignees(technician, live?.technician, { title: "보험수리 담당", body: [claimNumber, description].filter(Boolean).join(" · ").slice(0, 160) || "보험수리 건이 배정됐어요", url: "/insurance-repairs", tag: `ins-${id}` });
       if (items.length > 0) setEstimateAmount(String(total));
       markClean();
       toast({
         title: savedId ? "보험수리 건을 수정했습니다." : "보험수리 건을 등록했습니다.",
         description: savedId ? undefined : "이제 수리사진을 첨부할 수 있습니다.",
       });
-      if (savedId) onOpenChange(false);
+      if (savedId && !stay) onOpenChange(false);
+      return true;
     } catch (e: any) {
-      toast({ title: "저장 실패", description: e.message, variant: "destructive" });
+      toast({ title: "저장하지 못했어요", description: e.message, variant: "destructive" });
+      return false;
     }
+  };
+  // 청구 창은 저장된 값으로 청구하니, 고친 것이 있으면 먼저 저장한다
+  const openBilling = async () => {
+    if (await handleSave(true)) { await qc.refetchQueries({ queryKey: ["insurance-repairs"] }); setBillOpen(true); }
   };
 
   const selectedQuote = quotes.find((q) => q.id === quoteId);
@@ -271,9 +294,9 @@ export default function InsuranceRepairModal({
         className={`max-w-4xl max-h-[92vh] flex flex-col ${formDialogContentClass}`}
       >
         <FormDialogTopBar
-          title={repair ? "보험수리 수정" : "보험수리 등록"}
+          title={opened ? "보험수리 수정" : "보험수리 등록"}
           onClose={requestClose}
-          onSave={handleSave}
+          onSave={() => void handleSave()}
           saving={save.isPending}
           saveLabel={savedId ? "저장" : "등록"}
         />
@@ -381,9 +404,10 @@ export default function InsuranceRepairModal({
               <Label className="text-xs">진행상태</Label>
               <select className={selectCls} value={status} onChange={(e) => setStatus(e.target.value as InsuranceStatus)}>
                 {INSURANCE_STATUSES.map((s) => (
-                  <option key={s} value={s}>{s}</option>
+                  <option key={s} value={s} disabled={!canPickStatus(live, s)}>{s}</option>
                 ))}
               </select>
+              {bill !== "skipped" && <p className="text-[11px] text-muted-foreground mt-1">{bill === "billed" ? "청구한 뒤 단계는 받은 돈을 따라 바뀌어요" : "「청구완료」는 아래 「청구하기」를 하면 저절로 바뀌어요"}</p>}
             </div>
           </div>
 
@@ -411,7 +435,7 @@ export default function InsuranceRepairModal({
               machine: machineName || null,
               insuranceCompany: selectedCompany?.name,
               claimNumber, accidentDate, technician, branch, description,
-              docNumber: estimateDocNumber(savedId, repair?.created_at ?? null),
+              docNumber: estimateDocNumber(savedId, live?.created_at ?? null),
             }}
           />
 
@@ -450,17 +474,28 @@ export default function InsuranceRepairModal({
               <Input value={items.length > 0 ? total.toLocaleString("ko-KR") : estimateAmount} readOnly={items.length > 0} onChange={(e) => setEstimateAmount(e.target.value)} placeholder="0" />
             </div>
             <div>
-              <Label className="text-xs">청구금액</Label>
-              <Input value={claimAmount} onChange={(e) => setClaimAmount(e.target.value)} placeholder="0" />
+              <Label className="text-xs">청구금액 (보험사)</Label>
+              <Input inputMode="numeric" readOnly={bill === "billed"} value={claimAmount} onChange={(e) => setClaimAmount(e.target.value)} placeholder="0" />
             </div>
             <div>
               <Label className="text-xs">자기부담금</Label>
-              <Input value={deductible} onChange={(e) => setDeductible(e.target.value)} placeholder="0" />
+              <Input inputMode="numeric" readOnly={bill === "billed"} value={deductible} onChange={(e) => setDeductible(e.target.value)} placeholder="0" />
             </div>
             <div>
               <Label className="text-xs">입금액</Label>
-              <Input value={paidAmount} onChange={(e) => setPaidAmount(e.target.value)} placeholder="0" />
+              <Input inputMode="numeric" readOnly={bill === "billed" || (bill === "none" && !(live && isAfterBill(live.status)))} value={paidAmount} onChange={(e) => setPaidAmount(e.target.value)} placeholder="0" />
             </div>
+          </div>
+
+          <div className="rounded-xl border p-3 flex flex-wrap items-center gap-2">
+            <p className="flex-1 min-w-[14rem] text-xs text-muted-foreground">
+              {bill === "billed" ? <><b className="text-foreground">{live?.billed_on} 거래 원장에 청구를 올렸어요.</b> 금액이 틀렸으면 「청구 취소」를 하고 다시 청구해요.</>
+                : bill === "skipped" ? <><b className="text-foreground">거래 원장에 안 올리기로 한 건이에요.</b> 까닭: {live?.no_ledger_reason}</>
+                : <><b className="text-foreground">아직 거래 원장에 없어요.</b> 「청구하기」를 누르면 보험사 몫과 자기부담금이 장부에 한 번만 적혀요.</>}
+            </p>
+            <Button type="button" variant={bill === "none" ? "default" : "outline"} size="sm" onClick={() => (bill === "none" ? void openBilling() : setBillOpen(true))} disabled={save.isPending || !itemsReady}>
+              {bill === "billed" ? "받은 돈 · 청구 취소" : bill === "skipped" ? "장부 다시 정하기" : savedId ? "청구하기" : "저장하고 청구하기"}
+            </Button>
           </div>
 
           <div>
@@ -479,6 +514,7 @@ export default function InsuranceRepairModal({
           </div>
 
         </div>
+        {billOpen && <InsuranceBillingDialog repair={live} onClose={() => setBillOpen(false)} />}
       </DialogContent>
     </Dialog>
   );

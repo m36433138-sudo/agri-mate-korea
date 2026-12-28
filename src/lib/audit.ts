@@ -47,6 +47,9 @@ const FIELD_LABEL: Record<string, string> = {
   interest_day: "이자 내는 날", interest_cycle_months: "이자 주기(개월)", pay_account_id: "이자 나가는 통장", collateral: "담보·보증", notify: "알림 받는 사람",
   interest_alert: "이자 알림", balance: "잔액", repaid_on: "다 갚은 날", loan_id: "대출", event_date: "날짜", base_rate: "기준 금리", spread: "가산 금리",
   applied_rate: "적용 금리", new_maturity: "새 만기",
+  price_basis: "매입가 부가세 기준", walkin: "현장 손님 장부", walkin_branch: "현장 손님 지점", onspot_paid: "그 자리에서 받은 돈", onspot_method: "받은 방법", refund_method: "돌려준 방법",
+  billed_on: "청구한 날", billed_insurer_amount: "보험사에 청구", billed_customer_amount: "고객에게 청구(자기부담금)", no_ledger_reason: "장부에 안 올린 까닭", paid_elsewhere: "다른 곳에서 적은 입금",
+  claim_amount: "청구금액", deductible: "자기부담금", estimate_amount: "견적금액", accident_date: "사고일", claim_number: "접수번호", claimed_at: "청구일", paid_at: "입금일",
 };
 /** 같은 칸 이름이 표마다 뜻이 다를 때 (통장 nickname = 통장 이름, 대출 nickname = 대출 이름) */
 const TABLE_FIELD_LABEL: Record<string, Record<string, string>> = {
@@ -59,7 +62,8 @@ export const fieldLabel = (k: string, table?: string) => (table ? TABLE_FIELD_LA
 // 기표한 사람·때는 트리거가 기표 칸과 같이 적으므로 기록에서는 숨긴다 (바꾼 사람 = 기록의 사람)
 const HIDDEN = new Set(["mj_posted_by", "mj_posted_at", "yds_posted_by", "yds_posted_at", "id", "user_id", "created_by", "lat", "lng", "latitude_in", "longitude_in", "latitude_out", "longitude_out", "sheet_raw", "source_key", "photo_paths", "receipt_path", "receipt_group",
   "account_number_hash", "tx_fingerprint", "raw_text", "dedupe_key", "sync_run_id", "line_no", "seq_no", "decided_by", "decided_by_name", "decided_at", "allocations",
-  "raw_summary", "created_by_name", "nts_confirm_num", "flagged_purchase", "created_expense"]);
+  "raw_summary", "created_by_name", "nts_confirm_num", "flagged_purchase", "created_expense",
+  "billed_insurer", "billed_customer", "billed_parts", "billed_at", "billed_by", "billed_by_name", "ledger_customer_id"]);
 
 export function formatValue(v: unknown): string {
   if (v === null || v === undefined || v === "") return "(빈칸)";

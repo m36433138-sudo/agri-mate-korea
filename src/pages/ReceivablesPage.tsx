@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { useFinance } from "@/hooks/useFinance";
+import { isWalkinAccount, useFinance } from "@/hooks/useFinance";
 import { useUserRole } from "@/hooks/useUserRole";
 import { FinanceModal } from "@/components/workspace/modals/FinanceModal";
 import { PageHeader, SearchField, SectionNav, Segmented, ShowMore } from "@/components/page/PageParts";
@@ -206,7 +206,7 @@ export default function ReceivablesPage() {
   const monthPromises = monthSummary(promiseViews, thisMonth);
 
   const receivables = useMemo(
-    () => finance.filter((f) => f.record_type === "receivable"),
+    () => finance.filter((f) => f.record_type === "receivable" && !isWalkinAccount(f)),
     [finance]
   );
 
