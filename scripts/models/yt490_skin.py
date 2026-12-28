@@ -358,7 +358,7 @@ def lamps():
     c, nn = BODY.at([zy(247, 1136)], -12)
     c, d = c[0], nn[0] * 0.75 + np.array((-1, 0, 0)) * 0.25
     d /= np.linalg.norm(d)
-    out += [spin([(37, -8), (41, 0), (40, 9), (35, 11), (32, 3)], CHROME, c, d, 32), spin([(32, 1), (30, 7), (24, 13), (14, 17), (0, 18.5)], LENS, c, d, 28, True)]
+    out += [spin([(37, -8), (41, 0), (40, 9), (35, 11), (32, 3)], CHROME, c, d, 32), spin([(32, 1), (30, 7), (24, 13), (14, 17), (0, 18.5)], (0.40, 0.48, 0.58), c, d, 28, True)]
     for y0, h in ((1086, 11), (1068, 9)):
         out += [plate(BODY, [zy(207, y0 - h, 3), zy(207, y0 + h - 4, 3), zy(262 if y0 > 1080 else 246, y0 + h, 3), zy(256 if y0 > 1080 else 236, y0 - h, 3)], (), CHROME if y0 > 1080 else WHITE_, 60, 40, 2, 12, 0, (), 0, None, -1, 2)]
     pair("headlamp_220", *out)
@@ -406,7 +406,7 @@ def shift(x=0.0, y=0.0, z=0.0, sz=1.0):
     return m
 
 
-FIT = {**{f"ecu_E{i}": shift(y=90) for i in (19, 20, 21, 22)}, "oilcooler_199": shift(sz=0.86), "radiator_2": shift(sz=0.93), "radiator_19": shift(sz=0.93), "aircleaner_20": shift(sz=0.90), "hoodframe_235": shift(sz=0.92)}
+FIT = {**{f"ecu_E{i}": shift(y=90) for i in (19, 20, 21, 22)}, "oilcooler_199": shift(sz=0.86), "radiator_2": shift(sz=0.93), "radiator_19": shift(sz=0.93), "aircleaner_20": shift(sz=0.90), "hoodframe_235": shift(sz=0.92), "scr_E24": shift(x=-46)}
 
 
 def dress():
