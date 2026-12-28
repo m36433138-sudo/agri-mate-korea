@@ -579,3 +579,10 @@ REVOKE ALL ON FUNCTION public._zero_class(text, uuid, text), public._zero_ok(tex
   public._flow_can_vat_prep(boolean), public._flow_suggest_vat_prep(), public._flow_facts_vat_prep(text, uuid), public._due_feed_tax(date, date), public._bank_targets_tax(), public._bank_target_apply_tax(uuid, uuid, bigint, boolean) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.tax_calendar(date, date), public.save_tax_profile(jsonb), public.save_tax_task(jsonb), public.delete_tax_task(uuid), public.save_zero_rate_rule(jsonb), public.save_farm_proof(jsonb), public.delete_farm_proof(uuid),
   public.vat_ready(uuid, text), public.zero_rate_sales(uuid, date, date), public.vat_detail(uuid, text), public.set_vat_diff_reason(jsonb) TO authenticated;
+
+-- 짧은 조회인데 실행 계획을 기계어로 옮기느라(jit) 1초씩 더 걸린다. 이 함수들에서만 끈다
+DO $$ DECLARE f text; BEGIN
+  FOREACH f IN ARRAY ARRAY['tax_calendar(date, date)', 'vat_ready(uuid, text)', 'zero_rate_sales(uuid, date, date)', 'vat_detail(uuid, text)', '_flow_suggest_vat_prep()', '_flow_facts_vat_prep(text, uuid)', '_due_feed_tax(date, date)', '_bank_targets_tax()'] LOOP
+    EXECUTE format('ALTER FUNCTION public.%s SET jit = off', f);
+  END LOOP;
+END $$;

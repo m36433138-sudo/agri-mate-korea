@@ -486,3 +486,8 @@ REVOKE ALL ON FUNCTION public._company_rule(text, text, date), public._staff_bra
   public._company_sales(date, date), public._company_label(text, uuid), public._company_buys(date, date), public._proof_guess(text, text, uuid), public._deduct_guess(text, text), public.expenses_proof_fill(), public._expense_vat(date, date),
   public.company_rules_board(), public.save_company_rules(jsonb), public.company_split(date, date), public.set_company_pick(jsonb), public.company_between(date, date), public.set_expense_proof(jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.company_rules_board(), public.save_company_rules(jsonb), public.company_split(date, date), public.set_company_pick(jsonb), public.company_between(date, date), public.set_expense_proof(jsonb) TO authenticated;
+
+-- 짧은 조회인데 실행 계획을 기계어로 옮기느라(jit) 1초씩 더 걸린다. 이 함수들에서만 끈다
+ALTER FUNCTION public.company_rules_board() SET jit = off;
+ALTER FUNCTION public.company_split(date, date) SET jit = off;
+ALTER FUNCTION public.company_between(date, date) SET jit = off;
