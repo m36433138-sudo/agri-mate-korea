@@ -1,541 +1,212 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { PenLine, RefreshCw, CheckCircle2, FileSignature, Lock } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { useEffect, useMemo, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Banknote, Check, Loader2, PenLine, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useToast } from "@/hooks/use-toast";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { FilterChips } from "@/components/page/PageParts";
+import { callRpc } from "@/lib/callRpc";
+import {
+  isMyName, matchesPayout, payoutState, signatureOf, wonText,
+  type PayoutFilter, type PayoutRow, type PayoutState, type Signature,
+} from "@/lib/payoutSheet";
+import { cn } from "@/lib/utils";
+import { LoadFailed, Notice, hm } from "./OvertimeParts";
+import { SignDialog } from "./SignDialog";
+import { invokePayout, usePayoutMe, usePayoutRows, usePayoutSignatures, usePayoutTabs } from "./overtimeData";
 
-type SheetRow = {
-  rowIndex: number;
-  name: string;
-  periodStart: string;
-  periodEnd: string;
-  hours: number | null;
-  amount: number | null;
-  bonus: number | null;
-  total: number | null;
-  paidChecked: boolean;
-  signedChecked: boolean;
-};
+type Item = { row: PayoutRow; sig: Signature | null; st: PayoutState; mine: boolean };
+const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric" }) : "");
+const tag = "rounded-full px-2 py-0.5 text-[11px] font-semibold";
+const GREEN = "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300";
+const AMBER = "bg-amber-500/15 text-amber-700 dark:text-amber-300";
+const GREY = "bg-foreground/[0.07] text-muted-foreground";
 
-type SignatureRecord = {
-  id: string;
-  sheet_tab: string;
-  row_index: number;
-  employee_name: string;
-  signature_data: string | null;
-  signed_at: string | null;
-  is_paid: boolean;
-  paid_at: string | null;
-};
+function SignTag({ st }: { st: PayoutState }) {
+  return st.sign === "signed" ? <span className={cn(tag, GREEN)}>서명함</span> : st.sign === "changed" ? <span className={cn(tag, AMBER)}>금액이 바뀜 · 다시 서명</span>
+    : st.sign === "sheet" ? <span className={cn(tag, GREY)}>시트에 사인 표시</span> : <span className={cn(tag, AMBER)}>서명 전</span>;
+}
+function PayTag({ st }: { st: PayoutState }) {
+  return st.pay === "paid" ? <span className={cn(tag, GREEN)}>지급함</span> : st.pay === "none" ? <span className={cn(tag, GREY)}>지급 전</span> : <span className={cn(tag, GREY)}>{st.pay === "old" ? "예전 지급 표시" : "시트에 지급 표시"}</span>;
+}
 
-const won = (v: number | null) =>
-  v == null || Number.isNaN(v) ? "-" : `${Math.round(v).toLocaleString("ko-KR")}원`;
-
-const cellText = (v: unknown) => {
-  if (v == null) return "";
-  if (typeof v === "number") return String(v);
-  return String(v).trim();
-};
-
-const cellNumber = (v: unknown): number | null => {
-  if (v == null || v === "") return null;
-  const n = typeof v === "number" ? v : Number(String(v).replace(/[^0-9.-]/g, ""));
-  return Number.isFinite(n) ? n : null;
-};
-
-const isTruthyCheck = (v: unknown) => {
-  const s = cellText(v).toUpperCase();
-  return s === "TRUE" || s === "Y" || s === "1" || v === true;
-};
-
-// Normalize sheet date cells ("2026. 6. 27", "9-18", "20260919") to "2026.06.27"
-const formatSheetDate = (raw: string, refYear?: number): string => {
-  const s = raw.trim();
-  if (!s) return "";
-  let m = s.match(/^(\d{4})[.\-/]\s*(\d{1,2})[.\-/]\s*(\d{1,2})/);
-  if (m) return `${m[1]}.${m[2].padStart(2, "0")}.${m[3].padStart(2, "0")}`;
-  m = s.match(/^(\d{4})(\d{2})(\d{2})$/);
-  if (m) return `${m[1]}.${m[2]}.${m[3]}`;
-  m = s.match(/^(\d{1,2})[.\-/](\d{1,2})$/);
-  if (m) {
-    const y = refYear ?? new Date().getFullYear();
-    return `${y}.${m[1].padStart(2, "0")}.${m[2].padStart(2, "0")}`;
-  }
-  return s;
-};
-
-// ── Signature canvas ──
-function SignaturePad({ onChange }: { onChange: (dataUrl: string | null) => void }) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const drawing = useRef(false);
-  const hasInk = useRef(false);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ratio = window.devicePixelRatio || 1;
-    canvas.width = canvas.offsetWidth * ratio;
-    canvas.height = canvas.offsetHeight * ratio;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.scale(ratio, ratio);
-    ctx.lineWidth = 2.2;
-    ctx.lineCap = "round";
-    ctx.strokeStyle = "#111827";
-  }, []);
-
-  const pos = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
-  };
-
-  const start = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const ctx = canvasRef.current?.getContext("2d");
-    if (!ctx) return;
-    drawing.current = true;
-    const { x, y } = pos(e);
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-  };
-
-  const move = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!drawing.current) return;
-    const ctx = canvasRef.current?.getContext("2d");
-    if (!ctx) return;
-    const { x, y } = pos(e);
-    ctx.lineTo(x, y);
-    ctx.stroke();
-    hasInk.current = true;
-    onChange(canvasRef.current?.toDataURL("image/png") ?? null);
-  };
-
-  const end = () => {
-    drawing.current = false;
-  };
-
-  const clear = () => {
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx) return;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    hasInk.current = false;
-    onChange(null);
-  };
-
+function PayoutCard({ it, isAdmin, busy, onSign, onPay, onSync }: { it: Item; isAdmin: boolean; busy: boolean; onSign: () => void; onPay: (paid: boolean) => void; onSync: () => void }) {
+  const { row, sig, st, mine } = it;
+  const lag = st.sheetLag.filter((k) => isAdmin || k === "signed");
   return (
-    <div className="space-y-2">
-      <canvas
-        ref={canvasRef}
-        className="h-40 w-full touch-none rounded-lg border bg-muted"
-        onPointerDown={start}
-        onPointerMove={move}
-        onPointerUp={end}
-        onPointerLeave={end}
-      />
-      <div className="flex justify-between text-xs text-muted-foreground">
-        <span>손가락이나 펜으로 서명해 주세요.</span>
-        <Button type="button" size="sm" variant="ghost" onClick={clear}>
-          다시 서명
-        </Button>
+    <li className="space-y-3 rounded-2xl border bg-card p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-bold">{row.name}</p>
+          <p className="text-xs tabular-nums text-muted-foreground">{row.periodStart || "-"} ~ {row.periodEnd || "-"}</p>
+        </div>
+        <p className="shrink-0 text-xl font-bold tabular-nums">{wonText(row.total)}</p>
       </div>
-    </div>
+      <p className="text-[13px] tabular-nums text-muted-foreground">
+        연장 {row.hours == null ? "-" : hm(Math.round(row.hours * 60))} · 추가수당 {wonText(row.amount)}{row.bonus ? ` · 보너스 ${wonText(row.bonus)}` : ""}
+      </p>
+      <div className="flex flex-wrap items-center gap-1.5"><SignTag st={st} /><PayTag st={st} /></div>
+      {(sig?.signed_at || st.pay === "paid" || st.pay === "old") && (
+        <div className="flex items-center gap-3 text-xs leading-relaxed text-muted-foreground">
+          {sig?.signature_data && <img src={sig.signature_data} alt={`${row.name} 서명`} className="h-11 w-20 shrink-0 rounded-lg border bg-white object-contain p-0.5" />}
+          <div className="min-w-0">
+            {sig?.signed_at && <p>{day(sig.signed_at)} 서명{st.sign === "changed" && <> (그때 금액 <b className="text-foreground">{wonText(sig.total_amount == null ? null : Number(sig.total_amount))}</b>)</>}</p>}
+            {st.pay === "paid" && <p>{day(sig!.paid_at)} 지급{sig!.paid_by_name && ` · ${sig!.paid_by_name} 체크`}</p>}
+            {st.pay === "old" && <p>예전에는 서명하면 지급 표시도 같이 켜졌어요{isAdmin ? ". 정말 지급했으면 「지급했어요」를 눌러 주세요" : ""}</p>}
+          </div>
+        </div>
+      )}
+      {st.paidChanged && <Notice tone="warn">지급했다고 체크한 뒤 금액이 바뀌었어요 ({wonText(Number(sig!.paid_amount))} → {wonText(row.total)}).{isAdmin && " 차액을 맞춘 뒤 다시 「지급했어요」를 눌러 주세요."}</Notice>}
+      {(mine || isAdmin) && (
+        <div className="flex flex-wrap gap-2">
+          {mine && st.sign !== "signed" && (
+            <Button className="h-11 flex-1 gap-1.5 rounded-xl sm:flex-none" disabled={busy} onClick={onSign}><PenLine className="h-4 w-4" />{st.sign === "changed" ? "바뀐 금액으로 다시 서명" : "금액 확인하고 서명"}</Button>
+          )}
+          {isAdmin && (st.pay !== "paid" || st.paidChanged) && (
+            <Button variant={st.sign === "signed" ? "default" : "outline"} className={cn("h-11 flex-1 gap-1.5 rounded-xl sm:flex-none", st.sign !== "signed" && "bg-card")} disabled={busy} onClick={() => onPay(true)}><Banknote className="h-4 w-4" />지급했어요</Button>
+          )}
+          {isAdmin && st.pay === "paid" && <Button variant="outline" className="h-11 rounded-xl bg-card" disabled={busy} onClick={() => onPay(false)}>지급 표시 풀기</Button>}
+          {lag.length > 0 && (mine || isAdmin) && (
+            <Button variant="outline" className="h-11 gap-1.5 rounded-xl bg-card" disabled={busy} onClick={onSync}><RefreshCw className={cn("h-4 w-4", busy && "animate-spin")} />시트 칸에도 표시</Button>
+          )}
+        </div>
+      )}
+    </li>
   );
 }
 
-const PAYOUT_PASSCODE = "828256";
-const UNLOCK_KEY = "overtime-payout-unlocked";
+/**
+ * 「인사관리」 시트의 달별 초과수당을 확인하고 서명한다. 서명(본인)과 지급(관리자)은 따로다.
+ * 누구에게 무엇을 줄지는 서버가 정한다: hr-overtime-sheet 가 본인 줄만 보내고, 서명·지급은 0140 의 함수로만 적는다.
+ * 옛 함수가 게시돼 있는 동안에는 모든 줄이 오므로 화면에서도 본인 줄만 남긴다.
+ */
+export default function OvertimePayoutPanel({ isAdmin }: { isAdmin: boolean }) {
+  const qc = useQueryClient();
+  const [picked, setPicked] = useState("");
+  const [filter, setFilter] = useState<PayoutFilter>("all");
+  const [signing, setSigning] = useState<Item | null>(null);
+  const [paying, setPaying] = useState<{ it: Item; paid: boolean } | null>(null);
+  const { me, isLoading: meLoading } = usePayoutMe();
+  const tabs = usePayoutTabs();
+  const tab = picked && tabs.data?.includes(picked) ? picked : tabs.data?.[tabs.data.length - 1] ?? "";
+  const rows = usePayoutRows(tab);
+  const sigs = usePayoutSignatures(tab);
+  useEffect(() => setFilter("all"), [tab]);
 
-export default function OvertimePayoutPanel({
-  isAdmin,
-  myName,
-}: {
-  isAdmin: boolean;
-  myName?: string;
-}) {
-  const { toast } = useToast();
-  const queryClient = useQueryClient();
-  const [tab, setTab] = useState<string>("");
-  const [selectedName, setSelectedName] = useState<string>("");
-  const [signTarget, setSignTarget] = useState<SheetRow | null>(null);
-  const [signature, setSignature] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [unlocked, setUnlocked] = useState(
-    () => typeof window !== "undefined" && sessionStorage.getItem(UNLOCK_KEY) === "1",
-  );
-  const [passcode, setPasscode] = useState("");
-  const [passError, setPassError] = useState(false);
+  const items = useMemo<Item[]>(() => {
+    const all = rows.data ?? [];
+    return all.map((row) => {
+      const sig = signatureOf(row, sigs.data ?? [], all);
+      return { row, sig, st: payoutState(row, sig), mine: isMyName(row.name, me) };
+    }).filter((x) => isAdmin || x.mine);
+  }, [rows.data, sigs.data, me, isAdmin]);
+  const shown = items.filter((x) => matchesPayout(filter, x.st));
+  const count = (f: PayoutFilter) => items.filter((x) => matchesPayout(f, x.st)).length;
 
-  const tryUnlock = () => {
-    if (passcode.trim() === PAYOUT_PASSCODE) {
-      sessionStorage.setItem(UNLOCK_KEY, "1");
-      setUnlocked(true);
-      setPasscode("");
-      setPassError(false);
-    } else {
-      setPassError(true);
-    }
-  };
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["hr-overtime-rows", tab] }), qc.invalidateQueries({ queryKey: ["hr-overtime-signatures", tab] })]);
+  const args = (it: Item) => ({ tab, row_index: it.row.rowIndex, id: it.sig?.id ?? null, name: it.row.name, period_start: it.row.periodStart, period_end: it.row.periodEnd });
+  // 시트의 지급·사인 칸. 옛 함수는 안 보낸 칸을 켜 버리므로 늘 두 칸 값을 다 보낸다 (새 함수는 직원의 지급 칸, 관리자의 사인 끄기를 무시한다)
+  const mark = (it: Item, v: { signed: boolean; paid: boolean }) => invokePayout({ action: "markPaidAndSigned", tab, rowIndex: it.row.rowIndex, name: it.row.name, ...v }, "시트에 표시하지 못했어요");
+  const sheetFail = (done: string) => (e: Error) => { toast.warning(`${done}. 시트 칸에는 아직 표시하지 못했어요`, { description: `${e.message} · 「시트 칸에도 표시」로 다시 할 수 있어요` }); return null; };
 
-  const tabsQuery = useQuery({
-    queryKey: ["hr-overtime-tabs"],
-    enabled: unlocked,
-    queryFn: async () => {
-      const { data, error } = await supabase.functions.invoke("hr-overtime-sheet", {
-        body: { action: "listTabs" },
-      });
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
-      return (data?.tabs ?? []) as string[];
+  const sign = useMutation({
+    mutationFn: async ({ it, data }: { it: Item; data: string }) => {
+      const r = await callRpc<{ already: boolean }>("sign_overtime_payout", { p: { ...args(it), hours: it.row.hours, amount: it.row.amount, bonus: it.row.bonus, total: it.row.total, signature: data } });
+      const ok = await mark(it, { signed: true, paid: it.row.paidChecked }).catch(sheetFail("서명은 저장했어요"));
+      if (ok) toast.success(r.already ? "이미 서명한 금액이에요" : "서명했어요", { description: "지급은 관리자가 따로 표시해요" });
     },
-    staleTime: 10 * 60 * 1000,
-    retry: false,
+    onSuccess: () => setSigning(null),
+    onError: (e: Error) => toast.error("서명하지 못했어요", { description: e.message }),
+    onSettled: refresh,
   });
-
-  useEffect(() => {
-    const tabs = tabsQuery.data;
-    if (tabs && tabs.length > 0 && !tab) setTab(tabs[tabs.length - 1]);
-  }, [tabsQuery.data, tab]);
-
-  const rowsQuery = useQuery({
-    queryKey: ["hr-overtime-rows", tab],
-    enabled: !!tab && unlocked,
-    staleTime: 2 * 60 * 1000,
-    retry: false,
-    queryFn: async () => {
-      const { data, error } = await supabase.functions.invoke("hr-overtime-sheet", {
-        body: { action: "readRows", tab },
-      });
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
-      const values = (data?.values ?? []) as unknown[][];
-      const rows: SheetRow[] = [];
-      values.forEach((raw, idx) => {
-        const name = cellText(raw?.[0]);
-        if (!name || name === "기사 이름" || name.includes("총합")) return;
-        const startRaw = cellText(raw?.[1]);
-        const endRaw = cellText(raw?.[2]);
-        const refYear = Number(startRaw.match(/^\d{4}/)?.[0]) || undefined;
-        rows.push({
-          rowIndex: idx + 1,
-          name,
-          periodStart: formatSheetDate(startRaw),
-          periodEnd: formatSheetDate(endRaw, refYear),
-          hours: cellNumber(raw?.[3]),
-          amount: cellNumber(raw?.[4]),
-          bonus: cellNumber(raw?.[5]),
-          total: cellNumber(raw?.[6]),
-          paidChecked: isTruthyCheck(raw?.[7]),
-          signedChecked: isTruthyCheck(raw?.[8]),
-        });
-      });
-      return rows;
+  const pay = useMutation({
+    mutationFn: async ({ it, paid }: { it: Item; paid: boolean }) => {
+      await callRpc("set_overtime_payout_paid", { p: { ...args(it), total: it.row.total, paid } });
+      const ok = await mark(it, { paid, signed: it.row.signedChecked || !!it.sig?.signed_at }).catch(sheetFail(paid ? "지급했다고 표시했어요" : "지급 표시를 풀었어요"));
+      if (ok) toast.success(paid ? `${it.row.name} 지급했다고 표시했어요` : `${it.row.name} 지급 표시를 풀었어요`);
     },
+    onError: (e: Error) => toast.error("표시하지 못했어요", { description: e.message }),
+    onSettled: refresh,
   });
-
-  const sigQuery = useQuery({
-    queryKey: ["hr-overtime-signatures", tab],
-    enabled: !!tab && unlocked,
-    staleTime: 2 * 60 * 1000,
-    queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from("overtime_payout_signatures")
-        .select("id, sheet_tab, row_index, employee_name, signature_data, signed_at, is_paid, paid_at")
-        .eq("sheet_tab", tab);
-      if (error) throw error;
-      return (data ?? []) as SignatureRecord[];
-    },
+  const sync = useMutation({
+    mutationFn: (it: Item) => mark(it, { signed: it.row.signedChecked || !!it.sig?.signed_at, paid: isAdmin ? it.st.pay === "paid" || it.row.paidChecked : it.row.paidChecked }),
+    onSuccess: () => toast.success("시트 칸에도 표시했어요"),
+    onError: (e: Error) => toast.error("시트에 표시하지 못했어요", { description: e.message }),
+    onSettled: refresh,
   });
-
-  const sigByRow = useMemo(() => {
-    const map = new Map<number, SignatureRecord>();
-    (sigQuery.data ?? []).forEach((s) => map.set(s.row_index, s));
-    return map;
-  }, [sigQuery.data]);
-
-  // Names available in the current tab (unique, in sheet order)
-  const availableNames = useMemo(() => {
-    const rows = rowsQuery.data ?? [];
-    const seen = new Set<string>();
-    const names: string[] = [];
-    rows.forEach((r) => {
-      if (!seen.has(r.name)) {
-        seen.add(r.name);
-        names.push(r.name);
-      }
-    });
-    return names;
-  }, [rowsQuery.data]);
-
-  // Effective person: employees are locked to themselves, admin picks one person
-  const effectiveName = isAdmin
-    ? (selectedName || (myName && availableNames.includes(myName) ? myName : availableNames[0] ?? ""))
-    : (myName ?? "");
-
-  const visibleRows = useMemo(() => {
-    const rows = rowsQuery.data ?? [];
-    if (!effectiveName) return [];
-    return rows.filter((r) => r.name === effectiveName);
-  }, [rowsQuery.data, effectiveName]);
-
-  const canSign = (row: SheetRow) => isAdmin || row.name === myName;
-
-  const handleSave = async () => {
-    if (!signTarget || !signature) return;
-    setSaving(true);
-    try {
-      const { data: auth } = await supabase.auth.getUser();
-      const nowIso = new Date().toISOString();
-
-      const { error: dbError } = await (supabase as any)
-        .from("overtime_payout_signatures")
-        .upsert(
-          {
-            sheet_tab: tab,
-            row_index: signTarget.rowIndex,
-            employee_name: signTarget.name,
-            period_start: signTarget.periodStart || null,
-            period_end: signTarget.periodEnd || null,
-            hours: signTarget.hours,
-            overtime_amount: signTarget.amount,
-            bonus_amount: signTarget.bonus,
-            total_amount: signTarget.total,
-            signature_data: signature,
-            signed_by: auth?.user?.id ?? null,
-            signed_at: nowIso,
-            is_paid: true,
-            paid_at: nowIso,
-          },
-          { onConflict: "sheet_tab,row_index" },
-        );
-      if (dbError) throw dbError;
-
-      const { data: sheetRes, error: sheetError } = await supabase.functions.invoke("hr-overtime-sheet", {
-        body: { action: "markPaidAndSigned", tab, rowIndex: signTarget.rowIndex, paid: true, signed: true },
-      });
-      if (sheetError || sheetRes?.error) {
-        toast({
-          title: "서명은 저장됐지만 구글시트 반영 실패",
-          description: sheetRes?.error || sheetError?.message || "시트 접근 권한을 확인해 주세요.",
-          variant: "destructive",
-        });
-      } else {
-        await (supabase as any)
-          .from("overtime_payout_signatures")
-          .update({ sheet_synced_at: new Date().toISOString() })
-          .eq("sheet_tab", tab)
-          .eq("row_index", signTarget.rowIndex);
-        toast({ title: "서명 완료", description: `${signTarget.name} 지급·사인 칸이 체크되었습니다.` });
-      }
-
-      setSignTarget(null);
-      setSignature(null);
-      queryClient.invalidateQueries({ queryKey: ["hr-overtime-rows", tab] });
-      queryClient.invalidateQueries({ queryKey: ["hr-overtime-signatures", tab] });
-    } catch (err: unknown) {
-      toast({
-        title: "저장 실패",
-        description: err instanceof Error ? err.message : "알 수 없는 오류",
-        variant: "destructive",
-      });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const errorMessage =
-    (tabsQuery.error instanceof Error && tabsQuery.error.message) ||
-    (rowsQuery.error instanceof Error && rowsQuery.error.message) ||
-    null;
-
-  if (!unlocked) {
-    return (
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <Lock className="h-5 w-5" /> 초과수당 지급·서명
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="max-w-sm space-y-3">
-          <p className="text-sm text-muted-foreground">
-            민감한 금액 정보입니다. 비밀번호를 입력하면 내역이 표시됩니다.
-          </p>
-          <Input
-            type="password"
-            inputMode="numeric"
-            autoComplete="off"
-            placeholder="비밀번호"
-            value={passcode}
-            onChange={(e) => { setPasscode(e.target.value); setPassError(false); }}
-            onKeyDown={(e) => { if (e.key === "Enter") tryUnlock(); }}
-          />
-          {passError && <p className="text-xs text-destructive">비밀번호가 올바르지 않습니다.</p>}
-          <Button onClick={tryUnlock} disabled={!passcode.trim()}>확인</Button>
-        </CardContent>
-      </Card>
-    );
-  }
+  const busyRow = (sign.isPending && sign.variables?.it.row.rowIndex) || (pay.isPending && pay.variables?.it.row.rowIndex) || (sync.isPending && sync.variables?.row.rowIndex) || null;
+  const failed = tabs.error ?? rows.error ?? sigs.error;
+  const loading = tabs.isLoading || meLoading || (!!tab && (rows.isLoading || sigs.isLoading));
 
   return (
-    <Card>
-      <CardHeader className="pb-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <FileSignature className="h-5 w-5" /> 초과수당 지급·서명
-          </CardTitle>
-          <div className="flex flex-wrap items-center gap-2">
-            {isAdmin && availableNames.length > 0 && (
-              <Select value={effectiveName} onValueChange={setSelectedName}>
-                <SelectTrigger className="w-[130px]">
-                  <SelectValue placeholder="기사 선택" />
-                </SelectTrigger>
-                <SelectContent>
-                  {availableNames.map((n) => (
-                    <SelectItem key={n} value={n}>{n}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-            {!isAdmin && effectiveName && (
-              <Badge variant="secondary" className="px-3 py-1.5 text-sm">{effectiveName}</Badge>
-            )}
-            {(tabsQuery.data?.length ?? 0) > 0 && (
-              <Select value={tab} onValueChange={setTab}>
-                <SelectTrigger className="w-[160px]">
-                  <SelectValue placeholder="기간 선택" />
-                </SelectTrigger>
-                <SelectContent>
-                  {(tabsQuery.data ?? []).map((t) => (
-                    <SelectItem key={t} value={t}>{t}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                queryClient.invalidateQueries({ queryKey: ["hr-overtime-rows", tab] });
-                queryClient.invalidateQueries({ queryKey: ["hr-overtime-signatures", tab] });
-              }}
-            >
-              <RefreshCw className="mr-1 h-4 w-4" /> 새로고침
-            </Button>
-          </div>
+    <div className="space-y-4">
+      <p className="text-[13px] leading-relaxed text-muted-foreground">
+        「인사관리」 시트에 정해진 초과수당이에요. {isAdmin ? "서명은 본인이 하고, 지급은 관리자가 「지급했어요」로 표시해요." : "금액을 보고 맞으면 서명해 주세요. 내 것만 보여요."}
+      </p>
+      {(tabs.data?.length ?? 0) > 0 && (
+        <div className="flex items-center gap-2">
+          <Select value={tab} onValueChange={setPicked}>
+            <SelectTrigger aria-label="어느 달" className="h-11 w-full rounded-xl bg-card font-medium sm:w-56"><SelectValue placeholder="달 고르기" /></SelectTrigger>
+            <SelectContent>{[...(tabs.data ?? [])].reverse().map((t) => <SelectItem key={t} value={t} className="min-h-10">{t}</SelectItem>)}</SelectContent>
+          </Select>
+          <Button variant="outline" className="h-11 w-11 shrink-0 rounded-xl bg-card p-0" onClick={() => void refresh()} disabled={rows.isFetching} aria-label="시트 다시 읽기" title="시트 다시 읽기"><RefreshCw className={cn("h-4 w-4", rows.isFetching && "animate-spin")} /></Button>
         </div>
-      </CardHeader>
-      <CardContent>
-        {errorMessage ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">
-            인사관리 시트를 읽을 수 없습니다. 시트 연결 설정을 확인해 주세요.
-            <span className="mt-1 block text-xs">{errorMessage}</span>
-          </p>
-        ) : tabsQuery.isLoading || rowsQuery.isLoading ? (
-          <div className="space-y-2">
-            {[1, 2, 3].map((i) => <Skeleton key={i} className="h-12 w-full" />)}
-          </div>
-        ) : visibleRows.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">표시할 초과수당 내역이 없습니다.</p>
+      )}
+      {loading ? <div className="space-y-2">{[1, 2].map((i) => <Skeleton key={i} className="h-40 rounded-2xl" />)}</div>
+        : !isAdmin && !me ? <Notice tone="warn" title="이 계정에 직원 정보가 이어져 있지 않아요">관리자에게 「계정 관리」에서 내 직원 정보와 이 계정을 이어 달라고 말해 주세요.</Notice>
+        : failed ? <LoadFailed what="초과수당을" error={failed} onRetry={() => { void tabs.refetch(); void refresh(); }} />
+        : !tab || !items.length ? (
+          <Notice title={isAdmin ? "시트에 적힌 초과수당이 없어요" : "내 이름으로 적힌 초과수당이 없어요"}>
+            {isAdmin ? "「인사관리」 시트의 달별 탭에 「기사 이름」 머리글과 사람별 금액이 있어야 보여요."
+              : <>{tab && "다른 달을 골라 보세요. "}금액이 있어야 하는데 안 보이면 시트에 이름이 「{me?.name}{me?.namesake && me.branch ? `(${me.branch})` : ""}」 그대로 적혀 있는지 관리자에게 확인해 주세요.</>}
+          </Notice>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b text-left text-xs text-muted-foreground">
-                  <th className="py-2 pr-3">기사</th>
-                  <th className="py-2 pr-3">기간</th>
-                  <th className="py-2 pr-3 text-right">시간</th>
-                  <th className="py-2 pr-3 text-right">추가수당</th>
-                  <th className="py-2 pr-3 text-right">보너스</th>
-                  <th className="py-2 pr-3 text-right">총 금액</th>
-                  <th className="py-2 pr-3">상태</th>
-                  <th className="py-2 pr-3">서명</th>
-                  <th className="py-2" />
-                </tr>
-              </thead>
-              <tbody>
-                {visibleRows.map((row) => {
-                  const sig = sigByRow.get(row.rowIndex);
-                  const done = row.signedChecked || !!sig?.signed_at;
-                  return (
-                    <tr key={row.rowIndex} className="border-b last:border-0 hover:bg-muted/30">
-                      <td className="py-2.5 pr-3 font-semibold">{row.name}</td>
-                      <td className="py-2.5 pr-3 text-xs text-muted-foreground">
-                        {row.periodStart || "-"} ~ {row.periodEnd || "-"}
-                      </td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums">{row.hours ?? "-"}</td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums">{won(row.amount)}</td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums">{won(row.bonus)}</td>
-                      <td className="py-2.5 pr-3 text-right font-semibold tabular-nums">{won(row.total)}</td>
-                      <td className="py-2.5 pr-3">
-                        {done ? (
-                          <Badge variant="outline" className="border-emerald-500/30 text-emerald-600 dark:text-emerald-400">
-                            <CheckCircle2 className="mr-1 h-3 w-3" /> 지급완료
-                          </Badge>
-                        ) : (
-                          <Badge variant="outline" className="border-amber-500/30 text-amber-600 dark:text-amber-400">미지급</Badge>
-                        )}
-                      </td>
-                      <td className="py-2.5 pr-3">
-                        {sig?.signature_data ? (
-                          <img
-                            src={sig.signature_data}
-                            alt={`${row.name} 서명`}
-                            className="h-10 rounded border bg-muted p-1"
-                          />
-                        ) : (
-                          <span className="text-xs text-muted-foreground">미서명</span>
-                        )}
-                      </td>
-                      <td className="py-2.5 text-right">
-                        {canSign(row) && (
-                          <Button
-                            size="sm"
-                            variant={done ? "outline" : "default"}
-                            onClick={() => { setSignTarget(row); setSignature(null); }}
-                          >
-                            <PenLine className="mr-1 h-4 w-4" />
-                            {done ? "다시 서명" : "서명받기"}
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <>
+            {isAdmin && (
+              <>
+                <p className="rounded-2xl border bg-card px-4 py-3 text-sm tabular-nums">
+                  <b>{items.length}명</b> · 서명 {items.filter((x) => x.st.sign === "signed").length}명 · 지급 {items.filter((x) => x.st.pay === "paid").length}명 · 합계 <b>{wonText(items.reduce((s, x) => s + (x.row.total ?? 0), 0))}</b>
+                </p>
+                <FilterChips<PayoutFilter> label="거르기" value={filter} onChange={setFilter} options={[
+                  { value: "all", label: "모두", count: items.length }, { value: "unsigned", label: "서명 전", count: count("unsigned") },
+                  { value: "unpaid", label: "지급 전", count: count("unpaid") }, { value: "changed", label: "금액 바뀜", count: count("changed") },
+                ]} />
+              </>
+            )}
+            {shown.length ? (
+              <ul className="grid gap-3 lg:grid-cols-2">
+                {shown.map((it) => (
+                  <PayoutCard key={it.row.rowIndex} it={it} isAdmin={isAdmin} busy={busyRow === it.row.rowIndex}
+                    onSign={() => setSigning(it)} onPay={(paid) => setPaying({ it, paid })} onSync={() => sync.mutate(it)} />
+                ))}
+              </ul>
+            ) : <Notice>여기에 맞는 사람이 없어요.</Notice>}
+          </>
         )}
-      </CardContent>
 
-      <Dialog open={!!signTarget} onOpenChange={(open) => { if (!open) { setSignTarget(null); setSignature(null); } }}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{signTarget?.name} 초과수당 수령 확인</DialogTitle>
-            <DialogDescription>
-              {signTarget?.periodStart} ~ {signTarget?.periodEnd} · 총 {won(signTarget?.total ?? null)}
-            </DialogDescription>
-          </DialogHeader>
-          <SignaturePad onChange={setSignature} />
-          <p className="text-xs text-muted-foreground">
-            서명을 저장하면 인사관리 시트의 지급 여부·사인 여부 칸이 자동으로 체크됩니다.
-          </p>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => { setSignTarget(null); setSignature(null); }} disabled={saving}>
-              취소
-            </Button>
-            <Button onClick={handleSave} disabled={!signature || saving}>
-              {saving ? "저장 중..." : "서명 저장 및 지급 처리"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </Card>
+      {signing && <SignDialog row={signing.row} before={signing.st.sign === "changed" ? signing.sig : null} saving={sign.isPending} onClose={() => setSigning(null)} onSign={(data) => { if (!sign.isPending) sign.mutate({ it: signing, data }); }} />}
+      <AlertDialog open={!!paying} onOpenChange={(v) => !v && setPaying(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{paying?.paid ? `${paying.it.row.name} · ${wonText(paying.it.row.total)} 지급했어요?` : `${paying?.it.row.name} 지급 표시를 풀까요?`}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {paying?.paid
+                ? <>돈을 보낸 뒤에 눌러 주세요. 앱이 돈을 보내지는 않아요.{paying.it.st.sign !== "signed" && " 아직 본인 서명이 없어요."}</>
+                : "서명은 그대로 남아요. 시트의 지급 칸도 같이 꺼요."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>취소</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { if (paying && !pay.isPending) pay.mutate(paying); setPaying(null); }}>
+              {pay.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="mr-1 h-4 w-4" />}{paying?.paid ? "네, 지급했어요" : "풀기"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
   );
 }

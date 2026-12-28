@@ -16,6 +16,7 @@ import { Search, Plus, Settings, Shield, ShieldCheck, User, Briefcase, Wrench, C
 import type { AppRole } from "@/hooks/useUserRole";
 import type { Customer } from "@/types/database";
 import { PERMISSION_GROUPS, PERMISSION_LABELS, PERMISSION_PRESETS, ALL_PERMISSIONS, STAFF_SHARED_PERMISSIONS, RISK_LABEL, riskSummary, type PermissionRisk } from "@/lib/permissions";
+import RemoveEmployeeDialog from "@/components/users/RemoveEmployeeDialog";
 import PermissionOverview, { RiskBadge, RISK_TONE } from "@/components/users/PermissionOverview";
 import { PageHeader, SectionNav } from "@/components/page/PageParts";
 import { USER_SECTIONS, validTab } from "@/lib/sectionTabs";
@@ -149,7 +150,7 @@ function AccountsTab() {
       qc.invalidateQueries({ queryKey: ["unlinked-employees"] });
       toast({ title: "직원 연동이 해제되었습니다." });
     },
-    onError: (e: any) => toast({ title: "오류", description: e.message, variant: "destructive" }),
+    onError: (e: any) => toast({ title: "연동을 풀지 못했어요", description: e.message, variant: "destructive" }),
   });
 
   const filtered = users?.filter((u: any) => {
@@ -420,13 +421,15 @@ function EmployeesTab() {
     },
   });
 
+  // 지우기: 기록이 있으면 「퇴사 처리」로만 (RemoveEmployeeDialog)
+  const [removing, setRemoving] = useState<Employee | null>(null);
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase.from("employees").delete().eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["employees"] }); toast({ title: "직원이 삭제되었습니다." }); },
-    onError: (e: any) => toast({ title: "오류", description: e.message, variant: "destructive" }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["employees"] }); setRemoving(null); toast({ title: "직원을 지웠어요" }); },
+    onError: (e: any) => toast({ title: "지우지 못했어요", description: e.message, variant: "destructive" }),
   });
 
   const toggleActiveMutation = useMutation({
@@ -594,7 +597,7 @@ function EmployeesTab() {
                       </Button>
                       <Button
                         variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive"
-                        onClick={() => { if (confirm(`${emp.name} 직원을 완전히 삭제하시겠습니까? (기록 유지: '퇴사' 사용)`)) deleteMutation.mutate(emp.id); }}
+                        onClick={() => setRemoving(emp)} aria-label={`${emp.name} 지우기`} title="지우기"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>
@@ -613,6 +616,12 @@ function EmployeesTab() {
         editTarget={editTarget}
         residentMask={editTarget ? residentMasked?.get(editTarget.id) ?? null : null}
       />
+
+      {removing && (
+        <RemoveEmployeeDialog target={removing} busy={deleteMutation.isPending || toggleActiveMutation.isPending} onClose={() => setRemoving(null)}
+          onResign={() => toggleActiveMutation.mutate({ id: removing.id, isActive: false }, { onSuccess: () => setRemoving(null) })}
+          onDelete={() => deleteMutation.mutate(removing.id)} />
+      )}
 
       {/* 직원에서 바로 계정 생성 */}
       {createAccountFor && (

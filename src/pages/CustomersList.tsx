@@ -57,7 +57,7 @@ export default function CustomersList() {
       toastDeleted("고객을 지웠어요", "customers", id, () => qc.invalidateQueries({ queryKey: ["customers"] }));
       setDeleteTarget(null);
     },
-    onError: (e: any) => toast({ title: "삭제 실패", description: e.message, variant: "destructive" }),
+    onError: (e: any) => { setDeleteTarget(null); toast({ title: "지우지 못했어요", description: e.message, variant: "destructive" }); },
   });
 
   // 불완전 고객 정리: 주소 없음 + 보유기계 0대
@@ -93,13 +93,17 @@ export default function CustomersList() {
 
       // 한 명씩 삭제해서 FK 오류 시에도 나머지 진행
       let deleted = 0;
+      let books = 0, other = 0; // 거래 기록이 있어 남긴 고객 (DB 가 막는다), 다른 자료가 이어져 남은 고객
       for (const c of incomplete) {
         const { error } = await supabase.from("customers").delete().eq("id", c.id);
         if (!error) deleted++;
+        else if (error.hint === "customer_has_books") books++;
+        else other++;
       }
 
       qc.invalidateQueries({ queryKey: ["customers"] });
-      toast({ title: `${deleted}명의 불완전 고객이 삭제되었습니다.` });
+      const kept = [books && `거래 기록이 있는 ${books}명`, other && `다른 자료가 이어진 ${other}명`].filter(Boolean).join(", ");
+      toast({ title: deleted ? `불완전 고객 ${deleted}명을 지웠어요` : "지운 고객이 없어요", description: kept ? `${kept}은 그대로 뒀어요` : undefined });
     } catch (e: any) {
       toast({ title: "정리 실패", description: e.message, variant: "destructive" });
     } finally {
@@ -289,7 +293,7 @@ export default function CustomersList() {
           <AlertDialogHeader>
             <AlertDialogTitle>고객을 삭제하시겠습니까?</AlertDialogTitle>
             <AlertDialogDescription>
-              {deleteTarget?.name}님의 정보가 영구적으로 삭제됩니다. 이 작업은 되돌릴 수 없습니다.
+              {deleteTarget?.name}님의 고객 정보를 지워요. 거래 원장·수리·미수 같은 기록이 있으면 지워지지 않아요. 같은 분이 두 번 등록됐으면 지우지 말고 고객 화면 ⋯ 「다른 고객과 합치기」를 써 주세요. 지운 고객은 휴지통에서 되살릴 수 있어요.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -311,8 +315,8 @@ export default function CustomersList() {
           <AlertDialogHeader>
             <AlertDialogTitle>불완전 고객을 삭제하시겠습니까?</AlertDialogTitle>
             <AlertDialogDescription>
-              전화번호와 주소가 모두 불완전하고 보유 기계가 없는 고객을 모두 삭제합니다.
-              이 작업은 되돌릴 수 없습니다.
+              주소가 없고 보유 기계도 없는 고객을 모두 지워요 (전화번호만 있는 고객도 지워져요).
+              거래 기록이 있는 고객은 지우지 않고 남겨요. 지운 고객은 휴지통에서 되살릴 수 있어요.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

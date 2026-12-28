@@ -104,8 +104,9 @@ function DayRow({ r, tol, onAccept, accepting }: { r: CompareRow; tol: number; o
  * 인사관리 「지문 근태」 → 「시트와 다른 날」: 「기계 입, 출고 현황」 사람별 탭에 직접 적은 출근·퇴근과
  * 지문 도장을 날마다 맞대 보고 다른 날만 보여 준다 (지문 기록이 올라온 날만).
  */
-export function SheetCompare({ people, from, to, fixesByName }: {
+export function SheetCompare({ people, from, to, fixesByName, readOnly }: {
   people: ComparePerson[]; from: string; to: string; fixesByName: Map<string, Map<string, FpFix>>;
+  /** 직원이 자기 것을 볼 때: 「시트대로 인정」과 엑셀 없이 보기만 */ readOnly?: boolean;
 }) {
   const qc = useQueryClient();
   const today = kstDate();
@@ -187,7 +188,7 @@ export function SheetCompare({ people, from, to, fixesByName }: {
     <div className="space-y-3">
       <div className="rounded-2xl border bg-card p-3 sm:p-4 space-y-2.5">
         <p className="text-sm">
-          「기계 입, 출고 현황」 시트의 <b>사람별 탭</b>에 적은 출근·퇴근과 <b>지문 도장</b>을 날마다 맞대 봐요.
+          「기계 입, 출고 현황」 시트의 <b>{readOnly ? "내 이름 탭" : "사람별 탭"}</b>에 적은 출근·퇴근과 <b>지문 도장</b>을 날마다 맞대 봐요.
           지문 기록을 올린 날만 비교하고, 같은 날은 숨겨요.
         </p>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -199,7 +200,7 @@ export function SheetCompare({ people, from, to, fixesByName }: {
             <Button size="sm" variant="outline" className="h-8 gap-1.5" disabled={anyLoading} onClick={() => qc.invalidateQueries({ queryKey: ["sheet-times"] })}>
               <RefreshCw className={cn("h-4 w-4", anyLoading && "animate-spin")} />시트 다시 읽기
             </Button>
-            <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={exportExcel}><Download className="h-4 w-4" />엑셀</Button>
+            {!readOnly && <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={exportExcel}><Download className="h-4 w-4" />엑셀</Button>}
           </div>
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -213,7 +214,7 @@ export function SheetCompare({ people, from, to, fixesByName }: {
         </div>
         <p className="text-xs text-muted-foreground">
           초과는 시트 규칙(평일 08:30 전 + 18:00 뒤, 주말·공휴일은 전부)으로 양쪽을 똑같이 계산해서, 차이가 초과에 영향을 주는지 보여 줘요.
-          「시트대로 인정」을 누르면 그날 지문 쪽을 시트 시각으로 고쳐 「연장 계산」에 반영해요.
+          {" "}{readOnly ? "시트에 잘못 적은 날은 시트에서 고치고, 도장이 빠진 날은 관리자에게 실제 시각을 알려 주세요." : "「시트대로 인정」을 누르면 그날 지문 쪽을 시트 시각으로 고쳐 「연장 계산」에 반영해요."}
         </p>
       </div>
 
@@ -224,7 +225,7 @@ export function SheetCompare({ people, from, to, fixesByName }: {
         const shown = p.rows.filter((r) => r.kind !== "same" && kinds.has(r.kind));
         const status = p.loading ? <span className="flex items-center gap-1.5"><Loader2 className="h-3.5 w-3.5 animate-spin" />시트 읽는 중…</span>
           : p.error ? <span className="text-rose-700 dark:text-rose-300">시트를 못 읽었어요: {p.error}</span>
-          : p.missingTab ? "시트에 이 사람 탭이 없어요 — 지문으로만 계산해요"
+          : p.missingTab ? (readOnly ? "시트에 내 이름과 같은 탭이 없어요. 탭 이름이 다르면 관리자에게 말해 주세요 (연장 시간은 지문으로만 계산해요)" : "시트에 이 사람 탭이 없어요 — 지문으로만 계산해요")
           : p.mode === "sheetOnly" ? `도장을 거의 안 찍어요 (도장 ${p.stampDays}일 · 시트 ${p.sheetDays}일) — 시트 시각만 있어서 맞대 볼 게 없어요`
           : p.mode === "stampOnly" ? `이 기간 시트에 거의 안 적었어요 (시트 ${p.sheetDays}일 · 도장 ${p.stampDays}일) — 지문으로 계산해요`
           : p.mode === "none" ? "이 기간 시트·도장 둘 다 없어요"
@@ -254,7 +255,7 @@ export function SheetCompare({ people, from, to, fixesByName }: {
                   {shown.map((r) => (
                     <DayRow key={r.date} r={r} tol={tol}
                       accepting={accept.isPending && accept.variables?.name === p.name && accept.variables?.r.date === r.date}
-                      onAccept={r.sheet?.inAt && r.sheet.outAt && !r.fp.fixed && r.kind !== "noSheet" && toMin(r.sheet.outAt) > toMin(r.sheet.inAt)
+                      onAccept={!readOnly && r.sheet?.inAt && r.sheet.outAt && !r.fp.fixed && r.kind !== "noSheet" && toMin(r.sheet.outAt) > toMin(r.sheet.inAt)
                         ? () => accept.mutate({ name: p.name, r }) : undefined} />
                   ))}
                 </ul>

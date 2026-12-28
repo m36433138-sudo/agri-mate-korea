@@ -17,16 +17,11 @@ import {
 } from "@/components/ui/select";
 import { Clock, User, LogIn, LogOut, RefreshCw, Calendar } from "lucide-react";
 import { PageHeader } from "@/components/page/PageParts";
-import { todayKst } from "@/lib/kstDate";
+import { nameColor, nameColors } from "@/lib/nameColor";
+import { fetchAllRows } from "@/lib/pagination";
 
-const TECH_COLORS: Record<string, string> = {
-  유호상: "#3b82f6",
-  마성수: "#10b981",
-  김영일: "#f59e0b",
-  이재현: "#8b5cf6",
-  이동진: "#f43f5e",
-  주희로: "#06b6d4",
-};
+// DB 에는 clock_in / clock_out 으로 남아 있다 (아주 옛 기록은 한글)
+const isIn = (action: string) => action === "출근" || action === "clock_in";
 
 interface LocationRecord {
   id: string;
@@ -52,15 +47,26 @@ function useLocationHistory(techFilter: string, dateFrom: string, dateTo: string
         query = query.eq("technician_name", techFilter);
       }
       if (dateFrom) {
-        query = query.gte("created_at", `${dateFrom}T00:00:00`);
+        query = query.gte("created_at", `${dateFrom}T00:00:00+09:00`);
       }
       if (dateTo) {
-        query = query.lte("created_at", `${dateTo}T23:59:59`);
+        query = query.lte("created_at", `${dateTo}T23:59:59.999+09:00`);
       }
 
       const { data, error } = await query;
       if (error) throw error;
       return (data || []) as LocationRecord[];
+    },
+  });
+}
+
+/** 고를 사람: 기록에 남아 있는 이름 (이름을 코드에 적지 않는다) */
+function useLocationNames() {
+  return useQuery({
+    queryKey: ["location-history", "names"], staleTime: 10 * 60_000,
+    queryFn: async () => {
+      const rows = await fetchAllRows<{ technician_name: string }>((a, b) => supabase.from("technician_locations").select("technician_name").order("id").range(a, b));
+      return [...new Set(rows.map((r) => r.technician_name))].sort((a, b) => a.localeCompare(b, "ko"));
     },
   });
 }
@@ -73,19 +79,20 @@ function formatDateTime(dateStr: string) {
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
+    timeZone: "Asia/Seoul",
   });
 }
 
-function createMarkerIcon(color: string, action: string) {
+function createMarkerIcon(color: string, clockIn: boolean) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="34" viewBox="0 0 24 34">
     <path d="M12 0C5.37 0 0 5.37 0 12c0 9 12 22 12 22s12-13 12-22C24 5.37 18.63 0 12 0z" fill="${color}" stroke="white" stroke-width="1.5"/>
     <circle cx="12" cy="12" r="5" fill="white"/>
-    ${action === "출근" ? '<circle cx="12" cy="12" r="2.5" fill="#22c55e"/>' : '<circle cx="12" cy="12" r="2.5" fill="#ef4444"/>'}
+    ${clockIn ? '<circle cx="12" cy="12" r="2.5" fill="#22c55e"/>' : '<circle cx="12" cy="12" r="2.5" fill="#ef4444"/>'}
   </svg>`;
   return svg;
 }
 
-function HistoryMap({ records }: { records: LocationRecord[] }) {
+function HistoryMap({ records, colors }: { records: LocationRecord[]; colors: Map<string, string> }) {
   const [mapRef, map] = useBaseMap({ lat: 34.98, lng: 126.91 }, 10);
 
   useEffect(() => {
@@ -94,49 +101,46 @@ function HistoryMap({ records }: { records: LocationRecord[] }) {
     // PC 출근은 인터넷 회선 위치(대개 서울)라 지도에 찍지 않는다 (표에는 「PC 위치」로 남김)
     const onMap = records.filter((r) => !isRoughFarFix({ lat: r.latitude, lng: r.longitude, accuracy: r.accuracy }));
     onMap.forEach((rec) => {
-      const color = TECH_COLORS[rec.technician_name] || "#6b7280";
+      const color = colors.get(rec.technician_name) ?? nameColor(rec.technician_name);
       map.marker({ lat: rec.latitude, lng: rec.longitude }, {
-        html: createMarkerIcon(color, rec.action), size: [24, 34], anchor: [12, 34],
+        html: createMarkerIcon(color, isIn(rec.action)), size: [24, 34], anchor: [12, 34],
         popup: `<div style="font-size:12px;line-height:1.5">
           <strong>${rec.technician_name}</strong><br/>
-          ${rec.action === "출근" ? "🟢 출근" : "🔴 퇴근"}<br/>
+          ${isIn(rec.action) ? "출근" : "퇴근"}<br/>
           ${formatDateTime(rec.created_at)}
           ${rec.accuracy ? `<br/>정확도: ±${Math.round(rec.accuracy)}m` : ""}
         </div>`,
       });
     });
     if (onMap.length) map.fit(onMap.map((r) => ({ lat: r.latitude, lng: r.longitude })), 14);
-  }, [map, records]);
+  }, [map, records, colors]);
 
   return <div ref={mapRef} className="h-[400px] w-full rounded-lg" />;
 }
 
 export default function LocationHistory() {
-  const today = todayKst();
   const [techFilter, setTechFilter] = useState("all");
-  const [dateFrom, setDateFrom] = useState(today);
-  const [dateTo, setDateTo] = useState(today);
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   const { data: records, isLoading, refetch } = useLocationHistory(techFilter, dateFrom, dateTo);
 
-  const techNames = useMemo(() => {
-    if (!records) return [];
-    return [...new Set(records.map((r) => r.technician_name))];
-  }, [records]);
+  const { data: names = [] } = useLocationNames();
+  const colors = useMemo(() => nameColors([...names, ...(records ?? []).map((r) => r.technician_name)]), [names, records]);
 
   const stats = useMemo(() => {
     if (!records) return { total: 0, clockIn: 0, clockOut: 0, techCount: 0 };
     return {
       total: records.length,
-      clockIn: records.filter((r) => r.action === "출근").length,
-      clockOut: records.filter((r) => r.action === "퇴근").length,
+      clockIn: records.filter((r) => isIn(r.action)).length,
+      clockOut: records.filter((r) => !isIn(r.action)).length,
       techCount: new Set(records.map((r) => r.technician_name)).size,
     };
   }, [records]);
 
   return (
     <div className="space-y-4">
-      <PageHeader title="위치 이력" sub="출근·퇴근할 때 남은 위치예요" actions={
+      <PageHeader title="위치 이력" sub="앱의 출근·퇴근 버튼을 쓰던 때 남은 위치예요. 버튼을 없애서 새로 쌓이지 않아요" actions={
         <Button variant="outline" className="h-11 w-11 rounded-xl bg-card p-0" onClick={() => refetch()} disabled={isLoading} aria-label="새로고침" title="새로고침"><RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} /></Button>
       } />
 
@@ -152,7 +156,7 @@ export default function LocationHistory() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">전체</SelectItem>
-                  {Object.keys(TECH_COLORS).map((name) => (
+                  {names.map((name) => (
                     <SelectItem key={name} value={name}>
                       {name}
                     </SelectItem>
@@ -215,7 +219,7 @@ export default function LocationHistory() {
           {isLoading ? (
             <Skeleton className="h-[400px] w-full" />
           ) : (
-            <HistoryMap records={records || []} />
+            <HistoryMap records={records || []} colors={colors} />
           )}
         </CardContent>
       </Card>
@@ -230,7 +234,7 @@ export default function LocationHistory() {
             <Skeleton className="h-40 w-full" />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full whitespace-nowrap text-sm">
                 <thead>
                   <tr className="border-b">
                     <th className="text-left py-2 px-3 font-medium">기사명</th>
@@ -249,14 +253,14 @@ export default function LocationHistory() {
                           <div className="flex items-center gap-1.5">
                             <span
                               className="w-2.5 h-2.5 rounded-full inline-block"
-                              style={{ backgroundColor: TECH_COLORS[r.technician_name] || "#6b7280" }}
+                              style={{ backgroundColor: colors.get(r.technician_name) ?? nameColor(r.technician_name) }}
                             />
                             {r.technician_name}
                           </div>
                         </td>
                         <td className="py-2 px-3">
-                          <Badge variant={r.action === "출근" ? "default" : "secondary"}>
-                            {r.action === "출근" ? (
+                          <Badge variant={isIn(r.action) ? "default" : "secondary"}>
+                            {isIn(r.action) ? (
                               <><LogIn className="h-3 w-3 mr-1" />출근</>
                             ) : (
                               <><LogOut className="h-3 w-3 mr-1" />퇴근</>
@@ -274,7 +278,7 @@ export default function LocationHistory() {
                   ) : (
                     <tr>
                       <td colSpan={6} className="py-8 text-center text-muted-foreground">
-                        해당 조건에 맞는 기록이 없습니다
+                        {dateFrom || dateTo || techFilter !== "all" ? "이 조건에 맞는 기록이 없어요. 날짜를 비우면 최근 500건이 보여요" : "남아 있는 기록이 없어요"}
                       </td>
                     </tr>
                   )}
