@@ -962,8 +962,9 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
    WHERE coalesce(r.pay_date, x.d) <= p_until AND NOT (coalesce(r.status = '확정', false) AND NOT EXISTS (SELECT 1 FROM public.payroll_slips s WHERE s.run_id = r.id AND s.net > 0 AND NOT EXISTS (SELECT 1 FROM public.payroll_payments y WHERE y.slip_id = s.id)))
   UNION ALL
   SELECT 'remit|' || m.company_id || '|' || m.tax || '|' || m.due_on, 'staff', who.u, '급여', CASE WHEN m.tax THEN '원천세(소득세·지방소득세) 내는 날 · ' ELSE '4대보험 내는 날 · ' END || c.company_name, m.due_on, '/payroll?tab=remits&company=' || m.company_id
-    FROM (SELECT DISTINCT y.company_id, y.kind IN ('소득세', '지방소득세') AS tax, y.due_on FROM public.payroll_remits y WHERE y.due_on <= p_until AND coalesce(y.billed, y.employee_part + y.company_part) > 0
-             AND NOT EXISTS (SELECT 1 FROM public.payroll_payments z WHERE z.remit_id = y.id)) m JOIN public.companies c ON c.id = m.company_id CROSS JOIN who
+         || coalesce('&month=' || (SELECT max(r.pay_month) FROM public.payroll_runs r WHERE r.company_id = m.company_id AND r.status = '확정' AND CASE WHEN m.tax THEN to_char(r.pay_date, 'YYYY-MM') ELSE r.pay_month END = m.base), '')
+    FROM (SELECT y.company_id, y.kind IN ('소득세', '지방소득세') AS tax, y.due_on, min(y.base_month) AS base FROM public.payroll_remits y WHERE y.due_on <= p_until AND coalesce(y.billed, y.employee_part + y.company_part) > 0
+             AND NOT EXISTS (SELECT 1 FROM public.payroll_payments z WHERE z.remit_id = y.id) GROUP BY 1, 2, 3) m JOIN public.companies c ON c.id = m.company_id CROSS JOIN who
 $$;
 
 DO $$ DECLARE f text; BEGIN

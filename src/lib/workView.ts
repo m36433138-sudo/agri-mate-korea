@@ -42,7 +42,7 @@ export function myDays(w: Pick<WorkSource, "stamps" | "fixes" | "answers" | "lea
     const leave = w.leaves.find((l) => l.from <= d && d <= l.to && l.status === "승인")?.kind ?? null, report = w.reports.filter((r) => r.date === d).at(-1) ?? null;
     const text = done ? dayLine({ ...done, holiday }) : a ? (a.kind === "time" ? timesText(a.in, a.out) : a.kind === "absent" ? "결근" : a.kind === "leave" ? leave ?? "휴가" : "쉰 날") : fix ? `${fix.in} ~ ${fix.out}`
       : st.length > 1 ? `${st[0]} ~ ${st[st.length - 1]}` : st.length === 1 ? `${st[0]} 하나만 찍힘` : leave ? leave : work ? "도장 없음" : holiday ?? (dow === 0 ? "일요일" : "토요일");
-    out.push({ date: d, dow, holiday, leave, report, look: !done && !a && !fix && !leave && ((work && st.length < 2) || st.length === 1), text });
+    out.push({ date: d, dow, holiday, leave, report, look: !done && !a && !fix && !leave && report?.status !== "보냄" && ((work && st.length < 2) || st.length === 1), text });
   }
   return out;
 }

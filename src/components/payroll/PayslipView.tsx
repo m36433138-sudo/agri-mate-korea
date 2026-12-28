@@ -33,7 +33,7 @@ export function PayslipView({ d }: { d: PayDoc }) {
       <div className="rounded-3xl bg-foreground px-5 py-5 text-background">
         <p className="text-sm opacity-70">{docTitle(d)} · {d.company}</p>
         <p className="mt-1 text-3xl font-bold tabular-nums">{won(d.net)}</p>
-        <p className="mt-1 text-sm opacity-80">{dayText(d.pay_date)}에 {fixed ? (d.diff! >= 0 ? `${won(d.diff)}을 더 드려요` : `${won(-d.diff!)}이 줄어요`) : "드려요"}</p>
+        <p className="mt-1 text-sm opacity-80">{fixed ? `${dayText(d.pay_date)}에 ${d.diff! >= 0 ? `${won(d.diff)}을 더 드려요` : `${won(-d.diff!)}이 줄어요`}` : `월급날 ${dayText(d.pay_date)}`}</p>
       </div>
       {fixed && <Note tone="info"><b>고친 까닭</b> {d.reason}</Note>}
       {d.memo && <Note tone="info">{d.memo}</Note>}

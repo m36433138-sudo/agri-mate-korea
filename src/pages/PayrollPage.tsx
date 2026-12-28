@@ -31,6 +31,8 @@ function firstMonth(d: PayMonths, company: string): string {
   return next > now ? now : next < start ? start : next;
 }
 
+const lastMonth = (d: PayMonths, company: string) => d.runs.filter((r) => r.company_id === company).map((r) => r.month).sort().at(-1);
+
 /** 급여: 명단에 있는 사람만. 화면 전체를 도우미가 읽지 못하게 표시한다 (data-help-private) */
 export default function PayrollPage() {
   const { userId } = useUserRole(), { data: level, isLoading } = usePayrollAccess(userId);
@@ -49,7 +51,8 @@ function Inside({ owner }: { owner: boolean }) {
   const flow = useBackRun();
   const groups = withoutTabs(PAYROLL_SECTIONS, owner ? [] : ["viewers"]), tab = validTab(groups, params.get("tab"));
   const company = params.get("company") ?? flow.company ?? list?.companies.find((c) => c.first_month)?.id ?? list?.companies[0]?.id ?? "";
-  const guess = usePinned(company, list && company ? firstMonth(list, company) : undefined), month = params.get("month") ?? flow.month ?? guess;
+  const after = tab === "remits" || tab === "compare";   // 이 두 화면은 이미 계산한 달을 본다
+  const guess = usePinned(`${company}|${after}`, list && company ? (after ? lastMonth(list, company) : undefined) ?? firstMonth(list, company) : undefined), month = params.get("month") ?? flow.month ?? guess;
   const needs = tab === "run" || tab === "remits" || tab === "compare";
   const { data: m, error: monthError } = usePayMonth(needs && list ? company : undefined, month || undefined);
   const go = (x: Record<string, string>) => { const n = new URLSearchParams(params); for (const [k, v] of Object.entries(x)) { if (v) n.set(k, v); else n.delete(k); } if (!("who" in x)) n.delete("who"); setParams(n, { replace: true }); };

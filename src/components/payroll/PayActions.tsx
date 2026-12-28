@@ -89,20 +89,22 @@ export function TransferDialog({ m, onClose, onDone }: Props) {
         <Button variant="outline" className="h-12 gap-2 rounded-xl" disabled={busy || !!list || !todo.length} onClick={() => void load()}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Copy className="h-4 w-4" />}한 사람씩 계좌 보기</Button>
       </div>
       <p className="text-xs text-muted-foreground">은행마다 올리는 양식이 달라요. 칸 이름을 은행 화면에 맞춰 옮겨 주세요. 받은 사람과 시각이 기록에 남아요.</p>
+      {todo.length > 0 && m.can && <div className="rounded-2xl bg-foreground/[0.04] p-4">
+          <div className="grid grid-cols-2 gap-3"><label className="text-sm font-medium">보낸 날<Input type="date" value={on} max={todayKst()} onChange={(e) => setOn(e.target.value)} className="mt-1 h-11 rounded-xl" /></label>
+            <div className="text-sm font-medium">어떻게<div className="mt-1 grid h-11 grid-cols-2 rounded-xl bg-foreground/[0.06] p-1">{(["은행", "현금"] as const).map((x) => <button key={x} type="button" aria-pressed={cash === (x === "현금")} onClick={() => setCash(x === "현금")} className={cn("rounded-lg text-sm", cash === (x === "현금") ? "bg-card font-semibold shadow-sm" : "text-muted-foreground")}>{x}</button>)}</div></div></div>
+        </div>}
       <ul className="divide-y rounded-2xl border">
         {todo.map((t) => { const r = list?.get(t.id); return (
           <li key={t.id} className="space-y-1.5 px-3.5 py-3">
             <div className="flex items-center gap-2"><span className="min-w-0 flex-1 truncate font-semibold">{t.name} {t.fix && <Chip tone="blue">정정 차액</Chip>}</span><Won n={t.net} className="font-bold" /></div>
-            <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"><span className="min-w-0 flex-1 truncate">{r?.number ? `${r.bank} ${r.number} ${r.holder}` : t.bank ?? "계좌 없음"}</span>
-              {r?.number && <><button type="button" className="h-9 rounded-lg border px-2.5 text-xs font-medium" onClick={() => void copy(r.number!, "계좌번호를")}>계좌 복사</button><button type="button" className="h-9 rounded-lg border px-2.5 text-xs font-medium" onClick={() => void copy(String(t.net), "금액을")}>금액 복사</button></>}
-              {m.can && <button type="button" disabled={call.isPending} className="h-9 rounded-lg bg-foreground/[0.07] px-2.5 text-xs font-semibold text-foreground" onClick={() => paid([t])}>보냈어요</button>}</div>
+            <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"><span className={cn("min-w-0 flex-1", r?.number ? "basis-full select-all break-all tabular-nums text-foreground" : "truncate")}>{r?.number ? `${r.bank} ${r.number} ${r.holder}` : t.bank ?? "계좌 없음"}</span>
+              {r?.number && <><button type="button" className="h-10 flex-1 rounded-lg border px-2.5 text-[13px] font-medium" onClick={() => void copy(r.number!, "계좌번호를")}>계좌 복사</button><button type="button" className="h-10 flex-1 rounded-lg border px-2.5 text-[13px] font-medium" onClick={() => void copy(String(t.net), "금액을")}>금액 복사</button></>}
+              {m.can && <button type="button" disabled={call.isPending} className={cn("h-10 rounded-lg bg-foreground/[0.07] px-3.5 text-[13px] font-semibold text-foreground", r?.number && "flex-1")} onClick={() => paid([t])}>보냈어요</button>}</div>
           </li>); })}
         {!todo.length && <li className="px-4 py-6 text-center text-sm text-muted-foreground">모두 보냈어요.</li>}
       </ul>
       {todo.length > 0 && m.can && (
-        <div className="space-y-3 rounded-2xl bg-foreground/[0.04] p-4">
-          <div className="grid grid-cols-2 gap-3"><label className="text-sm font-medium">보낸 날<Input type="date" value={on} max={todayKst()} onChange={(e) => setOn(e.target.value)} className="mt-1 h-11 rounded-xl" /></label>
-            <div className="text-sm font-medium">어떻게<div className="mt-1 grid h-11 grid-cols-2 rounded-xl bg-foreground/[0.06] p-1">{(["은행", "현금"] as const).map((x) => <button key={x} type="button" aria-pressed={cash === (x === "현금")} onClick={() => setCash(x === "현금")} className={cn("rounded-lg text-sm", cash === (x === "현금") ? "bg-card font-semibold shadow-sm" : "text-muted-foreground")}>{x}</button>)}</div></div></div>
+        <div>
           <Button className="h-12 w-full rounded-xl text-base font-bold" disabled={call.isPending || !on} onClick={() => paid(todo)}>{call.isPending && <Loader2 className="mr-2 h-5 w-5 animate-spin" />}{todo.length}명 모두 보냈어요</Button>
         </div>
       )}
