@@ -23,7 +23,7 @@ export function VatSum({ r }: { r: VatReady }) {
         {vatLines(r).map((l) => (
           <div key={l.label} className="flex items-baseline justify-between gap-3 py-2">
             <dt className="min-w-0"><span className="block text-sm">{l.label}</span>{l.sub && <span className="block text-xs text-muted-foreground">{l.sub}</span>}</dt>
-            <dd className="shrink-0 font-semibold tabular-nums">{l.sign < 0 ? "−" : l.value ? "+" : ""}{won(l.value)}</dd>
+            <dd className="shrink-0 font-semibold tabular-nums">{!l.value ? "" : l.sign < 0 ? "−" : "+"}{won(l.value)}</dd>
           </div>
         ))}
         {r.prepaid > 0 && <div className="flex items-baseline justify-between gap-3 py-2 text-muted-foreground"><dt className="text-sm">예정고지로 이미 낸 돈<span className="block text-xs">위 금액에서 빼지 않았어요</span></dt><dd className="shrink-0 font-semibold tabular-nums">{won(r.prepaid)}</dd></div>}
@@ -67,7 +67,7 @@ export function DiffList({ rows, company, periodKey, can = true }: { rows: DiffR
     <div className="space-y-2">
       <div className="flex gap-1.5"><Chip on={!all} onClick={() => setAll(false)}>까닭 고를 것 {left.length}</Chip><Chip on={all} onClick={() => setAll(true)}>모두 {rows.length}</Chip></div>
       {!show.length && <p className="py-3 text-sm text-muted-foreground">까닭을 모두 골랐어요.</p>}
-      <ul className="divide-y rounded-2xl border">{show.slice(0, limit).map((r) => {
+      <ul className={cn("divide-y rounded-2xl border", !show.length && "hidden")}>{show.slice(0, limit).map((r) => {
         const d = r.book_vat - r.inv_vat;
         return (
           <li key={r.customer_id} className="space-y-2 px-3 py-3">

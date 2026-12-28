@@ -36,7 +36,9 @@ export function FarmBoard() {
   const [rule, setRule] = useState<Rule | null>(null);
   const { isAdmin } = useUserRole();
   const people = useMemo(() => (z?.people ?? []).filter((p) => (all || !p.proof) && (!q.trim() || (p.name ?? "").includes(q.trim()))), [z, all, q]);
-  const months = useMemo(() => monthlyZero(z?.rows ?? []), [z]);
+  // 사업자를 고르면 그 사업자 것만 센다. 아직 모르는 거래는 따로 적는다
+  const months = useMemo(() => monthlyZero((z?.rows ?? []).filter((r) => !company || r.company_id === company)), [z, company]);
+  const loose = (z?.rows ?? []).filter((r) => company && !r.company_id);
   const none = (z?.people ?? []).filter((p) => !p.proof).length;
   return (
     <div className="space-y-4">
@@ -47,7 +49,7 @@ export function FarmBoard() {
             <p className="text-sm text-muted-foreground [word-break:keep-all]">부가세 없이 산 고객이 농민인지 서류를 보고 한 번만 적어 두면 돼요. 농업경영체 등록 확인서나 농업인 확인서면 돼요.</p>
             <div className="flex flex-wrap items-center gap-1.5"><Chip on={!all} onClick={() => setAll(false)}>확인할 고객 {none}</Chip><Chip on={all} onClick={() => setAll(true)}>모두 {z.people.length}</Chip></div>
             {z.people.length > 8 && <SearchField value={q} onChange={setQ} placeholder="고객 이름" />}
-            {!people.length ? <p className="py-6 text-center text-sm text-muted-foreground">{z.people.length ? "맞는 고객이 없어요. 모두 확인했어요." : "이 기간에 영세율로 판 고객이 없어요."}</p> : (
+            {!people.length ? <p className="py-6 text-center text-sm text-muted-foreground">{q.trim() ? "맞는 고객이 없어요." : z.people.length ? "모두 확인했어요." : "이 기간에 영세율로 판 고객이 없어요."}</p> : (
               <ul className="divide-y rounded-2xl border">{people.slice(0, limit).map((p) => (
                 <li key={p.id}><button type="button" onClick={() => setEdit(p)} className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted/40">
                   <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{p.name}</span><span className="block text-xs text-muted-foreground">{[p.branch, `${p.n}건 ${won(p.supply)}`].filter(Boolean).join(" · ")}</span></span>
@@ -59,6 +61,7 @@ export function FarmBoard() {
           </Section>
           <Section title="달마다 영세율로 판 금액">
             {!months.length ? <p className="text-sm text-muted-foreground">없어요.</p> : <ul className="divide-y">{months.map((m) => <li key={m.달 + m.종류} className="flex items-baseline justify-between gap-3 py-2 text-sm"><span>{Number(m.달.slice(5))}월 {m.종류}<span className="ml-1.5 text-xs text-muted-foreground">{m.건수}건 · 수량 {m.수량.toLocaleString("ko-KR")}</span></span><b className="tabular-nums">{won(m.금액)}</b></li>)}</ul>}
+            {loose.length > 0 && <Warn>어느 사업자 일인지 몰라 뺀 것이 {loose.length}건({won(loose.reduce((s, r) => s + r.supply, 0))}) 있어요. 「사업자」 탭에서 정해 주세요.</Warn>}
             <Note>품목마다 적은 표는 「부가세」 탭의 「세무사 엑셀」에 들어 있어요. 판매기록표와 월별 판매액 표의 자세한 칸은 세무사에게 맞춰 달라고 해 주세요.</Note>
           </Section>
           <Section title="영세율로 팔 수 있는 품목">

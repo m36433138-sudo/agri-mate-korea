@@ -69,6 +69,7 @@ export function taxPack(company: string, r: VatReady, d: VatDetail, z: ZeroData)
     ...(r.prepaid ? [{ 항목: "예정고지로 낸 돈", 내용: r.prepaid, 비고: "위 금액에서 빼지 않았어요" }] : []),
     { 항목: "영세율 매출(원장)", 내용: r.zero_book, 비고: `농민 확인이 없는 고객 ${r.farm_n}명` },
     { 항목: "장부에만 있는 매입 부가세", 내용: r.buys.only_book.vat, 비고: `홈택스 계산서를 못 찾은 ${r.buys.only_book.n}건. 공제에 넣지 않았어요` },
+    ...(r.buys.card_no_vat ? [{ 항목: "부가세가 안 적힌 카드 지출", 내용: r.buys.card_no_vat, 비고: "얼마인지 몰라 공제에 넣지 않았어요" }] : []),
     { 항목: "사업자를 모르는 거래", 내용: r.unknown, 비고: "어느 사업자 것인지 안 정해 이 자료에서 빠졌어요" },
     ...(unconfirmed.length ? [{ 항목: "세무사 확인이 필요한 것", 내용: "영세율 적용 품목", 비고: `${unconfirmed.join(", ")}: 영세 고객에게 판 것을 모두 영세율로 두었어요` }] : []),
   ];

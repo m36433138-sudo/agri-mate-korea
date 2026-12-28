@@ -29,8 +29,8 @@ export function TaxGroupCard({ g, companies, today, onPick }: { g: TaxGroup; com
       <ul className="mt-2 space-y-1">{g.items.map((i) => (
         <li key={`${i.company_id}|${i.period_key}|${i.rule_key}`}>
           <button type="button" onClick={() => onPick(i)} className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-muted/40 px-3 py-1.5 text-left hover:bg-muted/70">
-            <span className="min-w-0 flex-1 truncate text-sm">{i.company_id ? companies.find((c) => c.id === i.company_id)?.name ?? "사업자" : "우리 회사 공통"}</span>
-            {i.amount != null && <span className="shrink-0 text-sm font-semibold tabular-nums">{i.amount < 0 ? `돌려받음 ${won(-i.amount)}` : won(i.amount)}</span>}
+            <span className="min-w-0 flex-1 truncate text-sm">{i.company_id ? companies.find((c) => c.id === i.company_id)?.name ?? "사업자" : "우리 회사 공통"}
+              {i.amount != null && <span className="block text-xs font-semibold tabular-nums">{i.amount < 0 ? `돌려받을 돈 ${won(-i.amount)}` : won(i.amount)}</span>}</span>
             <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold", STATE_CLASS[i.state])}>{i.state === "할 일" ? "적기" : i.state === "신고됨" && isOpen(i) ? "낼 돈 남음" : i.state}</span>
           </button>
         </li>
