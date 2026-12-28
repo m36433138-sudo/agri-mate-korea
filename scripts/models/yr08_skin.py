@@ -364,7 +364,8 @@ def apron():
 
 def grid_floor():
     """바닥: 흰 판, 옆 앞의 살창, 발 놓는 자리의 빨간 매트."""
-    out = [polyy([(-812, 0), (-808, 180), (-772, 330), (-690, 490), (-600, 572), (-300, 574), (354, 574), (354, 0)], FLOOR - 16, FLOOR - 5, WHITE)]
+    out = [polyy([(-812, 0), (-808, 180), (-772, 330), (-690, 490), (-600, 572), (-300, 574), (354, 574), (354, 96), (60, 96), (56, 262), (-300, 296), (-560, 282), (-690, 214), (-752, 110), (-764, 0)], FLOOR - 16, FLOOR - 5, WHITE)]
+    out.append(fold(curve([(-752, 0, 0), (-740, 110, 0), (-682, 206, 0), (-556, 272, 0), (-300, 286, 0), (40, 258, 0)], 40)[:, :2], [(12, FLOOR - 6), (6, FLOOR + 2), (0, FLOOR + 8), (-6, FLOOR + 6), (-8, FLOOR - 14)], WHITE))
     out += [drum(r, FLOOR - 5.2, FLOOR - 4, FRAME, (x, 0, z), (0, 1, 0), 14) for x, z, r in ((-640, 392, 13), (-600, 432, 8), (-560, 392, 8), (-480, 420, 13), (-440, 470, 8), (-520, 520, 8), (-600, 520, 13), (-420, 540, 8), (-700, 420, 8), (-380, 400, 8))]
     # 살창: 흰 틀 안에 앞뒤로 가는 살과 비스듬한 살
     hole = [(-268, 424), (-268, 566), (326, 566), (326, 366), (-60, 366)]
@@ -583,12 +584,251 @@ def rearwheel():
     return out
 
 
-def pieces():
-    """{조각 이름: (모양을 만드는 함수, 놓는 자리 또는 None)}. yr8d.py의 put이 신모델을 놓을 때 같은 이름의 모양 대신 이것을 쓴다."""
+# ══ 옆 발판 (8조): 낮은 칸 넷, 높은 칸 셋, 그 밑의 창 난 옆판, 난간, 내려 디디는 고리 ═══════════
+LO, HI, SI, SO = 806.0, 1032.0, 700.0, 892.0
+
+
+def slats(x0, x1, y, n):
+    """길쭉한 구멍이 두 줄로 난 발판 칸들."""
+    w = (x1 - x0) / n; out = []
+    slot = cq.Workplane("XZ").pushPoints([(x, z) for x in np.linspace(-w / 2 + 25, w / 2 - 25, 4) for z in (-44, 44)]).slot2D(66, 17, 90).extrude(-20)
+    p = cad(S.soft(S.box(-w / 2 + 3, w / 2 - 3, 0, 8, -SW, SW), "|Y", 16).cut(slot), WHITE, 1.2, 0.6)
+    return [p.move(x0 + w * (k + 0.5), y, (SI + SO) / 2) for k in range(n)]
+
+
+SW = (SO - SI) / 2 - 4
+
+
+def ladder():
+    a, b, c = 40.0, 330.0, 1010.0
+    out = slats(a, b, LO, 3) + slats(b + 10, c - 90, HI, 5) + [tube([(a - 8, LO - 2, SI - 60), (a - 8, LO - 2, SO), (b, LO - 2, SO)], 12, WHITE, 40, 10), tube([(b + 4, HI - 4, SI - 30), (b + 4, HI - 4, SO), (c - 86, HI - 4, SO), (c - 86, HI - 4, SI - 40)], 12, WHITE, 34, 10)]
+    out += [block(x - 6, x + 6, LO - 10, LO, 640, SO, WHITE) for x in (a + 92, a + 194)] + [block(x - 6, x + 6, HI - 10, HI, 680, SO, WHITE) for x in (450, 566, 682, 798)]
+    # 바깥 옆판: 창 둘이 나고 가운데가 세모꼴로 접힌 얇은 판
+    w = cq.Workplane("XY").polyline([(b - 90, LO - 6), (b - 60, 900), (b - 10, 1000), (b + 24, HI - 4), (c - 84, HI - 4), (c - 84, LO - 6)]).close().extrude(4).translate((0, 0, SO + 8))
+    for q in ([(b - 34, 830), (b - 10, 906), (b + 34, 990), (b + 200, 1000), (b + 236, 960), (b + 236, 830)], [(b + 284, 830), (b + 284, 960), (b + 320, 1000), (c - 124, 1000), (c - 124, 830)]):
+        w = w.cut(S.soft(cq.Workplane("XY").polyline(q).close().extrude(20).translate((0, 0, SO)), "|Z", 12))
+    out += [cad(w, WHITE), polyz([(b + 206, 1008), (b + 314, 1008), (b + 268, 930), (b + 252, 930)], SO + 11, SO + 16, WHITE, 4), *[bar((x, y, SO + 13), (x2, y2, SO + 13), 9, 14, WHITE, (0, 0, 1)) for x, y, x2, y2 in ((b - 34, 868, b + 236, 868), (b + 284, 868, c - 124, 868))]]
+    # 그 아래의 긴 보: 뒤쪽이 아치로 파였다
+    beam = [(a + 20, LO - 6), (a + 30, 770), (a + 120, 742), (a + 180, 700), (a + 300, 700), (a + 420, 728), (a + 560, 738), (a + 650, 712), (a + 690, 672), (a + 800, 672), (c - 84, 704), (c - 84, LO - 6)]
+    out += [polyz(beam, SO + 2, SO + 7, WHITE), fold([(a + 20, SO + 7), (c - 84, SO + 7)], [(-9, LO + 2), (0, LO - 2), (3, LO - 10), (3, LO - 22), (-2, LO - 28)], WHITE), *[drum(7, SO + 6, SO + 8.5, BLACK, (a + 214 + 30 * k, 722, 0), n=14) for k in range(3)], *[bar((x, LO - 14, 634), (x, LO - 14, SO + 4), 26, 18, WHITE) for x in (a + 150, 700)]]
+    return out
+
+
+def ladder_rail():
+    """잡고 오르는 둥근 손잡이."""
+    z = SO + 34; x0, x1 = 700, 912
+    return [tube([(x0, 760, z - 16), (x0, 860, z), (x0, 1398, z), (x1, 1398, z), (x1, 1046, z), (x1 + 34, 1046, z - 30)], 14, WHITE, 62, 14), *[hexbolt((x0, y, z + 2), (0, 0, 1), 9, 14) for y in (790, 1000)], bar((x0, 1000, z), (x0, 1000, SO + 8), 26, 26, WHITE), bar((x1, 1060, z), (x1, 1060, SO + 8), 26, 26, WHITE)]
+
+
+def ladder_foot():
+    """아래로 비스듬히 내려온 접이식 디딤대: 넓은 옆판 둘과 구멍 난 디딤판."""
+    z = SO + 8; out = []
+    for x in (742, 896):
+        q = [(706, z - 4), (706, z + 6), (490, z + 74), (474, z + 74), (462, z + 60), (470, z + 30), (680, z - 40)]
+        out.append(cad(S.soft(cq.Workplane("YZ").polyline(q).close().extrude(6).translate((x, 0, 0)), None, 2), WHITE))
+    t = S.soft(S.box(746, 898, 468, 476, z + 20, z + 78), "|Y", 9)
+    for x in np.linspace(776, 868, 3):
+        t = t.cut(S.cyl(12, (x, 460, z + 48), (0, 1, 0), 30))
+    return out + [cad(t, WHITE), tube([(748, 640, z + 20), (896, 640, z + 20)], 8, WHITE, 0, 10), *[hexbolt((x, 690, z + 8), (0, 0, 1), 9, 8) for x in (770, 870)]]
+
+
+def step6():
+    """6조의 관으로 만든 디딤대."""
+    t = S.soft(S.box(360, 640, 484, 491, 618, 690), "|Y", 10)
+    for x in np.linspace(396, 604, 5):
+        t = t.cut(S.cyl(15, (x, 470, 654), (0, 1, 0), 40))
+    return [tube([(330, 760, 610), (334, 640, 622), (340, 488, 690), (660, 488, 690), (668, 640, 622), (672, 760, 610)], 13, WHITE, 46, 14), cad(t, WHITE), *[block(x - 16, x + 16, 730, 800, 600, 616, WHITE, 3) for x in (330, 672)]]
+
+
+def grab6():
+    return [tube([(500, 760, 664), (500, 900, 700), (500, 1424, 704), (640, 1424, 704), (900, 1424, 704), (980, 1424, 660)], 14, WHITE, 70, 14), tube([(960, 1340, 690), (560, 1340, 704), (560, 1070, 704), (560, 1046, 690)], 10, WHITE, 50, 12), *[hexbolt((500, y, 700), (0, 0, 1), 8, 20) for y in (940, 1010)]]
+
+
+# ══ 측조시비기 ═════════════════════════════════════════════════════
+TUB, PANE, RIM = (0.205, 0.205, 0.235), (0.36, 0.36, 0.415), (0.155, 0.158, 0.178)
+PER = S.N // 2                                         # 한쪽의 칸 수
+HEND = 850.0 * S.N / 8 + (14 if SIX else 0)             # 비료통의 한쪽 길이
+
+
+def hopper():
+    """비료통: 칸마다 볼록한 짙게 비치는 통, 위의 뚜껑과 이음, 양 끝의 검은 마구리."""
+    side = lambda k: [(1010 + 6 * k, 1284), (950, 1306), (926, 1330), (912, 1420), (904, 1560), (904, 1588)]
+    back = lambda k: [(1168, 1284), (1236, 1306), (1258, 1330), (1272, 1420), (1282, 1560), (1282, 1588)]
+    out = []; a, w = 14.0, (HEND - 14) / PER
+    prof = np.array([(1168, 1284), (1010, 1284), (962, 1300), (934, 1324), (920, 1360), (906, 1560), (905, 1590)], float); rear = np.array([(1010, 1284), (1168, 1284), (1218, 1300), (1250, 1324), (1264, 1360), (1280, 1560), (1281, 1590)], float)
+    mid = np.array([1093.0, 1440.0])
+    def loft(q, z0, z1, color, ins, sgn, z=(0, 5, 14, 26)):
+        zs = [z0 + v for v in z] + [z1 - v for v in z[::-1]]; e = [ins + 11, ins + 5, ins + 1.5, ins]; e = e + e[::-1]
+        d = q - mid; d = d / np.linalg.norm(d, axis=1, keepdims=True)
+        g = np.array([[(*(p - n * k), zz) for zz, k in zip(zs, e)] for p, n in zip(q, d)])
+        return toward(g, color, (sgn, 0.0, 0.0))
+    for k in range(PER):
+        z0, z1 = a + w * k, a + w * (k + 1)
+        out += [loft(prof, z0, z1, TUB, 0, -1), loft(rear, z0, z1, TUB, 0, 1)]
+        # 밝게 비치는 속: 앞뒤 면의 가운데에 살짝 도드라진 판, 속의 비료 높이가 비치는 줄
+        for q, sg in ((prof, -1), (rear, 1)):
+            for y0, y1, c in ((1372, 1452, (0.30, 0.30, 0.35)), (1460, 1556, PANE)):
+                xs = lambda y: float(np.interp(y, q[3:, 1], q[3:, 0])) + sg * 2.4
+                g = np.array([[(xs(y) - sg * (3 if v in (0, 3) else 0), y, z0 + 22 + (w - 44) * t) for t in (0, 0.03, 0.97, 1)] for v, y in enumerate(np.linspace(y0, y1, 4))]); out.append(toward(g, c, (sg, 0, 0)))
+        out += [block(900, 1290, 1572, 1588, z0 + 1, z1 - 1, RIM, 4)]
+    # 뚜껑: 앞뒤가 둥글게 넘어가는 얇은 덮개. 칸마다 조금 볼록하다
+    lid = [(898, 1586), (893, 1600), (893, 1626), (900, 1642), (916, 1652), (960, 1658), (1093, 1662), (1226, 1658), (1270, 1652), (1286, 1642), (1293, 1626), (1293, 1600), (1288, 1586)]
+    for k in range(PER):
+        z0, z1 = a + w * k + 1, a + w * (k + 1) - 1; zs = [z0, z0 + 3, z0 + 12, z1 - 12, z1 - 3, z1]; dip = [7, 2.5, 0, 0, 2.5, 7]
+        g = np.array([[(x + (dd if x < 960 else -dd if x > 1226 else 0) * (0.6), y - (dd if y > 1630 else 0), z) for z, dd in zip(zs, dip)] for x, y in lid]); out.append(toward(g, TUB, (0, 1, 0)))
+        out += [polyy([(950, z0 + 26), (950, z1 - 26), (1236, z1 - 26), (1236, z0 + 26)], 1655, 1665, PANE, 22, 3)]
+    out += [rbox(884, 896, 1560, 1624, a + w * (k + 0.5) - 26, a + w * (k + 0.5) + 26, 4, BLACK) for k in range(PER) if k % 2]
+    cap = S.soft(S.soft(cq.Workplane("XY").polyline([(980, 1290), (926, 1336), (898, 1580), (898, 1650), (1290, 1650), (1290, 1580), (1262, 1336), (1200, 1290)]).close().extrude(26).translate((0, 0, HEND - 3)), "|Z", 16), ">Z", 7)
+    out += [cad(cap, COAT, 1.0, 0.5), rbox(960, 1226, 1420, 1590, HEND + 20, HEND + 26, 12, (0.17, 0.175, 0.195), "|Z")]
+    return [both(*out)]
+
+
+def blower_drum():
+    """흰 송풍기: 둥근 통과 바깥 뚜껑, 볼트 셋, 공기통으로 가는 목."""
+    z = HEND + 176; c = (1100, 1190, 0)
+    out = [spin([(0, z - 96), (120, z - 96), (138, z - 90), (146, z - 74), (147, z - 30), (152, z - 26), (152, z - 16), (147, z - 12), (143, z + 6), (128, z + 16), (96, z + 21), (40, z + 23), (0, z + 23)][::-1], WHITE, c, n=56, soft=True)]
+    out += [ringed(150, 2.5, GREY, (c[0], c[1], z - 21), (0, 0, 1), 48, 6), *[hexbolt((c[0] + 92 * math.cos(a), c[1] + 92 * math.sin(a), z + 20), (0, 0, 1), 7, 7, GREY) for a in np.radians((60, 180, 300))], drum(16, z + 20, z + 27, GREY, c, n=18, c=3)]
+    out += [rbox(c[0] - 12, c[0] + 152, c[1] + 78, c[1] + 148, z - 88, z - 14, 16, WHITE), hose([(c[0] + 146, c[1] + 112, z - 52), (c[0] + 176, c[1] + 50, z - 80), (c[0] + 90, c[1] - 56, z - 170), (c[0] + 46, c[1] - 58, HEND - 60)], 38, BLACK, 15, 16, 26), rbox(c[0] - 70, c[0] + 20, c[1] - 156, c[1] - 128, z - 100, z - 20, 6, FRAME), bar((c[0] - 30, c[1] - 140, z - 70), (c[0] - 60, c[1] - 124, HEND - 60), 40, 16, FRAME)]
+    return out
+
+
+def blower_motor():
+    z = HEND + 176
+    return [drum(56, z - 176, z - 96, COAT, (1100, 1190, 0), c=9), *[ringed(57, 2.5, FRAME, (1100, 1190, z - 160 + 13 * k), (0, 0, 1), 24, 6) for k in range(5)], drum(20, z - 190, z - 176, BLACK, (1100, 1190, 0), n=16, c=4)]
+
+
+def fit(unit, r):
+    """시비기의 나머지: 높아진 비료통에 맞춰 뒤 높은 판 위로 올리고 옆으로 좁힌다. 신모델의 발판이 높아진 만큼 페달도 올린다."""
+    u = unit.split("_")[0]; k = HEND / (1004.0 - (4 - PER) * 250)
+    p = r.p.copy()
+    if u == "pedals":
+        p[:, 1] += 84
+    elif unit == "battery":                          # 배터리 스위치: 앞 발판 위
+        p[:, 1] += 74; p[:, 2] -= 40
+    elif u in ("meter", "airtank", "hopper", "fframe") or unit in ("blower_184", "blower_185"):
+        up = np.interp(p[:, 1], [775, 1000, 3000], [0, 82, 82])
+        p[:, 1] += up if u == "fframe" or unit == "blower_185" else 82
+        if unit != "fframe_180":
+            p[:, 2] *= k
+    elif u == "fhoses":
+        w = np.clip((1760 - p[:, 0]) / 560, 0, 1); w = w * w * (3 - 2 * w)
+        p[:, 1] += 82 * w; p[:, 2] *= 1 - (1 - k) * w
+    else:
+        return r
+    return Raw(p, r.n, r.c, r.t)
+
+
+# ══ 묘탑재대 ═══════════════════════════════════════════════════════
+G = {}                                                 # yr8d.py의 이름들 (묘탑재대 면을 따라가는 tpath · on_tray, 칸 자리)
+LINE = (0.80, 0.815, 0.82)
+
+
+def bed(a, b):
+    """흰 판: 세로로 가는 골이 난 윗부분, 벨트 사이의 흰 살, 뒷면의 보강, 굵은 빨간 칸막이."""
+    T, on, P, LEN, HALF = (G[k] for k in ("tpath", "on_tray", "PITCH", "LEN", "HALF")); own = [k for k in G["LANES"][:-1] if a - 1 <= k * P < b - 1]
+    tb = [strip(T(0, LEN), T(0, LEN, -7), a, b, WHITE)]
+    for k in own:
+        z0 = k * P; n = 14; z = np.linspace(z0 + 22, z0 + P - 22, n * 4 + 1); lift = np.tile([4, 9, 9, 4], n + 1)[:len(z)]
+        q = {h: T(566, LEN - 16, h, 200) for h in (4, 9)}
+        tb.append(toward(np.array([[(*q[h][i], zz) for zz, h in zip(z, lift)] for i in range(len(q[4]))]), WHITE, (1, 1, 0)))
+        tb += [strip(T(56, 566, 8, 120), T(56, 566, -2, 120), z0 + P / 2 - 15, z0 + P / 2 + 15, WHITE), *[on(rbox(-26, 26, 8, 12, -6, 6, 3, FRAME, "|Y"), s, 0, z0 + P / 2) for s in (150, 330, 480)], *[strip(T(56, 566, 6, 120), T(56, 566, -2, 120), *sorted((z0 + e, z0 + e + d)), WHITE) for e, d in ((14, 9), (P - 14, -9))]]
+        tb += [strip(T(590, LEN - 30, -6, 400), T(590, LEN - 30, -11, 400), z0 + 46 + 40 * i, z0 + 52 + 40 * i, WHITE) for i in range(6)]
+        tb += [on(rbox(-46, 40, -26, -8, z0 + 133, z0 + 145, 3, BLACK), 300), on(block(-60, -46, -24, -10, z0 + 132, z0 + 146, WHITE), 300), sweep(G["tline"](180, 720, -18, z0 + 139, 180), 3.5, BLACK, 5)]
+    tb += [strip(T(6, 44, -8), T(6, 44, -30), a, b, FRAME), strip(T(704, 742, -36), T(704, 742, -62), a, b, WHITE), strip(T(914, 958, -36), T(914, 958, -44), a, b, ALU), strip(T(914, 922, -44), T(914, 922, -72), a, b, ALU)]
+    tb += [strip(T(0, LEN, -7), T(0, LEN, -36), k * P + i - 4, k * P + i + 4, RED) for k in G["LANES"] for i in (-15, 15) if a - 1 <= k * P + i <= b + 1]
+    return tb
+
+
+def wall_red(a, b):
+    """칸막이: 위가 둥근 굵은 빨간 테. 맨 바깥 둘은 더 높고 긴 구멍이 났다."""
+    T, on, P, LEN, HALF = (G[k] for k in ("tpath", "on_tray", "PITCH", "LEN", "HALF")); out = []
+    for k in G["LANES"]:
+        z = k * P
+        if not a - 1 <= z <= b + 1 or (z == b and b < HALF):
+            continue
+        end = abs(z) == HALF; h = 46 if end else 32; w = 13; z = z + (w - 6 if z == a and a > -HALF else 0)
+        s = [(-w, -2), (-w, h - 9), (-w + 3, h - 3), (-w + 8, h), (w - 8, h), (w - 3, h - 3), (w, h - 9), (w, -2)]
+        c = {y: T(0, LEN, y, 100) for y in {q[1] for q in s}}
+        for i in ((0, 2), (1, 7), (6, 8)):
+            q = s[i[0]:i[1]] if i != (1, 7) else s[1:7]
+            out.append(toward(np.array([[(*p, z + d) for p in c[y]] for d, y in q]), RED, {(0, 2): (0, 0, -1), (1, 7): (1, 1, 0), (6, 8): (0, 0, 1)}[i]))
+        for e in (0, LEN):
+            q = np.array([(*T(e, e + 1, y)[0], z + d) for d, y in s]); n = np.cross(q[2] - q[0], q[-1] - q[0]); d = T(0, 10)[-1] - T(0, 10)[0] if e == 0 else T(LEN - 10, LEN)[0] - T(LEN - 10, LEN)[-1]
+            q = q if n[:2] @ d < 0 else q[::-1]; n = np.cross(q[2] - q[0], q[-1] - q[0]); out.append(Raw(q, np.tile(n / np.linalg.norm(n), (len(q), 1)), RED, [(0, i, i + 1) for i in range(1, len(q) - 1)]))
+        if end:
+            sg = 1 if z > 0 else -1
+            out += [on(rbox(-44, 44, 8, 26, *sorted((sg * (w - 1), sg * (w + 1.2))), 8, BLACK, "|Z"), s_, 0, z) for s_ in (240, 480, 720, 960)] + [on(join(rbox(-16, 16, 30, 44, *sorted((sg * w, sg * (w + 16))), 4, FRAME), drum(24, *sorted((sg * (w + 14), sg * (w + 26))), ORANGE, (0, 46, 0), n=22, c=5)), 905, 0, z)]
+    return out
+
+
+def crown():
+    """맨 위 빨간 덧판: 칸마다 비스듬한 긴 구멍 넷, 둥근 모서리."""
+    on, P, LEN = G["on_tray"], G["PITCH"], G["LEN"]; out = []
+    p = S.box(-196, 6, 0, 6, -P / 2 + 3, P / 2 - 3).edges("|Y and <X").fillet(26)
+    for k in range(4):
+        p = p.cut(cq.Workplane("XZ").center(-100, (k - 1.5) * 62).slot2D(120, 24, 11).extrude(-20).translate((0, -5, 0)))
+    p = cad(p, RED, 1.0, 0.5); lip = [rbox(-198, -188, 0, 20, -P / 2 + 26, P / 2 - 26, 4, RED), block(-60, 4, 0, 16, -P / 2 + 4, -P / 2 + 10, RED), block(-60, 4, 0, 16, P / 2 - 10, P / 2 - 4, RED)]
+    return [on(join(p, *lip), LEN, 6, (k + 0.5) * P) for k in G["LANES"][:-1]]
+
+
+def holders():
+    """모판을 누르는 가는 철사: 칸마다 세로 셋, 위를 가로지르는 봉에서 칸마다 세모꼴로 선 철사."""
+    T, on, P, HALF = (G[k] for k in ("tpath", "on_tray", "PITCH", "HALF")); out = []; at = lambda s, off, z: (*T(s, s + 1, off)[0], z)
+    for i in G["LANES"][:-1]:
+        z = i * P + P / 2; q = T(60, 560, 62, 90)
+        out += [sweep(np.c_[q, np.full(len(q), z + k)], 4, STEEL, 6) for k in (-80, 0, 80)]
+        out += [sweep(np.array([at(566, 66, z - 118), at(820, 74, z - 118), at(960, 96, z - 60), at(836, 76, z), at(960, 96, z + 60), at(820, 74, z + 118), at(566, 66, z + 118)]), 3.2, BLACK, 6)]
+    out += [sweep(np.array([at(828, 80, -HALF - 20), at(828, 80, HALF + 20)]), 5, BLACK, 8)]
+    out += [on(join(bar((0, 26, 0), (0, 84, 0), 20, 8, BLACK, (1, 0, 0)), rbox(-34, 12, 76, 90, -9, 9, 4, BLACK), bar((-26, 84, 0), (-78, 104, 0), 12, 8, BLACK, (0, 0, 1))), 828, 0, k * P) for k in G["LANES"] if abs(k) < S.N / 2 and int(k) % 2 == 0]
+    return out
+
+
+def windmill():
+    """풍차 마커: 가운데 구멍이 난 테, 휜 살 셋, 비스듬히 꺾인 날개 여섯."""
+    r = [ringed(118, 9, YELLOW, (0, 0, 0), (0, 1, 0), 44, 10), spin([(0, -14), (24, -14), (27, -8), (27, 8), (24, 14), (0, 14)], YELLOW, (0, 0, 0), (0, 1, 0), 20), spin([(0, -24), (12, -24), (12, 24), (0, 24)], STEEL, (0, 0, 0), (0, 1, 0), 12)]
+    for k in range(3):
+        a = math.radians(120 * k); r.append(ribbon([(math.cos(a + 0.55 * t) * (22 + 94 * t), 0, math.sin(a + 0.55 * t) * (22 + 94 * t)) for t in np.linspace(0, 1, 8)], 22, 9, YELLOW))
+    for k in range(6):
+        a = math.radians(60 * k + 20); d, t = np.array([math.cos(a), 0, math.sin(a)]), np.array([-math.sin(a), 0, math.cos(a)])
+        r += [bar(d * 118, d * 158, 18, 9, YELLOW), ribbon([d * 156 - t * 34 + (0, -14, 0), d * 162 - t * 10 + (0, -3, 0), d * 166 + t * 14 + (0, 6, 0), d * 178 + t * 34 + (0, 12, 0)], 34, 7, YELLOW)]
+    return r
+
+
+# ══ 뒤로 보이는 조작부 받침 ═════════════════════════════════════════
+def cowl():
+    """핸들 기둥을 감싸는 검은 덮개: 조작패널 밑에서 바닥까지."""
+    y = [FLOOR - 4, 900, 1010, 1108, 1180]; w = [150, 168, 196, 222, 236]; x = [24, 10, 0, 4, 22]
+    g = np.array([[(xx - 34, yy, ww), (xx - 6, yy, ww - 8), (xx, yy, ww - 34), (xx + 6, yy, 0), (xx, yy, 34 - ww), (xx - 6, yy, 8 - ww), (xx - 34, yy, -ww)] for xx, yy, ww in zip(x, y, w)], float)
+    side_ = [both(toward(np.array([[(-296, yy, ww + 20), (-150, yy, ww + 12), (xx - 34, yy, ww)] for xx, yy, ww in zip(x, y, w)], float), COAT, (0, 0, 1)))]
+    return [toward(g, COAT, (1, 0, 0)), *side_, rbox(-2, 14, 1010, 1090, -60, 60, 8, FRAME, "|X"), *[block(12, 15, 1024 + 14 * k, 1029 + 14 * k, -46, 46, BLACK) for k in range(5)]]
+
+
+def centre():
+    """두 발 사이의 가운데 판: 빨간 매트를 깐 미션 덮개."""
+    m = S.plate([(64, -98), (64, 98), (350, 98), (350, -98)], FLOOR - 14, FLOOR + 8, 4)
+    return [cad(S.soft(m, ">Y", 4), RED), *[ribbon([(x, FLOOR + 8.5, -92), (x, FLOOR + 8.5, 92)], 7, 5, WINE) for x in np.arange(92, 340, 38)]]
+
+
+def chassis():
+    """본체 프레임: 코 밑의 관만 새 뼈대로 바꾼다."""
+    return [*G["front"], both(*[r for i, r in enumerate(G["rail"]) if i != 5]), block(540, 580, 726, 760, -470, 470, FRAME), *bumper()]
+
+
+def pieces(names=None):
+    """{조각 이름: (모양을 만드는 함수, 놓는 자리 또는 None)}. yr8d.py의 put이 신모델을 놓을 때 같은 이름의 모양 대신 이것을 쓴다. names는 yr8d.py의 이름들."""
+    global G
+    G = names if names is not None else G
     from soup import put_at as at
     one = lambda *f: (lambda: [r for g in f for r in g()], None)
     side = lambda *f: (lambda: [both(*[r for g in f for r in g()])], None)
-    return {"bonnet": one(bonnet), "panel": one(dash), "wheel_84": one(handle), "wheel_85": one(shaft), "column_86": one(column), "levers_92": one(shiftlever), "levers_97": one(handlever),
-            "deck_74": (lambda: [both(*apron(), *grid_floor()), *hooks()], None), "deck_76": side(pedestal), "seat_80": one(seat), "seat_81": one(rails), "seat_82": one(suspension),
-            "trays_167": (tray, [at((PX + QX) / 2, y - 44, s * (PZ + 34), s < 0) for s in (1, -1) for y in SHELF]), "trays_164": one(trays), "antenna": one(antenna), "display": one(display), "mirror": one(mirror), "cmarker": one(cmarker), "smarker": one(smarker),
-            "fwheel_63": (tyre, [at(0, 325, s * 610, s < 0) for s in (1, -1)]), "fwheel_232": (disc, [at(0, 325, s * 610, s < 0) for s in (1, -1)]), "rwheel": (rearwheel, [at(1200, 475, s * 615, s < 0) for s in (1, -1)])}
+    two = lambda f: (f, [at(), at(mirror=True)])
+    out = {"bonnet": one(bonnet), "panel": one(dash), "wheel_84": one(handle), "wheel_85": one(shaft), "column_86": one(column, cowl), "levers_92": one(shiftlever), "levers_97": one(handlever),
+           "deck_74": (lambda: [both(*apron(), *grid_floor()), *hooks()], None), "deck_75": one(centre), "deck_76": side(pedestal), "frame": one(chassis), "seat_80": one(seat), "seat_81": one(rails), "seat_82": one(suspension),
+           "trays_167": (tray, [at((PX + QX) / 2, y - 44, s * (PZ + 34), s < 0) for s in (1, -1) for y in SHELF]), "trays_164": one(trays), "antenna": one(antenna), "display": one(display), "mirror": one(mirror), "cmarker": one(cmarker), "smarker": one(smarker),
+           "fwheel_63": (tyre, [at(0, 325, s * 610, s < 0) for s in (1, -1)]), "fwheel_232": (disc, [at(0, 325, s * 610, s < 0) for s in (1, -1)]), "rwheel": (rearwheel, [at(1200, 475, s * 615, s < 0) for s in (1, -1)]),
+           "hopper_205": one(hopper), "blower_183": one(blower_drum), "blower_182": one(blower_motor), "tabletop_149": one(crown), "press_152": one(holders)}
+    out.update({"sidestep_77": two(step6), "sidestep_79": two(grab6)} if SIX else {"sidestep_78": two(ladder), "sidestep_79": two(ladder_rail), "sidestep_77": two(ladder_foot)})
+    panel = lambda n, f, kind: (lambda: [r for a, b, m in G["SIDES"] if m[kind] == n for r in f(a, b)], None)
+    out.update({f"table_{n}": panel(n, bed, "plate") for n in (131, 141)}, **{f"table_{n}": panel(n, wall_red, "whole") for n in (130, 140)})
+    out["marker_172"] = (lambda: [both(join(*windmill()).turn((0, 0, 1), 22).turn((1, 0, 0), 14).move(1694, 1446, G["MZ"] + 82))], None)
+    return out

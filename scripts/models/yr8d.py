@@ -63,6 +63,9 @@ LANES = [-S.N / 2 + i for i in range(S.N + 1)]        # 묘탑재대 칸막이 �
 ROW = [150.0 * (2 * i + 1 - S.N) for i in range(S.N)][::-1]      # 줄마다 가운데 (왼쪽부터)
 
 mesh, nodes, made = {}, [], {}
+if NEW:      # 신모델의 겉모습은 따로 그려 둔 것(yr08_skin.py)을 같은 이름으로 놓는다
+    import yr08_skin
+    DRESS = yr08_skin.pieces(globals())
 
 
 def put(unit, *raws, at=None, fig=None, own=False):
@@ -73,6 +76,13 @@ def put(unit, *raws, at=None, fig=None, own=False):
     unit = f"{unit}_{fig}" if fig else unit
     if VP and unit in SKIP_VP and not own:
         return
+    if NEW and unit in DRESS:
+        if unit in made:
+            return
+        raws, at = DRESS[unit][0](), DRESS[unit][1]
+        r = join(*raws)
+    elif NEW:
+        r = yr08_skin.fit(unit, r)
     key = unit if unit not in mesh else f"{unit}~{sum(1 for k in mesh if k.split('~')[0] == unit) + 1}"
     mesh[key] = r
     for m in at or [None]:
