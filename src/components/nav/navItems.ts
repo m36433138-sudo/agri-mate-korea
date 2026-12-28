@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, Tractor, Users, Wrench, Sparkles, Package, ListChecks, UserCog, User, Home, LibraryBig, Settings,
   MessageSquare, ClipboardList, BarChart3, Clock, Truck, Briefcase, Building2, MapPin, Landmark, Store,
-  FileText, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane, History, Megaphone, Gauge, PackageOpen, Recycle, Trash2, Calculator, CalendarDays, Signpost, Banknote, Lock,
+  FileText, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane, History, Megaphone, Gauge, PackageOpen, Recycle, Trash2, Calculator, CalendarDays, Signpost, Banknote, Lock, CalendarClock,
 } from "lucide-react";
 
 export type NavItem = { title: string; url: string; icon: LucideIcon; badge?: number; /** 휴대폰 아래 탭·즐겨찾기 칸에 쓰는 짧은 이름 */ short?: string };
@@ -41,9 +41,13 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, un
       hub("guide", "업무 길잡이", Signpost,
         [{ title: "업무 길잡이", url: "/guide", icon: Signpost, short: "길잡이" }],
         [{ title: "순서대로 하기", url: "/flow", icon: ListChecks, short: "순서" }]),
+      hub("ask", "물어보기", Sparkles,
+        [{ title: "물어보기", url: "/chat", icon: Sparkles, short: "물어보기" }],
+        pick(can("view_knowledge"), { title: "지식베이스", url: "/knowledge", icon: BookOpen, short: "지식" })),
       one({ title: "내 업무", url: "/workspace", icon: Briefcase }),
       hub("schedule", "달력·휴가", CalendarDays,
         [{ title: "회사 달력", url: "/calendar", icon: CalendarDays, short: "달력" }],
+        [{ title: "다가오는 기한", url: "/due", icon: CalendarClock, short: "기한" }],
         [{ title: "내 휴가", url: "/leave", icon: Plane, short: "휴가" }]),
       one({ title: "사내 메신저", url: "/messenger", icon: MessageSquare, badge: unreadMessages, short: "메신저" }),
     ),
@@ -58,8 +62,7 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, un
         pick(can("view_insurance"), { title: "보험수리", url: "/insurance-repairs", icon: ShieldCheck, short: "보험" })),
       hub("manuals", "정비 자료", LibraryBig,
         pick(can("view_error_codes"), { title: "에러코드", url: "/error-codes", icon: AlertTriangle, short: "에러코드" }),
-        pick(can("view_repair_templates"), { title: "수리 템플릿", url: "/repair-templates", icon: ListChecks, short: "템플릿" }),
-        pick(can("view_knowledge"), { title: "지식베이스", url: "/knowledge", icon: BookOpen, short: "지식" })),
+        pick(can("view_repair_templates"), { title: "수리 템플릿", url: "/repair-templates", icon: ListChecks, short: "템플릿" })),
     ),
     group("customers", "고객 · 기계 · 부품",
       hub("customers", "고객관리", Users,
@@ -88,6 +91,7 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, un
       hub("accounting", "세무·마감", Calculator,
         pick(can("view_accounting"), { title: "세무·마감", url: "/accounting", icon: Calculator, short: "세무" })),
       hub("stats", "실적·원가", BarChart3,
+        pick(can("view_management"), { title: "경영 현황", url: "/management", icon: Gauge, short: "경영" }),
         pick(can("view_stats"), { title: "실적 현황", url: "/dashboard/stats", icon: BarChart3, short: "실적" }),
         pick(priceBook, { title: "공급가·원가표", url: "/price-book", icon: Lock, short: "원가표" })),
       hub("company", "회사 관리", Landmark,
@@ -97,7 +101,6 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, un
         pick(isAdmin, { title: "사업자 관리", url: "/quotes/companies", icon: Building2, short: "사업자" })),
     ),
     group("tools", "도구 · 설정",
-      one({ title: "AI 어시스턴트", url: "/chat", icon: Sparkles, short: "AI" }),
       hub("settings", "설정·소식", Settings,
         [{ title: "앱·알림 설정", url: "/app-settings", icon: Smartphone, short: "설정" }],
         [{ title: "업데이트 소식", url: "/updates", icon: Megaphone, badge: unseenUpdates, short: "소식" }],
@@ -115,7 +118,6 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, un
 export const customerNavItems: NavItem[] = [
   { title: "홈", url: "/", icon: Home },
   { title: "마이페이지", url: "/my-page", icon: User },
-  { title: "AI 정비 상담", url: "/chat", icon: MessageSquare },
 ];
 
 /** 주소가 이 메뉴에 해당하는지 (상세 페이지 /machines/123 도 기계관리로 본다) */

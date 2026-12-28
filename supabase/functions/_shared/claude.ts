@@ -48,7 +48,8 @@ export function aiFailure(e: unknown, fallback = "AI가 지금 처리하지 못�
 
 // ---------------- 하루 한도 ----------------
 
-function admin() {
+/** 서버만 쓰는 DB 연결 (AI 사용 기록, 물어보기 대화 저장) */
+export function serviceDb() {
   return createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 }
 
@@ -72,7 +73,7 @@ export type AiRun = {
  */
 export async function startAi(userId: string, feature: string): Promise<AiRun> {
   claude(); // 키가 없으면 기록을 남기기 전에 멈춘다
-  const db = admin();
+  const db = serviceDb();
   const { data, error } = await db.rpc("ai_claim", { p_user: userId, p_feature: feature });
   if (error) {
     console.error("[ai] claim failed", error);
@@ -161,6 +162,68 @@ export async function askClaude(run: AiRun, params: Params, signal?: AbortSignal
   }
   run.degraded = true;
   return await askOnce(run, params, modelOf("basic"), signal);
+}
+
+// ---------------- 스스로 찾아보고 답하기 (도구) ----------------
+
+export type ToolCall = { id: string; name: string; input: unknown };
+export type ToolLoopOptions = {
+  signal: AbortSignal;
+  /** 흘러나오는 답 글자 */
+  onText: (t: string) => void;
+  /** 앞서 보낸 글은 답이 아니었다 (찾아보기 전에 한 말, 다시 시작) → 화면에서 지운다 */
+  onClear: () => void;
+  /** 부탁받은 자료를 찾아 준다. 여러 개를 한꺼번에 부탁하기도 한다 */
+  runTool: (call: ToolCall) => Promise<{ text: string; failed?: boolean }>;
+  /** 찾아보기는 많아야 이만큼, 이 시각까지만. 그 뒤에는 찾은 것만으로 답하게 한다 */
+  maxTurns: number;
+  stopSearchAt: number;
+};
+export type ToolLoopResult = { text: string; stop: "end" | "max_tokens" | "refusal"; turns: number };
+
+/** 글과 도구 부탁이 끝날 때까지 되풀이한다. 앞 대화는 고치지 않고 뒤에만 붙인다 (캐시와 생각 블록이 살아 있게) */
+export async function toolLoop(run: AiRun, params: Params, o: ToolLoopOptions): Promise<ToolLoopResult> {
+  const messages: Anthropic.MessageParam[] = [...params.messages];
+  let model = modelOf(run.level), again = 0, turns = 0;
+  const drop = (why: string) => { run.note(`기본 AI로 답함 (${why})`); run.degraded = true; model = modelOf("basic"); again = 0; };
+  for (;;) {
+    const last = turns >= o.maxTurns || Date.now() > o.stopSearchAt;
+    let said = "";
+    const stream = claude().messages.stream({ ...params, messages, model, ...(last ? { tool_choice: { type: "none" as const } } : {}) }, { signal: o.signal });
+    stream.on("text", (t) => { said += t; o.onText(t); });
+    let msg: Anthropic.Message;
+    try {
+      msg = await stream.finalMessage();
+      run.add(msg.usage, model);
+    } catch (e) {
+      run.add(stream.currentMessage?.usage, model);
+      if (o.signal.aborted || e instanceof AiUserError) throw e;
+      console.error("[ai] tool loop", e);
+      const status = statusOf(e);
+      // 바쁨·끊김은 같은 AI로 한 번 더, 그래도 안 되면 기본 AI로. 키·크레딧은 바꿔도 같다
+      if (again === 0 && (status == null || status >= 500)) again = 1;
+      else if (canFallBack(e) && model !== modelOf("basic")) drop(`${status} ${e instanceof Error ? e.message.slice(0, 200) : ""}`);
+      else throw e;
+      if (said) o.onClear();
+      continue;
+    }
+    if (msg.stop_reason === "refusal" || shapeFailed(msg)) {
+      if (said) o.onClear();
+      if (model !== modelOf("basic")) { drop(String(msg.stop_reason)); continue; }
+      return { text: "", stop: "refusal", turns };
+    }
+    const calls = msg.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
+    if (msg.stop_reason !== "tool_use" || !calls.length) return { text: textOf(msg), stop: msg.stop_reason === "max_tokens" ? "max_tokens" : "end", turns };
+    if (said) o.onClear();
+    turns += 1; again = 0;
+    const results = await Promise.all(calls.map(async (c): Promise<Anthropic.ToolResultBlockParam> => {
+      const r = await o.runTool({ id: c.id, name: c.name, input: c.input });
+      return { type: "tool_result", tool_use_id: c.id, content: r.text, ...(r.failed ? { is_error: true } : {}) };
+    }));
+    messages.push({ role: "assistant", content: msg.content });
+    const enough = turns >= o.maxTurns || Date.now() > o.stopSearchAt;
+    messages.push({ role: "user", content: enough ? [...results, { type: "text", text: "이제 더 찾지 말고 지금까지 찾은 것만으로 답해 주세요. 모자란 것은 모자라다고 말해 주세요." }] : results });
+  }
 }
 
 /** 화면이 보낸 대화: 빈 말은 빼고, 첫 말은 사람 말부터 (Claude는 사람 말로 시작해야 한다) */

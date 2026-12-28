@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
-import { BellRing, CheckCircle2, Download, Loader2, MapPin, Send, Share, Smartphone, SquarePlus, Users } from "lucide-react";
+import { BellRing, CheckCircle2, ChevronRight, Download, Loader2, MapPin, Send, Share, Smartphone, SquarePlus, Users } from "lucide-react";
 import { PageHeader } from "@/components/page/PageParts";
 import { useInstallPrompt } from "@/lib/installPrompt";
 import {
@@ -129,6 +130,10 @@ export default function AppSettings() {
                     <Switch checked={topics.includes(t)} onCheckedChange={(v) => toggleTopic(t, v)} aria-label={TOPIC_LABELS[t].label} />
                   </label>
                 ))}
+                <Link to="/due" className="flex min-h-11 items-center justify-between gap-3 px-4 py-3">
+                  <span><span className="block text-sm font-medium">아침 기한 알림</span><span className="block text-xs text-muted-foreground">이것만 끄고 켜는 스위치는 「다가오는 기한」 맨 아래에 있어요</span></span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                </Link>
               </div>
             )}
             {subscribed && <Button variant="outline" className="gap-1.5" onClick={test} disabled={busy}><Send className="h-4 w-4" />나에게 시험 알림 보내기</Button>}

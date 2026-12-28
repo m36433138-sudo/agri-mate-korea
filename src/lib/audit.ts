@@ -18,6 +18,8 @@ export const TABLE_LABEL: Record<string, string> = {
   loans: "대출", loan_events: "대출 기록",
   cash_book_entries: "현금 출납부", cash_book_settings: "현금 기초 잔액",
   stock_counts: "재고 실사",
+  company_rules: "어느 사업자 일인지", company_picks: "거래의 사업자", zero_rate_rules: "영세율 품목", customer_farm_proofs: "농민 확인",
+  vat_diff_reasons: "부가세 차이 까닭", company_tax_profiles: "해당되는 세금", tax_tasks: "세금 신고·납부", tax_task_payments: "세금 낸 통장 거래",
 };
 
 const FIELD_LABEL: Record<string, string> = {
@@ -48,11 +50,16 @@ const FIELD_LABEL: Record<string, string> = {
   interest_day: "이자 내는 날", interest_cycle_months: "이자 주기(개월)", pay_account_id: "이자 나가는 통장", collateral: "담보·보증", notify: "알림 받는 사람",
   interest_alert: "이자 알림", balance: "잔액", repaid_on: "다 갚은 날", loan_id: "대출", event_date: "날짜", base_rate: "기준 금리", spread: "가산 금리",
   applied_rate: "적용 금리", new_maturity: "새 만기",
+  proof_type: "증빙", vat_deductible: "부가세 공제", no_deduct_reason: "공제 안 되는 까닭", guests: "누구와", vat: "부가세",
+  scope: "업무", valid_from: "언제부터", origin: "거래 종류", item_class: "품목", zero_ok: "영세율로 팔 수 있음", basis: "근거", checked_on: "확인한 날", valid_until: "언제까지",
+  period_key: "기간", diff: "차이", vat_prelim: "4월·10월 부가세", withholding: "원천세 내는 때", sincere_filing: "성실신고 확인 대상", rule_flags: "켜고 끈 것",
+  title: "제목", due_on: "기한", state: "상태",
 };
 /** 같은 칸 이름이 표마다 뜻이 다를 때 (통장 nickname = 통장 이름, 대출 nickname = 대출 이름) */
 const TABLE_FIELD_LABEL: Record<string, Record<string, string>> = {
   loans: { nickname: "대출 이름", start_date: "대출일", company_id: "빌린 사업자" },
   loan_events: { kind: "기록 종류" },
+  tax_tasks: { done_on: "신고·납부한 날" }, customer_farm_proofs: { kind: "본 서류" },
 };
 export const fieldLabel = (k: string, table?: string) => (table ? TABLE_FIELD_LABEL[table]?.[k] : undefined) ?? FIELD_LABEL[k] ?? k;
 
@@ -60,7 +67,8 @@ export const fieldLabel = (k: string, table?: string) => (table ? TABLE_FIELD_LA
 // 기표한 사람·때는 트리거가 기표 칸과 같이 적으므로 기록에서는 숨긴다 (바꾼 사람 = 기록의 사람)
 const HIDDEN = new Set(["mj_posted_by", "mj_posted_at", "yds_posted_by", "yds_posted_at", "id", "user_id", "created_by", "lat", "lng", "latitude_in", "longitude_in", "latitude_out", "longitude_out", "sheet_raw", "source_key", "photo_paths", "receipt_path", "receipt_group",
   "account_number_hash", "tx_fingerprint", "raw_text", "dedupe_key", "sync_run_id", "line_no", "seq_no", "decided_by", "decided_by_name", "decided_at", "allocations",
-  "raw_summary", "created_by_name", "nts_confirm_num", "flagged_purchase", "created_expense"]);
+  "raw_summary", "created_by_name", "nts_confirm_num", "flagged_purchase", "created_expense",
+  "photo_path", "picked_by_name", "picked_at", "confirmed_by_name", "checked_by", "checked_by_name", "by_name", "updated_by_name", "updated_at", "proof_checked_by"]);
 
 /** 바뀐 사실만 보여 주고 값은 보이지 않는 칸 */
 const NO_VALUE = new Set(["salary", "overtime_hourly_rate"]);
@@ -88,7 +96,7 @@ export function changeLines(e: Pick<AuditEntry, "action" | "changed"> & { table_
       return `${fieldLabel(k, e.table_name)}: ${formatValue(a)} → ${formatValue(b)}`;
     });
   }
-  const pick = ["name", "customer_name", "part_code", "part_name", "model_name", "serial_number", "repair_content", "description", "amount", "total_cost", "quantity", "kind", "start_date", "a_role", "b_role", "counterparty_name", "write_date", "allocated_amount", "loan_kind", "event_date", "applied_rate", "maturity_date"];
+  const pick = ["name", "customer_name", "part_code", "part_name", "model_name", "serial_number", "repair_content", "description", "amount", "total_cost", "quantity", "kind", "start_date", "a_role", "b_role", "counterparty_name", "write_date", "allocated_amount", "loan_kind", "event_date", "applied_rate", "maturity_date", "scope", "item_class", "title", "due_on", "period_key", "state"];
   return pick.filter((k) => c[k] !== undefined && c[k] !== null && c[k] !== "").slice(0, 4).map((k) => `${fieldLabel(k, e.table_name)}: ${formatValue(c[k])}`);
 }
 

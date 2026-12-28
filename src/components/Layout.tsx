@@ -93,9 +93,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <div className="flex-1 hidden sm:block" />
             <GlobalSearch />
             {!isCustomer && (
-              <button type="button" onClick={() => openHelp()} aria-label="도우미에게 묻기" title="잘 안 되는 게 있으면 물어보세요"
+              <button type="button" onClick={() => openHelp()} aria-label="물어보기" title="지금 화면에서 무엇이든 물어보세요"
                 className="shrink-0 h-9 rounded-lg px-2 md:px-3 flex items-center gap-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">
-                <CircleHelp className="h-5 w-5" /><span className="hidden md:inline">도우미</span>
+                <CircleHelp className="h-5 w-5" /><span className="hidden md:inline">물어보기</span>
               </button>
             )}
             <ThemeToggle />

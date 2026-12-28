@@ -15,7 +15,7 @@ import { kstToday } from "@/components/used/usedData";
 import { useUserRole } from "@/hooks/useUserRole";
 import {
   ACCOUNT_DEFAULTS, ACCOUNT_GROUPS, accountProblem, accountSheetRows, buildVouchers, exportRange, generalSheetRows, guideSheetRows,
-  journalSheetRows, normalizeExport, periodLabel, resolveAccounts, summarizeVouchers, totalsSheetRows, vatSheetRows, withoutMjBook,
+  isUnsureAccount, journalSheetRows, normalizeExport, periodLabel, resolveAccounts, summarizeVouchers, totalsSheetRows, vatSheetRows, withoutMjBook,
   type AccountDef, type AccountMap, type AccountOverride, type ClosingStock, type ExportPeriod, type Voucher, type VoucherSource,
 } from "@/lib/douzoneExport";
 import { ledgerTotals, type StockStatus } from "@/lib/stockLedger";
@@ -251,6 +251,7 @@ function AccountSection({ accounts, isAdmin, onEdit }: { accounts: AccountMap; i
                   <>
                     <span className="min-w-0 flex-1 text-sm truncate">{d.label}</span>
                     <span className="shrink-0 text-sm tabular-nums"><span className="text-muted-foreground">{a.code}</span> {a.name}</span>
+                    {isUnsureAccount(d.key, a.custom) && <span className="shrink-0 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 px-1.5 text-[11px] font-semibold">세무사 확인 전</span>}
                     {a.custom && <span className="shrink-0 rounded-md bg-primary/10 text-primary px-1.5 text-[11px] font-semibold">바꿈</span>}
                     {isAdmin && <Pencil className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
                   </>

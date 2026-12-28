@@ -12,8 +12,8 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
 export const EXPENSE_CATEGORIES = [
-  "부품 매입", "유류비", "차량 유지", "공구·장비", "소모품", "식대", "운송·택배",
-  "통신비", "전기·수도·가스", "임대료", "보험료", "세금·수수료", "광고·인쇄", "기타",
+  "부품 매입", "유류비", "차량 유지", "공구·장비", "소모품", "식대", "복리후생", "접대", "여비·교통", "운송·택배",
+  "통신비", "전기·수도·가스", "임대료", "보험료", "세금·공과금", "수수료", "수선", "교육", "이자", "경조사", "광고·인쇄", "기타", "세금·수수료",
 ];
 
 const nullable = (type: string) => ({ anyOf: [{ type }, { type: "null" }] });
@@ -44,7 +44,7 @@ const SCHEMA = {
           quantity: nullable("number"),
           unit_price: nullable("number"),
           amount: { type: "number" },
-          category: { type: "string", enum: EXPENSE_CATEGORIES },
+          category: { type: "string", enum: EXPENSE_CATEGORIES.filter((c) => c !== "접대" && c !== "세금·수수료") },
         },
       },
     },
@@ -53,7 +53,7 @@ const SCHEMA = {
 
 const INSTRUCTIONS = `당신은 한국 농기계 대리점(광문농기)의 경리 담당입니다. 첨부된 영수증·청구서·세금계산서를 읽어 지출 항목을 뽑습니다.
 - 품목(줄)마다 하나씩 items에 넣고, 금액은 원 단위 숫자(쉼표 없이). 줄 구분이 없으면 전체를 한 항목으로.
-- category는 목록 중 가장 알맞은 것: 농기계 부품·오일·필터는 「부품 매입」, 주유소 경유·휘발유는 「유류비」, 차량 정비·세차·통행료는 「차량 유지」, 식당·카페는 「식대」.
+- category는 목록 중 가장 알맞은 것: 농기계 부품·오일·필터는 「부품 매입」, 주유소 경유·휘발유는 「유류비」, 차량 정비·세차·통행료는 「차량 유지」, 식당·카페는 「식대」, 숙박·버스·기차·주차는 「여비·교통」, 재산세·자동차세·과태료·협회비는 「세금·공과금」, 세무사·법무사·은행·카드 연회비는 「수수료」, 건물·사무실 수리는 「수선」, 교육비·강의료는 「교육」, 꽃집 화환·조의금은 「경조사」, 직원 간식·작업복은 「복리후생」. 「접대」는 영수증만으로 알 수 없으니 쓰지 않는다. 「세금·수수료」는 예전 이름이라 쓰지 않는다.
 - 날짜는 YYYY-MM-DD. 상호(vendor), 사업자번호, 결제수단, 합계(total), 부가세(vat)를 읽을 수 없으면 null.
 - vendor·business_number는 물건을 판 쪽(공급자)입니다. 「공급받는자」·「귀하」·「귀중」 쪽(광문, 광문농기 등 우리 회사)을 적지 마세요.
 - 단가·금액은 종이에 찍힌 그대로. 공급가액 칸과 세액 칸이 따로 있으면 amount는 그 줄의 공급가액, vat는 세액 합계, total은 둘을 더한 총액.

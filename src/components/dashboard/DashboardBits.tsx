@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { ArrowDownRight, ArrowUpRight, ChevronRight, Send, Sparkles, type LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { ArrowDownRight, ArrowUpRight, ChevronRight, type LucideIcon } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
@@ -57,52 +57,6 @@ export function KpiCard({
       )}
       {sub && <p className="text-xs text-muted-foreground truncate -mt-1">{sub}</p>}
     </Link>
-  );
-}
-
-/** AI 상담 카드: 예시 질문을 누르거나 적으면 AI 어시스턴트 화면 입력칸에 채워 연다 */
-export function AiAssistantCard({ suggestions, className }: { suggestions: string[]; className?: string }) {
-  const navigate = useNavigate();
-  const [q, setQ] = useState("");
-  const go = (text: string) => navigate(`/chat${text.trim() ? `?q=${encodeURIComponent(text.trim())}` : ""}`);
-  return (
-    <section className={cn("ai-gradient relative overflow-hidden rounded-3xl p-5 sm:p-6 text-white flex flex-col card-shadow", className)}>
-      <div className="absolute -top-16 -right-10 w-48 h-48 rounded-full bg-white/10 blur-3xl pointer-events-none" />
-      <div className="flex items-center gap-2 text-sm font-medium text-white/80">
-        <span className="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center"><Sparkles className="h-4 w-4" /></span>
-        AI 어시스턴트
-      </div>
-      <h2 className="mt-5 text-xl sm:text-2xl font-extrabold leading-snug text-center">무엇을 도와드릴까요?</h2>
-      <div className="mt-4 flex flex-wrap justify-center gap-2">
-        {suggestions.map((s) => (
-          <button
-            key={s}
-            type="button"
-            onClick={() => go(s)}
-            className="h-8 px-3 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-medium transition-colors"
-          >
-            {s}
-          </button>
-        ))}
-      </div>
-      <form
-        className="mt-auto pt-5"
-        onSubmit={(e) => { e.preventDefault(); go(q); }}
-      >
-        <div className="flex items-center h-12 rounded-full bg-black/20 border border-white/20 pl-5 pr-1.5 focus-within:border-white/50">
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="무엇이든 물어보세요…"
-            className="flex-1 min-w-0 bg-transparent text-sm placeholder:text-white/60 outline-none"
-            aria-label="AI에게 물어보기"
-          />
-          <button type="submit" aria-label="AI 화면으로 보내기" className="w-9 h-9 rounded-full bg-white text-[hsl(var(--ai-to))] flex items-center justify-center hover:scale-105 transition-transform">
-            <Send className="h-4 w-4" />
-          </button>
-        </div>
-      </form>
-    </section>
   );
 }
 

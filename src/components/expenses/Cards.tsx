@@ -13,7 +13,7 @@ import { db } from "@/components/partReceipts/receiptData";
 import type { Expense } from "@/lib/expenses";
 import { CreditCard, Pencil, Plus } from "lucide-react";
 
-export type CompanyCard = { id: string; name: string; issuer: string | null; last4: string | null; holder: string | null; branch: string | null; is_active: boolean; notes: string | null };
+export type CompanyCard = { id: string; name: string; issuer: string | null; last4: string | null; holder: string | null; branch: string | null; is_active: boolean; notes: string | null; company_id?: string | null };
 const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
 
 export function useCards() {
@@ -24,6 +24,18 @@ export function useCards() {
       const { data, error } = await db.from("company_cards").select("*").order("is_active", { ascending: false }).order("name");
       if (error) throw new Error(error.message);
       return (data ?? []) as CompanyCard[];
+    },
+  });
+}
+
+/** 사업자 이름만 (카드에 사업자를 고를 때) */
+function useCompanyNames() {
+  return useQuery({
+    queryKey: ["company-names"], staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await db.from("companies").select("id, company_name").order("sort_order");
+      if (error) throw new Error(error.message);
+      return (data ?? []) as { id: string; company_name: string }[];
     },
   });
 }
@@ -88,9 +100,10 @@ function CardDialog({ value, onClose }: { value: Partial<CompanyCard>; onClose: 
   const { toast } = useToast();
   const qc = useQueryClient();
   const [f, setF] = useState(value);
+  const { data: companies = [] } = useCompanyNames();
   const save = useMutation({
     mutationFn: async () => {
-      const row = { name: f.name?.trim(), issuer: f.issuer?.trim() || null, last4: f.last4?.trim() || null, holder: f.holder?.trim() || null, branch: f.branch || null, is_active: f.is_active ?? true, notes: f.notes?.trim() || null };
+      const row = { name: f.name?.trim(), issuer: f.issuer?.trim() || null, last4: f.last4?.trim() || null, holder: f.holder?.trim() || null, branch: f.branch || null, is_active: f.is_active ?? true, notes: f.notes?.trim() || null, company_id: f.company_id ?? null };
       const { error } = f.id ? await db.from("company_cards").update(row).eq("id", f.id) : await db.from("company_cards").insert(row);
       if (error) throw new Error(error.message.includes("last4") ? "끝 4자리는 숫자 4개로 넣어 주세요" : error.message);
     },
@@ -114,6 +127,13 @@ function CardDialog({ value, onClose }: { value: Partial<CompanyCard>; onClose: 
           <div className="flex gap-2">
             {["장흥", "강진"].map((b) => <Button key={b} type="button" variant={f.branch === b ? "default" : "outline"} size="sm" onClick={() => setF({ ...f, branch: f.branch === b ? null : b })}>{b}</Button>)}
           </div>
+          {companies.length > 1 && (
+            <div className="space-y-1.5">
+              <Label>어느 사업자 카드예요?</Label>
+              <div className="flex flex-wrap gap-2">{companies.map((c) => <Button key={c.id} type="button" variant={f.company_id === c.id ? "default" : "outline"} size="sm" className="h-auto min-h-9 whitespace-normal text-left" onClick={() => setF({ ...f, company_id: f.company_id === c.id ? null : c.id })}>{c.company_name}</Button>)}</div>
+              <p className="text-xs text-muted-foreground">골라 두면 이 카드로 쓴 돈이 저절로 그 사업자 것이 돼요.</p>
+            </div>
+          )}
           <div className="space-y-1.5"><Label>메모</Label><Input value={f.notes ?? ""} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="예: 기사팀 차량 주유용" /></div>
           <label className="flex items-center justify-between rounded-2xl border p-3 text-sm">사용 중<Switch checked={f.is_active ?? true} onCheckedChange={(v) => setF({ ...f, is_active: v })} /></label>
         </div>

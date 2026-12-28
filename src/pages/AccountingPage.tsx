@@ -7,13 +7,21 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { PageHeader, SearchField, SectionNav, ShowMore } from "@/components/page/PageParts";
+import { PageHeader, SearchField, SectionNav, Segmented, ShowMore } from "@/components/page/PageParts";
 import { ACCOUNTING_SECTIONS, validTab } from "@/lib/sectionTabs";
 import { MonthCloseBoard } from "@/components/accounting/MonthCloseBoard";
 import { StockLedgerBoard } from "@/components/accounting/StockLedgerBoard";
 import { TaxExportBoard } from "@/components/accounting/TaxExportBoard";
 import { TaxInvoiceBoard } from "@/components/accounting/TaxInvoiceBoard";
 import { Note, Section, Tile, Warn } from "@/components/accounting/AccParts";
+import { TaxNow } from "@/components/vat/TaxNow";
+import { TaxCalendarBoard } from "@/components/vat/TaxCalendarBoard";
+import { FarmBoard } from "@/components/vat/FarmBoard";
+import { DeductBoard } from "@/components/vat/DeductBoard";
+import { CompanyBoard } from "@/components/vat/CompanyBoard";
+import { VatPick } from "@/components/vat/VatPick";
+import { VatReadyPanel } from "@/components/vat/VatReadyParts";
+import { useRulesBoard, useVatPick } from "@/components/vat/vatData";
 import { kstToday } from "@/components/used/usedData";
 import { fetchAllRows } from "@/lib/pagination";
 import { filterCustomers } from "@/lib/customerSearch";
@@ -27,8 +35,13 @@ import { cn } from "@/lib/utils";
 const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
 const md = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
 
-type AccTab = "vat" | "invoice" | "stock" | "export" | "close";
+type AccTab = "now" | "calendar" | "vat" | "invoice" | "farm" | "deduct" | "company" | "stock" | "export" | "close";
 const TAB_SUB: Record<AccTab, string> = {
+  now: "이번 달 마감과 다가오는 신고를 순서대로 해요",
+  calendar: "세금을 언제까지 신고하고 내는지, 얼마 냈는지 적어요",
+  farm: "부가세 없이 판 고객이 농민인지 확인하고 판 금액을 모아요",
+  deduct: "부가세를 돌려받을 수 있는 지출인지 골라요",
+  company: "거래마다 어느 사업자 일인지 나눠 봐요",
   vat: "부가세 신고 기간별로 매출·매입 부가세를 모아 봐요",
   invoice: "홈택스 매출·매입 엑셀을 올려 매입·원장과 맞춰 봐요",
   stock: "부품이 언제 얼마나 들고 났는지, 기말 재고가 얼마인지 봐요",
@@ -38,7 +51,8 @@ const TAB_SUB: Record<AccTab, string> = {
 
 /**
  * 세무·마감 (관리자 또는 「세무·마감 조회」):
- * - 부가세 집계: 부가세 기·분기별로 매출(과세·영세율·면세)·매입·지출 부가세를 모아 매출세액 − 매입세액 = 예상 납부세액 (세무사 확인 전 참고값)
+ * - 지금 할 일: 하던 순서·다가오는 세금·정할 것 (탭을 안 고르면 이것), 세무 달력 (?tab=calendar)
+ * - 부가세 집계(?tab=vat): 부가세 기·분기별로 매출(과세·영세율·면세)·매입·지출 부가세를 모아 매출세액 − 매입세액 = 예상 납부세액 (세무사 확인 전 참고값)
  * - 세금계산서: 홈택스 매출·매입 엑셀을 올려 매입·지출과 연결하고, 매출은 원장과 비교, 일괄발급 초안 엑셀 (?tab=invoice)
  * - 재고 수불부: 부품별 기초·매입·출고·이동·조정·기말을 이동평균단가 금액으로 (?tab=stock)
  * - 세무사 자료: 기간의 돈 기록을 더존 매입매출·일반전표·분개장 엑셀로 (?tab=export, 계정과목은 관리자가 세무사 계정에 맞춤)
@@ -47,12 +61,27 @@ const TAB_SUB: Record<AccTab, string> = {
 export default function AccountingPage() {
   const [params, setParams] = useSearchParams();
   const tab = validTab(ACCOUNTING_SECTIONS, params.get("tab")) as AccTab;
-  const setTab = (t: AccTab) => setParams((p) => { const n = new URLSearchParams(p); if (t === "vat") n.delete("tab"); else n.set("tab", t); return n; }, { replace: true });
+  const setTab = (t: AccTab) => setParams((p) => { const n = new URLSearchParams(p); n.delete("d"); if (t === "now") n.delete("tab"); else n.set("tab", t); return n; }, { replace: true });
   return (
     <div className="space-y-4">
       <PageHeader title="세무·마감" sub={TAB_SUB[tab]} />
       <SectionNav label="세무·마감 화면" groups={ACCOUNTING_SECTIONS} value={tab} onChange={(t) => setTab(t as AccTab)} />
-      {tab === "close" ? <MonthCloseBoard /> : tab === "invoice" ? <TaxInvoiceBoard /> : tab === "stock" ? <StockLedgerBoard /> : tab === "export" ? <TaxExportBoard /> : <VatBoard />}
+      {tab === "now" ? <TaxNow /> : tab === "calendar" ? <TaxCalendarBoard /> : tab === "farm" ? <FarmBoard /> : tab === "deduct" ? <DeductBoard /> : tab === "company" ? <CompanyBoard /> : tab === "close" ? <MonthCloseBoard /> : tab === "invoice" ? <TaxInvoiceBoard /> : tab === "stock" ? <StockLedgerBoard /> : tab === "export" ? <TaxExportBoard /> : <VatTab />}
+    </div>
+  );
+}
+
+/** 부가세 집계: 회사 전체 표(예전 그대로)와 사업자 하나의 예상 */
+function VatTab() {
+  const { data: b } = useRulesBoard();
+  const { company, key, set } = useVatPick();
+  const [one, setOne] = useState(() => !!new URLSearchParams(window.location.search).get("back"));
+  const cur = b?.companies.find((c) => c.id === company) ?? b?.companies[0];
+  if (!b || b.companies.length < 2) return <VatBoard />;
+  return (
+    <div className="space-y-4">
+      <Segmented<"all" | "one"> label="무엇을 볼까요" value={one ? "one" : "all"} onChange={(v) => setOne(v === "one")} options={[{ value: "all", label: "회사 전체" }, { value: "one", label: "사업자마다" }]} />
+      {one && cur ? <><VatPick companies={b.companies} company={cur.id} periodKey={key} set={set} /><VatReadyPanel key={cur.id + key} company={cur.id} name={cur.name} periodKey={key} /></> : <VatBoard />}
     </div>
   );
 }
