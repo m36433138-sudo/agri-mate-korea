@@ -389,6 +389,14 @@ export const WORK_GUIDES: WorkGuide[] = [
     screens: [],
   },
   {
+    id: "payslip", group: "me", title: "내 월급명세서를 봐요", hint: "내 것만 보이고 PDF로 저장할 수 있어요",
+    say: "급여명세서 월급 명세서 임금명세서 봉급 연장수당",
+    need: [], starts: [{ label: "내 급여 열기", to: "/my-pay" }],
+    steps: ["보고 싶은 달을 눌러요", "저장하려면 「인쇄 · PDF로 저장」을 눌러요", "이상하면 「물어보기」로 급여 담당에게 물어요"],
+    auto: ["다른 사람 명세서는 서로 볼 수 없어요"],
+    screens: [],
+  },
+  {
     id: "due-write", group: "me", title: "잊으면 안 되는 날을 적어 둬요", hint: "며칠 전부터 홈과 아침 알림에 나와요",
     say: "기한 마감일 납부일 알림 매달 매년 되풀이 잊어버려요 날짜 적기",
     need: [], starts: [{ label: "기한 적기", to: "/due?new=1", need: [] }],
