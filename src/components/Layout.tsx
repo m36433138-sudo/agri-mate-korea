@@ -14,6 +14,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { ChevronRight, CircleHelp } from "lucide-react";
 import { HelpAssistant } from "@/components/help/HelpAssistant";
 import { GuideHost } from "@/components/guide/GuideHost";
+import { FlowBackBar } from "@/components/flow/FlowBackBar";
 import { openHelp } from "@/lib/helpContext";
 import { useMessengerNotifications } from "@/hooks/useMessengerNotifications";
 import { useReceivablesAlert } from "@/hooks/useReceivablesAlert";
@@ -106,6 +107,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               key={location.pathname}
               className={`max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 ${sameHub ? "page-swap" : "page-enter"} ${tabs.length ? "pb-24 md:pb-8" : ""}`}
             >
+              {!isCustomer && <FlowBackBar />}
               <HubTabsContext.Provider value={hubTabs}>{children}</HubTabsContext.Provider>
             </div>
           </main>

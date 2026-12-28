@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, ChevronRight, Info, Lock, LockOpen } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronRight, Info, ListChecks, Lock, LockOpen } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -82,6 +82,7 @@ export function MonthCloseBoard() {
           <li className="flex gap-1.5"><Info className="h-3.5 w-3.5 shrink-0 mt-0.5" /><span>수리 내용·메모·담당 기사·기표 표시, 고객 합치기·미수 함께는 그대로 돼요.</span></li>
           <li className="flex gap-1.5"><Info className="h-3.5 w-3.5 shrink-0 mt-0.5" /><span>마감은 어제 날짜까지만 돼요. 꼭 고칠 게 생기면 관리자가 이유를 적고 다시 연 뒤 고치고 다시 마감해요.</span></li>
         </ul>
+        <Button asChild className="h-11 rounded-xl gap-1.5"><Link to="/flow/month_close"><ListChecks className="h-4 w-4" />순서대로 마감하기</Link></Button>
         {isAdmin ? (
           canCloseYesterday && (
             <Button variant="outline" className="h-11 rounded-xl gap-1.5" onClick={() => setCloseTo(yesterday)}>
@@ -177,7 +178,8 @@ function useSetClose(onDone: () => void) {
   });
 }
 
-function ClosePreviewDialog({ s, through, onClose }: { s: CloseSettings; through: string; onClose: () => void }) {
+/** 마감 전 합계와 확인할 것을 보여 주고 마감한다 (「순서대로 하기」 월말 마감에서도 쓴다: onSaved = 마감한 뒤) */
+export function ClosePreviewDialog({ s, through, onClose, onSaved }: { s: CloseSettings; through: string; onClose: () => void; onSaved?: () => void }) {
   const range = closeRange(s, through);
   const { data, isLoading, error } = useQuery({
     queryKey: ["accounting-close-preview", through, s.closed_through],
@@ -187,7 +189,7 @@ function ClosePreviewDialog({ s, through, onClose }: { s: CloseSettings; through
       return d as unknown as ClosePreview;
     },
   });
-  const set = useSetClose(onClose);
+  const set = useSetClose(() => { onClose(); onSaved?.(); });
   const multi = range.from.slice(0, 7) !== range.to.slice(0, 7);
   const totals = readTotals(data?.totals);
   const todo = checkCount(data?.checks);

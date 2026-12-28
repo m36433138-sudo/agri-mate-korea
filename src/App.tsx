@@ -66,6 +66,7 @@ const HRPage = lazy(() => import("@/pages/HRPage"));
 const MyLeave = lazy(() => import("@/pages/MyLeave"));
 const CompanyCalendar = lazy(() => import("@/pages/CompanyCalendar"));
 const WorkGuidePage = lazy(() => import("@/pages/WorkGuidePage"));
+const FlowPage = lazy(() => import("@/pages/FlowPage"));
 const AuditLog = lazy(() => import("@/pages/AuditLog"));
 const TrashPage = lazy(() => import("@/pages/TrashPage"));
 const AccountingPage = lazy(() => import("@/pages/AccountingPage"));
@@ -130,6 +131,9 @@ const App = () => (
                         <Route path="/ai-usage" element={<ProtectedRoute allowedRoles={["admin"]}><AiUsage /></ProtectedRoute>} />
                         <Route path="/updates" element={<ProtectedRoute allowedRoles={["admin", "employee"]}><AppUpdates /></ProtectedRoute>} />
                         <Route path="/guide" element={<ProtectedRoute allowedRoles={["admin", "employee"]}><WorkGuidePage /></ProtectedRoute>} />
+                        <Route path="/flow" element={<ProtectedRoute allowedRoles={["admin", "employee"]}><FlowPage /></ProtectedRoute>} />
+                        <Route path="/flow/run/:id" element={<ProtectedRoute allowedRoles={["admin", "employee"]}><FlowPage /></ProtectedRoute>} />
+                        <Route path="/flow/:key" element={<ProtectedRoute allowedRoles={["admin", "employee"]}><FlowPage /></ProtectedRoute>} />
                         <Route path="/leave" element={<ProtectedRoute allowedRoles={["admin", "employee"]}><MyLeave /></ProtectedRoute>} />
                         <Route path="/calendar" element={<ProtectedRoute allowedRoles={["admin", "employee"]}><CompanyCalendar /></ProtectedRoute>} />
                         <Route path="/dashboard/overtime" element={<ProtectedRoute requiredPermission="view_overtime"><OvertimeDashboard /></ProtectedRoute>} />
