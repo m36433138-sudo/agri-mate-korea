@@ -24,7 +24,8 @@ const goOf = (t: HrTask, m: HrMove): { label: string; url: string } | null => {
     default: return null;
   }
 };
-const FINISH: Record<string, string> = { insurance: "신고했어요", keep: "봤어요" };
+/** 끝냄 단추에 적는 말: 할 일 → 단계 → 그 밖 */
+const FINISH: Record<string, string> = { insurance: "신고했어요", keep: "봤어요", info: "다 확인했어요", account: "이미 있어요", work: "다 넘겼어요", finger_up: "다 올렸어요", safety: "다른 곳에 적었어요" };
 
 /** 입사·퇴사 할 일 하나 */
 export function TaskCard({ t, m, run }: { t: HrTask; m: HrMove; run?: FlowRun }) {
@@ -52,7 +53,7 @@ export function TaskCard({ t, m, run }: { t: HrTask; m: HrMove; run?: FlowRun })
         <div className="mt-3 space-y-2">
           {go && <Button asChild className="h-12 w-full gap-1.5 rounded-xl text-[15px] font-bold"><Link to={run ? withBack(go.url, run) : go.url}>{go.label}<ExternalLink className="h-4 w-4" /></Link></Button>}
           {dated && <div className="grid grid-cols-[9.5rem_1fr] gap-2"><Input type="date" aria-label="한 날" className="h-11 rounded-xl" value={on} max={m.today} onChange={(e) => setOn(e.target.value)} /><Input aria-label="메모" className="h-11 rounded-xl" placeholder="메모 (금액 말고)" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} /></div>}
-          <div className="flex gap-2"><Button variant={go ? "outline" : "default"} className="h-11 flex-1 rounded-xl" disabled={busy} onClick={() => set.mutate({ p_id: t.id, p_status: "끝", p_done_on: dated ? on || null : null, p_note: note || null })}>{FINISH[t.step] ?? (go ? "종이로 했어요" : "끝냈어요")}</Button>
+          <div className="flex gap-2"><Button variant={go ? "outline" : "default"} className="h-11 flex-1 rounded-xl" disabled={busy} onClick={() => set.mutate({ p_id: t.id, p_status: "끝", p_done_on: dated ? on || null : null, p_note: note || null })}>{FINISH[t.key] ?? FINISH[t.step] ?? (go ? "종이로 했어요" : "끝냈어요")}</Button>
             {t.key !== "keep" && <Button variant="ghost" className="h-11 rounded-xl" disabled={busy} onClick={() => setSkip(true)}>해당 없음</Button>}</div>
         </div>
       )}
