@@ -105,7 +105,7 @@ export function BoardJobDialog({ row, notes, step: first, onClose, onParts, onIn
   return (
     <Dialog open onOpenChange={(v) => { if (!v) void finish(); }}>
       <DialogContent className={cn(formDialogContentClass, "flex max-h-[92dvh] flex-col sm:max-w-lg [&>button:last-child]:hidden")} onInteractOutside={(e) => e.preventDefault()} onOpenAutoFocus={(e) => e.preventDefault()}>
-        <FormDialogTopBar title="작업 챙기기" onClose={() => void finish()} onSave={() => void finish()} saving={saving} saveLabel="됐어요" />
+        <FormDialogTopBar title="작업 챙기기" onClose={() => void finish()} onSave={() => void finish()} saving={saving} />
         <div className={cn(formDialogBodyClass, "min-h-0 flex-1 overflow-y-auto")}>
           <DialogDescription className="pb-3 text-sm"><b className="text-base text-foreground">{who}</b><span className="block">지금 {getStatus(row)} · 날짜와 답은 누르면 바로 저장돼요.</span></DialogDescription>
           <ol className="divide-y rounded-2xl border">

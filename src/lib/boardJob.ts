@@ -64,6 +64,7 @@ export function jobLine(row: SheetRow, notes: WaitNote[], today = todayKst()): J
   if (p && p < today && isOpenWork(row)) return line("late", "plan", `약속한 날이 ${-daysTo(p, today)}일 지났어요`, md(p));
   if (row._consent === "안 함") return line("ask", "diag", "손님이 안 고치신대요");
   if (w.late) return line("late", "parts", `부품이 안 왔어요 · ${w.late}개 늦음`);
+  if (p && w.readyOn && w.readyOn > p && isOpenWork(row)) return line("ask", "plan", "부품이 약속한 날보다 늦게 와요");
   if (row._quoteAmount && !row._consent && asksPrice(row)) return line("ask", "diag", "예상 금액, 손님 답 기다려요");
   if (w.left) return line("wait", "parts", w.readyOn ? `부품 ${w.left}개 · ${dayWord(w.readyOn, today)} 와요` : w.toOrder ? `부품 ${w.toOrder}개 시켜야 해요` : `부품 ${w.left}개 기다려요`);
   if (getStatus(row) === "보류") return line("quiet", "plan", "보류 중");

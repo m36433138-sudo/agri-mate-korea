@@ -19,6 +19,7 @@ describe("카드 한 줄", () => {
     expect(jobLine(row({ _quoteAmount: 100, _consent: "안 함" }), [], T).text).toBe("손님이 안 고치신대요");
     expect(jobLine(row({ _quoteAmount: 100, _consent: "동의" }), [note(false)], T).text).toBe("부품 1개 시켜야 해요");
     expect(jobLine(row(), [note(false, T, "2026-12-30"), note(false, T, "2026-12-29")], T).text).toBe("부품 2개 · 12/30(수) 와요");
+    expect(jobLine(row({ _promisedOn: "2026-12-29" }), [note(false, T, "2026-12-30")], T)).toMatchObject({ tone: "ask", text: "부품이 약속한 날보다 늦게 와요" });
     expect(jobLine(row({ 수리기사: "" }), [], T).text).toBe("누가 할지 정해 주세요");
     expect(jobLine(row(), [note(true)], T).text).toBe("언제까지 할지 정해 주세요");
     expect(jobLine(row({ _promisedOn: "2026-12-30", _planOn: T }), [], T)).toMatchObject({ text: "오늘 고쳐요", due: "12/30(수)까지" });
