@@ -7,9 +7,11 @@ import { featurePlans, type AiUsageRow } from "./aiUsage";
 const u = (input: number, output: number, read = 0, write = 0) => ({ input_tokens: input, output_tokens: output, cache_read_input_tokens: read, cache_creation_input_tokens: write });
 
 describe("기능마다 쓰는 AI", () => {
-  it("돈·장부 서류는 꼼꼼 AI, 대화·찾기는 기본 AI", () => {
-    for (const f of ["read-receipt", "read-yanmar-settlement", "parse-billing-pdf", "read-machine-plate"]) expect(levelOf(f)).toBe("careful");
-    for (const f of ["chat", "help-chat", "read-part-label", "ingest-document"]) expect(levelOf(f)).toBe("basic");
+  it("돈·장부 서류와 스스로 찾아 엮는 물어보기는 꼼꼼 AI, 대조해 걸러지는 읽기는 기본 AI", () => {
+    for (const f of ["read-receipt", "read-yanmar-settlement", "parse-billing-pdf", "read-machine-plate", "chat"]) expect(levelOf(f)).toBe("careful");
+    for (const f of ["help-chat", "read-part-label", "ingest-document"]) expect(levelOf(f)).toBe("basic");
+    // 「더 꼼꼼히 다시」를 눌렀을 때만 최고 AI
+    expect(levelOf("chat-best")).toBe("best");
     expect(levelOf("없는-기능")).toBe("basic");
     expect(AI_FEATURES["read-receipt"].recheck).toBe("best");
     // 비싼 AI를 늘 쓰는 기능은 한 사람 하루 횟수를 따로 건다
@@ -42,6 +44,11 @@ describe("요금", () => {
     // 2026-12-10에 실제로 적힌 값: 캐시에 12.45만 토큰을 쓰고 읽은 질문
     expect(usageCostUsd(AI_LEVELS.basic.model, u(10, 326, 0, 124_521))).toBeCloseTo(0.078646, 5);
     expect(usageCostUsd(AI_LEVELS.basic.model, u(340, 272, 124_521, 0))).toBeCloseTo(0.007076, 5);
+  });
+  it("1시간 보관 캐시는 두 배로 센다", () => {
+    const m = AI_LEVELS.careful.model;
+    expect(usageCostUsd(m, u(0, 0, 0, 1_000))).toBeCloseTo(0.0025, 8);
+    expect(usageCostUsd(m, { ...u(0, 0, 0, 1_000), cache_creation: { ephemeral_1h_input_tokens: 600 } })).toBeCloseTo(0.0034, 8);
   });
   it("모르는 모델은 가장 비싼 요금으로 센다", () => {
     expect(usageCostUsd("claude-모름", u(1_000, 0))).toBeCloseTo(0.004, 8);

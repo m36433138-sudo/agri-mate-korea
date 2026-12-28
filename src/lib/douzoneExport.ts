@@ -23,7 +23,12 @@ const EXPENSE_DEFAULTS: Record<string, [string, string]> = {
   "운송·택배": ["824", "운반비"], 통신비: ["814", "통신비"], "전기·수도·가스": ["815", "수도광열비"],
   임대료: ["819", "지급임차료"], 보험료: ["821", "보험료"], "세금·수수료": ["831", "지급수수료"],
   "광고·인쇄": ["833", "광고선전비"], 기타: ["848", "잡비"],
+  복리후생: ["811", "복리후생비"], 접대: ["813", "접대비"], "여비·교통": ["812", "여비교통비"], "세금·공과금": ["817", "세금과공과금"], 수수료: ["831", "지급수수료"],
+  수선: ["820", "수선비"], 교육: ["825", "교육훈련비"], 이자: ["951", "이자비용"], 경조사: ["811", "복리후생비"],
 };
+/** 2026-12-28에 더한 분류의 계정. 더존 기본 코드로 짐작한 값이라 세무사에게 확인할 때까지 화면과 엑셀에 표시한다 */
+const UNSURE_CATEGORIES = ["복리후생", "접대", "여비·교통", "세금·공과금", "수수료", "수선", "교육", "이자", "경조사"];
+export const isUnsureAccount = (key: string, custom: boolean) => !custom && UNSURE_CATEGORIES.some((c) => key === `exp:${c}`);
 
 export const expenseKey = (category: string | null | undefined) =>
   `exp:${category && (EXPENSE_CATEGORIES as readonly string[]).includes(category) ? category : "기타"}`;
@@ -464,7 +469,7 @@ export function totalsSheetRows(vs: Voucher[]): SheetRow[] {
 export function accountSheetRows(map: AccountMap): SheetRow[] {
   return ACCOUNT_DEFAULTS.map((d) => ({
     구분: d.group, 쓰는곳: d.label, 계정코드: map[d.key]?.code ?? d.code, 계정과목: map[d.key]?.name ?? d.name,
-    더존기본: `${d.code} ${d.name}`, 바꿈: map[d.key]?.custom ? "바꿈" : "",
+    더존기본: `${d.code} ${d.name}`, 바꿈: map[d.key]?.custom ? "바꿈" : isUnsureAccount(d.key, false) ? "세무사 확인 전" : "",
   }));
 }
 

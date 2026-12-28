@@ -12,7 +12,7 @@ import { Chip } from "@/components/bank/BankParts";
 import { SearchField, Segmented } from "@/components/page/PageParts";
 import { CustomerPickerDialog } from "@/components/quotes/PickerDialogs";
 import { useAllPurchases, won } from "@/components/purchases/purchaseData";
-import { EXPENSE_CATEGORIES } from "@/lib/expenses";
+import { categoryChoices } from "@/lib/expenses";
 import { fmtBizNo } from "@/lib/hometaxExcel";
 import { expenseLeft, expenseMismatch, leftOf, OWN_LABEL, purchaseLeft, STATUS_LABEL, suggestCategory, suggestPurchases, type TaxInvoice } from "@/lib/taxReconcile";
 import type { CashTx } from "@/lib/taxCash";
@@ -242,7 +242,7 @@ function ExpenseForm({ invoice, busy, ask, askedLink, onSave, onLink }: {
           })}
         </div>
       )}
-      <div className="space-y-1.5"><Label>분류</Label><div className="flex flex-wrap gap-1.5">{EXPENSE_CATEGORIES.map((c) => <Chip key={c} on={category === c} onClick={() => setCategory(c)}>{c}</Chip>)}</div></div>
+      <div className="space-y-1.5"><Label>분류</Label><div className="flex flex-wrap gap-1.5">{categoryChoices(category).map((c) => <Chip key={c} on={category === c} onClick={() => setCategory(c)}>{c}</Chip>)}</div></div>
       <div className="space-y-1.5"><Label>결제</Label><div className="flex flex-wrap gap-1.5">{PAY.map((c) => <Chip key={c} on={pay === c} onClick={() => setPay(c)}>{c}</Chip>)}</div></div>
       <div className="space-y-1.5"><Label>지점</Label><div className="flex gap-1.5">{["장흥", "강진"].map((b) => <Chip key={b} on={branch === b} onClick={() => setBranch(branch === b ? null : b)}>{b}</Chip>)}</div></div>
       <div className="space-y-1.5"><Label htmlFor="tax-exp-desc">내용</Label><Input id="tax-exp-desc" value={description} maxLength={200} onChange={(e) => setDescription(e.target.value)} className="h-11" /></div>

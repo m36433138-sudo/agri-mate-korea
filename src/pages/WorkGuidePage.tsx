@@ -66,7 +66,7 @@ export default function WorkGuidePage() {
 
       {query ? (
         <>
-          <Panel title="할 일">{found.length ? found.slice(0, 8).map(row) : <p className="px-3 py-6 text-sm text-muted-foreground">맞는 일을 못 찾았어요. 다른 말로 적거나 위쪽 「도우미」에게 물어보세요.</p>}</Panel>
+          <Panel title="할 일">{found.length ? found.slice(0, 8).map(row) : <p className="px-3 py-6 text-sm text-muted-foreground">맞는 일을 못 찾았어요. 다른 말로 적거나 위쪽 「물어보기」로 물어보세요.</p>}</Panel>
           {words.length > 0 && <Panel title="어려운 말">{wordList}</Panel>}
         </>
       ) : view === "do" ? (

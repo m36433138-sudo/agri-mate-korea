@@ -65,6 +65,8 @@ const PartSalesPage = lazy(() => import("@/pages/PartSalesPage"));
 const HRPage = lazy(() => import("@/pages/HRPage"));
 const MyLeave = lazy(() => import("@/pages/MyLeave"));
 const CompanyCalendar = lazy(() => import("@/pages/CompanyCalendar"));
+const DuePage = lazy(() => import("@/pages/DuePage"));
+const ManagementPage = lazy(() => import("@/pages/ManagementPage"));
 const WorkGuidePage = lazy(() => import("@/pages/WorkGuidePage"));
 const FlowPage = lazy(() => import("@/pages/FlowPage"));
 const AuditLog = lazy(() => import("@/pages/AuditLog"));
@@ -135,6 +137,8 @@ const App = () => (
                         <Route path="/flow/run/:id" element={<ProtectedRoute allowedRoles={["admin", "employee"]}><FlowPage /></ProtectedRoute>} />
                         <Route path="/flow/:key" element={<ProtectedRoute allowedRoles={["admin", "employee"]}><FlowPage /></ProtectedRoute>} />
                         <Route path="/leave" element={<ProtectedRoute allowedRoles={["admin", "employee"]}><MyLeave /></ProtectedRoute>} />
+                        <Route path="/management" element={<ProtectedRoute requiredPermission="view_management"><ManagementPage /></ProtectedRoute>} />
+                        <Route path="/due" element={<ProtectedRoute allowedRoles={["admin", "employee"]}><DuePage /></ProtectedRoute>} />
                         <Route path="/calendar" element={<ProtectedRoute allowedRoles={["admin", "employee"]}><CompanyCalendar /></ProtectedRoute>} />
                         <Route path="/dashboard/overtime" element={<ProtectedRoute requiredPermission="view_overtime"><OvertimeDashboard /></ProtectedRoute>} />
                         <Route path="/onsite-repairs" element={<ProtectedRoute requiredPermission="view_onsite"><OnsiteRepairs /></ProtectedRoute>} />
@@ -174,7 +178,7 @@ const App = () => (
                         <Route path="/diagrams/yr6d-planting3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Model3dPage key="planting6" id="planting6" /></ProtectedRoute>} />
                         <Route path="/diagrams/yr6d-shafts3d" element={<ProtectedRoute requiredPermission="view_diagrams"><Model3dPage key="shafts6" id="shafts6" /></ProtectedRoute>} />
                         <Route path="/repair-templates" element={<ProtectedRoute requiredPermission="view_repair_templates"><RepairTemplates /></ProtectedRoute>} />
-                        <Route path="/chat" element={<ChatBot />} />
+                        <Route path="/chat" element={<ProtectedRoute allowedRoles={["admin", "employee"]}><ChatBot /></ProtectedRoute>} />
                         <Route path="/knowledge" element={<ProtectedRoute requiredPermission="view_knowledge"><KnowledgeBase /></ProtectedRoute>} />
                         <Route path="/users" element={
                           <ProtectedRoute allowedRoles={["admin"]}>

@@ -84,6 +84,8 @@ describe.skipIf(!hasFullDb)("순서대로 하기 · 기한 모으기 바탕 (013
   });
 
   it("기한은 볼 수 있는 사람에게만 모이고, 아침 알림은 사람마다 한 통", async () => {
+    // 다른 업무가 나중에 더한 기한(세무 달력 등)은 그 업무의 시험에서 본다
+    await db.exec("UPDATE due_sources SET is_active = false WHERE key NOT IN ('item', 'vehicle', 'loan', 'loan_interest', 'purchase', 'bill', 'promise')");
     await db.exec(`INSERT INTO assets_vehicles (name, status, inspection_due) VALUES ('차량가', '사용중', (now() AT TIME ZONE 'Asia/Seoul')::date + 3);
       INSERT INTO due_items (title, area, audience, legal_on, due_on) VALUES ('서류 내기', '사내', 'staff', current_date, (now() AT TIME ZONE 'Asia/Seoul')::date + 1),
         ('대표만 볼 것', '사내', 'admin', current_date, (now() AT TIME ZONE 'Asia/Seoul')::date + 1)`);

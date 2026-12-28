@@ -1,6 +1,6 @@
 /**
  * 업무 길잡이: 「무엇을 하시겠어요?」에서 고르는 일감 목록, 기계 한 대가 지나가는 길, 어려운 말 풀이.
- * 화면(src/lib/workGuide.ts가 다시 내보냄)과 도우미(help-chat)가 같은 내용을 쓴다. 순수 파일: import 없음.
+ * 화면(src/lib/workGuide.ts가 다시 내보냄)과 물어보기(chat)가 같은 내용을 쓴다. 순수 파일: import 없음.
  * 버튼·화면 이름은 앱에 보이는 글자 그대로 쓰고, 말은 처음 쓰는 사람이 알아듣게 짧게 쓴다.
  */
 
@@ -37,7 +37,7 @@ export type WorkGuide = {
   undo?: string;
   /** 이어서 할 일 */
   next?: string[];
-  /** 이 일을 하는 창·화면 이름 (도우미를 열면 이 순서를 먼저 보여 준다) */
+  /** 이 일을 하는 창·화면 이름 (물어보기를 열면 이 순서를 먼저 보여 준다) */
   screens?: string[];
 };
 
@@ -305,11 +305,17 @@ export const WORK_GUIDES: WorkGuide[] = [
     id: "expense", group: "money", title: "영수증·카드로 쓴 돈을 넣어요", hint: "사진을 올리면 내용을 읽어 줘요",
     say: "지출 경비 식대 기름값 법인카드 영수증 비용",
     need: ["manage_expenses"], starts: [{ label: "지출 관리 열기", to: "/expenses", need: ["view_expenses", "manage_expenses"] }],
-    steps: ["「영수증 올리기」를 눌러 사진을 골라요", "읽은 날짜와 금액이 맞는지 봐요", "저장해요"],
+    steps: ["「영수증 올리기」를 눌러 사진을 골라요", "읽은 날짜와 금액이 맞는지 봐요", "저장해요", "접대면 누구와 먹었는지, 기름값이면 트럭인지 적어요"],
     auto: ["지출 내역과 카드별 사용 금액에 들어가요", "부가세 계산에도 들어가요"],
     careful: "부품이나 기계를 산 것은 매입으로 넣어요. 그래야 재고와 줄 돈이 같이 맞아요.",
-    screens: [],
+    screens: ["지출 직접 입력", "증빙과 부가세"],
   },
+  { id: "vat", group: "money", title: "부가세 신고를 준비해요", hint: "사업자마다 세무사에게 줄 자료를 모아요",
+    say: "부가세 신고 세무사 자료 홈택스 계산서 환급",
+    need: ["view_accounting"], starts: [{ label: "세무·마감 열기", to: "/accounting", need: ["view_accounting"] }],
+    steps: ["「지금 할 일」에서 사업자의 부가세 「시작」을 눌러요", "홈택스에서 받은 매출·매입 파일을 올려요", "빠진 매입·농민 확인·기름값을 정리해요", "「세무사 엑셀 받기」로 자료를 보내고, 알려 준 금액을 적어요"],
+    auto: ["계산서와 장부를 견주어 예상 금액을 세 줘요", "낼 돈을 적으면 세무 달력과 통장 정리에 이어져요"],
+    careful: "화면의 금액은 예상이에요. 신고와 납부는 세무사와 홈택스에서 해요.", screens: ["신고·납부 적기", "농민 확인"] },
   {
     id: "quote", group: "money", title: "견적서를 만들어요", hint: "기계 견적과 부품 견적이 따로 있어요",
     say: "견적 견적서 얼마예요 가격 제안",
@@ -383,6 +389,14 @@ export const WORK_GUIDES: WorkGuide[] = [
     screens: [],
   },
   {
+    id: "due-write", group: "me", title: "잊으면 안 되는 날을 적어 둬요", hint: "며칠 전부터 홈과 아침 알림에 나와요",
+    say: "기한 마감일 납부일 알림 매달 매년 되풀이 잊어버려요 날짜 적기",
+    need: [], starts: [{ label: "기한 적기", to: "/due?new=1", need: [] }],
+    steps: ["「기한 적기」를 눌러요", "할 일과 날짜를 적어요. 매달·매년이면 되풀이를 골라요", "저장해요"],
+    auto: ["며칠 전부터 홈의 「이번 주에 할 일」과 아침 알림에 나와요", "매달·매년인 것은 「끝냄」을 누르면 다음 것이 저절로 생겨요"],
+    undo: "줄을 눌러 고치거나 지워요", next: ["schedule"], screens: ["기한 적기"],
+  },
+  {
     id: "schedule", group: "me", title: "회사 일정을 올려요", hint: "교육, 출장, 행사처럼 같이 봐야 하는 일",
     say: "달력 일정 교육 행사 출장 회의",
     need: [], starts: [{ label: "일정 올리기", to: "/calendar?new=1" }],
@@ -429,9 +443,9 @@ export const GLOSSARY: { word: string; mean: string; say?: string }[] = [
   { word: "설계 변경", mean: "같은 부품인데 번호가 새로 바뀐 것. 옛 번호와 새 번호를 같이 보여 줘요." },
 ];
 
-// ───────── 도우미(help-chat)에 붙이는 글 ─────────
+// ───────── 물어보기(chat)에 붙이는 글 ─────────
 
-/** 도우미 설명서 뒤에 붙인다: 「어디서 해요?」 「저절로 들어가요?」에 같은 말로 답하게 */
+/** 물어보기 설명서 뒤에 붙인다: 「어디서 해요?」 「저절로 들어가요?」에 같은 말로 답하게 */
 export function guideText(): string {
   const group = (g: GuideGroup) => GUIDE_GROUPS.find((x) => x.id === g)!.label;
   const lines = WORK_GUIDES.map((g) => [

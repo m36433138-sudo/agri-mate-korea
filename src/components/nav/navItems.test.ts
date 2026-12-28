@@ -32,7 +32,7 @@ describe("메뉴 묶음", () => {
   it("줄 오른쪽 안내는 메뉴 이름에 없는 화면만 두 개까지", () => {
     const hub = (t: string) => admin.flatMap((g) => g.hubs).find((h) => h.title === t)!;
     expect(hubHint(hub("방문수리"))).toBe("50시간");
-    expect(hubHint(hub("정비 자료"))).toBe("에러코드·템플릿 외");
+    expect(hubHint(hub("정비 자료"))).toBe("에러코드·템플릿");
     expect(hubHint(hub("고객관리"))).toBe("");
   });
 });
