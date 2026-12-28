@@ -10,4 +10,5 @@ export type FlowParts = { action?: Record<string, ComponentType<FlowPartProps>>;
 
 export const FLOW_PARTS: Record<string, () => Promise<{ default: FlowParts }>> = {
   month_close: () => import("./month_close"),
+  payday: () => import("./payday"),
 };
