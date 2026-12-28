@@ -1,8 +1,10 @@
 /**
- * 도우미(help-chat)에게 넘기는 「지금 화면」: 어느 주소인지, 열린 창에 무엇이 적혀 있는지, 입력 창이 알려 준 저장 막힘 이유.
- * 개인정보는 보내기 전에 가린다 (전화·주민번호·긴 숫자). AI는 읽기만 하고 아무것도 저장하지 않는다.
+ * 물어보기에 넘기는 「지금 화면」: 어느 주소인지, 열린 창에 무엇이 적혀 있는지, 입력 창이 알려 준 저장 막힘 이유.
+ * 개인정보는 보내기 전에 가린다 (전화·주민번호·긴 숫자). 원가표·급여 같은 화면은 이름만 보내고 글은 읽지도 않는다.
+ * AI는 읽기만 하고 아무것도 저장하지 않는다.
  */
 import { useEffect } from "react";
+import { PRIVATE_ROUTES } from "../../supabase/functions/_shared/askShared";
 
 export type HelpFormState = {
   /** 화면 이름 (예: 수리 이력 추가) */
@@ -63,7 +65,10 @@ export const maskDigits = (v: string) => v.replace(/\d(?=(?:\D*\d){2})/g, "*");
 
 const clean = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
 
-/** 열린 창(맨 위) 또는 본문에서 제목·칸·값·흐린 버튼·안내 문구를 줄로 뽑는다 (도우미 창 자신은 뺀다) */
+/** 글을 읽지 않는 화면인가: 원가표·급여처럼 정해 둔 주소, 또는 data-help-private 표시가 있는 화면 */
+export const isPrivateScreen = (route: string, doc: Document = document) => PRIVATE_ROUTES.test(route) || !!doc.querySelector("main [data-help-private], [role=dialog] [data-help-private], [role=dialog][data-help-private]");
+
+/** 열린 창(맨 위) 또는 본문에서 제목·칸·값·흐린 버튼·안내 문구를 줄로 뽑는다 (물어보기 창 자신은 뺀다) */
 export function screenSnapshot(doc: Document = document, maxChars = 3500): { title: string; lines: string[] } {
   const dialogs = [...doc.querySelectorAll<HTMLElement>('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')]
     .filter((d) => !d.closest("[data-help-panel]"));
@@ -138,4 +143,19 @@ export function screenSnapshot(doc: Document = document, maxChars = 3500): { tit
     out.push(m); used += m.length + 1;
   }
   return { title: maskPersonal(title), lines: out };
+}
+
+export type ScreenCtx = { route: string; page: string; from?: string; problems: string[]; forms: HelpFormState[]; lines: string[]; /** 글은 읽지 않고 이름만 보내는 화면 */ private?: boolean };
+
+/** 물어보기를 여는 순간의 화면. 입력 창이 계산해 둔 저장 막힘 이유도 모은다 */
+export function readScreen(route: string, d: HelpOpenDetail = {}, doc: Document = document): ScreenCtx {
+  const snap = screenSnapshot(doc);
+  if (isPrivateScreen(route, doc)) return { route, page: snap.title, from: d.from, problems: [], forms: [], lines: [], private: true };
+  const open = helpForms();
+  return {
+    route, page: snap.title, from: d.from,
+    problems: [...new Set([...(d.problems ?? []), ...open.flatMap((f) => f.problems ?? [])])],
+    forms: open.map((f) => ({ ...f, fields: Object.fromEntries(Object.entries(f.fields).map(([k, v]) => [k, typeof v === "string" ? maskPersonal(v) : v])) })),
+    lines: snap.lines,
+  };
 }

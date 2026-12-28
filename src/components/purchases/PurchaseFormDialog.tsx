@@ -17,7 +17,7 @@ import { MachineModelField } from "@/components/machines/MachineModelField";
 import { useCards, cardLabel } from "@/components/expenses/Cards";
 import { useUnsavedGuard } from "@/hooks/useUnsavedGuard";
 import ReceiptCheckNote from "@/components/expenses/ReceiptCheckNote";
-import { EXPENSE_CATEGORIES } from "@/lib/expenses";
+import { categoryChoices } from "@/lib/expenses";
 import { totalGap, type ReceiptCheck } from "@/lib/receiptCheck";
 import { classificationChoices, classificationLabel } from "@/lib/machineModels";
 import {
@@ -382,7 +382,7 @@ function ItemRow({ no, it, catalog, onChange, onRemove, last }: {
         <div className="grid gap-2 grid-cols-2 sm:grid-cols-[1fr_9rem_4.5rem_7rem]">
           <Input aria-label="내용" className="col-span-2 sm:col-span-1" value={it.name} onChange={(e) => onChange({ name: e.target.value })} placeholder="내용 (예: 운임, 공구, 수리비)" />
           <select aria-label="지출 분류" className="h-10 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm" value={it.expense_category} onChange={(e) => onChange({ expense_category: e.target.value })}>
-            {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            {categoryChoices(it.expense_category).map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
           <Qty value={it.quantity} onChange={(n) => onChange({ quantity: n })} />
           <MoneyInput label="단가" value={it.unit_price} onChange={(n) => onChange({ unit_price: n })} placeholder="단가" />

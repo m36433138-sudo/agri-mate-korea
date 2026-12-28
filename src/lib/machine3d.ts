@@ -65,7 +65,7 @@ export type Machine = {
   size?: string;
   /** 어느 책인가: 같은 기종명에 그림 번호가 겹치는 책이 여러 권이라 가려야 한다. 이앙기는 책 번호(edition), 책 번호 없이 등록되어 제목의 번호도 틀린 VP60은 올린 시각과 쪽(sheets, vpBooks.ts), 책 번호가 없는 콤바인은 제목에 적힌 책 이름(part), 그 기종명에 책이 한 권뿐이면 all.
    *  parts는 한 기종명의 여러 책을 다 쓰는 것: 제목에 적힌 책 이름 → 그림 번호 앞에 붙일 글자(엔진 책 Fig.5 → E5, 책 이름이 없으면 ""). also는 기종명이 다르게 등록된 딸린 책 */
-  book: { edition: string; sheets?: VpBook["sheets"]; /** 따로 올라 있는 엔진 책: 그 기종명과 올린 시각 */ engine?: { model: string; from: number; to: number }; /** 따로 사서 다는 것의 책 (신모델의 살포기): 그림 번호 앞에 pre를 붙인다 */ add?: { model: string; edition: string; pre: string } } | { part: string } | { all: true } | { parts: Record<string, string>; also?: Record<string, string>; /** 이 기종의 엔진 책이 없어 빌려 보는 다른 기계의 책: 그 기종명에서 제목에 part가 적힌 도면만, 번호 앞에 pre. 빌린 도면에서 이 기계로 이어지지는 않는다 */ guest?: { model: string; part: string; pre: string } };
+  book: { edition: string; sheets?: VpBook["sheets"]; /** 따로 올라 있는 엔진 책: 그 기종명과 올린 시각 */ engine?: { model: string; from: number; to: number }; /** 따로 사서 다는 것의 책들 (신모델의 살포기): 그림 번호 앞에 pre를 붙인다 */ add?: { model: string; edition: string; pre: string }[] } | { part: string } | { all: true } | { parts: Record<string, string>; also?: Record<string, string>; /** 이 기종의 엔진 책이 없어 빌려 보는 다른 기계의 책: 그 기종명에서 제목에 part가 적힌 도면만, 번호 앞에 pre. 빌린 도면에서 이 기계로 이어지지는 않는다 */ guest?: { model: string; part: string; pre: string } };
   title: string;
   short: string;
   /** 처음 보는 방향: 왼쪽 앞에서 */
@@ -237,8 +237,8 @@ const WORDS_NEW: Record<string, Partial<Unit>> = {
 };
 const WORDS_6: Record<string, Partial<Unit>> = { sidestep: { name: "보조발판 · 손잡이", hint: "딛고 오르는 발판과 보조바" }, table: { hint: "묘탑재대 조립" }, jointframe: { hint: "미션과 뒤차축을 잇는 관" } };
 
-/** 신모델에 따로 사서 다는 살포기: 묘매트살포기(상자처리제) TS08 · TS06(책 0CNP7-M04340 하나에 6조와 8조가 같이 있다)과 약제살포기 PS01(6 · 8조 공용, 부품책은 아직 없다). 실물처럼 둘을 같이 단 모습으로 그린다 */
-const SPRAY_BOOK = { model: "TS06 / TS08", edition: "0CNP7-M04340", pre: "P" };
+/** 신모델에 따로 사서 다는 살포기: 묘매트살포기(상자처리제) TS08 · TS06(책 0CNP7-M04340 하나에 6조와 8조가 같이 있다)과 약제살포기 PS01(6 · 8조 공용, 책 0CNP7-M04320). 실물처럼 둘을 같이 단 모습으로 그린다 */
+const SPRAY_BOOKS = [{ model: "TS06 / TS08", edition: "0CNP7-M04340", pre: "P" }, { model: "PS01", edition: "0CNP7-M04320", pre: "Q" }];
 const spray = (ts: string): Area => ({ key: "spray", name: "살포기", hint: `따로 다는 것: 묘매트살포기 ${ts}, 약제살포기 PS01`, tag: "sphopper", dir: [1, 0.5, 0.42], around: ["table", "press", "rail", "beam", "rotor", "guards"], extra: true });
 const SPRAY_UNITS = (ts: string): Unit[] => [
   u("spray", "sphopper", `${ts} 호퍼`, "약제를 담는 투명한 통, 뚜껑, 롤, 셔터판, 토출구", "P4 P5"),
@@ -248,14 +248,14 @@ const SPRAY_UNITS = (ts: string): Unit[] => [
   u("spray", "spstay", `${ts} 접는 받침`, "묘를 실을 때 살포기를 젖혀 거는 기둥과 갈고리", "P12"),
   u("spray", "spbar", `${ts} 디바이더 바`, "묘누름봉을 잇는 가는 봉", "P11"),
   u("spray", "spctrl", `${ts} 컨트롤러`, "오른쪽 끝의 화면 달린 상자와 하네스", "P2"),
-  u("spray", "pshopper", "PS01 호퍼", "가운데 뒤의 큰 투명 통", ""),
-  u("spray", "psbody", "PS01 몸통 · 살포 덮개", "흰 몸통과 넓은 덮개, 받침", ""),
-  u("spray", "psmotor", "PS01 모터", "몸통 양옆의 검은 덮개와 축", ""),
-  u("spray", "psctrl", "PS01 컨트롤러", "몸통 왼쪽의 화면 달린 상자", ""),
+  u("spray", "pshopper", "PS01 호퍼", "가운데 뒤의 큰 투명 통", "| Q11"),
+  u("spray", "psbody", "PS01 몸통 · 살포 덮개", "롤케이스와 넓은 덮개, 프레임, 미량조절", "| Q4 Q9 Q8 Q7 Q6 Q15"),
+  u("spray", "psmotor", "PS01 모터 · 롤구동", "몸통 양옆의 검은 덮개 속 모터, 롤 구동축, 스피너", "| Q1 Q5 Q10"),
+  u("spray", "psctrl", "PS01 컨트롤러", "몸통 왼쪽의 화면 달린 상자와 하네스", "| Q2 Q3"),
 ];
 /** 조수마다 다른 그림: 묶음 → 이 이앙기에 다는 것의 그림. 여기 없는 것은 6조와 8조가 같이 쓴다 */
 const SPRAY_6: Record<string, string> = { spframe: "P8 P6 P18", spcover: "P13", spbar: "P10", spctrl: "P1" };
-const SPRAY_OTHERS: Machine["others"] = [{ name: "살포기 명판 · 부대품", figs: ["P15", "P16", "P17"] }];
+const SPRAY_OTHERS: Machine["others"] = [{ name: "살포기 명판 · 부대품", figs: ["P15", "P16", "P17", "Q12", "Q13", "Q14"] }];
 
 /** 기계 어디라고 할 자리가 없는 도면: 명판, 부대품, 설명서, 키트, 직진(D) 사양의 안테나 */
 const others = (antenna: string, plates: string, kits: string): Machine["others"] => [
@@ -273,8 +273,8 @@ function inBook(base: Machine, model: string, more: Partial<Machine> = { version
   const units = [...UNITS_8, DISPLAY, ...AUTO_UNITS].flatMap((x) => (book.figs[x.key] ? [{ ...x, ...words[x.key], ...(BASE_FIGS[x.key] ? piecesOf(BASE_FIGS[x.key], book.figs[x.key]) : { figs: book.figs[x.key].split(" ") }) }] : []));
   const ts = model === "YR06" ? "TS06" : "TS08";
   if (fresh) units.push(...SPRAY_UNITS(ts).map((x) => ({ ...x, ...piecesOf(BASE_FIGS[x.key], (ts === "TS06" && SPRAY_6[x.key]) || BASE_FIGS[x.key]) })));
-  return { ...base, model, label: model, book: { edition: book.edition, ...(fresh && { add: SPRAY_BOOK }) }, units, areas: units.some((x) => x.area === AUTO.key) ? [...AREAS, fresh ? { ...AUTO, name: "자율주행(G형)", hint: "G형의 안테나와 아치, 공구박스" } : AUTO, ...(fresh ? [spray(ts)] : [])] : AREAS,
-    others: [...others(...book.others), ...(fresh ? SPRAY_OTHERS : [])], ...(fresh && { near: { ...PLANTER_NEAR, ...SPRAY_NEAR }, unlisted: "PS01은 부품책이 아직 없어 모양만 있어요. 책이 생기면 도면을 이어 드릴게요." }), ...(book.specs && { specs: book.specs.map((s) => ({ ...s, figs: s.figs.split(" ") })) }), ...more };
+  return { ...base, model, label: model, book: { edition: book.edition, ...(fresh && { add: SPRAY_BOOKS }) }, units, areas: units.some((x) => x.area === AUTO.key) ? [...AREAS, fresh ? { ...AUTO, name: "자율주행(G형)", hint: "G형의 안테나와 아치, 공구박스" } : AUTO, ...(fresh ? [spray(ts)] : [])] : AREAS,
+    others: [...others(...book.others), ...(fresh ? SPRAY_OTHERS : [])], ...(fresh && { near: { ...PLANTER_NEAR, ...SPRAY_NEAR } }), ...(book.specs && { specs: book.specs.map((s) => ({ ...s, figs: s.figs.split(" ") })) }), ...more };
 }
 export const YR6D: Machine = inBook(YR8D, "YR6D", { id: "yr6d", path: "/diagrams/yr6d3d", file: MODEL_FILES.yr6d });
 export const [YR8DA, YR8DAG] = ["YR8DA", "YR8DAG"].map((m) => inBook(YR8D, m));
@@ -374,7 +374,7 @@ const nameOf = (model: string | null | undefined) => (model ?? "").trim().toUppe
 /** 3D가 있는 기종이면 그 기계 (전체가 있으면 전체) */
 export const machineOf = (model: string | null | undefined): Machine | null => ALL_MACHINES.find((m) => m.model === nameOf(model)) ?? null;
 /** 이 기계의 책이 등록된 기종명들 (커터 책만 이름이 다른 것까지). 빌려 보는 책은 빼고 */
-export const modelsOfBook = (m: Machine): string[] => [...new Set([m.model, ...("parts" in m.book ? Object.keys(m.book.also ?? {}) : "edition" in m.book ? [m.book.engine?.model, m.book.add?.model].filter((x): x is string => !!x) : [])])];
+export const modelsOfBook = (m: Machine): string[] => [...new Set([m.model, ...("parts" in m.book ? Object.keys(m.book.also ?? {}) : "edition" in m.book ? [m.book.engine?.model, ...(m.book.add ?? []).map((x) => x.model)].filter((x): x is string => !!x) : [])])];
 /** 화면이 도면을 읽어 올 기종명들: 제 책과 빌려 보는 책 */
 export const sheetModelsOf = (m: Machine): string[] => [...modelsOfBook(m), ...("parts" in m.book && m.book.guest ? [m.book.guest.model] : [])];
 type Titled = { title: string; model_name?: string | null; catalog_edition?: string | null; image_path?: string | null };
@@ -411,13 +411,14 @@ export function figIn(m: Machine, d: Titled): string | null {
     const pre = name === m.model ? Object.entries(book.parts).find(([part]) => !part || inPart(d.title, part))?.[1] : book.also?.[name];
     return pre === undefined ? null : pre + no;
   }
-  if ("edition" in book && book.add && name === book.add.model) return d.catalog_edition?.startsWith(book.add.edition) ? book.add.pre + no : null;
+  const add = "edition" in book ? book.add?.find((x) => x.model === name) : undefined;
+  if (add) return d.catalog_edition?.startsWith(add.edition) ? add.pre + no : null;
   if (name !== m.model) return null;
   return ("edition" in book ? d.catalog_edition?.startsWith(book.edition) : "all" in book || inPart(d.title, book.part)) ? no : null;
 }
 /** 이 부품책의 도면인가 */
 export const inMachineBook = (m: Machine, d: Titled): boolean => figIn(m, d) !== null;
-const BOOKS: Record<string, string> = { E: "엔진", K: "커터", A: "어태치먼트", S: "스프레더", T: "트랙터 엔진", P: "살포기" };
+const BOOKS: Record<string, string> = { E: "엔진", K: "커터", A: "어태치먼트", S: "스프레더", T: "트랙터 엔진", P: "살포기", Q: "PS01" };
 /** 좁은 칸에 적을 그림 번호: E5 → 「엔진 5」. 빌려 보는 트랙터 책은 옆에 「트랙터」 표시(specOf)가 붙으므로 「엔진 18」 */
 export const figText = (fig: string): string => (BOOKS[fig[0]] ? `${fig[0] === "T" ? "엔진" : BOOKS[fig[0]]} ${fig.slice(1)}` : fig);
 /** 「Fig.130」, 「엔진 Fig.5」 */

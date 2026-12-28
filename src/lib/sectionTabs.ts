@@ -15,7 +15,8 @@ export const PART_SECTIONS: SectionGroup[] = [
   { id: "in", label: "입고·조달", tabs: [
     { value: "receiving", label: "부품 입고", also: "입고 대기 명세서" }, { value: "procurement", label: "부품조달", also: "발주 주문" }, { value: "holds", label: "빼놓은 부품" },
   ] },
-  { id: "move", label: "이동·조정", tabs: [{ value: "transfer", label: "창고 이동", also: "지점 이동" }, { value: "adjustment", label: "재고조정", also: "엑셀 일괄 조정" }] },
+  { id: "move", label: "이동·조정", tabs: [{ value: "transfer", label: "창고 이동", also: "지점 이동" }, { value: "adjustment", label: "재고조정", also: "엑셀 일괄 조정" },
+    { value: "count", label: "재고 실사", also: "재고 파악 재고조사 얀마 재고조정 엑셀" }] },
   { id: "price", label: "단가·품번", tabs: [
     { value: "lookup", label: "단가 조회", also: "부품 단가표" }, { value: "codes", label: "품번 변경", also: "설계 변경 비슷한 번호" }, { value: "price", label: "매출가 일괄수정", also: "판매가" },
   ] },
@@ -45,8 +46,10 @@ export const BANK_SECTIONS: SectionGroup[] = [
 ];
 
 export const ACCOUNTING_SECTIONS: SectionGroup[] = [
-  single("vat", "부가세", "부가세 집계 신고"), single("invoice", "계산서", "세금계산서 홈택스"), single("stock", "수불부", "재고 수불부 기말 재고"),
-  single("export", "세무사 자료", "더존 전표 분개"), single("close", "월마감", "마감 잠금"),
+  { id: "todo", label: "할 일", tabs: [{ value: "now", label: "지금 할 일", also: "세무 마감 순서" }, { value: "calendar", label: "세무 달력", also: "신고 납부 기한 원천세 법인세 종합소득세" }] },
+  { id: "vatgroup", label: "부가세", tabs: [{ value: "vat", label: "집계", also: "부가세 집계 신고 예상" }, { value: "invoice", label: "계산서", also: "세금계산서 홈택스" }, { value: "farm", label: "영세율·농민", also: "농민 확인 농업경영체 영세율" }, { value: "deduct", label: "지출 공제", also: "증빙 접대 승용차 불공제" }] },
+  single("company", "사업자", "사업자별 나누기 어느 사업자"),
+  { id: "books", label: "장부", tabs: [{ value: "close", label: "월마감", also: "마감 잠금" }, { value: "stock", label: "수불부", also: "재고 수불부 기말 재고" }, { value: "export", label: "세무사 자료", also: "더존 전표 분개" }] },
 ];
 
 export const WORK_SECTIONS: SectionGroup[] = [

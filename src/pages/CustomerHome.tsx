@@ -4,7 +4,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useUserRole } from "@/hooks/useUserRole";
 import { formatDate } from "@/lib/formatters";
-import { Tractor, Wrench, ChevronRight, MessageSquare, User, CalendarClock } from "lucide-react";
+import { Tractor, Wrench, ChevronRight, User, CalendarClock } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { Machine, Repair } from "@/types/database";
 
@@ -127,22 +127,6 @@ export default function CustomerHome() {
                 </div>
               </div>
               <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors" />
-            </CardContent>
-          </Card>
-        </Link>
-        <Link to="/chat">
-          <Card className="rounded-2xl hover:-hover transition-shadow cursor-pointer group">
-            <CardContent className="p-5 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-xl bg-info/10">
-                  <MessageSquare className="h-5 w-5 text-info" />
-                </div>
-                <div>
-                  <p className="font-semibold text-sm">AI 정비 상담</p>
-                  <p className="text-xs text-muted-foreground">기계 증상을 물어보세요</p>
-                </div>
-              </div>
-              <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-info transition-colors" />
             </CardContent>
           </Card>
         </Link>

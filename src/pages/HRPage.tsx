@@ -33,7 +33,7 @@ export default function HRPage() {
   const waiting = reqs.filter((r) => r.status === "신청").length;
   return (
     <div className="space-y-4">
-      <PageHeader title="인사관리" sub="인사카드, 연차·휴가 승인, 출퇴근과 연장 시간을 봐요" />
+      <PageHeader title="인사관리" sub="인사카드, 연차·휴가 승인, 지문 도장으로 본 출퇴근과 연장 시간을 봐요" />
       <SectionNav label="인사관리 화면" groups={HR_SECTIONS} value={tab} counts={{ leave: waiting }}
         onChange={(v) => setParams(v === "people" ? {} : { tab: v }, { replace: true })} />
       {tab === "leave" ? <Approvals />
@@ -366,7 +366,7 @@ function Attendance({ onOpenFingerprint }: { onOpenFingerprint: () => void }) {
           </table>
         </div>
       )}
-      <p className="text-xs text-muted-foreground">연장 시간(주 40시간 넘긴 시간)은 <button type="button" className="text-primary underline" onClick={onOpenFingerprint}>지문 근태</button>에서 봐요. 예전 홈 출퇴근 기록은 지우지 않고 보관해요.</p>
+      <p className="text-xs text-muted-foreground">연장 시간(주 40시간 넘긴 시간)은 <button type="button" className="text-primary underline" onClick={onOpenFingerprint}>지문 근태</button>에서 봐요. 앱의 출근·퇴근 버튼은 없앴고, 그때 기록은 「초과근무」 화면 맨 아래에 남아 있어요.</p>
     </div>
   );
 }
