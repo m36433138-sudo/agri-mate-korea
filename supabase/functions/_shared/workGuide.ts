@@ -1,6 +1,6 @@
 /**
  * 업무 길잡이: 「무엇을 하시겠어요?」에서 고르는 일감 목록, 기계 한 대가 지나가는 길, 어려운 말 풀이.
- * 화면(src/lib/workGuide.ts가 다시 내보냄)과 도우미(help-chat)가 같은 내용을 쓴다. 순수 파일: import 없음.
+ * 화면(src/lib/workGuide.ts가 다시 내보냄)과 물어보기(chat)가 같은 내용을 쓴다. 순수 파일: import 없음.
  * 버튼·화면 이름은 앱에 보이는 글자 그대로 쓰고, 말은 처음 쓰는 사람이 알아듣게 짧게 쓴다.
  */
 
@@ -37,7 +37,7 @@ export type WorkGuide = {
   undo?: string;
   /** 이어서 할 일 */
   next?: string[];
-  /** 이 일을 하는 창·화면 이름 (도우미를 열면 이 순서를 먼저 보여 준다) */
+  /** 이 일을 하는 창·화면 이름 (물어보기를 열면 이 순서를 먼저 보여 준다) */
   screens?: string[];
 };
 
@@ -429,9 +429,9 @@ export const GLOSSARY: { word: string; mean: string; say?: string }[] = [
   { word: "설계 변경", mean: "같은 부품인데 번호가 새로 바뀐 것. 옛 번호와 새 번호를 같이 보여 줘요." },
 ];
 
-// ───────── 도우미(help-chat)에 붙이는 글 ─────────
+// ───────── 물어보기(chat)에 붙이는 글 ─────────
 
-/** 도우미 설명서 뒤에 붙인다: 「어디서 해요?」 「저절로 들어가요?」에 같은 말로 답하게 */
+/** 물어보기 설명서 뒤에 붙인다: 「어디서 해요?」 「저절로 들어가요?」에 같은 말로 답하게 */
 export function guideText(): string {
   const group = (g: GuideGroup) => GUIDE_GROUPS.find((x) => x.id === g)!.label;
   const lines = WORK_GUIDES.map((g) => [

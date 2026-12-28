@@ -12,7 +12,7 @@ import { MyLeaveCard } from "@/pages/MyLeave";
 import { TodayCalendarCard } from "@/components/calendar/TodayCalendarCard";
 import { useAppUpdates, useUnseenUpdates } from "@/lib/appUpdates";
 import { Panel } from "@/components/dashboard/Panel";
-import { AiAssistantCard } from "@/components/dashboard/DashboardBits";
+import { HomeAsk } from "@/components/ask/HomeAsk";
 import { HomeCharts, HomeKpis, HomeStock } from "@/components/dashboard/HomeNumbers";
 import { MyFlowsCard } from "@/components/flow/MyFlowsCard";
 import { StartCard } from "@/components/guide/StartCard";
@@ -27,8 +27,6 @@ import { cn } from "@/lib/utils";
 
 // 첫 화면을 가볍게: 「사진으로 등록」 창(수리 입력 창까지 딸려 옴)은 필요할 때 불러온다
 const QuickPhotoDialog = lazyWithRetry(() => import("@/components/dashboard/QuickPhotoDialog").then((m) => ({ default: m.QuickPhotoDialog })));
-
-const AI_SUGGESTIONS = ["이번 달 판매 실적은 어떤가요?", "수리 이력을 요약해 주세요", "현재 재고 현황을 알려주세요"];
 
 /** 숫자·그래프까지 보일지 (이 기기에 기억, 처음엔 관리자만 펼쳐 둔다) */
 const DETAIL_KEY = "home.detail";
@@ -74,6 +72,7 @@ export default function Dashboard() {
             <Plus className="h-4 w-4" /> 수리 등록
           </Link>
         ) : undefined} />
+      <HomeAsk />
       <PushNudge />
       <VehicleInspectionBanner />
       <LoanBanner />
@@ -135,10 +134,7 @@ export default function Dashboard() {
           <QuickPhotoDialog open={photoOpen} onOpenChange={setPhotoOpen} />
         </Suspense>
       )}
-      <div className={cn("grid gap-4 lg:gap-5", detail && "lg:grid-cols-2")}>
-        <MessengerFeedCard limit={5} />
-        {detail && <AiAssistantCard suggestions={AI_SUGGESTIONS} className="min-h-[300px]" />}
-      </div>
+      <MessengerFeedCard limit={5} />
       {detail && <><HomeCharts /><HomeStock /></>}
       <button type="button" onClick={toggleDetail} aria-expanded={detail}
         className="mx-auto flex h-11 items-center gap-1.5 rounded-xl px-4 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">

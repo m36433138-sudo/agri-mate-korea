@@ -160,7 +160,7 @@ export default function AiUsage() {
 
   return (
     <div className="space-y-4 pb-8">
-      <PageHeader title="AI 사용량" sub="영수증 읽기·사진 부품 찾기·도우미 같은 AI 기능의 하루 한도와 쓴 만큼을 봐요." />
+      <PageHeader title="AI 사용량" sub="물어보기·영수증 읽기·사진 부품 찾기 같은 AI 기능의 하루 한도와 쓴 만큼을 봐요." />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>

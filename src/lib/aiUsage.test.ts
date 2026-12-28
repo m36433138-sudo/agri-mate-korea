@@ -33,7 +33,7 @@ describe("formatKrw / featureLabel / kstDay", () => {
     expect(formatKrw(12345.6)).toBe("12,346원");
   });
   it("모르는 기능은 이름 그대로", () => {
-    expect(featureLabel("help-chat")).toBe("도우미");
+    expect(featureLabel("help-chat")).toBe("도우미 (예전)");
     expect(featureLabel("new-thing")).toBe("new-thing");
   });
   it("한국 날짜 기준 (UTC 16시 = 다음 날 1시)", () => {

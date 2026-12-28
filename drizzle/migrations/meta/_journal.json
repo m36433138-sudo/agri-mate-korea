@@ -988,6 +988,13 @@
       "when": 1798465084721,
       "tag": "0140_stock_count",
       "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1798465411403,
+      "tag": "0141_ask_ai",
+      "breakpoints": true
     }
   ]
 }
