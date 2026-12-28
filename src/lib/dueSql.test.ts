@@ -21,6 +21,8 @@ describe.skipIf(!hasFullDb)("다가오는 기한 · 아침 알림 (0142)", () =>
   beforeAll(async () => {
     db = await openFullDb();
     await db.exec("UPDATE ledger_settings SET switch_date = '2026-11-01' WHERE id = 1; INSERT INTO ledger_settings (id, switch_date) SELECT 1, '2026-11-01' WHERE NOT EXISTS (SELECT 1 FROM ledger_settings);");
+    // 세무 달력(0144)이 켜져 있으면 여기 세금 줄은 숨는다. 숨기기 전의 모습과 숨는 것을 여기서 따로 본다
+    await db.exec("UPDATE due_sources SET is_active = false WHERE key = 'tax'");
   }, 120_000);
   afterAll(async () => { await db?.close(); });
 
