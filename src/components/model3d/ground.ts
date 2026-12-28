@@ -13,7 +13,7 @@ export class Ground {
   readonly group = new Group();
   private a = new WebGLRenderTarget(SIZE, SIZE, { minFilter: LinearFilter, magFilter: LinearFilter });
   private b = new WebGLRenderTarget(SIZE, SIZE, { minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false });
-  private under = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private below = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private near = new MeshDepthMaterial({ depthTest: false, depthWrite: false });
   private soft = blur();
   private sun = new ShadowMaterial({ color: "#101827", opacity: 0.3 });
@@ -22,6 +22,7 @@ export class Ground {
   private pad = new Mesh(this.plane, this.sun);
   private dim = new Mesh(this.plane, this.pool);
   private sheet = new Mesh(this.plane, this.soft);
+  private stacked = false;
   private eye = new OrthographicCamera(-0.5, 0.5, 0.5, -0.5, -1, 1);
 
   constructor(private renderer: WebGLRenderer) {
@@ -34,10 +35,14 @@ export class Ground {
     this.sun.depthWrite = false;
     this.group.visible = false;
   }
+  /** 겹쳐 찍는 동안은 닿는 곳의 그늘(pool) 없이 진짜 그림자만 모은다 */
+  fine(on: boolean) { this.stacked = on; this.dim.visible = !on; }
+  /** 낮게 누운 빛일수록 바닥에 주는 빛이 적으니 그림자도 옅다 */
+  under(height: number) { this.sun.opacity = this.stacked ? Math.min(1, 1.15 * height) : 0.3; }
   /** 보이는 것(box) 밑에 놓고 그늘을 다시 만든다 */
   update(scene: Scene, box: Box3) {
     const w = (box.max.x - box.min.x) * 1.35, d = (box.max.z - box.min.z) * 1.35, h = (box.max.y - box.min.y) * 0.42;
-    const x = (box.min.x + box.max.x) / 2, z = (box.min.z + box.max.z) / 2, y = box.min.y, r = this.renderer, c = this.under;
+    const x = (box.min.x + box.max.x) / 2, z = (box.min.z + box.max.z) / 2, y = box.min.y, r = this.renderer, c = this.below;
     this.group.position.set(x, y, z);
     this.dim.scale.set(w, d, 1);
     this.dim.position.y = 0.002;

@@ -1,19 +1,9 @@
-import { Color, CustomToneMapping, LineBasicMaterial, MeshBasicMaterial, MeshStandardMaterial, PCFShadowMap, PMREMGenerator, ShaderChunk, WebGLRenderer, type Texture } from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { Color, LineBasicMaterial, Mesh, MeshBasicMaterial, MeshStandardMaterial, NeutralToneMapping, PCFShadowMap, PMREMGenerator, WebGLRenderer, type Texture } from "three";
 import { Ground } from "./ground";
 import { newShared, real, type Shared } from "./look";
 import { Shade } from "./shade";
-
-/** 사진기처럼: 어두운 곳은 단단하게, 밝은 곳은 하얗게 날아가지 않고 눌리게 (Uchimura 곡선). 물감 같은 원색은 조금 가라앉힌다 */
-ShaderChunk.tonemapping_pars_fragment = ShaderChunk.tonemapping_pars_fragment.replace("vec3 CustomToneMapping( vec3 color ) { return color; }", /* glsl */`
-vec3 CustomToneMapping( vec3 color ) {
-  color *= toneMappingExposure;
-  color = max(mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, 0.88), 0.0);
-  const float m = 0.22, l = 0.4, c = 1.28, a = 1.0;
-  const float l0 = (1.0 - m) * l / a, S0 = m + l0, S1 = m + a * l0, C2 = a / (1.0 - S1);
-  vec3 w0 = 1.0 - smoothstep(0.0, m, color), w2 = step(m + l0, color), w1 = 1.0 - w0 - w2;
-  return m * pow(color / m, vec3(c)) * w0 + (m + a * (color - m)) * w1 + (1.0 - (1.0 - S1) * exp(-C2 * (color - S0))) * w2;
-}`);
+import { Still } from "./still";
+import { studioScene } from "./studio";
 
 const FILL = { vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
 /** 화면마다 한 벌씩 쓰는 재질. 버리지 않고 두어야 다시 열 때 그리기 준비(셰이더)를 새로 하지 않는다 */
@@ -36,24 +26,23 @@ const newKit = (shared: Shared) => ({
   litLine: new LineBasicMaterial({ color: "#7c2d12" }),
 });
 export type Kit = ReturnType<typeof newKit>;
-export type Engine = { renderer: WebGLRenderer; env: Texture; shade: Shade; ground: Ground; kit: (name: string) => Kit; /** 돌려 볼 때 버벅이는 기기다 */ slow: boolean; /** 휴대폰이 뒤로 간 화면의 그리기를 거둬 갔다 */ lost: boolean; end: () => void };
+export type Engine = { renderer: WebGLRenderer; env: Texture; /** 재질들이 같이 보는 값 */ shared: Shared; shade: Shade; ground: Ground; still: Still; kit: (name: string) => Kit; /** 돌려 볼 때 버벅이는 기기다 */ slow: boolean; /** 휴대폰이 뒤로 간 화면의 그리기를 거둬 갔다 */ lost: boolean; end: () => void };
 
 function build(): Engine {
   const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
   renderer.debug.checkShaderErrors = import.meta.env.DEV; // 확인하느라 기다리지 않게
-  renderer.toneMapping = CustomToneMapping;
-  renderer.toneMappingExposure = 0.92;
+  renderer.toneMapping = NeutralToneMapping;   // 제품 사진용 곡선: 칠의 색이 바래거나 노래지지 않는다
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
-  renderer.shadowMap.autoUpdate = false;   // 해는 기계와 함께 서 있으므로 돌려 볼 때는 다시 만들 것이 없다
+  renderer.shadowMap.autoUpdate = false;
   const el = renderer.domElement, kits = new Map<string, Kit>(), shared = newShared();
   el.style.display = "block";
   el.style.touchAction = "none";
-  const room = new RoomEnvironment(), pm = new PMREMGenerator(renderer), env = pm.fromScene(room, 0.04).texture;
+  const room = studioScene(), pm = new PMREMGenerator(renderer), env = pm.fromScene(room).texture;
   pm.dispose();
-  room.dispose();
+  room.traverse((o) => { if (o instanceof Mesh) { o.geometry.dispose(); o.material.dispose(); } });
   const engine: Engine = {
-    renderer, env, shade: new Shade(renderer, shared), ground: new Ground(renderer), slow: false, lost: false,
+    renderer, env, shared, shade: new Shade(renderer, shared), ground: new Ground(renderer), still: new Still(renderer), slow: false, lost: false,
     kit(name) {
       let k = kits.get(name);
       if (!k) kits.set(name, k = newKit(shared));
@@ -63,6 +52,7 @@ function build(): Engine {
       for (const k of kits.values()) for (const m of Object.values(k)) m.dispose();
       engine.shade.dispose();
       engine.ground.dispose();
+      engine.still.dispose();
       env.dispose();
       renderer.dispose();
       if (!engine.lost) renderer.forceContextLoss();
