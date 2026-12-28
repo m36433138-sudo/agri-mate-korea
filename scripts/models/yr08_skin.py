@@ -483,10 +483,12 @@ PEAK = SHELF[-1] + 66
 def tray():
     """예비묘판 한 장: 길게 난 살 사이가 비치고, 앞 양 모서리가 도드라진다. 바깥이 조금 높다. 놓는 자리(at)의 원점은 기둥 옆 안쪽 모서리."""
     x0, x1, w = -350, 344, 388
-    r = [block(x0 + 16, x1 - 4, 0, 11, z, z + 23, DEEP, 2.5) for z in np.linspace(22, w - 45, 11)]
+    # 살의 등은 지붕처럼 세운다: 판판하면 낮게 볼 때 하늘이 그대로 비쳐 하얗게 보인다
+    roof = lambda z: (toward(np.array([[(x0 + 16, y, z + d), (x1 - 4, y, z + d)] for d, y in ((0, 4), (11.5, 13))]), DEEP, (0, 1, -0.7)), toward(np.array([[(x0 + 16, y, z + d), (x1 - 4, y, z + d)] for d, y in ((11.5, 13), (23, 4))]), DEEP, (0, 1, 0.7)))
+    r = [q for z in np.linspace(22, w - 45, 11) for q in (block(x0 + 16, x1 - 4, 0, 4, z, z + 23, DEEP), *roof(z))]
     r += [block(x, x + 30, -7, 7, 14, w - 10, DEEP, 2) for x in (x0 + 12, -190, -12, 166, x1 - 32)]
     r += [cad(S.soft(S.soft(S.box(x0, x1, -10, 26, w - 20, w), "|Y", 9), ">Y", 5), DEEP, 1.2, 0.6), cad(S.soft(S.box(x0, x1, -8, 20, 0, 18), ">Y", 5), DEEP, 1.2, 0.6), cad(S.soft(S.box(x1 - 18, x1, -8, 24, 4, w - 6), ">Y", 5), DEEP, 1.2, 0.6), block(x0, x0 + 18, -8, 12, 20, w - 20, DEEP, 2)]
-    big = cq.Workplane("YZ").polyline([(-14, w - 142), (30, w - 136), (58, w - 116), (58, w - 24), (40, w), (-14, w)]).close().extrude(128).translate((x0 - 16, 0, 0))
+    big = cq.Workplane("YZ").polyline([(-14, w - 142), (30, w - 136), (56, w - 112), (63, w - 70), (56, w - 28), (38, w), (-14, w)]).close().extrude(128).translate((x0 - 16, 0, 0))
     small = cq.Workplane("YZ").polyline([(-12, -2), (34, 0), (44, 12), (42, 52), (24, 74), (-12, 80)]).close().extrude(96).translate((x0 - 16, 0, 0))
     r += [cad(S.soft(big, None, 8), DEEP, 1.2, 0.6), cad(S.soft(small, None, 7), DEEP, 1.2, 0.6)]
     r += [ribbon([(x, -16, -30), (x, -14, w - 26)], 26, 9, WHITE, (1, 0, 0) if False else (0, 1, 0)) for x in (x0 + 274, x1 - 116)]
