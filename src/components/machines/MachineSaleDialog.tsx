@@ -27,6 +27,8 @@ import { useHelpForm } from "@/lib/helpContext";
 import { showAfterSave } from "@/lib/guideBus";
 import { similarLedgerLines } from "@/lib/customerLedger";
 import { useLedgerSwitchDate, useMjWindowLines, useNearbyLedgerLines } from "@/components/receivables/receivableData";
+import { invalidateAdvances, useAdvances, usableOn } from "@/components/receivables/advanceData";
+import { useUserRole } from "@/hooks/useUserRole";
 import { MjOverlapAlert } from "@/components/receivables/MjOverlapAlert";
 import { mjOverlaps } from "@/lib/mjOverlap";
 import { costFormFrom, costTotal, costsPayload, emptyCostForm, NO_REPAIRS, profitOf, type CostForm } from "@/lib/saleProfit";
@@ -89,6 +91,8 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
   const [saving, setSaving] = useState(false);
   const [dupOk, setDupOk] = useState(false);
   const [mjOk, setMjOk] = useState(false);
+  // 이 손님에게 맡아 둔 계약금을 이 판매 값으로 쓸지 (켠 사람만, 금액은 고칠 수 있다)
+  const [adv, setAdv] = useState<{ on: boolean; text: string | null }>({ on: false, text: null });
   const [costs, setCosts] = useState<CostForm>(() => emptyCostForm(machine.purchase_price));
   // 이 기계에 달린 재고 작업기(기계관리에 한 줄씩 있는 것): 같이 팔지, 떼어 둘지 하나씩 고른다
   const { data: mountedRows } = useMountedUnits(open && !linkOnly ? machine.id : undefined);
@@ -107,7 +111,7 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
       setF(initialBuyer
         ? { ...base, customerId: initialBuyer.id, customerLabel: initialBuyer.phone ? `${initialBuyer.name} (${initialBuyer.phone})` : initialBuyer.name }
         : base);
-      setDupOk(false); setMjOk(false); setBoardOk(false); setCosts(emptyCostForm(machine.purchase_price));
+      setDupOk(false); setMjOk(false); setBoardOk(false); setCosts(emptyCostForm(machine.purchase_price)); setAdv({ on: false, text: null });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 열 때 한 번만 채운다 (구매자 객체가 새로 만들어져도 다시 비우지 않게)
   }, [open, initialPrice, machine.purchase_price, initialBuyer?.id]);
@@ -162,7 +166,17 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
   const { data: mjLines = [] } = useMjWindowLines(f.buyerMode === "existing" ? f.customerId : null, open && !linkOnly);
   const mjHits = linkOnly || f.buyerMode !== "existing" || beforeSwitch ? [] : mjOverlaps(mjLines, [price], undefined, switchDate);
   const mjDates = [...new Set(mjHits.map((h) => h.date))].slice(0, 3);
+  // 맡아 둔 계약금: 미수금을 다룰 수 있는 사람에게만, 원장에 적히는 판매에만
+  const { hasPermission, isAdmin } = useUserRole();
+  const canAdvance = (isAdmin || hasPermission("manage_receivables")) && !linkOnly && f.buyerMode === "existing" && !!f.customerId && !beforeSwitch;
+  const { data: advances } = useAdvances(canAdvance ? f.customerId : null, { enabled: open });
+  const held = canAdvance ? usableOn(advances, f.date) : 0;
+  const toPay = Math.max(0, packageTotal(f.price, units) - (f.tradeIn.on ? Number(digits(f.tradeIn.price)) || 0 : 0));
+  const useAdv = adv.on && held > 0;
+  const advText = adv.text ?? String(Math.min(held, toPay) || "");
+  const advAmount = useAdv ? Number(digits(advText)) || 0 : 0;
   const problems = [
+    ...(useAdv && advAmount <= 0 ? ["쓸 계약금 금액을 적어 주세요"] : useAdv && advAmount > held ? [`맡아 둔 계약금(${won(held)})보다 많아요`] : useAdv && advAmount > toPay ? [`계약금이 손님이 낼 돈(${won(toPay)})보다 많아요`] : []),
     ...(board && !boardOk ? ["작업현황판에서 출고 준비 중이에요 — 「손님만 정해 두기」를 누르거나 「지금 판매할게요」를 골라 주세요"] : []),
     ...saleProblems(f, linkOnly),
     ...(dupes.length && !dupOk ? ["원장에 같은 금액 거래가 이미 있어요 (판매가 아래에서 확인)"] : []),
@@ -195,12 +209,13 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
 
   const save = async () => {
     setSaving(true);
-    const { data, error } = await supabase.rpc("sell_machine" as never, { p: { ...salePayload(f, machine.id, linkOnly), costs: costPayload, ...(units.length ? { attachments: packagePayload(units) } : {}) } } as never);
+    const { data, error } = await supabase.rpc((useAdv ? "sell_machine_with_advance" : "sell_machine") as never, { p: { ...salePayload(f, machine.id, linkOnly), costs: costPayload, ...(units.length ? { attachments: packagePayload(units) } : {}), ...(useAdv ? { advance: { amount: advAmount } } : {}) } } as never);
     setSaving(false);
     if (error) { toast.error(linkOnly ? "고객 연결을 못 했어요" : "판매 처리를 못 했어요", { description: error.message }); return; }
     const r = (data ?? {}) as { buyer_customer_id?: string | null; trade_in_machine_id?: string | null };
     for (const k of ["machine", "machines", "machine-units", "machine-sales-history", "customers", "customers-search", "customer-machines", "customer-machine-history", "sale-buyer-machines", "sale-costs", "sale-profits", "stock-costs", "customer-ledger", "finance", "ledger-overlaps", "trade-link-options"]) qc.invalidateQueries({ queryKey: [k] });
     invalidateUsed(qc);
+    if (useAdv) invalidateAdvances(qc);
     if (linkOnly || !showAfterSave({ kind: "machine_sale", machineId: machine.id, tradeInId: r.trade_in_machine_id })) toast.success(linkOnly ? "고객에게 연결했어요" : "판매 처리했어요", {
       description: saleSummary(f, linkOnly) + (costPayload?.purchase_cost != null ? ` · 손익 ${signedWon(profit)}` : ""),
       ...(r.trade_in_machine_id ? { action: { label: "보상 중고 열기", onClick: () => navigate(`/used-machines?machine=${r.trade_in_machine_id}`) } } : linkOnly ? {} : { action: { label: "판매 취소", onClick: () => navigate(`/machines/${machine.id}?cancelsale=1`) } }),
@@ -243,6 +258,7 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
         : `고객 거래 원장에 판매가가 적혀 잔액(미수금)에 더해져요${f.tradeIn.on ? " · 보상가는 대물로 빠져요" : ""}`);
       if (costPayload) out.push(costPayload.purchase_cost != null ? `판매 손익을 남겨요 · 손익 ${signedWon(profit)}` : "판매 손익을 남겨요 (매입가는 나중에 넣어도 돼요)");
     }
+    if (useAdv && advAmount > 0) out.push(`맡아 둔 계약금 ${won(advAmount)}으로 이 손님 미수금을 바로 갚아요 · 남은 계약금 ${won(held - advAmount)}`);
     if (listing) out.push("중고 매물은 판매완료가 되고, 마켓에 올렸으면 마켓에서도 판매완료로 바뀌어요");
     if (f.prevOwner?.register && !f.prevOwner.linked && f.prevOwner.name.trim()) out.push(`전 주인 「${f.prevOwner.name.trim()}」을(를) 고객으로 등록해요`);
     const sold = units.filter((u) => u.action === "sell");
@@ -256,7 +272,7 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
       out.push(`보상 중고 ${t}을(를) 중고 재고(판매 준비)로 넣어요 · 매입가 ${f.tradeIn.price ? won(Number(digits(f.tradeIn.price))) : "-"}, 전 주인은 구매자`);
     }
     return out;
-  }, [f, linkOnly, listing, pickedTrade, pickedTaken, beforeSwitch, switchDate, costPayload, profit, units]);
+  }, [f, linkOnly, listing, pickedTrade, pickedTaken, beforeSwitch, switchDate, costPayload, profit, units, useAdv, advAmount, held]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -471,6 +487,24 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
                     {Number(digits(f.tradeIn.price)) > 0 && price > 0 && <p className="text-[11px] text-muted-foreground">받을 돈 {manwon(Math.max(0, price - Number(digits(f.tradeIn.price))))} (판매가 − 보상가)</p>}
                   </div>
                 </>
+              )}
+            </section>
+          )}
+
+          {held > 0 && (
+            <section className={cn("space-y-3 rounded-2xl border p-3", useAdv && "border-violet-500/40 bg-violet-500/5")}>
+              <div className="flex items-center gap-3">
+                <div className="flex-1 min-w-0">
+                  <p className="text-base font-bold">맡아 둔 계약금 <span className="tabular-nums text-violet-700 dark:text-violet-300">{won(held)}</span> 쓸까요?</p>
+                  <p className="text-[11px] text-muted-foreground">켜면 판매와 한 번에 그만큼 미수금에서 빠져요. 끄면 계약금은 그대로 맡아 둬요.</p>
+                </div>
+                <Switch checked={adv.on} onCheckedChange={(on) => setAdv({ on, text: null })} aria-label="맡아 둔 계약금 쓰기" />
+              </div>
+              {useAdv && (
+                <div className="space-y-1 max-w-xs"><Label className="text-xs">쓸 계약금 (원)</Label>
+                  <Input inputMode="numeric" aria-label="쓸 계약금" className="text-right tabular-nums font-semibold" value={money(advText)} onChange={(e) => setAdv({ on: true, text: digits(e.target.value) })} />
+                  {toPay > 0 && advAmount <= toPay && <p className="text-[11px] text-muted-foreground">계약금을 빼고 남는 돈 {won(toPay - advAmount)}</p>}
+                </div>
               )}
             </section>
           )}

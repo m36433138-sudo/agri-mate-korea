@@ -33,6 +33,7 @@ import { useCustomerPartSales } from "@/components/partSales/usePartSales";
 import type { PartSaleRow } from "@/components/partSales/types";
 import { PAYMENT_MODE_LABELS } from "@/components/partSales/types";
 import { CustomerLedgerCard } from "@/components/customers/CustomerLedgerCard";
+import { CustomerAdvanceCard } from "@/components/receivables/CustomerAdvanceCard";
 import { CustomerFamilyCard } from "@/components/customers/CustomerFamilyCard";
 import { CustomerBoardReservations } from "@/components/operations/BoardReservation";
 import { CustomerMergeDialog } from "@/components/customers/CustomerMergeDialog";
@@ -409,6 +410,9 @@ export default function CustomerDetail() {
 
       {/* 가족·관계: 서로 바로 가기, 미수 함께(대표 장부)/따로 */}
       <CustomerFamilyCard customer={customer} canEdit={isAdmin || hasPermission("edit_customers")} canBill={isAdmin || hasPermission("manage_receivables")} />
+
+      {/* 미수금과 따로 맡아 둔 계약금 */}
+      <CustomerAdvanceCard customer={{ id: customer.id, name: customer.name }} canManage={isAdmin || hasPermission("manage_receivables")} />
 
       {/* 천년경영식 거래 원장 (해·달별) */}
       <div id="customer-ledger" data-service-target tabIndex={-1} className="scroll-mt-[calc(var(--sat,0px)+76px)] outline-none">
