@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { COMPARE_ITEMS, compareSlip, compareSummary, monthLabel, monthShort, oursOf, readCompareTable, shiftMonth, signed, type Amounts, type PayMonth, type Slip } from "@/lib/payroll";
+import { COMPARE_ITEMS, compareFull, compareSlip, compareSummary, monthLabel, monthShort, oursOf, readCompareTable, shiftMonth, signed, type Amounts, type PayMonth, type Slip } from "@/lib/payroll";
 import { cn } from "@/lib/utils";
 import { Card, Chip, Field, Note, PayDialog, Won, WonInput } from "./PayParts";
 import { useCall, usePayMonth } from "./payrollData";
@@ -18,7 +18,7 @@ export function CompareBoard({ m, company, month }: { m: PayMonth | undefined; c
   if (!m) return <Skeleton className="h-80 rounded-3xl" />;
   if (!m.run) return <Card><h2 className="text-lg font-bold">{monthLabel(month)}은 아직 계산하기 전이에요</h2><p className="mt-1 text-[15px] text-muted-foreground">급여대장에서 계산한 뒤에 세무사 금액과 맞춰 봐요.</p></Card>;
   const side = [...(before?.run ? [{ month: before.month, sum: compareSummary(before.slips) }] : []), { month, sum: compareSummary(m.slips) }], slip = m.slips.find((s) => s.id === open);
-  const good = side.length === 2 && side.every((x) => x.sum.filled === x.sum.people && x.sum.diffs === 0);
+  const good = side.length === 2 && side.every((x) => x.sum.ok);
   return (
     <div className="space-y-4">
       <Card>
@@ -26,7 +26,8 @@ export function CompareBoard({ m, company, month }: { m: PayMonth | undefined; c
         <p className="mt-1 text-[15px] leading-relaxed text-muted-foreground [word-break:keep-all]">{good ? "이제 전산 금액으로 월급을 줘도 돼요. 세무사에게도 그렇게 하겠다고 말해 주세요." : "처음 두 달은 세무사가 준 금액으로 월급을 주고, 전산 금액이 같은지만 봐요. 두 달 내리 맞으면 그때 바꿔요."}</p>
         <div className={cn("mt-3 grid gap-2.5", side.length === 2 && "grid-cols-2")}>{side.map((x) => (
           <div key={x.month} className="rounded-2xl bg-foreground/[0.04] px-3.5 py-3"><p className="text-[13px] text-muted-foreground">{monthShort(x.month)}</p>
-            <p className="mt-0.5 text-lg font-bold">{!x.sum.filled ? "아직 안 넣음" : x.sum.diffs ? `다른 칸 ${x.sum.diffs}개` : x.sum.filled < x.sum.people ? "넣는 중" : "모두 같음"}</p><p className="text-xs text-muted-foreground">{x.sum.people}명 가운데 {x.sum.filled}명 넣음</p></div>))}</div>
+            <p className="mt-0.5 text-lg font-bold">{!x.sum.filled ? "아직 안 넣음" : x.sum.diffs ? `다른 칸 ${x.sum.diffs}개` : x.sum.ok ? "모두 같음" : x.sum.filled < x.sum.people ? "넣는 중" : "합계가 빠짐"}</p><p className="text-xs text-muted-foreground">{x.sum.people}명 가운데 {x.sum.filled}명 넣음</p></div>))}</div>
+        {side.some((x) => x.sum.filled > 0 && x.sum.full < x.sum.filled) && <Note className="mt-3">실제로 줄 돈(차인지급액)이나 지급·공제 합계까지 넣어야 「같음」이 돼요. 소득세만 옮겨 적은 것은 맞춰 본 것이 아니에요.</Note>}
         {m.can && <Button className="mt-4 h-12 w-full gap-2 rounded-2xl text-base font-bold sm:w-auto sm:px-6" onClick={() => setPaste(true)}><ClipboardPaste className="h-5 w-5" />세무사 엑셀 붙여 넣기</Button>}
       </Card>
       <Card className="px-2 pb-2 sm:px-2">
@@ -35,7 +36,7 @@ export function CompareBoard({ m, company, month }: { m: PayMonth | undefined; c
           const c = compareSlip(s), off = c.filter((x) => x.diff !== 0);
           return (
             <li key={s.id}><button type="button" onClick={() => setOpen(s.id)} className="flex min-h-14 w-full items-center gap-3 rounded-2xl px-3 py-2 text-left hover:bg-foreground/[0.04]">
-              <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold">{s.emp_name}{!s.compare ? <Chip>안 넣음</Chip> : off.length ? <Chip tone={s.compare.reason ? "gray" : "amber"}>다름 {off.length}</Chip> : <Chip tone="green">같음</Chip>}</span>
+              <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold">{s.emp_name}{!s.compare ? <Chip>안 넣음</Chip> : off.length ? <Chip tone={s.compare.reason ? "gray" : "amber"}>다름 {off.length}</Chip> : compareFull(s) ? <Chip tone="green">같음</Chip> : <Chip>합계 안 넣음</Chip>}</span>
                 {off.length > 0 && <span className="mt-0.5 block text-[13px] leading-snug text-muted-foreground">{off.slice(0, 3).map((x, i) => <span key={x.key}>{i > 0 && ", "}{x.label} <Won n={x.diff} sign={signed} /></span>)}{off.length > 3 && ` 외 ${off.length - 3}`}</span>}
                 {s.compare?.reason && <span className="mt-0.5 block text-[13px] text-muted-foreground">까닭: {s.compare.reason}</span>}</span>
               <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" /></button></li>

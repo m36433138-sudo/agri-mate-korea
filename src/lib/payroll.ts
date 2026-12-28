@@ -98,9 +98,12 @@ export function compareSlip(s: Slip): { key: string; label: string; theirs: numb
   const ours = oursOf(s);
   return COMPARE_ITEMS.filter((c) => s.compare!.amounts[c.key] != null).map((c) => ({ key: c.key, label: c.label, theirs: s.compare!.amounts[c.key], ours: ours[c.key], diff: s.compare!.amounts[c.key] - ours[c.key] }));
 }
-export function compareSummary(slips: Slip[]): { filled: number; people: number; same: number; diffs: number } {
+/** 끝까지 맞춰 본 사람인지: 실제로 받는 돈(또는 지급·공제 합계)을 넣었을 때만. 소득세만 옮겨 적으면 늘 같게 나온다 */
+export const compareFull = (s: Pick<Slip, "compare">) => !!s.compare && (s.compare.amounts.net != null || (s.compare.amounts.gross != null && s.compare.amounts.deducted != null));
+export function compareSummary(slips: Slip[]): { filled: number; people: number; full: number; diffs: number; ok: boolean } {
   const done = slips.filter((s) => s.compare), off = done.map((s) => compareSlip(s).filter((c) => c.diff !== 0).length);
-  return { filled: done.length, people: slips.length, same: off.filter((n) => n === 0).length, diffs: off.reduce((a, b) => a + b, 0) };
+  const full = slips.filter(compareFull).length, diffs = off.reduce((a, b) => a + b, 0);
+  return { filled: done.length, people: slips.length, full, diffs, ok: slips.length > 0 && full === slips.length && diffs === 0 };
 }
 /** 세무사 엑셀에서 복사해 붙인 표 읽기: 머리줄의 항목 이름과 이름 칸을 찾는다. 못 읽은 이름은 따로 돌려준다 */
 export function readCompareTable(text: string, people: { id: string; name: string }[]): { rows: { employee_id: string; name: string; amounts: Amounts }[]; unknown: string[]; columns: string[]; error: string | null } {
