@@ -25,7 +25,6 @@ export function YanmarView({ store, plan }: { store: CountStore; plan: PlanColum
   const [added, setAdded] = useState<ReadonlySet<string>>(new Set()), [asking, setAsking] = useState(false);
   const files = useRef<HTMLElement>(null);
   const { data: rows, isLoading, error, refetch } = useYanmarRows(store.id, store.changes, true);
-  const uploaded = new Set(info.files.filter((f) => f.uploaded_at).flatMap((f) => f.columns));
 
   const picked = plan.filter((c) => cols.includes(c.key)), all = codesOf(picked);
   const left = all.filter((c) => !store.done(c));
@@ -46,7 +45,12 @@ export function YanmarView({ store, plan }: { store: CountStore; plan: PlanColum
     },
     onError: (e: Error) => { if (isHint(e, "yanmar_code")) setAsking(true); else toast.error("파일을 만들지 못했어요", { description: e.message }); },
   });
-  const start = () => (info.warehouse ? make.mutate({ codes: check.put.map((r) => r.code), label: columnsLabel(cols, order), columns: cols, only_fixed: fixedOnly }) : setAsking(true));
+  const start = () => {
+    if (!info.warehouse) { setAsking(true); return; }
+    // 한 줄도 안 들어간 열(하나도 안 센 열)은 올린 열로 남기지 않는다
+    const put = new Set(check.put.map((r) => r.code)), used = picked.filter((c) => codesOf([c]).some((x) => put.has(x))).map((c) => c.key);
+    make.mutate({ codes: [...put], label: columnsLabel(used, order), columns: used, only_fixed: fixedOnly });
+  };
   const simple = useMutation({
     mutationFn: (v: { name: string; args: Record<string, unknown>; done?: string }) => callRpc<unknown>(v.name, v.args),
     onSuccess: (_d, v) => { if (v.done) toast.success(v.done); void store.refresh(); },
@@ -72,7 +76,7 @@ export function YanmarView({ store, plan }: { store: CountStore; plan: PlanColum
           <div><h3 className="text-base font-bold">{branch} 재고조정 엑셀 만들기</h3><p className="text-sm text-muted-foreground">얀마에 올릴 열을 골라요</p></div>
           <Button variant="ghost" size="sm" className="-mr-2 h-10 shrink-0 text-muted-foreground" onClick={() => setAsking(true)}>창고 코드 <b className="ml-1 text-foreground">{info.warehouse ?? "넣기"}</b></Button>
         </div>
-        <ColumnPicker value={cols} onChange={setCols} columns={plan.map((c) => ({ key: c.key, sub: uploaded.has(c.key) ? "올림" : undefined }))} />
+        <ColumnPicker value={cols} onChange={setCols} columns={plan.map((c) => ({ key: c.key, sub: { all: "올림", some: "일부 올림", none: undefined }[store.upload(c) ?? "none"] }))} />
         {cols.length > 0 && (
           <>
             <Segmented label="넣을 부품" value={fixedOnly ? "fixed" : "all"} onChange={(v) => setFixedOnly(v === "fixed")} className="w-full [&>button]:flex-1" options={[{ value: "all", label: "센 부품 모두" }, { value: "fixed", label: "고친 것만" }]} />
@@ -86,7 +90,7 @@ export function YanmarView({ store, plan }: { store: CountStore; plan: PlanColum
             )}
             {isLoading ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />부품을 살펴보는 중…</p>
               : error ? <p className="text-sm">부품을 불러오지 못했어요. <button type="button" className="font-semibold underline" onClick={() => void refetch()}>다시 불러오기</button></p>
-              : (
+              : check.left.length + check.noPrice.length > 0 && (
                 <div className="space-y-2">
                   {check.left.length > 0 && <LeftOut left={check.left} onAdd={(codes) => setAdded(new Set([...added, ...codes]))} />}
                   {check.noPrice.length > 0 && <More title={<><b>판매가 없음</b> {n(check.noPrice.length)}개</>} hint="판매가 0원으로 올라가요. 부품현황에서 판매가를 넣고 다시 만들어도 돼요."><List rows={check.noPrice.map((row) => ({ row }))} /></More>}

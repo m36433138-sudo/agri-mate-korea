@@ -4,7 +4,8 @@
  * 한 번 누를 때마다 다른 값(key)을 붙이므로 같은 저장이 두 번 가도 서버가 한 번만 적는다.
  */
 import { RpcError } from "./callRpc";
-import { homeOf, isChange, readEntry, readPart, spotKey, tidyLoc, type CountEntry, type CountPart, type EntryRaw, type PartRaw, type StockCount } from "./stockCount";
+import { homeOf, isChange, readEntry, readPart, spotKey, tidyLoc, type CountEntry, type CountPart, type EntryRaw, type PartRaw, type PlanColumn, type StockCount } from "./stockCount";
+import { codeKind } from "./yanmarAdjust";
 
 export type SaveItem = {
   code: string; name: string; /** 누를 때 화면에 보이던 값 */ seen: { q: number; m: string | null; s: string | null };
@@ -118,6 +119,13 @@ export class CountStore {
   *kept(): Iterable<CountEntry> { for (const l of this.entries.values()) for (const e of l) if (!e.undone) yield e; }
   /** 세면서 하나라도 고친 부품 */
   changed = (code: string): boolean => (this.entries.get(code) ?? []).some((e) => !e.undone && isChange(e));
+  /** 얀마에 올린 열인지: all 다 올림, some 올린 뒤에 더 셌거나 덜 센 것이 있음 */
+  upload(col: PlanColumn): "all" | "some" | null {
+    const f = this.info?.files.find((x) => x.uploaded_at && !x.only_fixed && x.columns.includes(col.key));
+    if (!f) return this.info?.files.some((x) => x.uploaded_at && x.columns.includes(col.key)) ? "some" : null;
+    const at = Date.parse(f.created_at);
+    return col.codes.every((c) => codeKind(c) !== "yanmar" || this.entriesOf(c).some((e) => !e.undone && Date.parse(e.at) <= at)) ? "all" : "some";
+  }
   entriesOf(code: string): CountEntry[] { return this.entries.get(code) ?? []; }
 
   /* ── 보여 주기 ── */

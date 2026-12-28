@@ -15,8 +15,8 @@ export function ColumnTiles({ store, plan, mine, canCount, onOpen }: { store: Co
   const [show, setShow] = useState<Show>(mine ? "mine" : "all");
   const [text, setText] = useState("");
   const info = store.info!, me = info.me;
-  const uploaded = new Set(info.files.filter((f) => f.uploaded_at).flatMap((f) => f.columns)), drift = new Set(info.drift);
-  const rows = plan.map((c) => ({ c, left: leftOf(c.codes, store.done), drift: drift.size ? c.codes.filter((x) => drift.has(x)).length : 0 }));
+  const drift = new Set(info.drift);
+  const rows = plan.map((c) => ({ c, left: leftOf(c.codes, store.done), up: store.upload(c), drift: drift.size ? c.codes.filter((x) => drift.has(x)).length : 0 }));
   const seen = rows.filter((r) => (show === "mine" ? mine?.includes(r.c.key) : show === "left" ? r.left > 0 : true));
   // 이어서: 내가 마지막으로 센 열이 남았으면 그 열, 아니면 다음 열
   let last: { col: string; at: string } | null = null;
@@ -50,7 +50,7 @@ export function ColumnTiles({ store, plan, mine, canCount, onOpen }: { store: Co
           ]} />
           {seen.length === 0 && <p className="rounded-2xl border bg-card p-6 text-center text-sm text-muted-foreground">{show === "left" ? "모든 열을 다 셌어요" : "셀 부품이 있는 열이 없어요"}</p>}
           <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-            {seen.map(({ c, left, drift: d }) => {
+            {seen.map(({ c, left, up, drift: d }) => {
               const total = c.codes.length, pct = total ? ((total - left) / total) * 100 : 100, owners = ownersOf(info.count.people, c.key);
               return (
                 <li key={c.key}>
@@ -59,7 +59,7 @@ export function ColumnTiles({ store, plan, mine, canCount, onOpen }: { store: Co
                     <span className="flex w-full items-start justify-between gap-1"><span className={cn("font-bold leading-none", c.key.length > 3 ? "text-base" : "text-2xl")}>{c.key}</span>{!left && <Check className="h-5 w-5 text-emerald-600 dark:text-emerald-400" strokeWidth={3} />}</span>
                     <span className="mt-1.5 block text-[13px] leading-tight tabular-nums text-muted-foreground">{left ? <><b className="text-foreground">{n(left)}</b>개 남음</> : `${n(total)}개 다 셈`}</span>
                     {owners.length > 0 && <span className="block w-full truncate text-xs text-muted-foreground">{owners.join(", ")}</span>}
-                    {uploaded.has(c.key) && <span className="mt-1 flex items-center gap-1 text-xs font-semibold text-sky-700 dark:text-sky-300"><UploadCloud className="h-3.5 w-3.5" />얀마 올림</span>}
+                    {up && <span className="mt-1 flex items-center gap-1 text-xs font-semibold text-sky-700 dark:text-sky-300"><UploadCloud className="h-3.5 w-3.5 shrink-0" />{up === "all" ? "얀마 올림" : "일부 올림"}</span>}
                     {d > 0 && <span className="text-xs font-semibold text-amber-700 dark:text-amber-300">뒤에 {n(d)}개 바뀜</span>}
                     <span className="mt-auto block w-full pt-2"><span className="block h-1.5 overflow-hidden rounded-full bg-foreground/[0.08]"><span className={cn("block h-full rounded-full", left ? "bg-primary" : "bg-emerald-500")} style={{ width: `${pct}%` }} /></span></span>
                   </button>

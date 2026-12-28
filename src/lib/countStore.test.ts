@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RpcError } from "./callRpc";
-import { CountStore, isPassing, type CountIo, type LoadResult, type SaveItem, type SaveResult } from "./countStore";
+import { CountStore, isPassing, type CountIo, type LoadResult, type SaveItem, type SaveResult, type YanmarFile } from "./countStore";
 import type { EntryRaw, PartRaw, StockCount } from "./stockCount";
 
 /** 서버 흉내: 재고 두 줄, 저장하면 기록이 늘고, down 이면 끊긴 것처럼 */
@@ -130,6 +130,20 @@ describe("실사 보관함", () => {
     f.s.down = false;
     await st.undo(st.unsent[0].key); // 보냈지만 서버에 없던 것
     expect([st.unsent.length, st.shown("A")!.qty]).toEqual([0, 5]);
+  });
+  it("얀마에 올린 열: 올린 뒤에 더 센 것이 있으면 일부", async () => {
+    const f = fake(), st = new CountStore("c", f.io);
+    await st.refresh();
+    const col = { key: "Q", bays: [], codes: ["JD-RX1", "ZZ1001-10001"] };
+    const file = (over: Partial<YanmarFile>) => { st.info!.files = [{ id: "f", label: "Q", columns: ["Q"], only_fixed: false, warehouse: "0Z", row_count: 1, made_on: "2026-12-10", created_by_name: null, created_at: "2026-12-10T02:00:00Z", uploaded_at: "2026-12-10T03:00:00Z", uploaded_by_name: null, ...over }]; };
+    expect(st.upload(col)).toBeNull();
+    file({}); expect(st.upload(col)).toBe("some"); // 얀마 부품을 아직 안 셈
+    f.inv.set("ZZ1001-10001", ["ZZ1001-10001", "핀", 1, "Q1-1", null, null]);
+    f.entries.push([99, "ZZ1001-10001", "k", null, 1, 1, "Q1-1", null, "Q1-1", null, false, "u", "직원가", "2026-12-10T01:00:00Z", null, false, "핀"]);
+    await st.refresh(true); file({}); expect(st.upload(col)).toBe("all"); // JD 는 얀마 파일에 안 들어가니 세지 않는다
+    file({ created_at: "2026-12-10T00:30:00Z" }); expect(st.upload(col)).toBe("some");
+    file({ only_fixed: true }); expect(st.upload(col)).toBe("some");
+    file({ uploaded_at: null }); expect(st.upload(col)).toBeNull();
   });
   it("다시 보내면 될 오류와 거절을 가른다", () => {
     expect([new TypeError("x"), new RpcError("x", null, ""), new RpcError("x", null, "57014"), new RpcError("x", null, "PGRST301")].map(isPassing)).toEqual([true, true, true, true]);
