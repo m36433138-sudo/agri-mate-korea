@@ -214,6 +214,32 @@ rbar = lambda a, b, w, h, c, r=6, up=UP: run([a, b], rsec(w, h, r), c, up)
 pipe = lambda pts, r, c=BLK, bend=60, n=12: sweep(bent(pts, bend), r, c, n)
 
 
+def cut(r, a, n=(0, 0, 1)):
+    """평면 (n·p = a)으로 자른다. (n쪽 조각, 반대쪽 조각). 색이 갈리는 선이 톱니가 되지 않게."""
+    n, out = np.asarray(n, float), []
+    col = r.c if np.ndim(r.c) == 2 else None
+    for s in (1, -1):
+        P_, N_, T_ = [], [], []
+        for t in r.t:
+            p, m = r.p[t], r.n[t]
+            d = (p @ n - a) * s
+            if (d < 0).all():
+                continue
+            q = []
+            for i in range(3):
+                j = (i + 1) % 3
+                if d[i] >= 0:
+                    q.append((p[i], m[i]))
+                if (d[i] >= 0) != (d[j] >= 0):
+                    k = d[i] / (d[i] - d[j])
+                    q.append((p[i] + (p[j] - p[i]) * k, m[i] + (m[j] - m[i]) * k))
+            o = len(P_)
+            P_ += [x for x, _ in q]; N_ += [x for _, x in q]
+            T_ += [(o, o + i, o + i + 1) for i in range(1, len(q) - 1)]
+        out.append(Raw(np.array(P_), nz(np.array(N_)), r.c if col is None else tuple(col[0]), np.array(T_)))
+    return out
+
+
 def wear(r, k):
     """색을 k배."""
     return Raw(r.p, r.n, np.clip(r.c * k, 0, 1), r.t)
@@ -620,8 +646,10 @@ def rear_fender(RX, RY):
     def f(u, v):
         th = 48 + 119 * u
         t = np.radians(th)
-        q = _RO(th) + dr(v)
         tail = np.clip((0.08 - u) / 0.08, 0, 1) ** 2 * 26
+        c = np.clip((0.10 - u) / 0.10, 0, 1) ** 2.2 * 0.34         # 안쪽 끝 모서리를 둥글린다
+        v = c + (1 - c) * v
+        q = _RO(th) + dr(v)
         return np.stack([RX + q * np.cos(t), RY + q * np.sin(t) - tail, 596 + 274 * v], -1)
     return shell(f, lin(0, 1, 26), np.r_[0, 0.12, 0.25, 0.4, 0.55, 0.68, 0.8, 0.88, 0.95, 1], GRN, 6, 3.5, (RX, RY, 700), back=BLK)
 
@@ -795,11 +823,11 @@ def roof_band():
     """초록 뚜껑 밑의 검은 처마: 앞은 등이 박힌 챙, 옆은 가는 띠."""
     rows = []
     t = np.r_[lin(-1, -0.45, 14), lin(-0.42, 0.42, 45), lin(0.45, 1, 14)]
-    for push, y in ((-34, 2452), (-6, 2444), (0, 2428), (3, 2404), (0, 2372), (-10, 2352), (-46, 2344), (-120, 2342)):
+    for push, y in ((-40, 2434), (-10, 2427), (-1, 2414), (3, 2396), (0, 2370), (-10, 2352), (-46, 2344), (-120, 2342)):
         a, b = _outline(push)(t), _outline(push - 15)(t)
         k = _side(t)
         x, z = a[0] * (1 - k) + b[0] * k, a[1] * (1 - k) + b[1] * k
-        rows.append(np.stack([x, y + _ARCH(z) * np.interp(y, [2342, 2352, 2440], [0.0, 0.35, 1.0]) * (np.abs(t) < 0.5), z], 1))
+        rows.append(np.stack([x, y + _ARCH(z) * np.interp(y, [2342, 2352, 2440], [0.0, 0.35, 1.0]) * (np.abs(t) < 0.5) - k * np.interp(y, [2352, 2452], [0, 74]), z], 1))
     g = np.array(rows)
     r = surf(g, lambda i, j: BLK)
     d = (r.n * (r.p - np.array([1700, 2400, 0]))).sum()
@@ -856,8 +884,8 @@ def signal():
     """앞 기둥에서 나온 팔의 방향등(반은 주황, 반은 맑은 유리)과 그 위 작업등."""
     o = [run(curve([(1130, 1610, 520), (1085, 1612, 600), (1050, 1616, 690), (1046, 1618, 752)], 12), rsec(40, 74, 12), BLK, UP, grow=[(1, 1 - 0.3 * t) for t in lin(0, 1, 13)][:13])]
     el = lambda a, b, x, n=30: [(x, b * math.sin(t), a * math.cos(t)) for t in np.arange(n) * 2 * pi / n]
-    half = lambda s, c: [Raw(r.p, r.n, np.where((r.p[:, 2:3] * s > -0.1), c, c), r.t) for r in [keep(loft([el(62, 40, -10), el(60, 38, -34), el(48, 28, -50), el(24, 14, -57), el(4, 3, -58)], c), lambda m: m[:, 2] * s >= -0.01)]]
-    o += tilt([loft([el(50, 30, 40), el(66, 44, 14), el(68, 46, -10), el(62, 40, -13)], BLK), *half(1, (0.93, 0.42, 0.03)), *half(-1, LENS)], (-1, 0, 0.22), (1040, 1622, 790))
+    lens = lambda c: loft([el(62, 40, -10), el(60, 38, -34), el(48, 28, -50), el(24, 14, -57), el(4, 3, -58)], c)
+    o += tilt([loft([el(50, 30, 40), el(66, 44, 14), el(68, 46, -10), el(62, 40, -13)], BLK), cut(lens((0.93, 0.42, 0.03)), 0)[0], cut(lens(LENS), 0)[1]], (-1, 0, 0.22), (1040, 1622, 790))
     o += [rod((1056, 1650, 690), (1056, 1700, 690), 9, BLK, 12)]
     return o, tilt(_oval_lamp(70, 48), (-1, -0.10, 0.12), (1052, 1746, 692))
 
@@ -982,7 +1010,7 @@ def tail_lamp():
     RD, OR = (0.74, 0.05, 0.035), (0.90, 0.40, 0.03)
     dome = [el(74, 96, 10), el(72, 94, 24), el(60, 82, 38), el(36, 52, 47), el(5, 8, 50)]
     lens = loft(dome, RD)
-    a, b = keep(lens, lambda m: m[:, 2] >= -10), keep(lens, lambda m: m[:, 2] < -10)
+    a, b = cut(lens, -18)
     b = Raw(b.p, b.n, OR, b.t)
     o = [loft([el(78, 100, -30), el(84, 106, -4), el(82, 104, 10), el(75, 97, 13)], BLK), a, b]
     th = math.radians(66)

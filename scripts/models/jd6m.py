@@ -363,7 +363,7 @@ P("ea-cool", "mount", *brk((120, 1000, 240), 90, 90, 70), *brk((40, 1010, -240),
 P("ea-ac", "comp", *seat(R.ac_comp(), (4, 226, 1032, 1156, 174, 298)))
 P("ea-ac", "cond", *seat(R.condenser(), (-340, -314, 876, 1116, -240, 240), "box"))
 P("ea-ac", "line", *tuck([*seat(R.dryer(), (-356, -300, 812, 1080, -374, -314), "y"), *R.ac_line([(-330, 1086, -344), (-300, 1096, -300), (-120, 1060, -250), (40, 1090, 100), (112, 1096, 240)])], 288))
-P("ea-ac", "screen", box(-384, -378, 870, 1120, -270, 270, Y.MESHB, 0), *[bar((-381, y, -232), (-381, y, 232), 12, 10, BLK) for y in (870, 1120)], *[bar((-381, 870, z), (-381, 1120, z), 12, 10, BLK) for z in (-232, 232)])
+P("ea-ac", "screen", box(-384, -378, 1050, 1230, -228, 228, Y.MESHB, 0), *[bar((-381, y, -232), (-381, y, 232), 12, 10, BLK) for y in (1050, 1230)], *[bar((-381, 1050, z), (-381, 1230, z), 12, 10, BLK) for z in (-232, 232)])
 P("ea-ac", "sensor", *[r.move(-330, 1070, 210) for r in seat0(R.sensor(d=(0, 1, 0), cap=BLK), 1.3, False)])
 P("ea-air", "cleaner", *seat(R.air_cleaner(), (-472, -272, 1218, 1424, -230, 176)))
 P("ea-air", "hose", *tuck([*comp("aircleaner_20", 5, 6)], 288))
@@ -657,7 +657,7 @@ P("ri-tbr", "coupler", *[r.move(2880, 1010, 235 + k * 100) for k, c in enumerate
 P("ri-tbr", "line", *[g for k in (0, 1) for g in hose_([(2680, 1180, 220 + k * 50), (2770, 1160, 260 + k * 40), (2830, 1010, 235 + k * 100)], 9)], *hose_([(2180, 500, -470), (2400, 760, -300), (2560, 1130, 180)], 9))
 P("ri-tbr", "acc", *[r.move(1950, 470, -470) for r in R.air_tank(470, 94)])
 P("ri-tbr", "comp", *seat(R.air_comp(), (150, 320, 921, 1102, 130, 250), "y"))
-P("ri-tbr", "inlet", *seat(R.air_dryer(), (2420, 2560, 1140, 1400, 180, 300), "y"))
+P("ri-tbr", "inlet", *[Raw(r.p, r.n, BLK if min(r.c if np.ndim(r.c) == 1 else r.c[0]) > 0.4 else r.c, r.t) for r in seat(R.air_dryer(), (2440, 2550, 880, 1090, 330, 430), "y")])
 P("ri-tbr", "bleed", *[g for k in (0, 1) for g in (yd(6, 1290, 1330, STEEL, 2590 + k * 56, 246, 8), yd(9, 1326, 1340, BLK, 2590 + k * 56, 246, 10))], *lines([(2560, 1180, 200), (2440, 1100, 150), (2300, 940, 120)], r=5))
 P("ri-tbr", "lever", *seat(R.hand_brake(), (1724, 2060, 1174, 1532, 330, 400)), *cables((1960, 1240, 366), (2540, 1200, 250)))
 P("ri-tbr", "wire", *loomp([(2600, 1290, 280), (2500, 1330, 330), (2300, 1300, 380)], 7, 16))
@@ -836,7 +836,7 @@ P("os-shift", "alarm", *sound((2520, 1200, 300)))
 P("os-hyd", "multi", *[r.move(1980, 1690, -480) for r in R.aux_joystick()])
 P("os-hyd", "rock", *take("armrest_250"), *[g for g in (yd(24, 1760, 1778, BLK, 1720, -350, 22, 4), yd(18, 1778, 1784, YEL, 1720, -350, 20, 2))])
 P("os-hyd", "lever", *[g for k, c in enumerate(((0.80, 0.09, 0.07), (0.88, 0.70, 0.06), (0.12, 0.45, 0.18), (0.13, 0.135, 0.15))) for g in ([r.move(2060 + k * 0, 1720, -520 + k * 38) for r in R.finger_lever(c)])])
-P("os-hyd", "cable", *take("scvlever_281"))
+P("os-hyd", "cable", *[wire([(2440, 1300, -100 + k * 50), (2520, 1330, -105 + k * 52), (2590, 1290, -110 + k * 55), (2606, 1212, -110 + k * 55)], 5, BLK) for k in range(5)])
 P("os-hyd", "switch", *[r.move(1800, 1766, -380) for r in R.rocker_switch(4)], *[g for k in range(2) for g in (R.turned([(0, 0), (20, 0), (21, 3), (17, 20), (0, 22)], (0.12, 0.122, 0.13), (2000 + k * 60, 1766, -380), (0, 1, 0), 26, 3), bar((2000 + k * 60, 1788, -380), (2000 + k * 60, 1788, -364), 4, 2, (0.88, 0.89, 0.90), (0, 1, 0)))])
 twin("os-hyd", "remote", *R.remote_((3062, 1430, 706)))
 P("os-hyd", "creep", *R.shift_lever((2120, 1240, 420), (0.95, 0.45, 0.1)))
@@ -921,14 +921,14 @@ def pictures():
 
 # 조립한 모습에서 어느 쪽으로 돌려도 겉으로 안 보이는 것 (26방향에서 재 보았다): 이름에 _in을 붙여, 전체를 볼 때는 그리지 않는다
 INNER = set("""
-cb-ac_filter cb-ac_filter_r cb-seat_air cb-seat_base ch-ww_mount_r dt-gear_clutch dt-gear_pbrake dt-gear_pedal dt-gear_pinion dt-gear_shift dt-ivt_ctrl dt-ivt_hydro dt-ivt_shaft
-dt-mfwd_clutch dt-oil_gauge dt-oil_gauge-2 dt-opt_clutch dt-opt_lock dt-opt_sensor dt-opt_shaft dt-opt_shift dt-opt_valve dt-pq_clutch dt-pq_direct dt-pq_output dt-pq_park dt-pq_pbrake
-dt-pq_pinion dt-pq_planet dt-pq_sensor dt-pq_shift dt-range_park dt-range_pinion dt-range_sensor dt-range_shift e-air_turbo e-block_balancer e-block_cam e-block_crank e-block_piston
-e-elec_aid e-elec_alt e-elec_sensor e-elec_sensor-2 e-elec_starter e-fuel_line e-gear_lift e-gear_lift-2 e-head_head e-head_rocker e-head_valve e-oil_cooler e-oil_fill e-oil_pump e-oil_vent
-e-water_belt e-water_inlet e-water_pulley e-water_pump e-water_thermo ea-ac_cond ea-ac_sensor ea-air_cleaner ea-cool_belt el-batt_alt el-batt_fuse el-batt_horn el-gps_link el-lamp_wire
-fa-axle_diff fa-axle_joint fa-shaft_susp fa-steer_harness fa-steer_unit fi-hitch_valve fi-pto_parts fi-pto_shaft-2 fi-pto_valve os-cons_accel os-cons_clutch os-hyd_creep os-pedal_clutch
-os-shift_lever-2 os-shift_unit ra-axle_axle ra-axle_axle_r ra-brake_bleed ra-brake_bleed-2 ra-brake_valve ra-diff_baffle ra-diff_gear ra-diff_house ra-diff_oil ra-diff_sensor ra-hand_disk
-ri-lift_link ri-lift_sensor ri-pto_clutch ri-pto_gauge-2 ri-pto_gear ri-pto_oil ri-pto_sensor-2 ri-pto_shift ri-pto_valve
+cb-seat_air cb-seat_base ch-ww_mount_r dt-gear_clutch dt-gear_pbrake dt-gear_pedal dt-gear_pinion dt-gear_shift dt-ivt_ctrl dt-ivt_hydro dt-ivt_shaft dt-mfwd_clutch dt-oil_gauge
+dt-oil_gauge-2 dt-opt_clutch dt-opt_lock dt-opt_sensor dt-opt_shaft dt-opt_shift dt-opt_valve dt-pq_clutch dt-pq_direct dt-pq_output dt-pq_park dt-pq_pbrake dt-pq_pinion dt-pq_planet
+dt-pq_sensor dt-pq_shift dt-range_park dt-range_pinion dt-range_sensor dt-range_shift e-air_turbo e-block_balancer e-block_cam e-block_crank e-block_piston e-elec_aid e-elec_alt e-elec_sensor
+e-elec_sensor-2 e-elec_starter e-fuel_line e-gear_lift e-gear_lift-2 e-head_head e-head_rocker e-head_valve e-oil_cooler e-oil_fill e-oil_pump e-oil_vent e-water_belt e-water_inlet
+e-water_pulley e-water_pump e-water_thermo ea-ac_sensor ea-air_cleaner ea-cool_belt el-batt_alt el-batt_fuse el-batt_horn el-gps_link fa-axle_diff fa-axle_joint fa-shaft_susp fa-steer_harness
+fa-steer_unit fi-hitch_valve fi-pto_parts fi-pto_shaft-2 fi-pto_valve os-cons_accel os-cons_clutch os-hyd_creep os-pedal_clutch os-shift_lever-2 os-shift_unit ra-axle_axle ra-axle_axle_r
+ra-brake_bleed ra-brake_bleed-2 ra-brake_valve ra-diff_baffle ra-diff_gear ra-diff_house ra-diff_oil ra-diff_sensor ra-hand_disk ri-lift_link ri-lift_sensor ri-pto_clutch ri-pto_gauge-2
+ri-pto_gear ri-pto_oil ri-pto_sensor-2 ri-pto_shift ri-pto_valve
 """.split())
 named = {n: re.sub(r"(-\d+)?$", r"_in\1", n, count=1) if n in INNER else n for n in mesh2}
 
