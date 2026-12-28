@@ -52,7 +52,7 @@ import { useBillOptions, useRelatedMachines } from "@/components/customers/share
 import { billCustomerForSave, defaultBillId } from "@/lib/billCustomer";
 import { todayKst } from "@/lib/kstDate";
 import { callRpc } from "@/lib/callRpc";
-import { missingText, negativeText, saveErrorText, useSaveKey, type SavedRepair } from "@/lib/saveKey";
+import { missingText, negativeText, saveErrorText, saveErrorTitle, useSaveKey, type SavedRepair } from "@/lib/saveKey";
 
 type PartRow = {
   part_id: string;
@@ -764,7 +764,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
       onOpenChange(false);
       if (printAfter && res?.id) onSaved?.(res.id);
     },
-    onError: (error) => toast({ title: "저장하지 못했어요", description: saveErrorText(error), variant: "destructive" }),
+    onError: (error) => toast({ title: saveErrorTitle(error), description: saveErrorText(error), variant: "destructive" }),
   });
 
   // 저장이 안 되는 이유를 콕 집어 (아래 안내·흐린 저장 버튼·도우미에 같이 쓴다)

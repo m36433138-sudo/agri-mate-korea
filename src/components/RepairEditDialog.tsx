@@ -1,5 +1,5 @@
 import { callRpc } from "@/lib/callRpc";
-import { missingText, negativeText, saveErrorText, useEditKey, type SavedRepair } from "@/lib/saveKey";
+import { missingText, negativeText, saveErrorText, saveErrorTitle, useEditKey, type SavedRepair } from "@/lib/saveKey";
 import { invalidateRepairViews } from "@/lib/serviceLinks";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StaffPicker } from "@/components/StaffPicker";
@@ -334,7 +334,7 @@ export default function RepairEditDialog({ open, onOpenChange, repair, addParts,
       else toast({ title: "수정되었습니다." });
       onOpenChange(false);
     },
-    onError: (e) => toast({ title: "수정 실패", description: saveErrorText(e), variant: "destructive" }),
+    onError: (e) => toast({ title: saveErrorTitle(e, "수정 실패"), description: saveErrorText(e), variant: "destructive" }),
   });
 
   const valid = repairDate && repairContent;

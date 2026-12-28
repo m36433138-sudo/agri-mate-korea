@@ -1,5 +1,5 @@
 import { callRpc } from "@/lib/callRpc";
-import { saveErrorText, useEditKey } from "@/lib/saveKey";
+import { saveErrorText, saveErrorTitle, useEditKey } from "@/lib/saveKey";
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as XLSX from "xlsx";
@@ -217,7 +217,7 @@ export default function ExpensesPage() {
     const body = { rows: valid, purchase };
     setSavingReview(true);
     try { await callRpc("save_receipt_expenses", { p: { client_key: editKey(body), ...body } }); editKey.done(); }
-    catch (e) { toast({ title: "저장하지 못했어요", description: saveErrorText(e), variant: "destructive" }); return; }
+    catch (e) { toast({ title: saveErrorTitle(e), description: saveErrorText(e), variant: "destructive" }); return; }
     finally { setSavingReview(false); }
     let receivingNote = "";
     if (purchase) {

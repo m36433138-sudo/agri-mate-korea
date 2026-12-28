@@ -1,5 +1,5 @@
 import { callRpc } from "@/lib/callRpc";
-import { saveErrorText, useEditKey, useSaveKey } from "@/lib/saveKey";
+import { saveErrorText, saveErrorTitle, useEditKey, useSaveKey } from "@/lib/saveKey";
 import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -340,7 +340,7 @@ function TemplateDialog({ open, onOpenChange, templateId }: { open: boolean; onO
       toast({ title: templateId ? "템플릿이 수정되었습니다." : "템플릿이 등록되었습니다." });
       handleClose();
     },
-    onError: (e) => toast({ title: "저장하지 못했어요", description: saveErrorText(e), variant: "destructive" }),
+    onError: (e) => toast({ title: saveErrorTitle(e), description: saveErrorText(e), variant: "destructive" }),
   });
 
   return (

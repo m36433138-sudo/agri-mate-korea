@@ -1,4 +1,4 @@
-import { saveErrorText, useSaveKey } from "@/lib/saveKey";
+import { saveErrorText, saveErrorTitle, useSaveKey } from "@/lib/saveKey";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -219,7 +219,7 @@ function PartHoldDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
       toast({ title: "빼놓은 부품을 기록했어요", description: `${items.length}종 · ${customerName || assignee || purpose}` });
       onOpenChange(false);
     },
-    onError: (e: Error) => toast({ title: "저장하지 못했어요", description: saveErrorText(e), variant: "destructive" }),
+    onError: (e: Error) => toast({ title: saveErrorTitle(e), description: saveErrorText(e), variant: "destructive" }),
   });
 
   const setQty = (code: string, q: number) => setItems((l) => l.map((i) => (i.part_code === code ? { ...i, quantity: Math.max(1, q) } : i)));

@@ -39,10 +39,12 @@ export function useEditKey() {
 
 const OFFLINE = /failed to fetch|load failed|networkerror|network request failed|fetch failed|timeout|timed out|abort/i;
 export const isOffline = (e: unknown) => OFFLINE.test(e instanceof Error ? e.message : String((e as { message?: unknown })?.message ?? e));
+/** 답을 못 받았을 때 「못 했어요」라고 잘라 말하지 않는다 */
+export const saveErrorTitle = (e: unknown, title = "저장하지 못했어요") => (isOffline(e) ? "인터넷이 끊겼어요" : title);
 /** 답을 못 받은 저장은 들어갔는지 알 수 없다. 열쇠가 있으니 다시 눌러도 된다고 알려 준다 */
 export function saveErrorText(e: unknown): string {
   const m = e instanceof Error ? e.message : typeof (e as { message?: unknown })?.message === "string" ? (e as { message: string }).message : String(e);
-  return OFFLINE.test(m) ? "인터넷이 끊겨서 저장됐는지 확인하지 못했어요. 이 창을 닫지 말고 저장을 다시 눌러 주세요. 두 번 들어가지 않아요." : m;
+  return OFFLINE.test(m) ? "저장됐는지 확인하지 못했어요. 이 창을 닫지 말고 저장을 다시 눌러 주세요. 두 번 들어가지 않아요." : m;
 }
 
 export type StockLeft = { branch: string; part_code: string; part_name: string; quantity: number };

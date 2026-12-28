@@ -1,5 +1,5 @@
 import { callRpc } from "@/lib/callRpc";
-import { missingText, saveErrorText, useSaveKey, type MissingCode } from "@/lib/saveKey";
+import { missingText, saveErrorText, saveErrorTitle, useSaveKey, type MissingCode } from "@/lib/saveKey";
 import { showAfterSave } from "@/lib/guideBus";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -170,7 +170,7 @@ export function PartSaleDialog({ open, onOpenChange, initialCustomer, onSaved }:
       onSaved?.(id);
       onOpenChange(false);
     },
-    onError: (e) => toast({ title: "저장하지 못했어요", description: saveErrorText(e), variant: "destructive" }),
+    onError: (e) => toast({ title: saveErrorTitle(e), description: saveErrorText(e), variant: "destructive" }),
   });
 
   return (

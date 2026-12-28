@@ -1,5 +1,5 @@
 import { callRpc } from "@/lib/callRpc";
-import { saveErrorText, useEditKey, useSaveKey } from "@/lib/saveKey";
+import { saveErrorText, saveErrorTitle, useEditKey, useSaveKey } from "@/lib/saveKey";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -252,7 +252,7 @@ function SingleAdjustDialog({ item, open, onOpenChange, branch }: {
       toast({ title: "재고가 조정되었습니다." });
       onOpenChange(false);
     },
-    onError: (e) => { qc.invalidateQueries({ queryKey: ["inventory"] }); toast({ title: "조정하지 못했어요", description: saveErrorText(e), variant: "destructive" }); },
+    onError: (e) => { qc.invalidateQueries({ queryKey: ["inventory"] }); toast({ title: saveErrorTitle(e, "조정하지 못했어요"), description: saveErrorText(e), variant: "destructive" }); },
   });
 
   return (
@@ -397,7 +397,7 @@ function BulkAdjustDialog({ open, onOpenChange, branch }: {
       toast({ title: `${validRows.length}건 재고조정 완료` });
       handleClose();
     },
-    onError: (e) => toast({ title: "조정하지 못했어요", description: saveErrorText(e), variant: "destructive" }),
+    onError: (e) => toast({ title: saveErrorTitle(e, "조정하지 못했어요"), description: saveErrorText(e), variant: "destructive" }),
   });
 
   const handleClose = () => { onOpenChange(false); setRows([]); setStep("upload"); setReason("엑셀 일괄조정"); };

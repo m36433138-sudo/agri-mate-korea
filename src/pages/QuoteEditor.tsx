@@ -1,5 +1,5 @@
 import { callRpc } from "@/lib/callRpc";
-import { saveErrorText, useEditKey } from "@/lib/saveKey";
+import { saveErrorText, saveErrorTitle, useEditKey } from "@/lib/saveKey";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -176,7 +176,7 @@ export default function QuoteEditor() {
       if (isNew && quoteId) navigate(`/quotes/${quoteId}`, { replace: true });
       return quoteId;
     } catch (e: any) {
-      toast.error("저장 실패: " + saveErrorText(e));
+      toast.error(saveErrorTitle(e, "저장 실패"), { description: saveErrorText(e) });
       return null;
     } finally {
       setSaving(false);
