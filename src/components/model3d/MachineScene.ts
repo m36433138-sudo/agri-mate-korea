@@ -147,6 +147,8 @@ export class MachineScene extends Stage {
       if (p.own && !(next.alone && next.apart) && !(next.area && u?.area === next.area && this.loose.has(p.unit))) p.shown = null;
       if (inside && !next.apart && p.shown === "solid" && p.unit === next.selected && p.part !== this.part) p.shown = "shell";
       if (next.area && !next.apart && p.shown === "solid" && p.unit === chosen?.within) p.shown = "shell";
+      // 횡이송축은 묘판과 세로 이송 벨트 뒤에 있어 두 겹 모두 비쳐야 보인다.
+      if (next.area === "table" && !next.apart && chosen?.key === "lateral" && p.shown && (p.unit === "tablefeed" || p.unit === "table")) p.shown = "ghost";
       if (p.lid && !next.apart && p.shown === "solid") p.shown = next.bare ? null : !next.alone && p.unit === next.selected && (!this.part || p.part === this.part) ? "shell" : "solid";
       if (p.deep && !next.area && !next.apart && !next.bare && !through && p.unit !== next.selected) p.shown = null;
       p.mesh.visible = !!p.shown;

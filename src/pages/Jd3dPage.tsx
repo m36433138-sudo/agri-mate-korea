@@ -9,6 +9,7 @@ import type { ModelHandle } from "@/components/model3d/ModelCanvas";
 import { PictureBoard } from "@/components/model3d/PictureBoard";
 import { FilterChips, FilterPick, PageHeader } from "@/components/page/PageParts";
 import { Badge } from "@/components/ui/badge";
+import { DetailButton } from "@/components/model3d/DetailButton";
 import { viewer } from "@/components/model3d/viewerStyles";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -119,6 +120,7 @@ export default function Jd3dPage() {
               {(!alone || part) && <Button type="button" variant="ghost" size="icon" className="-mr-1 h-9 w-9 shrink-0" aria-label="고른 것 풀기" onClick={() => go(part ? { p: null } : { u: null }, true)}><X className="h-4 w-4" /></Button>}
             </div>
           )}
+          {unit?.key === "ea-air" && (!part || part.part.key === "cleaner") && own?.parts.some(p => p.part.key === "cleaner") && <DetailButton kind="cleaner" />}
         </div>
 
         <div className="space-y-4">
