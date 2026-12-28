@@ -185,6 +185,7 @@ Deno.serve(async (req) => {
     return { description, areas, matches, degraded: run.degraded };
     }, "사진으로 부품을 찾지 못했습니다.");
   } catch (e) {
-    return json({ error: e instanceof Error ? e.message : "인식 실패" }, 500);
+    console.error("find-part-by-photo", e);
+    return json({ error: "사진을 읽지 못했어요. 잠시 뒤 다시 해 주세요." }, 500);
   }
 });

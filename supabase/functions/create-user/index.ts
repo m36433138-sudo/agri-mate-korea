@@ -42,9 +42,10 @@ Deno.serve(async (req) => {
       .from("user_roles")
       .select("role")
       .eq("user_id", caller.id)
-      .single();
+      .eq("role", "admin")
+      .maybeSingle();
 
-    if (!roleData || roleData.role !== "admin") {
+    if (!roleData) {
       return new Response(JSON.stringify({ error: "Admin access required" }), {
         status: 403,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -59,6 +60,13 @@ Deno.serve(async (req) => {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
+    }
+
+    const bad = typeof email !== "string" || email.length > 200 || typeof display_name !== "string" || display_name.length > 60 ? "아이디나 이름이 올바르지 않아요"
+      : typeof password !== "string" || password.length < 6 || password.length > 72 ? "비밀번호는 6자에서 72자까지로 적어 주세요"
+      : role && !["admin", "employee", "customer"].includes(role) ? "계정 종류가 올바르지 않아요" : null;
+    if (bad) {
+      return new Response(JSON.stringify({ error: bad }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
     // Create user with auto-confirm (no email verification needed)
@@ -127,8 +135,8 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : String(error);
-    return new Response(JSON.stringify({ error: message }), {
+    console.error("create-user", error);
+    return new Response(JSON.stringify({ error: "계정을 만들지 못했어요. 잠시 뒤 다시 해 주세요" }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

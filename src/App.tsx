@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { lazyWithRetry as lazy } from "@/lib/lazyWithRetry";
 import { warm3d } from "@/components/model3d/lazy3d";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { forgetUserOnSignOut } from "@/lib/forgetUser";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
 import { Toaster } from "@/components/ui/toaster";
@@ -90,6 +91,9 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+// 로그아웃·사람 바뀜: 앞 사람이 본 자료를 지운다
+forgetUserOnSignOut(queryClient);
 
 // 페이지 전환 로딩 스피너
 function PageLoader() {

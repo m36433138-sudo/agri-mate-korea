@@ -7,6 +7,8 @@
 export type PushSubscriptionKeys = { endpoint: string; p256dh: string; auth: string };
 export type VapidKeys = { publicKey: string; privateJwk: JsonWebKey; subject: string };
 
+import { isPushEndpoint } from "./pushUrl.ts";
+
 const enc = new TextEncoder();
 
 export function b64urlEncode(bytes: Uint8Array): string {
@@ -74,9 +76,13 @@ export type PushMessage = { title: string; body?: string; url?: string; tag?: st
 
 /** 한 기기로 보내기. 410/404면 그 구독은 없어진 것 → gone=true (지워도 된다) */
 export async function sendWebPush(sub: PushSubscriptionKeys, msg: PushMessage, vapid: VapidKeys): Promise<{ ok: boolean; status: number; gone: boolean }> {
+  // 알림 서버가 아닌 주소로는 보내지 않는다 (서버가 엉뚱한 곳에 말을 걸지 않게)
+  if (!isPushEndpoint(sub.endpoint)) return { ok: false, status: 400, gone: false };
   const body = await encryptPayload(enc.encode(JSON.stringify(msg)), sub);
   const res = await fetch(sub.endpoint, {
     method: "POST",
+    redirect: "manual",
+    signal: AbortSignal.timeout(15_000),
     headers: {
       "Content-Encoding": "aes128gcm",
       "Content-Type": "application/octet-stream",

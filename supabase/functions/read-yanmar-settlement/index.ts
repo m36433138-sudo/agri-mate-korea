@@ -111,6 +111,7 @@ Deno.serve(async (req) => {
       return { read: jsonOf(msg), degraded: run.degraded || undefined };
     }, "정산서를 읽지 못했어요.");
   } catch (e) {
-    return json({ error: e instanceof Error ? e.message : "판독 실패" }, 500);
+    console.error("read-yanmar-settlement", e);
+    return json({ error: "사진을 읽지 못했어요. 잠시 뒤 다시 해 주세요." }, 500);
   }
 });

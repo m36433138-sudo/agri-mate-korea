@@ -192,7 +192,7 @@ export default function CustomersList() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52">
                 <DropdownMenuItem onSelect={() => setBulkOpen(true)}><Upload className="h-4 w-4 mr-2" /> 일괄 등록 (엑셀)</DropdownMenuItem>
-                <DropdownMenuItem onSelect={handleSheetImport}><CloudDownload className="h-4 w-4 mr-2" /> 시트 가져오기</DropdownMenuItem>
+                {canEditCustomers && <DropdownMenuItem onSelect={handleSheetImport}><CloudDownload className="h-4 w-4 mr-2" /> 시트 가져오기</DropdownMenuItem>}
                 {isAdmin && <DropdownMenuItem onSelect={() => setMjOpen(true)}><FileSpreadsheet className="h-4 w-4 mr-2" /> 천년경영 거래 원장 가져오기</DropdownMenuItem>}
                 {canEditCustomers && <DropdownMenuItem onSelect={() => setFamilyOpen(true)} disabled={isLoading}><Sparkles className="h-4 w-4 mr-2" /> 이름·가족 정리</DropdownMenuItem>}
                 <DropdownMenuSeparator />

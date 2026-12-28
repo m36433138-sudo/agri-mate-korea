@@ -29,7 +29,9 @@ self.addEventListener("push", (e) => {
 
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const url = new URL((e.notification.data && e.notification.data.url) || "/", self.location.origin).href;
+  // 우리 화면만 연다
+  const to = new URL((e.notification.data && e.notification.data.url) || "/", self.location.origin);
+  const url = to.origin === self.location.origin ? to.href : self.location.origin + "/";
   e.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const w of wins) {
