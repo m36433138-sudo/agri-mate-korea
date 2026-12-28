@@ -18,7 +18,7 @@ export class Ground {
   private below = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private near = new MeshDepthMaterial({ depthTest: false, depthWrite: false });
   private soft = blur();
-  private sun = new ShadowMaterial({ color: "#101827", opacity: 0.2 });
+  private sun = new ShadowMaterial({ color: "#101827", opacity: 0.12 });
   private pool = new MeshBasicMaterial({ color: "#0b1220", transparent: true, opacity: 0.85, depthWrite: false, alphaMap: null });
   private plane = new PlaneGeometry(1, 1);
   private pad: Mesh = new Mesh(this.plane, this.sun);

@@ -15,8 +15,8 @@ import { KEY, rays, type Ray } from "./studio";
 export const M = 0.001;             // 모형은 m, 규칙은 mm
 const FOV = 28;
 const EASE = 550;
-/** 멈추면 모을 빛의 수 (느린 기기) · 겹칠 장면의 수 · 멈추고 기다릴 시간(ms) · 빛을 모으는 데 쓸 시간(ms) */
-const RAYS = 48, RAYS_SLOW = 20, FRAMES = 12, REST = 140, ENOUGH = 1800;
+/** 멈추면 모을 빛의 수 (느린 기기) · 겹칠 장면의 수 (느린 기기) · 멈추고 기다릴 시간(ms) · 빛을 모으는 데 쓸 시간(ms) */
+const RAYS = 48, RAYS_SLOW = 20, FRAMES = 12, FRAMES_SLOW = 6, REST = 140, ENOUGH = 1800;
 /** 빛을 모을 때 그림자의 번짐: 넓게 번져야 겹친 그림자의 층이 보이지 않는다 */
 const BLUR = 3.5, BLUR_WIDE = 7;
 /** 위쪽 단추(보는 자리·처음 각도로)가 차지하는 높이(px): 모형과 번호표는 그 아래에 둔다 */
@@ -298,7 +298,7 @@ export abstract class Stage {
   /** 멈춰 있으면 사방의 빛을 하나씩 비추어 모은 뒤(화면은 그대로), 그 빛으로 그린 장면을 겹치며 스며들듯 바꾼다 */
   private settleDown = () => {
     if (this.gone || this.raf || this.move) return;
-    const { renderer, still, slow, shared, ground } = this.engine, all = rays(slow ? RAYS_SLOW : RAYS);
+    const { renderer, still, slow, shared, ground } = this.engine, all = rays(slow ? RAYS_SLOW : RAYS), frames = slow ? FRAMES_SLOW : FRAMES;
     const s = this.stack = { rays: all, used: 0, frames: 0, since: performance.now() };
     const step = () => {
       this.raf = 0;
@@ -324,11 +324,11 @@ export abstract class Stage {
           shared.uFine.value = 1;
           ground.fine(true, all.slice(0, s.used).reduce((a, r) => a + r.dir.y * r.color[1], 0) / s.used);
         }
-        const k = ++s.frames / FRAMES;
+        const k = ++s.frames / frames;
         this.shift(s.frames);
         renderer.render(this.scene, this.camera);
         still.put(k * k * (3 - 2 * k));
-        if (s.frames >= FRAMES) { this.wake(); return; }
+        if (s.frames >= frames) { this.wake(); return; }
       }
       this.raf = requestAnimationFrame(step);
     };
@@ -395,7 +395,9 @@ export abstract class Stage {
     shared.uGlare.value = 0.3 * down * down * (3 - 2 * down);
     renderer.toneMappingExposure = 1 - 0.8 * shared.uGlare.value;
     shared.uStand.value.set(ground.group.position.y, ground.group.visible ? 1 / (radius || 1) : 0);
-    if (Math.abs(yaw - this.yaw) < 0.01 || (light && !Number.isNaN(this.yaw))) return;
+    // 조금씩 도는 동안에는 두세 장면에 한 번만: 그림자를 다시 만드는 값이 든다
+    const by = Math.abs(yaw - this.yaw);
+    if (Math.min(by, 2 * Math.PI - by) < 0.05 || (light && !Number.isNaN(this.yaw))) return;
     this.yaw = yaw;
     this.light(KEY.dir, KEY.color);
     renderer.shadowMap.needsUpdate = true;

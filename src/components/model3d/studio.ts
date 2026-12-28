@@ -86,6 +86,7 @@ export function rays(count: number): Ray[] {
     const n = ++used[k], a = halton(n, 2), b = halton(n, 3), l = LAMPS[k], power = sum / bright[k];
     const dir = l ? l.at.clone().addScaledVector(l.u, (a * 2 - 1) * l.w).addScaledVector(l.v, (b * 2 - 1) * l.h).normalize()
       : new Vector3(Math.cos(b * 2 * Math.PI), 0, Math.sin(b * 2 * Math.PI)).multiplyScalar(Math.sqrt(1 - (0.12 + 0.86 * a) ** 2)).setY(0.12 + 0.86 * a);
-    return { dir, color: all[k].map((c) => c * power) as Ray["color"] };
+    const seen = dir.y > 0.02 ? power : 0;   // 세로 등의 아래쪽은 바닥 밑이라 바닥에 가린다
+    return { dir, color: all[k].map((c) => c * seen) as Ray["color"] };
   });
 }
