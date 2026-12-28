@@ -133,6 +133,7 @@ export function columnsText(picked: string[] | null, order: string[]): string {
     if (last && order.indexOf(c) === order.indexOf(last[last.length - 1]) + 1) last.push(c); else runs.push([c]);
   }
   const lost = picked.filter((c) => !order.includes(c));
+  if (known.length > 1 && known.length === order.length) return "전체 열";
   return [...runs.map((r) => (r.length > 2 ? `${r[0]}~${r[r.length - 1]}` : r.join(", "))), ...lost].join(", ") || "고른 열 없음";
 }
 
@@ -199,9 +200,10 @@ export function suggestSpots(names: string[], typed: string, near: string | null
   const q = bare(typed);
   if (q) return names.filter((n) => bare(n).startsWith(q) && bare(n) !== q).slice(0, limit);
   const at = near ? names.findIndex((n) => spotKey(n) === spotKey(near)) : -1;
-  if (at < 0) return [];
-  const from = Math.max(0, Math.min(at - limit / 2, names.length - limit - 1));
-  return names.slice(from, from + limit + 1).filter((_, i) => from + i !== at).slice(0, limit);
+  if (!near || at < 0) return [];
+  // 가까운 자리부터 고르되 같은 열을 먼저, 보여 줄 때는 위치 순서로
+  const far = (i: number) => Math.abs(i - at) + (columnOf(names[i]) === columnOf(near) ? 0 : names.length);
+  return names.map((_, i) => i).filter((i) => i !== at).sort((a, b) => far(a) - far(b) || a - b).slice(0, limit).sort((a, b) => a - b).map((i) => names[i]);
 }
 export const typeLoc = (v: string) => v.normalize("NFKC").toUpperCase().replace(/\s+/g, " ").replace(/^ /, "");
 export const locProblem = (v: string): string | null => (v.trim().length > MAX_LOC ? `위치는 ${MAX_LOC}자까지예요 (얀마 전산 규칙)` : null);

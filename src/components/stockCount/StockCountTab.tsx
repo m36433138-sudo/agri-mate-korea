@@ -96,7 +96,7 @@ function Ready({ store, plan, version, onEdit }: { store: CountStore; plan: Plan
   const openCol = (key: string, code?: string) => { setJump(code ?? null); go({ col: key }, !!col); };
   const closeCol = () => { setJump(null); if ((location.state as { inCount?: boolean } | null)?.inCount) navigate(-1); else go({ col: null }); };
   // 마친 실사를 다시 열거나 계획을 고치면 바로 새로 받는다
-  useEffect(() => { void store.refresh(); }, [store, onEdit]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void store.refresh(); }, [store, onEdit]);
 
   return (
     <>
@@ -125,7 +125,7 @@ function Ready({ store, plan, version, onEdit }: { store: CountStore; plan: Plan
         <div role="status" className="flex items-center gap-2 rounded-2xl bg-amber-500/15 p-3 text-sm"><WifiOff className="h-5 w-5 shrink-0" /><span className="min-w-0 flex-1 leading-snug"><b>{n(store.unsent.reduce((k, s) => k + s.items.length, 0))}개</b>가 아직 저장 안 됐어요. 이 화면을 열어 두면 저절로 다시 보내요.</span><Button size="sm" variant="outline" className="h-10 shrink-0 gap-1 bg-card" onClick={store.retry}><RotateCw className="h-4 w-4" />다시</Button></div>
       )}
 
-      <Segmented<View> label="볼 것" value={view} onChange={(v) => go({ view: v, col: null })} className="w-full [&>button]:flex-1 [&>button]:px-2" options={[{ value: "count", label: closed ? "열마다" : "세기" }, { value: "result", label: "결과" }, ...(canRun ? [{ value: "yanmar" as const, label: "얀마에 올리기" }] : [])]} />
+      <Segmented<View> label="볼 것" value={view} onChange={(v) => go({ view: v, col: null })} className="w-full [&>button]:flex-1 [&>button]:px-2" options={[{ value: "count", label: closed || !info.can_count ? "열마다" : "세기" }, { value: "result", label: "결과" }, ...(canRun ? [{ value: "yanmar" as const, label: "얀마에 올리기" }] : [])]} />
       {view === "count" ? <ColumnTiles store={store} plan={plan} mine={mine} canCount={info.can_count} onOpen={openCol} /> : view === "result" ? <ResultView store={store} plan={plan} /> : <YanmarView store={store} plan={plan} />}
       {col && <CountRun key={col.key} store={store} version={version} plan={plan} column={col} mine={mine} canCount={info.can_count} jump={jump} onColumn={openCol} onClose={closeCol} />}
       {closing && <CloseDialog count={count} plan={plan} store={store} onClose={() => setClosing(false)} />}

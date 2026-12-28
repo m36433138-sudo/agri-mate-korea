@@ -135,13 +135,14 @@ describe("실사 보관함", () => {
     const f = fake(), st = new CountStore("c", f.io);
     await st.refresh();
     const col = { key: "Q", bays: [], codes: ["JD-RX1", "ZZ1001-10001"] };
-    const file = (over: Partial<YanmarFile>) => { st.info!.files = [{ id: "f", label: "Q", columns: ["Q"], only_fixed: false, warehouse: "0Z", row_count: 1, made_on: "2026-12-10", created_by_name: null, created_at: "2026-12-10T02:00:00Z", uploaded_at: "2026-12-10T03:00:00Z", uploaded_by_name: null, ...over }]; };
+    const file = (over: Partial<YanmarFile>) => { st.info!.files = [{ id: "f", label: "Q", columns: ["Q"], only_fixed: false, with_left: false, warehouse: "0Z", row_count: 1, made_on: "2026-12-10", created_by_name: null, created_at: "2026-12-10T02:00:00Z", uploaded_at: "2026-12-10T03:00:00Z", uploaded_by_name: null, ...over }]; };
     expect(st.upload(col)).toBeNull();
     file({}); expect(st.upload(col)).toBe("some"); // 얀마 부품을 아직 안 셈
     f.inv.set("ZZ1001-10001", ["ZZ1001-10001", "핀", 1, "Q1-1", null, null]);
     f.entries.push([99, "ZZ1001-10001", "k", null, 1, 1, "Q1-1", null, "Q1-1", null, false, "u", "직원가", "2026-12-10T01:00:00Z", null, false, "핀"]);
     await st.refresh(true); file({}); expect(st.upload(col)).toBe("all"); // JD 는 얀마 파일에 안 들어가니 세지 않는다
     file({ created_at: "2026-12-10T00:30:00Z" }); expect(st.upload(col)).toBe("some");
+    file({ created_at: "2026-12-10T00:30:00Z", with_left: true }); expect(st.upload(col)).toBe("all");
     file({ only_fixed: true }); expect(st.upload(col)).toBe("some");
     file({ uploaded_at: null }); expect(st.upload(col)).toBeNull();
   });

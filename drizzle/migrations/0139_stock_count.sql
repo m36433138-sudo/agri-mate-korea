@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS public.yanmar_stock_files (
   label text NOT NULL CHECK (char_length(label) BETWEEN 1 AND 80),   -- 파일 이름에 넣는 열 이름 (JA-JC)
   columns text[] NOT NULL,
   only_fixed boolean NOT NULL DEFAULT false,
+  with_left boolean NOT NULL DEFAULT false,    -- 안 센 부품도 전산 수량 그대로 넣음
   warehouse text NOT NULL,
   row_count int NOT NULL,
   made_on date NOT NULL,
@@ -461,8 +462,8 @@ BEGIN
   SELECT code INTO _wh FROM public.yanmar_warehouse_codes WHERE branch = _c.branch;
   IF _wh IS NULL THEN RAISE EXCEPTION '% 창고의 얀마 창고 코드(두 자리)를 먼저 넣어 주세요', _c.branch USING HINT = 'yanmar_code'; END IF;
   IF jsonb_typeof(p->'codes') IS DISTINCT FROM 'array' OR jsonb_array_length(p->'codes') NOT BETWEEN 1 AND 20000 THEN RAISE EXCEPTION '파일에 넣을 부품이 없어요'; END IF;
-  INSERT INTO public.yanmar_stock_files (count_id, branch, client_key, label, columns, only_fixed, warehouse, row_count, made_on, created_by, created_by_name)
-  VALUES (_c.id, _c.branch, _key, left(btrim(p->>'label'), 80), ARRAY(SELECT jsonb_array_elements_text(p->'columns')), coalesce((p->>'only_fixed')::boolean, false), _wh, 0,
+  INSERT INTO public.yanmar_stock_files (count_id, branch, client_key, label, columns, only_fixed, with_left, warehouse, row_count, made_on, created_by, created_by_name)
+  VALUES (_c.id, _c.branch, _key, left(btrim(p->>'label'), 80), ARRAY(SELECT jsonb_array_elements_text(p->'columns')), coalesce((p->>'only_fixed')::boolean, false), coalesce((p->>'with_left')::boolean, false), _wh, 0,
           (now() AT TIME ZONE 'Asia/Seoul')::date, auth.uid(), public._actor_name(auth.uid())) RETURNING id INTO _id;
   WITH want AS (SELECT x.code, min(x.o) AS o FROM jsonb_array_elements_text(p->'codes') WITH ORDINALITY x(code, o) GROUP BY 1),
   have AS (SELECT w.o, w.code, i.part_name, i.part_name_en, coalesce(i.sales_price, 0) AS price, i.quantity, public._stock_loc(i.location_main) AS main, public._stock_loc(i.location_sub) AS sub, i.id

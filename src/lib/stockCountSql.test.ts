@@ -1,6 +1,7 @@
 /** 재고 실사와 얀마 파일 기록 (0139). 운영과 같은 구조의 임시 데이터베이스에서 시험한다. 부품·이름은 꾸민 것 */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { ADMIN, CLERK, GONE, GUEST, STAFF, hasFullDb, openFullDb, type FullDb, type Row } from "@/test/fullDb";
 
 const SAVE = "SELECT public.stock_count_save($1::jsonb) AS r";
@@ -224,5 +225,13 @@ describe.skipIf(!hasFullDb)("재고 실사 (SQL)", () => {
     await start(CLERK, { id: count, people: [] });
     expect(await db.refused(() => save(STAFF, [it1("120252", 1, "Q1-10")]))).toContain("[count_denied]");
     expect((await load()).can_count).toBe(false);
+  });
+  it("마이그레이션 파일은 한 번 더 돌려도 된다 (자료는 그대로)", async () => {
+    const all = async () => (await db.q("SELECT (SELECT count(*) FROM stock_counts)::int AS c, (SELECT count(*) FROM stock_count_entries)::int AS e, (SELECT count(*) FROM yanmar_stock_files)::int AS f, (SELECT count(*) FROM due_sources WHERE key = 'stock_count')::int AS d, (SELECT count(*) FROM pg_policies WHERE tablename LIKE 'stock_count%' OR tablename LIKE 'yanmar_stock%' OR tablename = 'yanmar_warehouse_codes')::int AS p"))[0];
+    const was = await all();
+    await db.exec(readFileSync("drizzle/migrations/0139_stock_count.sql", "utf8"));
+    expect(await all()).toEqual(was);
+    expect([was.d, was.e > 0]).toEqual([1, true]);
+    expect((await load()).parts.length).toBeGreaterThan(0);
   });
 });

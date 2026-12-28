@@ -34,7 +34,7 @@ export function YanmarView({ store, plan }: { store: CountStore; plan: PlanColum
   const parts = Math.ceil(check.put.length / YANMAR_MAX_ROWS);
 
   const make = useMutation({
-    mutationFn: async (v: { codes: string[]; label: string; columns: string[]; only_fixed: boolean }) => {
+    mutationFn: async (v: { codes: string[]; label: string; columns: string[]; only_fixed: boolean; with_left: boolean }) => {
       const made = await callRpc<MadeFile>("yanmar_file_make", { p: { count_id: store.id, key: crypto.randomUUID(), ...v } });
       return { made, names: await downloadYanmar(made) };
     },
@@ -49,7 +49,7 @@ export function YanmarView({ store, plan }: { store: CountStore; plan: PlanColum
     if (!info.warehouse) { setAsking(true); return; }
     // 한 줄도 안 들어간 열(하나도 안 센 열)은 올린 열로 남기지 않는다
     const put = new Set(check.put.map((r) => r.code)), used = picked.filter((c) => codesOf([c]).some((x) => put.has(x))).map((c) => c.key);
-    make.mutate({ codes: [...put], label: columnsLabel(used, order), columns: used, only_fixed: fixedOnly });
+    make.mutate({ codes: [...put], label: columnsLabel(used, order), columns: used, only_fixed: fixedOnly, with_left: withLeft && !fixedOnly });
   };
   const simple = useMutation({
     mutationFn: (v: { name: string; args: Record<string, unknown>; done?: string }) => callRpc<unknown>(v.name, v.args),
@@ -67,7 +67,7 @@ export function YanmarView({ store, plan }: { store: CountStore; plan: PlanColum
         <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4">
           <p className="font-bold">얀마에 올린 뒤 바뀐 부품 {n(drift.length)}개</p>
           <p className="mt-0.5 text-sm text-muted-foreground">팔리거나 들어와서 우리 재고와 얀마 전산이 달라졌어요. 이 부품만 다시 올리면 돼요.</p>
-          <Button variant="outline" className="mt-3 h-12 w-full gap-1.5 rounded-xl bg-card font-semibold" disabled={make.isPending || !driftCheck.put.length} onClick={() => make.mutate({ codes: driftCheck.put.map((r) => r.code), label: "바뀐부품", columns: plan.filter((c) => c.codes.some((x) => drift.includes(x))).map((c) => c.key), only_fixed: true })}><RefreshCw className="h-4 w-4" />바뀐 {n(driftCheck.put.length)}개만 엑셀로</Button>
+          <Button variant="outline" className="mt-3 h-12 w-full gap-1.5 rounded-xl bg-card font-semibold" disabled={make.isPending || !driftCheck.put.length} onClick={() => make.mutate({ codes: driftCheck.put.map((r) => r.code), label: "바뀐부품", columns: plan.filter((c) => c.codes.some((x) => drift.includes(x))).map((c) => c.key), only_fixed: true, with_left: false })}><RefreshCw className="h-4 w-4" />바뀐 {n(driftCheck.put.length)}개만 엑셀로</Button>
         </div>
       )}
 

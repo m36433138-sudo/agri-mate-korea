@@ -63,7 +63,7 @@ describe("열 고르기", () => {
     expect(C.pickRange(order, "A", "없음")).toEqual([]);
   });
   it("글로 줄이기", () => {
-    expect(C.columnsText(null, order)).toBe("전체 열");
+    expect([C.columnsText(null, order), C.columnsText([...order].reverse(), order)]).toEqual(["전체 열", "전체 열"]);
     expect(C.columnsText(["A", "AA", "B", "JA", "JB", "Z"], order)).toBe("A~B, JA, JB, Z");
   });
   it("맡은 열", () => {
@@ -103,6 +103,8 @@ describe("찾기와 위치 적기", () => {
     const names = C.spotNames(parts);
     expect(names).toEqual(["Q1-4", "Q1-5", "Q1-10", "S3-2", "바닥"]);
     expect(C.suggestSpots(names, "", "Q1-5")).toEqual(["Q1-4", "Q1-10", "S3-2", "바닥"]);
+    expect(C.suggestSpots(names, "", "Q1-5", 2)).toEqual(["Q1-4", "Q1-10"]);
+    expect(C.suggestSpots(["B2-1", "B2-2", "Q1-1", "Q1-3", "Q1-9"], "", "Q1-1", 2)).toEqual(["Q1-3", "Q1-9"]); // 바로 앞이어도 다른 열은 나중
     expect(C.suggestSpots(names, "q1-", null)).toEqual(["Q1-4", "Q1-5", "Q1-10"]);
     expect(C.suggestSpots(names, "Q1-5", null)).toEqual([]);
     expect(C.typeLoc("ｑ1-4")).toBe("Q1-4");

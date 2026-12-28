@@ -79,8 +79,9 @@ export function PlanDialog({ count, branch, busy: taken, onClose, onSaved }: {
               <Input type="date" aria-label="마칠 날" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className="h-11 min-w-0 rounded-xl" />
             </div>
             <div className="flex gap-1.5">
-              {([[7, "1주"], [14, "2주"], [30, "한 달"]] as const).map(([d, label]) => (
-                <Button key={d} type="button" variant="outline" size="sm" className="h-9 rounded-full" onClick={() => from && setTo(addDaysKst(d - 1, Date.parse(`${from}T03:00:00Z`)))}>{label}</Button>
+              {/* 새로 짤 때는 시작일부터, 고칠 때는 지금 마칠 날(이미 지났으면 오늘)에 더한다 */}
+              {(count ? [[3, "3일 더"], [7, "1주 더"], [14, "2주 더"]] as const : [[7, "1주"], [14, "2주"], [30, "한 달"]] as const).map(([d, label]) => (
+                <Button key={d} type="button" variant="outline" size="sm" className="h-9 rounded-full" onClick={() => { const at = !count ? from : to > todayKst() ? to : todayKst(); if (at) setTo(addDaysKst(count ? d : d - 1, Date.parse(`${at}T03:00:00Z`))); }}>{label}</Button>
               ))}
             </div>
           </div>

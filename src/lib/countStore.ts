@@ -18,7 +18,7 @@ export type Asked = { want: SaveItem; now: CountPart | null };
 export type SaveResult = { now: string; items: { code: string; status: "saved" | "changed" | "missing"; part?: PartRaw; entry?: EntryRaw }[] };
 export type UndoResult = { now: string; items: { code: string; part: PartRaw | null; entry: EntryRaw }[] };
 export type YanmarFile = {
-  id: string; label: string; columns: string[]; only_fixed: boolean; warehouse: string; row_count: number; made_on: string; created_by_name: string | null; created_at: string; uploaded_at: string | null; uploaded_by_name: string | null;
+  id: string; label: string; columns: string[]; only_fixed: boolean; with_left: boolean; warehouse: string; row_count: number; made_on: string; created_by_name: string | null; created_at: string; uploaded_at: string | null; uploaded_by_name: string | null;
 };
 export type LoadResult = {
   now: string; full: boolean; count: StockCount; me: string | null; can_run: boolean; can_count: boolean; rows: number; parts: PartRaw[]; entries: EntryRaw[];
@@ -123,6 +123,7 @@ export class CountStore {
   upload(col: PlanColumn): "all" | "some" | null {
     const f = this.info?.files.find((x) => x.uploaded_at && !x.only_fixed && x.columns.includes(col.key));
     if (!f) return this.info?.files.some((x) => x.uploaded_at && x.columns.includes(col.key)) ? "some" : null;
+    if (f.with_left) return "all"; // 안 센 부품도 전산 수량 그대로 넣은 파일
     const at = Date.parse(f.created_at);
     return col.codes.every((c) => codeKind(c) !== "yanmar" || this.entriesOf(c).some((e) => !e.undone && Date.parse(e.at) <= at)) ? "all" : "some";
   }
