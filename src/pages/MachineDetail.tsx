@@ -23,7 +23,7 @@ import { formatPrice, formatDate } from "@/lib/formatters";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ArrowLeft, Plus, Pencil, Printer, ChevronDown, ChevronUp, Tractor, Zap, Undo2, History, ArrowRight, Images, Cog, Recycle, Globe, UserPlus, RotateCcw, Combine } from "lucide-react";
+import { ArrowLeft, Plus, Pencil, Printer, ChevronDown, ChevronUp, Tractor, Zap, Undo2, History, ArrowRight, Images, Cog, Recycle, Globe, UserPlus, RotateCcw, Combine, FileSignature } from "lucide-react";
 import MachineSaleDialog, { LinkBuyerDialog } from "@/components/machines/MachineSaleDialog";
 import { CancelSaleDialog } from "@/components/machines/CancelSaleDialog";
 import MachineReturnDialog from "@/components/machines/MachineReturnDialog";
@@ -32,6 +32,7 @@ import { TradeInDialog } from "@/components/machines/TradeInDialog";
 import { TradeLinkDialog, type LinkTarget } from "@/components/machines/TradeLinkDialog";
 import { useTradePartners } from "@/components/machines/tradeLinkData";
 import { SaleProfitCard } from "@/components/machines/SaleProfitCard";
+import { SaleClosingCard } from "@/components/machines/SaleClosingCard";
 import { mistakenSale, saleEventLabel } from "@/lib/machineSale";
 import { useOpenParam } from "@/hooks/useOpenParam";
 import { useUsedListingFor, manwon } from "@/components/used/usedData";
@@ -134,6 +135,10 @@ export default function MachineDetail() {
   // 팔았다가 그날 다시 들인 기계 (대개 잘못 누른 판매)
   const slip = machine?.status === "재고중" ? mistakenSale(salesHistory) : null;
 
+  // 판매 마무리: 팔린 본기계의 마지막 판매
+  const lastSale: string | null = machine?.status === "판매완료" && !isOtherMachine(machine.machine_type) && kindOf(machine as never) === "본기계"
+    ? [...(salesHistory ?? [])].filter((h) => h.event_type === "sale").sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0]?.id ?? null : null;
+
   const hash = useServiceJump(!!machine && !repairsLoading && !historyLoading && !unitsLoading);
   const requested = repairIdFromHash(hash);
   const targetId = repairs?.find(r => r.id === requested)?.id;
@@ -210,6 +215,7 @@ export default function MachineDetail() {
               <Button variant="outline" onClick={() => setEditOpen(true)} className="h-11 w-11 p-0 rounded-xl" aria-label="기계 정보 수정" title="수정">
                 <Pencil className="h-4 w-4" />
               </Button>
+              <Button asChild variant="outline" className="h-11 w-11 p-0 rounded-xl"><Link to={`/documents?tab=sign&machine=${machine.id}`} aria-label="보관증·인수증·계약서 (서명 문서)" title="보관증·인수증·계약서 (서명 문서)"><FileSignature className="h-4 w-4" /></Link></Button>
               {isAdmin && (
                 <Button variant="outline" onClick={() => setMergeOpen(true)} className="h-11 w-11 p-0 rounded-xl" aria-label="다른 기계와 합치기" title="다른 기계와 합치기">
                   <Combine className="h-4 w-4" />
@@ -309,6 +315,8 @@ export default function MachineDetail() {
           <MachinePhotoManager machineId={machine.id} />
         </CardContent>
       </Card>
+
+      {canEditSales && lastSale && <SaleClosingCard key={lastSale} historyId={lastSale} />}
 
       {canSeeProfit && salesHistory && (
         <SaleProfitCard machine={machine} history={salesHistory} repairs={repairs as never} canEdit={canEditSales} canFixDate={canFixSaleDate} />

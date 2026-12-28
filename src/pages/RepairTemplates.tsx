@@ -1,3 +1,5 @@
+import { callRpc } from "@/lib/callRpc";
+import { saveErrorText, saveErrorTitle, useEditKey, useSaveKey } from "@/lib/saveKey";
 import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -320,57 +322,25 @@ function TemplateDialog({ open, onOpenChange, templateId }: { open: boolean; onO
 
   const removePartRow = (i: number) => setPartRows((prev) => prev.filter((_, idx) => idx !== i));
 
+  const saveKey = useSaveKey(open);
+  const editKey = useEditKey();
   const saveMutation = useMutation({
     mutationFn: async () => {
-      if (templateId) {
-        // Update
-        const { error: updateError } = await supabase
-          .from("repair_templates")
-          .update({ template_name: name, description: description || null, machine_types: types, models, category: category || null, updated_at: new Date().toISOString() })
-          .eq("id", templateId);
-        if (updateError) throw updateError;
-
-        // Delete old items and re-insert
-        await supabase.from("repair_template_items").delete().eq("template_id", templateId);
-        if (partRows.length > 0) {
-          const { error: itemsError } = await supabase.from("repair_template_items").insert(
-            partRows.map((r) => ({
-              template_id: templateId,
-              part_id: r.part_id,
-              quantity: r.quantity,
-              notes: r.notes || null,
-            }))
-          );
-          if (itemsError) throw itemsError;
-        }
-      } else {
-        // Create
-        const { data, error } = await supabase
-          .from("repair_templates")
-          .insert({ template_name: name, description: description || null, machine_types: types, models, category: category || null })
-          .select("id")
-          .single();
-        if (error) throw error;
-
-        if (partRows.length > 0) {
-          const { error: itemsError } = await supabase.from("repair_template_items").insert(
-            partRows.map((r) => ({
-              template_id: data.id,
-              part_id: r.part_id,
-              quantity: r.quantity,
-              notes: r.notes || null,
-            }))
-          );
-          if (itemsError) throw itemsError;
-        }
-      }
+      // 이름과 부품 줄을 한 거래로 (0156): 줄이 거절되면 원래 줄이 그대로 남는다
+      const body = {
+        id: templateId ?? null,
+        template: { template_name: name, description: description || null, machine_types: types, models, category: category || null },
+        items: partRows.map((r) => ({ part_id: r.part_id, quantity: r.quantity, notes: r.notes || null })),
+      };
+      await callRpc("save_repair_template", { p: { client_key: templateId ? editKey(body) : saveKey.get(), ...body } });
+      editKey.done();
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["repair-templates"] });
       toast({ title: templateId ? "템플릿이 수정되었습니다." : "템플릿이 등록되었습니다." });
       handleClose();
     },
-    onError: (e: any) => toast({ title: "오류", description: e.message, variant: "destructive" }),
+    onError: (e) => toast({ title: saveErrorTitle(e), description: saveErrorText(e), variant: "destructive" }),
   });
 
   return (

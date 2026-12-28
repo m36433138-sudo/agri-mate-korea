@@ -30,6 +30,7 @@ import type { FinanceRecord } from "@/types/workspace";
 import { outstandingOf, SOURCE_TYPE_LABELS } from "@/types/workspace";
 import { cn } from "@/lib/utils";
 import { useOpenParam } from "@/hooks/useOpenParam";
+import { DebtBoard } from "@/components/receivables/DebtBoard";
 import { supabase } from "@/integrations/supabase/client";
 import {
   Plus, Wallet, AlertTriangle, CheckCircle2, ExternalLink, Users, Handshake, PencilLine,
@@ -165,7 +166,7 @@ export default function ReceivablesPage() {
   const canManage = hasPermission("manage_receivables");
 
   const [filter, setFilter] = useState<Filter>("all");
-  type Source = "app" | "payments" | "promise" | "advance" | "overlap" | "mj";
+  type Source = "app" | "payments" | "promise" | "advance" | "overlap" | "mj" | "limits";
   // 주소에 ?tab= 이 있으면 그 탭, 없으면 이 기기에서 마지막에 본 탭
   const [params, setParams] = useSearchParams();
   const [saved] = useState(() => { try { return localStorage.getItem("receivables.source"); } catch { return null; } });
@@ -299,6 +300,7 @@ export default function ReceivablesPage() {
       <SectionNav label="미수금 관리 화면" groups={RECEIVABLE_SECTIONS} value={source} onChange={(v) => pickSource(v as Source)} counts={{ promise: monthPromises.count, overlap: overlapCount }} />
 
       {source === "mj" ? <MjReceivables appOutstanding={csgmBalance} /> : source === "promise" ? <PromisesBoard /> : source === "payments" ? <PaymentsBoard canManage={canManage || isAdmin} />
+        : source === "limits" ? <DebtBoard />
         : source === "advance" ? <AdvancesBoard canManage={canManage || isAdmin} />
         : source === "overlap" ? <LedgerOverlapBoard canManage={canManage || isAdmin} canFixDate={canFixSaleDate} /> : <>
       {/* 고객 찾기가 먼저: 요약·입금 확인을 지나지 않고 바로 찾게 */}

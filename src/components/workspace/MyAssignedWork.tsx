@@ -10,6 +10,8 @@ import { VisitPhotoParts } from "@/components/onsite/VisitPhotoParts";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useMe } from "@/hooks/useMyAttendance";
 import { isMine } from "@/lib/assignments";
+import { isOpenWork } from "@/lib/boardJob";
+import { dbToSheetRow } from "@/lib/operationRows";
 import { cn } from "@/lib/utils";
 
 const db = supabase as any;
@@ -44,7 +46,7 @@ export function useMyAssignedWork() {
       const name = me!.name;
       const like = `%${name}%`;
       const [ops, onsite, ins, quotes, recv] = await Promise.all([
-        safe<any>(db.from("operation_rows").select("id, branch, row_index, status_label, customer_name, machine, model, requirements, technician, is_completed")
+        safe<any>(db.from("operation_rows").select("id, branch, row_index, status_label, customer_name, machine, model, requirements, technician, is_completed, entry_date, repair_start_date, repair_done_date, dispatch_date, promised_on")
           .ilike("technician", like).eq("is_completed", false).limit(200)),
         // 아직 할 방문 + 끝냈는데 수리 기록을 안 남긴 방문 (최근 60일)
         safe<any>(db.from("onsite_visits").select("id, status, customer_name, machine, model, detail, technician, scheduled_on, address, repair_id, no_repair_reason")
@@ -61,8 +63,10 @@ export function useMyAssignedWork() {
       const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
       const out: Item[] = [];
       for (const r of ops) if (isMine(r.technician, name)) out.push({
+        // 손님께 약속한 날: 수리가 끝난 것은 늦었다고 하지 않는다
+        date: r.promised_on, tone: r.promised_on && r.promised_on < today && isOpenWork(dbToSheetRow(r)) ? "late" : "normal",
         id: `op-${r.branch}-${r.row_index}`, kind: "operations", title: r.customer_name ?? "-", badge: r.status_label ?? undefined,
-        sub: [r.branch, [r.machine, r.model].filter(Boolean).join(" "), r.requirements].filter(Boolean).join(" · "), to: "/dashboard/operations", rowId: r.id,
+        sub: [r.branch, [r.machine, r.model].filter(Boolean).join(" "), r.requirements].filter(Boolean).join(" · "), to: `/dashboard/operations?job=${r.id}`, rowId: r.id,
       });
       for (const r of onsite) if (isMine(r.technician, name)) {
         const unrecorded = r.status === "완료";

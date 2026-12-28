@@ -120,6 +120,8 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       { key: "manage_quotes", label: "견적서 작성·수정", requires: "view_quotes", hint: "견적서 작성·수정" },
       { key: "view_assets", label: "자산 조회", hint: "회사 자산 목록을 봐요" },
       { key: "manage_assets", label: "자산 등록·수정", requires: "view_assets", hint: "자산 등록·수정" },
+      { key: "view_documents", label: "문서함 조회", hint: "계약서·보험증권·등록증과 안전교육 기록을 봐요 (직원 서류는 관리자만)" },
+      { key: "manage_documents", label: "문서함 넣기·고치기", requires: "view_documents", hint: "서류 올리기, 새 서류로 바꾸기, 안전교육 적기와 서명받기" },
     ],
   },
   {

@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
-import { BookOpen, Building2, CalendarClock, CheckCircle2, ChevronRight, FileSpreadsheet, FileText, Lock, Package, Play, Percent } from "lucide-react";
+import { BookOpen, Building2, CalendarClock, CheckCircle2, ChevronRight, FileSpreadsheet, FileText, Lock, Package, PackageCheck, Play, Percent, TrendingUp } from "lucide-react";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Section } from "@/components/accounting/AccParts";
@@ -88,6 +88,7 @@ function Unsettled() {
 }
 
 const TABLES = [
+  { to: "profit", t: "월 손익", s: "얼마 벌었나", icon: TrendingUp }, { to: "pack", t: "세무사 꾸러미", s: "한꺼번에 받기", icon: PackageCheck },
   { to: "vat", t: "부가세 집계", s: "매출·매입 부가세", icon: Percent }, { to: "invoice", t: "계산서", s: "홈택스 엑셀 올리기", icon: FileText },
   { to: "calendar", t: "세무 달력", s: "신고·납부 기한", icon: CalendarClock }, { to: "company", t: "사업자별", s: "매출·매입 나누기", icon: Building2 },
   { to: "stock", t: "재고 수불부", s: "기말 재고 금액", icon: Package }, { to: "export", t: "세무사 자료", s: "더존 엑셀", icon: FileSpreadsheet }, { to: "close", t: "월마감", s: "지난달 잠그기", icon: Lock }, { to: "farm", t: "영세율·농민", s: "농민 확인", icon: BookOpen },

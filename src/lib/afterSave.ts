@@ -3,13 +3,14 @@
  * 추측하지 않는다: 원장 줄이 실제로 있을 때만 「적혔어요」라고 하고, 없으면 왜 없는지 말한다.
  */
 import { josa } from "@/lib/josa";
+import { missingText, type MissingCode } from "@/lib/saveKey";
 
 export type SavedInput =
   | { kind: "machine_sale"; machineId: string; tradeInId?: string | null }
   | { kind: "machine_return"; machineId: string }
   | { kind: "machine_in"; id: string; from: "new" | "trade_in" }
-  | { kind: "repair"; id: string }
-  | { kind: "part_sale"; id: string }
+  | { kind: "repair"; id: string; missing?: MissingCode[] }
+  | { kind: "part_sale"; id: string; missing?: MissingCode[] }
   | { kind: "payment"; customerId: string; customerName: string; amount: number; discount: number }
   | { kind: "purchase"; id: string }
   | { kind: "parts_received"; receiptId: string; branch: string; lines: number; qty: number; left: number };
@@ -33,11 +34,11 @@ export type LedgerFact = {
 export type Common = { ledger: LedgerFact | null; balance: number | null; switchDate: string | null };
 
 export type SavedFacts =
-  | (Common & { kind: "machine_sale"; machineId: string; model: string; buyerId: string | null; buyerName: string | null; price: number; date: string; firstService: boolean; units: string[]; tradeIn: { id: string; model: string; price: number } | null })
+  | (Common & { kind: "machine_sale"; machineId: string; model: string; buyerId: string | null; buyerName: string | null; price: number; date: string; firstService: boolean; /** 본기계라 인수증·신고 같은 마무리가 있다 */ closing?: boolean; units: string[]; tradeIn: { id: string; model: string; price: number } | null })
   | (Common & { kind: "machine_return"; machineId: string; model: string; customerId: string | null; customerName: string | null; refund: number; date: string; used: boolean; tradeBack: string[] })
   | { kind: "machine_in"; id: string; model: string; from: "new" | "trade_in"; used: boolean; repairs: number; /** 중고 인수: 전 주인, 보상 중고로 이은 판매의 기계 */ owner?: string | null; soldModel?: string | null }
-  | (Common & { kind: "repair"; id: string; machineId: string | null; model: string; ownerId: string | null; ownerName: string | null; date: string; total: number; free: boolean; stock: boolean; parts: { branch: string; kinds: number }[]; paid: number })
-  | (Common & { kind: "part_sale"; id: string; customerId: string | null; buyerName: string | null; branch: string; date: string; qty: number; total: number; paid: number })
+  | (Common & { kind: "repair"; id: string; machineId: string | null; model: string; ownerId: string | null; ownerName: string | null; date: string; total: number; free: boolean; stock: boolean; parts: { branch: string; kinds: number }[]; paid: number; /** 재고 목록에 없어 숫자가 안 바뀐 번호 */ missing?: MissingCode[] })
+  | (Common & { kind: "part_sale"; id: string; customerId: string | null; buyerName: string | null; branch: string; date: string; qty: number; total: number; paid: number; missing?: MissingCode[] })
   | { kind: "payment"; customerId: string; customerName: string; amount: number; discount: number; balance: number | null }
   | { kind: "purchase"; id: string; vendor: string; total: number; credit: boolean; method: string; branch: string | null; parts: number; units: number }
   | { kind: "parts_received"; branch: string; lines: number; qty: number; left: number };
@@ -61,6 +62,8 @@ const todo = (text: string): SavedLine => ({ tone: "todo", text });
 const note = (text: string): SavedLine => ({ tone: "note", text });
 const ledgerPath = (id: string) => `/customers/${id}#customer-ledger`;
 const payPath = (id: string) => `/receivables?pay=${id}`;
+
+const missingLines = (m: MissingCode[] | undefined): SavedLine[] => (m?.length ? [todo(`${missingText(m)}. 부품관리에서 번호를 확인해 주세요`)] : []);
 
 /** 원장 줄: 적혔으면 금액, 안 적혔으면 그 이유 */
 function ledgerLines(c: Common, date: string, amount: number, who: string | null, what: string): SavedLine[] {
@@ -99,10 +102,11 @@ export function savedView(f: SavedFacts, can: SavedCan): SavedView {
         balance: balanceOf(f),
         next: [
           ...act(can.money && f.ledger && !f.ledger.walkin && (f.balance ?? 0) > 0, "받은 돈 넣기", payPath(f.buyerId ?? f.ledger?.accountId ?? "")),
+          ...act(can.machines && f.closing, "판매 마무리 이어서 하기", `/machines/${f.machineId}?closing=1`),
           ...act(f.tradeIn && can.machines, "받은 중고 사진·가격 넣기", `/used-machines?machine=${f.tradeIn?.id}`),
           ...act(f.buyerId, "거래 원장 보기", ledgerPath(f.ledger?.accountId ?? f.buyerId!)),
           ...act(!buyer, "기계 보기", `/machines/${f.machineId}`),
-        ].slice(0, 3),
+        ].slice(0, 4),
         ...(can.machines ? { undo: { label: "잘못 눌렀어요 · 판매 취소", to: `/machines/${f.machineId}?cancelsale=1` } } : {}),
       };
     }
@@ -142,7 +146,8 @@ export function savedView(f: SavedFacts, can: SavedCan): SavedView {
       return {
         title: `${f.model} 수리를 남겼어요`,
         lines: [
-          ...(kinds ? [done(`쓴 부품 ${kinds}가지가 재고에서 빠졌어요 (${f.parts.map((p) => `${p.branch} ${p.kinds}`).join(" · ")})`)] : [note("쓴 부품을 안 적어서 재고는 그대로예요")]),
+          ...(kinds ? [done(`쓴 부품 ${kinds}가지가 재고에서 빠졌어요 (${f.parts.map((p) => `${p.branch} ${p.kinds}`).join(" · ")})`)] : f.missing?.length ? [] : [note("쓴 부품을 안 적어서 재고는 그대로예요")]),
+          ...missingLines(f.missing),
           ...(f.stock ? [done("우리 재고 기계라 손님 청구 없이 기계 원가에 더해졌어요")]
             : f.free ? [done("무상(서비스)이라 손님이 낼 돈은 0원이에요")]
             : ledgerLines(f, f.date, f.total, f.ownerName, "수리비")),
@@ -162,7 +167,8 @@ export function savedView(f: SavedFacts, can: SavedCan): SavedView {
       return {
         title: "부품 판매를 저장했어요",
         lines: [
-          done(`${f.branch} 재고에서 부품 ${f.qty}개가 빠졌어요`),
+          ...(f.qty > 0 || !f.missing?.length ? [done(`${f.branch} 재고에서 부품 ${f.qty}개가 빠졌어요`)] : []),
+          ...missingLines(f.missing),
           ...(f.customerId || f.ledger?.walkin ? ledgerLines(f, f.date, f.total, f.buyerName, "부품값")
             : [note(rest > 0 ? "등록한 손님이 아니라 거래 원장에는 안 적혔어요. 외상이면 손님을 등록해서 적는 게 안전해요" : "지나가는 손님이라 거래 원장에는 안 적혔어요")]),
           ...(f.paid > 0 ? [done(`받은 돈 ${won(f.paid)}도 적혔어요`)] : []),

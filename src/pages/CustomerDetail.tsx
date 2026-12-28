@@ -13,7 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { OtherMachineBadge } from "@/components/StatusBadge";
 import { isOtherMachine } from "@/lib/otherMachine";
 import { formatPrice, formatDate } from "@/lib/formatters";
-import { ArrowLeft, ChevronDown, ChevronRight, Pencil, UserCheck, FolderOpen, Plus, Trash2, ExternalLink, History, Wallet, ShoppingCart, Phone, MapPin, Tractor, Handshake, MoreHorizontal, Combine, Users } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, Pencil, UserCheck, FolderOpen, Plus, Trash2, ExternalLink, History, Wallet, ShoppingCart, Phone, MapPin, Tractor, Handshake, MoreHorizontal, Combine, Users, FileSignature } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -345,18 +345,17 @@ export default function CustomerDetail() {
               <Button variant="outline" className="h-11 w-11 p-0 rounded-xl" onClick={() => setEditOpen(true)} aria-label="고객 정보 수정" title="수정">
                 <Pencil className="h-4 w-4" />
               </Button>
-              {isAdmin && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="outline" className="h-11 w-11 p-0 rounded-xl" aria-label="고객 메뉴" title="더 보기">
-                      <MoreHorizontal className="h-4 w-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-52">
-                    <DropdownMenuItem onSelect={() => setMergeOpen(true)}><Combine className="h-4 w-4 mr-2" />다른 고객과 합치기</DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" className="h-11 w-11 p-0 rounded-xl" aria-label="고객 메뉴" title="더 보기">
+                    <MoreHorizontal className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-60">
+                  <DropdownMenuItem asChild><Link to={`/documents?tab=sign&customer=${customer.id}`}><FileSignature className="h-4 w-4 mr-2" />보관증·계약서 (서명 문서)</Link></DropdownMenuItem>
+                  {isAdmin && <DropdownMenuItem onSelect={() => setMergeOpen(true)}><Combine className="h-4 w-4 mr-2" />다른 고객과 합치기</DropdownMenuItem>}
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
           <div className="grid gap-2 lg:grid-cols-3 mt-4">
