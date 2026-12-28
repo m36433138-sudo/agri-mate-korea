@@ -4,12 +4,15 @@ import { asTaxType, TAX_TYPE_LABEL, TAX_TYPES, type TaxType } from "@/lib/taxTyp
  * 세무·마감 「부가세 집계」 (vat_summary RPC, migration 0101).
  * 매출: 장부 전환일 전은 천년경영 신천년, 뒤는 CSGM 장부(book 'app'). 과세 구분은 줄마다 (천년경영 줄은 부가세가 있으면 과세).
  * 매입: 매입관리 전표 (반품은 빼기). 지출: 매입 전표에 딸리지 않은 지출의 부가세 칸.
+ * 매입세액은 세금계산서를 받았거나 카드로 산 매입만 넣는다(deduct). 계산서가 아직 없는 매입의 부가세는 따로 보여 준다(pendingVat).
  * 입금 할인은 매출에서 빼지 않고 참고로만 보여 준다 (원장 끝전 정리·조정이 섞여 있어서).
  */
 
 export type VatSalesRow = { ym: string; src: "mj" | "app"; tax_type: string; n: number; supply: number; vat: number; total: number };
 export type VatDiscountRow = { ym: string; src: "mj" | "app"; n: number; amount: number };
-export type VatPurchaseRow = { ym: string; invoice: boolean; is_return: boolean; n: number; supply: number; vat: number; total: number; n_no_vat: number };
+/** deduct = 계산서를 받았거나 카드로 산 것 (0142 전 서버는 안 보내므로 계산서 표시로 본다) */
+export type VatPurchaseRow = { ym: string; invoice: boolean; deduct?: boolean; is_return: boolean; n: number; supply: number; vat: number; total: number; n_no_vat: number };
+export const isDeductible = (r: Pick<VatPurchaseRow, "invoice" | "deduct">) => r.deduct ?? r.invoice;
 export type VatExpenseRow = { ym: string; n: number; amount: number; vat: number; n_no_vat: number };
 export type VatSummaryData = {
   switch_date: string;
@@ -72,14 +75,15 @@ export type VatSummary = {
   salesAll: Amt;
   salesBySrc: { mj: Amt; app: Amt };
   discounts: { mj: number; app: number; n: number };
-  purchases: { invoice: Amt; noInvoice: Amt; returns: Amt; net: Amt; nNoVat: number };
+  /** deduct 계산서·카드로 산 매입, pending 아직 계산서가 없는 매입 (둘 다 반품 빼기 전), returns 반품 전체 */
+  purchases: { deduct: Amt; pending: Amt; returns: Amt; net: Amt; nNoVat: number };
   expenses: { n: number; amount: number; vat: number; nNoVat: number };
   /** 매출세액 (과세 매출의 부가세) */
   outputVat: number;
-  /** 매입세액 (매입 − 반품 + 지출 부가세) */
+  /** 매입세액: 계산서·카드로 산 매입 − 그 반품 + 지출 부가세 */
   inputVat: number;
-  /** 계산서 받음으로 표시된 매입 부가세 + 지출 부가세 */
-  inputVatInvoice: number;
+  /** 아직 계산서가 없어 매입세액에 안 넣은 부가세 (그 반품은 뺌) */
+  pendingVat: number;
   /** 예상 납부세액 = 매출세액 − 매입세액 (음수면 환급) */
   payable: number;
   customers: Record<TaxType, number>;
@@ -97,46 +101,47 @@ export function summarize(d: VatSummaryData | null | undefined): VatSummary {
   const discounts = { mj: 0, app: 0, n: 0 };
   for (const r of d?.discounts ?? []) { discounts[r.src === "app" ? "app" : "mj"] += num(r.amount); discounts.n += num(r.n); }
 
-  const invoice = zero(), noInvoice = zero(), returns = zero(), net = zero();
-  let nNoVat = 0;
+  const deduct = zero(), pending = zero(), returns = zero(), net = zero();
+  let nNoVat = 0, deductVat = 0, pendingVat = 0;
   for (const r of d?.purchases ?? []) {
     nNoVat += num(r.n_no_vat);
+    const v = (r.is_return ? -1 : 1) * num(r.vat);
+    if (isDeductible(r)) deductVat += v; else pendingVat += v;
     if (r.is_return) { add(returns, r); add(net, { ...r, n: 0 }, -1); continue; }
-    add(r.invoice ? invoice : noInvoice, r);
+    add(isDeductible(r) ? deduct : pending, r);
     add(net, r);
   }
-  net.n = invoice.n + noInvoice.n;
+  net.n = deduct.n + pending.n;
 
   const expenses = { n: 0, amount: 0, vat: 0, nNoVat: 0 };
   for (const r of d?.expenses ?? []) {
     expenses.n += num(r.n); expenses.amount += num(r.amount); expenses.vat += num(r.vat); expenses.nNoVat += num(r.n_no_vat);
   }
 
-  const invoiceReturnVat = (d?.purchases ?? []).filter((r) => r.is_return && r.invoice).reduce((s, r) => s + num(r.vat), 0);
   const outputVat = sales.과세.vat;
-  const inputVat = net.vat + expenses.vat;
-  const inputVatInvoice = invoice.vat - invoiceReturnVat + expenses.vat;
+  const inputVat = deductVat + expenses.vat;
   const customers = { 과세: 0, 영세: 0, 면세: 0 } as Record<TaxType, number>;
   for (const [k, v] of Object.entries(d?.customers ?? {})) customers[asTaxType(k)] += num(v);
 
   return {
     sales, salesAll, salesBySrc, discounts,
-    purchases: { invoice, noInvoice, returns, net, nNoVat },
-    expenses, outputVat, inputVat, inputVatInvoice, payable: outputVat - inputVat, customers,
+    purchases: { deduct, pending, returns, net, nNoVat },
+    expenses, outputVat, inputVat, pendingVat, payable: outputVat - inputVat, customers,
   };
 }
 
 export type VatMonth = {
   ym: string;
   salesSupply: number; salesVat: number; zeroSales: number; exemptSales: number;
-  purchaseSupply: number; purchaseVat: number; expenseVat: number; payable: number;
+  /** purchaseVat 는 공제되는 것(계산서·카드)만, pendingVat 는 아직 계산서가 없는 것 */
+  purchaseSupply: number; purchaseVat: number; pendingVat: number; expenseVat: number; payable: number;
 };
 
 /** 달마다 한 줄 (기간 안 모든 달, 기록 없는 달은 0) */
 export function vatMonthly(d: VatSummaryData | null | undefined, from: string, to: string): VatMonth[] {
   const map = new Map<string, VatMonth>();
   for (const ym of monthsBetween(from, to)) {
-    map.set(ym, { ym, salesSupply: 0, salesVat: 0, zeroSales: 0, exemptSales: 0, purchaseSupply: 0, purchaseVat: 0, expenseVat: 0, payable: 0 });
+    map.set(ym, { ym, salesSupply: 0, salesVat: 0, zeroSales: 0, exemptSales: 0, purchaseSupply: 0, purchaseVat: 0, pendingVat: 0, expenseVat: 0, payable: 0 });
   }
   const at = (ym: string) => map.get(ym);
   for (const r of d?.sales ?? []) {
@@ -149,7 +154,8 @@ export function vatMonthly(d: VatSummaryData | null | undefined, from: string, t
   for (const r of d?.purchases ?? []) {
     const m = at(r.ym); if (!m) continue;
     const sign = r.is_return ? -1 : 1;
-    m.purchaseSupply += sign * num(r.supply); m.purchaseVat += sign * num(r.vat);
+    m.purchaseSupply += sign * num(r.supply);
+    if (isDeductible(r)) m.purchaseVat += sign * num(r.vat); else m.pendingVat += sign * num(r.vat);
   }
   for (const r of d?.expenses ?? []) { const m = at(r.ym); if (m) m.expenseVat += num(r.vat); }
   for (const m of map.values()) m.payable = m.salesVat - m.purchaseVat - m.expenseVat;
@@ -163,13 +169,14 @@ export function summarySheetRows(s: VatSummary) {
   return [
     ...TAX_TYPES.map((t) => row(`매출 ${TAX_TYPE_LABEL[t]}`, s.sales[t])),
     row("매출 합계", s.salesAll, `천년경영 ${s.salesBySrc.mj.total} · CSGM ${s.salesBySrc.app.total}`),
-    row("매입 (계산서 받음 표시)", s.purchases.invoice),
-    row("매입 (표시 안 됨)", s.purchases.noInvoice, s.purchases.nNoVat ? `부가세 안 적힌 전표 ${s.purchases.nNoVat}건` : ""),
+    row("매입 (계산서 받음·카드)", s.purchases.deduct),
+    row("매입 (아직 계산서가 없는 것)", s.purchases.pending, s.purchases.nNoVat ? `부가세 안 적힌 전표 ${s.purchases.nNoVat}건` : ""),
     row("매입 반품 (빼기)", s.purchases.returns),
     { 구분: "지출 (매입 전표 밖)", 건수: s.expenses.n, 공급가액: s.expenses.amount - s.expenses.vat, 세액: s.expenses.vat, 합계: s.expenses.amount, 메모: s.expenses.nNoVat ? `부가세 안 적힌 지출 ${s.expenses.nNoVat}건` : "" },
     { 구분: "입금 할인 (참고)", 건수: s.discounts.n, 공급가액: "", 세액: "", 합계: s.discounts.mj + s.discounts.app, 메모: "매출에서 빼지 않음" },
     { 구분: "매출세액", 건수: "", 공급가액: "", 세액: s.outputVat, 합계: "", 메모: "" },
-    { 구분: "매입세액", 건수: "", 공급가액: "", 세액: s.inputVat, 합계: "", 메모: `계산서 받음 표시만 ${s.inputVatInvoice}` },
+    { 구분: "매입세액", 건수: "", 공급가액: "", 세액: s.inputVat, 합계: "", 메모: "계산서 받음·카드 매입 − 그 반품 + 지출 부가세" },
+    { 구분: "아직 계산서가 없는 부가세", 건수: "", 공급가액: "", 세액: s.pendingVat, 합계: "", 메모: "매입세액에 안 넣음" },
     { 구분: "예상 납부세액", 건수: "", 공급가액: "", 세액: s.payable, 합계: "", 메모: "세무사 확인 전 참고값" },
   ];
 }
@@ -177,6 +184,6 @@ export function summarySheetRows(s: VatSummary) {
 export function monthlySheetRows(rows: VatMonth[]) {
   return rows.map((m) => ({
     달: m.ym, "과세 매출 공급가": m.salesSupply, 매출세액: m.salesVat, "영세율 매출": m.zeroSales, "면세 매출": m.exemptSales,
-    "매입 공급가": m.purchaseSupply, "매입 부가세": m.purchaseVat, "지출 부가세": m.expenseVat, "예상 납부세액": m.payable,
+    "매입 공급가": m.purchaseSupply, "매입 부가세 (계산서·카드)": m.purchaseVat, "아직 계산서 없는 부가세": m.pendingVat, "지출 부가세": m.expenseVat, "예상 납부세액": m.payable,
   }));
 }
