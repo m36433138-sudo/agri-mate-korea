@@ -32,6 +32,7 @@ export const PURCHASE_SECTIONS: SectionGroup[] = [
 export const RECEIVABLE_SECTIONS: SectionGroup[] = [
   single("app", "미수금", "외상 받을 돈"),
   { id: "in", label: "입금·약속", tabs: [{ value: "payments", label: "입금 내역", also: "입금전표" }, { value: "promise", label: "입금 약속" }, { value: "advance", label: "맡아 둔 계약금", also: "선수금" }] },
+  single("limits", "못 받은 돈 정리", "시효 독촉 문자 내용증명 잔액 확인서"),
   { id: "check", label: "장부 점검", tabs: [{ value: "mj", label: "천년경영 비교", also: "미수 비교" }, { value: "overlap", label: "겹침 검토", also: "두 번 잡힌 거래" }] },
 ];
 
@@ -39,7 +40,10 @@ export const HR_SECTIONS: SectionGroup[] = [
   single("people", "직원", "인사카드"),
   { id: "leave", label: "휴가", tabs: [{ value: "leave", label: "휴가 승인", also: "연차" }, { value: "calendar", label: "휴가 달력" }] },
   { id: "attendance", label: "근태", tabs: [{ value: "fingerprint", label: "지문 근태", also: "연장 계산 출퇴근 도장" }, { value: "attendance", label: "근태 현황", also: "지각 조퇴" }, { value: "workclose", label: "근태 확정", also: "달 마감 급여 시간" }] },
+  { id: "papers", label: "서류", tabs: [{ value: "papers", label: "직원 서류", also: "근로계약서 동의서 자격증" }, { value: "moves", label: "입사·퇴사", also: "새 직원 그만두는 직원 4대보험 신고" }, { value: "safety", label: "안전교육", also: "정기교육 성희롱 예방 법정교육 서명" }] },
 ];
+
+export const DOC_SECTIONS: SectionGroup[] = [single("sign", "서명 문서", "보관증 인수증 동의서 매매계약서 근로계약서"), single("box", "보관함", "계약서 보험증권 허가증 만기")];
 
 export const BANK_SECTIONS: SectionGroup[] = [
   single("out", "출금 정리"), single("tx", "거래 내역", "통장 입출금"), single("cash", "현금", "현금 출납부"), single("loan", "대출", "이자 만기"),
@@ -50,6 +54,7 @@ export const ACCOUNTING_SECTIONS: SectionGroup[] = [
   { id: "vatgroup", label: "부가세", tabs: [{ value: "vat", label: "집계", also: "부가세 집계 신고 예상" }, { value: "invoice", label: "계산서", also: "세금계산서 홈택스" }, { value: "farm", label: "영세율·농민", also: "농민 확인 농업경영체 영세율" }, { value: "deduct", label: "지출 공제", also: "증빙 접대 승용차 불공제" }] },
   single("company", "사업자", "사업자별 나누기 어느 사업자"),
   { id: "books", label: "장부", tabs: [{ value: "close", label: "월마감", also: "마감 잠금" }, { value: "stock", label: "수불부", also: "재고 수불부 기말 재고" }, { value: "export", label: "세무사 자료", also: "더존 전표 분개" }] },
+  { id: "result", label: "손익·전표", tabs: [{ value: "profit", label: "월 손익", also: "번 돈 이익 매출총이익 손익계산서" }, { value: "vouchers", label: "전표", also: "분개 정정 전표 저장된 전표" }, { value: "assets", label: "장부 자산", also: "고정자산 감가상각 내용연수" }, { value: "pack", label: "세무사 꾸러미", also: "세무사 보내기 묶음 자료" }] },
 ];
 
 export const PAYROLL_SECTIONS: SectionGroup[] = [
@@ -91,7 +96,7 @@ type MenuItem = { title: string; url: string; short?: string };
 type MenuGroup = { label: string; hubs: { title: string; tabs: MenuItem[] }[] };
 
 const PAGE_SECTIONS: Record<string, SectionGroup[]> = {
-  "/parts": PART_SECTIONS, "/purchases": PURCHASE_SECTIONS, "/receivables": RECEIVABLE_SECTIONS, "/hr": HR_SECTIONS, "/payroll": PAYROLL_SECTIONS, "/my-pay": MY_PAY_SECTIONS,
+  "/parts": PART_SECTIONS, "/purchases": PURCHASE_SECTIONS, "/receivables": RECEIVABLE_SECTIONS, "/hr": HR_SECTIONS, "/documents": DOC_SECTIONS, "/payroll": PAYROLL_SECTIONS, "/my-pay": MY_PAY_SECTIONS,
   "/bank": BANK_SECTIONS, "/accounting": ACCOUNTING_SECTIONS, "/assets": ASSET_SECTIONS, "/users": USER_SECTIONS, "/workspace": WORK_SECTIONS,
 };
 

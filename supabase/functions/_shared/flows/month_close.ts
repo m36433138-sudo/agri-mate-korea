@@ -20,7 +20,7 @@ export const monthClose: Flow = {
       },
       ask: "마감하면 그달 금액과 날짜를 고칠 수 없어요. 지금 잠가도 되나요?", undo: "세무·마감 「월마감」에서 이유를 적고 다시 열어요" },
     { key: "send", kind: "outside", title: "세무사에게 보내기", button: "보냈어요", dateLabel: "보낸 날",
-      ready: () => "세무사 자료 화면에서 엑셀을 받아 보내면 돼요",
-      go: { label: "세무사 자료 받기", url: "/accounting?tab=export" }, undo: "「확인 풀기」로 다시 적을 수 있어요" },
+      ready: () => "세무사 꾸러미를 받아 보내면 돼요",
+      go: { label: "세무사 꾸러미 받기", url: "/accounting?tab=pack" }, undo: "「확인 풀기」로 다시 적을 수 있어요" },
   ],
 };

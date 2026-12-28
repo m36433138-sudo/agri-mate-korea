@@ -1,3 +1,5 @@
+import { callRpc } from "@/lib/callRpc";
+import { saveErrorText, saveErrorTitle, useEditKey, useSaveKey } from "@/lib/saveKey";
 import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -82,6 +84,8 @@ export default function PartProcurement() {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(emptyForm());
+  const saveKey = useSaveKey(open);
+  const editKey = useEditKey();
 
   const { data: orders = [], isLoading } = useQuery({
     queryKey: ["part_orders"],
@@ -139,28 +143,17 @@ export default function PartProcurement() {
         notes: form.notes || null,
       };
 
-      let orderId = form.id;
-      if (orderId) {
-        const { error } = await (supabase as any).from("part_orders").update(payload).eq("id", orderId);
-        if (error) throw error;
-        const { error: delErr } = await (supabase as any).from("part_order_items").delete().eq("order_id", orderId);
-        if (delErr) throw delErr;
-      } else {
-        const { data, error } = await (supabase as any).from("part_orders").insert(payload).select("id").single();
-        if (error) throw error;
-        orderId = data.id;
-      }
-
-      const rows = validItems.map((i) => ({
-        order_id: orderId,
+      const items = validItems.map((i) => ({
         part_code: i.part_code || null,
         part_name: i.part_name.trim(),
         quantity: Number(i.quantity) || 1,
-        unit_price: i.unit_price == null || (i.unit_price as any) === "" ? null : Number(i.unit_price),
+        unit_price: i.unit_price == null || (i.unit_price as unknown) === "" ? null : Number(i.unit_price),
         notes: i.notes || null,
       }));
-      const { error: itemErr } = await (supabase as any).from("part_order_items").insert(rows);
-      if (itemErr) throw itemErr;
+      // 주문과 부품 줄을 한 거래로 (0156): 줄이 거절되면 고치던 주문의 원래 줄이 그대로 남는다
+      const body = { id: form.id ?? null, order: payload, items };
+      await callRpc("save_part_order", { p: { client_key: form.id ? editKey(body) : saveKey.get(), ...body } });
+      editKey.done();
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["part_orders"] });
@@ -168,7 +161,7 @@ export default function PartProcurement() {
       setForm(emptyForm());
       toast({ title: "저장되었습니다." });
     },
-    onError: (e: any) => toast({ title: "오류", description: e.message, variant: "destructive" }),
+    onError: (e) => toast({ title: saveErrorTitle(e), description: saveErrorText(e), variant: "destructive" }),
   });
 
   const changeStatus = useMutation({

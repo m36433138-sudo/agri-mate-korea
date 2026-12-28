@@ -22,6 +22,13 @@ import { LeaveBalanceCard, LeaveCalendar, LeaveRequestDialog, StatusBadge, perio
 import { Check, Download, Loader2, Plane, Plus, Trash2, UserRound, X, Fingerprint } from "lucide-react";
 import FingerprintAttendance from "@/components/hr/FingerprintAttendance";
 import { WorkClose } from "@/components/payroll/WorkClose";
+import { MovesTab } from "@/components/hr/MovesTab";
+import { PapersTab } from "@/components/hr/PapersTab";
+import { SafetyTab } from "@/components/hr/SafetyTab";
+import { invalidateDocs } from "@/components/docs/docsData";
+import { useCompanies } from "@/components/print/CompanyPicker";
+import { useOpenParam } from "@/hooks/useOpenParam";
+import { useQueryClient } from "@tanstack/react-query";
 
 const EMPLOYMENT = ["정규직", "계약직", "파트타임", "일용직", "수습"];
 const TEAMS = ["사무팀", "기사팀", "영업팀"];
@@ -42,6 +49,9 @@ export default function HRPage() {
         : tab === "attendance" ? <Attendance onOpenFingerprint={() => setParams({ tab: "fingerprint" }, { replace: true })} />
         : tab === "fingerprint" ? <FingerprintAttendance />
         : tab === "workclose" ? <WorkClose />
+        : tab === "papers" ? <PapersTab />
+        : tab === "moves" ? <MovesTab openId={params.get("move")} />
+        : tab === "safety" ? <SafetyTab />
         : <People />}
     </div>
   );
@@ -55,6 +65,8 @@ function People() {
   const { data: adjs = [] } = useLeaveAdjustments();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<HrEmployee | null>(null);
+  // ?person=: 직원 서류·입사 순서에서 「인사카드 열기」
+  useOpenParam("person", emps.length > 0, (id) => { const e = emps.find((x) => x.id === id); if (e) setOpen(e); });
   const today = kstDate();
   const shown = emps.filter((e) => !q.trim() || [e.name, e.team, e.position, e.phone].some((v) => (v ?? "").includes(q.trim())));
   const missingJoin = emps.filter((e) => e.is_active && !e.join_date).length;
@@ -103,6 +115,8 @@ function People() {
 function EmployeeDialog({ emp, onClose }: { emp: HrEmployee; onClose: () => void }) {
   const { toast } = useToast();
   const save = useSaveEmployee();
+  const qc = useQueryClient();
+  const { data: companies = [] } = useCompanies(true);
   const [f, setF] = useState(emp);
   useEffect(() => setF(emp), [emp]);
   const { data: reqs = [] } = useLeaveRequests(emp.id);
@@ -118,10 +132,10 @@ function EmployeeDialog({ emp, onClose }: { emp: HrEmployee; onClose: () => void
 
   const submit = () => save.mutate({
     id: f.id, team: f.team, position: f.position, employment_type: f.employment_type, branch: f.branch, join_date: f.join_date || null,
-    birth_date: f.birth_date || null, phone: f.phone, emergency_contact: f.emergency_contact, address: f.address, notes: f.notes,
+    birth_date: f.birth_date || null, phone: f.phone, emergency_contact: f.emergency_contact, address: f.address, notes: f.notes, company_id: f.company_id,
     is_active: f.is_active, resigned_at: f.is_active ? null : (f.resigned_at || today),
   }, {
-    onSuccess: () => { toast({ title: `${f.name} 인사카드를 저장했어요` }); onClose(); },
+    onSuccess: () => { toast({ title: `${f.name} 인사카드를 저장했어요` }); invalidateDocs(qc); onClose(); },
     onError: (e: Error) => toast({ title: "저장하지 못했어요", description: e.message, variant: "destructive" }),
   });
 
@@ -149,6 +163,7 @@ function EmployeeDialog({ emp, onClose }: { emp: HrEmployee; onClose: () => void
             <div className="space-y-1.5 sm:col-span-2"><Label>팀</Label>{chip(TEAMS, "team")}</div>
             <div className="space-y-1.5 sm:col-span-2"><Label>고용 형태</Label>{chip(EMPLOYMENT, "employment_type")}</div>
             <div className="space-y-1.5 sm:col-span-2"><Label>근무지</Label>{chip(["장흥", "강진"], "branch")}</div>
+            {companies.length > 0 && <div className="space-y-1.5 sm:col-span-2"><Label>소속 회사</Label><div className="flex flex-wrap gap-1.5">{companies.map((c) => <button key={c.id} type="button" onClick={() => setF({ ...f, company_id: f.company_id === c.id ? null : c.id })} className={cn("rounded-full border px-3 py-1 text-sm", f.company_id === c.id ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted")}>{c.company_name}</button>)}</div></div>}
             <div className="space-y-1.5"><Label>연락처</Label><Input value={f.phone ?? ""} onChange={set("phone")} inputMode="tel" /></div>
             <div className="space-y-1.5"><Label>비상연락처</Label><Input value={f.emergency_contact ?? ""} onChange={set("emergency_contact")} placeholder="예: 배우자 010-…" /></div>
             <div className="space-y-1.5"><Label>생년월일</Label><Input type="date" value={f.birth_date ?? ""} onChange={set("birth_date")} /></div>

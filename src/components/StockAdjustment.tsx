@@ -1,3 +1,5 @@
+import { callRpc } from "@/lib/callRpc";
+import { saveErrorText, saveErrorTitle, useEditKey, useSaveKey } from "@/lib/saveKey";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -233,6 +235,7 @@ function SingleAdjustDialog({ item, open, onOpenChange, branch }: {
   const qc = useQueryClient();
   const [newQty, setNewQty] = useState(String(item.quantity ?? 0));
   const [reason, setReason] = useState("");
+  const saveKey = useSaveKey(open);
 
   const prevQty = item.quantity ?? 0;
   const diff = (parseInt(newQty) || 0) - prevQty;
@@ -240,20 +243,8 @@ function SingleAdjustDialog({ item, open, onOpenChange, branch }: {
   const mutation = useMutation({
     mutationFn: async () => {
       const qty = parseInt(newQty) || 0;
-      // Update inventory
-      const { error: updErr } = await supabase.from("inventory").update({ quantity: qty }).eq("id", item.id);
-      if (updErr) throw updErr;
-      // Log adjustment
-      const { error: logErr } = await supabase.from("inventory_adjustments").insert({
-        branch,
-        part_code: item.part_code,
-        part_name: item.part_name,
-        previous_qty: prevQty,
-        new_qty: qty,
-        adjustment_qty: qty - prevQty,
-        reason: reason || null,
-      });
-      if (logErr) throw logErr;
+      // 수량과 조정 이력을 한 거래로 (0156). 그 사이 팔려서 수량이 달라졌으면 덮어쓰지 않고 알려 준다
+      await callRpc("adjust_stock", { p: { client_key: saveKey.get(), id: item.id, seen: prevQty, quantity: qty, reason: reason || null } });
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["inventory"] });
@@ -261,7 +252,7 @@ function SingleAdjustDialog({ item, open, onOpenChange, branch }: {
       toast({ title: "재고가 조정되었습니다." });
       onOpenChange(false);
     },
-    onError: (e: any) => toast({ title: "오류", description: e.message, variant: "destructive" }),
+    onError: (e) => { qc.invalidateQueries({ queryKey: ["inventory"] }); toast({ title: saveErrorTitle(e, "조정하지 못했어요"), description: saveErrorText(e), variant: "destructive" }); },
   });
 
   return (
@@ -311,6 +302,7 @@ function BulkAdjustDialog({ open, onOpenChange, branch }: {
   const [rows, setRows] = useState<any[]>([]);
   const [step, setStep] = useState<"upload" | "preview">("upload");
   const [reason, setReason] = useState("엑셀 일괄조정");
+  const saveKey = useEditKey();
 
   const warehouseCode = branch === "장흥" ? "00" : "01";
 
@@ -388,48 +380,16 @@ function BulkAdjustDialog({ open, onOpenChange, branch }: {
 
   const mutation = useMutation({
     mutationFn: async () => {
-      // Get current inventory for comparison
-      const { data: currentInv } = await supabase
-        .from("inventory")
-        .select("part_code, quantity")
-        .eq("branch", branch);
-
-      const currentMap = new Map<string, number>();
-      (currentInv || []).forEach((i: any) => currentMap.set(i.part_code, i.quantity ?? 0));
-
-      // Upsert inventory
-      const inserts = validRows.map((r) => ({
-        branch,
-        part_code: r.part_code,
-        part_name: r.part_name,
-        quantity: r.quantity,
-        location_main: r.location_main,
-        location_sub: r.location_sub,
-        purchase_price: r.purchase_price,
-        sales_price: r.sales_price,
-      }));
-
-      const { error } = await supabase.from("inventory").upsert(inserts, { onConflict: "branch,part_code" });
-      if (error) throw error;
-
-      // Log adjustments
-      const adjustments = validRows.map((r) => {
-        const prev = currentMap.get(r.part_code) ?? 0;
-        return {
-          branch,
-          part_code: r.part_code,
-          part_name: r.part_name,
-          previous_qty: prev,
-          new_qty: r.quantity,
-          adjustment_qty: r.quantity - prev,
-          reason: reason || "엑셀 일괄조정",
-        };
-      }).filter((a) => a.adjustment_qty !== 0);
-
-      if (adjustments.length > 0) {
-        const { error: logErr } = await supabase.from("inventory_adjustments").insert(adjustments);
-        if (logErr) console.error("Adjustment log error:", logErr);
-      }
+      // 수량·위치와 조정 이력을 한 거래로 (0156). 이전 수량은 DB가 저장하는 순간의 값을 적는다
+      const body = {
+        branch, reason: reason || "엑셀 일괄조정",
+        rows: validRows.map((r) => ({
+          part_code: r.part_code, part_name: r.part_name, quantity: r.quantity, location_main: r.location_main, location_sub: r.location_sub,
+          purchase_price: r.purchase_price, sales_price: r.sales_price,
+        })),
+      };
+      await callRpc("adjust_stock", { p: { client_key: saveKey(body), ...body } });
+      saveKey.done();
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["inventory"] });
@@ -437,7 +397,7 @@ function BulkAdjustDialog({ open, onOpenChange, branch }: {
       toast({ title: `${validRows.length}건 재고조정 완료` });
       handleClose();
     },
-    onError: (e: any) => toast({ title: "오류", description: e.message, variant: "destructive" }),
+    onError: (e) => toast({ title: saveErrorTitle(e, "조정하지 못했어요"), description: saveErrorText(e), variant: "destructive" }),
   });
 
   const handleClose = () => { onOpenChange(false); setRows([]); setStep("upload"); setReason("엑셀 일괄조정"); };

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -23,6 +23,7 @@ import { PageHeader, SectionNav } from "@/components/page/PageParts";
 import { ASSET_SECTIONS, validTab } from "@/lib/sectionTabs";
 import { cn } from "@/lib/utils";
 import { StaffPicker } from "@/components/StaffPicker";
+import { useUserRole } from "@/hooks/useUserRole";
 import {
   CYCLE_CHOICES, INSPECTION_TONE_STYLE, INSPECTION_TYPE, WINDOW_AFTER, WINDOW_BEFORE, addDays, addMonths,
   inInspectionWindow, inspectionStatus, localToday, needsAttention, nextDueBase, stageLabel, suggestNextDue,
@@ -1022,6 +1023,7 @@ function PropertiesTab() {
 // ══════════════════════════════════════════════════════════════
 
 export default function AssetsPage() {
+  const { hasPermission } = useUserRole();
   const [params, setParams] = useSearchParams();
   const tab = validTab(ASSET_SECTIONS, params.get("tab"));
   const changeTab = (v: string) => setParams(p => { const n = new URLSearchParams(p); n.set("tab", v); return n; }, { replace: true });
@@ -1030,6 +1032,7 @@ export default function AssetsPage() {
       <PageHeader title="자산관리" sub="회사 전자장비, 차량과 정기검사, 토지·부동산을 적어 둬요" />
       <SectionNav label="자산관리 화면" groups={ASSET_SECTIONS} value={tab} onChange={changeTab} />
       {tab === "vehicles" ? <VehiclesTab /> : tab === "properties" ? <PropertiesTab /> : <EquipmentTab />}
+      {hasPermission("view_accounting") && <Link to="/accounting?tab=assets" className="flex min-h-12 items-center text-sm text-primary underline-offset-2 hover:underline">감가상각은 세무·마감 「장부 자산」에서 해요</Link>}
     </div>
   );
 }

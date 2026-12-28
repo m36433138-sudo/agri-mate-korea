@@ -1,3 +1,5 @@
+import { callRpc } from "@/lib/callRpc";
+import { missingText, saveErrorText, saveErrorTitle, useSaveKey, type MissingCode } from "@/lib/saveKey";
 import { showAfterSave } from "@/lib/guideBus";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -135,31 +137,32 @@ export function PartSaleDialog({ open, onOpenChange, initialCustomer, onSaved }:
   const updateLine = (i: number, patch: Partial<PartSaleLine>) =>
     setLines((prev) => prev.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
 
+  const saveKey = useSaveKey(open);
   const save = useMutation({
     mutationFn: async () => {
-      const { data, error } = await (supabase as any).rpc("create_part_sale", {
-        _sale: {
+      return callRpc<{ id: string; missing: MissingCode[] }>("save_part_sale", { p: {
+        client_key: saveKey.get(),
+        sale: {
           sale_date: saleDate, branch, customer_id: customerId,
           buyer_name: customerId ? null : buyerName, buyer_phone: buyerPhone || null,
           discount: discountNum, payment_mode: mode, paid_amount: mode === "partial" ? partialNum : null,
           payment_method: mode === "unpaid" ? null : method, notes: notes || null,
         },
-        _items: lines.map((l) => ({
+        items: lines.map((l) => ({
           part_code: l.part_code.trim(), part_name: l.part_name, quantity: l.quantity, unit_price: Math.round(l.unit_price),
         })),
-      });
-      if (error) throw error;
-      return data as string;
+      } });
     },
-    onSuccess: (id) => {
+    onSuccess: ({ id, missing }) => {
       ["part-sales", "customer-part-sales", "finance", "customer-receivables", "inventory", "part-sale-inventory"].forEach((k) =>
         qc.invalidateQueries({ queryKey: [k] }));
-      const told = shortages.length === 0 && showAfterSave({ kind: "part_sale", id });
+      const told = shortages.length === 0 && showAfterSave({ kind: "part_sale", id, missing });
       if (!told) toast({
         title: "부품 판매가 저장됐어요",
         description: [
           `${branch} 재고에서 ${lines.reduce((s, l) => s + l.quantity, 0)}개 차감`,
           totals.receivable > 0 ? `미수금 ${formatPrice(totals.receivable)} 등록` : null,
+          missing.length > 0 ? missingText(missing) : null,
           shortages.length > 0 ? `재고 부족(마이너스) ${shortages.length}종 확인 필요` : null,
         ].filter(Boolean).join(" · "),
         variant: shortages.length > 0 ? "destructive" : undefined,
@@ -167,7 +170,7 @@ export function PartSaleDialog({ open, onOpenChange, initialCustomer, onSaved }:
       onSaved?.(id);
       onOpenChange(false);
     },
-    onError: (e: any) => toast({ title: "저장하지 못했어요", description: e.message, variant: "destructive" }),
+    onError: (e) => toast({ title: saveErrorTitle(e), description: saveErrorText(e), variant: "destructive" }),
   });
 
   return (

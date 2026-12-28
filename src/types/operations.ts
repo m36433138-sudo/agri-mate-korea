@@ -39,6 +39,18 @@ export interface SheetRow {
   _buyerId?: string;
   _buyerName?: string;
   _buyerPhone?: string;
+  /** 앱 전용 「작업 챙기기」: 약속한 날 · 하는 날 · 진단 · 예상 금액과 손님 답 · 손님께 알린 것 (lib/boardJob.ts) */
+  _promisedOn?: string;
+  _planOn?: string;
+  _diagnosis?: string;
+  _quoteAmount?: number;
+  _consent?: "동의" | "안 함";
+  _consentHow?: string;
+  _consentAt?: string;
+  _consentBy?: string;
+  _toldWhat?: string;
+  _toldAt?: string;
+  _toldBy?: string;
 }
 
 export type OperationStatus = "입고대기" | "수리대기" | "수리중" | "수리완료" | "출고대기" | "보류";

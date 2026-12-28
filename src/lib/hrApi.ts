@@ -11,9 +11,9 @@ import type { FpFix } from "@/lib/fingerprintAttendance";
 export type HrEmployee = {
   id: string; name: string; team: string | null; position: string | null; employment_type: string | null; branch: string | null;
   join_date: string | null; birth_date: string | null; phone: string | null; emergency_contact: string | null; address: string | null;
-  notes: string | null; user_id: string | null; is_active: boolean | null; resigned_at: string | null;
+  notes: string | null; user_id: string | null; is_active: boolean | null; resigned_at: string | null; company_id: string | null;
 };
-export const HR_FIELDS = "id, name, team, position, employment_type, branch, join_date, birth_date, phone, emergency_contact, address, notes, user_id, is_active, resigned_at";
+export const HR_FIELDS = "id, name, team, position, employment_type, branch, join_date, birth_date, phone, emergency_contact, address, notes, user_id, is_active, resigned_at, company_id";
 
 export function useHrEmployees(includeResigned = false) {
   return useQuery({

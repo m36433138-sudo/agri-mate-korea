@@ -1,3 +1,5 @@
+import { callRpc } from "@/lib/callRpc";
+import { saveErrorText, saveErrorTitle, useEditKey } from "@/lib/saveKey";
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as XLSX from "xlsx";
@@ -67,6 +69,8 @@ export default function ExpensesPage() {
   const [yanmar, setYanmar] = useState<{ file: File; statement: YanmarStatement } | null>(null);
   // 일반 거래처 명세서의 「부품 매입」 줄을 부품 입고 대기로 보낼지 · 어느 지점으로
   const [toReceiving, setToReceiving] = useState(true);
+  const [savingReview, setSavingReview] = useState(false);
+  const editKey = useEditKey();
   const [receiveBranch, setReceiveBranch] = useState<Branch>("장흥");
   const navigate = useNavigate();
   const { data: vendorList = [] } = useQuery({ queryKey: ["vendors-for-expenses"], queryFn: loadVendors, staleTime: 60_000 });
@@ -180,7 +184,7 @@ export default function ExpensesPage() {
   const reviewSum = review ? applyVatMode(review.rows, review.vatMode).reduce((s, r) => s + Number(r.amount || 0), 0) : 0;
   const reviewGap = review ? totalGap(reviewSum, review.total) : null;
   const saveReview = async () => {
-    if (!review) return;
+    if (!review || savingReview) return;
     if (reviewGap && !window.confirm(`합계가 종이에 찍힌 ${won(review.total)}과 ${won(Math.abs(reviewGap))} 달라요.\n\n이대로 저장할까요?`)) return;
     const card = cards.find((c) => c.id === review.cardId);
     // 단가가 부가세 별도면 낸 금액(10% 더한 값)으로 저장한다
@@ -188,38 +192,38 @@ export default function ExpensesPage() {
     const valid = (review.vatMode === "포함" && review.docType !== "카드명세서" ? spreadVat(kept, review.total, review.vat) : kept)
       .map((r) => ({ ...r, ...(review.docType === "세금계산서" ? { proof_type: "세금계산서" } : {}), ...(r.category === "접대" ? { guests: review.guests.trim() || null } : {}), card_id: card?.id ?? null, used_by: review.usedBy.trim() || card?.holder || null, payment_method: card ? "카드" : r.payment_method }));
     const partRows = valid.filter((r) => r.category === "부품 매입");
-    const { error } = await db.from("expenses").insert(valid);
-    if (error) { toast({ title: "저장 실패", description: error.message, variant: "destructive" }); return; }
-    let receivingNote = "";
+    // 부품 매입 줄은 매입 전표로도: 거래처(없으면 등록) · 부품 입고 대기 · 미지급. 지출은 같은 줄을 그대로 쓴다 (expense_group)
+    let purchase: Record<string, unknown> | null = null;
     if (toReceiving && partRows.length > 0) {
-      // 부품 매입 줄을 매입 전표로: 거래처(없으면 등록) · 부품 입고 대기 · 미지급. 지출은 방금 넣은 줄을 그대로 쓴다 (expense_group)
-      try {
-        const first = partRows[0];
-        const total = partRows.reduce((s, r) => s + Number(r.amount), 0);
-        const supply = review.vatMode === "별도" ? total - partRows.reduce((s, r) => s + Number(r.vat ?? 0), 0) : vatTotals(total, review.vatMode).supply;
-        const { error: pErr } = await db.rpc("create_purchase", {
-          p: {
-            kind: "parts", source: "statement", vendor_name: first.vendor || "거래처", business_number: first.business_number,
-            purchase_date: first.expense_date, branch: receiveBranch,
-            supply_amount: supply, vat_amount: total - supply, total_amount: total, vat_mode: review.vatMode,
-            payment_method: card ? "카드" : review.payStatus === "외상" ? "외상" : "기타", card_id: card?.id ?? null,
-            statement_balance: review.statementBalance, file_path: first.receipt_path, expense_group: first.receipt_group,
-            items: partRows.map((r) => {
-              const qty = Math.max(1, Math.round(Number(r.quantity) || 1));
-              return {
-                item_kind: "부품", part_code: codeFromDescription(r.description) ?? generalPartCode(first.vendor, r.description),
-                name: r.description.trim(), quantity: qty, unit_price: Math.round(Number(r.unit_price) || Number(r.amount) / qty), amount: Math.round(Number(r.amount)),
-              };
-            }),
-          },
-        });
-        if (pErr) throw new Error(pErr.message);
-        receivingNote = ` · ${receiveBranch} 부품 입고 대기 ${partRows.length}줄`;
-        qc.invalidateQueries({ queryKey: ["vendors-for-expenses"] });
-        qc.invalidateQueries({ queryKey: ["vendor-balances"] });
-      } catch (e: any) {
-        toast({ title: "지출은 저장했지만 부품 입고 대기를 만들지 못했어요", description: e.message, variant: "destructive" });
-      }
+      const first = partRows[0];
+      const total = partRows.reduce((s, r) => s + Number(r.amount), 0);
+      const supply = review.vatMode === "별도" ? total - partRows.reduce((s, r) => s + Number(r.vat ?? 0), 0) : vatTotals(total, review.vatMode).supply;
+      purchase = {
+        kind: "parts", source: "statement", vendor_name: first.vendor || "거래처", business_number: first.business_number,
+        purchase_date: first.expense_date, branch: receiveBranch,
+        supply_amount: supply, vat_amount: total - supply, total_amount: total, vat_mode: review.vatMode,
+        payment_method: card ? "카드" : review.payStatus === "외상" ? "외상" : "기타", card_id: card?.id ?? null,
+        statement_balance: review.statementBalance, file_path: first.receipt_path, expense_group: first.receipt_group,
+        items: partRows.map((r) => {
+          const qty = Math.max(1, Math.round(Number(r.quantity) || 1));
+          return {
+            item_kind: "부품", part_code: codeFromDescription(r.description) ?? generalPartCode(first.vendor, r.description),
+            name: r.description.trim(), quantity: qty, unit_price: Math.round(Number(r.unit_price) || Number(r.amount) / qty), amount: Math.round(Number(r.amount)),
+          };
+        }),
+      };
+    }
+    // 지출과 매입 전표를 한 거래로 (0156): 매입이 거절되면 지출도 안 남아, 고쳐서 다시 누르면 된다
+    const body = { rows: valid, purchase };
+    setSavingReview(true);
+    try { await callRpc("save_receipt_expenses", { p: { client_key: editKey(body), ...body } }); editKey.done(); }
+    catch (e) { toast({ title: saveErrorTitle(e), description: saveErrorText(e), variant: "destructive" }); return; }
+    finally { setSavingReview(false); }
+    let receivingNote = "";
+    if (purchase) {
+      receivingNote = ` · ${receiveBranch} 부품 입고 대기 ${partRows.length}줄`;
+      qc.invalidateQueries({ queryKey: ["vendors-for-expenses"] });
+      qc.invalidateQueries({ queryKey: ["vendor-balances"] });
     }
     toast({
       title: `지출 ${valid.length}건을 표에 추가했습니다.`,
@@ -489,7 +493,7 @@ export default function ExpensesPage() {
           )}
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={cancelReview}>버리기</Button>
-            <Button onClick={saveReview} disabled={!review?.rows.length}>표에 추가</Button>
+            <Button onClick={saveReview} disabled={!review?.rows.length || savingReview}>{savingReview ? "저장 중…" : "표에 추가"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

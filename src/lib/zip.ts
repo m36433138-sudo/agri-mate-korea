@@ -34,9 +34,10 @@ function join(list: Uint8Array[]): Uint8Array {
   return all;
 }
 
-export type ZipEntry = { path: string; text: string };
+/** text 나 data(이미 만든 파일) 가운데 하나 */
+export type ZipEntry = { path: string; text: string } | { path: string; data: Uint8Array };
 
-/** path 는 영문만 (엑셀 묶음 안의 이름). store: 압축하지 않기 */
+/** path 에 한글이 있으면 그 파일에 UTF-8 이름 표시를 켠다 (영문 이름의 결과는 예전과 같다). store: 압축하지 않기 */
 export async function makeZip(files: ZipEntry[], opts: { store?: boolean; date?: Date } = {}): Promise<Uint8Array> {
   const enc = new TextEncoder(), d = opts.date ?? new Date();
   const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
@@ -44,14 +45,14 @@ export async function makeZip(files: ZipEntry[], opts: { store?: boolean; date?:
   const body: Uint8Array[] = [], dir: Uint8Array[] = [];
   let at = 0;
   for (const f of files) {
-    const name = enc.encode(f.path), raw = enc.encode(f.text);
+    const name = enc.encode(f.path), raw = "data" in f ? f.data : enc.encode(f.text), utf8 = name.length === f.path.length ? 0 : 0x0800;
     const small = opts.store ? null : await deflate(raw);
     const data = small && small.length < raw.length ? small : raw;
     const head = (sig: number, central: boolean) => {
       const b = new Uint8Array(central ? 46 : 30), v = new DataView(b.buffer);
       let p = 0;
       const u16 = (n: number) => { v.setUint16(p, n, true); p += 2; }, u32 = (n: number) => { v.setUint32(p, n, true); p += 4; };
-      u32(sig); if (central) u16(20); u16(20); u16(0); u16(data === raw ? 0 : 8); u16(time); u16(day); u32(crc32(raw)); u32(data.length); u32(raw.length); u16(name.length); u16(0);
+      u32(sig); if (central) u16(20); u16(20); u16(utf8); u16(data === raw ? 0 : 8); u16(time); u16(day); u32(crc32(raw)); u32(data.length); u32(raw.length); u16(name.length); u16(0);
       if (central) { u16(0); u16(0); u16(0); u32(0); u32(at); }
       return b;
     };

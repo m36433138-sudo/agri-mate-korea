@@ -59,7 +59,8 @@ export function prepItemsPayload(items: { k?: string; label: string }[]): { k?: 
 
 /** 기본 목록 고르기: 중고기계면 중고 목록, 아니면 새 기계 목록 */
 export const prepKindOf = (machineType: string | null | undefined): "new" | "used" => (machineType === "중고기계" ? "used" : "new");
-export const PREP_KIND_LABEL: Record<"new" | "used", string> = { new: "새 기계", used: "중고" };
+export type PrepKind = "new" | "used" | "customer";
+export const PREP_KIND_LABEL: Record<PrepKind, string> = { new: "새 기계", used: "중고", customer: "손님 기계" };
 
 export type DeliveryMachine = { status: string | null; customer_name?: string | null } | null | undefined;
 

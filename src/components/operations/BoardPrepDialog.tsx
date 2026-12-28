@@ -13,7 +13,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { cn } from "@/lib/utils";
 import type { SheetRow } from "@/types/operations";
 import {
-  PREP_KIND_LABEL, deliveryCheck, prepChipLabel, prepDoneLine, prepItemsPayload, prepKindOf, prepProgress, readPrepItems, type PrepItem,
+  PREP_KIND_LABEL, deliveryCheck, prepChipLabel, prepDoneLine, prepItemsPayload, prepKindOf, prepProgress, readPrepItems, type PrepItem, type PrepKind,
 } from "@/lib/boardPrep";
 import { storageLocationForSave } from "@/lib/storageLocation";
 import { savePrepItems, savePrepTemplate, setBoardBuyer, setPrepCheck, usePrepTemplates, type BoardStockInfo } from "./stockBoardData";
@@ -266,10 +266,10 @@ export function BoardPrepDialog({ open, onOpenChange, row, machine, onDeliver, o
 }
 
 /** 관리자: 기본 할 일 목록 (새로 올리는 재고 기계 줄부터 들어간다) */
-function PrepTemplateDialog({ open, onOpenChange, initialKind }: { open: boolean; onOpenChange: (v: boolean) => void; initialKind: "new" | "used" }) {
+export function PrepTemplateDialog({ open, onOpenChange, initialKind }: { open: boolean; onOpenChange: (v: boolean) => void; initialKind: PrepKind }) {
   const qc = useQueryClient();
   const { data: tpl } = usePrepTemplates(open);
-  const [kind, setKind] = useState(initialKind);
+  const [kind, setKind] = useState<PrepKind>(initialKind);
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
   useEffect(() => { if (open) setKind(initialKind); }, [open, initialKind]);
@@ -293,10 +293,10 @@ function PrepTemplateDialog({ open, onOpenChange, initialKind }: { open: boolean
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>출고 전 할 일 기본 목록</DialogTitle>
-          <DialogDescription>한 줄에 하나씩 적어 주세요. 작업현황판에 새로 올리는 재고 기계부터 이 목록으로 시작해요 (이미 있는 줄은 그대로).</DialogDescription>
+          <DialogDescription>한 줄에 하나씩 적어 주세요. 작업현황판에 새로 올리는 재고 기계와, 「나가기 전 확인」을 새로 시작하는 손님 기계부터 이 목록을 써요 (이미 시작한 것은 그대로).</DialogDescription>
         </DialogHeader>
         <div className="flex gap-1.5">
-          {(["new", "used"] as const).map((k) => (
+          {(["new", "used", "customer"] as const).map((k) => (
             <button key={k} type="button" onClick={() => setKind(k)} aria-pressed={kind === k}
               className={cn("h-9 px-3 rounded-full border text-sm", kind === k ? "border-primary bg-primary/10 text-primary font-semibold" : "text-muted-foreground")}>
               {PREP_KIND_LABEL[k]}
