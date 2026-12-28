@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { AlertTriangle, ChevronDown, Fuel, HandCoins, Loader2, UserRound } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,7 +22,7 @@ import { useUsedListingFor, invalidateUsed, kstToday, manwon, won } from "@/comp
 import { classificationChoices, classificationLabel } from "@/lib/machineModels";
 import { isUnknownSerial, isYanmar } from "@/lib/machineValidation";
 import { FUEL_CARD_LABEL, daysInStock, type FuelCardStatus } from "@/lib/usedMachines";
-import { emptySaleForm, salePayload, saleProblems, saleSummary, type BuyerMode, type SaleForm } from "@/lib/machineSale";
+import { emptySaleForm, onWalkinBook, salePayload, saleProblems, saleSummary, type BuyerMode, type SaleForm } from "@/lib/machineSale";
 import { useHelpForm } from "@/lib/helpContext";
 import { showAfterSave } from "@/lib/guideBus";
 import { similarLedgerLines } from "@/lib/customerLedger";
@@ -38,6 +38,8 @@ import { useMountedUnits } from "@/components/machines/MachineUnits";
 import { useTradeLinkOptions } from "@/components/machines/tradeLinkData";
 import { dayText, priceText, suggestTaken, takenKey, type TakenOption } from "@/lib/tradeLink";
 import { packageNotes, packagePayload, packageTotal, type PackageUnit } from "@/lib/machineKind";
+import { AssignBuyerDialog, PickChips } from "@/components/sales/AssignBuyerDialog";
+import { ONSPOT_METHODS } from "@/lib/outsideSales";
 
 const MANUFACTURERS = ["얀마", "구보다", "LS", "TYM", "대동", "국제", "존디어", "기타"];
 const digits = (s: string) => s.replace(/[^\d]/g, "");
@@ -159,12 +161,13 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
   // 천년경영(장부 전환일 전)에 이미 적힌 판매를 전환일 뒤 날짜로 또 처리하면 원장에 두 번 잡힌다
   const { data: switchDate } = useLedgerSwitchDate();
   const beforeSwitch = !!switchDate && !!f.date && f.date < switchDate;
+  const walkinBook = onWalkinBook(f, switchDate, linkOnly);
   const { data: mjLines = [] } = useMjWindowLines(f.buyerMode === "existing" ? f.customerId : null, open && !linkOnly);
   const mjHits = linkOnly || f.buyerMode !== "existing" || beforeSwitch ? [] : mjOverlaps(mjLines, [price], undefined, switchDate);
   const mjDates = [...new Set(mjHits.map((h) => h.date))].slice(0, 3);
   const problems = [
     ...(board && !boardOk ? ["작업현황판에서 출고 준비 중이에요 — 「손님만 정해 두기」를 누르거나 「지금 판매할게요」를 골라 주세요"] : []),
-    ...saleProblems(f, linkOnly),
+    ...saleProblems(f, linkOnly, walkinBook),
     ...(dupes.length && !dupOk ? ["원장에 같은 금액 거래가 이미 있어요 (판매가 아래에서 확인)"] : []),
     ...(mjHits.length && !mjOk ? ["천년경영에 같은 금액 판매가 이미 있어요 (판매가 아래에서 확인)"] : []),
   ];
@@ -195,11 +198,11 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
 
   const save = async () => {
     setSaving(true);
-    const { data, error } = await supabase.rpc("sell_machine" as never, { p: { ...salePayload(f, machine.id, linkOnly), costs: costPayload, ...(units.length ? { attachments: packagePayload(units) } : {}) } } as never);
+    const { data, error } = await supabase.rpc("sell_machine" as never, { p: { ...salePayload(f, machine.id, linkOnly, walkinBook), costs: costPayload, ...(units.length ? { attachments: packagePayload(units) } : {}) } } as never);
     setSaving(false);
     if (error) { toast.error(linkOnly ? "고객 연결을 못 했어요" : "판매 처리를 못 했어요", { description: error.message }); return; }
     const r = (data ?? {}) as { buyer_customer_id?: string | null; trade_in_machine_id?: string | null };
-    for (const k of ["machine", "machines", "machine-units", "machine-sales-history", "customers", "customers-search", "customer-machines", "customer-machine-history", "sale-buyer-machines", "sale-costs", "sale-profits", "stock-costs", "customer-ledger", "finance", "ledger-overlaps", "trade-link-options"]) qc.invalidateQueries({ queryKey: [k] });
+    for (const k of ["machine", "machines", "machine-units", "machine-sales-history", "customers", "customers-search", "customer-machines", "customer-machine-history", "sale-buyer-machines", "sale-costs", "sale-profits", "stock-costs", "customer-ledger", "finance", "ledger-overlaps", "trade-link-options", "outside-sales", "vat-summary"]) qc.invalidateQueries({ queryKey: [k] });
     invalidateUsed(qc);
     if (linkOnly || !showAfterSave({ kind: "machine_sale", machineId: machine.id, tradeInId: r.trade_in_machine_id })) toast.success(linkOnly ? "고객에게 연결했어요" : "판매 처리했어요", {
       description: saleSummary(f, linkOnly) + (costPayload?.purchase_cost != null ? ` · 손익 ${signedWon(profit)}` : ""),
@@ -238,7 +241,7 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
     else if (f.buyerMode === "unknown") out.push(`고객 없이 판매만 남겨요 · 기계 메모와 판매 이력에 「구매자: ${f.unknownName.trim() || "이름 모름"}」`);
     else out.push(`기계가 ${who} 고객 기계가 되고 판매완료로 바뀌어요`);
     if (!linkOnly) {
-      out.push(f.buyerMode === "unknown" ? "고객이 없어 거래 원장에는 안 적혀요 (나중에 고객을 이으면 판매 이력에 남아요)"
+      out.push(walkinBook ? `현장 손님${f.walkin.branch ? ` (${f.walkin.branch})` : ""} 장부에 판매가와 그 자리에서 받은 돈이 같이 적혀요 (부가세 집계·세무사 자료에 들어가고 미수금은 안 생겨요)`
         : beforeSwitch ? `판매일이 장부 전환일(${switchDate}) 전이라 고객 거래 원장에는 안 적혀요 (그때 거래는 천년경영 원장이 장부예요)`
         : `고객 거래 원장에 판매가가 적혀 잔액(미수금)에 더해져요${f.tradeIn.on ? " · 보상가는 대물로 빠져요" : ""}`);
       if (costPayload) out.push(costPayload.purchase_cost != null ? `판매 손익을 남겨요 · 손익 ${signedWon(profit)}` : "판매 손익을 남겨요 (매입가는 나중에 넣어도 돼요)");
@@ -256,7 +259,7 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
       out.push(`보상 중고 ${t}을(를) 중고 재고(판매 준비)로 넣어요 · 매입가 ${f.tradeIn.price ? won(Number(digits(f.tradeIn.price))) : "-"}, 전 주인은 구매자`);
     }
     return out;
-  }, [f, linkOnly, listing, pickedTrade, pickedTaken, beforeSwitch, switchDate, costPayload, profit, units]);
+  }, [f, linkOnly, listing, pickedTrade, pickedTaken, beforeSwitch, walkinBook, switchDate, costPayload, profit, units]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -312,10 +315,20 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
               </div>
             )}
             {f.buyerMode === "unknown" && (
-              <div className="space-y-1 rounded-2xl border p-3">
-                <Label className="text-xs">누구인지 메모 <span className="text-muted-foreground font-normal">(선택)</span></Label>
-                <Input value={f.unknownName} onChange={(e) => set("unknownName", e.target.value)} placeholder="예: 장날 손님, 목포 중개상" maxLength={60} />
-                <p className="text-[11px] text-muted-foreground">고객을 만들지 않고 판매만 기록해요. 나중에 알게 되면 기계 상세의 「구매자 고객 연결」로 이어요.</p>
+              <div className="space-y-3 rounded-2xl border p-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">누구인지 메모 <span className="text-muted-foreground font-normal">(선택)</span></Label>
+                  <Input value={f.unknownName} onChange={(e) => set("unknownName", e.target.value)} placeholder="예: 장날 손님, 목포 중개상" maxLength={60} />
+                </div>
+                {walkinBook && (
+                  <>
+                    <div className="space-y-1.5"><p className="text-xs font-medium">어느 지점에서 팔았어요? *</p>
+                      <PickChips label="지점" value={f.walkin.branch} options={[["장흥", "장흥"], ["강진", "강진"]]} onPick={(branch) => setF((x) => ({ ...x, walkin: { ...x.walkin, branch } }))} /></div>
+                    <div className="space-y-1.5"><p className="text-xs font-medium">돈을 어떻게 받았어요? *</p>
+                      <PickChips label="받은 방법" value={f.walkin.method} options={ONSPOT_METHODS.map((m) => [m, m === "계좌이체" ? "통장" : m] as const)} onPick={(method) => setF((x) => ({ ...x, walkin: { ...x.walkin, method } }))} /></div>
+                  </>
+                )}
+                <p className="text-[11px] text-muted-foreground">{walkinBook ? "고객을 만들지 않고 「현장 손님」 장부에 적어요. 그 자리에서 다 받은 판매만 돼요 — 외상이면 이름만이라도 「새 고객 등록」으로 해 주세요." : "고객을 만들지 않고 판매만 기록해요."} 나중에 누구인지 알게 되면 기계 상세의 「구매자 고객 연결」로 이어요.</p>
               </div>
             )}
           </section>
@@ -523,66 +536,25 @@ export default function MachineSaleDialog({ open, onOpenChange, machine, initial
 
 /**
  * 「이름 모름」으로 판 기계(판매완료인데 고객 없음)를 나중에 고객에게 잇는다.
- * 기존 고객을 고르거나 새 고객(연락처 몰라도 됨)을 등록하고, 판매 이력에 「고객 연결」을 남긴다.
+ * 그 기계의 마지막 판매 기록을 찾아 「구매자 정하기」를 연다 (현장 손님 장부에 있으면 받은 돈까지 같이 옮긴다).
  */
-export function LinkBuyerDialog({ open, onOpenChange, machine }: { open: boolean; onOpenChange: (v: boolean) => void; machine: { id: string; model_name: string | null; sale_date: string | null } }) {
-  const qc = useQueryClient();
-  const [mode, setMode] = useState<"existing" | "new">("existing");
-  const [pick, setPick] = useState({ id: "", label: "" });
-  const [nw, setNw] = useState({ name: "", phone: "" });
-  const [saving, setSaving] = useState(false);
-  useEffect(() => { if (open) { setMode("existing"); setPick({ id: "", label: "" }); setNw({ name: "", phone: "" }); } }, [open]);
-  const ready = mode === "existing" ? !!pick.id : !!nw.name.trim();
-
-  const save = async () => {
-    setSaving(true);
-    try {
-      let cid = pick.id;
-      if (mode === "new") {
-        const { data, error } = await supabase.from("customers").insert({ name: nw.name.trim(), phone: nw.phone.trim() }).select("id").single();
-        if (error) throw error;
-        cid = data.id;
-      }
-      const { data: upd, error } = await supabase.from("machines").update({ customer_id: cid }).eq("id", machine.id).is("customer_id", null).select("id");
+export function LinkBuyerDialog({ open, onOpenChange, machine }: { open: boolean; onOpenChange: (v: boolean) => void; machine: { id: string; model_name: string | null; sale_date: string | null; sale_price?: number | null } }) {
+  const { data: sale, isFetched } = useQuery({
+    queryKey: ["machine-sales-history", machine.id, "last-sale"],
+    enabled: open,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("machine_sales_history" as never).select("id, event_date, price, walkin_branch, onspot_method, notes")
+        .eq("machine_id", machine.id).eq("event_type", "sale").order("event_date", { ascending: false }).order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (error) throw error;
-      if (!upd?.length) throw new Error("이미 다른 고객에게 연결된 기계예요. 새로 고침해 보세요.");
-      await supabase.from("machine_sales_history").insert({ machine_id: machine.id, event_type: "customer_link", event_date: kstToday(), from_customer_id: null, to_customer_id: cid, price: null, notes: "이름 모름으로 판 기계의 구매자 연결" } as never);
-      for (const k of ["machine", "machines", "machine-sales-history", "customers", "customers-search", "customer-machines"]) qc.invalidateQueries({ queryKey: [k] });
-      toast.success("구매자를 고객으로 이었어요");
-      onOpenChange(false);
-    } catch (e) {
-      toast.error("연결하지 못했어요", { description: (e as Error).message });
-    } finally {
-      setSaving(false);
-    }
-  };
-
+      return data as unknown as { id: string; event_date: string; price: number | null; walkin_branch: string | null; onspot_method: string | null; notes: string | null } | null;
+    },
+  });
+  if (!open || !isFetched) return null;
+  const buyer = sale?.notes?.match(/구매자: ([^/]*)/)?.[1]?.trim();
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>구매자 고객 연결</DialogTitle>
-          <DialogDescription className="text-xs">{machine.model_name} · {machine.sale_date ?? ""} 판매 · 이름 모름으로 판 기계를 고객에게 이어요.</DialogDescription>
-        </DialogHeader>
-        <div className="space-y-3">
-          <div className="flex gap-1.5">
-            {([["existing", "기존 고객"], ["new", "새 고객 등록"]] as const).map(([v, t]) => (
-              <button key={v} type="button" onClick={() => setMode(v)} aria-pressed={mode === v}
-                className={cn("rounded-full border px-3 py-1.5 text-sm", mode === v ? "border-primary bg-primary/15 text-primary font-semibold" : "text-muted-foreground hover:bg-muted")}>{t}</button>
-            ))}
-          </div>
-          {mode === "existing"
-            ? <CustomerSearchInput value={pick.label} placeholder="고객 이름·전화번호로 찾기" onChange={(v) => setPick({ id: "", label: v })} onSelect={(c) => setPick({ id: c.id, label: c.phone ? `${c.name} (${c.phone})` : c.name })} />
-            : <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1"><Label className="text-xs">이름 *</Label><Input value={nw.name} onChange={(e) => setNw((x) => ({ ...x, name: e.target.value }))} maxLength={40} /></div>
-                <div className="space-y-1"><Label className="text-xs">연락처 (몰라도 돼요)</Label><Input inputMode="tel" value={nw.phone} onChange={(e) => setNw((x) => ({ ...x, phone: e.target.value }))} placeholder="010-" maxLength={30} /></div>
-              </div>}
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>취소</Button>
-          <Button onClick={save} disabled={!ready || saving}>{saving ? "잇는 중…" : "연결"}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <AssignBuyerDialog open={open} onOpenChange={onOpenChange} target={{
+      kind: "machine", id: sale?.id ?? null, machineId: machine.id, title: machine.model_name ?? "기계", date: sale?.event_date ?? machine.sale_date, amount: sale?.price ?? machine.sale_price ?? null,
+      buyer: buyer && buyer !== "이름 모름" ? buyer : null, walkin: !!sale?.walkin_branch, branch: sale?.walkin_branch, method: sale?.onspot_method,
+    }} />
   );
 }

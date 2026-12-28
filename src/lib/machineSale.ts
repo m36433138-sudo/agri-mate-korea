@@ -12,6 +12,8 @@ export type SaleForm = {
   customerId: string; customerLabel: string;
   newName: string; newPhone: string; newAddress: string;
   unknownName: string;
+  /** 이름 모름으로 팔 때 현장 손님 장부에 적을 지점과 받은 방법 (장부 전환일 뒤에만 묻는다) */
+  walkin: { branch: string; method: string };
   price: string; date: string; notes: string;
   /** 중고 매물이 있는 기계만 */
   prevOwner: { name: string; phone: string; fuel: FuelCardStatus; register: boolean; linked: boolean } | null;
@@ -20,19 +22,25 @@ export type SaleForm = {
 };
 
 export const emptySaleForm = (today: string, price = ""): SaleForm => ({
-  buyerMode: "existing", customerId: "", customerLabel: "", newName: "", newPhone: "", newAddress: "", unknownName: "",
+  buyerMode: "existing", customerId: "", customerLabel: "", newName: "", newPhone: "", newAddress: "", unknownName: "", walkin: { branch: "", method: "" },
   price, date: today, notes: "", prevOwner: null,
   tradeIn: { on: false, mode: "new", machineId: "", takenKey: "", model: "", manufacturer: "얀마", classification: "농업용트랙터", serial: "", price: "" },
 });
 
 const digits = (s: string) => s.replace(/[^\d]/g, "");
 
+/** 이름 모름 판매를 현장 손님 장부에 적는지: 장부 전환일 뒤 판매만 (그 전 거래는 천년경영이 장부) */
+export const onWalkinBook = (f: Pick<SaleForm, "buyerMode" | "date">, switchDate: string | null | undefined, linkOnly = false) =>
+  !linkOnly && f.buyerMode === "unknown" && !!switchDate && !!f.date && f.date >= switchDate;
+
 /** 저장 전에 빠진 것 (고칠 순서대로) */
-export function saleProblems(f: SaleForm, linkOnly = false): string[] {
+export function saleProblems(f: SaleForm, linkOnly = false, walkinBook = false): string[] {
   const out: string[] = [];
   if (f.buyerMode === "existing" && !f.customerId) out.push("구매자(고객)를 골라 주세요");
   if (f.buyerMode === "new" && !f.newName.trim()) out.push("새 고객 이름을 적어 주세요");
   if (f.buyerMode === "unknown" && linkOnly) out.push("고객 연결은 고객을 골라야 해요");
+  if (walkinBook && !f.walkin.branch) out.push("어느 지점에서 팔았는지 골라 주세요");
+  if (walkinBook && !f.walkin.method) out.push("돈을 어떻게 받았는지 골라 주세요 (외상이면 새 고객으로 등록해요)");
   if (!linkOnly) {
     const price = Number(digits(f.price));
     if (digits(f.price) === "") out.push("판매가를 넣어 주세요");
@@ -58,7 +66,7 @@ export function saleProblems(f: SaleForm, linkOnly = false): string[] {
 }
 
 /** sell_machine(p)에 넘기는 값 */
-export function salePayload(f: SaleForm, machineId: string, linkOnly = false) {
+export function salePayload(f: SaleForm, machineId: string, linkOnly = false, walkinBook = false) {
   const buyer =
     f.buyerMode === "existing" ? { mode: "existing", customer_id: f.customerId }
     : f.buyerMode === "new" ? { mode: "new", name: f.newName.trim(), phone: f.newPhone.trim(), address: f.newAddress.trim() || null }
@@ -67,6 +75,7 @@ export function salePayload(f: SaleForm, machineId: string, linkOnly = false) {
     machine_id: machineId,
     link_only: linkOnly,
     buyer,
+    ...(walkinBook ? { walkin: { branch: f.walkin.branch, method: f.walkin.method } } : {}),
     sale_price: linkOnly ? null : Number(digits(f.price)),
     sale_date: f.date,
     notes: f.notes.trim() || null,
@@ -137,9 +146,11 @@ export type ReturnTradeIn = { machineId: string; model: string; price: number; s
 export type FuelMoved = "yes" | "no" | "unknown";
 export type ReturnForm = {
   date: string; deduction: string; refund: string; refundTouched: boolean; reason: string;
+  /** 돌려준 방법 (돌려준 돈이 있을 때만) */
+  method: string;
   fuel: FuelMoved; tradeIns: Record<string, "" | "back" | "keep">;
 };
-export const emptyReturnForm = (today: string): ReturnForm => ({ date: today, deduction: "", refund: "", refundTouched: false, reason: "", fuel: "unknown", tradeIns: {} });
+export const emptyReturnForm = (today: string): ReturnForm => ({ date: today, deduction: "", refund: "", refundTouched: false, reason: "", method: "", fuel: "unknown", tradeIns: {} });
 
 /**
  * 돌려줄 돈: 판매가 − 공제액 − 돌려주는 보상 중고값 (손님은 판매가에서 보상가를 뺀 만큼만 냈으니).
@@ -157,12 +168,17 @@ export function returnRefund(salePrice: number | null | undefined, deduction: st
 export const suggestedRefund = (full: number, outstanding: number | null | undefined) =>
   outstanding == null ? full : Math.max(0, full - Math.max(0, outstanding));
 
-export function returnProblems(f: ReturnForm, tradeIns: ReturnTradeIn[], saleDate: string | null | undefined): string[] {
+/** 돌려준 방법: 세무사 자료가 어느 계정에서 나간 돈인지 알게 */
+export const REFUND_METHODS = ["현금", "계좌이체", "카드 취소"];
+
+/** refund = 화면에 보이는 환불액 */
+export function returnProblems(f: ReturnForm, tradeIns: ReturnTradeIn[], saleDate: string | null | undefined, refund = 0): string[] {
   const out: string[] = [];
   if (!f.reason.trim()) out.push("반납 사유를 적어 주세요");
   if (!f.date) out.push("반납일을 넣어 주세요");
   else if (saleDate && f.date < saleDate.slice(0, 10)) out.push(`반납일이 판매일(${saleDate.slice(0, 10)})보다 빨라요`);
   if (f.refundTouched && digits(f.refund) === "") out.push("환불액을 넣어 주세요 (안 돌려주면 0)");
+  if (refund > 0 && !f.method) out.push("돈을 어떻게 돌려줬는지 골라 주세요");
   for (const t of tradeIns) {
     const a = f.tradeIns[t.machineId];
     if (!a) out.push(`보상 중고 ${t.model}을(를) 돌려줄지 우리가 가질지 골라 주세요`);
@@ -178,6 +194,7 @@ export function returnPayload(f: ReturnForm, machineId: string, salePrice: numbe
     machine_id: machineId,
     return_date: f.date,
     refund_amount: refund,
+    ...(refund > 0 && f.method ? { refund_method: f.method } : {}),
     deduction: Number(digits(f.deduction)) || 0,
     reason: f.reason.trim(),
     // 모르면 「정리 전」으로 둬서 한 번 확인하게 한다

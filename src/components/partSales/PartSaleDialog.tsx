@@ -224,7 +224,7 @@ export function PartSaleDialog({ open, onOpenChange, initialCustomer, onSaved }:
                 <Input value={buyerPhone} onChange={(e) => setBuyerPhone(e.target.value)} placeholder="010-0000-0000" inputMode="tel" />
               </div>
               <p className="col-span-2 self-end text-xs text-muted-foreground pb-2">
-                고객 목록에 없는 손님은 이름만 적어도 판매할 수 있어요. 외상은 등록된 고객만 가능해요.
+                고객 목록에 없는 손님은 이름만 적어도 돼요. 받은 돈까지 「현장 손님」 장부에 저절로 적혀요. 외상은 등록된 고객만 가능해요.
               </p>
             </div>
           )}
