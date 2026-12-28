@@ -1047,6 +1047,8 @@ def dress(mesh, head):
         if k.startswith("h") and "_" not in k:
             recolor(r, CASE, (0.265, 0.275, 0.29)); recolor(r, IRON, (0.222, 0.228, 0.234)); recolor(r, (0.36, 0.39, 0.43), (0.222, 0.228, 0.234)); recolor(r, GOLD, STEEL)
     recolor(mesh["threshbody_140"], GOLD, (0.44, 0.45, 0.46))       # 스테인리스 수망
+    for k, c, d in (("counter_231", CASE, (0.33, 0.34, 0.355)), ("drum_159", CASE, (0.265, 0.275, 0.29)), ("fan_175", GREY, (0.265, 0.275, 0.29)), ("threshbody_141", STEEL, SATIN), ("feed_193", CASE, (0.33, 0.34, 0.355))):
+        recolor(mesh[k], c, d)                                      # 예취부와 본체 사이로 보이는 케이스와 풀리: 검은 칠
     tanktop(mesh["tank_345"])
     return mesh
 
