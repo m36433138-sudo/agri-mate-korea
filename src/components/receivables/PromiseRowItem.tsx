@@ -1,3 +1,5 @@
+import { callRpc } from "@/lib/callRpc";
+import { saveErrorText, useEditKey } from "@/lib/saveKey";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -21,6 +23,7 @@ export function PromiseRowItem({ v, showCustomer = true }: { v: PromiseView & { 
   const [moving, setMoving] = useState(false);
   const [to, setTo] = useState("");
   const [busy, setBusy] = useState(false);
+  const editKey = useEditKey();
   const open = v.status === "open" && v.received < v.amount;
   const left = Math.max(0, v.amount - v.received);
 
@@ -38,10 +41,10 @@ export function PromiseRowItem({ v, showCustomer = true }: { v: PromiseView & { 
     }
   };
   const move = () => act(async () => {
-    const { error } = await db.from("receivable_promises").update({ status: "moved" }).eq("id", v.id);
-    if (error) return { error };
-    return db.from("receivable_promises").insert({ customer_id: v.customer_id, promised_on: to, amount: left, note: [v.note, `${v.promised_on.slice(5)}에서 미룸`].filter(Boolean).join(" · ") });
-  }, "약속을 미뤘어요").then(() => { setMoving(false); setTo(""); });
+    // 옛 약속을 「미룸」으로 바꾸는 것과 새 약속을 한 거래로 (0156): 반만 되어 약속이 사라지지 않는다
+    const body = { id: v.id, to, amount: left };
+    try { await callRpc("move_promise", { p: { client_key: editKey(body), ...body } }); editKey.done(); setMoving(false); setTo(""); return { error: null }; } catch (e) { return { error: { message: saveErrorText(e) } }; }
+  }, "약속을 미뤘어요");
 
   return (
     <li className="px-3 py-2.5 space-y-2">

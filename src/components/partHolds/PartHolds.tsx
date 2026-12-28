@@ -1,3 +1,4 @@
+import { saveErrorText, saveErrorTitle, useSaveKey } from "@/lib/saveKey";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -210,14 +211,15 @@ function PartHoldDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
 
   const problem = validateHold({ items, customerName, assignee, purpose });
+  const saveKey = useSaveKey(open);
   const save = useMutation({
-    mutationFn: () => createHold({ branch, purpose, customer_id: customerId, customer_name: customerName, assignee, spot, items, photos }),
+    mutationFn: () => createHold({ branch, purpose, customer_id: customerId, customer_name: customerName, assignee, spot, items, photos, key: saveKey.get() }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["part-holds"] });
       toast({ title: "빼놓은 부품을 기록했어요", description: `${items.length}종 · ${customerName || assignee || purpose}` });
       onOpenChange(false);
     },
-    onError: (e: Error) => toast({ title: "저장하지 못했어요", description: e.message, variant: "destructive" }),
+    onError: (e: Error) => toast({ title: saveErrorTitle(e), description: saveErrorText(e), variant: "destructive" }),
   });
 
   const setQty = (code: string, q: number) => setItems((l) => l.map((i) => (i.part_code === code ? { ...i, quantity: Math.max(1, q) } : i)));

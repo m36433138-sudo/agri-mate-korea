@@ -1,3 +1,5 @@
+import { callRpc } from "@/lib/callRpc";
+import { saveErrorText, useEditKey } from "@/lib/saveKey";
 import { useMemo, useState } from "react";
 import { useUserRole } from "@/hooks/useUserRole";
 import { Link } from "react-router-dom";
@@ -121,15 +123,15 @@ export default function FirstServicePage() {
     onSuccess: refresh,
     onError: (e: Error) => toast({ title: "저장하지 못했어요", description: e.message, variant: "destructive" }),
   });
+  const editKey = useEditKey();
   const schedule = useMutation({
     mutationFn: async (row: Row) => {
-      const { data: auth } = await supabase.auth.getUser();
-      const uid = auth.user?.id ?? null;
-      const { data: visit, error } = await db.from("onsite_visits").insert({ ...visitFor(row), created_by: uid, updated_by: uid }).select("*").single();
-      if (error) throw new Error(error.message.includes("row-level") ? "방문수리를 잡을 권한이 없어요. 관리자에게 부탁해 주세요." : error.message);
-      void mirrorVisit(visit as OnsiteVisit);
-      const { error: e2 } = await db.from("machine_50h_services").upsert({ machine_id: row.id, onsite_visit_id: visit.id }, { onConflict: "machine_id" });
-      if (e2) throw new Error(e2.message);
+      // 방문 건과 50시간 기록을 한 거래로 (0156): 이미 잡힌 기계는 또 잡지 않는다
+      const body = { machine_id: row.id, visit: visitFor(row) };
+      const { visit } = await callRpc<{ visit: OnsiteVisit }>("book_first_service", { p: { client_key: editKey(body), ...body } })
+        .catch((e) => { throw new Error(String(e.message).includes("row-level") ? "방문수리를 잡을 권한이 없어요. 관리자에게 부탁해 주세요." : saveErrorText(e)); });
+      editKey.done();
+      void mirrorVisit(visit);
     },
     onSuccess: (_d, row) => { toast({ title: `${row.customers?.name ?? ""} 50시간 A/S를 방문수리에 잡았어요`, description: "방문수리 화면에서 기사와 날짜를 정해 주세요." }); refresh(); qc.invalidateQueries({ queryKey: ["onsite-visits"] }); },
     onError: (e: Error) => toast({ title: "출장을 잡지 못했어요", description: e.message, variant: "destructive" }),

@@ -129,9 +129,11 @@ export function OnsiteRepairDialog({ visit, open, onOpenChange, canAddRepair }: 
     if (ok) onOpenChange(false);
   };
 
-  const onCreated = async (repairId: string) => {
-    const { data: r } = await db.from("repairs").select("machine_id").eq("id", repairId).maybeSingle();
-    await link(repairId, r?.machine_id ?? null);
+  /** 새 수리를 저장했다: 방문 건 연결은 같은 저장에서 끝났으니 목록만 새로 읽는다 (못 이었으면 수리 창이 알린다) */
+  const onCreated = (_id: string, linked: boolean) => {
+    if (linked) toast({ title: "수리 이력과 이었어요" });
+    for (const k of ["onsite-visits", "onsite-repair-find", "perf-onsite"]) qc.invalidateQueries({ queryKey: [k] });
+    onOpenChange(false);
   };
 
   return (
@@ -231,7 +233,7 @@ export function OnsiteRepairDialog({ visit, open, onOpenChange, canAddRepair }: 
         open={repairOpen}
         onOpenChange={setRepairOpen}
         draftPrefill={repairOpen ? prefill : null}
-        onCreated={(id) => void onCreated(id)}
+        onCreated={onCreated}
       />
     </>
   );

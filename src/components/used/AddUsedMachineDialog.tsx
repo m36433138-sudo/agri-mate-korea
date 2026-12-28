@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { callRpc } from "@/lib/callRpc";
+import { saveErrorText, useSaveKey } from "@/lib/saveKey";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -11,7 +13,7 @@ import { classificationChoices, classificationLabel } from "@/lib/machineModels"
 import { isYanmar, machineFormReady, serialForSave, validateMachineTypeClassification } from "@/lib/machineValidation";
 import { StorageLocationChips } from "@/components/machines/StorageLocation";
 import { storageLocationForSave } from "@/lib/storageLocation";
-import { db, invalidateUsed, kstToday } from "./usedData";
+import { invalidateUsed, kstToday } from "./usedData";
 import { cleanPrefill, type MachinePrefill } from "@/lib/machinePlate";
 import { uploadMachinePhotos } from "@/components/machines/machinePhotoUpload";
 
@@ -30,7 +32,11 @@ export default function AddUsedMachineDialog({ open, onOpenChange, onCreated, pr
   const qc = useQueryClient();
   const [f, setF] = useState(blank);
   const [saving, setSaving] = useState(false);
+  const saveKey = useSaveKey(open);
+  /** 비운 제조번호에 붙인 「미확인-…」: 다시 눌러도 같은 저장이 되게 기억한다 */
+  const blankSerial = useRef<string | null>(null);
   useEffect(() => {
+    blankSerial.current = null;
     if (open) setF({ ...blank(), ...cleanPrefill(prefill, MANUFACTURERS) });
   }, [open, prefill]);
   const ready = machineFormReady(f, true);
@@ -42,21 +48,23 @@ export default function AddUsedMachineDialog({ open, onOpenChange, onCreated, pr
     const serial = serialForSave(f.serial_number, f.manufacturer);
     if (!serial) { toast.error("얀마 기계는 제조번호를 적어 주세요"); return; }
     setSaving(true);
-    const { data, error } = await db.from("machines").insert({
-      model_name: f.model_name.trim().toUpperCase(), serial_number: serial, manufacturer: f.manufacturer, classification: f.classification,
-      machine_type: "중고기계", status: "재고중", entry_date: f.entry_date, purchase_price: Number(f.purchase_price) || 0, notes: f.notes.trim() || null,
-      storage_location: storageLocationForSave(f.storage_location),
-    }).select("id").single();
-    setSaving(false);
-    if (error) {
-      toast.error(/duplicate|unique/i.test(error.message) ? "같은 제조번호 기계가 이미 있어요. 손님 기계를 받아 온 거면 그 기계 상세에서 「중고 인수」를 해 주세요." : error.message);
+    // 기계와 전 주인을 한 거래로 (0156). 매물은 기계를 넣을 때 DB가 만들어 둔다
+    let data: { id: string };
+    try {
+      data = await callRpc<{ id: string }>("add_used_machine", { p: {
+        client_key: saveKey.get(),
+        machine: {
+          model_name: f.model_name.trim().toUpperCase(), serial_number: isYanmar(f.manufacturer) || f.serial_number.trim() ? serial : (blankSerial.current ??= serial),
+          manufacturer: f.manufacturer, classification: f.classification, entry_date: f.entry_date,
+          purchase_price: Number(f.purchase_price) || 0, notes: f.notes.trim() || null, storage_location: storageLocationForSave(f.storage_location),
+        },
+        prev_owner_name: f.prev_owner_name.trim() || null, prev_owner_phone: f.prev_owner_phone.trim() || null,
+      } });
+    } catch (e) {
+      const m = saveErrorText(e);
+      toast.error(/duplicate|unique/i.test(m) ? "같은 제조번호 기계가 이미 있어요. 손님 기계를 받아 온 거면 그 기계 상세에서 「중고 인수」를 해 주세요." : m);
       return;
-    }
-    // 판 사람(전 주인)은 매물에 적는다 — 매물은 기계를 넣을 때 DB가 만들어 둔다
-    if (f.prev_owner_name.trim() || f.prev_owner_phone.trim()) {
-      const { error: e2 } = await db.from("used_listings").update({ prev_owner_name: f.prev_owner_name.trim() || null, prev_owner_phone: f.prev_owner_phone.trim() || null }).eq("machine_id", data.id);
-      if (e2) toast.error("전 주인을 저장하지 못했어요. 매물 창에서 다시 적어 주세요.");
-    }
+    } finally { setSaving(false); }
     let photoNote = "매물 정보와 사진을 넣어 주세요.";
     if (photos?.length) {
       try { await uploadMachinePhotos(data.id as string, photos); photoNote = `찍은 사진 ${photos.length}장은 기계 사진에 넣었어요. 매물 정보를 넣어 주세요.`; }

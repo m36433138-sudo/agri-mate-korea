@@ -1,3 +1,5 @@
+import { callRpc } from "@/lib/callRpc";
+import { keyPerContent, saveErrorText } from "@/lib/saveKey";
 import { useRef, useState } from "react";
 import { functionErrorMessage } from "@/lib/functionError";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -202,6 +204,8 @@ export default function BillingPdfImportDialog({
     (Number(r.labor_cost) || 0) +
     r.parts.reduce((s, p) => s + (Number(p.unit_price) || 0) * (Number(p.quantity) || 0), 0);
 
+  /** 줄마다 저장 열쇠 (내용이 그대로면 같은 열쇠) */
+  const rowKeys = useRef(new Map<number, ReturnType<typeof keyPerContent>>());
   const saveMutation = useMutation({
     mutationFn: async () => {
       const indexed = (rows || []).map((r, idx) => ({ r, idx })).filter(({ r }) => r.include && !r.saved);
@@ -215,38 +219,16 @@ export default function BillingPdfImportDialog({
       if (selected.some((r) => !/^\d{4}-\d{2}-\d{2}$/.test(r.date || "")))
         throw new Error("날짜가 비어 있는 항목이 있습니다. 날짜를 입력해 주세요.");
 
-      const partIdCache = new Map<string, string>();
-      const resolvePartId = async (p: ParsedPart) => {
-        const code = p.part_code || p.part_name;
-        if (partIdCache.has(code)) return partIdCache.get(code)!;
-        const { data: existing } = await supabase
-          .from("parts")
-          .select("id")
-          .eq("part_number", code)
-          .maybeSingle();
-        let id = existing?.id;
-        if (!id) {
-          const { data: created, error } = await supabase
-            .from("parts")
-            .insert({ part_number: code, part_name: p.part_name || code, unit: "EA" })
-            .select("id")
-            .single();
-          if (error) throw error;
-          id = created.id;
-        }
-        partIdCache.set(code, id!);
-        return id!;
-      };
-
       let saved = 0;
       for (const { r, idx } of indexed) {
         const content =
           r.description?.trim() ||
           (r.parts.length > 0 ? `부품 교체 (${r.parts.length}종)` : "수리");
 
-        const { data: repair, error } = await supabase
-          .from("repairs")
-          .insert({
+        // 한 건씩 한 거래로 (0156): 부품이 거절되면 그 수리도 안 남고, 같은 줄은 다시 눌러도 한 번만 들어간다
+        const body = {
+          imported: true,
+          repair: {
             machine_id: r.machine_id,
             repair_date: r.date,
             repair_content: content,
@@ -256,29 +238,14 @@ export default function BillingPdfImportDialog({
             operating_hours: r.operating_hours || null,
             notes: [r.notes?.trim(), "천년경영 청구서 가져오기"].filter(Boolean).join("\n"),
             accounting_posted: true,
-          })
-          .select("id")
-          .single();
-        if (error) throw error;
-
-        if (r.parts.length > 0) {
-          const payload: any[] = [];
-          for (const p of r.parts) {
-            payload.push({
-              repair_id: repair.id,
-              part_id: await resolvePartId(p),
-              quantity: p.quantity,
-              unit_price: p.unit_price,
-              branch,
-              is_imported: true,
-            });
-          }
-          const { error: pe } = await (supabase as any).from("repair_parts").insert(payload);
-          if (pe) {
-            await supabase.from("repairs").delete().eq("id", repair.id);
-            throw pe;
-          }
-        }
+          },
+          parts: r.parts.map((p) => ({
+            part_id: null, number: p.part_code || p.part_name, name: p.part_name || p.part_code, unit: "EA",
+            quantity: p.quantity, unit_price: p.unit_price, branch,
+          })),
+        };
+        if (!rowKeys.current.has(idx)) rowKeys.current.set(idx, keyPerContent());
+        await callRpc("save_repair", { p: { client_key: rowKeys.current.get(idx)!(body), ...body } });
         saved += 1;
         setRows((prev) =>
           (prev || []).map((x, k) => (k === idx ? { ...x, saved: true, include: false } : x)),
@@ -296,7 +263,7 @@ export default function BillingPdfImportDialog({
       qc.invalidateQueries({ queryKey: ["repairs"] });
       toast({
         title: "등록 실패",
-        description: `${e.message} (이미 저장된 줄은 「저장됨」으로 표시되어 다시 등록되지 않습니다.)`,
+        description: `${saveErrorText(e)} (이미 저장된 줄은 「저장됨」으로 표시되어 다시 등록되지 않습니다.)`,
         variant: "destructive",
       });
     },

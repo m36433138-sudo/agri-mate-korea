@@ -104,29 +104,30 @@ export async function loadFacts(input: SavedInput): Promise<SavedFacts> {
       };
     }
     case "repair": {
+      const isMissing = (branch: string, code?: string | null) => !!input.missing?.some((m) => m.branch === branch && m.part_code === code);
       const r = await one<{
         id: string; machine_id: string | null; repair_date: string; total_cost: number | null; is_free_service: boolean | null; stock_repair: boolean | null; bill_customer_id: string | null;
         machines: { model_name: string; customer_id: string | null; customers: { name: string } | null } | null;
-        bill: { name: string } | null; repair_parts: { branch: string; is_imported: boolean }[];
-      }>(db.from("repairs").select("id, machine_id, repair_date, total_cost, is_free_service, stock_repair, bill_customer_id, machines(model_name, customer_id, customers(name)), bill:customers!repairs_bill_customer_id_fkey(name), repair_parts(branch, is_imported)").eq("id", input.id).maybeSingle());
+        bill: { name: string } | null; repair_parts: { branch: string; is_imported: boolean; parts: { part_number: string | null } | null }[];
+      }>(db.from("repairs").select("id, machine_id, repair_date, total_cost, is_free_service, stock_repair, bill_customer_id, machines(model_name, customer_id, customers(name)), bill:customers!repairs_bill_customer_id_fkey(name), repair_parts(branch, is_imported, parts(part_number))").eq("id", input.id).maybeSingle());
       const [c, pays] = await Promise.all([
         common("repair", [r.id]),
         many<{ amount: number }>(db.from("finance_payments").select("amount").eq("origin_type", "repair").eq("origin_id", r.id)),
       ]);
       const byBranch = new Map<string, number>();
-      for (const p of r.repair_parts) if (!p.is_imported) byBranch.set(p.branch, (byBranch.get(p.branch) ?? 0) + 1);
+      for (const p of r.repair_parts) if (!p.is_imported && !isMissing(p.branch, p.parts?.part_number)) byBranch.set(p.branch, (byBranch.get(p.branch) ?? 0) + 1);
       return {
         kind: "repair", ...c, id: r.id, machineId: r.machine_id, model: r.machines?.model_name ?? "기계", ownerId: r.bill_customer_id ?? r.machines?.customer_id ?? null,
         ownerName: r.bill?.name ?? r.machines?.customers?.name ?? null, date: r.repair_date, total: num(r.total_cost), free: !!r.is_free_service, stock: !!r.stock_repair,
-        parts: [...byBranch].map(([branch, kinds]) => ({ branch, kinds })), paid: pays.reduce((s, p) => s + num(p.amount), 0),
+        parts: [...byBranch].map(([branch, kinds]) => ({ branch, kinds })), paid: pays.reduce((s, p) => s + num(p.amount), 0), missing: input.missing,
       };
     }
     case "part_sale": {
-      const s = await one<{ id: string; customer_id: string | null; buyer_name: string | null; branch: string; sale_date: string; total_amount: number; paid_amount: number; customers: { name: string } | null; part_sale_items: { quantity: number }[] }>(
-        db.from("part_sales").select("id, customer_id, buyer_name, branch, sale_date, total_amount, paid_amount, customers(name), part_sale_items(quantity)").eq("id", input.id).maybeSingle());
+      const s = await one<{ id: string; customer_id: string | null; buyer_name: string | null; branch: string; sale_date: string; total_amount: number; paid_amount: number; customers: { name: string } | null; part_sale_items: { quantity: number; part_code: string }[] }>(
+        db.from("part_sales").select("id, customer_id, buyer_name, branch, sale_date, total_amount, paid_amount, customers(name), part_sale_items(quantity, part_code)").eq("id", input.id).maybeSingle());
       return {
         kind: "part_sale", ...(await common("part_sale", [s.id])), id: s.id, customerId: s.customer_id, buyerName: s.customers?.name ?? s.buyer_name, branch: s.branch, date: s.sale_date,
-        qty: s.part_sale_items.reduce((t, i) => t + num(i.quantity), 0), total: num(s.total_amount), paid: num(s.paid_amount),
+        qty: s.part_sale_items.reduce((t, i) => t + (input.missing?.some((m) => m.part_code === i.part_code) ? 0 : num(i.quantity)), 0), missing: input.missing, total: num(s.total_amount), paid: num(s.paid_amount),
       };
     }
     case "payment":
