@@ -203,7 +203,7 @@ export default function RepairStats() {
   const today = useMemo(() => new Date(), []);
   const [period, setPeriod] = useState<StatsPeriod>("이번달");
   const [branch, setBranch] = useState<StatsBranch>("전체");
-  const [tab, setTab] = useState<Tab>("tech");
+  const [tab, setTab] = useState<Tab>(() => { const v = new URLSearchParams(window.location.search).get("view"); return v === "month" || v === "machines" || v === "parts" || v === "board" ? v : "tech"; });
   const [person, setPerson] = useState<string>("전체");
 
   const { cur, prev, prevLabel } = useMemo(() => periodRanges(period, today), [period, today]);

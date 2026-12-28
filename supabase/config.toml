@@ -12,3 +12,5 @@ verify_jwt = false
 verify_jwt = false
 [functions.loan-reminders]
 verify_jwt = false
+[functions.due-digest]
+verify_jwt = false

@@ -29,24 +29,10 @@ export function useLoans(enabled = true) {
   });
 }
 
-/** 홈 배너용: 갚는 중인 대출의 만기·이자일만 (키가 ["loans", …]라 저장하면 같이 새로 읽힌다) */
-export type LoanBannerRow = Pick<LoanRow, "id" | "lender" | "loan_kind" | "nickname" | "account_tail" | "maturity_date" | "status" | "repaid_on" | "interest_day" | "interest_cycle_months" | "start_date" | "interest_alert">;
-export function useActiveLoanDates(enabled: boolean) {
-  return useQuery({
-    queryKey: [...LOANS_KEY, "home"],
-    enabled,
-    staleTime: 10 * 60_000,
-    queryFn: async () => {
-      const { data, error } = await db.from("loans")
-        .select("id, lender, loan_kind, nickname, account_tail, maturity_date, status, repaid_on, interest_day, interest_cycle_months, start_date, interest_alert")
-        .eq("status", "active").order("maturity_date").limit(200);
-      if (error) throw new Error(error.message);
-      return (data ?? []) as LoanBannerRow[];
-    },
-  });
-}
-
-export const invalidateLoans = (qc: QueryClient) => qc.invalidateQueries({ queryKey: LOANS_KEY });
+export const invalidateLoans = (qc: QueryClient) => {
+  void qc.invalidateQueries({ queryKey: ["due"] }); // 홈 「이번 주에 할 일」과 기한 목록의 만기·이자 줄도
+  return qc.invalidateQueries({ queryKey: LOANS_KEY });
+};
 
 /** 사업자 목록 (통장 설정과 같은 키) */
 export function useCompanyNames() {
