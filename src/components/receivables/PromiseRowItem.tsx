@@ -43,8 +43,8 @@ export function PromiseRowItem({ v, showCustomer = true }: { v: PromiseView & { 
   const move = () => act(async () => {
     // 옛 약속을 「미룸」으로 바꾸는 것과 새 약속을 한 거래로 (0156): 반만 되어 약속이 사라지지 않는다
     const body = { id: v.id, to, amount: left };
-    try { await callRpc("move_promise", { p: { client_key: editKey(body), ...body } }); editKey.done(); return { error: null }; } catch (e) { return { error: { message: saveErrorText(e) } }; }
-  }, "약속을 미뤘어요").then(() => { setMoving(false); setTo(""); });
+    try { await callRpc("move_promise", { p: { client_key: editKey(body), ...body } }); editKey.done(); setMoving(false); setTo(""); return { error: null }; } catch (e) { return { error: { message: saveErrorText(e) } }; }
+  }, "약속을 미뤘어요");
 
   return (
     <li className="px-3 py-2.5 space-y-2">

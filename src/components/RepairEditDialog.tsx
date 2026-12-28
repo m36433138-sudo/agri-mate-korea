@@ -330,7 +330,7 @@ export default function RepairEditDialog({ open, onOpenChange, repair, addParts,
       qc.invalidateQueries({ queryKey: ["repair-parts-edit", repair?.id] });
       for (const k of COST_QUERY_KEYS) qc.invalidateQueries({ queryKey: [k] });
       const warn = [res?.negatives.length ? negativeText(res.negatives) : null, res?.missing.length ? missingText(res.missing) : null].filter(Boolean);
-      if (warn.length > 0) toast({ title: "고쳤어요. 재고 수량을 확인해주세요", description: warn.join("\n"), variant: "destructive" });
+      if (warn.length > 0) toast({ title: "고쳤어요. 재고 수량을 확인해주세요", description: warn.join(" · "), variant: "destructive" });
       else toast({ title: "수정되었습니다." });
       onOpenChange(false);
     },

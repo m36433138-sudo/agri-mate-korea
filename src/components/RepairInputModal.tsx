@@ -746,7 +746,7 @@ export default function RepairInputModal({ open, onOpenChange, machineId, machin
       const plain = res.receivable > 0 ? `외상 ${formatPrice(res.receivable)}이 거래 원장 잔액에 더해졌어요.`
         : isFree && totalCost > 0 ? `무상(서비스) ${formatPrice(totalCost)} 처리로 기록했어요.`
         : res.posted ? "거래 원장에 올렸어요." : undefined;
-      if (warn.length > 0) toast({ title: warn[0].title, description: [warn[0].text, ...warn.slice(1).map((w) => `${w.title}: ${w.text}`), told ? null : `수리 이력은 저장했어요. ${plain ?? ""}`.trim()].filter(Boolean).join("\n"), variant: "destructive" });
+      if (warn.length > 0) toast({ title: warn[0].title, description: [warn[0].text, ...warn.slice(1).map((w) => `${w.title}: ${w.text}`), told ? null : `수리 이력은 저장했어요. ${plain ?? ""}`.trim()].filter(Boolean).join(" · "), variant: "destructive" });
       else if (!told) toast({ title: "수리 이력이 저장되었습니다.", description: plain });
       try { localStorage.setItem(PRINT_AFTER_KEY, printAfter ? "1" : "0"); } catch { /* 기억 못 해도 저장은 끝났다 */ }
       rememberNotifyTo(notifyTo);
