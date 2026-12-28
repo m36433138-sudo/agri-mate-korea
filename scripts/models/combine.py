@@ -718,4 +718,7 @@ if SMALL:
             r.n = r.n / np.maximum(np.linalg.norm(r.n, axis=1, keepdims=True), 1e-9)
 
 if __name__ == "__main__":
+    if NEW:                                              # YH6140만 새 겉모습 (다른 콤바인은 이 파일을 읽지 않는다)
+        import yh6140_skin
+        yh6140_skin.dress(mesh, head.mesh)
     export(sys.argv[1], mesh, nodes)
