@@ -163,7 +163,7 @@ describe.skipIf(!hasFullDb)("급여 SQL", () => {
     expect(d).toMatchObject({ name: "직원C", birth: "1990-01-01", pay_date: "2027-02-10", gross: 3570936, deducted: 379870, net: 3191066, period_from: "2026-12-28", ot_min: 600, night_min: 90, hol_min: 480, company: "법인가(주)" });
     expect(d.lines.find((l: Row) => l.code === "hol")).toMatchObject({ side: "지급", qty: 8, unit: "시간", formula: "통상시급 14,832.54원 × 1.5 × 8시간" }); expect(d.lines.some((l: Row) => l.side === "회사부담")).toBe(false);
     expect(slipOf(await month("2027-01"), "직원C").first_viewed_at).not.toBeNull();
-    await db.as(STAFF, "SELECT public.ask_payslip($1, '야간이 왜 1시간 30분이에요?')", [mine]); expect(await db.refused(() => db.as(ADMIN, "SELECT public.ask_payslip($1, '남의 것')", [mine]))).toMatch(/내 명세서가 아니에요/);
+    await db.as(STAFF, "SELECT public.send_payslip_question($1, '야간이 왜 1시간 30분이에요?')", [mine]); expect(await db.refused(() => db.as(ADMIN, "SELECT public.send_payslip_question($1, '남의 것')", [mine]))).toMatch(/내 명세서가 아니에요/);
     expect((await one(OFFICE, "SELECT public.payroll_months() AS r")).runs[0].questions).toBe(1);
     expect(await one(OFFICE, "SELECT public.answer_payslip($1, '22시 뒤에 1시간 30분 계셨어요') AS r", [mine])).toBe("직원C");
   });

@@ -674,7 +674,7 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION '내 명세서가 아니거나 아직 안 나온 명세서예요' USING HINT = 'payslip_none'; END IF;
   RETURN public._payslip_doc(p_slip);
 END $$;
-CREATE OR REPLACE FUNCTION public.ask_payslip(p_slip uuid, p_question text) RETURNS void
+CREATE OR REPLACE FUNCTION public.send_payslip_question(p_slip uuid, p_question text) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
   IF length(btrim(coalesce(p_question, ''))) < 2 THEN RAISE EXCEPTION '무엇이 궁금한지 적어 주세요'; END IF;
@@ -975,7 +975,7 @@ DO $$ DECLARE f text; BEGIN
     EXECUTE 'REVOKE ALL ON FUNCTION public.' || f || ' FROM PUBLIC, anon, authenticated';
   END LOOP;
   FOREACH f IN ARRAY ARRAY['prepare_payroll(uuid,text,date,text)', 'edit_payroll(uuid,int,jsonb)', 'confirm_payroll(uuid,int)', 'reopen_payroll(uuid,text)', 'issue_payslips(uuid,uuid[],text)', 'recall_payslips(uuid,text)', 'correct_payslip(uuid,jsonb,text,date,boolean)', 'payslip_view(uuid)',
-    'my_payslips()', 'my_payslip(uuid)', 'ask_payslip(uuid,text)', 'answer_payslip(uuid,text)', 'payroll_transfer_list(uuid)', 'mark_payroll_paid(uuid,uuid[],date,text)', 'unmark_payroll_paid(uuid,uuid[],text)', 'save_payroll_remit(jsonb)', 'save_payroll_compare(uuid,jsonb,boolean)',
+    'my_payslips()', 'my_payslip(uuid)', 'send_payslip_question(uuid,text)', 'answer_payslip(uuid,text)', 'payroll_transfer_list(uuid)', 'mark_payroll_paid(uuid,uuid[],date,text)', 'unmark_payroll_paid(uuid,uuid[],text)', 'save_payroll_remit(jsonb)', 'save_payroll_compare(uuid,jsonb,boolean)',
     'log_payroll_export(uuid,text)', 'payroll_month(uuid,text)', 'payroll_months()', 'payroll_totals(date,date)'] LOOP
     EXECUTE 'REVOKE ALL ON FUNCTION public.' || f || ' FROM PUBLIC, anon';
     EXECUTE 'GRANT EXECUTE ON FUNCTION public.' || f || ' TO authenticated';

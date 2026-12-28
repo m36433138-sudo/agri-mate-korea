@@ -75,6 +75,10 @@ BEGIN
     INTO _x USING p_from, p_to;
   RETURN _x;
 END $$;
+-- 통장에서 월급 줄을 볼 수 있는 사람. 급여(0147~0149)가 들어왔으니 이어 붙이지 않고 바로 묻는다 (0146 은 급여보다 먼저 들어가 이름으로 불렀다)
+CREATE OR REPLACE FUNCTION public._bank_sees_payroll() RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT auth.uid() IS NOT NULL AND public._can_view_payroll()
+$$;
 REVOKE ALL ON FUNCTION public._flow_suggest(text), public._restore_row(text, jsonb), public._mg_payroll(date, date) FROM PUBLIC, anon, authenticated;
 
 -- 화면이 부르는 세 함수는 지금 본문에서 그 줄만 바꾼다 (앞 번호에서 본문이 달라졌어도 다른 줄은 건드리지 않는다)

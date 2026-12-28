@@ -43,7 +43,7 @@ function Slips({ id, onOpen }: { id: string | null; onOpen: (id: string | null) 
 }
 
 function SlipDialog({ id, onClose, onOpen }: { id: string; onClose: () => void; onOpen: (id: string) => void }) {
-  const { data: d, error } = useMyPayslip(id), ask = useCall("ask_payslip"), [text, setText] = useState(""), [open, setOpen] = useState(false);
+  const { data: d, error } = useMyPayslip(id), ask = useCall("send_payslip_question"), [text, setText] = useState(""), [open, setOpen] = useState(false);
   const send = () => ask.mutate({ p_slip: id, p_question: text }, { onSuccess: () => { toast.success("급여 담당에게 보냈어요", { description: "답이 오면 알려 드려요" }); setText(""); setOpen(false); } });
   return (
     <PayDialog title={d ? docTitle(d) : "임금명세서"} onClose={onClose}>
