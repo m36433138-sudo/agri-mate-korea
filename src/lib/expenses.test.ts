@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { receiptToRows, totalsByCategory, expenseSheet, type Expense } from "./expenses";
+import { bundleReceipts, bundleText, groupBundles, isBuying, receiptToRows, totalsByCategory, expenseSheet, type Expense } from "./expenses";
 
 const extra = { receipt_path: "a/b.jpg", receipt_group: "g1" };
 
@@ -46,5 +46,24 @@ describe("카드명세서", () => {
       ],
     }, "2026-11-29", { receipt_path: null, receipt_group: "g" });
     expect(rows.map((r) => [r.expense_date, r.vendor])).toEqual([["2026-11-03", "장흥주유소"], ["2026-11-25", "농협카드"]]);
+  });
+});
+
+describe("영수증 묶기", () => {
+  const r = (id: string, o: Partial<Expense>) => ({ id, expense_date: "2026-12-29", vendor: "식당가", category: "식대", description: id, quantity: null, amount: 1000, payment_method: "카드", source: "ai", receipt_group: "g1", receipt_path: null, used_by: "직원A", card_id: null, ...o } as Expense);
+  it("매입 전표에서 온 줄만 매입으로 본다", () => {
+    expect(isBuying({ category: "작업기 매입", source: "purchase" })).toBe(true);
+    expect(isBuying({ category: "기타", source: "yanmar" })).toBe(true);
+    expect(isBuying({ category: "식대", source: "ai" })).toBe(false);
+  });
+  it("한 영수증은 하나로, 가맹점이 다른 카드 명세서 줄은 따로", () => {
+    const list = bundleReceipts([r("찌개", { amount: 44000 }), r("만두", { amount: 24000 }), r("주유", { vendor: "주유소" }), r("혼자", { receipt_group: null }), r("혼자2", { receipt_group: null })]);
+    expect(list.map((b) => [b.rows.length, b.total])).toEqual([[2, 68000], [1, 1000], [1, 1000], [1, 1000]]);
+    expect(bundleText(list[0])).toBe("찌개 외 1가지");
+  });
+  it("날짜별은 최근 날, 사람별은 많이 쓴 사람 먼저이고 안 적힌 것은 맨 뒤", () => {
+    const list = bundleReceipts([r("a", { receipt_group: "a", used_by: null, amount: 9000 }), r("b", { receipt_group: "b", expense_date: "2026-12-30" }), r("c", { receipt_group: "c", used_by: "직원B", amount: 5000 })]);
+    expect(groupBundles(list, "day").map((g) => [g.label, g.total])).toEqual([["12월 30일 (수)", 1000], ["12월 29일 (화)", 14000]]);
+    expect(groupBundles(list, "person").map((g) => g.label)).toEqual(["직원B", "직원A", "쓴 사람 안 적음"]);
   });
 });

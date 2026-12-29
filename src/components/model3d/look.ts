@@ -66,7 +66,7 @@ vec3 mirrored(vec3 view, vec3 n, float rough, vec3 at) {
 
 /**
  * 쇠·칠·고무가 저마다 다르게 빛나게 한다: 칠에는 투명한 겉칠이 덮여 조명이 또렷하게 비치고, 틈새는 어둡다. finish가 false이면 한 가지 색으로 칠하는 재질(고른 부품).
- * clear이면 유리 부분만 속이 비친다: 바로 보면 맑고, 비스듬히 볼수록 조명과 하늘이 비친다.
+ * clear이면 유리 부분만 속이 비친다: 바로 보면 맑고, 비스듬히 볼수록 조명과 하늘이 비친다. 살포기 통 같은 플라스틱은 제 빛깔을 띠고 반쯤 비친다.
  */
 export function real(m: MeshStandardMaterial, shared: Shared, finish = true, clear = false) {
   m.onBeforeCompile = (s) => {
@@ -137,7 +137,14 @@ export function real(m: MeshStandardMaterial, shared: Shared, finish = true, cle
           reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * (1.0 - f) + mirrored(geometryViewDir, geometryNormal, 0.06, vAt) * f * mix(open, 1.0, 0.3) * seen;
         }`);
     if (clear) s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", /* glsl */`
-        if (pane > 0.5) {
+        if (pane > 0.5 && vFinish.w > 0.2) {
+          // 비치는 플라스틱 통: 제 빛깔이 있고, 모서리와 비스듬한 면은 더 진하다
+          float side = 1.0 - saturate(dot(geometryNormal, geometryViewDir));
+          vec3 shine = mirrored(geometryViewDir, geometryNormal, 0.12, vAt) * (0.05 + 0.6 * graze);
+          shine *= 0.35 / max(0.35, max(shine.r, max(shine.g, shine.b)));
+          diffuseColor.a = clamp(0.58 + 0.34 * side * side, 0.0, 0.94);
+          outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + shine / diffuseColor.a;
+        } else if (pane > 0.5) {
           float f = 0.04 + 0.96 * graze;
           vec3 shine = mirrored(geometryViewDir, geometryNormal, 0.03, vAt) * f;
           shine *= max(0.3, 1.0 - 3.0 * uGlare) * 0.4 / max(0.4, max(shine.r, max(shine.g, shine.b)));   // 큰 등이 비쳐도 속의 좌석은 보이게

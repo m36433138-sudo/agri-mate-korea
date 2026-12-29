@@ -10,7 +10,7 @@ export default function PartOrderCartContents() {
   const parts = useMemo(() => [...items].reverse().map((x) => ({ code: x.partCode, name: x.partName, need: x.qty })), [items]);
   if (!items.length) return <p className="py-3 text-sm text-muted-foreground">담은 부품이 없어요.</p>;
   return (
-    <PartsStockList parts={parts} showCost={false} actions={(p) => (
+    <PartsStockList parts={parts} showCost={false} printTitle="고른 부품" actions={(p) => (
       <div className="flex shrink-0 items-center">
         <Button size="icon" variant="ghost" className="h-9 w-8" aria-label={`${p.code} 하나 빼기`} disabled={(p.need ?? 1) <= 1} onClick={() => cart.setQty(p.code, (p.need ?? 1) - 1)}><Minus className="h-4 w-4" /></Button>
         <span className="min-w-6 text-center text-sm font-semibold tabular-nums" aria-label={`${p.code} 수량`}>{p.need}</span>

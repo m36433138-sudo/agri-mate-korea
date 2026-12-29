@@ -28,7 +28,10 @@ import { ArchiveRestore, HardDrive } from "lucide-react";
 import { toast as sonner } from "sonner";
 import DiagramTrashDialog from "@/components/diagrams/DiagramTrashDialog";
 import DiagramStorageDialog from "@/components/diagrams/DiagramStorageDialog";
-import { FilterChips, PageHeader, SearchField, SectionTabs } from "@/components/page/PageParts";
+import CartBar from "@/components/diagrams/CartBar";
+import CommonParts from "@/components/diagrams/CommonParts";
+import { cart, useCart } from "@/lib/partOrderCart";
+import { FilterChips, PageHeader, SearchField, SectionTabs, Segmented } from "@/components/page/PageParts";
 import { MoreMenu } from "@/components/page/MoreMenu";
 import { canvasJpeg, isAlreadyExists, thumbBlob, thumbPath } from "@/lib/diagramThumb";
 import { usePhotoMarkCounts } from "@/components/diagrams/photoMarkData";
@@ -248,6 +251,10 @@ export default function DiagramsPage() {
   }, [shown, results.length]);
 
   // 부위를 골라 들어가면 그 판의 처음부터 보이게 (아래쪽 그림을 눌렀으면 화면이 내려가 있다)
+  // 자주 나가는 부품: 고른 기종의 책에서 많이 나간 순서로 (거래 원장 + 사용설명서)
+  const [way, setWay] = useState<"sheet" | "common">("sheet"), basket = useCart();
+  const common = kindTab === "diagram" && !!series && way === "common";
+  const commonModels = useMemo(() => (series ? [...new Set(books.map((d) => d.model_name).filter((m): m is string => !!m))] : []), [series, books]);
   const boardRef = useRef<HTMLDivElement | null>(null), lastSec = useRef(sec);
   useEffect(() => {
     if (lastSec.current === sec) return;
@@ -522,6 +529,7 @@ export default function DiagramsPage() {
             options={[{ value: "전체", label: "모든 기종" }, ...seriesList.map((s) => ({ value: s.key, label: s.label }))]} />
         )}
         {series && <SeriesModels series={series} value={choice?.key ?? ""} onChange={(k) => { setChoiceKey(k); setSerial(""); }} />}
+        {kindTab === "diagram" && series && <Segmented<"sheet" | "common"> label="찾는 방법" className="w-full sm:w-fit [&>button]:flex-1 sm:[&>button]:px-6" value={way} onChange={setWay} options={[{ value: "sheet", label: "도면" }, { value: "common", label: "자주 나가는 부품" }]} />}
       </div>
 
       {kindTab === "diagram" && models3d.length > 0 && !term.trim() && (
@@ -551,13 +559,17 @@ export default function DiagramsPage() {
       {kindTab === "diagram" && brand === "존디어" && !series && !term.trim() && (
         <p className="mb-3 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2.5 text-sm">기종을 고르면 엔진 · 미션 · 뒤차축처럼 <b>부위 그림</b>으로 찾을 수 있어요.</p>
       )}
-      {board && place && (
+      {!common && board && place && (
         <div ref={boardRef} className="mb-3 scroll-mt-20">
           <JdBoard board={board} place={place} onGo={goSec} wide on3d={() => navigate(jd3dPath(books[0], sec))} />
         </div>
       )}
 
-      {isLoading ? (
+      {common ? (
+        <CommonParts models={commonModels} term={term} sheetOf={findDiagram} have={(c) => basket.find((x) => x.partCode === c)?.qty ?? 0}
+          onAdd={(p, c) => cart.add({ partCode: c, partName: p.name || p.book_name || "", qty: 1, model: choice?.label ?? series?.label })}
+          onOpen={(p) => { const d = findDiagram(p.diagram_id); if (d) openDiagram(d, p.code); }} />
+      ) : isLoading ? (
         <div className="grid grid-cols-3 lg:grid-cols-4 gap-1.5 sm:gap-3">
           {[1, 2, 3].map((i) => <Skeleton key={i} className="aspect-[3/4] rounded-xl" />)}
         </div>
@@ -675,6 +687,7 @@ export default function DiagramsPage() {
           <PhotoUploadDialog open onOpenChange={setPhotosOpen} diagrams={diagrams} defaultModel={oneModel} onUploaded={photosUp} />
         </Suspense>
       )}
+      {common && <CartBar />}
       <LabelPhotoDialog open={labelOpen} onOpenChange={setLabelOpen} />
       <PhotoPartFinderDialog open={finderOpen} onOpenChange={setFinderOpen} diagrams={diagrams} defaultModel={oneModel} onOpen={openDiagram} />
       {canDelete && <DiagramTrashDialog open={trashOpen} onOpenChange={setTrashOpen} isAdmin={isAdmin} />}

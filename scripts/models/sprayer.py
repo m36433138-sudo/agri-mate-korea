@@ -12,8 +12,9 @@ import numpy as np
 import shapes as S
 from soup import *  # noqa: F403
 
-CLEAR, COAT, FRAME = (0.47, 0.60, 0.70), (0.13, 0.135, 0.15), (0.20, 0.21, 0.24)
-ZINC, DARK, WHITE, FACE, SCREEN = (0.68, 0.70, 0.73), (0.25, 0.27, 0.30), (0.90, 0.905, 0.90), (0.78, 0.785, 0.78), (0.14, 0.15, 0.18)
+CLEAR, COAT, FRAME = (0.43, 0.50, 0.565), (0.13, 0.135, 0.15), (0.20, 0.21, 0.24)
+ZINC, DARK, WHITE, FACE, SCREEN = (0.68, 0.70, 0.73), (0.25, 0.27, 0.30), (0.90, 0.905, 0.90), (0.885, 0.89, 0.885), (0.14, 0.15, 0.18)
+PAPER, PRINT = (0.93, 0.925, 0.91), (0.44, 0.435, 0.43)      # 뚜껑의 안내 스티커 (통 조각 안이라 누런 쪽 흰색이어야 유리로 보지 않는다)
 RUBBER, AMBER = (0.085, 0.087, 0.095), (0.96, 0.76, 0.08)
 BX, BY = 2336.0, 640.0            # 가로 각관
 TX, TY = 2462.0, 486.0            # 서포트 프레임의 둥근 관
@@ -59,12 +60,24 @@ def loft(top, low, y0, y1, color):
     return join(out)
 
 
+def label(x0, x1, y, z0, z1, rows=7):
+    """뚜껑에 붙은 사용법 스티커: 흰 종이에 두 칸으로 나눈 글줄 (읽을 글은 넣지 않는다)."""
+    out, mid, step = [block(x0, x1, y, y + 1.2, z0, z1, PAPER)], (z0 + z1) / 2, (x1 - x0 - 16) / rows
+    out.append(block(x0 + 5, x1 - 5, y + 1.2, y + 1.6, mid - 0.8, mid + 0.8, PRINT))
+    for i in range(rows):
+        for a, b in ((z0 + 8, mid - 7), (mid + 7, z1 - 8)):
+            out.append(block(x0 + 9 + i * step, x0 + 11.5 + i * step, y + 1.2, y + 1.6, a, b - (b - a) * (0.35 if i % 3 == 2 else 0.04), PRINT))
+    return out
+
+
 def hopper(z, side):
     """두 줄을 맡는 통 하나: 뚜껑, 통, 롤 둘, 셔터판, 토출구. side는 모터가 있는 쪽 (+1 왼쪽)."""
     y0, x0, x1, w = BY + 92, BX - 104, BX + 116, 232
     out = [rbox(x0 - 8, x1 + 8, y0 + 96, y0 + 126, z - w - 8, z + w + 8, 14, CLEAR, "|Y"), rbox(x0 + 16, x1 - 16, y0 + 126, y0 + 134, z - w + 18, z + w - 18, 7, CLEAR, "|Y"),
            block(x0, x1, y0 + 52, y0 + 96, z - w, z + w, CLEAR)]
     out += [loft((x0, x1, *sorted((z, z + s * w))), (BX - 34, BX + 40, z + s * 145 - 36, z + s * 145 + 36), y0 - 34, y0 + 52, CLEAR) for s in (1, -1)]
+    if z < 0:                             # 스티커는 오른쪽 두 통에 있다
+        out += label(x0 + 26, x1 - 26, y0 + 134.2, z - w + 34, z + w - 34)
     clip = [rbox(x1 + 2, x1 + 14, y0 + 62, y0 + 112, z + k - 16, z + k + 16, 4, COAT) for k in (-120, 120)]
     roll = []
     for s in (1, -1):
@@ -134,7 +147,8 @@ def sprayer(n):
     # 컨트롤러와 하네스 (Fig.2)
     u, v = np.array([64.0, -150.0]) / math.hypot(64, 150), np.array([150.0, 64.0]) / math.hypot(64, 150)      # 판을 따라 아래로, 판에서 밖으로
     o = np.array([TX - 2, TY + 108])
-    slab_ = lambda a0, a1, b0, b1, z0, z1, r, col: rbox(b0, b1, -a1, -a0, z0, z1, r, col).turn((0, 0, 1), math.degrees(math.atan2(v[1], v[0]))).move(o[0], o[1], cz)
+    K = 0.84                              # 약제살포기의 조작판과 같은 크기
+    slab_ = lambda a0, a1, b0, b1, z0, z1, r, col: rbox(b0, b1, -a1 * K, -a0 * K, z0 * K, z1 * K, r * K, col).turn((0, 0, 1), math.degrees(math.atan2(v[1], v[0]))).move(o[0], o[1], cz)
     out.append(("spctrl", "P2", slab_(-66, 66, 6, 52, -96, 96, 16, COAT), slab_(-52, 54, 50, 55, -82, 82, 5, FACE), slab_(-40, 16, 54, 57, -24, 34, 3, SCREEN), *[slab_(a - 9, a + 9, 54, 58, z - 10, z + 10, 3, c) for a, z, c in ((-34, 60, SCREEN), (24, 58, FACE), (32, 14, SCREEN), (32, -14, SCREEN), (30, -58, DARK))],
         hose([(BX + 26, BY - 26, half - 330), (BX + 28, BY - 30, 0), (BX + 28, BY - 28, cz + 220), (BX + 60, BY - 70, cz + 120), (TX - 40, TY + 90, cz + 60)], 11, COAT, 12, 8, 90), *[hose([(BX + 26, BY - 28, z), (BX + 40, BY + 4, z), (BX + 46, BY + 30, z)], 9, COAT, 12, 8, 14) for z, _ in drives]))
     return out

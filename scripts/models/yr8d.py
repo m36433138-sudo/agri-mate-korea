@@ -1135,10 +1135,11 @@ if NEW:
 
     # 약제살포기 PS01: 부품책이 아직 없어 사진대로만. 식부부 뒤, 가운데에서 조금 오른쪽
     import ps01
-    PSX, PSY, PSZ = 2606.0, 392.0, -150.0
+    PSX, PSY, PSZ, PSK = 2606.0, 392.0, -195.0, 1.12      # 넓은 덮개가 식부부 폭의 4분의 1쯤 (사진)
     for unit_, raws_ in ps01.pieces().items():
-        put("psbody" if unit_ == "psstay" else unit_, join(*raws_).move(PSX, PSY, PSZ))
-    put("psbody", *[bar((PSX, PSY + 18, PSZ + k), (2470, 470, PSZ + k), 34, 8, FRAME) for k in (-96, 96)])
+        r_ = join(*raws_)
+        put("psbody" if unit_ == "psstay" else unit_, Raw(r_.p * PSK, r_.n, r_.c, r_.t).move(PSX, PSY, PSZ))
+    put("psbody", *[bar((PSX, PSY + 20, PSZ + k), (2470, 470, PSZ + k), 34, 8, FRAME) for k in (-96, 96)])
 
 # ══ VP60 계열에만 있는 것 ═══════════════════════════════════════════
 if VP:

@@ -47,7 +47,7 @@ export type Unit = {
   /** 이 묶음만 따로 볼 때(MachineView.alone) 조각마다 붙일 이름: 여기 적힌 조각만 벌려 놓는다 (존디어) */
   labels?: Record<string, string>;
 };
-export type Area = { key: string; name: string; hint: string; /** 전체를 볼 때 이름표가 가리키는 묶음 */ tag: string; /** 이 부위만 볼 때의 방향 (카메라가 있는 쪽) */ dir: Vec; /** 이어지는 케이스들: 비쳐 보이되 무엇인지 알아보게 (AROUND보다 또렷하게) */ around?: string[]; /** 덮개가 속을 다 가리는 부위: 부위에 들어가면 덮개가 비쳐 보인다 */ open?: boolean; /** 따로 사서 다는 것 (트랙터의 로더, 델타 크롤러): 제 부위에 들어가거나 전체를 분해했을 때만 보인다 */ extra?: boolean };
+export type Area = { key: string; name: string; hint: string; /** 전체를 볼 때 이름표가 가리키는 묶음 */ tag: string; /** 이 부위만 볼 때의 방향 (카메라가 있는 쪽) */ dir: Vec; /** 이어지는 케이스들: 비쳐 보이되 무엇인지 알아보게 (AROUND보다 또렷하게) */ around?: string[]; /** 덮개가 속을 다 가리는 부위: 부위에 들어가면 덮개가 비쳐 보인다 */ open?: boolean; /** 따로 사서 다는 것 (트랙터의 로더, 델타 크롤러): 제 부위에 들어가거나 전체를 분해했을 때만 보인다 */ extra?: boolean; /** extra 가운데 요즘 거의 달고 나가는 것: 전체를 처음 열 때부터 단 모습이다 (?on=no로 뗀다) */ fitted?: boolean };
 
 /** 그 사양에만 쓰는 도면에 붙는 이름표와 설명 */
 export type Spec = { name: string; note: string };
@@ -239,7 +239,7 @@ const WORDS_6: Record<string, Partial<Unit>> = { sidestep: { name: "보조발판
 
 /** 신모델에 따로 사서 다는 살포기: 묘매트살포기(상자처리제) TS08 · TS06(책 0CNP7-M04340 하나에 6조와 8조가 같이 있다)과 약제살포기 PS01(6 · 8조 공용, 책 0CNP7-M04320). 실물처럼 둘을 같이 단 모습으로 그린다 */
 const SPRAY_BOOKS = [{ model: "TS06 / TS08", edition: "0CNP7-M04340", pre: "P" }, { model: "PS01", edition: "0CNP7-M04320", pre: "Q" }];
-const spray = (ts: string): Area => ({ key: "spray", name: "살포기", hint: `따로 다는 것: 묘매트살포기 ${ts}, 약제살포기 PS01`, tag: "sphopper", dir: [1, 0.5, 0.42], around: ["table", "press", "rail", "beam", "rotor", "guards"], extra: true });
+const spray = (ts: string): Area => ({ key: "spray", name: "살포기", hint: `따로 다는 것: 묘매트살포기 ${ts}, 약제살포기 PS01`, tag: "sphopper", dir: [1, 0.5, 0.42], around: ["table", "press", "rail", "beam", "rotor", "guards"], extra: true, fitted: true });
 const SPRAY_UNITS = (ts: string): Unit[] => [
   u("spray", "sphopper", `${ts} 호퍼`, "약제를 담는 투명한 통, 뚜껑, 롤, 셔터판, 토출구", "P4 P5"),
   u("spray", "sproll", `${ts} 롤 구동`, "검은 덮개 속의 모터와 기어", "P3"),

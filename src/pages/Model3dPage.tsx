@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader, Segmented } from "@/components/page/PageParts";
+import CartBar from "@/components/diagrams/CartBar";
 import PartDetailSheet from "@/components/diagrams/PartDetailSheet";
 import { ModelWait } from "@/components/model3d/CanvasState";
 import { ModelCanvas } from "@/components/model3d/lazy3d";
@@ -236,6 +237,7 @@ export default function Model3dPage({ id }: { id: string }) {
         </div>
       </div>
 
+      <CartBar />
       <PartDetailSheet open={detail && !!part} onOpenChange={setDetail} partCode={code} partName={part?.name ?? null} modelName={m.model}
         currentDiagramId={fig ? sheets?.get(fig)?.[0]?.id : undefined} onOpenDiagram={(id) => openDiagram(id, code ?? undefined)} />
     </div>

@@ -27,7 +27,12 @@ AS $function$
   ), base AS MATERIALIZED (
     SELECT s.*, regexp_replace(regexp_replace(s.code, '^JD-', ''), '-(YNK|GM|W)$', '') AS plain FROM sold s
   ), link AS MATERIALIZED (
-    SELECT upper(old_code) AS a, upper(new_code) AS b FROM public.part_code_links UNION SELECT upper(new_code), upper(old_code) FROM public.part_code_links
+    -- 앞자리나 뒷자리가 같은 것만. 2로 시작하는 표준품(베어링, 볼트, 와셔)은 번호가 곧 크기라 잇지 않는다
+    SELECT v.a, v.b FROM public.part_code_links l
+    CROSS JOIN LATERAL (VALUES (upper(l.old_code), upper(l.new_code)), (upper(l.new_code), upper(l.old_code))) v(a, b)
+    WHERE v.a !~ '^2[0-9]{4}-' AND v.b !~ '^2[0-9]{4}-'
+      AND (split_part(v.a, '-', 1) = split_part(v.b, '-', 1) OR split_part(v.a, '-', 2) = split_part(v.b, '-', 2))
+    GROUP BY 1, 2
   ), away AS MATERIALIZED (
     SELECT s.* FROM base s LEFT JOIN book b ON b.code = s.plain WHERE b.code IS NULL
   ), found AS (
