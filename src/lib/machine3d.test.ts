@@ -140,6 +140,14 @@ describe.each(ALL_MACHINES.map((m) => [m.label, m] as const))("기계 부위표 
 });
 
 describe("이앙기 전체 보기", () => {
+  it("횡이송 나사와 종이송축은 센터케이스 옆 한 묶음이고 식부부에 있다", () => {
+    for (const m of ALL_MACHINES.filter((x) => x.areas.some((a) => a.key === "leveler"))) {
+      const u = unitOf(m, "lateral");
+      expect(u?.area, m.model).toBe("planting");
+      expect(Object.keys(u?.pieces ?? {}).sort(), m.model).toEqual(["108", "109", "110"]);
+    }
+  });
+
   it("같은 것이 여럿이면 하나로 본다", () => expect(unitOfMesh("rotor-3")).toBe("rotor"));
   it("「3D로 찾기」에는 기종마다 기계 한 대가 먼저 나온다. ⋯ 메뉴에서는 자세한 모형을 한 벌만 보인다", () => {
     expect(SHOWN_3D.map((m) => m.id)).toEqual(["yr8d", "axle", "planting", "shafts", "yr6d", "axle6", "planting6", "shafts6", "vp60", "vp80", "yh6115all", "yh6115", "yh1150", "yh700m", "yt490", "ym359", "srf6000", "wlz6100"]);

@@ -107,45 +107,46 @@ export function detailShapes(kind: Detail) {
     );
   }
   if (kind === "lateral") {
-    // yr8d.py lateral_109 · lateral_110. 묘탑재대 가운데 이송나사와 양 끝 지지대.
+    // yr8d.py lateral_109 · lateral_110 (실물 사진): 왼쪽 끝이 센터케이스에 꽂히고, 부츠 - 이송 블록 - 부츠, 오른쪽 끝을 각관 위의 베어링이 받친다.
     const spindle = part("횡이송축 · 이송나사", 0, 0, 0);
-    sleeve(spindle, steel, 0, 660, 17);
+    sleeve(spindle, steel, 0, 640, 15);
+    sleeve(spindle, zinc, -322, 26, 19, 14);
+    sleeve(spindle, zinc, 335, 32, 11);
     for (const sign of [-1, 1]) {
-      sleeve(spindle, zinc, sign * 350, 40, 12);
-      sleeve(spindle, iron, sign * 369, 2, 12.4, 10);
-      const trace = Array.from({ length: 481 }, (_, i) => {
-        const a = ((12 * tau * i) / 480) * sign;
-        return new Vector3(-300 + i * 1.25, 15.2 * Math.sin(a), 15.2 * Math.cos(a));
+      const trace = Array.from({ length: 401 }, (_, i) => {
+        const a = ((10 * tau * i) / 400) * sign;
+        return new Vector3(-250 + i * 1.25, 13.6 * Math.sin(a), 13.6 * Math.cos(a));
       });
-      tube(spindle, iron, trace, 2.3);
+      tube(spindle, iron, trace, 2.2);
     }
-    const carriage = part("이송 블록", 0, 105, 0);
-    sleeve(carriage, iron, 0, 78, 32, 21);
-    for (const s of [-1, 1]) sleeve(carriage, brass, s * 36, 8, 24, 17.6);
-    box(carriage, iron, [0, 48, 0], 67, 48, 51, 5);
-    box(carriage, steel, [0, 73, 0], 86, 9, 64, 3);
-    for (const x of [-31, 31]) for (const z of [-20, 20]) put(carriage, new CylinderGeometry(6, 6, 6, 6), zinc, x, 80, z);
-    const boot = part("주름 보호관", -32, -105, 5);
-    const ribs = [
-      [-317, 22],
-      [-317, 26],
-      [-305, 26],
-    ];
-    for (let i = 0; i < 19; i++) ribs.push([-303 + i * 13, 23], [-298 + i * 13, 30], [-295 + i * 13, 30]);
-    turn(boot, rubber, [...ribs, [-50, 24], [-41, 24], [-41, 20], [-317, 20], [-317, 22]]);
-    for (const x of [-311, -46]) sleeve(boot, steel, x, 6, x < -100 ? 27 : 25, x < -100 ? 26 : 24);
-    const bearings = part("양끝 베어링", 0, -84, 0),
-      mounts = part("지지대", 0, -132, 0);
-    for (const s of [-1, 1]) {
-      const x = s * 351;
-      sleeve(bearings, steel, x, 22, 29, 24);
-      sleeve(bearings, zinc, x, 23, 17, 12.2);
-      sleeve(bearings, rubber, x, 19, 24, 17);
-      const end = part(s < 0 ? "끝단 하우징 A" : "끝단 하우징 B", s * 90, 0, 0);
-      sleeve(end, iron, x, 32, 39, 29.3);
-      box(mounts, iron, [x, -41, 0], 34, 14, 94, 4);
-      for (const z of [-38, 38]) put(mounts, new CylinderGeometry(6, 6, 7, 6), zinc, x, -31, z);
-    }
+    const carriage = part("이송 블록", 0, 120, 0);
+    sleeve(carriage, steel, 0, 74, 34, 21);
+    for (const s of [-1, 1]) sleeve(carriage, brass, s * 28, 16, 21, 15.6);
+    box(carriage, steel, [0, 50, 0], 42, 44, 42, 6);
+    box(carriage, steel, [0, -38, 26], 34, 40, 22, 5);
+    const stud = part("묘탑재대로 이어지는 볼트", 140, 150, 0);
+    for (const [x, len, r] of [[0, 104, 8], [-22, 10, 13], [26, 12, 13], [44, 12, 13]]) sleeve(stud, zinc, x, len, r).position.set(0, -54, 34);
+    const boots = [part("부츠 (센터케이스 쪽)", 0, -100, 0), part("부츠 (오른쪽 끝)", 0, -100, 0)],
+      clamps = part("클램프 4개", 0, -175, 0);
+    boots.forEach((boot, k) => {
+      const from = k ? 40 : -308,
+        out: number[][] = [[from, 25], [from, 29], [from + 16, 29]];
+      for (let i = 0; i < 21; i++) out.push([from + 18 + i * 11, 24], [from + 22 + i * 11, 31], [from + 25 + i * 11, 31]);
+      turn(boot, rubber, [...out, [from + 252, 29], [from + 268, 29], [from + 268, 25], [from, 25]]);
+      for (const x of [from + 8, from + 260]) {
+        sleeve(clamps, zinc, x, 10, 31, 29.2);
+        box(clamps, zinc, [x, 36, 0], 12, 11, 20, 2);
+      }
+    });
+    const bearing = part("볼베어링 · 오일시일", 90, 0, 0),
+      holder = part("베어링홀더", 190, 0, 0);
+    sleeve(bearing, steel, 332, 11, 16, 13.4);
+    sleeve(bearing, zinc, 332, 11, 11.8, 9);
+    sleeve(bearing, rubber, 321, 7, 16, 11);
+    sleeve(holder, steel, 330, 38, 26, 16.4);
+    box(holder, steel, [330, -34, -14], 24, 34, 26, 4);
+    box(holder, steel, [330, -54, -26], 92, 14, 40, 4);
+    for (const s of [-1, 1]) put(holder, new CylinderGeometry(8, 8, 8, 6), zinc, 330 + s * 34, -43, -26);
   } else if (kind === "cleaner") {
     // jdreal.py air_cleaner의 원통형 케이스. 여과지와 내부 안전필터는 구조 예시.
     const body = part("에어클리너 본체", -160, 0, 0);
