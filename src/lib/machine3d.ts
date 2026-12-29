@@ -115,7 +115,7 @@ const AREAS: Area[] = [
   { key: "lift", name: "승강 · PTO", hint: "승강실린더, 링크, 히치, P.T.O. 케이스, 롤링", tag: "links", dir: [0.8, 0.7, 1] },
   { key: "planting", name: "식부부", hint: "로터, 식부암, 베벨케이스, 플로트", tag: "rotor", dir: [1, 0.55, 0.8] },
   { key: "leveler", name: "정지로터", hint: "노란 정지로터, 구동축, 와이어, 로터커버", tag: "levelrotor", dir: [-0.75, 0.75, 1], around: ["floats", "rear"] },
-  { key: "table", name: "묘탑재대", hint: "묘탑재대, 벨트, 묘누름, 가이드레일, 가로이송, 유니트클러치", tag: "table", dir: [1, 0.6, 0.75] },
+  { key: "table", name: "묘탑재대", hint: "묘탑재대, 벨트, 묘누름, 가이드레일, 유니트클러치", tag: "table", dir: [1, 0.6, 0.75] },
   { key: "marker", name: "마커 · 예비묘", hint: "예비묘탑재대, 후사경, 센터·사이드·풍차 마커", tag: "trays", dir: [-1, 0.45, 1] },
   { key: "fert", name: "측조시비기", hint: "호퍼, 롤구동, 블로워, 비료 호스, 작구", tag: "hopper", dir: [-0.8, 0.55, 1] },
 ];
@@ -191,19 +191,19 @@ const UNITS_8: Unit[] = [
   u("planting", "rotor", "로터 · 식부암", "베벨케이스, 로터케이스, 식부암", "102 106 111+214 112+215"),
   u("planting", "beam", "식부 프레임", "알루미늄 가로대와 범퍼", "104 105"),
   u("planting", "center", "센터케이스", "식부부 가운데 기어케이스", "103", INSIDE),
+  u("planting", "lateral", "횡이송 · 종이송축", "센터케이스 오른쪽의 이송나사(부츠 두 개), 왼쪽의 종이송축, 양 끝 베어링", "109 110 108", INSIDE),
   u("planting", "pshafts", "식부 횡축", "센터케이스에서 로터로", "107", INSIDE),
   u("planting", "floats", "플로트", "센터·사이드 플로트, 식부깊이", "122 123 124 125"),
   u("leveler", "levelrotor", "정지로터", "로터, 구동축, 와이어, 커버", "113+243 114 115 116 117"),
   u("planting", "pframe", "식부부 뒤틀", "묘탑재대를 받치는 틀", "159 160+161", INSIDE),
   u("planting", "guards", "사이드범퍼", "양옆 범퍼", "162"),
-  u("planting", "pickup", "레버 · 승강센서", "레버가이드, 승강센서, 레이크, 픽업 조정", "126 127 128 129", INSIDE),
+  u("planting", "pickup", "조절 모터 · 승강센서", "식부깊이 모터, 픽업 조정 모터, 승강센서, 레이크", "126 127 128 129", INSIDE),
 
   u("table", "table", "묘탑재대", "오른쪽·왼쪽 묘탑재대, 플로워캠, 묘대고정", "130 131 132 138 140 141 147 153 155 165"),
   u("table", "tabletop", "묘탑재대 연장", "위쪽 연장대와 묘스토퍼", "149 150"),
-  u("table", "tablefeed", "세로 이송 벨트", "종이송축, 벨트롤러, 종이송클러치", "134 135 136 137 143 144 145 146 154 108", INSIDE),
+  u("table", "tablefeed", "세로 이송 벨트", "벨트 축, 벨트롤러, 종이송클러치, 연동와이어", "134 135 136 137 143 144 145 146 154", INSIDE),
   u("table", "press", "묘누름", "묘누름봉, 묘매트누름, 가이드 롤러", "133 139+212 142 148+213 151 152"),
   u("table", "rail", "가이드레일", "레일, 연장레일, 묘받이슈", "156+216 157+217 158"),
-  u("table", "lateral", "가로 이송", "횡이송축 · 묘탑재대 아래 중앙의 이송나사와 베어링", "109 110", INSIDE),
   u("table", "clutch", "유니트클러치", "묘탑재대 뒷면의 모터, 섹터기어, 조작아암, 와이어, 커버", "163", { ...INSIDE, within: "table" }),
 
   u("marker", "trays", "예비묘탑재대", "예비묘판과 프레임", "164+244 167+245", COVER),
@@ -307,6 +307,7 @@ const VP_ONLY: Record<string, Unit> = {
   meter: u("fert", "fdrive", "시비기 구동", "P.T.O.에서 올라오는 축, 마찰구동, 시비량 조정, 클러치", "", INSIDE),
 };
 const WORDS_VP: Record<string, Partial<Unit>> = {
+  pickup: { name: "레버 · 승강센서", hint: "레버가이드와 식부깊이 모터, 승강센서, 픽업 조정 레버" },
   column: { hint: "스티어링칼럼" }, pump: { hint: "펌프와 배관" }, trays: { hint: "예비묘판과 틀, 묘취판보관대" }, mission: { hint: "케이스, 축과 기어(속은 자리만), 브레이크, 변속 조작" },
   meter: { hint: "롤케이스, 접시롤, 조정지클러치, 미량조절", within: "hopper" }, hopper: { hint: "비료통, 보호커버, 비료 센서" }, blower: { hint: "블로워, 시비기 전장품" }, fframe: { hint: "프레임, 보조프레임" }, fhoses: { hint: "호스와 부츠, 호스가이드" },
   rail: { hint: "묘탑재대가 미끄러지는 레일" }, levelrotor: { hint: "로터, 구동축, 와이어" }, controller: { hint: "컨트롤유니트" }, relay: { hint: "배선, 릴레이, 커플러, 턴스위치" },
