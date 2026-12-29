@@ -1,8 +1,10 @@
-import { ExternalLink, Loader2 } from "lucide-react";
+import { useState } from "react";
+import { Check, ExternalLink, Loader2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SheetTapView } from "@/components/diagrams/SheetTapView";
 import type { Diagram, DiagramHotspot } from "@/hooks/useDiagrams";
 import { sheetName } from "@/lib/diagramBook";
+import { cart, useCart } from "@/lib/partOrderCart";
 import { spotNo } from "@/lib/sheetTap";
 import { cn } from "@/lib/utils";
 import { useSheetSpots } from "./modelSheets";
@@ -33,17 +35,27 @@ export function BookSheet({ label, name, sheets, loading, missing, code, no, own
   // 부품번호는 기종마다 달라도 그림 번호와 이름이 같으면 한 번만
   const list = own ? [...new Map(own.codes.flatMap((c) => { const all = hotspots.filter((h) => h.part_code === c && !h.target_diagram_id), at = all.filter((h) => h.callout_no); return (at.length ? at : all.slice(0, 1)).map((h) => [`${spotNo(h) ?? h.part_code} ${nameOf(h)}`, h] as const); }).reverse()).values()].reverse() : [];
 
+  // 「눌러서 담기」: 번호를 누를 때마다 고른 부품에 넣고 빼며, 여러 개를 한 번에 고른다
+  const items = useCart(), [picking, setPicking] = useState(false), chosen = (h: DiagramHotspot) => !h.target_diagram_id && items.some((x) => x.partCode === h.part_code);
+  const press = (h: DiagramHotspot) => {
+    if (h.target_diagram_id) return onOpen(h.target_diagram_id);
+    if (!picking || !h.part_code) return onSpot(h, nameOf(h));
+    if (chosen(h)) cart.remove(h.part_code); else cart.add({ partCode: h.part_code, partName: nameOf(h) ?? "", qty: 1, model: sheet?.model_name?.split(" / ")[0] });
+  };
+
   return (
     <section aria-label={`도면 ${label}`} className="space-y-2">
       <header className="flex items-center gap-2">
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">도면 {label} <span className="font-normal text-muted-foreground">{name || (sheet ? sheetName(sheet) : "")}</span></h2>
-        {sheet && <Button type="button" variant="outline" size="sm" className="h-9 shrink-0 gap-1.5" onClick={() => onOpen(at?.diagram_id ?? sheet.id, code ?? undefined)}><ExternalLink className="h-3.5 w-3.5" /> 도면 화면으로</Button>}
+        {sheet && <Button type="button" variant={picking ? "default" : "outline"} size="sm" className="h-9 shrink-0 gap-1.5" aria-pressed={picking} onClick={() => setPicking((v) => !v)}>{picking ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />} 눌러서 담기</Button>}
+        {sheet && <Button type="button" variant="outline" size="sm" className="h-9 shrink-0 gap-1.5" onClick={() => onOpen(at?.diagram_id ?? sheet.id, code ?? undefined)}><ExternalLink className="h-3.5 w-3.5" /> <span className="hidden sm:inline">도면 화면으로</span><span className="sm:hidden">크게</span></Button>}
       </header>
+      {picking && <p className="rounded-lg bg-primary/10 px-3 py-2 text-xs text-primary">필요한 번호를 차례로 누르세요. 다시 누르면 빠져요. 다 고르면 아래 「한번에 보기 · 인쇄」를 누르세요.</p>}
       {sheet ? (
         <SheetTapView src={url} failed={isError} title={sheet.title} photo={false} hotspots={hotspots} at={at}
-          tone={(h) => (mine(h) ? { on: "selected" } : own?.codes.includes(h.part_code) ? { ring: "z-10 bg-amber-400/30 ring-2 ring-amber-500" } : {})}
+          tone={(h) => (chosen(h) ? { on: "checked" } : mine(h) ? { on: "selected" } : own?.codes.includes(h.part_code) ? { ring: "z-10 bg-amber-400/30 ring-2 ring-amber-500" } : {})}
           linkTitle={(h) => h.part_name || "연결된"} nameOf={nameOf} noOf={spotNo}
-          onPick={(h) => { if (h.target_diagram_id) onOpen(h.target_diagram_id); else onSpot(h, nameOf(h)); }} />
+          onPick={press} />
       ) : (
         <p className="flex h-32 items-center justify-center gap-2 rounded-xl border bg-card text-sm text-muted-foreground">
           {loading ? <><Loader2 className="h-4 w-4 animate-spin" /> 도면을 찾고 있어요</> : missing}
@@ -55,7 +67,7 @@ export function BookSheet({ label, name, sheets, loading, missing, code, no, own
           <ul className="flex flex-wrap gap-1.5">
             {list.map((h) => (
               <li key={h.id} className="max-w-full">
-                <button type="button" onClick={() => onSpot(h, nameOf(h))} className={cn("flex h-9 max-w-full items-center gap-1.5 rounded-lg border px-2.5 text-xs hover:bg-muted", mine(h) && "border-primary bg-primary/10 font-semibold")}>
+                <button type="button" onClick={() => press(h)} className={cn("flex h-9 max-w-full items-center gap-1.5 rounded-lg border px-2.5 text-xs hover:bg-muted", mine(h) && "border-primary bg-primary/10 font-semibold", chosen(h) && "border-emerald-500 bg-emerald-500/15 font-semibold")}>
                   <b className="shrink-0 tabular-nums">{spotNo(h) ?? "·"}</b> <span className="truncate">{nameOf(h) ?? h.part_code}</span>
                 </button>
               </li>

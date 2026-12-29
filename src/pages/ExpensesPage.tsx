@@ -12,7 +12,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { EXPENSE_CATEGORIES, categoryChoices, expenseSheet, receiptToRows, spreadVat, totalsByCategory, type Expense, type ReceiptRead } from "@/lib/expenses";
+import { EXPENSE_CATEGORIES, bundleReceipts, categoryChoices, expenseSheet, groupBundles, isBuying, receiptToRows, spreadVat, totalsByCategory, type Expense, type ReceiptRead } from "@/lib/expenses";
 import { Camera, CreditCard, Download, FileText, Loader2, Plus, Receipt, Trash2, Upload, Image as ImageIcon } from "lucide-react";
 import { PageHeader, SearchField, SectionTabs, Segmented } from "@/components/page/PageParts";
 import { readPdfText } from "@/lib/pdfText";
@@ -25,13 +25,13 @@ import { applyVatMode, guessVatMode, vatTotals, type VatMode } from "@/lib/purch
 import VatModeChips from "@/components/purchases/VatModeChips";
 import { loadVendors } from "@/components/partReceipts/receiptData";
 import { ToastAction } from "@/components/ui/toast";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CardsPanel, PayInfoDialog, cardByLast4, cardLabel, useCards } from "@/components/expenses/Cards";
 import { StaffPicker } from "@/components/StaffPicker";
 import { ProofDialog, type ProofTarget } from "@/components/expenses/ProofDialog";
 import { ManualExpenseDialog } from "@/components/expenses/ManualExpenseDialog";
-import { countsInPurchase, deductText, proofNote, proofView } from "@/lib/expenseProof";
+import { ReceiptList } from "@/components/expenses/ReceiptList";
 import { useVendorBalances } from "@/components/vendors/VendorPayables";
 import { useMe } from "@/hooks/useMyAttendance";
 import { isPdf, toDataUrl } from "@/lib/receiptFile";
@@ -60,7 +60,10 @@ export default function ExpensesPage() {
   } | null>(null);
   const [view, setView] = useState<"list" | "cards">("list");
   const [cardFilter, setCardFilter] = useState("all");
-  const [payRow, setPayRow] = useState<Expense | null>(null);
+  const [payRows, setPayRows] = useState<Expense[] | null>(null);
+  // 매입 전표에서 온 줄은 카드·경비와 따로 본다
+  const [kind, setKind] = useState<"spend" | "buy">("spend");
+  const [by, setBy] = useState<"day" | "person">("day");
   const [proofRows, setProofRows] = useState<ProofTarget[] | null>(null);
   const { data: cards = [] } = useCards();
   const { data: vendorBalances } = useVendorBalances();
@@ -91,14 +94,20 @@ export default function ExpensesPage() {
     },
   });
 
-  const filtered = useMemo(() => {
+  const buying = useMemo(() => rows.filter(isBuying), [rows]);
+  const mine = useMemo(() => (kind === "buy" ? buying : rows.filter((r) => !isBuying(r))), [rows, buying, kind]);
+  // 찾기는 영수증 단위: 품목 하나만 맞아도 그 영수증을 통째로 보여 준다
+  const bundles = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return rows.filter((r) => (category === "전체" || r.category === category) && (cardFilter === "all" || (cardFilter === "none" ? !r.card_id : r.card_id === cardFilter))
-      && (!t || `${r.vendor ?? ""} ${r.description} ${r.notes ?? ""}`.toLowerCase().includes(t)));
-  }, [rows, category, q, cardFilter]);
-  const totals = useMemo(() => totalsByCategory(rows), [rows]);
-  const sum = filtered.reduce((s, r) => s + Number(r.amount || 0), 0);
-  const monthSum = rows.reduce((s, r) => s + Number(r.amount || 0), 0);
+    return bundleReceipts(mine.filter((r) => (category === "전체" || r.category === category) && (cardFilter === "all" || (cardFilter === "none" ? !r.card_id : r.card_id === cardFilter))))
+      .filter((b) => !t || b.rows.some((r) => `${r.vendor ?? ""} ${r.description} ${r.notes ?? ""} ${r.used_by ?? ""}`.toLowerCase().includes(t)));
+  }, [mine, category, q, cardFilter]);
+  const filtered = useMemo(() => bundles.flatMap((b) => b.rows), [bundles]);
+  const groups = useMemo(() => groupBundles(bundles, kind === "buy" ? "day" : by), [bundles, by, kind]);
+  const totals = useMemo(() => totalsByCategory(mine), [mine]);
+  const addUp = (list: Expense[]) => list.reduce((s, r) => s + Number(r.amount || 0), 0);
+  const sum = addUp(filtered), monthSum = addUp(mine), buySum = addUp(buying), spendSum = addUp(rows) - buySum;
+  const receipts = useMemo(() => bundleReceipts(mine).length, [mine]);
 
   const update = useMutation({
     mutationFn: async ({ id, ...patch }: Partial<Expense> & { id: string }) => {
@@ -109,13 +118,13 @@ export default function ExpensesPage() {
     onError: (e: any) => toast({ title: "변경 실패", description: e.message, variant: "destructive" }),
   });
   const remove = useMutation({
-    mutationFn: async (r: Expense) => {
-      const { error } = await db.from("expenses").delete().eq("id", r.id);
+    mutationFn: async (list: Expense[]) => {
+      const { error } = await db.from("expenses").delete().in("id", list.map((r) => r.id));
       if (error) throw error;
     },
-    onSuccess: (_, r) => {
+    onSuccess: (_, list) => {
       qc.invalidateQueries({ queryKey: ["expenses"] });
-      toastDeleted("지출을 지웠어요", "expenses", r.id, () => qc.invalidateQueries({ queryKey: ["expenses"] }));
+      toastDeleted("지출을 지웠어요", "expenses", list[0].id, () => qc.invalidateQueries({ queryKey: ["expenses"] }));
     },
     onError: (e: any) => toast({ title: "삭제 실패", description: e.message, variant: "destructive" }),
   });
@@ -255,14 +264,14 @@ export default function ExpensesPage() {
     XLSX.utils.book_append_sheet(wb, ws, "지출");
     const sumWs = XLSX.utils.aoa_to_sheet([["분류", "금액"], ...totalsByCategory(filtered).map((t) => [t.category, t.amount])]);
     XLSX.utils.book_append_sheet(wb, sumWs, "분류별 합계");
-    XLSX.writeFile(wb, `지출_${month}${category !== "전체" ? `_${category}` : ""}.xlsx`);
+    XLSX.writeFile(wb, `${kind === "buy" ? "매입" : "지출"}_${month}${category !== "전체" ? `_${category}` : ""}.xlsx`);
   };
 
   return (
     <div className="space-y-4">
       <PageHeader
         title="지출 관리"
-        sub={<>{month.replace("-", "년 ")}월 지출 {won(monthSum)} · {rows.length}건</>}
+        sub={<>{month.replace("-", "년 ")}월 카드 · 경비 {won(spendSum)}</>}
         actions={
           <>
             <Button variant="outline" className="h-11 rounded-xl bg-card gap-1.5 hidden sm:inline-flex" onClick={exportXlsx} disabled={filtered.length === 0}>
@@ -289,6 +298,12 @@ export default function ExpensesPage() {
 
       <SectionTabs<"list" | "cards"> label="지출 관리 화면" value={view} onChange={setView} options={[{ value: "list", label: "지출 목록" }, { value: "cards", label: "회사 카드" }]} />
 
+      {view === "list" && <div className="flex flex-wrap items-center justify-between gap-2">
+        <Segmented<"spend" | "buy"> label="지출 종류" value={kind} onChange={(k) => { setKind(k); setCategory("전체"); }} options={[{ value: "spend", label: "카드 · 경비" }, { value: "buy", label: `매입${buying.length ? ` ${bundleReceipts(buying).length}` : ""}` }]} />
+        {kind === "spend" && <Segmented<"day" | "person"> label="묶는 방법" value={by} onChange={setBy} options={[{ value: "day", label: "날짜별" }, { value: "person", label: "사람별" }]} />}
+      </div>}
+      {view === "list" && kind === "buy" && <p className="rounded-xl border bg-card px-4 py-3 text-sm">매입 관리에 넣은 부품 · 기계 · 작업기예요. 가격과 결제는 매입 관리에서 고쳐요. <Link to="/purchases" className="font-semibold text-primary underline-offset-2 hover:underline">매입 관리로 가기</Link></p>}
+
       <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center">
         <Input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="min-w-0 px-2 text-[13px] sm:w-40 sm:px-3 sm:text-sm h-11 rounded-xl bg-card" aria-label="월" />
         <Select value={category} onValueChange={setCategory}>
@@ -311,9 +326,9 @@ export default function ExpensesPage() {
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <Card><CardContent className="p-4">
-          <p className="text-xs text-muted-foreground">{month.replace("-", "년 ")}월 지출</p>
+          <p className="text-xs text-muted-foreground">{month.replace("-", "년 ")}월 {kind === "buy" ? "매입" : "카드 · 경비"}</p>
           <p className="text-[26px] sm:text-[30px] leading-tight font-extrabold tracking-tight tabular-nums mt-1">{won(monthSum)}</p>
-          <p className="text-xs text-muted-foreground">{rows.length}건{category !== "전체" || q ? ` · 보이는 것 ${won(sum)}` : ""}</p>
+          <p className="text-xs text-muted-foreground">{kind === "buy" ? "전표" : "영수증"} {receipts}장{sum !== monthSum ? ` · 보이는 것 ${won(sum)}` : ""}{kind === "spend" && buySum > 0 ? ` · 매입 ${won(buySum)}은 따로` : ""}</p>
         </CardContent></Card>
         <Card className="sm:col-span-2"><CardContent className="p-4 space-y-1.5">
           <p className="text-xs text-muted-foreground">분류별</p>
@@ -328,74 +343,18 @@ export default function ExpensesPage() {
       </div>
 
       {view === "cards" ? (
-        <CardsPanel rows={rows} month={month} canManage={canManage} onPick={(id) => { setCardFilter(id); setView("list"); }} />
+        <CardsPanel rows={rows} month={month} canManage={canManage} onPick={(id) => { setCardFilter(id); setKind("spend"); setView("list"); }} />
       ) : isLoading ? (
         <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-14 w-full" />)}</div>
       ) : filtered.length === 0 ? (
         <Card className="border-dashed border-2"><CardContent className="py-14 text-center text-sm text-muted-foreground">
           <Receipt className="h-8 w-8 mx-auto mb-3 opacity-30" />
-          이 달 지출이 없습니다. 영수증 사진이나 청구서 PDF를 올리면 AI가 항목별로 나눠 분류해 표에 넣습니다.
+          {mine.length ? "찾는 조건에 맞는 것이 없어요." : kind === "buy" ? "이 달에 넣은 매입이 없어요." : "이 달 지출이 없어요. 영수증 사진이나 청구서 PDF를 올리면 AI가 읽어 넣어 줘요."}
         </CardContent></Card>
       ) : (
-        <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="border-b bg-muted/30 text-xs text-muted-foreground">
-                <th className="text-left p-3 font-medium">날짜</th>
-                <th className="text-left p-3 font-medium">거래처</th>
-                <th className="text-left p-3 font-medium">내용</th>
-                <th className="text-left p-3 font-medium">분류</th>
-                <th className="text-right p-3 font-medium">금액</th>
-                <th className="p-3 w-20"></th>
-              </tr></thead>
-              <tbody>
-                {filtered.map((r) => (
-                  <tr key={r.id} className="border-b last:border-0 hover:bg-muted/25">
-                    <td className="p-3 whitespace-nowrap tabular-nums">{r.expense_date.slice(5).replace("-", ".")}</td>
-                    <td className="p-3 max-w-[11rem]" title={r.vendor ?? ""}>
-                      <span className="block truncate">{r.vendor ?? "-"}</span>
-                      {/* 휴대폰은 금액 칸이 화면 밖이라 여기에도 보여 준다 */}
-                      <span className="block font-semibold tabular-nums md:hidden">{won(Number(r.amount))}</span>
-                      {(r.card_id || r.used_by) && <span className="block text-[11px] text-muted-foreground truncate">💳 {[cardLabel(cards.find((c) => c.id === r.card_id)), r.used_by].filter(Boolean).join(" · ")}</span>}
-                    </td>
-                    <td className="p-3 min-w-[10rem]">{r.description}{r.quantity ? <span className="text-xs text-muted-foreground"> ×{r.quantity}</span> : null}
-                      <div className="md:hidden"><ProofLine row={r} onOpen={canManage ? () => setProofRows([r]) : undefined} /></div></td>
-                    <td className="p-3">
-                      {canManage ? (
-                        <Select value={r.category} onValueChange={(v) => update.mutate({ id: r.id, category: v })}>
-                          <SelectTrigger className="h-8 w-32 text-xs" aria-label="분류 바꾸기"><SelectValue /></SelectTrigger>
-                          <SelectContent>{categoryChoices(r.category).map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
-                        </Select>
-                      ) : r.category}
-                      <div className="hidden md:block"><ProofLine row={r} onOpen={canManage ? () => setProofRows([r]) : undefined} /></div>
-                    </td>
-                    <td className="p-3 text-right tabular-nums font-medium whitespace-nowrap">{won(Number(r.amount))}</td>
-                    <td className="p-3">
-                      <div className="flex gap-1 justify-end">
-                        {r.receipt_path && (
-                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openReceipt(r.receipt_path!)} aria-label="원본 보기" title="원본 보기">
-                            {r.receipt_path.endsWith(".pdf") ? <FileText className="h-4 w-4 text-muted-foreground" /> : <ImageIcon className="h-4 w-4 text-muted-foreground" />}
-                          </Button>
-                        )}
-                        {canManage && (
-                          <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="결제 정보 (카드·사용자)" title="결제 정보 (카드·사용자)" onClick={() => setPayRow(r)}>
-                            <CreditCard className={`h-4 w-4 ${r.card_id ? "text-primary" : "text-muted-foreground"}`} />
-                          </Button>
-                        )}
-                        {canManage && (
-                          <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="삭제" onClick={() => { if (confirm("이 지출을 삭제할까요?")) remove.mutate(r); }}>
-                            <Trash2 className="h-4 w-4 text-muted-foreground" />
-                          </Button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot><tr className="bg-muted/20 font-semibold"><td className="p-3" colSpan={4}>합계 {filtered.length}건</td><td className="p-3 text-right tabular-nums">{won(sum)}</td><td /></tr></tfoot>
-            </table>
-          </div>
-        </Card>
+        <ReceiptList groups={groups} cards={cards} canManage={canManage} byPerson={kind === "spend" && by === "person"} onReceipt={openReceipt} onPay={setPayRows} onProof={setProofRows}
+          onCategory={(id, v) => update.mutate({ id, category: v })}
+          onRemove={(list) => { if (confirm(list.length > 1 ? `이 영수증의 ${list.length}가지를 모두 지울까요?` : `「${list[0].description}」 지출을 지울까요?`)) remove.mutate(list); }} />
       )}
 
       {/* AI 판독 결과 확인 → 저장 */}
@@ -513,18 +472,8 @@ export default function ExpensesPage() {
       )}
 
       <ProofDialog rows={proofRows} onClose={() => setProofRows(null)} />
-      <PayInfoDialog row={payRow} onClose={() => setPayRow(null)} />
+      <PayInfoDialog rows={payRows} onClose={() => setPayRows(null)} />
       <ManualExpenseDialog open={manualOpen} onOpenChange={setManualOpen} onSaved={(d) => { setMonth(d.slice(0, 7)); qc.invalidateQueries({ queryKey: ["expenses"] }); }} />
     </div>
   );
-}
-
-/** 분류 아래 한 줄: 증빙과 공제. 눌러서 고친다 (매입 전표 줄은 매입에서 세므로 안 보인다) */
-function ProofLine({ row, onOpen }: { row: Expense; onOpen?: () => void }) {
-  if (countsInPurchase(row.category)) return null;
-  const note = proofNote(row), v = proofView(row);
-  const text = note?.text ?? [v.proof, deductText(row)].filter(Boolean).join(" · ");
-  if (!onOpen && !text) return null;
-  const cls = cn("mt-1 block text-left text-[11px] leading-snug", note?.tone === "warn" ? "font-semibold text-destructive" : note?.tone === "ask" ? "font-semibold text-amber-700 dark:text-amber-300" : "text-muted-foreground");
-  return onOpen ? <button type="button" className={cn(cls, "min-h-7 underline-offset-2 hover:underline")} onClick={onOpen} title="증빙과 부가세 고치기">{text || "증빙 고르기"}</button> : <span className={cls}>{text}</span>;
 }

@@ -1,6 +1,7 @@
 import { Suspense, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Box, ChevronRight, Layers, RotateCcw, Tag, Ungroup, X } from "lucide-react";
+import CartBar from "@/components/diagrams/CartBar";
 import { SheetGrid } from "@/components/diagrams/SheetGrid";
 import { ModelWait } from "@/components/model3d/CanvasState";
 import { MachineCanvas } from "@/components/model3d/lazy3d";
@@ -153,6 +154,7 @@ export default function Jd3dPage() {
           <p className="break-keep text-xs leading-relaxed text-muted-foreground">6M의 겉모습, 부품책의 묶음 · 부품 이름, 공개된 부품 사진을 보고 비율대로 그린 모형이에요. 기종마다 생김새가 조금씩 다르고 실제 크기와도 달라요. 주문은 꼭 부품번호로 하세요.</p>
         </div>
       </div>
+      <CartBar />
     </div>
   );
 }

@@ -280,7 +280,7 @@ export const GUIDE_PICS_B: GuidePics = {
       { n: 5, say: "맞으면 「표에 추가」를 눌러 저장해요" },
     ] },
     { file: "expense-3.webp", title: "부가세 때문에 물어보는 것만 골라요", marks: [
-      { n: 6, say: "「증빙 고르기」를 누르면 묻는 창이 열려요" },
+      { n: 6, say: "영수증을 눌러 펼치고 「증빙 고르기」를 누르면 묻는 창이 열려요" },
     ] },
     { file: "expense-4.webp", title: "증빙과 부가세를 적어요", marks: [
       { n: 7, say: "받은 증빙을 골라요" },

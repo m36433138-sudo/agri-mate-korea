@@ -736,8 +736,8 @@ describe("트랙터 YT490 · AR · YT488", () => {
 
 describe("신모델에 다는 살포기 (TS08 · TS06, PS01)", () => {
   const TS = (fig: number, name = "") => ({ title: `Fig.${fig}. ${name} (TS06 / TS08)`, model_name: "TS06 / TS08", catalog_edition: "0CNP7-M04340KO · Dec., 2026" });
-  it("부위는 신모델에만 있고, 조립한 전체에서는 빠지는 따로 다는 것이다", () => {
-    expect(areaOf(YR08, "spray")).toMatchObject({ extra: true, hint: "따로 다는 것: 묘매트살포기 TS08, 약제살포기 PS01" });
+  it("부위는 신모델에만 있고, 따로 다는 것이지만 처음부터 단 모습으로 보인다", () => {
+    expect(areaOf(YR08, "spray")).toMatchObject({ extra: true, fitted: true, hint: "따로 다는 것: 묘매트살포기 TS08, 약제살포기 PS01" });
     expect(areaOf(YR06, "spray")?.hint).toContain("TS06");
     expect([YR8D, YR8DAG, YR6D, YR6DAG].filter((m) => areaOf(m, "spray"))).toEqual([]);
     expect(unitsOf(YR06, "spray").map((u) => u.name).join()).not.toContain("TS08");

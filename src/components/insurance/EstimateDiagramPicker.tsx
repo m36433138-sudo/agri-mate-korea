@@ -14,7 +14,11 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
-import { Trash2, FilePlus2, Loader2, Map as MapIcon, Search } from "lucide-react";
+import { Check, Trash2, FilePlus2, ListChecks, Loader2, Map as MapIcon, Search } from "lucide-react";
+import { Segmented } from "@/components/page/PageParts";
+import CommonParts from "@/components/diagrams/CommonParts";
+import PartsAtOnceDialog from "@/components/diagrams/PartsAtOnceDialog";
+import { cn } from "@/lib/utils";
 import { useDiagrams, useDiagramPartSearch, useDiagramThumbUrls, type Diagram } from "@/hooks/useDiagrams";
 import DiagramThumb from "@/components/diagrams/DiagramThumb";
 import { brandOf, modelsOf, DIAGRAM_CATEGORIES, type DiagramCategory } from "@/lib/diagramModelGroup";
@@ -30,6 +34,7 @@ import { inventoryBranchName, matchesInventory } from "@/lib/diagramInventory";
 
 export type QtyMode = "ask" | "one" | "diagram";
 const MODE_KEY = "insuranceEstimate.qtyMode";
+const WAY_KEY = "diagramPicker.way";
 const PAGE = 60;
 const readMode = (): QtyMode => {
   const v = typeof localStorage !== "undefined" ? localStorage.getItem(MODE_KEY) : null;
@@ -57,6 +62,11 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
   const [mode, setModeState] = useState<QtyMode>(readMode);
   const [pending, setPending] = useState<PickedPart[] | null>(null);
   const [added, setAdded] = useState(0);
+  // 이번에 담은 것 (목록을 넘겨받지 않는 조달 메모에서도 한번에 볼 수 있게)
+  const [taken, setTaken] = useState<{ code: string; name: string; need: number }[]>([]);
+  const [atOnce, setAtOnce] = useState(false);
+  const [way, setWayState] = useState<"sheet" | "common">(() => (localStorage.getItem(WAY_KEY) === "common" ? "common" : "sheet"));
+  const setWay = (v: "sheet" | "common") => { setWayState(v); localStorage.setItem(WAY_KEY, v); };
   const setMode = (m: QtyMode) => { setModeState(m); localStorage.setItem(MODE_KEY, m); };
 
   // 먼저 기종을 고르고, 그 기종 도면만 사진 카드로 보여 준다
@@ -104,6 +114,7 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
     setCategory(machineSeries.series.categories[0]);
   }, [open, machineSeries]);
 
+  const common = !!picked && way === "common";
   const { hits, pending: searching } = useDiagramPartSearch(term);
   const list = useMemo(() => {
     if (pickKey === null && !term.trim()) return [];
@@ -134,7 +145,7 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
     return () => cancelAnimationFrame(raf);
   }, [diagram]);
 
-  const commit = async (parts: PickedPart[], qtyFor: (p: PickedPart) => number, prices?: Map<string, PartPrice | null>, stockCodes?: Map<string, string>) => {
+  const commit = async (parts: PickedPart[], qtyFor: (p: PickedPart) => number, prices?: Map<string, PartPrice | null>, stockCodes?: Map<string, string>, from = diagram, quiet = false) => {
     let priceMap = prices;
     if (!priceMap) {
       try { priceMap = await fetchPartPrices(parts.map((p) => p.code)); } catch { priceMap = new Map(); }
@@ -146,16 +157,18 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
       part_name: p.name || "",
       quantity: Math.max(1, qtyFor(p)),
       unit_price: priceMap!.get(p.code)?.price ?? 0,
-      diagram_id: diagram?.id ?? null,
-      diagram_title: diagram?.title ?? null,
+      diagram_id: from?.id ?? null,
+      diagram_title: from?.title ?? null,
       notes: p.qtyNote ?? null,
     }));
     onAdd(items);
     setAdded((n) => n + items.length);
+    setTaken((was) => items.reduce((list, it) => (list.some((x) => x.code === it.part_code) ? list.map((x) => (x.code === it.part_code ? { ...x, need: x.need + it.quantity } : x)) : [...list, { code: it.part_code ?? "", name: it.part_name, need: it.quantity }]), was));
     const noPrice = items.filter((i) => !i.unit_price).length;
     const fromSupply = parts.filter((p) => priceMap!.get(p.code)?.source === "공급가표").length;
     const notes = [fromSupply ? `${fromSupply}개는 공급가표 기준 매출가로 채웠어요.` : "", noPrice ? `가격 미등록 ${noPrice}개는 단가를 직접 넣어 주세요.` : ""].filter(Boolean).join(" ");
-    toast.success(`${items.length}개 ${target}에 담았어요`, { description: notes || undefined });
+    // 목록에서 담으면 단추에 바로 개수가 보이므로 알림을 띄우지 않는다 (제목을 가린다)
+    if (!quiet) toast.success(`${items.length}개 ${target}에 담았어요`, { description: notes || undefined });
   };
 
   const pick = (parts: PickedPart[]) => {
@@ -179,21 +192,31 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
     setPending(parts);
   };
 
+  // 자주 나가는 부품: 이미 담은 것이면 하나 더, 아니면 새 줄로
+  const models = useMemo(() => (picked ? [...new Set(books.map((d) => d.model_name).filter((m): m is string => !!m))] : []), [picked, books]);
+  const byId = useMemo(() => new Map(sheets.map((d) => [d.id, d])), [sheets]);
+  const basket = useMemo(() => (sidePanel ? items.filter((it) => it.item_type === "부품" && it.part_code).map((it) => ({ code: it.part_code!, name: it.part_name, need: Number(it.quantity) })) : taken), [sidePanel, items, taken]);
+  const addCommon = (code: string, name: string, sheetId: string) => {
+    const line = onUpdate && items.find((it) => it.part_code === code);
+    if (line) { onUpdate(line.key, { quantity: Number(line.quantity) + 1 }); return; }
+    void commit([{ code, name, qtyNote: null }], () => 1, undefined, undefined, byId.get(sheetId) ?? null, true);
+  };
+
   const close = (v: boolean) => {
-    if (!v) { setDiagram(null); setAdded(0); choose(null); setBrand("전체"); setCategory("전체"); }
+    if (!v) { setDiagram(null); setAdded(0); setTaken([]); choose(null); setBrand("전체"); setCategory("전체"); }
     onOpenChange(v);
   };
 
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent onInteractOutside={(e) => e.preventDefault()} onEscapeKeyDown={(e) => e.preventDefault()}
-        className="max-w-none w-screen h-[100dvh] sm:rounded-none p-0 pt-[var(--sat)] pb-[var(--sab)] gap-0 flex flex-col lg:flex-row overflow-hidden">
+        className="max-w-none w-screen h-[100dvh] sm:rounded-none p-0 pt-[var(--sat)] pb-[var(--sab)] gap-0 flex flex-col overflow-hidden">
+        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <div ref={scrollRef} className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-5">
         <DialogHeader className="space-y-2 pr-8">
           <DialogTitle className="flex items-center gap-2 flex-wrap">
             <MapIcon className="h-5 w-5 text-primary" /> 도면에서 {target} 담기
             {machineModel && <Badge variant="outline">{machineModel}</Badge>}
-            {added > 0 && <Badge className="bg-primary/20 text-primary border-primary/40">이번에 {added}개 담음</Badge>}
           </DialogTitle>
           <DialogDescription className="sr-only">부품 도면에서 부품을 눌러 {target}에 담습니다.</DialogDescription>
           <div className="flex items-center gap-2 flex-wrap text-xs">
@@ -201,7 +224,6 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
             {([["ask", "매번 묻기"], ["one", "항상 1개"], ["diagram", "도면 소요 수량"]] as const).map(([m, label]) => (
               <Button key={m} size="sm" variant={mode === m ? "default" : "outline"} className="h-7 px-2.5 text-xs" onClick={() => setMode(m)} aria-pressed={mode === m}>{label}</Button>
             ))}
-            <Button size="sm" variant="secondary" className="h-7 ml-auto" onClick={() => close(false)}>담기 끝내기</Button>
           </div>
         </DialogHeader>
 
@@ -274,9 +296,14 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
               </div>
             )}
 
-            {board && place && <JdBoard board={board} place={place} wide onGo={(k) => { setSec(k); scrollRef.current?.scrollTo({ top: 0 }); }} />}
+            {picked && <Segmented<"sheet" | "common"> label="찾는 방법" className="w-full [&>button]:flex-1" value={way} onChange={setWay} options={[{ value: "sheet", label: "도면에서 찾기" }, { value: "common", label: "자주 나가는 부품" }]} />}
+            {picked && way === "common" && (
+              <CommonParts models={models} term={term} sheetOf={(id) => byId.get(id)} have={(code) => basket.filter((x) => x.code === code).reduce((n, x) => n + x.need, 0)}
+                onAdd={(p, code) => addCommon(code, p.name || p.book_name || "", p.diagram_id)} onOpen={(p) => { const d = byId.get(p.diagram_id); if (d) openSheet(d); }} />
+            )}
+            {!common && board && place && <JdBoard board={board} place={place} wide onGo={(k) => { setSec(k); scrollRef.current?.scrollTo({ top: 0 }); }} />}
 
-            {(pickKey !== null || term.trim()) && !(place && !place.sheets) && (
+            {!common && (pickKey !== null || term.trim()) && !(place && !place.sheets) && (
               list.length === 0 ? (
                 <p className="py-8 text-center text-sm text-muted-foreground">{searching ? "찾는 중…" : "찾는 도면이 없어요."}</p>
               ) : (
@@ -307,6 +334,13 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
 
         </div>
         {sidePanel && <EstimateSidePanel items={items} onUpdate={onUpdate} onRemove={onRemove} target={target} machineModel={machineModel} />}
+        </div>
+        <footer className="flex shrink-0 items-center gap-2 border-t bg-card px-3 py-2.5 shadow-[0_-4px_12px_rgb(0_0_0/0.06)] sm:px-5">
+          <p className="min-w-0 flex-1 text-sm leading-tight" aria-live="polite">{added > 0 ? <><b className="text-primary">이번에 {added}가지</b> 담았어요</> : basket.length ? `지금 ${basket.length}가지` : <span className="text-muted-foreground">아직 안 담았어요</span>}</p>
+          <Button type="button" variant="outline" className="h-12 shrink-0 gap-1.5 px-3" disabled={!basket.length} onClick={() => setAtOnce(true)}><ListChecks className="h-4 w-4" /> 한번에 보기</Button>
+          <Button type="button" className={cn("h-12 shrink-0 gap-1.5 px-4 text-base font-bold sm:px-8", !added && "font-semibold")} onClick={() => close(false)}><Check className="h-5 w-5" /> 담기 끝내기</Button>
+        </footer>
+        <PartsAtOnceDialog open={atOnce} onOpenChange={setAtOnce} parts={basket} title="고른 부품" />
         <QtyPrompt
           target={target}
           parts={pending}
@@ -424,7 +458,7 @@ function EstimateSidePanel({ items, onUpdate, onRemove, target, machineModel }: 
   const t = estimateTotals(items);
   const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
   return (
-    <aside className="lg:w-[380px] shrink-0 border-t lg:border-t-0 lg:border-l bg-muted/20 flex flex-col max-h-[40dvh] lg:max-h-none">
+    <aside className={cn("lg:w-[380px] shrink-0 border-t lg:border-t-0 lg:border-l bg-muted/20 flex flex-col max-h-[28dvh] lg:max-h-none", !items.length && "max-lg:hidden")}>
       <div className="px-3 py-2 pr-12 border-b text-sm font-semibold flex items-center justify-between">
         <span>현재 {target} {items.length}줄</span><span className="text-primary">{won(t.total)}</span>
       </div>

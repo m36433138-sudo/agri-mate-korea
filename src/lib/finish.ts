@@ -10,6 +10,8 @@ const CAST: Finish = { rough: 0.44, metal: 0.85, grain: 1, dull: 0.25 };     // 
 const IRON: Finish = { rough: 0.5, metal: 0.6, grain: 0.85, dull: 0.4 };   // 주철
 const STEEL: Finish = { rough: 0.2, metal: 1, grain: 0.05, dull: 0 };   // 깎은 축, 도금
 const GLASS: Finish = { rough: 0.06, metal: 0.1, grain: 0, dull: 0 };
+/** 회청색으로 비치는 플라스틱 통(살포기 호퍼): 유리처럼 맑게 그리면 통이 안 보인다. look.ts는 rough < 0.1에 dull이 든 것을 이것으로 안다 */
+const SMOKE: Finish = { rough: 0.08, metal: 0, grain: 0, dull: 0.4 };
 
 /** 고무로 된 것: 바퀴의 검은 부분, 크롤러, 벨트, 호스 */
 const SOFT = /^((ch-)?[fr]wheel|crawler|belt|sidebelts|drivebelt|63|fhoses|harness|tyre|curtain|hose)$/;
@@ -21,7 +23,7 @@ export const isPane = (mesh: string) => /^(cabglass|cabdoor|cb-glass|sphopper|ps
 export function finishOf(r: number, g: number, b: number, mesh: string): Finish {
   const hi = Math.max(r, g, b), lo = Math.min(r, g, b), vivid = hi ? (hi - lo) / hi : 0;
   const unit = mesh.split("_")[0].replace(/-\d+$/, "");
-  if (CLEAR.test(unit) && hi < 0.96 && b >= r && (vivid > 0.25 || hi > 0.4)) return GLASS;   // 문틀의 검은 칠은 유리가 아니다
+  if (CLEAR.test(unit) && hi < 0.96 && b >= r && (vivid > 0.25 || hi > 0.4)) return /hopper$/.test(unit) ? SMOKE : GLASS;   // 문틀의 검은 칠은 유리가 아니다
   if (hi < 0.26) return SOFT.test(unit) || hi < 0.1 ? RUBBER : hi < 0.235 ? COAT : DARK;
   if (vivid > 0.62) return PAINT;
   const warm = r >= g && g >= b;

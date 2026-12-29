@@ -1,5 +1,5 @@
 import type { ReceiptCheck } from "@/lib/receiptCheck";
-import { deductText, proofView, type NoDeduct, type Proof } from "@/lib/expenseProof";
+import { countsInPurchase, deductText, proofView, type NoDeduct, type Proof } from "@/lib/expenseProof";
 
 /** 예전에 쓰던 분류. 지난 지출을 읽을 수 있게 목록에는 두고 새로 고를 때는 「세금·공과금」과 「수수료」로 나눈다 */
 export const OLD_CATEGORY = "세금·수수료";
@@ -113,4 +113,37 @@ export function expenseSheet(rows: Expense[]): (string | number)[][] {
   ]);
   const total = rows.reduce((s, r) => s + Number(r.amount || 0), 0);
   return [head, ...body, ["합계", "", "", "", "", "", "", total, ...Array(head.length - 8).fill("")]];
+}
+
+/** 매입 전표(매입 관리)에서 온 줄: 부품·기계·작업기를 사 온 것. 카드·경비와 섞이지 않게 따로 본다 */
+export const isBuying = (r: Pick<Expense, "category" | "source">) => countsInPurchase(r.category) || r.source === "purchase" || r.source === "yanmar";
+
+/** 영수증 한 장 (품목이 여러 줄이어도 하나). 카드 명세서는 날짜·가맹점이 줄마다 달라 따로 나뉜다 */
+export type ReceiptBundle = { key: string; date: string; vendor: string | null; usedBy: string | null; cardId: string | null; method: string | null; path: string | null; total: number; rows: Expense[] };
+const same = <T,>(list: T[]): T | null => (new Set(list).size === 1 ? list[0] : null);
+export function bundleReceipts(rows: Expense[]): ReceiptBundle[] {
+  const by = new Map<string, Expense[]>();
+  for (const r of rows) {
+    const k = r.receipt_group ? [r.receipt_group, r.expense_date, r.vendor ?? ""].join("|") : r.id;
+    by.set(k, [...(by.get(k) ?? []), r]);
+  }
+  return [...by].map(([key, list]) => ({
+    key, rows: list, date: list[0].expense_date, vendor: list[0].vendor,
+    usedBy: same(list.map((r) => r.used_by ?? null)), cardId: same(list.map((r) => r.card_id ?? null)), method: same(list.map((r) => r.payment_method)),
+    path: list.find((r) => r.receipt_path)?.receipt_path ?? null, total: list.reduce((s, r) => s + Number(r.amount || 0), 0),
+  }));
+}
+/** 접힌 줄에 보일 내용: 「왕갈비탕 외 3가지」 (금액이 큰 것이 대표) */
+export function bundleText(b: ReceiptBundle): string {
+  const top = b.rows.reduce((a, r) => (Number(r.amount) > Number(a.amount) ? r : a));
+  return b.rows.length > 1 ? `${top.description} 외 ${b.rows.length - 1}가지` : `${top.description}${top.quantity && top.quantity > 1 ? ` ×${top.quantity}` : ""}`;
+}
+export type ExpenseGroup = { key: string; label: string; total: number; items: ReceiptBundle[] };
+/** 날짜별(최근 날 먼저) 또는 쓴 사람별(많이 쓴 사람 먼저, 안 적힌 것은 맨 뒤) */
+export function groupBundles(list: ReceiptBundle[], by: "day" | "person"): ExpenseGroup[] {
+  const m = new Map<string, ReceiptBundle[]>();
+  for (const b of list) { const k = by === "day" ? b.date : b.usedBy ?? ""; m.set(k, [...(m.get(k) ?? []), b]); }
+  const day = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일 (${"일월화수목금토"[new Date(`${d}T00:00:00Z`).getUTCDay()]})`;
+  const groups = [...m].map(([key, items]) => ({ key: key || "none", label: by === "day" ? day(key) : key || "쓴 사람 안 적음", total: items.reduce((s, b) => s + b.total, 0), items }));
+  return groups.sort((a, b) => by === "day" ? b.key.localeCompare(a.key) : Number(a.key === "none") - Number(b.key === "none") || b.total - a.total);
 }

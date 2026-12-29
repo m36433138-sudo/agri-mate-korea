@@ -28,6 +28,9 @@ describe("겉면의 결", () => {
     }
     for (const n of ["mirror_316", "cabframe_302", "bonnet_236"]) expect(isPane(n), n).toBe(false);
   });
+  it("살포기 통은 비치는 까만 플라스틱이다 (맑은 유리면 흰 바탕에서 사라진다)", () => {
+    for (const n of ["sphopper_5", "pshopper"]) { expect(isPane(n), n).toBe(true); expect(of([0.2, 0.24, 0.3], n).rough).toBeGreaterThan(of([0.5, 0.6, 0.8], "cabglass_307").rough); }
+  });
   it("트랙터의 누런 휠은 칠이고, 같은 바퀴의 도금 볼트는 쇠다", () => {
     expect(of([0.75, 0.685, 0.43], "rwheel_142").metal).toBe(0);
     expect(of(GOLD, "rwheel_142").metal).toBeGreaterThan(0.9);

@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { GitBranch, Loader2, MapPin } from "lucide-react";
+import { GitBranch, Loader2, MapPin, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/page/PageParts";
 import { cn } from "@/lib/utils";
@@ -8,6 +8,8 @@ import { fetchDiagramInventory, fetchSupplyPrices, inventoryPriceOf, matchesInve
 import { branchesOf, exactRows, pickPlan, type SimilarBranch, type SimilarPart, type StockRow } from "@/lib/designChange";
 import { splitVariant } from "@/lib/partCodes";
 import { resolvePartPrice, type PartPrice } from "@/lib/partPricing";
+import { partsSheetHtml } from "@/lib/partsSheet";
+import { todayKst } from "@/lib/kstDate";
 import { usePartStock } from "./partStockData";
 
 const won = (n: number | null | undefined) => (n == null ? "미등록" : `${n.toLocaleString("ko-KR")}원`);
@@ -148,8 +150,9 @@ function PlaceView({ parts, rows, similarOf }: { parts: ListedPart[]; rows: Stoc
 /**
  * 여러 부품의 두 창고 위치·재고를 한꺼번에 보여준다. 설계 변경으로 번호가 한두 자리 바뀐 것도 바로 아래에 같이 나온다.
  * 「위치 순」은 창고마다 위치 이름 순서로 모아 보여 준다.
+ * printTitle이 있으면 보고 있는 순서 그대로 인쇄하는 단추가 나온다.
  */
-export default function PartsStockList({ parts, showCost = true, actions }: { parts: ListedPart[]; showCost?: boolean; actions?: (part: ListedPart) => ReactNode }) {
+export default function PartsStockList({ parts, showCost = true, actions, printTitle }: { parts: ListedPart[]; showCost?: boolean; actions?: (part: ListedPart) => ReactNode; printTitle?: string }) {
   const [view, setView] = useState<"part" | "place">("part");
   const { rows, similarOf, ready, isPending, isError, refetch } = usePartStock(parts);
   const codes = useMemo(() => parts.map((p) => p.code), [parts]);
@@ -157,14 +160,23 @@ export default function PartsStockList({ parts, showCost = true, actions }: { pa
   if (parts.length === 0) return <p className="text-sm text-muted-foreground">선택한 부품이 없어요.</p>;
   const failed = isError && <div role="alert" className="text-sm text-destructive">재고를 불러오지 못했어요. <Button variant="ghost" size="sm" onClick={() => void refetch()}>다시 시도</Button></div>;
   if (!actions && (isPending || isError)) return failed || <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> 재고 확인 중…</p>;
+  const allReady = parts.every((p) => ready(p.code));
+  const print = async () => {
+    // 인쇄 코드는 누를 때 받는다
+    const { printHtmlDocument } = await import("@/lib/printInsuranceEstimate");
+    printHtmlDocument(partsSheetHtml({ title: printTitle!, date: todayKst().replace(/-/g, "."), parts, rows, similarOf, view: parts.length > 1 ? view : "part" }));
+  };
 
   return (
     <div className="space-y-2.5">
       {failed}
-      {parts.length > 1 && !isError && (
-        <Segmented<"part" | "place"> label="보는 방법" value={view} onChange={setView} options={[{ value: "part", label: "부품별" }, { value: "place", label: "위치 순" }]} />
+      {(parts.length > 1 || printTitle) && !isError && (
+        <div className="flex items-center justify-between gap-2">
+          {parts.length > 1 ? <Segmented<"part" | "place"> label="보는 방법" value={view} onChange={setView} options={[{ value: "part", label: "부품별" }, { value: "place", label: "위치 순" }]} /> : <span />}
+          {printTitle && <Button type="button" variant="outline" className="h-11 shrink-0 gap-1.5 rounded-xl" disabled={!allReady} onClick={() => void print()}><Printer className="h-4 w-4" /> 인쇄</Button>}
+        </div>
       )}
-      {view === "place" && !isError ? (parts.every((p) => ready(p.code)) ? <PlaceView parts={parts} rows={rows} similarOf={similarOf} />
+      {view === "place" && !isError ? (allReady ? <PlaceView parts={parts} rows={rows} similarOf={similarOf} />
         : <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> 재고 확인 중…</p>)
       : parts.map((p) => {
         const own = exactRows(p.code, rows);

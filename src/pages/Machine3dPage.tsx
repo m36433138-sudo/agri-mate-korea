@@ -1,11 +1,14 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Box, Boxes, Check, ChevronRight, Layers, Loader2, RotateCcw, Tag, Ungroup, X } from "lucide-react";
+import { ArrowLeft, Box, Boxes, Check, ChevronRight, Flame, Layers, Loader2, RotateCcw, Tag, Ungroup, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { DetailButton } from "@/components/model3d/DetailButton";
 import { viewer } from "@/components/model3d/viewerStyles";
 import { Button } from "@/components/ui/button";
 import { FilterPick, PageHeader, SearchField, Segmented } from "@/components/page/PageParts";
+import CartBar from "@/components/diagrams/CartBar";
+import CommonParts from "@/components/diagrams/CommonParts";
+import { cart, useCart } from "@/lib/partOrderCart";
 import PartDetailSheet from "@/components/diagrams/PartDetailSheet";
 import { useBookPartSearch } from "@/components/diagrams/photoMarkData";
 import { BookSheet } from "@/components/model3d/BookSheet";
@@ -31,7 +34,7 @@ const NO_SHEETS: Diagram[] = [];
  * 기계 전체 3D (시험: 이앙기 YR8D · YR6D 한 대, 콤바인 YH6115 · YH6140 한 대와 그 예취부가 같이 쓴다): 전체 → 부위 → 묶음을 고르면 그 자리의 부품책 도면이 나온다. 앞차축·식부부는 하나씩 떼어 보는 모형으로 이어진다.
  * 이앙기는 여러 모델(YR8D · YR8DA · YR8DAG · YR08)을 한 화면에서 본다: 위에서 고른 모델의 부품책으로 그림 번호와 도면이 바뀌고, 신모델(YR08 · YR06)은 모형도 바뀐다.
  * 콤바인도 YH6115 · YH6140 · YH5101 · YH570 · YH470을 같은 자리에서 고른다: 배치가 같고 그림 번호와 줄 수, 크기, 겉 커버, 예취부 T자가 다르다. 전체에서 예취부를 고르면 예취부 3D로 이어진다.
- * 따로 사서 다는 것(로더, 살포기, 캐노피)은 전체에서 눌러 기계에 단 모습으로 본다 (?on=부위).
+ * 따로 사서 다는 것(로더, 살포기, 캐노피)은 전체에서 눌러 기계에 단 모습으로 본다 (?on=부위). 신모델 이앙기의 살포기는 처음부터 단 모습이고, 누르면 뗀다 (?on=no).
  * 보는 자리는 주소에 남긴다 (?m=모델&a=부위&u=묶음&f=그림 번호&p=부품번호): 휴대폰 뒤로가기는 한 단계 위로.
  */
 export default function Machine3dPage({ id }: { id: string }) {
@@ -45,7 +48,7 @@ export default function Machine3dPage({ id }: { id: string }) {
   const [bare, setBare] = useState(false);
   const apart = params.get("x") === "1", keep = { x: apart ? "1" : null };
   // 따로 사서 다는 부위: 조립한 전체에서 켜면 기계에 단 모습으로 나온다
-  const addons = machine.areas.filter((a) => a.extra), on = addons.find((a) => a.key === params.get("on"))?.key ?? null;
+  const addons = machine.areas.filter((a) => a.extra), asksOn = params.get("on"), on = addons.find((a) => (asksOn ? a.key === asksOn : a.fitted))?.key ?? null;
   const [names, setNames] = useState(true);
   const [term, setTerm] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
@@ -120,6 +123,9 @@ export default function Machine3dPage({ id }: { id: string }) {
     return sheet ? [{ key: `${u.key}-${f}`, sheet, no: figText(f), name: sheetTitle(sheet), place: u.name, spec: specOf(machine, f)?.name, open: () => { go({ a: area ? u.area : null, u: u.key, f, p: leadOf(u, f) }, true); } }] : [];
   });
   // 이 부위에 덮개와 그 속의 것이 같이 있을 때만
+  // 자주 나가는 부품: 이 기계의 책들에서, 부위 안에서는 그 부위 것만
+  const items = useCart(), [common, setCommon] = useState(false);
+  const at = useMemo(() => new Map([...(data?.figs ?? [])].flatMap(([f, ds]) => ds.map((d) => [d.id, { f, d }] as const))), [data]);
   const inArea = area ? unitsOf(machine, area.key) : null, covered = !inArea || (inArea.some((u) => u.cover) && inArea.some((u) => !u.cover));
   const size = cn("min-h-[20rem] lg:h-[62svh]", apart && !area ? "h-[60svh]" : "h-[52svh]");   // 전체를 분해하면 아래에 띄울 것이 없으니 칸을 더 크게
   const row = "flex min-h-[3.25rem] w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted/60 active:bg-muted";
@@ -190,7 +196,7 @@ export default function Machine3dPage({ id }: { id: string }) {
               <div className="relative flex flex-wrap items-center gap-1.5 border-t bg-card px-3 py-2" role="group" aria-label="따로 다는 것">
                 <span className="mr-0.5 text-xs text-muted-foreground">달아 보기</span>
                 {addons.map((a) => (
-                  <Button key={a.key} type="button" size="sm" variant={on === a.key ? "default" : "outline"} className="h-9 gap-1.5 rounded-full px-3" aria-pressed={on === a.key} title={a.hint} onClick={() => go({ on: on === a.key ? null : a.key }, true)}>
+                  <Button key={a.key} type="button" size="sm" variant={on === a.key ? "default" : "outline"} className="h-9 gap-1.5 rounded-full px-3" aria-pressed={on === a.key} title={a.hint} onClick={() => go({ on: on !== a.key ? a.key : a.fitted ? "no" : null }, true)}>
                     {on === a.key && <Check className="h-4 w-4" />}{a.name}
                   </Button>
                 ))}
@@ -239,6 +245,11 @@ export default function Machine3dPage({ id }: { id: string }) {
                   </li>
                 ))}
               </ul> : <PictureBoard label="부위" onPick={enter} items={machine.areas.map((a) => ({ key: a.key, name: a.name, hint: a.hint, picture: areaPicture(machine.file, a.key) }))} />}
+              <Button type="button" variant={common ? "default" : "outline"} className="mt-3 h-12 w-full gap-1.5" aria-expanded={common} onClick={() => setCommon((v) => !v)}><Flame className="h-4 w-4" /> {area ? `${area.name}에서 ` : ""}자주 나가는 부품</Button>
+              {common && <div className="mt-2.5"><CommonParts models={book} first={10} openLabel="3D 자리" sheetOf={(id) => at.get(id)?.d} only={area ? (p) => unitOfFig(machine, at.get(p.diagram_id)?.f, [p.code])?.area === area.key : undefined}
+                have={(c) => items.find((x) => x.partCode === c)?.qty ?? 0} onAdd={(p, c) => cart.add({ partCode: c, partName: p.name || p.book_name || "", qty: 1, model: machine.label })}
+                onOpen={(p) => { const f = at.get(p.diagram_id)?.f; if (f) { show({ unit: unitOfFig(machine, f, [p.code]), fig: f, codes: [p.code], n: 1 }); window.scrollTo({ top: 0, behavior: "smooth" }); } else openDiagram(p.diagram_id, p.code); }}
+                empty={<p className="rounded-xl border p-5 text-center text-sm text-muted-foreground">이 부위에서 나간 기록이 아직 없어요.</p>} /></div>}
               {!area && machine.others.length > 0 && (
                 <details className="mt-3 rounded-xl border bg-card text-sm">
                   <summary className="cursor-pointer px-3 py-3 font-medium">자리가 없는 도면 ({machine.rest})</summary>
@@ -263,6 +274,7 @@ export default function Machine3dPage({ id }: { id: string }) {
         </div>
       </div>
 
+      <CartBar />
       <PartDetailSheet open={detail && !!code} onOpenChange={setDetail} partCode={code} partName={picked} modelName={machine.model} notePlace={notePlace}
         currentDiagramId={fig ? own.get(fig)?.[0]?.id : undefined} onOpenDiagram={(id) => openDiagram(id, code ?? undefined)} />
     </div>

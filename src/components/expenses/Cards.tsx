@@ -64,7 +64,7 @@ export function CardsPanel({ rows, month, canManage, onPick }: { rows: Expense[]
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
-        <p className="text-sm text-muted-foreground flex-1">{month.replace("-", "년 ")}월 카드 사용. 지출 줄의 💳 버튼으로 어느 카드를 누가 썼는지 고를 수 있어요. 카드 영수증·카드명세서를 올리면 끝 4자리로 카드를 자동으로 골라요.</p>
+        <p className="text-sm text-muted-foreground flex-1">{month.replace("-", "년 ")}월 카드 사용. 지출을 눌러 「쓴 곳 · 카드 · 쓴 사람」에서 어느 카드를 누가 썼는지 고를 수 있어요. 카드 영수증·카드명세서를 올리면 끝 4자리로 카드를 자동으로 골라요.</p>
         {canManage && <Button className="gap-1.5 shrink-0" onClick={() => setEdit({ is_active: true })}><Plus className="h-4 w-4" /> 카드 등록</Button>}
       </div>
       {unassigned.length > 0 && <p className="text-sm rounded-2xl bg-amber-500/10 text-amber-800 dark:text-amber-300 px-4 py-2.5">카드로 결제했는데 카드를 안 고른 지출이 {unassigned.length}건({won(unassigned.reduce((s, r) => s + Number(r.amount), 0))}) 있어요.</p>}
@@ -146,23 +146,26 @@ function CardDialog({ value, onClose }: { value: Partial<CompanyCard>; onClose: 
   );
 }
 
-/** 지출 한 줄의 결제 정보: 어느 카드, 누가 썼는지 */
-export function PayInfoDialog({ row, onClose }: { row: Expense | null; onClose: () => void }) {
+/** 영수증 한 장의 결제 정보: 어디서, 어느 카드로, 누가 썼는지. 품목이 여러 줄이면 모두 같이 바꾼다 */
+export function PayInfoDialog({ rows, onClose }: { rows: Expense[] | null; onClose: () => void }) {
   const { toast } = useToast();
   const qc = useQueryClient();
   const { data: cards = [] } = useCards();
   const [cardId, setCardId] = useState<string>("none");
   const [usedBy, setUsedBy] = useState("");
   const [method, setMethod] = useState("");
+  const [vendor, setVendor] = useState("");
+  const row = rows?.[0] ?? null;
   useEffect(() => {
-    if (row) { setCardId(row.card_id ?? "none"); setUsedBy(row.used_by ?? ""); setMethod(row.payment_method ?? ""); }
+    if (row) { setCardId(row.card_id ?? "none"); setUsedBy(row.used_by ?? ""); setMethod(row.payment_method ?? ""); setVendor(row.vendor ?? ""); }
   }, [row]);
   const save = async () => {
     if (!row) return;
     const card = cards.find((c) => c.id === cardId);
     const { error } = await db.from("expenses").update({
       card_id: card?.id ?? null, used_by: usedBy.trim() || card?.holder || null, payment_method: card ? "카드" : (method.trim() || null),
-    }).eq("id", row.id);
+      ...(vendor.trim() !== (row.vendor ?? "") ? { vendor: vendor.trim() || null } : {}),
+    }).in("id", rows!.map((r) => r.id));
     if (error) { toast({ title: "저장하지 못했어요", description: error.message, variant: "destructive" }); return; }
     qc.invalidateQueries({ queryKey: ["expenses"] });
     onClose();
@@ -171,10 +174,11 @@ export function PayInfoDialog({ row, onClose }: { row: Expense | null; onClose: 
     <Dialog open={!!row} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><CreditCard className="h-5 w-5 text-primary" /> 결제 정보</DialogTitle>
-          <DialogDescription>{row ? `${row.expense_date} · ${row.vendor ?? ""} · ${won(Number(row.amount))}` : ""}</DialogDescription>
+          <DialogTitle className="flex items-center gap-2"><CreditCard className="h-5 w-5 text-primary" /> 쓴 곳 · 카드 · 쓴 사람</DialogTitle>
+          <DialogDescription>{row ? `${row.expense_date.replace(/-/g, ".")} · ${won(rows!.reduce((s, r) => s + Number(r.amount), 0))}${rows!.length > 1 ? ` · ${rows!.length}가지 모두 바뀌어요` : ""}` : ""}</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
+          <div className="space-y-1.5"><Label htmlFor="pay-vendor">쓴 곳</Label><Input id="pay-vendor" value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="가게 이름" /></div>
           <div className="space-y-1.5">
             <Label>카드</Label>
             <Select value={cardId} onValueChange={(v) => { setCardId(v); const c = cards.find((x) => x.id === v); if (c?.holder && !usedBy) setUsedBy(c.holder); }}>

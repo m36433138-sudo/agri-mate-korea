@@ -23,9 +23,9 @@ export default function PartOrderCartDialog({ open, onOpenChange }: { open: bool
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl max-h-[88vh] overflow-y-auto overflow-x-hidden px-4 sm:px-6">
+      <DialogContent className="max-w-2xl max-h-[88vh] overflow-y-auto overflow-x-hidden px-4 sm:px-6">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><MapPin className="h-4 w-4 text-primary" /> 담은 부품 {items.length}개 위치</DialogTitle>
+          <DialogTitle className="flex items-center gap-2"><MapPin className="h-4 w-4 text-primary" /> 고른 부품 {items.length}가지 한번에 보기</DialogTitle>
           <DialogDescription className="text-left text-xs">설계 변경으로 번호가 한두 자리 바뀐 부품도 같이 보여 줘요. 맞는 부품인지는 도면에서 확인하세요.</DialogDescription>
         </DialogHeader>
         {items.length === 0 ? (
