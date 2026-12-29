@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { useVehicles } from "@/components/assets/vehicleData";
 import { useCompanies } from "@/components/print/CompanyPicker";
 import { callRpc } from "@/lib/callRpc";
 import { NOTIFY_DAYS, docStepProblems, docToForm, emptyDoc, keepLine, whoSees, type CompanyDoc, type DocFile, type DocForm, type DocsHome } from "@/lib/documents";
@@ -15,7 +16,7 @@ const STEPS = ["파일", "종류", "끝나는 날", "보는 사람"];
 
 /** 서류 넣기(네 걸음)와 고치기(한 화면). replaces = 새 서류로 바꾸기 */
 export function DocFormDialog({ home, edit, files: old = [], replaces, preset, onClose, onSaved }: {
-  home: DocsHome; edit?: CompanyDoc; files?: DocFile[]; replaces?: CompanyDoc; preset?: { kind?: string; employee?: string }; onClose: () => void; onSaved: (id: string) => void;
+  home: DocsHome; edit?: CompanyDoc; files?: DocFile[]; replaces?: CompanyDoc; preset?: { kind?: string; employee?: string; vehicle?: string; title?: string }; onClose: () => void; onSaved: (id: string) => void;
 }) {
   const qc = useQueryClient();
   const [id] = useState(() => edit?.id ?? crypto.randomUUID());
@@ -23,7 +24,7 @@ export function DocFormDialog({ home, edit, files: old = [], replaces, preset, o
     if (edit) return docToForm(edit);
     if (replaces) return { ...docToForm(replaces), issued_on: "", valid_until: "", no_expiry: false, legal_hold: false, hold_reason: "" };
     const k = home.kinds.find((x) => x.key === preset?.kind);
-    return { ...emptyDoc(), kind: k?.key ?? "", title: k?.title ?? "", notify_days: k?.notify_days || 30, employee_id: preset?.employee ?? "" };
+    return { ...emptyDoc(), kind: k?.key ?? "", title: preset?.title ?? k?.title ?? "", notify_days: k?.notify_days || 30, employee_id: preset?.employee ?? "", vehicle_id: preset?.vehicle ?? "" };
   });
   const [step, setStep] = useState(0);
   const [files, setFiles] = useState<File[]>([]);
@@ -35,6 +36,9 @@ export function DocFormDialog({ home, edit, files: old = [], replaces, preset, o
   const { data: companies = [] } = useCompanies(true);
   useEffect(() => { if (!edit && !replaces && companies.length === 1) setF((o) => (o.company_id ? o : { ...o, company_id: companies[0].id })); }, [companies, edit, replaces]);
   const kind = home.kinds.find((k) => k.key === f.kind);
+  // 이름이 같은 차가 여러 대라 번호판을 같이 보여 준다
+  const { data: cars = [] } = useVehicles(f.kind === "car_ins" || f.kind === "car_reg");
+  const carLabel = (v: { id: string; name: string }) => [cars.find((c) => c.id === v.id)?.plate_number, v.name].filter(Boolean).join(" · ");
   const groups = useMemo(() => [...new Set(home.kinds.map((k) => k.category))].map((c) => ({ c, list: home.kinds.filter((k) => k.category === c) })), [home.kinds]);
   const [cat, setCat] = useState(kind?.category ?? "");
   // 직원 서류의 알림은 관리자만 받을 수 있다
@@ -79,7 +83,7 @@ export function DocFormDialog({ home, edit, files: old = [], replaces, preset, o
         <Field label="누구 서류예요?"><select className={selectClass} value={f.employee_id} disabled={!!edit} onChange={(e) => set({ employee_id: e.target.value })}><option value="">직원 고르기</option>{home.employees.map((e) => <option key={e.id} value={e.id}>{e.name}{e.active ? "" : " (퇴사)"}</option>)}</select></Field>
       )}
       {(f.kind === "car_ins" || f.kind === "car_reg") && home.vehicles.length > 0 && (
-        <Field label="어느 차예요?"><select className={selectClass} value={f.vehicle_id} onChange={(e) => set({ vehicle_id: e.target.value })}><option value="">차 고르기</option>{home.vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></Field>
+        <Field label="어느 차예요?"><select className={selectClass} value={f.vehicle_id} onChange={(e) => set({ vehicle_id: e.target.value })}><option value="">차 고르기</option>{home.vehicles.map((v) => <option key={v.id} value={v.id}>{carLabel(v)}</option>)}</select></Field>
       )}
       {kind && <>
         <Field label="제목" hint="찾을 때 쓰는 이름이에요"><Input className="h-11 rounded-xl" maxLength={80} value={f.title} onChange={(e) => set({ title: e.target.value })} /></Field>
