@@ -24,6 +24,7 @@ import { splitNames } from "@/hooks/useTechnicians";
 import { FilterChips, PageHeader, SectionNav } from "@/components/page/PageParts";
 import { ASSET_SECTIONS, validTab } from "@/lib/sectionTabs";
 import { cn } from "@/lib/utils";
+import { VehicleDocs } from "@/components/docs/VehicleDocs";
 import { StaffPicker } from "@/components/StaffPicker";
 import { useUserRole } from "@/hooks/useUserRole";
 import {
@@ -482,10 +483,18 @@ function VehiclesTab() {
                     )}
                   </div>
 
+                  {v.notes && (
+                    <ul aria-label="차량 내용" className="space-y-0.5 text-sm">
+                      {v.notes.split("\n").map(t => t.trim()).filter(Boolean).map((t, i) => <li key={i} className="break-words tabular-nums">{t}</li>)}
+                    </ul>
+                  )}
+
                   {active && (
                     <InspectionBox v={v} s={ins} lastAlert={lastAlert}
                       onRecord={() => openMaint(v, INSPECTION_TYPE)} onSetDue={() => openEdit(v, true)} />
                   )}
+
+                  <VehicleDocs vehicle={v} />
 
                   {lastMaint && (
                     <div className="flex items-center gap-1.5 px-3 py-2 bg-amber-50 dark:bg-amber-500/15 rounded-xl">
