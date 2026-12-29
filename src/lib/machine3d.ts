@@ -232,6 +232,7 @@ const AUTO_UNITS: Unit[] = [
 const DISPLAY = u("body", "display", "디스플레이 · 버튼", "오른쪽 예비묘대에서 나온 팔 끝의 화면과 스위치", "");
 const NEW_ONES = ["YR08", "YR06"];
 const WORDS_NEW: Record<string, Partial<Unit>> = {
+  engine: { name: "엔진 받침", hint: "엔진을 프레임에 받치는 고무와 받침, 벨트 덮개", inside: false },
   battery: { hint: "배터리, 배터리 스위치(아이솔레이터)" }, trays: { hint: "좌우 예비묘탑재대, 따로 파는 레일식" }, levers: { hint: "보조시프트, 악셀, 엔진 조작" },
   antenna: { hint: "G형에만 있어요: 머리 위 안테나와 그것을 받치는 흰 관, 배선" }, autobox: { name: "공구박스", hint: "G형에만 있어요: 오른쪽 예비묘대 아래의 공구박스와 배선" },
 };
@@ -257,6 +258,23 @@ const SPRAY_UNITS = (ts: string): Unit[] => [
 const SPRAY_6: Record<string, string> = { spframe: "P8 P6 P18", spcover: "P13", spbar: "P10", spctrl: "P1" };
 const SPRAY_OTHERS: Machine["others"] = [{ name: "살포기 명판 · 부대품", figs: ["P15", "P16", "P17", "Q12", "Q13", "Q14"] }];
 
+/** 신모델의 엔진(3TNV76)은 엔진 부품책(0CNP7-M04690) 14장이 조각마다 나뉘어 있다. 이 책은 본체 책과 같은 기종명으로 올라 있어 책 번호로 가른다 */
+const ENGINE_BOOK = "0CNP7-M04690";
+const ENGINE_UNITS: Unit[] = [
+  u("engine", "engblock", "블럭 · 기어케이스 · 오일팬", "실린더블럭, 기어케이스와 오일펌프, 뒤판, 오일팬", "E1 E2 E3"),
+  u("engine", "enghead", "헤드 · 본네트 · 배기", "실린더헤드, 밸브, 로커암, 예열플러그, 배기메니폴드", "E4 E5"),
+  u("engine", "engcrank", "크랭크축 · 피스톤 · 캠축", "블럭 속: 크랭크축, 피스톤, 커넥팅로드, 캠축과 기어, 플라이휠", "E7 E6", { within: "engblock" }),
+  u("engine", "englube", "오일필터 · 윤활", "오일필터, 스트레이너, 유량계, 오일관", "E8"),
+  u("engine", "engcool", "워터펌프 · 냉각팬", "워터펌프, 서모스탯, 팬벨트, 팬", "E9"),
+  u("engine", "engfuel", "분사펌프 · 인젝터", "연료분사펌프, 가버너, 정지 솔레노이드, 분사밸브와 고압관", "E10 E11 E12"),
+  u("engine", "engelec", "시동모터 · 발전기", "시동모터, 발전기와 받침", "E13 E14"),
+];
+/** 엔진이 여러 묶음이 되어, 엔진에 붙는 것은 부위를 따로 둔다 */
+const FUEL: Area = { key: "fuel", name: "흡배기 · 연료", hint: "에어클리너, 라디에이터, 소음기, 연료탱크, 입력 벨트", tag: "aircleaner", dir: [-0.9, 0.6, 1], around: ["engblock", "enghead"] };
+const FUEL_UNITS = ["aircleaner", "radiator", "muffler", "belt", "tank", "fuelline"];
+const freshAreas = (ts: string): Area[] => [...AREAS.flatMap((a) => (a.key === "engine" ? [{ ...a, name: "엔진", hint: "3TNV76 엔진: 블럭, 헤드, 분사펌프, 워터펌프, 시동모터", tag: "enghead", dir: [0.95, 0.55, -0.8] as Vec }, FUEL] : [a])),
+  { ...AUTO, name: "자율주행(G형)", hint: "G형의 안테나와 아치, 공구박스" }, spray(ts)];
+
 /** 기계 어디라고 할 자리가 없는 도면: 명판, 부대품, 설명서, 키트, 직진(D) 사양의 안테나 */
 const others = (antenna: string, plates: string, kits: string): Machine["others"] => [
   { name: "직진(D) 사양 안테나 · 스위치", figs: antenna }, { name: "명판 · 설명서", figs: plates }, { name: "부대품 · 부품 키트", figs: kits },
@@ -272,8 +290,9 @@ function inBook(base: Machine, model: string, more: Partial<Machine> = { version
   const book = PLANTER_BOOKS[model], fresh = NEW_ONES.includes(model), words = { ...(/^YR0?6/.test(model) && WORDS_6), ...(fresh && WORDS_NEW) };
   const units = [...UNITS_8, DISPLAY, ...AUTO_UNITS].flatMap((x) => (book.figs[x.key] ? [{ ...x, ...words[x.key], ...(BASE_FIGS[x.key] ? piecesOf(BASE_FIGS[x.key], book.figs[x.key]) : { figs: book.figs[x.key].split(" ") }) }] : []));
   const ts = model === "YR06" ? "TS06" : "TS08";
-  if (fresh) units.push(...SPRAY_UNITS(ts).map((x) => ({ ...x, ...piecesOf(BASE_FIGS[x.key], (ts === "TS06" && SPRAY_6[x.key]) || BASE_FIGS[x.key]) })));
-  return { ...base, model, label: model, book: { edition: book.edition, ...(fresh && { add: SPRAY_BOOKS }) }, units, areas: units.some((x) => x.area === AUTO.key) ? [...AREAS, fresh ? { ...AUTO, name: "자율주행(G형)", hint: "G형의 안테나와 아치, 공구박스" } : AUTO, ...(fresh ? [spray(ts)] : [])] : AREAS,
+  if (fresh) for (const x of units) if (FUEL_UNITS.includes(x.key)) x.area = FUEL.key;
+  if (fresh) units.push(...ENGINE_UNITS, ...SPRAY_UNITS(ts).map((x) => ({ ...x, ...piecesOf(BASE_FIGS[x.key], (ts === "TS06" && SPRAY_6[x.key]) || BASE_FIGS[x.key]) })));
+  return { ...base, model, label: model, book: { edition: book.edition, ...(fresh && { add: [...SPRAY_BOOKS, { model, edition: ENGINE_BOOK, pre: "E" }] }) }, units, areas: fresh ? freshAreas(ts) : units.some((x) => x.area === AUTO.key) ? [...AREAS, AUTO] : AREAS,
     others: [...others(...book.others), ...(fresh ? SPRAY_OTHERS : [])], ...(fresh && { near: { ...PLANTER_NEAR, ...SPRAY_NEAR } }), ...(book.specs && { specs: book.specs.map((s) => ({ ...s, figs: s.figs.split(" ") })) }), ...more };
 }
 export const YR6D: Machine = inBook(YR8D, "YR6D", { id: "yr6d", path: "/diagrams/yr6d3d", file: MODEL_FILES.yr6d });
@@ -411,8 +430,9 @@ export function figIn(m: Machine, d: Titled): string | null {
     const pre = name === m.model ? Object.entries(book.parts).find(([part]) => !part || inPart(d.title, part))?.[1] : book.also?.[name];
     return pre === undefined ? null : pre + no;
   }
-  const add = "edition" in book ? book.add?.find((x) => x.model === name) : undefined;
-  if (add) return d.catalog_edition?.startsWith(add.edition) ? add.pre + no : null;
+  const add = "edition" in book ? book.add?.filter((x) => x.model === name) ?? [] : [], from = add.find((x) => d.catalog_edition?.startsWith(x.edition));
+  if (from) return from.pre + no;
+  if (add.length && name !== m.model) return null;
   if (name !== m.model) return null;
   return ("edition" in book ? d.catalog_edition?.startsWith(book.edition) : "all" in book || inPart(d.title, book.part)) ? no : null;
 }

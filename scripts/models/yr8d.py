@@ -488,9 +488,15 @@ eng += [polyz([(EX - 214, 590), (EX - 214, 694), (EX - 128, 838), (EX + 128, 838
 for a in np.radians(np.arange(0, 360, 8)):
     d = np.array([math.cos(a), math.sin(a), 0])
     eng.append(bar(np.array([EX, EY, 211]) + d * 118, np.array([EX, EY, 211]) + d * 129, 20, 9, MANI, (0, 0, 1)))
+MOUNT = len(eng)
 eng += [rbox(EX - 78, EX + 106, 806, 852, 176, 232, 12, BLACK)] + [block(EX - 58 + 46 * k, EX - 52 + 46 * k, 850, 859, 184, 226, BLACK) for k in range(4)]
 eng += [both(rbox(EX - 100, EX + 90, 588, 636, 178, 184, 5, FRAME)), *[drum(25, 504, 534, RUBBER, (x, 0, z), (0, 1, 0), 16, 4) for x in (EX - 160, EX + 170) for z in (-150, 196)], *[polyz([(x - 26, 534), (x + 26, 534), (EX + s * 120, 600), (EX + s * 90, 600)], z - 22, z + 22, FRAME) for x, s in ((EX - 160, -1), (EX + 170, 1)) for z in (-150, 196)]]
-put("engine", *eng)
+if NEW:      # 신모델: 엔진 부품책(0CNP7-M04690)의 그림마다 나눈 엔진. 본체 책의 Fig.1은 받침과 덮개만 남긴다
+    put("engine", *eng[MOUNT:])
+    for unit_, fig_, raws_ in __import__("engine76").engine(EX, EY, (EX + 34, 800)):
+        put(unit_, *raws_, fig=fig_)
+else:
+    put("engine", *eng)
 
 AX, AY = -222, 1036
 clip = [tube([(AX + c * 60, AY + d * 60, 96), (AX + c * 82, AY + d * 82, 116), (AX + c * 74, AY + d * 74, 142), (AX + c * 58, AY + d * 58, 134)], 3, STEEL, 10, 6) for c, d in ((0.94, -0.34), (-0.94, -0.34))]
@@ -511,7 +517,11 @@ rad += [block(X0 + 12, X1 - 12, 648 + 13 * k, 650 + 13 * k, -236, -234, STEEL) f
 shroud = S.soft(S.box(X0 - 4, X1 + 4, 606, 990, -207, -150), None, 14).cut(S.box(X0 + 10, X1 - 10, 622, 974, -210, -172)).cut(hole((FX, FY, -220), 134, (0, 0, 1), 80))
 rad += [cad(shroud, BLACK, 1.2, 0.45), ringed(136, 5, BLACK, (FX, FY, -150), (0, 0, 1), 32, 6), block(X0 + 40, X0 + 120, 989, 992, -200, -162, (0.92, 0.92, 0.88)), *[drum(8, -150, -142, GOLD, (x, y, 0), n=6) for x in (X0 + 14, X1 - 14) for y in (640, 956)]]
 rad += [hose([(X0 + 40, 976, -208), (X0 + 20, 1000, -170), (EX - 60, 960, -166), (EX - 56, 918, -170)], 17, BLACK, 16, 10, 18), hose([(X1 - 30, 626, -208), (X1 + 10, 616, -170), (X1 - 20, 660, -130), (EX + 130, 700, -140)], 17, BLACK, 16, 10, 18)]
-put("radiator", *rad, *fan)
+if NEW:
+    put("radiator", *rad)
+    put("engcool", *fan, fig="E9")
+else:
+    put("radiator", *rad, *fan)
 
 
 def squash(r, at, ky, kz):

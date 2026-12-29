@@ -47,7 +47,7 @@ const split = (m: Machine) => m.units.every((u) => u.parts);
 const TRACTOR: Record<string, string[]> = { [YT490.model]: spread("1-112 114-144 146 148-150 152 157-160 162-262 264-350").map(String), [YT5113AR.model]: spread("1-241 243-364").map(String), YT488: spread("1-193 195-271").map(String) };
 /** 신모델에 다는 묘매트살포기 책(19장): 6조와 8조가 같이 쓰는 그림 6장에 각자의 것 7장 */
 const SPRAY: Record<string, string[]> = { YR08: [...spread("2-5 7 9 11 12 14-17 19").map((f) => `P${f}`), ...spread("1-15").map((f) => `Q${f}`)], YR06: [...spread("1 3-6 8 10 12 13 15-18").map((f) => `P${f}`), ...spread("1-15").map((f) => `Q${f}`)] };
-const figsOf = (m: Machine): string[] => (fresh(m) ? [...FIGS[m.model].map(String), ...SPRAY[m.model]].sort(byNo) : m.id === "yt490" ? [...TRACTOR[m.model], ...named("E", 24)].sort(byNo) : m === YM359 ? [...named("", 235), ...named("E", 19)].sort(byNo) : m === SRF6000 ? named("", 7) : m === WLZ6100 ? named("", 28) : whole(m) && (small(m) || old(m)) ? [...WHOLE_SMALL[m.model]].sort(byNo) : m === YH1150 ? [...YH1150_FIGS].sort(byNo) : m === YH700M ? [...named("", 224), ...named("E", 18)].sort(byNo) : m === YH6115_ALL ? [...named("", 373), ...named("E", 21), ...named("K", 15), ...named("A", 7)] : m === YH6140_ALL ? [...named("", 358), ...named("K", 15), ...named("T", 36)] : m === YH6115 ? FIGS[m.model].filter((f) => !ONLY.seven.includes(f)).map(String) : m === YH7115 ? FIGS[m.model].filter((f) => !ONLY.six.includes(f)).map(String) : FIGS[m.model].map(String)).sort(byNo);
+const figsOf = (m: Machine): string[] => (fresh(m) ? [...FIGS[m.model].map(String), ...named("E", 14), ...SPRAY[m.model]].sort(byNo) : m.id === "yt490" ? [...TRACTOR[m.model], ...named("E", 24)].sort(byNo) : m === YM359 ? [...named("", 235), ...named("E", 19)].sort(byNo) : m === SRF6000 ? named("", 7) : m === WLZ6100 ? named("", 28) : whole(m) && (small(m) || old(m)) ? [...WHOLE_SMALL[m.model]].sort(byNo) : m === YH1150 ? [...YH1150_FIGS].sort(byNo) : m === YH700M ? [...named("", 224), ...named("E", 18)].sort(byNo) : m === YH6115_ALL ? [...named("", 373), ...named("E", 21), ...named("K", 15), ...named("A", 7)] : m === YH6140_ALL ? [...named("", 358), ...named("K", 15), ...named("T", 36)] : m === YH6115 ? FIGS[m.model].filter((f) => !ONLY.seven.includes(f)).map(String) : m === YH7115 ? FIGS[m.model].filter((f) => !ONLY.six.includes(f)).map(String) : FIGS[m.model].map(String)).sort(byNo);
 /** 조각 이름의 바탕이 되는 책 */
 const BASE: Record<string, Machine> = { yr8d: YR8D, yr6d: YR8D };
 /** VP60 계열과 그 8조: VP60 · DX · SDX는 한 모형에 세 모델의 조각을 다 그려 두고, 그 책에 없는 것은 화면이 뺀다 */
@@ -731,6 +731,29 @@ describe("트랙터 YT490 · AR · YT488", () => {
     expect(YT490.areas.filter((a) => a.extra).map((a) => a.key)).toEqual(["delta", "loader"]);
     expect(YT488.areas.filter((a) => a.extra).map((a) => a.key)).toEqual(["loader"]);
     expect(ALL_MACHINES.filter((m) => m.id !== "yt490" && m !== YM359 && m.areas.some((a) => a.extra)).map((m) => m.model)).toEqual(["YR08", "YR06"]);
+  });
+});
+
+describe("신모델 엔진 (부품책 0CNP7-M04690)", () => {
+  const ENG = (model: string, fig: number, name = "") => ({ title: `Fig.${fig}. ${name} (${model})`, model_name: model, catalog_edition: "0CNP7-M04690KO · May., 2026" });
+  it("본체 책과 기종명이 같아도 책 번호로 갈라, 그림 14장이 제 묶음으로 간다", () => {
+    for (const [m, path] of [[YR08, "/diagrams/yr8d3d?m=YR08"], [YR06, "/diagrams/yr6d3d?m=YR06"]] as const) {
+      expect(figIn(m, ENG(m.model, 8))).toBe("E8");
+      expect(placePath(ENG(m.model, 8, "윤활시스템"))).toBe(`${path}&a=engine&u=englube&f=E8`);
+      expect(unitOfFig(m, "E10")?.key).toBe("engfuel");
+      expect(unitOfFig(m, "8")?.area).not.toBe("engine");
+    }
+    expect(figIn(YR08, ENG("YR06", 8))).toBeNull();
+    expect(figIn(YR08, { ...ENG("YR08", 8), catalog_edition: "0CNP7-M04580KO · Nov., 2026" })).toBe("8");
+    expect(figIn(YR8D, { ...ENG("YR8D", 8) })).toBeNull();
+    expect(figName("E8")).toContain("엔진");
+  });
+  it("엔진 부위에는 엔진만, 에어클리너 · 라디에이터 · 연료탱크는 옆 부위에 있다 (옛 책은 그대로)", () => {
+    expect(unitsOf(YR08, "engine").map((u) => u.key)).toEqual(["engine", "engblock", "enghead", "engcrank", "englube", "engcool", "engfuel", "engelec"]);
+    expect(unitsOf(YR06, "fuel").map((u) => u.key)).toContain("aircleaner");
+    expect(unitOf(YR08, "engcrank")?.within).toBe("engblock");
+    expect(areaOf(YR8D, "fuel")).toBeNull();
+    expect(unitOf(YR8D, "radiator")?.area).toBe("engine");
   });
 });
 
