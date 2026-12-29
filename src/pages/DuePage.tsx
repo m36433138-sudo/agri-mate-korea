@@ -14,7 +14,7 @@ import { invalidateDue, useDueActions, useDueList } from "@/components/due/dueDa
 import { useOpenParam } from "@/hooks/useOpenParam";
 import { useUserRole } from "@/hooks/useUserRole";
 import { callRpc } from "@/lib/callRpc";
-import { DUE_TONE_STYLE, areaCounts, areaOf, dayLabel, dueGroups, dueTone, repeatLabel, whenLabel, whoLabel, type DueItem } from "@/lib/due";
+import { DUE_TONE_STYLE, areaCounts, areaOf, dayLabel, dueGroups, dueLink, dueTone, repeatLabel, whenLabel, whoLabel, type DueItem } from "@/lib/due";
 import { cn } from "@/lib/utils";
 
 const ALL = "모두", FIRST = 12;
@@ -67,7 +67,7 @@ export default function DuePage() {
     const arrow = <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />;
     return (
       <li key={`${i.source}-${i.id}`} className="flex items-center border-b last:border-0">
-        {i.kind === "auto" ? <Link to={i.url ?? "/"} className={cls}>{body}{arrow}</Link> : <button type="button" className={cn(cls, todo && "pr-1 sm:pr-1")} onClick={() => setOpen(i.id)}>{body}{!todo && arrow}</button>}
+        {i.kind === "auto" ? <Link to={dueLink(i.source, i.id, i.url)} className={cls}>{body}{arrow}</Link> : <button type="button" className={cn(cls, todo && "pr-1 sm:pr-1")} onClick={() => setOpen(i.id)}>{body}{!todo && arrow}</button>}
         {todo && (
           <button type="button" disabled={busy} aria-label={`${i.title} 끝냄`} onClick={() => status.mutate({ item: i, to: "done" })} className="mr-1 flex min-h-11 shrink-0 items-center px-2 disabled:opacity-50 sm:mr-2">
             <span className="flex h-9 items-center gap-1 rounded-full border px-2.5 text-xs font-medium text-foreground/80"><Check className="h-3.5 w-3.5" />끝냄</span>

@@ -3,7 +3,7 @@
  * (supabase/functions/_shared/vehicleInspection.ts)을 쓴다.
  */
 export * from "../../supabase/functions/_shared/vehicleInspection";
-import { WINDOW_AFTER, WINDOW_BEFORE, addDays, addMonths, type InspectionTone } from "../../supabase/functions/_shared/vehicleInspection";
+import { WINDOW_AFTER, WINDOW_BEFORE, addDays, addMonths, inspectionStatus, type InspectionTone } from "../../supabase/functions/_shared/vehicleInspection";
 
 /** 정비 기록에서 정기검사를 뜻하는 유형 (DB 트리거가 이 값을 보고 차량 만료일을 바꾼다) */
 export const INSPECTION_TYPE = "정기검사";
@@ -64,3 +64,34 @@ export function stageLabel(stage: string): string {
 
 export const vehicleLabel = (v: { name: string; plate_number?: string | null }) =>
   v.plate_number ? `${v.name}(${v.plate_number})` : v.name;
+
+// ── 차량 목록: 검사했는지 한눈에 ─────────────────────────────
+export type VehicleFilter = "all" | "todo" | "done";
+export type VehicleCheck = {
+  /** 지금 검사받을 차 (만료 90일 전부터, 만료일을 모르는 차도) */
+  todo: boolean;
+  /** 마지막으로 검사받은 날 */
+  doneOn: string | null;
+  doneThisYear: boolean;
+  pill: string;
+  line: string;
+};
+const dot = (d: string) => d.replace(/-/g, ".");
+
+/** inspections = 그 차의 정기검사 기록 날짜들 */
+export function checkVehicle(v: { status: string; inspection_due: string | null }, inspections: string[], today: string): VehicleCheck {
+  const doneOn = inspections.length ? inspections.reduce((a, b) => (a > b ? a : b)) : null;
+  const doneThisYear = !!doneOn && doneOn.slice(0, 4) === today.slice(0, 4);
+  if (v.status !== "사용중") return { todo: false, doneOn, doneThisYear, pill: v.status, line: "검사 알림을 보내지 않아요" };
+  const s = inspectionStatus(v.inspection_due, today);
+  if (!v.inspection_due || s.days === null) return { todo: true, doneOn, doneThisYear, pill: "날짜 없음", line: "검사 만료일을 넣어 주세요" };
+  const pill = s.days < 0 ? `${-s.days}일 지남` : s.days === 0 ? "오늘까지" : `D-${s.days}`;
+  return { todo: s.tone !== "later", doneOn, doneThisYear, pill, line: `${dot(v.inspection_due)}까지` };
+}
+export const matchesVehicleFilter = (c: VehicleCheck, f: VehicleFilter) => f === "all" || (f === "todo" ? c.todo : c.doneThisYear);
+
+/** 만료일이 빠른 차부터, 만료일 모르는 차, 매각·폐차한 차 순 */
+export function sortVehicles<T extends { status: string; inspection_due: string | null }>(list: T[]): T[] {
+  const rank = (v: T) => (v.status !== "사용중" ? 2 : v.inspection_due ? 0 : 1);
+  return [...list].sort((a, b) => rank(a) - rank(b) || (a.inspection_due ?? "").localeCompare(b.inspection_due ?? ""));
+}
