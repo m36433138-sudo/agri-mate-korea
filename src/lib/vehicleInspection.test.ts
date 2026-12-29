@@ -1,3 +1,4 @@
+import { checkVehicle, matchesVehicleFilter, sortVehicles } from "@/lib/vehicleInspection";
 import { describe, expect, it } from "vitest";
 import {
   addMonths, alertStage, inInspectionWindow, inspectionAlertMessage, inspectionStatus, localToday, needsAttention,
@@ -70,5 +71,19 @@ describe("정기검사 상태", () => {
     expect(needsAttention(inspectionStatus(due, "2026-12-15").tone)).toBe(false); // D-31
     expect(needsAttention(inspectionStatus(due, "2026-12-16").tone)).toBe(true); // D-30
     expect(needsAttention(inspectionStatus(due, "2027-03-01").tone)).toBe(true);
+  });
+
+  it("차량 목록: 검사할 차·올해 받은 차·순서", () => {
+    const car = (inspection_due: string | null, status = "사용중") => ({ status, inspection_due });
+    const today = "2026-12-29";
+    expect(checkVehicle(car("2027-02-02"), [], today)).toMatchObject({ todo: true, pill: "D-35", line: "2027.02.02까지", doneOn: null });
+    expect(checkVehicle(car("2027-04-05"), [], today).todo).toBe(false); // 97일 남음
+    expect(checkVehicle(car("2028-02-02"), ["2025-01-20", "2026-01-20"], today)).toMatchObject({ todo: false, doneOn: "2026-01-20", doneThisYear: true });
+    expect(checkVehicle(car("2026-12-20"), ["2025-01-20"], today)).toMatchObject({ todo: true, pill: "9일 지남", doneThisYear: false });
+    expect(checkVehicle(car(null), [], today)).toMatchObject({ todo: true, pill: "날짜 없음" });
+    expect(checkVehicle(car("2026-12-20", "매각"), [], today)).toMatchObject({ todo: false, pill: "매각" });
+    expect(matchesVehicleFilter(checkVehicle(car("2027-02-02"), [], today), "todo")).toBe(true);
+    expect(matchesVehicleFilter(checkVehicle(car("2027-02-02"), [], today), "done")).toBe(false);
+    expect(sortVehicles([car("2026-01-01", "폐차"), car(null), car("2028-01-01"), car("2027-01-01")]).map((v) => v.inspection_due)).toEqual(["2027-01-01", "2028-01-01", null, "2026-01-01"]);
   });
 });

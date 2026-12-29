@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { CalendarClock, ChevronRight } from "lucide-react";
 import { useUserRole } from "@/hooks/useUserRole";
-import { DUE_TONE_STYLE, dueDetail, dueTone, homeRows, homeSummary, whenLabel } from "@/lib/due";
+import { DUE_TONE_STYLE, dueDetail, dueLink, dueTone, homeRows, homeSummary, whenLabel } from "@/lib/due";
 import { todayKst } from "@/lib/kstDate";
 import { cn } from "@/lib/utils";
 import { useDueFeed } from "./dueData";
@@ -25,8 +25,7 @@ export function DueCard() {
       <ul className="px-2 pb-2">
         {rows.slice(0, SHOW).map((r) => (
           <li key={`${r.source}-${r.source_id}`}>
-            {/* 직접 적은 것·회사 기한은 「끝냄」을 누를 수 있는 곳으로, 나머지는 그 화면으로 */}
-            <Link to={r.source === "item" ? `/due?id=${r.source_id}` : r.url} className="flex min-h-[52px] items-center gap-3 rounded-2xl px-3 py-2 hover:bg-foreground/[0.04]">
+            <Link to={dueLink(r.source, r.source_id, r.url)} className="flex min-h-[52px] items-center gap-3 rounded-2xl px-3 py-2 hover:bg-foreground/[0.04]">
               <span className={cn("w-[4.6rem] shrink-0 rounded-full px-1 py-1 text-center text-xs font-bold tabular-nums", DUE_TONE_STYLE[dueTone(r.days)])}>{whenLabel(r.days)}</span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[15px] font-semibold">{r.title}</span>

@@ -61,6 +61,9 @@ export function dueDetail(r: Pick<DueFeedRow, "source" | "due_on" | "area">, tod
   if (r.source === "loan_interest") return `${dayLabel(r.due_on)} · 통장 잔액을 확인해 주세요`;
   return `${dayLabel(r.due_on)} · ${areaOf(r.area)}`;
 }
+/** 누르면 갈 곳: 직접 적은 것은 「끝냄」을 누를 수 있는 곳, 차량 검사는 그 차의 「검사 받음」 창, 나머지는 그 화면 */
+export const dueLink = (source: string, id: string, url: string | null | undefined): string =>
+  source === "item" ? `/due?id=${id}` : source === "vehicle" ? `/assets?tab=vehicles&done=${id}` : url ?? "/";
 /** 카드 제목 옆 한마디 */
 export function homeSummary(rows: Pick<DueFeedRow, "days">[]): string {
   const late = rows.filter((r) => r.days < 0).length, now = rows.filter((r) => r.days === 0).length;
