@@ -57,6 +57,14 @@ export const ACCOUNTING_SECTIONS: SectionGroup[] = [
   { id: "result", label: "손익·전표", tabs: [{ value: "profit", label: "월 손익", also: "번 돈 이익 매출총이익 손익계산서" }, { value: "vouchers", label: "전표", also: "분개 정정 전표 저장된 전표" }, { value: "assets", label: "장부 자산", also: "고정자산 감가상각 내용연수" }, { value: "pack", label: "세무사 꾸러미", also: "세무사 보내기 묶음 자료" }] },
 ];
 
+/** 회계 (/books) */
+export const BOOKS_SECTIONS: SectionGroup[] = [
+  { id: "voucher", label: "전표", tabs: [{ value: "entry", label: "전표 입력", also: "일반전표 분개 직접 입력 대체전표" }, { value: "approve", label: "승인", also: "전표 결재 승인 기다림" }] },
+  { id: "book", label: "장부", tabs: [{ value: "account", label: "계정별 원장", also: "계정 원장 보통예금 현금출납" }, { value: "partner", label: "거래처별 원장", also: "거래처 원장 외상 잔액" }, { value: "day", label: "일계표", also: "월계표 하루 합계" }, { value: "trial", label: "시산표", also: "합계잔액시산표" }] },
+  { id: "statement", label: "재무제표", tabs: [{ value: "bs", label: "재무상태표", also: "대차대조표 자산 부채 자본" }, { value: "is", label: "손익계산서", also: "당기순이익 영업이익" }] },
+  { id: "base", label: "기초 설정", tabs: [{ value: "opening", label: "기초 잔액", also: "이월 잔액 전기 시산표" }, { value: "chart", label: "계정과목", also: "계정 번호 계정코드" }] },
+];
+
 export const PAYROLL_SECTIONS: SectionGroup[] = [
   { id: "month", label: "이번 월급", tabs: [{ value: "run", label: "급여대장", also: "월급 계산 임금대장" }, { value: "work", label: "근태 확정" }, { value: "remits", label: "세금·보험", also: "원천세 4대보험" }, { value: "compare", label: "세무사와 맞춰 보기" }] },
   { id: "setup", label: "조건·설정", tabs: [{ value: "terms", label: "직원 조건", also: "기본급 연봉 계좌" }, { value: "rates", label: "요율·설정", also: "최저임금 국민연금 건강보험 월급날" }, { value: "viewers", label: "볼 사람", also: "급여 권한" }] },
@@ -97,7 +105,7 @@ type MenuGroup = { label: string; hubs: { title: string; tabs: MenuItem[] }[] };
 
 const PAGE_SECTIONS: Record<string, SectionGroup[]> = {
   "/parts": PART_SECTIONS, "/purchases": PURCHASE_SECTIONS, "/receivables": RECEIVABLE_SECTIONS, "/hr": HR_SECTIONS, "/documents": DOC_SECTIONS, "/payroll": PAYROLL_SECTIONS, "/my-pay": MY_PAY_SECTIONS,
-  "/bank": BANK_SECTIONS, "/accounting": ACCOUNTING_SECTIONS, "/assets": ASSET_SECTIONS, "/users": USER_SECTIONS, "/workspace": WORK_SECTIONS,
+  "/bank": BANK_SECTIONS, "/accounting": ACCOUNTING_SECTIONS, "/books": BOOKS_SECTIONS, "/assets": ASSET_SECTIONS, "/users": USER_SECTIONS, "/workspace": WORK_SECTIONS,
 };
 
 const keyOf = (...s: (string | undefined)[]) => s.filter(Boolean).join(" ").toLowerCase().replace(/[\s·.\-/]+/g, "");

@@ -73,6 +73,7 @@ const FlowPage = lazy(() => import("@/pages/FlowPage"));
 const AuditLog = lazy(() => import("@/pages/AuditLog"));
 const TrashPage = lazy(() => import("@/pages/TrashPage"));
 const AccountingPage = lazy(() => import("@/pages/AccountingPage"));
+const BooksPage = lazy(() => import("@/pages/BooksPage"));
 const PriceBookPage = lazy(() => import("@/pages/PriceBookPage"));
 const PayrollPage = lazy(() => import("@/pages/PayrollPage"));
 const MyPayPage = lazy(() => import("@/pages/MyPayPage"));
@@ -225,6 +226,7 @@ const App = () => (
 
                         <Route path="/bank" element={<ProtectedRoute requiredPermission="view_bank"><BankPage /></ProtectedRoute>} />
                         <Route path="/accounting" element={<ProtectedRoute requiredPermission="view_accounting"><AccountingPage /></ProtectedRoute>} />
+                        <Route path="/books" element={<ProtectedRoute requiredPermission="view_accounting"><BooksPage /></ProtectedRoute>} />
                         <Route path="/price-book" element={<ProtectedRoute><PriceBookPage /></ProtectedRoute>} />
                         <Route path="/banking" element={<Navigate to="/" replace />} />
                         <Route path="*" element={<NotFound />} />

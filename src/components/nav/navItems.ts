@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, Tractor, Users, Wrench, Sparkles, Package, ListChecks, UserCog, User, Home, LibraryBig, Settings,
   MessageSquare, ClipboardList, BarChart3, Clock, Truck, Briefcase, Building2, MapPin, Landmark, Store,
-  FileSignature, FileText, FolderLock, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane, History, Megaphone, Gauge, PackageOpen, Recycle, Trash2, Calculator, CalendarDays, Signpost, Banknote, Lock, CalendarClock, HandCoins,
+  FileSignature, FileText, FolderLock, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane, History, Megaphone, Gauge, PackageOpen, Recycle, Trash2, BookOpenText, Calculator, CalendarDays, Signpost, Banknote, Lock, CalendarClock, HandCoins,
 } from "lucide-react";
 
 export type NavItem = { title: string; url: string; icon: LucideIcon; badge?: number; /** 휴대폰 아래 탭·즐겨찾기 칸에 쓰는 짧은 이름 */ short?: string };
@@ -93,7 +93,8 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, un
       hub("bank", "통장·자금", Banknote,
         pick(can("view_bank"), { title: "통장·자금", url: "/bank", icon: Banknote, short: "통장" })),
       hub("accounting", "세무·마감", Calculator,
-        pick(can("view_accounting"), { title: "세무·마감", url: "/accounting", icon: Calculator, short: "세무" })),
+        pick(can("view_accounting"), { title: "세무·마감", url: "/accounting", icon: Calculator, short: "세무" }),
+        pick(can("view_accounting"), { title: "회계 장부", url: "/books", icon: BookOpenText, short: "회계" })),
       hub("stats", "실적·원가", BarChart3,
         pick(can("view_management"), { title: "경영 현황", url: "/management", icon: Gauge, short: "경영" }),
         pick(can("view_stats"), { title: "실적 현황", url: "/dashboard/stats", icon: BarChart3, short: "실적" }),
