@@ -10,7 +10,7 @@ export type AccGroup =
 
 const RANGES: [number, number, AccClass, AccGroup][] = [
   [101, 145, "asset", "당좌자산"], [146, 175, "asset", "재고자산"], [176, 194, "asset", "투자자산"], [195, 217, "asset", "유형자산"], [218, 230, "asset", "무형자산"], [231, 250, "asset", "기타비유동자산"],
-  [251, 290, "liability", "유동부채"], [291, 330, "liability", "비유동부채"], [331, 340, "equity", "자본금"], [341, 350, "equity", "자본잉여금"], [351, 380, "equity", "이익잉여금"], [381, 391, "equity", "자본조정"], [392, 399, "equity", "기타포괄손익"],
+  [251, 290, "liability", "유동부채"], [291, 330, "liability", "비유동부채"], [331, 340, "equity", "자본금"], [341, 350, "equity", "자본잉여금"], [381, 391, "equity", "자본조정"], [392, 399, "equity", "기타포괄손익"], [351, 380, "equity", "이익잉여금"],
   [401, 430, "income", "매출액"], [451, 470, "expense", "매출원가"], [501, 800, "expense", "매출원가"], [801, 900, "expense", "판매비와관리비"], [901, 950, "income", "영업외수익"], [951, 997, "expense", "영업외비용"], [998, 999, "expense", "법인세등"],
 ];
 export const ACC_GROUPS = [...new Set(RANGES.map((r) => r[3]))];
