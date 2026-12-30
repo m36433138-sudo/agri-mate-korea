@@ -1,21 +1,20 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import * as XLSX from "xlsx";
-import { ChevronLeft, ChevronRight, Download } from "lucide-react";
+import { ChevronRight, FileSpreadsheet, Printer } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { SearchField, Segmented, ShowMore } from "@/components/page/PageParts";
+import { Segmented } from "@/components/page/PageParts";
 import { Note, Section, Tile, Warn } from "@/components/accounting/AccParts";
 import { fetchInventoryLedger } from "@/components/accounting/stockLedgerData";
-import { kstToday } from "@/components/used/usedData";
+import { BookBar, BookTable, Money, money, printBook, useBookPick, type BookCol } from "@/components/ledger/frame";
 import {
-  basisLabel, combineBranches, filterLedger, isNoBasis, kindLabel, ledgerRange, ledgerSheetRows, ledgerTotals, LEDGER_SORTS, LEDGER_VIEWS,
+  basisLabel, combineBranches, filterLedger, isNoBasis, kindLabel, ledgerSheetRows, ledgerTotals, LEDGER_SORTS, LEDGER_VIEWS,
   moveSheetRows, sortLedger, startNotice, totalsSheetRows,
   type LedgerSort, type LedgerView, type StockLedgerRow, type StockMove, type StockStatus,
 } from "@/lib/stockLedger";
+import { avgCostOf, avgCostText, basisShort, pickBranchOf, STOCK_BRANCHES, STOCK_BRANCH_LABEL, stockBranchOf, stockNotes, stockSub, type StockBranch } from "@/lib/stockView";
 import { cn } from "@/lib/utils";
 
 const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
@@ -23,24 +22,27 @@ const qty = (n: number) => n.toLocaleString("ko-KR");
 const signed = (n: number) => (n > 0 ? `+${qty(n)}` : n < 0 ? `−${qty(-n)}` : "0");
 const signedWon = (n: number) => (n > 0 ? `+${won(n)}` : n < 0 ? `−${won(-n)}` : won(0));
 
-type Branch = "all" | "장흥" | "강진";
-const BRANCH_LABEL: Record<Branch, string> = { all: "전체", 장흥: "장흥", 강진: "강진" };
+type Branch = StockBranch;
+const BRANCH_LABEL = STOCK_BRANCH_LABEL;
+/** 엑셀은 누를 때 받아 온다. 시트는 예전과 같은 칸(stockLedger.ts) */
+async function saveSheets(file: string, sheets: [string, Record<string, string | number>[]][]) {
+  const XLSX = await import("xlsx"), wb = XLSX.utils.book_new();
+  for (const [name, rows] of sheets) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), name);
+  XLSX.writeFile(wb, file);
+}
+const rowId = (r: StockLedgerRow) => `${r.branch}:${r.part_code}`;
 
 /**
  * 세무·마감 「재고 수불부」: 부품번호마다 기초 → 매입 → 출고 → 이동 → 조정 → 기말을 이동평균단가 금액으로.
- * 부품을 누르면 그 기간에 들고 난 줄(언제·누가·왜·몇 개·얼마)을 본다.
+ * 조회 줄·표·인쇄는 회계 장부와 같은 틀(ledger/frame)이고, 부품을 누르면 그 기간에 들고 난 줄(언제·누가·왜·몇 개·얼마)을 본다.
  */
 export function StockLedgerBoard() {
-  const today = kstToday();
-  const [year, setYear] = useState(Number(today.slice(0, 4)));
-  const [month, setMonth] = useState<number | null>(Number(today.slice(5, 7)));
-  const [branch, setBranch] = useState<Branch>("all");
+  const pick = useBookPick();
+  const { from, to } = pick, branch = stockBranchOf(pick.branch);
   const [view, setView] = useState<LedgerView>("moved");
   const [sort, setSort] = useState<LedgerSort>("out");
   const [q, setQ] = useState("");
-  const [limit, setLimit] = useState(100);
   const [open, setOpen] = useState<StockLedgerRow | null>(null);
-  const [from, to] = ledgerRange(year, month);
 
   const status = useQuery({
     queryKey: ["stock-ledger-status"],
@@ -59,45 +61,54 @@ export function StockLedgerBoard() {
   const rows = useMemo(() => (branch === "all" ? combineBranches(branchRows) : branchRows), [branch, branchRows]);
   const t = useMemo(() => ledgerTotals(rows), [rows]);
   const shown = useMemo(() => sortLedger(filterLedger(rows, q, view), sort), [rows, q, view, sort]);
+  const st = useMemo(() => ledgerTotals(shown), [shown]);
   const notice = startNotice(status.data?.started_on, from, to);
   const viewCount = (v: LedgerView) => filterLedger(rows, "", v).length;
+  const ready = !ledger.isLoading && !ledger.error;
 
-  const exportXlsx = () => {
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(totalsSheetRows(t, from, to, BRANCH_LABEL[branch])), "요약");
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ledgerSheetRows(sortLedger(rows, "code"))), "수불부");
-    if (branch === "all") XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ledgerSheetRows(sortLedger(branchRows, "code"))), "지점별");
-    XLSX.writeFile(wb, `재고수불부_${BRANCH_LABEL[branch]}_${from}_${to}.xlsx`);
-  };
+  const cols = useMemo<BookCol<StockLedgerRow>[]>(() => {
+    const n = (key: keyof StockLedgerRow & string, head: string, foot: number, group = "수량"): BookCol<StockLedgerRow> => ({ key, head, group, num: true, width: "3.75rem", value: (r) => r[key] as number, foot });
+    return [
+      { key: "code", head: "부품번호", width: "8rem", value: (r) => r.part_code, cell: (r) => <span className="font-semibold tabular-nums" title={r.part_code}>{r.part_code}</span>, card: "hide" },
+      { key: "name", head: "부품명", grow: true, value: (r) => `${r.part_name || "이름 없음"}${branch === "all" ? "" : ` · ${r.branch}`}` },
+      n("open_qty", "기초", st.open_qty), n("in_qty", "매입", st.in_qty), n("out_qty", "출고", st.out_qty),
+      ...(t.mach_qty !== 0 ? [n("mach_qty", "재고 기계", st.mach_qty)] : []),
+      ...(branch !== "all" ? [n("move_qty", "이동", st.move_qty)] : []),
+      n("adj_qty", "조정", st.adj_qty),
+      { ...n("close_qty", "기말", st.close_qty), cell: (r) => <Money v={r.close_qty} tone="minus" className="font-semibold" /> },
+      { key: "out_amt", head: "출고", group: "금액", num: true, width: "5.75rem", value: (r) => r.out_amt, foot: st.out_amt },
+      { key: "close_amt", head: "기말", group: "금액", num: true, width: "6.5rem", value: (r) => r.close_amt, foot: st.close_amt, cell: (r) => <Money v={r.close_amt} className="font-semibold" /> },
+      { key: "avg", head: "평균 단가", num: true, width: "5.25rem", value: (r) => avgCostOf(r), cell: (r) => (avgCostOf(r) == null ? <span className="text-xs text-muted-foreground">{avgCostText(r)}</span> : <Money v={r.avg_cost} />) },
+      { key: "basis", head: "기준", width: "3.75rem", value: (r) => (r.avg_cost && r.close_qty !== 0 ? basisLabel(r.basis) : avgCostText(r)),
+        cell: (r) => (r.avg_cost && r.close_qty !== 0 ? <span title={basisLabel(r.basis)} className={cn("text-xs", isNoBasis(r) ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>{basisShort(r.basis)}</span> : null) },
+    ];
+  }, [branch, st, t.mach_qty]);
+
+  const excel = () => saveSheets(`재고수불부_${BRANCH_LABEL[branch]}_${from}_${to}.xlsx`, [
+    ["요약", totalsSheetRows(t, from, to, BRANCH_LABEL[branch])],
+    ["수불부", ledgerSheetRows(sortLedger(rows, "code"))],
+    ...(branch === "all" ? [["지점별", ledgerSheetRows(sortLedger(branchRows, "code"))] as [string, Record<string, string | number>[]]] : []),
+  ]);
+  // 종이에서는 금액 열이 넓게(30mm) 잡히므로 수량 열은 글로 바꿔 좁게 찍는다 (부품명 자리를 남기려고)
+  const paperCols = (): BookCol<StockLedgerRow>[] => cols.map((c) => (c.group === "수량" ? { ...c, num: false, align: "right" as const, cell: undefined, value: (r: StockLedgerRow) => money(c.value(r) as number), foot: typeof c.foot === "number" ? money(c.foot) : c.foot }
+    : c.key === "code" ? { ...c, width: "10.5rem" } : c.key === "basis" ? { ...c, head: "단가 기준", width: "7.5rem" } : c));
+  const print = () => printBook({
+    title: "재고 수불부", period: pick.periodText, sub: stockSub(branch, view, q), cols: paperCols(), rows: shown, footLabel: `합계 (${shown.length.toLocaleString("ko-KR")}품목)`, landscape: true,
+    notes: stockNotes(st, { notice, mismatch: status.data?.mismatch_count, shown: shown.length, all: rows.length }),
+  });
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center h-11 rounded-xl border bg-card">
-          <Button variant="ghost" size="icon" className="h-11 w-11" aria-label="지난해" onClick={() => setYear((y) => y - 1)}><ChevronLeft className="h-4 w-4" /></Button>
-          <span className="px-1 font-bold tabular-nums">{year}년</span>
-          <Button variant="ghost" size="icon" className="h-11 w-11" aria-label="다음 해" onClick={() => setYear((y) => y + 1)}><ChevronRight className="h-4 w-4" /></Button>
-        </div>
-        <Segmented<Branch> label="지점" value={branch} onChange={(v) => { setBranch(v); setLimit(100); }}
-          options={(["all", "장흥", "강진"] as Branch[]).map((b) => ({ value: b, label: BRANCH_LABEL[b] }))} />
-        <Button variant="outline" className="h-11 rounded-xl gap-1.5 ml-auto" onClick={exportXlsx} disabled={ledger.isLoading || !!ledger.error}><Download className="h-4 w-4" />엑셀</Button>
-      </div>
-      <div className="flex gap-1.5 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 pb-1">
-        {[null, ...Array.from({ length: 12 }, (_, i) => i + 1)].map((m) => (
-          <button key={m ?? "year"} type="button" aria-pressed={month === m} onClick={() => { setMonth(m); setLimit(100); }}
-            className={cn("shrink-0 h-9 px-3 rounded-full border text-sm", month === m ? "border-primary bg-primary/10 text-primary font-semibold" : "text-muted-foreground")}>
-            {m == null ? "한 해" : `${m}월`}
-          </button>
-        ))}
-      </div>
-      <p className="text-xs text-muted-foreground tabular-nums">{from} ~ {to}</p>
+      <BookBar pick={pick} company={false} branch={false} search={{ value: q, onChange: setQ, placeholder: "부품번호·이름" }} onExcel={ready ? excel : undefined} onPrint={ready ? print : undefined}>
+        <Segmented<Branch> label="지점" value={branch} onChange={(v) => pick.set({ branch: pickBranchOf(v) })} className="md:h-9 md:rounded-[8px] md:[&>button]:h-7"
+          options={STOCK_BRANCHES.map((b) => ({ value: b, label: BRANCH_LABEL[b] }))} />
+      </BookBar>
       {notice && <Note>{notice}</Note>}
       {!!status.data?.mismatch_count && (
         <Warn>기록과 지금 재고 수량이 다른 칸이 {status.data.mismatch_count}개 있어요. 앱을 거치지 않고 재고가 바뀐 경우예요. 관리자에게 알려 주세요.</Warn>
       )}
 
-      {ledger.error ? <p className="text-sm text-destructive">재고 수불부를 불러오지 못했어요: {(ledger.error as Error).message}</p>
-        : ledger.isLoading ? <Skeleton className="h-64 rounded-3xl" /> : (
+      {ready && (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
             <Tile label="기초 재고" value={won(t.open_amt)} sub={`${qty(t.open_qty)}개`} />
@@ -125,61 +136,63 @@ export function StockLedgerBoard() {
             )}
             {t.negative > 0 && <Warn>재고가 마이너스인 부품이 {t.negative}개 있어요. 부품관리에서 실제 수량으로 맞춰 주세요.</Warn>}
           </Section>
-
-          <Section title="부품별" action={<Link to="/parts" className="text-xs text-primary underline-offset-2 hover:underline">부품관리</Link>}>
-            <SearchField value={q} onChange={(v) => { setQ(v); setLimit(100); }} placeholder="부품번호·이름" />
-            <div className="flex gap-1.5 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 pb-1">
-              {LEDGER_VIEWS.map((v) => (
-                <button key={v.value} type="button" aria-pressed={view === v.value} onClick={() => { setView(v.value); setLimit(100); }}
-                  className={cn("shrink-0 h-9 px-3 rounded-full border text-sm", view === v.value ? "border-primary bg-primary/10 text-primary font-semibold" : "text-muted-foreground")}>
-                  {v.label} {viewCount(v.value).toLocaleString("ko-KR")}
-                </button>
-              ))}
-            </div>
-            <label className="flex items-center gap-2 text-xs text-muted-foreground">
-              순서
-              <select value={sort} onChange={(e) => setSort(e.target.value as LedgerSort)} className="h-9 rounded-lg border bg-card px-2 text-sm text-foreground">
-                {LEDGER_SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-              </select>
-            </label>
-            <div className="divide-y rounded-2xl border">
-              {shown.slice(0, limit).map((r) => (
-                <button key={`${r.branch}:${r.part_code}`} type="button" onClick={() => setOpen(r)}
-                  className="w-full text-left px-3 py-2.5 hover:bg-muted/50 flex items-start gap-2">
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-semibold tabular-nums truncate">{r.part_code}</span>
-                    <span className="block text-xs text-muted-foreground truncate">
-                      {r.part_name || "이름 없음"}{branch === "all" ? "" : ` · ${r.branch}`}
-                    </span>
-                    <span className="block text-xs text-muted-foreground tabular-nums">
-                      기초 {qty(r.open_qty)}
-                      {r.in_qty !== 0 && <> · 매입 {signed(r.in_qty)}</>}
-                      {r.out_qty !== 0 && <> · 출고 {signed(-r.out_qty)}</>}
-                      {r.mach_qty !== 0 && <> · 재고 기계 {signed(-r.mach_qty)}</>}
-                      {r.move_qty !== 0 && <> · 이동 {signed(r.move_qty)}</>}
-                      {r.adj_qty !== 0 && <> · 조정 {signed(r.adj_qty)}</>}
-                      {" → "}기말 <b className={cn("font-semibold", r.close_qty < 0 ? "text-destructive" : "text-foreground")}>{qty(r.close_qty)}</b>
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-right">
-                    <span className="block font-bold tabular-nums">{won(r.close_amt)}</span>
-                    <span className="block text-[11px] text-muted-foreground tabular-nums">
-                      {r.avg_cost == null || r.avg_cost === 0 ? (r.close_qty !== 0 ? "단가 모름" : "") : `평균 ${won(r.avg_cost)}`}
-                    </span>
-                    {!!r.avg_cost && r.close_qty !== 0 && (
-                      <span className={cn("block text-[11px]", isNoBasis(r) ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>{basisLabel(r.basis)}</span>
-                    )}
-                  </span>
-                  <ChevronRight className="h-4 w-4 shrink-0 mt-1 text-muted-foreground" />
-                </button>
-              ))}
-              {!shown.length && <p className="px-3 py-6 text-center text-sm text-muted-foreground">맞는 부품이 없어요</p>}
-            </div>
-            <ShowMore shown={Math.min(limit, shown.length)} total={shown.length} onMore={() => setLimit((l) => l + 100)} />
-          </Section>
         </>
       )}
-      <PartMovesDialog row={open} from={from} to={to} branch={branch} onOpenChange={(v) => !v && setOpen(null)} />
+
+      <section className="min-w-0 space-y-2" aria-label="부품별">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <h2 className="font-bold">부품별</h2>
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            순서
+            <select value={sort} onChange={(e) => setSort(e.target.value as LedgerSort)} className="h-9 rounded-lg border bg-card px-2 text-sm text-foreground">
+              {LEDGER_SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+            </select>
+          </label>
+          <Link to="/parts" className="ml-auto text-xs text-primary underline-offset-2 hover:underline">부품관리</Link>
+        </div>
+        <div className="flex gap-1.5 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 pb-1">
+          {LEDGER_VIEWS.map((v) => (
+            <button key={v.value} type="button" aria-pressed={view === v.value} onClick={() => setView(v.value)}
+              className={cn("shrink-0 h-9 px-3 rounded-full border text-sm", view === v.value ? "border-primary bg-primary/10 text-primary font-semibold" : "text-muted-foreground")}>
+              {v.label} {ready ? viewCount(v.value).toLocaleString("ko-KR") : ""}
+            </button>
+          ))}
+        </div>
+        <p className="hidden text-xs text-muted-foreground md:block">「기준」은 평균 단가가 공급가(부가세 뺀 값)인지, 부가세 포함인지예요. 「모름」은 예전 매입가나 손으로 고친 값이라 알 수 없는 것, 「섞임」은 두 지점이 다른 것이에요.</p>
+        <BookTable<StockLedgerRow> key={`${from}|${to}|${branch}|${view}|${sort}|${q}`} label="재고 수불부" cols={cols} rows={ledger.isLoading ? undefined : shown} rowKey={rowId}
+          loading={ledger.isLoading} fetching={ledger.isFetching} error={ledger.error ? new Error(`재고 수불부를 불러오지 못했어요: ${(ledger.error as Error).message}`) : null} onRetry={() => void ledger.refetch()}
+          empty="맞는 부품이 없어요" onOpen={setOpen} current={open ? rowId(open) : null} footLabel={`합계 (${shown.length.toLocaleString("ko-KR")}품목)`}
+          renderCard={(r) => (
+            <>
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold tabular-nums truncate">{r.part_code}</span>
+                <span className="block text-xs text-muted-foreground truncate">
+                  {r.part_name || "이름 없음"}{branch === "all" ? "" : ` · ${r.branch}`}
+                </span>
+                <span className="block text-xs text-muted-foreground tabular-nums">
+                  기초 {qty(r.open_qty)}
+                  {r.in_qty !== 0 && <> · 매입 {signed(r.in_qty)}</>}
+                  {r.out_qty !== 0 && <> · 출고 {signed(-r.out_qty)}</>}
+                  {r.mach_qty !== 0 && <> · 재고 기계 {signed(-r.mach_qty)}</>}
+                  {r.move_qty !== 0 && <> · 이동 {signed(r.move_qty)}</>}
+                  {r.adj_qty !== 0 && <> · 조정 {signed(r.adj_qty)}</>}
+                  {" → "}기말 <b className={cn("font-semibold", r.close_qty < 0 ? "text-destructive" : "text-foreground")}>{qty(r.close_qty)}</b>
+                </span>
+              </span>
+              <span className="shrink-0 text-right">
+                <span className="block font-bold tabular-nums">{won(r.close_amt)}</span>
+                <span className="block text-[11px] text-muted-foreground tabular-nums">
+                  {r.avg_cost == null || r.avg_cost === 0 ? (r.close_qty !== 0 ? "단가 모름" : "") : `평균 ${won(r.avg_cost)}`}
+                </span>
+                {!!r.avg_cost && r.close_qty !== 0 && (
+                  <span className={cn("block text-[11px]", isNoBasis(r) ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>{basisLabel(r.basis)}</span>
+                )}
+              </span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+            </>
+          )} />
+      </section>
+      <PartMovesDialog row={open} from={from} to={to} period={pick.periodText} branch={branch} onOpenChange={(v) => !v && setOpen(null)} />
     </div>
   );
 }
@@ -197,11 +210,11 @@ function FlowRow({ label, q, a, strong }: { label: string; q?: string; a: string
 }
 
 /** 한 부품이 기간 안에 들고 난 줄 */
-function PartMovesDialog({ row, from, to, branch, onOpenChange }: {
-  row: StockLedgerRow | null; from: string; to: string; branch: Branch; onOpenChange: (v: boolean) => void;
+function PartMovesDialog({ row, from, to, period, branch, onOpenChange }: {
+  row: StockLedgerRow | null; from: string; to: string; period: string; branch: Branch; onOpenChange: (v: boolean) => void;
 }) {
   const code = row?.part_code ?? "";
-  const { data = [], isLoading, error } = useQuery({
+  const { data = [], isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ["stock-part-moves", code, from, to],
     enabled: !!code,
     queryFn: async () => {
@@ -214,14 +227,22 @@ function PartMovesDialog({ row, from, to, branch, onOpenChange }: {
     () => data.filter((m) => (branch === "all" || m.branch === branch) && (m.op !== "opening" || m.move_date >= from)).reverse(),
     [data, branch, from],
   );
-  const exportXlsx = () => {
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(moveSheetRows([...moves].reverse())), "수불");
-    XLSX.writeFile(wb, `재고수불_${code}_${from}_${to}.xlsx`);
-  };
+  const why = (m: StockMove) => [m.reason && m.reason !== kindLabel(m.kind, m.op) ? m.reason : null, m.actor_name].filter(Boolean).join(" · ");
+  const cols: BookCol<StockMove>[] = [
+    { key: "d", head: "날짜", width: "5.75rem", value: (m) => m.move_date },
+    { key: "kind", head: "종류", width: "7rem", value: (m) => kindLabel(m.kind, m.op), cell: (m) => <span className="font-medium">{kindLabel(m.kind, m.op)}</span> },
+    { key: "branch", head: "지점", width: "3.5rem", value: (m) => m.branch },
+    { key: "why", head: "까닭 · 한 사람", grow: true, value: why },
+    { key: "qty", head: "수량", num: true, width: "4.5rem", value: (m) => m.qty, cell: (m) => <span className={cn("font-semibold", m.qty < 0 ? "text-rose-700 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300")}>{signed(m.qty)}</span> },
+    { key: "amt", head: "금액", num: true, width: "6.5rem", value: (m) => m.amount, cell: (m) => <Money v={m.amount} tone="minus" /> },
+    { key: "after", head: "남은 수량", num: true, width: "5rem", value: (m) => m.qty_after, cell: (m) => <span className="tabular-nums">{qty(m.qty_after)}</span> },
+  ];
+  const exportXlsx = () => saveSheets(`재고수불_${code}_${from}_${to}.xlsx`, [["수불", moveSheetRows([...moves].reverse())]]);
+  const print = () => printBook({ title: "부품 수불 내역", period, sub: `${code} ${row?.part_name ?? ""} · 지점 ${BRANCH_LABEL[branch]}`, cols, rows: moves,
+    notes: row ? [`기초 ${qty(row.open_qty)}개 ${won(row.open_amt)} → 기말 ${qty(row.close_qty)}개 ${won(row.close_amt)} · 출고 ${won(row.out_amt)}`] : [] });
   return (
     <Dialog open={!!row} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[calc(100vw-1rem)] sm:max-w-lg max-h-[88vh] overflow-y-auto overflow-x-hidden">
+      <DialogContent className="w-[calc(100vw-1rem)] sm:max-w-3xl max-h-[88vh] overflow-y-auto overflow-x-hidden">
         <DialogHeader className="text-left">
           <DialogTitle className="tabular-nums">{code}</DialogTitle>
           <DialogDescription>
@@ -235,30 +256,27 @@ function PartMovesDialog({ row, from, to, branch, onOpenChange }: {
             <Mini label="기말" v={`${qty(row.close_qty)}개`} sub={won(row.close_amt)} />
           </div>
         )}
-        {error ? <p className="text-sm text-destructive">{(error as Error).message}</p>
-          : isLoading ? <Skeleton className="h-40 rounded-2xl" /> : (
-          <div className="divide-y rounded-2xl border">
-            {moves.map((m) => (
-              <div key={m.id} className="px-3 py-2 flex items-start gap-2">
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm">
-                    <span className="font-medium">{kindLabel(m.kind, m.op)}</span>
-                    <span className="text-xs text-muted-foreground"> · {m.move_date.slice(5).replace("-", ".")} · {m.branch}</span>
-                  </span>
-                  <span className="block text-xs text-muted-foreground truncate">
-                    {[m.reason && m.reason !== kindLabel(m.kind, m.op) ? m.reason : null, m.actor_name].filter(Boolean).join(" · ") || "\u00a0"}
-                  </span>
+        <BookTable<StockMove> label="부품 수불 내역" cols={cols} rows={isLoading ? undefined : moves} rowKey={(m) => String(m.id)} loading={isLoading} fetching={isFetching}
+          error={(error as Error | null) ?? null} onRetry={() => void refetch()} empty="이 기간에 들고 난 기록이 없어요" maxHeight="46vh"
+          renderCard={(m) => (
+            <>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm">
+                  <span className="font-medium">{kindLabel(m.kind, m.op)}</span>
+                  <span className="text-xs text-muted-foreground"> · {m.move_date.slice(5).replace("-", ".")} · {m.branch}</span>
                 </span>
-                <span className="shrink-0 text-right tabular-nums">
-                  <span className={cn("block font-semibold", m.qty < 0 ? "text-rose-700 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300")}>{signed(m.qty)}</span>
-                  <span className="block text-[11px] text-muted-foreground">{signedWon(m.amount)} · 남은 {qty(m.qty_after)}</span>
-                </span>
-              </div>
-            ))}
-            {!moves.length && <p className="px-3 py-6 text-center text-sm text-muted-foreground">이 기간에 들고 난 기록이 없어요</p>}
-          </div>
-        )}
-        <Button variant="outline" className="h-11 rounded-xl gap-1.5" onClick={exportXlsx} disabled={!moves.length}><Download className="h-4 w-4" />이 부품 엑셀</Button>
+                <span className="block text-xs text-muted-foreground truncate">{why(m) || "\u00a0"}</span>
+              </span>
+              <span className="shrink-0 text-right tabular-nums">
+                <span className={cn("block font-semibold", m.qty < 0 ? "text-rose-700 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300")}>{signed(m.qty)}</span>
+                <span className="block text-[11px] text-muted-foreground">{signedWon(m.amount)} · 남은 {qty(m.qty_after)}</span>
+              </span>
+            </>
+          )} />
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" className="h-11 flex-1 rounded-xl gap-1.5 md:h-9 md:flex-none md:rounded-[8px] md:text-[13px]" onClick={() => void exportXlsx()} disabled={!moves.length}><FileSpreadsheet className="h-4 w-4" />이 부품 엑셀</Button>
+          <Button variant="outline" className="h-11 flex-1 rounded-xl gap-1.5 md:h-9 md:flex-none md:rounded-[8px] md:text-[13px]" onClick={print} disabled={!moves.length}><Printer className="h-4 w-4" />이 부품 인쇄</Button>
+        </div>
       </DialogContent>
     </Dialog>
   );

@@ -1,17 +1,21 @@
-/** 급여대장: 한 달 한 회사. 위에는 지금 할 일 하나, 아래는 지난달과 달라진 사람부터 */
-import { useState } from "react";
+/** 급여대장: 한 달 한 회사. 맨 위는 다섯 단계 줄, 그 아래 지금 할 일 하나, 아래 표는 지난달과 달라진 사람부터 */
+import { useContext, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Banknote, BookLock, Calculator, ChevronRight, Eye, EyeOff, FileText, ListChecks, Loader2, RotateCcw, Undo2 } from "lucide-react";
+import { Banknote, BookLock, Calculator, ChevronRight, Eye, EyeOff, FileText, ListChecks, Loader2, Printer, RotateCcw, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { ReasonDialog } from "@/components/flow/ReasonDialog";
+import { BookTable, money, printBook, type BookCol } from "@/components/ledger/frame";
 import { MoreMenu } from "@/components/page/MoreMenu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { atText, changesOf, dayText, ledgerRows, monthLabel, monthShort, nextStep, signed, totalRows, type OtBasis, type PayMonth, type Slip } from "@/lib/payroll";
+import { runFoot, runRow, slipState } from "@/lib/payViews";
 import { cn } from "@/lib/utils";
 import { ConfirmPayDialog, IssueDialog, TransferDialog } from "./PayActions";
 import { Card, Chip, Field, HideWon, Note, PayDialog, Tile, Won } from "./PayParts";
+import { forPaper } from "./paper";
+import { Amt, blockedByHide, HIDDEN, PayStrip, TableTools } from "./PayTables";
 import { saveXlsx, useCall, useHide } from "./payrollData";
 import { CheckNote, SlipDialog } from "./SlipDialog";
 import { TaxDialog } from "./TaxDialog";
@@ -26,7 +30,14 @@ export function PayRunBoard({ m, company, month }: { m: PayMonth | undefined; co
   const go = (tab: string, extra: Record<string, string> = {}) => setParams({ tab, company, month, ...extra });
   const step = nextStep(m), run = m.run, blocks = m.checks.filter((c) => c.level === "block"), taxes = blocks.filter((c) => c.key === "itax"), others = blocks.filter((c) => c.key !== "itax"), warns = m.checks.filter((c) => c.level === "warn");
   const calc = () => prepare.mutate({ p_company: company, p_month: month, p_pay_date: null, p_basis: null }, { onSuccess: () => toast.success("계산했어요", { description: "지난달과 달라진 사람부터 봐 주세요" }) });
-  const excel = async () => { await log.mutateAsync({ p_run: run!.id, p_what: "사람별 임금대장" }); await saveXlsx(`임금대장_${m.company!.name}_${month}.xlsx`, { 임금대장: ledgerRows(m), 합계: totalRows(m) }); };
+  // 내려받기·인쇄는 먼저 기록을 남기고(payroll_log), 기록이 안 되면 내보내지 않는다. 금액을 가린 동안에는 막는다
+  const excel = async () => { if (blockedByHide(hide)) return; try { await log.mutateAsync({ p_run: run!.id, p_what: "사람별 임금대장" }); } catch { return; } await saveXlsx(`임금대장_${m.company!.name}_${month}.xlsx`, { 임금대장: ledgerRows(m), 합계: totalRows(m) }); };
+  const print = async () => {
+    if (blockedByHide(hide)) return;
+    try { await log.mutateAsync({ p_run: run!.id, p_what: "사람별 임금대장 인쇄" }); } catch { return; }
+    printBook({ title: `${monthLabel(month)} 임금대장`, company: m.company?.name, period: `월급날 ${dayText(run!.pay_date)}`, sub: `${run!.status === "확정" ? "확정" : "작성 중 (확정 전)"} · ${m.slips.length}명`, landscape: true,
+      cols: forPaper(paperCols(m)), rows: m.slips, notes: [`근태 ${dayText(m.work.from)}~${dayText(m.work.to)}`, `회사 부담 보험 ${money(run!.company_cost)}원은 이 표에 없어요. 항목마다의 금액은 엑셀(사람별 임금대장)에 있어요.`, "급여 담당만 뽑을 수 있고, 뽑은 사람과 시각이 기록에 남아요."] });
+  };
   const no = m.no_terms.map((x) => x.name).join(", ");
   const now: Record<typeof step, { t: string; d: string; b: string; f: () => void }> = {
     settings: { t: "월급날을 먼저 정해요", d: "시작하는 달과 월급날을 한 번만 넣으면 돼요.", b: "정하러 가기", f: () => go("rates") },
@@ -46,6 +57,7 @@ export function PayRunBoard({ m, company, month }: { m: PayMonth | undefined; co
   return (
     <HideWon.Provider value={hide}>
       <div className="space-y-4">
+        <PayStrip m={m} company={company} month={month} here="run" />
         <Card className={cn(step !== "done" && "border-primary/40")}>
           <h2 className="text-lg font-bold sm:text-xl">{n.t}</h2><p className="mt-1 text-[15px] leading-relaxed text-muted-foreground [word-break:keep-all]">{n.d}</p>
           {step === "blocks" && others.length > 0 && <div className="mt-3 space-y-2">{others.map((c) => <CheckNote key={c.key + c.text} c={c} />)}{taxes.length > 0 && <CheckNote c={{ ...taxes[0], text: `소득세를 아직 안 넣은 사람이 ${taxes.length}명 있어요` }} />}</div>}
@@ -60,6 +72,7 @@ export function PayRunBoard({ m, company, month }: { m: PayMonth | undefined; co
               <MoreMenu actions={[
                 { label: hide ? "금액 보기" : "금액 가리기", icon: hide ? Eye : EyeOff, onSelect: toggleHide },
                 { label: "사람별 임금대장 엑셀", icon: FileText, onSelect: () => void excel() },
+                { label: "사람별 임금대장 인쇄", icon: Printer, onSelect: () => void print() },
                 m.can && run.status === "작성중" && { label: "월급날·수당 방식 바꾸기", icon: Banknote, onSelect: () => setOpen("basis") },
                 m.can && run.status === "작성중" && { label: "다시 계산", icon: Calculator, onSelect: calc },
                 m.can && run.status === "확정" && !m.slips.some((s) => s.issued_at) && { label: "확정 풀기", icon: Undo2, onSelect: () => setOpen("reopen") },
@@ -81,10 +94,10 @@ export function PayRunBoard({ m, company, month }: { m: PayMonth | undefined; co
         {run?.status === "작성중" && warns.length > 0 && <details className="rounded-3xl border bg-card px-4 py-3 sm:px-5"><summary className="min-h-8 cursor-pointer text-[15px] font-semibold leading-8">알고 넘어갈 것 {warns.length}가지</summary><div className="mt-2 space-y-2 pb-1">{warns.map((c) => <CheckNote key={c.key + c.text} c={c} />)}</div></details>}
         {run?.status === "작성중" && noTax && m.prev_month && m.can && <Button variant="outline" className="h-11 w-full rounded-xl sm:w-auto" disabled={last.isPending} onClick={() => last.mutate({ p_run: run.id, p_rev: run.rev, p: { op: "itax_last" } }, { onSuccess: () => toast.success("과세 금액이 그대로인 사람만 지난달 소득세를 넣었어요") })}>월급이 그대로인 사람은 {monthShort(m.prev_month)} 소득세로 채우기</Button>}
 
-        {run && m.slips.length > 0 && <>
-          {changed.length > 0 && <People title={m.prev_month ? `${monthShort(m.prev_month)}과 달라진 사람` : "처음 계산한 사람"} list={changed} m={m} onOpen={setSlip} />}
-          {same.length > 0 && <People title={`${m.prev_month ? monthShort(m.prev_month) : "지난달"}과 같은 사람`} list={same} m={m} onOpen={setSlip} />}
-        </>}
+        {run && m.slips.length > 0 && <People m={m} current={slip} onOpen={setSlip} tools={<TableTools onExcel={() => void excel()} onPrint={() => void print()} busy={log.isPending} />} groups={[
+          { title: m.prev_month ? `${monthShort(m.prev_month)}과 달라진 사람` : "처음 계산한 사람", list: changed },
+          { title: `${m.prev_month ? monthShort(m.prev_month) : "지난달"}과 같은 사람`, list: same },
+        ]} />}
       </div>
       {current && <SlipDialog key={current.id} m={m} slip={current} onClose={() => setSlip(null)} />}
       {open === "tax" && <TaxDialog m={m} onClose={() => setOpen(null)} />}
@@ -100,29 +113,68 @@ export function PayRunBoard({ m, company, month }: { m: PayMonth | undefined; co
   );
 }
 
-function People({ title, list, m, onOpen }: { title: string; list: Slip[]; m: PayMonth; onOpen: (id: string) => void }) {
+type Line = { head: string; n: number } | Slip;
+const isHead = (r: Line): r is { head: string; n: number } => "head" in r;
+/** 사람 줄에서만 값을 꺼낸다 (묶음 머리 줄은 빈칸) */
+const of = <T,>(f: (s: Slip) => T) => (r: Line): T | null => (isHead(r) ? null : f(r));
+
+/** 종이에 찍는 임금대장: 한 줄에 한 사람, 공제를 4대 보험·세금·그 밖으로 나눈다 (가로) */
+function paperCols(m: PayMonth): BookCol<Slip>[] {
+  const run = m.run!, foot = runFoot(m.slips);
+  return [
+    { key: "name", head: "이름", grow: true, value: (s) => s.emp_name },
+    { key: "branch", head: "지점", width: "3.75rem", value: (s) => s.branch ?? "" },
+    { key: "job", head: "하는 일", width: "5rem", value: (s) => s.job ?? "" },
+    { key: "days", head: "일한 날", width: "5rem", align: "right", value: (s) => (s.work_days ? `${s.work_days}일` : "-") },
+    { key: "gross", head: "지급 합계", num: true, value: (s) => s.gross, foot: run.gross },
+    { key: "insure", head: "4대 보험", num: true, value: (s) => runRow(s).insure, foot: foot.insure },
+    { key: "tax", head: "소득세·지방세", num: true, value: (s) => runRow(s).tax, foot: foot.tax },
+    { key: "etc", head: "그 밖의 공제", num: true, value: (s) => runRow(s).etc, foot: foot.etc },
+    { key: "cut", head: "공제 합계", num: true, value: (s) => s.deducted, foot: run.deducted },
+    { key: "net", head: "줄 돈", num: true, value: (s) => s.net, foot: run.net },
+  ];
+}
+
+/** 사람 표: 지난달과 달라진 사람이 위, 같은 사람이 아래. 줄을 누르면 그 사람의 명세서 */
+function People({ groups, m, current, onOpen, tools }: { groups: { title: string; list: Slip[] }[]; m: PayMonth; current: string | null; onOpen: (id: string) => void; tools: React.ReactNode }) {
+  const hide = useContext(HideWon), run = m.run!;
+  const rows = useMemo<Line[]>(() => groups.filter((g) => g.list.length).flatMap((g) => [{ head: g.title, n: g.list.length }, ...g.list]), [groups]);
+  const chips = (s: Slip) => {
+    const bad = m.checks.filter((c) => c.employee_id === s.employee_id && c.level === "block");
+    return <>
+      {bad.length > 0 && <Chip tone="red">{bad[0].key === "itax" ? "소득세 넣기" : `볼 것 ${bad.length}`}</Chip>}
+      {s.question && !s.answer && <Chip tone="blue">물어봄</Chip>}
+      {s.issued_at && (s.first_viewed_at || s.issued_how === "종이" ? <Chip tone="green">받음</Chip> : <Chip>안 봄</Chip>)}
+      {s.issued_at && !s.paid && s.net > 0 && <Chip tone="amber">이체 전</Chip>}
+    </>;
+  };
+  const note = (s: Slip) => {
+    const diff = changesOf(s);
+    return diff == null ? [s.branch, s.job, m.prev_month ? "새로 들어감" : null].filter(Boolean).join(" · ")
+      : diff.length ? <>{diff.slice(0, 2).map((d, i) => <span key={d.name}>{i > 0 && ", "}{d.name} <Won n={d.diff} sign={signed} /></span>)}{diff.length > 2 && ` 외 ${diff.length - 2}`}</> : [s.branch, s.job].filter(Boolean).join(" · ");
+  };
+  const amt = (key: string, head: string, f: (s: Slip) => number, foot: number, strong?: boolean): BookCol<Line> => ({ key, head, num: true, width: "7rem", value: of(f), foot: hide ? HIDDEN : foot, cell: (r) => (isHead(r) ? null : <Amt v={f(r)} className={strong ? "font-bold" : undefined} />) });
+  const cols: BookCol<Line>[] = [
+    { key: "name", head: "이름", grow: true, value: (r) => (isHead(r) ? `${r.head} ${r.n}명` : r.emp_name),
+      cell: (r) => (isHead(r) ? <>{r.head} <span className="font-semibold text-muted-foreground">{r.n}명</span></> : <span className="flex items-center gap-1.5 overflow-hidden"><span className="shrink-0 font-semibold">{r.emp_name}</span>{chips(r)}</span>) },
+    { key: "note", head: "달라진 것 · 지점", width: "15rem", value: of((s) => slipState(s)), cell: (r) => (isHead(r) ? null : <span className="text-muted-foreground">{note(r)}</span>), noPrint: true },
+    amt("gross", "지급 합계", (s) => s.gross, run.gross), amt("cut", "공제 합계", (s) => s.deducted, run.deducted), amt("net", "줄 돈", (s) => s.net, run.net, true),
+  ];
   return (
-    <Card className="px-2 pb-2 sm:px-2">
-      <h2 className="px-3 pb-1 text-[17px] font-bold">{title} <span className="text-sm font-semibold text-muted-foreground">{list.length}명</span></h2>
-      <ul className="grid lg:grid-cols-2 lg:gap-x-2">
-        {list.map((s) => {
-          const diff = changesOf(s), mine = m.checks.filter((c) => c.employee_id === s.employee_id), bad = mine.filter((c) => c.level === "block");
-          return (
-            <li key={s.id}><button type="button" onClick={() => onOpen(s.id)} className="flex min-h-16 w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-foreground/[0.04]">
-              <span className="min-w-0 flex-1">
-                <span className="flex flex-wrap items-center gap-1.5"><span className="text-[15px] font-semibold">{s.emp_name}</span>
-                  {bad.length > 0 && <Chip tone="red">{bad[0].key === "itax" ? "소득세 넣기" : `볼 것 ${bad.length}`}</Chip>}
-                  {s.question && !s.answer && <Chip tone="blue">물어봄</Chip>}
-                  {s.issued_at && (s.first_viewed_at || s.issued_how === "종이" ? <Chip tone="green">받음</Chip> : <Chip>안 봄</Chip>)}
-                  {s.issued_at && !s.paid && s.net > 0 && <Chip tone="amber">이체 전</Chip>}</span>
-                <span className="mt-0.5 block text-[13px] leading-snug text-muted-foreground">{diff == null ? [s.branch, s.job, m.prev_month ? "새로 들어감" : null].filter(Boolean).join(" · ") : diff.length ? <>{diff.slice(0, 2).map((d, i) => <span key={d.name}>{i > 0 && ", "}{d.name} <Won n={d.diff} sign={signed} /></span>)}{diff.length > 2 && ` 외 ${diff.length - 2}`}</> : [s.branch, s.job].filter(Boolean).join(" · ")}</span>
-              </span>
-              <Won n={s.net} className="shrink-0 text-[15px] font-bold" /><ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-            </button></li>
-          );
-        })}
-      </ul>
-    </Card>
+    <section className="min-w-0 space-y-2" aria-label="사람별 급여">
+      <div className="flex items-center gap-2"><h2 className="min-w-0 flex-1 text-[17px] font-bold">사람별 급여 <span className="text-sm font-semibold text-muted-foreground">{m.slips.length}명</span></h2>{tools}</div>
+      <BookTable<Line> label="급여대장" cols={cols} rows={rows} rowKey={(r) => (isHead(r) ? `head:${r.head}` : r.id)} kind={(r) => (isHead(r) ? "group" : undefined)} onOpen={(r) => { if (!isHead(r)) onOpen(r.id); }} current={current}
+        footLabel={`합계 ${m.slips.length}명`} maxHeight="none"
+        renderCard={(r) => (isHead(r) ? <span className="min-w-0 flex-1 font-bold">{r.head} <span className="text-sm font-semibold text-muted-foreground">{r.n}명</span></span> : (
+          <>
+            <span className="min-w-0 flex-1">
+              <span className="flex flex-wrap items-center gap-1.5"><span className="text-[15px] font-semibold">{r.emp_name}</span>{chips(r)}</span>
+              <span className="mt-0.5 block text-[13px] leading-snug text-muted-foreground">{note(r)}</span>
+            </span>
+            <Won n={r.net} className="shrink-0 text-[15px] font-bold" /><ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+          </>
+        ))} />
+    </section>
   );
 }
 
