@@ -27,7 +27,7 @@ export function useApproveMany() {
 }
 
 /** 다른 사람이 먼저 고친 전표 (rev 가 다름) */
-export const isStale = (e: unknown) => isHint(e, "manual_changed") || isHint(e, "gl_manual_changed") || isHint(e, "stale") || /다른 사람이|먼저 (고쳤|바꿨|바뀌)|새로 고쳐/.test(e instanceof Error ? e.message : "");
+export const isStale = (e: unknown) => isHint(e, "gl_stale") || isHint(e, "gl_gone") || isHint(e, "gl_approved");
 export const isClosed = (e: unknown) => isHint(e, "accounting_closed") || isClosedError(e instanceof Error ? e.message : "");
 export function errorText(e: unknown): string {
   if (isOffline(e)) return "인터넷이 끊겨서 저장됐는지 알 수 없어요. 목록을 다시 읽어 확인해 주세요.";
@@ -37,3 +37,8 @@ export function errorText(e: unknown): string {
 /** 자주 쓰는 전표 틀: 이 기기에만 */
 export const loadTemplates = (): Template[] => { try { return readTemplates(localStorage.getItem(TEMPLATE_KEY)); } catch { return []; } };
 export const storeTemplates = (list: Template[]) => { try { localStorage.setItem(TEMPLATE_KEY, JSON.stringify(list)); return true; } catch { return false; } };
+
+/** 승인 탭에서 「전표 입력에서 열기」: 그 전표를 한 번 건넨다 (주소에 금액이 남지 않게 기억에만) */
+let handed: ManualVoucher | null = null;
+export const handEdit = (v: ManualVoucher) => { handed = v; };
+export const takeEdit = (): ManualVoucher | null => { const v = handed; handed = null; return v; };

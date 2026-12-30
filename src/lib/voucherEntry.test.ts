@@ -205,7 +205,9 @@ describe("주고받기", () => {
     expect(toPayload(f, "submit")).toMatchObject({ submit: true });
     expect(toPayload(f, "submit")).not.toHaveProperty("approve");
     expect(toPayload(f, "approve")).toMatchObject({ submit: true, approve: true });
-    expect(toPayload({ ...f, id: "v1", rev: 4, branch: "" }, "draft")).toMatchObject({ id: "v1", rev: 4, branch: null });
+    expect(toPayload({ ...f, id: "v1", rev: 4, branch: "" }, "draft", "k1")).toMatchObject({ id: "v1", rev: 4, branch: null });
+    expect(toPayload({ ...f, id: "v1", rev: 4 }, "draft", "k1")).not.toHaveProperty("client_key");
+    expect(toPayload(f, "submit", "k1")).toMatchObject({ client_key: "k1" });
   });
   it("저장된 전표 열기: 전산 열쇠도 번호로", () => {
     const f = fromVoucher(voucher(), chart);

@@ -180,11 +180,11 @@ export function entryNotes(f: EntryForm, ctx: EntryCtx): string[] {
 
 /* ── 주고받기 ────────────────────────────────────────────── */
 export type SaveMode = "draft" | "submit" | "approve";
-/** gl_manual_save 의 p */
-export function toPayload(f: EntryForm, mode: SaveMode) {
+/** gl_manual_save 의 p. clientKey: 새 전표를 두 번 눌러도 한 장만 들어가게 하는 열쇠 (고칠 때는 rev 가 지킨다) */
+export function toPayload(f: EntryForm, mode: SaveMode, clientKey?: string) {
   const text = (s: string) => s.replace(/\s+/g, " ").trim() || null;
   const lines: BookLine[] = liveLines(f.lines).map((l) => ({ k: l.code ? `acc:${l.code}` : "", s: l.s, a: l.amount, p: text(l.partner), m: text(l.memo) }));
-  return { ...(f.id ? { id: f.id, rev: f.rev } : {}), d: f.d, company_id: f.company_id, branch: f.branch || null, memo: text(f.memo), lines, submit: mode !== "draft", ...(mode === "approve" ? { approve: true } : {}) };
+  return { ...(f.id ? { id: f.id, rev: f.rev ?? undefined } : clientKey ? { client_key: clientKey } : {}), d: f.d, company_id: f.company_id, branch: f.branch || null, memo: text(f.memo), lines, submit: mode !== "draft", ...(mode === "approve" ? { approve: true } : {}) };
 }
 const lineOf = (l: BookLine, chart: Chart): EntryLine => newLine(l.s, { code: l.k ? chart.codeOf(l.k) : "", partner: l.p ?? "", memo: l.m ?? "", amount: Math.round(Number(l.a) || 0) });
 /** 저장된 전표를 고치려고 열 때 */

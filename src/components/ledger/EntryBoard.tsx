@@ -13,7 +13,7 @@ import { FilterChips } from "@/components/page/PageParts";
 import { useUnsavedGuard } from "@/hooks/useUnsavedGuard";
 import { MANUAL_STATUS, type ManualStatus, type ManualVoucher } from "@/lib/ledgerBooks";
 import { plRange } from "@/lib/profitLoss";
-import { saveErrorTitle } from "@/lib/saveKey";
+import { saveErrorTitle, useEditKey } from "@/lib/saveKey";
 import { cn } from "@/lib/utils";
 import {
   addTemplate, blankForm, copyAsNew, diffText, draftProblems, ENTRY_KEYS, entryNotes, fromVoucher, keyAct, presetLines, snapshotOf, submitProblems, summaryOf, templateLines, templateOf, templateProblem, toPayload, totals,
@@ -25,7 +25,7 @@ import type { BookCol } from "./frame/bookCols";
 import { Kbd } from "./frame/shortcuts";
 import { useBookPick } from "./frame/useBookPick";
 import { useChart } from "./frame/useChart";
-import { errorText, isClosed, isStale, loadTemplates, storeTemplates } from "./entry/entryData";
+import { errorText, isClosed, isStale, loadTemplates, storeTemplates, takeEdit } from "./entry/entryData";
 import { LineGrid, type GridHandle } from "./entry/LineGrid";
 import { PresetDialog } from "./entry/PresetDialog";
 import { dayText, noText, num, StatusBadge, VoucherDialog } from "./entry/VoucherParts";
@@ -49,6 +49,7 @@ export function EntryBoard() {
   const [ym, setYm] = useState(today.slice(0, 7)), [status, setStatus] = useState<ManualStatus | "">("");
   const grid = useRef<GridHandle>(null), saveBtn = useRef<HTMLButtonElement>(null), dateRef = useRef<HTMLInputElement>(null), memoRef = useRef<HTMLInputElement>(null), companyRef = useRef<HTMLSelectElement>(null);
   const latest = useRef(form); latest.current = form;
+  const saveKey = useEditKey();
 
   const [from, to] = plRange(ym, "month");
   const list = useManualList({ from, to, ...(status ? { status } : {}), limit: 300 });
@@ -76,6 +77,9 @@ export function EntryBoard() {
   const leaveOk = () => !dirty || window.confirm("적던 전표가 저장되지 않았어요. 그래도 바꿀까요?");
   const fresh = (keep = latest.current) => blankForm(keep.d || today, keep.company_id, keep.branch);
 
+  // 승인 탭에서 건넨 전표 열기
+  useEffect(() => { if (!chart) return; const v = takeEdit(); if (v && leaveOk()) load(fromVoucher(v, chart), true); }, [chart]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const ctx = useMemo(() => (chart ? { chart, today, startOn: pick.startOn, closedThrough: pick.closedThrough } : null), [chart, today, pick.startOn, pick.closedThrough]);
   const t = totals(form.lines);
   const problemsFor = (mode: SaveMode): Problem[] => (!ctx ? [{ text: "계정과목표를 읽는 중이에요" }] : mode === "draft" ? draftProblems(form, ctx) : submitProblems(form, ctx));
@@ -96,8 +100,9 @@ export function EntryBoard() {
         if (p.col === "d") dateRef.current?.focus(); else if (p.col === "company") companyRef.current?.focus(); else if (p.line !== undefined && p.col) grid.current?.focus(p.line, p.col);
         return;
       }
-      save.mutate({ p: toPayload(f, mode) }, {
+      save.mutate({ p: toPayload(f, mode, saveKey({ f: snapshotOf(f), mode })) }, {
         onSuccess: (v) => {
+          saveKey.done();
           toast.success(`전표 ${noText(v)}을 ${mode === "draft" ? "쓰는 중으로 저장했어요" : mode === "submit" ? "승인 올렸어요" : "승인했어요"}`, { description: mode === "draft" ? "승인을 올려야 장부에 들어가요." : mode === "submit" ? "관리자가 승인하면 장부에 들어가요." : "장부와 재무제표에 들어갔어요." });
           if (v.d.slice(0, 7) !== ym) setYm(v.d.slice(0, 7));
           if (mode === "draft" && chart) load(fromVoucher(v, chart), true); else load(fresh(f), true);
@@ -204,7 +209,7 @@ export function EntryBoard() {
         <section aria-label="직접 친 전표 목록" className="min-w-0 space-y-2">
           <div className="flex items-center gap-2"><h2 className="flex-1 font-bold">직접 친 전표</h2><Button variant="ghost" size="icon" className="h-10 w-10" aria-label="목록 다시 읽기" disabled={list.isFetching} onClick={() => void list.refetch()}><RefreshCcw className={cn("h-4 w-4", list.isFetching && "animate-spin")} /></Button></div>
           <MonthNav ym={ym} set={setYm} max="2999-12" />
-          <FilterChips label="상태" value={status} onChange={setStatus} options={[{ value: "" as const, label: "모두" }, ...(["draft", "waiting", "rejected", "approved"] as ManualStatus[]).map((s) => ({ value: s, label: MANUAL_STATUS[s] }))]} />
+          <FilterChips<ManualStatus | ""> label="상태" value={status} onChange={setStatus} options={[{ value: "", label: "모두" }, ...(["draft", "waiting", "rejected", "approved"] as ManualStatus[]).map((s) => ({ value: s, label: MANUAL_STATUS[s] }))]} />
           {!!list.data?.waiting && <p className="text-xs text-muted-foreground">승인을 기다리는 전표가 모두 {list.data.waiting}장 있어요. <Link to={pick.link("approve")} className="text-primary underline-offset-2 hover:underline">승인 탭에서 보기</Link></p>}
           <BookTable<ManualVoucher> label="직접 친 전표" cols={cols} rows={list.data?.rows} rowKey={(v) => v.id} loading={list.isLoading} fetching={list.isFetching} error={list.error as Error | null} onRetry={() => void list.refetch()}
             onOpen={setViewing} current={form.id} maxHeight="28rem"
