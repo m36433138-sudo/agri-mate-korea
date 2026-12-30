@@ -1,3 +1,5 @@
+import { SheetSize } from "@/components/diagrams/SheetSize";
+import { useSheetCols } from "@/components/diagrams/sheetCols";
 import { serialInRange } from "@/lib/diagramCatalog";
 import { buildSeries, inBookOrder, inSeries, severalBooks } from "@/lib/diagramSeries";
 import { CatalogInfo, CatalogTools, SeriesModels } from "@/components/diagrams/CatalogTools";
@@ -65,8 +67,10 @@ async function compressImage(file: File, withThumb: boolean): Promise<{ blob: Bl
   return { blob, thumb };
 }
 
-function DiagramCard({ diagram, bookNo, place, match, thumb, marks, onClick, onDelete }: {
+function DiagramCard({ diagram, big, bookNo, place, match, thumb, marks, onClick, onDelete }: {
   diagram: Diagram;
+  /** 휴대폰에서 한 줄에 한두 개일 때 글씨도 크게 */
+  big?: boolean;
   /** 검색에서 나온 존디어 도면: 어느 부위의 것인지 */
   place?: string;
   /** 같은 모델의 책이 여러 권일 때만 책 번호를 보인다 */
@@ -84,6 +88,7 @@ function DiagramCard({ diagram, bookNo, place, match, thumb, marks, onClick, onD
   const small = diagram.kind === "photo" && !thumbBad && !isBundledDiagramImage(diagram.image_path) ? thumb : null;
   const { data: full } = useDiagramImageUrl(diagram.kind === "photo" && small === null ? diagram.image_path : null);
   const url = small || full;
+  const sub = big ? "text-xs" : "text-[10px] sm:text-xs";
   return (
     <div className="diagram-card rounded-lg sm:rounded-xl overflow-hidden bg-card/60 sm:bg-card sm:border hover:border-primary/60 transition-colors cursor-pointer group relative">
       <Button variant="ghost" onClick={onClick} aria-label={`${diagram.title} 열기`}
@@ -95,18 +100,18 @@ function DiagramCard({ diagram, bookNo, place, match, thumb, marks, onClick, onD
         ) : (
           <Skeleton className={`w-full ${diagram.kind === "photo" ? "aspect-[4/3]" : "aspect-square"}`} />
         )}
-        <div className="px-1.5 py-1 sm:p-3">
+        <div className={cn("px-1.5 py-1 sm:p-3", big && "px-2 py-1.5")}>
           {diagram.kind === "diagram" && <CatalogInfo book={diagram} plain={!bookNo} />}
-          <p className="font-medium sm:font-semibold line-clamp-2 sm:min-h-10 text-[11px] leading-tight sm:text-sm" title={diagram.title}>{jdSheetName(diagram) ?? diagram.title}</p>
+          <p className={cn("font-medium sm:font-semibold line-clamp-2 sm:min-h-10 leading-tight sm:text-sm", big ? "text-sm" : "text-[11px]")} title={diagram.title}>{jdSheetName(diagram) ?? diagram.title}</p>
           {diagram.model_name && (
-            <p className="text-[10px] sm:text-xs text-muted-foreground truncate">{diagram.model_name}</p>
+            <p className={cn(sub, "text-muted-foreground truncate")}>{diagram.model_name}</p>
           )}
-          {place && <p className="text-[10px] sm:text-xs text-muted-foreground truncate">{place}</p>}
+          {place && <p className={cn(sub, "text-muted-foreground truncate")}>{place}</p>}
           {marks && (
-            <p className="text-[10px] sm:text-xs text-primary truncate">부품 {marks[0]}개{marks[1] > 0 ? ` · 확인 ${marks[1]}` : ""}</p>
+            <p className={cn(sub, "text-primary truncate")}>부품 {marks[0]}개{marks[1] > 0 ? ` · 확인 ${marks[1]}` : ""}</p>
           )}
           {match && match.codes.length > 0 && (
-            <p className="text-[10px] sm:text-xs text-primary truncate" title={match.codes.join(", ")}>
+            <p className={cn(sub, "text-primary truncate")} title={match.codes.join(", ")}>
               부품번호 {match.codes[0]}
               {match.count > 1 ? ` 외 ${match.count - 1}건` : ""}
             </p>
@@ -238,6 +243,7 @@ export default function DiagramsPage() {
   // 보이는 카드와 바로 다음 60장의 미리보기만 받는다
   const thumbPaths = useMemo(() => results.slice(0, shown + PAGE_SIZE).map((r) => r.diagram.image_path).filter((p) => !isBundledDiagramImage(p)), [results, shown]);
   const thumbOf = useDiagramThumbUrls(thumbPaths);
+  const size = useSheetCols(), gridRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const el = moreRef.current;
@@ -570,7 +576,7 @@ export default function DiagramsPage() {
           onAdd={(p, c) => cart.add({ partCode: c, partName: p.name || p.book_name || "", qty: 1, model: choice?.label ?? series?.label })}
           onOpen={(p) => { const d = findDiagram(p.diagram_id); if (d) openDiagram(d, p.code); }} />
       ) : isLoading ? (
-        <div className="grid grid-cols-3 lg:grid-cols-4 gap-1.5 sm:gap-3">
+        <div className="grid gap-1.5 sm:gap-3" style={size.style}>
           {[1, 2, 3].map((i) => <Skeleton key={i} className="aspect-[3/4] rounded-xl" />)}
         </div>
       ) : results.length === 0 && partPending ? (
@@ -588,11 +594,14 @@ export default function DiagramsPage() {
               : "등록된 도면이 없습니다. 「도면 등록」을 눌러 부품 배치도를 올려 주세요."}
         </p>
       ) : (
-        <div className="grid grid-cols-3 lg:grid-cols-4 gap-1.5 sm:gap-3">
+        <>
+        <SheetSize grid={gridRef} />
+        <div ref={gridRef} className="grid gap-1.5 sm:gap-3" style={size.style}>
           {results.slice(0, shown).map((r) => (
             <DiagramCard
               key={r.diagram.id}
               diagram={r.diagram}
+              big={size.big}
               bookNo={bookNo(r.diagram)}
               place={looking ? jdPlaceText(r.diagram) : undefined}
               thumb={thumbOf(r.diagram.image_path)}
@@ -604,6 +613,7 @@ export default function DiagramsPage() {
           ))}
           {shown < results.length && <div ref={moreRef} className="col-span-full h-10" aria-hidden />}
         </div>
+        </>
       )}
 
       </>}

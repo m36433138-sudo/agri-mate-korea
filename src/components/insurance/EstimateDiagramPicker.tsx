@@ -1,3 +1,5 @@
+import { SheetSize } from "@/components/diagrams/SheetSize";
+import { useSheetCols } from "@/components/diagrams/sheetCols";
 import { jdStockCode } from "@/lib/partSearch";
 import { ModelUsagePanel } from "@/components/diagrams/ModelUsagePanel";
 import { serialInRange } from "@/lib/diagramCatalog";
@@ -126,7 +128,7 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
   const thumbOf = useDiagramThumbUrls(thumbPaths);
 
   // 도면을 열었다 「목록」으로 돌아오면 보던 자리로
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null), gridRef = useRef<HTMLDivElement>(null), size = useSheetCols();
   const savedScroll = useRef(0);
   const openSheet = (d: Diagram) => { savedScroll.current = scrollRef.current?.scrollTop ?? 0; setDiagram(d); };
   useEffect(() => {
@@ -309,13 +311,14 @@ export default function EstimateDiagramPicker({ open, onOpenChange, machineModel
               ) : (
                 <>
                   {term.trim() && <p className="text-xs text-muted-foreground">「{term.trim()}」 도면 {list.length}장</p>}
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6 gap-2">
+                  <SheetSize grid={gridRef} sticky />
+                  <div ref={gridRef} className="grid gap-2" style={size.style}>
                     {list.slice(0, shown).map((h) => (
                       <button key={h.diagram.id} type="button" onClick={() => openSheet(h.diagram)} aria-label={`${h.diagram.title} 열기`}
                         className="rounded-xl overflow-hidden border bg-card text-left hover:border-primary transition-colors">
                         <DiagramThumb diagram={h.diagram} thumb={thumbOf(h.diagram.image_path)} />
                         <div className="p-2">
-                          <p className="text-xs font-medium line-clamp-2 min-h-8" title={h.diagram.title}>{jdSheetName(h.diagram) ?? h.diagram.title}</p>
+                          <p className={cn("font-medium line-clamp-2", size.big ? "text-sm leading-tight" : "min-h-8 text-xs")} title={h.diagram.title}>{jdSheetName(h.diagram) ?? h.diagram.title}</p>
                           <CatalogInfo book={h.diagram} plain={!bookNo(h.diagram)} />
                           {(!choice || term.trim()) && h.diagram.model_name && <p className="text-[10px] text-muted-foreground truncate">{h.diagram.model_name}</p>}
                           {h.partCodes.length > 0 && <p className="text-[10px] text-primary truncate">{h.partCodes.slice(0, 2).join(", ")}{h.partCodes.length > 2 ? ` 외 ${h.partCodes.length - 2}` : ""}</p>}
