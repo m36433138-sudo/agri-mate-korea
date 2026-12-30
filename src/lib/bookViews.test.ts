@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildChart } from "./chart";
 import { glAccountMap } from "./glAccounts";
 import type { BalanceRow, BookRow } from "./ledgerBooks";
-import { bookLines, bookSheet, brokenAt, byAccount, carryYear, endOf, natural, openingState, partnerLines, periodLabel, periodView, placeParams, readPlace, trialAmounts, trialBalance, trialSheet, yearStart } from "./bookViews";
+import { bookLines, brokenAt, byAccount, carryYear, endOf, natural, openingState, partnerLines, periodDays, periodLabel, periodView, trialAmounts, trialBalance, yearStart } from "./bookViews";
 
 const chart = buildChart(glAccountMap([]));
 const row = (k: string, open: number, dr: number, cr: number, x: Partial<BalanceRow> = {}): BalanceRow => ({ k, open, dr, cr, ...x });
@@ -66,11 +66,6 @@ describe("trialBalance", () => {
     expect(trialAmounts({ open: -300, dr: 0, cr: 50 })).toEqual({ drSum: 0, crSum: 350, drBal: 0, crBal: 350 });
     expect(trialAmounts({ open: 300, dr: 0, cr: 350 })).toEqual({ drSum: 300, crSum: 350, drBal: 0, crBal: 50 });
   });
-  it("엑셀 줄의 마지막이 합계예요", () => {
-    const s = trialSheet(t);
-    expect(s[0]).toHaveLength(6);
-    expect(s[s.length - 1]).toEqual([2100, 2300, "", "합계", 2300, 2100]);
-  });
 });
 
 describe("carryYear", () => {
@@ -101,7 +96,7 @@ describe("carryYear", () => {
 });
 
 describe("openingState", () => {
-  const base = { start_on: "2026-12-01" };
+  const base = { start_on: "2026-12-01", to: "2027-03-31" };
   it("하나도 안 넣었으면 잔액이 다가 아니라고 말해요", () => {
     const s = openingState({ ...base, openings: [{ company_id: "a", name: "법인가(주)", as_of: null }] });
     expect(s.partial).toBe(true);
@@ -119,6 +114,17 @@ describe("openingState", () => {
     const s = openingState({ ...base, openings: [{ company_id: "a", name: "법인가(주)", as_of: "2026-11-30" }] });
     expect(s.partial).toBe(false);
     expect(s.text).toContain("2026.11.30");
+  });
+  it("지점을 고르면 기초 잔액이 빠졌다고 말해요", () => {
+    const o = { ...base, openings: [{ company_id: "a", name: "법인가(주)", as_of: "2026-11-30" }] };
+    expect(openingState(o, "", "장흥")).toMatchObject({ partial: true });
+    expect(openingState(o, "", "장흥").text).toContain("장흥");
+    expect(openingState(o, "", "none").partial).toBe(false);
+  });
+  it("기준일이 보는 기간보다 뒤면 비어 있다고 말해요", () => {
+    const s = openingState({ ...base, to: "2026-12-31", openings: [{ company_id: "a", name: "법인가(주)", as_of: "2027-01-31" }] });
+    expect(s.partial).toBe(true);
+    expect(s.text).toContain("2027.01.31");
   });
   it("사업자가 없으면 다 아니라고 봐요", () => {
     expect(openingState({ ...base, openings: [] }).partial).toBe(true);
@@ -151,12 +157,6 @@ describe("bookLines", () => {
     expect(brokenAt({ open: 400, rows })).toBe(0);
     expect(brokenAt({ open: 500, rows: [rows[0], { ...rows[1], bal: 999 }] })).toBe(1);
     expect(brokenAt({ open: 0, rows: [rows[2]] }, 560)).toBe(-1);
-  });
-  it("엑셀 줄: 기초 잔액이 없으면 전기이월이라고 적지 않아요", () => {
-    const v = bookLines({ open: 0, n: 3, rows }, "asset");
-    expect(bookSheet(v, (k) => chart.accountOf(k).name, true)[1][1]).toContain("기초 잔액 없이");
-    expect(bookSheet(v, (k) => chart.accountOf(k).name, false)[1][1]).toBe("전기이월");
-    expect(bookSheet(v, (k) => chart.accountOf(k).name, false)[2][4]).toBe("상품매출");
   });
 });
 
@@ -202,20 +202,11 @@ describe("periodView", () => {
   });
 });
 
-describe("placeParams", () => {
-  it("조회 조건은 두고 장부 자리만 바꿔요", () => {
-    const now = new URLSearchParams("tab=trial&co=abc&from=2027-01-01&to=2027-03-31");
-    const next = placeParams(now, { tab: "account", acc: "108" });
-    expect(next.toString()).toBe("tab=account&co=abc&from=2027-01-01&to=2027-03-31&acc=108");
-    const v = placeParams(next, { v: "v1", vd: "2027-03-02", vs: "수리" });
-    expect(readPlace(v)).toMatchObject({ acc: "108", v: "v1", vd: "2027-03-02", vs: "수리" });
-    expect(readPlace(placeParams(v, { v: "" }))).toEqual({ acc: "108", partner: undefined, t: undefined, v: undefined, vd: undefined, vs: undefined });
-  });
-  it("탭을 옮기면 앞 탭의 자리는 지워요", () => {
-    const n = placeParams(new URLSearchParams("tab=account&acc=108&v=x&co=abc"), { tab: "partner", acc: "251", partner: "" });
-    expect(n.get("v")).toBeNull();
-    expect(n.get("acc")).toBe("251");
-    expect(n.get("co")).toBe("abc");
-  });
+describe("날짜", () => {
   it("회계연도 첫날", () => expect(yearStart("2027-08-15")).toBe("2027-01-01"));
+  it("달의 첫날과 끝날", () => {
+    expect(periodDays("2027-02")).toEqual(["2027-02-01", "2027-02-28"]);
+    expect(periodDays("2028-02")).toEqual(["2028-02-01", "2028-02-29"]);
+    expect(periodDays("2027-03-05")).toEqual(["2027-03-05", "2027-03-05"]);
+  });
 });

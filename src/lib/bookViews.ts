@@ -93,18 +93,23 @@ export function trialBalance(chart: Chart, rows: BalanceRow[], opt: { yearOpen?:
 }
 
 /* ── 기초 잔액이 있는지 ───────────────────────────────────── */
-export type OpeningState = { /** 기초 잔액이 빠진 사업자가 있어 잔액이 다 아니다 */ partial: boolean; missing: string[]; entered: { name: string; as_of: string }[]; text: string };
+export type OpeningState = { /** 기초 잔액이 빠져 있어 잔액이 다가 아니다 */ partial: boolean; missing: string[]; entered: { name: string; as_of: string }[]; text: string };
 const ymd = (d: string) => `${d.slice(0, 4)}.${d.slice(5, 7)}.${d.slice(8, 10)}`;
-/** 고른 사업자(없으면 모두)의 기초 잔액이 들어 있는지와 화면에 적을 말 */
-export function openingState(b: Pick<Balances, "openings" | "start_on">, company = ""): OpeningState {
+/**
+ * 고른 사업자(없으면 모두)의 기초 잔액이 이 잔액에 들어 있는지와 화면에 적을 말.
+ * 기초 잔액은 지점으로 나누지 않아서 지점(장흥·강진)을 고르면 들지 않는다. 기준일이 보는 기간보다 뒤여도 들지 않는다.
+ */
+export function openingState(b: Pick<Balances, "openings" | "start_on" | "to">, company = "", branch = ""): OpeningState {
   const list = b.openings.filter((o) => !company || o.company_id === company);
   const missing = list.filter((o) => !o.as_of).map((o) => o.name), entered = list.filter((o) => o.as_of).map((o) => ({ name: o.name, as_of: o.as_of! }));
-  const since = `장부를 시작한 날(${ymd(b.start_on)})`;
-  const text = !list.length ? (company === "none" ? "사업자를 모르는 전표만 모았어요. 기초 잔액은 사업자마다 넣기 때문에 여기 잔액은 움직인 만큼만이에요." : `기초 잔액을 넣은 사업자가 없어요. 잔액은 ${since}부터 움직인 만큼만이라 실제 잔액과 달라요.`)
-    : !missing.length ? `기초 잔액을 넣었어요 (${entered.map((e) => `${e.name} ${ymd(e.as_of)} 끝 기준`).join(", ")}).`
-    : !entered.length ? `기초 잔액을 아직 넣지 않았어요. 잔액은 ${since}부터 움직인 만큼만이라 실제 잔액과 달라요. 세무사에게 그 전날 시산표를 받아 「기초 잔액」에 넣으면 맞아져요.`
-    : `${missing.join(", ")}의 기초 잔액이 아직 없어요. 그 사업자 몫은 ${since}부터 움직인 만큼만 들어 있어요.`;
-  return { partial: !list.length || missing.length > 0, missing, entered, text };
+  const late = entered.filter((e) => e.as_of > b.to), since = `장부를 시작한 날(${ymd(b.start_on)})`;
+  const moved = "움직인 만큼만이라 실제 잔액과 달라요";
+  if (branch && branch !== "none") return { partial: true, missing, entered, text: `기초 잔액은 지점으로 나누지 않아요. ${branch} 지점만 보는 지금은 기초 잔액이 빠져 있어서, 잔액은 그 지점에서 ${moved}.` };
+  if (!list.length) return { partial: true, missing, entered, text: company === "none" ? `사업자를 모르는 전표만 모았어요. 기초 잔액은 사업자마다 넣기 때문에 여기 잔액은 ${moved}.` : `기초 잔액을 넣은 사업자가 없어요. 잔액은 ${since}부터 ${moved}.` };
+  if (late.length) return { partial: true, missing, entered, text: `${late.map((e) => `${e.name}의 기초 잔액 기준일(${ymd(e.as_of)})`).join(", ")}이 보는 기간보다 뒤예요. 기준일까지의 기록은 장부에 넣지 않아서 이 기간에는 그 사업자 몫이 비어 있어요.` };
+  if (!missing.length) return { partial: false, missing, entered, text: `기초 잔액이 들어 있어요 (${entered.map((e) => `${e.name} ${ymd(e.as_of)} 끝 기준`).join(", ")}).` };
+  if (!entered.length) return { partial: true, missing, entered, text: `기초 잔액을 아직 넣지 않았어요. 잔액은 ${since}부터 ${moved}. 세무사에게 그 전날 시산표를 받아 「기초 잔액」에 넣으면 맞아져요.` };
+  return { partial: true, missing, entered, text: `${missing.join(", ")}의 기초 잔액이 아직 없어요. 그 사업자 몫은 ${since}부터 움직인 만큼만 들어 있어요.` };
 }
 
 /* ── 계정별 원장 ─────────────────────────────────────────── */
@@ -123,11 +128,11 @@ export function bookLines(book: Pick<Book, "open" | "n" | "rows">, cls: AccClass
   book.rows.forEach((r, i) => {
     out.push({ kind: "line", id: `${r.id}:${r.k}:${i}`, row: r, bal: natural(r.bal, cls) });
     mDr += r.dr; mCr += r.cr; cDr += r.dr; cCr += r.cr;
-    const ym = r.d.slice(0, 7), next = book.rows[i + 1], last = !next;
+    const ym = r.d.slice(0, 7), next = book.rows[i + 1];
     if (months && (next ? next.d.slice(0, 7) !== ym : complete)) {
       out.push({ kind: "month", id: `m:${ym}`, ym, dr: mDr, cr: mCr, bal: natural(r.bal, cls) }, { kind: "cum", id: `c:${ym}`, ym, dr: cDr, cr: cCr, bal: natural(r.bal, cls) });
       mDr = 0; mCr = 0;
-    } else if (last) { /* 덜 읽은 달: 합계 줄 없음 */ }
+    }
   });
   return out;
 }
@@ -180,41 +185,11 @@ export function periodLabel(t: string): string {
   return `${Number(t.slice(5, 7))}월 ${Number(t.slice(8, 10))}일 (${day})`;
 }
 
-/* ── 주소 (한 단계씩 내려가고 뒤로 가기로 올라온다) ───────── */
-export type BookPlace = { tab: "account" | "partner" | "day" | "trial"; acc?: string; partner?: string; t?: string; v?: string };
-const OWN = ["acc", "pn", "t", "v", "vd", "vs"];
-/** 지금 주소에서 장부 자리만 바꾼 주소. 사업자·기간(co, br, from, to …)은 그대로 둔다 */
-export function placeParams(now: URLSearchParams, to: Partial<BookPlace> & { vd?: string; vs?: string }): URLSearchParams {
-  const n = new URLSearchParams(now);
-  if (to.tab && to.tab !== n.get("tab")) { for (const k of OWN) n.delete(k); n.set("tab", to.tab); }
-  const set = (k: string, v: string | undefined | null) => { if (v === undefined) return; if (v === null || v === "") n.delete(k); else n.set(k, v); };
-  set("acc", to.acc); set("pn", to.partner); set("t", to.t); set("v", to.v); set("vd", to.vd); set("vs", to.vs);
-  if (to.v === "" || to.v === null) { n.delete("vd"); n.delete("vs"); }
-  return n;
-}
-export function readPlace(p: URLSearchParams): Omit<BookPlace, "tab"> & { vd?: string; vs?: string } {
-  const g = (k: string) => p.get(k) ?? undefined;
-  return { acc: g("acc"), partner: p.has("pn") ? p.get("pn")! : undefined, t: g("t"), v: g("v"), vd: g("vd"), vs: g("vs") };
-}
 /** 회계연도 첫날 */
 export const yearStart = (d: string) => `${d.slice(0, 4)}-01-01`;
-
-/* ── 엑셀·인쇄에 넣을 줄 ─────────────────────────────────── */
-export type Cell = string | number | null;
-export function trialSheet(t: Trial): Cell[][] {
-  return [["차변 잔액", "차변 합계", "번호", "계정과목", "대변 합계", "대변 잔액"],
-    ...t.lines.map((l): Cell[] => [l.drBal, l.drSum, l.code ?? "", l.kind === "account" ? l.name : `[${l.name}]`, l.crSum, l.crBal]),
-    [t.total.drBal, t.total.drSum, "", "합계", t.total.crSum, t.total.crBal]];
-}
-export function bookSheet(lines: BookLineView[], names: (k: string) => string, partial: boolean): Cell[][] {
-  return [["날짜", "종류", "거래처", "적요", "상대 계정", "차변", "대변", "잔액"], ...lines.map((l): Cell[] =>
-    l.kind === "open" ? ["", partial ? "기간 전 (기초 잔액 없이 센 값)" : "전기이월", "", "", "", null, null, l.bal]
-    : l.kind === "line" ? [l.row.d, l.row.source, l.row.partner ?? "", l.row.memo ?? "", l.row.others.map(names).join(", "), l.row.dr || null, l.row.cr || null, l.bal]
-    : ["", l.kind === "month" ? `[월계] ${periodLabel(l.ym)}` : "[누계]", "", "", "", l.dr, l.cr, l.kind === "cum" ? l.bal : null])];
-}
-export function partnerSheet(p: { lines: PartnerLine[]; total: PartnerLine }): Cell[][] {
-  return [["거래처", "기간 전 잔액", "차변", "대변", "잔액"], ...[...p.lines, p.total].map((l): Cell[] => [l.name, l.open, l.dr, l.cr, l.end])];
-}
-export function periodSheet(v: PeriodView): Cell[][] {
-  return [["날짜", "번호", "계정과목", "차변", "대변"], ...v.periods.flatMap((p): Cell[][] => [[periodLabel(p.t), "", "[합계]", p.dr, p.cr], ...p.accounts.map((a): Cell[] => ["", a.code, a.name, a.dr, a.cr])]), ["합계", "", "", v.dr, v.cr]];
+/** 그 날(YYYY-MM-DD)이나 달(YYYY-MM)의 첫날과 끝날 */
+export function periodDays(t: string): [string, string] {
+  if (t.length !== 7) return [t, t];
+  const last = new Date(Date.UTC(Number(t.slice(0, 4)), Number(t.slice(5, 7)), 0)).getUTCDate();
+  return [`${t}-01`, `${t}-${String(last).padStart(2, "0")}`];
 }
