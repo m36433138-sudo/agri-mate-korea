@@ -130,7 +130,7 @@ export function bookLines(book: Pick<Book, "open" | "n" | "rows">, cls: AccClass
   const complete = book.rows.length >= book.n, months = opt.months !== false;
   let mDr = 0, mCr = 0, cDr = 0, cCr = 0;
   book.rows.forEach((r, i) => {
-    out.push({ kind: "line", id: `${r.id}:${r.k}:${i}`, row: r, bal: natural(r.bal, cls) });
+    out.push({ kind: "line", id: `${r.id}:${r.i}`, row: r, bal: natural(r.bal, cls) });
     mDr += r.dr; mCr += r.cr; cDr += r.dr; cCr += r.cr;
     const ym = r.d.slice(0, 7), next = book.rows[i + 1];
     if (months && (next ? next.d.slice(0, 7) !== ym : complete)) {

@@ -5,7 +5,7 @@ import { isDebit } from "@/lib/chart";
 import { openingState, partnerLines, type PartnerLine } from "@/lib/bookViews";
 import { AccountPick, BookBar, BookTable, Money, bookExcel, bookSheet, printBook, useBalances, useBookPick, useChart, useFreshGl, type BookCol, type BookRows } from "./frame";
 import { LedgerLines, type LedgerExport } from "./books/LedgerLines";
-import { Crumb, HiddenNotes, OpeningNote, VoucherPop, useDrill } from "./books/parts";
+import { Crumb, forPaper, HiddenNotes, OpeningNote, VoucherPop, useDrill } from "./books/parts";
 
 /** 거래처가 붙는 계정들. 처음에는 외상매출금 */
 const QUICK = ["108", "251", "120", "253", "131", "259"];
@@ -37,7 +37,7 @@ export function PartnerBook() {
   const side = isDebit(cls) ? "잔액 = 차변 − 대변 (받을 돈·가진 것)" : "잔액 = 대변 − 차변 (줄 돈·맡은 것)";
   const emit = <Row,>(how: "excel" | "print", b: BookRows<Row>, notes: string[]) => (how === "excel"
     ? bookExcel(`거래처별원장_${acc}${account?.name ?? ""}_${pick.from}_${pick.to}`, [bookSheet(partner !== undefined ? partner || "거래처 없음" : "거래처", b, { ...top, period: `${top.period}  ${sub}` })])
-    : printBook({ ...top, sub, notes: [...notes, ...(state ? [state.text] : [])], landscape: partner !== undefined, ...b }));
+    : printBook({ ...top, sub, notes: [...notes, ...(state ? [state.text] : [])], landscape: partner !== undefined, ...forPaper(b) }));
   const out = async (how: "excel" | "print") => { if (partner !== undefined) await emit(how, await exp.current!.rows(), exp.current!.notes); else await emit(how, { cols, rows: view?.lines ?? [] }, [side, ...(filtered ? [`찾는 말 「${text}」에 걸린 거래처만 담았어요.`] : [])]); };
   const can = partner !== undefined || !!view?.lines.length;
 

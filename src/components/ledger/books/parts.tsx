@@ -10,7 +10,7 @@ import { GL_KEY, type GlListResult } from "@/components/books/booksData";
 import { callRpc } from "@/lib/callRpc";
 import type { OpeningState } from "@/lib/bookViews";
 import { cn } from "@/lib/utils";
-import { money, type BookPick } from "../frame";
+import { money, type BookCol, type BookPick, type BookRows } from "../frame";
 
 /**
  * 장부 안에서 한 단계 내려가기. 내려갈 때는 주소를 새로 쌓아서(뒤로 가기 = 한 단계 위),
@@ -109,3 +109,5 @@ export function Crumb({ back, onBack, title, sub, children }: { back: string; on
 export function Stat({ label, v, unknown, strong }: { label: string; v: number | null; unknown?: string; strong?: boolean }) {
   return <div className="min-w-0 rounded-xl border bg-card px-3 py-2"><p className="text-xs text-muted-foreground">{label}</p><p className={cn("truncate tabular-nums", strong ? "text-lg font-bold" : "text-base font-semibold", v === null && "text-sm font-medium text-amber-700 dark:text-amber-300")}>{v === null ? unknown ?? "모름" : money(v, "0")}</p></div>;
 }
+/** 종이의 좁은 칸에는 머리글의 꼬리말(「기초 잔액 없이」)이 들어가지 않아 떼고, 같은 말을 표 아래 덧붙이는 글로 적는다 */
+export const forPaper = <Row,>(b: BookRows<Row>): BookRows<Row> => ({ ...b, cols: b.cols.map((c): BookCol<Row> => ({ ...c, head: c.head.replace(/ \(기[^)]*\)$/, "") })) });

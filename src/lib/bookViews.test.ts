@@ -101,18 +101,21 @@ describe("openingState", () => {
     const s = openingState({ ...base, openings: [{ company_id: "a", name: "법인가(주)", as_of: null }] });
     expect(s.partial).toBe(true);
     expect(s.text).toContain("아직 넣지 않았어요");
+    expect(s.tag).toBe("기초 잔액 없이");
     expect(s.text).toContain("2026.12.01");
   });
   it("넣은 사업자와 안 넣은 사업자가 섞이면 누구 것이 없는지 말해요", () => {
     const s = openingState({ ...base, openings: [{ company_id: "a", name: "법인가(주)", as_of: "2026-11-30" }, { company_id: "b", name: "개인나", as_of: null }] });
     expect(s.partial).toBe(true);
     expect(s.missing).toEqual(["개인나"]);
+    expect(s.tag).toBe("기초 잔액 일부 없이");
     expect(s.text).toContain("개인나");
     expect(openingState({ ...base, openings: [{ company_id: "a", name: "법인가(주)", as_of: "2026-11-30" }, { company_id: "b", name: "개인나", as_of: null }] }, "a").partial).toBe(false);
   });
   it("다 넣었으면 기준일을 적어요", () => {
     const s = openingState({ ...base, openings: [{ company_id: "a", name: "법인가(주)", as_of: "2026-11-30" }] });
     expect(s.partial).toBe(false);
+    expect(s.tag).toBe("");
     expect(s.text).toContain("2026.11.30");
   });
   it("지점을 고르면 기초 잔액이 빠졌다고 말해요", () => {
@@ -132,7 +135,7 @@ describe("openingState", () => {
   });
 });
 
-const line = (id: string, d: string, dr: number, cr: number, bal: number): BookRow => ({ id, d, source: "직접 입력", kind: "manual", partner: "고객가", memo: null, k: "acc:108", dr, cr, bal, origin_type: null, origin_id: null, others: ["sales_goods"] });
+const line = (id: string, d: string, dr: number, cr: number, bal: number): BookRow => ({ id, i: 1, d, source: "직접 입력", kind: "manual", partner: "고객가", memo: null, k: "acc:108", dr, cr, bal, origin_type: null, origin_id: null, others: ["sales_goods"] });
 describe("bookLines", () => {
   const rows = [line("1", "2027-01-05", 100, 0, 600), line("2", "2027-01-20", 0, 40, 560), line("3", "2027-02-03", 10, 0, 570)];
   it("전기이월, 줄, 달마다 월계와 누계가 차례로 와요", () => {
@@ -195,6 +198,11 @@ describe("periodView", () => {
     const v = periodView(chart, [row("acc:101", 0, 100, 0, { t: "2027-03-02" }), row("acc:401", 0, 0, 90, { t: "2027-03-02" })]);
     expect(v.ok).toBe(false);
     expect(v.bad).toEqual(["2027-03-02"]);
+  });
+  it("계정마다 오는 기간 앞 잔액 줄(t 없음)은 움직임이 아니라서 세지 않아요", () => {
+    const v = periodView(chart, [...rows, row("acc:101", 5000, 0, 0, { t: null })]);
+    expect(v).toMatchObject({ dr: 170, cr: 170 });
+    expect(v.periods).toHaveLength(2);
   });
   it("날짜를 읽기 쉽게 적어요", () => {
     expect(periodLabel("2027-03-05")).toBe("3월 5일 (금)");

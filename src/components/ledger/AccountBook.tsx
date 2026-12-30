@@ -3,7 +3,7 @@ import { Retry } from "@/components/accounting/AccParts";
 import { byAccount, endOf, natural, openingState, type AccLine } from "@/lib/bookViews";
 import { AccountPick, BookBar, BookTable, Money, bookExcel, bookSheet, printBook, useBalances, useBookPick, useChart, useFreshGl, type BookCol, type BookRows } from "./frame";
 import { LedgerLines, type LedgerExport } from "./books/LedgerLines";
-import { Crumb, HiddenNotes, OpeningNote, VoucherPop, useDrill } from "./books/parts";
+import { Crumb, forPaper, HiddenNotes, OpeningNote, VoucherPop, useDrill } from "./books/parts";
 
 /** 계정별 원장: 계정을 고르기 전에는 움직인 계정의 목록, 고르면 그 계정의 줄과 잔액. 줄을 누르면 전표 상세 */
 export function AccountBook() {
@@ -34,7 +34,7 @@ export function AccountBook() {
   const notes = () => [...(account ? exp.current?.notes ?? [] : ["잔액은 그 계정이 늘어나는 쪽으로 적었어요 (자산·비용은 차변 − 대변, 부채·자본·수익은 대변 − 차변)."]), ...(state ? [state.text] : [])];
   const emit = <Row,>(how: "excel" | "print", b: BookRows<Row>) => (how === "excel"
     ? bookExcel(`계정별원장_${account ? `${account.code}${account.name}_` : ""}${pick.from}_${pick.to}`, [bookSheet(account ? `${account.code} ${account.name}` : "계정", b, { ...top, period: `${top.period}  ${sub}` })])
-    : printBook({ ...top, sub, notes: notes(), landscape: !!account, ...b }));
+    : printBook({ ...top, sub, notes: notes(), landscape: !!account, ...forPaper(b) }));
   const out = async (how: "excel" | "print") => { if (account) await emit(how, await exp.current!.rows()); else await emit(how, { cols, rows: shown ?? [] }); };
   const can = account ? true : !!shown?.length;
 

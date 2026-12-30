@@ -3,7 +3,7 @@ import { Note, Retry } from "@/components/accounting/AccParts";
 import { RETAINED, openingState, trialBalance, yearStart, type TrialLine } from "@/lib/bookViews";
 import { cn } from "@/lib/utils";
 import { BookBar, BookTable, addDays, bookExcel, bookSheet, money, printBook, useBalances, useBookPick, useChart, useFreshGl, type BookCol } from "./frame";
-import { HiddenNotes, OpeningNote, Proof, proofText, useDrill } from "./books/parts";
+import { forPaper, HiddenNotes, OpeningNote, Proof, proofText, useDrill } from "./books/parts";
 
 /**
  * 합계잔액시산표: 계정마다 차변·대변의 합계와 잔액. 자산, 부채, 자본, 수익, 비용 차례로 묶고 맨 아래에서 차변과 대변이 같은지 보인다.
@@ -39,7 +39,7 @@ export function TrialBook() {
   return (
     <div className="space-y-3">
       <BookBar pick={pick} onExcel={can ? () => bookExcel(`합계잔액시산표_${pick.from}_${pick.to}`, [bookSheet("시산표", rows, top)]) : undefined}
-        onPrint={can ? () => void printBook({ ...top, sub: pick.branch ? (pick.branch === "none" ? "공통" : pick.branch) : undefined, notes, landscape: true, ...rows }) : undefined} />
+        onPrint={can ? () => void printBook({ ...top, sub: pick.branch ? (pick.branch === "none" ? "공통" : pick.branch) : undefined, notes, landscape: true, ...forPaper(rows) }) : undefined} />
       {state && <OpeningNote state={state} pick={pick} />}
       {t && t.lines.length > 0 && <Proof pairs={pairs} okText="차변과 대변이 같아요" badText="전표마다 차변과 대변이 같아야 하므로 이 차이는 있으면 안 돼요. 기초 잔액의 차변과 대변이 다르게 들어갔거나 전표가 깨졌을 수 있어요. 숫자를 그대로 관리자에게 알려 주세요." />}
       {carried && <Note>{carried}</Note>}
