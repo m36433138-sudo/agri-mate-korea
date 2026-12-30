@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useUserRole } from "@/hooks/useUserRole";
 import { asksPrice, dayWord, jobLine, jobSteps, type Consent, type ConsentHow, type JobPatch, type JobStepKey, type ToldWhat, type WaitNote } from "@/lib/boardJob";
+import { hoursOf, kindOf, waitingText } from "@/lib/boardKind";
 import { workKinds } from "@/lib/boardInsurance";
 import { TOLD_LABEL, TOLD_WHATS, isMobileNo, messageText, smsHref, suggestTold } from "@/lib/boardMessage";
 import { prepDoneLine } from "@/lib/boardPrep";
@@ -19,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { getStatus, type SheetRow } from "@/types/operations";
 import { PrepTemplateDialog } from "./BoardPrepDialog";
 import { useSaveJob } from "./boardJobData";
+import { HoursInput, KindPick, WaitField } from "./BoardKindFields";
 import { DayPick } from "./DayPick";
 import { setPrepCheck } from "./stockBoardData";
 
@@ -37,19 +39,22 @@ export function BoardJobDialog({ row, notes, step: first, onClose, onParts, onIn
 }) {
   const { save, saving } = useSaveJob();
   const [open, setOpen] = useState<JobStepKey | null>(first ?? jobLine(row, notes).step);
-  const [tech, setTech] = useState(row.수리기사), [diag, setDiag] = useState(row._diagnosis ?? ""), [amount, setAmount] = useState(row._quoteAmount ? String(row._quoteAmount) : "");
+  const [tech, setTech] = useState(row.수리기사), [diag, setDiag] = useState(row._diagnosis ?? ""), [amount, setAmount] = useState(row._quoteAmount ? String(row._quoteAmount) : ""), [hours, setHours] = useState(row._hours ? String(row._hours) : ""), [wait, setWait] = useState(row._waitingFor ?? "");
   // 다른 사람이 고친 값은 내가 손대지 않은 칸에만 따라온다
-  const seen = useRef({ tech: row.수리기사, diag: row._diagnosis ?? "", amount: row._quoteAmount ? String(row._quoteAmount) : "" });
+  const seen = useRef({ tech: row.수리기사, diag: row._diagnosis ?? "", amount: row._quoteAmount ? String(row._quoteAmount) : "", hours: row._hours ? String(row._hours) : "", wait: row._waitingFor ?? "" });
   useEffect(() => {
-    const now = { tech: row.수리기사, diag: row._diagnosis ?? "", amount: row._quoteAmount ? String(row._quoteAmount) : "" }, was = seen.current;
+    const now = { tech: row.수리기사, diag: row._diagnosis ?? "", amount: row._quoteAmount ? String(row._quoteAmount) : "", hours: row._hours ? String(row._hours) : "", wait: row._waitingFor ?? "" }, was = seen.current;
     seen.current = now;
     setTech((v) => (v === was.tech ? now.tech : v)); setDiag((v) => (v === was.diag ? now.diag : v)); setAmount((v) => (v === was.amount ? now.amount : v));
-  }, [row.수리기사, row._diagnosis, row._quoteAmount]);
+    setHours((v) => (v === was.hours ? now.hours : v)); setWait((v) => (v === was.wait ? now.wait : v));
+  }, [row.수리기사, row._diagnosis, row._quoteAmount, row._hours, row._waitingFor]);
 
   const typed: JobPatch = {
     ...(tech.trim() !== (row.수리기사 ?? "").trim() ? { technician: tech.trim() || null } : {}),
     ...(diag.trim() !== (row._diagnosis ?? "").trim() ? { diagnosis: diag.trim() || null } : {}),
     ...((Number(amount) || undefined) !== row._quoteAmount ? { quote_amount: Number(amount) || null } : {}),
+    ...(hoursOf(hours) !== (row._hours ?? null) ? { machine_hours: hoursOf(hours) } : {}),
+    ...(wait.trim() !== (row._waitingFor ?? "") ? { waiting_for: wait.trim() || null } : {}),
   };
   const dirty = Object.keys(typed).length > 0;
   const put = (patch: JobPatch, done?: string) => save(row, { ...typed, ...patch }, done);
@@ -60,6 +65,15 @@ export function BoardJobDialog({ row, notes, step: first, onClose, onParts, onIn
   const who = [row.손님성명, [row.기계, row.품목].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
 
   const body: Record<JobStepKey, ReactNode> = {
+    machine: (<>
+      <Field label="기계 사용시간" hint="수리내역의 시간과 같이 바뀌어요">
+        <HoursInput value={hours} onChange={setHours} />
+      </Field>
+      {saveTyped("machine_hours")}
+      <Field label="무슨 일이에요?" hint="누르면 바로 저장돼요">
+        <KindPick value={kindOf(row)} disabled={saving} onPick={(k) => void put({ work_kind: k })} />
+      </Field>
+    </>),
     plan: (<>
       <Field label="누가 해요?">
         <StaffPicker pushHint multiple value={tech} onChange={setTech} placeholder="기사 고르기" className="h-11" />
@@ -95,6 +109,11 @@ export function BoardJobDialog({ row, notes, step: first, onClose, onParts, onIn
       </>)}
     </>),
     parts: (<>
+      <Field label="기다리는 부품이 있어요?" hint="적으면 「부품 대기」에 모여요">
+        <WaitField value={wait} onChange={setWait} />
+      </Field>
+      {saveTyped("waiting_for")}
+      {!("waiting_for" in typed) && !!waitingText(row) && <Button type="button" className="h-11 w-full rounded-xl" disabled={saving} onClick={() => void put({ waiting_for: null }, "다 왔다고 적었어요")}>다 왔어요</Button>}
       <p className="text-sm text-muted-foreground">{notes.some((n) => !n.is_done) ? "조달 창에서 언제 오는지, 왔는지 적어요." : "필요한 부품이 있으면 조달에 적어 주세요. 재고와 도면도 거기서 봐요."}</p>
       <Button type="button" variant="outline" className="h-11 w-full gap-1.5" onClick={() => void (async () => { if (!dirty || await save(row, typed)) onParts(); })()}><Package className="h-4 w-4" />조달 열기</Button>
     </>),

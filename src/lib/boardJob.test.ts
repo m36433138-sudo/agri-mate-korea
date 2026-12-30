@@ -34,9 +34,9 @@ describe("카드 한 줄", () => {
   it("재고 기계·보험만 하는 일은 금액을 여쭤 보라고 하지 않는다", () => {
     expect(jobLine(row({ _machineId: "m", _quoteAmount: 100, _promisedOn: T }), [], T).step).toBe("plan");
     expect(jobLine(row({ _insuranceWork: true, _generalWork: false, _quoteAmount: 100, _promisedOn: T }), [], T).step).toBe("plan");
-    expect(jobSteps(row({ _machineId: "m" }), [], T).map((s) => s.key)).toEqual(["plan", "diag", "parts"]);
-    expect(jobSteps(row({ _machineId: "m", _buyerPhone: "010" }), [], T).map((s) => s.key)).toEqual(["plan", "diag", "parts", "tell"]);
-    expect(jobSteps(row(), [], T)).toHaveLength(5);
+    expect(jobSteps(row({ _machineId: "m" }), [], T).map((s) => s.key)).toEqual(["machine", "plan", "diag", "parts"]);
+    expect(jobSteps(row({ _machineId: "m", _buyerPhone: "010" }), [], T).map((s) => s.key)).toEqual(["machine", "plan", "diag", "parts", "tell"]);
+    expect(jobSteps(row(), [], T)).toHaveLength(6);
   });
 });
 

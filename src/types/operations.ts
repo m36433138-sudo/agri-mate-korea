@@ -51,6 +51,10 @@ export interface SheetRow {
   _toldWhat?: string;
   _toldAt?: string;
   _toldBy?: string;
+  /** 앱 전용: 기계 사용시간 · 하는 일(안 고르면 자동) · 기다리는 부품 (lib/boardKind.ts) */
+  _hours?: number;
+  _workKind?: "수리" | "세팅" | "분해수리";
+  _waitingFor?: string;
 }
 
 export type OperationStatus = "입고대기" | "수리대기" | "수리중" | "수리완료" | "출고대기" | "보류";

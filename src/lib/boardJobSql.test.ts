@@ -34,6 +34,24 @@ describe.skipIf(!hasFullDb)("작업 챙기기 SQL", () => {
     expect((await row(A)).diagnosis).toBe("연료 필터 막힘");
   });
 
+  it("0163 사용시간은 수리내역과 서로 따라가고, 하는 일과 기다리는 부품은 정해진 값만 받는다", async () => {
+    await save(STAFF, B, { machine_hours: 606, work_kind: "분해수리", waiting_for: " 약제살포기 " });
+    expect(await row(B)).toMatchObject({ machine_hours: 606, work_kind: "분해수리", waiting_for: "약제살포기" });
+    expect(await db.refused(() => save(STAFF, B, { work_kind: "아무거나" }))).toBeTruthy();
+    expect(await db.refused(() => save(STAFF, B, { machine_hours: 100000 }))).toBeTruthy();
+    await db.as(CLERK, "INSERT INTO public.operation_repair_drafts (branch, row_index, customer_name, operating_hours) VALUES ('강진', 902, '고객나', 610)");
+    expect((await row(B)).machine_hours).toBe(610);
+    const draft = async () => (await db.q("SELECT operating_hours h FROM public.operation_repair_drafts WHERE branch = '강진' AND row_index = 902"))[0].h;
+    await save(STAFF, B, { machine_hours: 612 });
+    expect(await draft()).toBe(612);
+    // 앞 손님이 남긴 수리내역과는 섞이지 않고, 수리내역에서 비워도 현황판은 그대로다
+    await db.q("UPDATE public.operation_repair_drafts SET operating_hours = NULL WHERE branch = '강진' AND row_index = 902");
+    await db.q("UPDATE public.operation_repair_drafts SET customer_name = '옛고객', operating_hours = 99 WHERE branch = '강진' AND row_index = 902");
+    expect((await row(B)).machine_hours).toBe(612);
+    await save(STAFF, B, { waiting_for: "" });
+    expect((await row(B)).waiting_for).toBeNull();
+  });
+
   it("손님 답은 금액이 있어야 적히고, 금액이 바뀌면 다시 여쭤 보게 지워진다", async () => {
     expect(await db.refused(() => save(CLERK, A, { consent: "동의" }))).toMatch(/예상 금액을 먼저/);
     await save(CLERK, A, { quote_amount: 150000 });
@@ -87,18 +105,18 @@ describe.skipIf(!hasFullDb)("작업 챙기기 SQL", () => {
     await db.as(CLERK, "UPDATE public.operation_rows SET customer_name = '고객마' WHERE id = $1", [B]);
     expect(await row(B)).toMatchObject({ diagnosis: "체인 늘어남", quote_consent: "동의" });
     await db.as(ADMIN, "UPDATE public.operation_rows SET customer_name = '고객바', model = 'YT488', machine = '농업용 트랙터', requirements = '오일 교환' WHERE id = $1", [B]);
-    expect(await row(B)).toMatchObject({ due: null, diagnosis: null, quote_amount: null, quote_consent: null, prep_checks: null });
+    expect(await row(B)).toMatchObject({ machine_hours: null, work_kind: null, waiting_for: null, due: null, diagnosis: null, quote_amount: null, quote_consent: null, prep_checks: null });
   });
 
   it("지운 작업을 되살리면 약속·답·확인도 돌아온다", async () => {
     const d = await day(3);
-    await save(CLERK, A, { promised_on: d, plan_on: d, quote_amount: 90000, consent: "동의", consent_how: "문자", told: "예상 금액" });
+    await save(CLERK, A, { promised_on: d, plan_on: d, quote_amount: 90000, consent: "동의", consent_how: "문자", told: "예상 금액", machine_hours: 33, work_kind: "세팅", waiting_for: "묘매트" });
     const before = await row(A);
     await db.as(CLERK, "DELETE FROM public.operation_rows WHERE id = $1", [A]);
     const log = (await db.q("SELECT id FROM public.audit_log WHERE table_name = 'operation_rows' AND action = '삭제' AND row_id = $1", [A]))[0].id;
     await db.as(ADMIN, "SELECT public.restore_operation_row($1, 950)", [log]);
     const after = await row(A);
-    for (const k of ["due", "plan", "diagnosis", "quote_amount", "quote_consent", "quote_consent_how", "quote_consent_by", "told_what", "told_by", "prep_checks"]) expect(after[k], k).toEqual(before[k]);
+    for (const k of ["due", "plan", "diagnosis", "quote_amount", "quote_consent", "quote_consent_how", "quote_consent_by", "told_what", "told_by", "prep_checks", "machine_hours", "work_kind", "waiting_for"]) expect(after[k], k).toEqual(before[k]);
     expect(String(after.told_at)).toBe(String(before.told_at));
   });
 

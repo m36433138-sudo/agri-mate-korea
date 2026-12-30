@@ -81,6 +81,9 @@ export function dbToSheetRow(r: any): SheetRow {
     _toldWhat: r.told_what || undefined,
     _toldAt: r.told_at || undefined,
     _toldBy: r.told_by || undefined,
+    _hours: Number(r.machine_hours) || undefined,
+    _workKind: r.work_kind || undefined,
+    _waitingFor: r.waiting_for || undefined,
   };
 }
 
