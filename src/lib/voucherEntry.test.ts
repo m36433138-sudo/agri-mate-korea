@@ -140,17 +140,19 @@ describe("Enter 로 끝까지", () => {
     expect(backStep(0, "s")).toEqual({ row: 0, col: "s" });
   });
   it("단축키", () => {
-    expect(keyAct({ key: "F4" })).toBe("copy");
-    expect(keyAct({ key: "F8" })).toBe("remove");
-    expect(keyAct({ key: "s", ctrlKey: true })).toBe("draft");
+    expect(keyAct({ key: "d", ctrlKey: true })).toBe("copy");
+    expect(keyAct({ key: "ㅇ", ctrlKey: true })).toBe("copy");
+    expect(keyAct({ key: "Backspace", ctrlKey: true })).toBe("remove");
+    expect(keyAct({ key: "i", metaKey: true })).toBe("insert");
+    expect(keyAct({ key: "F8" })).toBe("fill");
+    expect(keyAct({ key: "S", ctrlKey: true })).toBe("draft");
     expect(keyAct({ key: "Enter", ctrlKey: true })).toBe("submit");
     expect(keyAct({ key: "Enter", metaKey: true, shiftKey: true })).toBe("approve");
     expect(keyAct({ key: "ArrowDown" })).toBe("down");
-    expect(keyAct({ key: "F4", altKey: true })).toBeNull(); // Alt+F4 는 창 닫기
-    expect(keyAct({ key: "Enter" })).toBeNull();
-    expect(keyAct({ key: "s" })).toBeNull();
-    // 브라우저가 쓰는 키를 안내에 넣지 않는다
-    for (const k of ENTRY_KEYS) expect(k.keys).not.toMatch(/\bF(1|3|5|6|7|11|12)\b|Ctrl\+(W|T|N|D|R|P|F|L)\b/);
+    expect(keyAct({ key: "F8", altKey: true })).toBeNull();
+    for (const key of ["Enter", "s", "d", "Backspace"]) expect(keyAct({ key }), key).toBeNull();
+    // 브라우저가 페이지에 넘겨 주지 않는 키를 안내에 넣지 않는다
+    for (const k of ENTRY_KEYS) expect(k.keys).not.toMatch(/\bF(1|3|5|6|7|11|12)\b|Ctrl\+(W|T|N|R|P|F|L)\b/);
   });
 });
 

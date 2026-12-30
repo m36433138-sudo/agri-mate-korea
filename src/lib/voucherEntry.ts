@@ -318,31 +318,31 @@ export function templateLines(t: Template): EntryLine[] {
 }
 
 /* ── 단축키 ──────────────────────────────────────────────── */
-/** 화면에 보이는 단축키 안내. 브라우저가 쓰는 키(F1, F5, F6, F11, F12, Ctrl+W/T/N/D …)는 피했다 */
+/**
+ * 화면에 보이는 단축키 안내. 회계 화면 공통 키(frame/shortcuts.tsx BOOK_KEYS)와 뜻이 같아야 한다.
+ * 브라우저가 페이지에 넘겨 주지 않는 키(Ctrl+W/T/N, F5, F6, F11, F12 …)는 쓰지 않는다.
+ */
 export const ENTRY_KEYS: { keys: string; does: string }[] = [
   { keys: "Enter", does: "다음 칸. 마지막 금액 칸에서는 새 줄, 차변과 대변이 맞으면 저장 단추로" },
   { keys: "Shift+Enter", does: "앞 칸" },
-  { keys: "금액 칸에서 Enter 또는 스페이스", does: "비어 있으면 차액을 채워요" },
+  { keys: "F8", does: "지금 줄에 차액 채우기 (빈 금액 칸에서는 Enter 나 스페이스도 돼요)" },
   { keys: "금액 뒤에 +", does: "000 을 붙여요 (1200+ 는 1,200,000)" },
-  { keys: "구분 칸에서 3 또는 4", does: "3 차변, 4 대변 (차, 대 글자도 돼요)" },
-  { keys: "위아래 화살표", does: "윗줄, 아랫줄의 같은 칸" },
-  { keys: "F4", does: "지금 줄을 아래에 복사" },
-  { keys: "F8", does: "지금 줄 지우기" },
+  { keys: "구분 칸에서 3, 4", does: "3 차변, 4 대변 (차, 대 글자나 스페이스도 돼요)" },
+  { keys: "↑↓", does: "윗줄, 아랫줄의 같은 칸" },
+  { keys: "Ctrl+I", does: "아래에 줄 넣기" },
+  { keys: "Ctrl+D", does: "지금 줄을 아래에 복사" },
+  { keys: "Ctrl+Backspace", does: "지금 줄 지우기" },
   { keys: "Ctrl+S", does: "쓰는 중으로 저장" },
   { keys: "Ctrl+Enter", does: "승인 올리기" },
   { keys: "Ctrl+Shift+Enter", does: "바로 승인 (관리자)" },
 ];
-export type KeyAct = "copy" | "remove" | "draft" | "submit" | "approve" | "up" | "down" | null;
-/** 줄 표 안에서 누른 키가 무슨 일인지 (Enter 는 칸마다 달라 화면이 따로 다룬다) */
+export type KeyAct = "insert" | "copy" | "remove" | "fill" | "draft" | "submit" | "approve" | "up" | "down" | null;
+/** 줄 표 안에서 누른 키가 무슨 일인지 (Enter 는 칸마다 달라 화면이 따로 다룬다). 한글 자판일 때의 글자(ㄴ ㅇ ㅑ)도 받는다 */
 export function keyAct(e: { key: string; ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean; altKey?: boolean }): KeyAct {
-  const mod = !!(e.ctrlKey || e.metaKey);
+  const mod = !!(e.ctrlKey || e.metaKey), k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (e.altKey) return null;
-  if (mod && e.key === "Enter") return e.shiftKey ? "approve" : "submit";
-  if (mod && !e.shiftKey && (e.key === "s" || e.key === "S" || e.key === "ㄴ")) return "draft";
+  if (mod && k === "Enter") return e.shiftKey ? "approve" : "submit";
+  if (mod && !e.shiftKey) return k === "s" || k === "ㄴ" ? "draft" : k === "d" || k === "ㅇ" ? "copy" : k === "i" || k === "ㅑ" ? "insert" : k === "Backspace" ? "remove" : null;
   if (mod || e.shiftKey) return null;
-  if (e.key === "F4") return "copy";
-  if (e.key === "F8") return "remove";
-  if (e.key === "ArrowUp") return "up";
-  if (e.key === "ArrowDown") return "down";
-  return null;
+  return k === "F8" ? "fill" : k === "ArrowUp" ? "up" : k === "ArrowDown" ? "down" : null;
 }

@@ -1,0 +1,39 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { GL_KEY } from "@/components/books/booksData";
+import { callRpc, isHint } from "@/lib/callRpc";
+import type { ManualVoucher } from "@/lib/ledgerBooks";
+import { isClosedError } from "@/lib/monthClose";
+import { isOffline } from "@/lib/saveKey";
+import { readTemplates, TEMPLATE_KEY, type Template } from "@/lib/voucherEntry";
+
+/** 승인 탭에 띄울 것: 기간 없이 기다리는 전표 모두 */
+export const WAITING_ARGS = { from: "2000-01-01", to: "2999-12-31", status: "waiting" as const, limit: 200 };
+
+function useGlWrite<A, R>(fn: (a: A) => Promise<R>) {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: fn, onSettled: () => void qc.invalidateQueries({ queryKey: GL_KEY }) });
+}
+/** 여러 장을 차례로 승인. 한 장이 거절돼도 나머지는 이어서 하고, 못 한 것과 까닭을 돌려준다 */
+export function useApproveMany() {
+  return useGlWrite(async (list: { id: string; rev: number; no: number }[]) => {
+    const failed: { no: number; why: string }[] = [];
+    let done = 0;
+    for (const v of list) {
+      try { await callRpc<ManualVoucher>("gl_manual_decide", { p: { id: v.id, rev: v.rev, act: "approve", reason: null } }); done++; }
+      catch (e) { failed.push({ no: v.no, why: errorText(e) }); if (isOffline(e)) break; }
+    }
+    return { done, failed };
+  });
+}
+
+/** 다른 사람이 먼저 고친 전표 (rev 가 다름) */
+export const isStale = (e: unknown) => isHint(e, "manual_changed") || isHint(e, "gl_manual_changed") || isHint(e, "stale") || /다른 사람이|먼저 (고쳤|바꿨|바뀌)|새로 고쳐/.test(e instanceof Error ? e.message : "");
+export const isClosed = (e: unknown) => isHint(e, "accounting_closed") || isClosedError(e instanceof Error ? e.message : "");
+export function errorText(e: unknown): string {
+  if (isOffline(e)) return "인터넷이 끊겨서 저장됐는지 알 수 없어요. 목록을 다시 읽어 확인해 주세요.";
+  return e instanceof Error ? e.message : String(e);
+}
+
+/** 자주 쓰는 전표 틀: 이 기기에만 */
+export const loadTemplates = (): Template[] => { try { return readTemplates(localStorage.getItem(TEMPLATE_KEY)); } catch { return []; } };
+export const storeTemplates = (list: Template[]) => { try { localStorage.setItem(TEMPLATE_KEY, JSON.stringify(list)); return true; } catch { return false; } };
