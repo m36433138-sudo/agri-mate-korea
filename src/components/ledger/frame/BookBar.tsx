@@ -32,8 +32,8 @@ export type BookBarProps = {
   className?: string;
 };
 
-const field = "h-11 rounded-xl border bg-card px-3 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:h-9 md:rounded-lg md:px-2.5 md:text-[13px]";
-const trigger = "h-11 min-w-0 gap-1 rounded-xl bg-card px-3 text-left text-base md:h-9 md:rounded-lg md:px-2.5 md:text-[13px] [&>span]:truncate";
+const field = "h-11 rounded-xl border bg-card px-3 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:h-9 md:rounded-[8px] md:px-2.5 md:text-[13px]";
+const trigger = "h-11 min-w-0 gap-1 rounded-xl bg-card px-3 text-left text-base md:h-9 md:rounded-[8px] md:px-2.5 md:text-[13px] [&>span]:truncate";
 function Choose({ label, value, onChange, options, className, invalid }: { label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[]; className?: string; invalid?: boolean }) {
   return (
     <Select value={value || "all"} onValueChange={(v) => onChange(v === "all" ? "" : v)}>
@@ -43,7 +43,7 @@ function Choose({ label, value, onChange, options, className, invalid }: { label
   );
 }
 const DateBox = ({ label, value, onChange, min, max }: { label: string; value: string; onChange: (v: string) => void; min?: string; max?: string }) => (
-  <input type="date" aria-label={label} value={value} min={min} max={max} onChange={(e) => { if (isDate(e.target.value)) onChange(e.target.value); }} className={cn(field, "min-w-0 flex-1 tabular-nums md:w-[8.25rem] md:flex-none")} />
+  <input type="date" aria-label={label} value={value} min={min} max={max} onChange={(e) => { if (isDate(e.target.value)) onChange(e.target.value); }} className={cn(field, "min-w-0 flex-1 tabular-nums max-md:px-2.5 max-md:text-[15px] md:w-[8.25rem] md:flex-none dark:[color-scheme:dark]")} />
 );
 
 /**
@@ -62,21 +62,16 @@ export function BookBar({ pick, period = "range", company = true, branch = true,
 
   const noCompany = !!needCompany && (!pick.company || pick.company === "none");
   const companies = [...(needCompany ? [] : [{ value: "", label: "모든 사업자" }]), ...pick.companies.map((c) => ({ value: c.id, label: c.name }))];
-  const companyBox = company && <Choose label={needCompany ? "사업자 고르기" : "사업자"} value={noCompany ? "" : pick.company} onChange={(v) => pick.set({ company: v })} options={companies} invalid={noCompany} className={cn("md:w-44", noCompany && "[&>span]:after:content-none")} />;
-  const branchBox = branch && <Choose label="지점" value={pick.branch} onChange={(v) => pick.set({ branch: v })} options={BRANCH_OPTIONS} className="md:w-32" />;
-  const kindBox = range && <Choose label="기간" value={pick.period} onChange={(v) => { if (v && v !== "custom") pick.setPeriod(v as Exclude<PeriodKind, "custom">); }} options={PERIOD_KINDS.map((k) => ({ value: k, label: PERIOD_LABEL[k] }))} className="md:w-28" />;
-  const step = (n: number, label: string, Icon: typeof ChevronLeft) => <Button type="button" variant="outline" size="icon" aria-label={label} title={`${label} (${n < 0 ? "[" : "]"})`} className="h-11 w-11 shrink-0 rounded-xl bg-card md:h-9 md:w-8 md:rounded-lg" onClick={() => pick.shift(n)}><Icon className="h-4 w-4" /></Button>;
-  const dates = range ? (
-    <div className="flex min-w-0 items-center gap-1" role="group" aria-label="기간 날짜">
-      {step(-1, "앞 기간", ChevronLeft)}
-      <DateBox label="시작일" value={pick.from} onChange={(v) => pick.set({ from: v, to: v > pick.to ? v : pick.to })} />
-      <span className="text-muted-foreground" aria-hidden>~</span>
-      <DateBox label="끝일" value={pick.to} onChange={(v) => pick.set({ to: v, from: v < pick.from ? v : pick.from })} />
-      {step(1, "다음 기간", ChevronRight)}
-    </div>
-  ) : period === "day" ? <label className="flex min-w-0 items-center gap-2 text-[13px] text-muted-foreground"><span className="shrink-0">기준일</span><DateBox label="기준일" value={pick.to} onChange={(v) => pick.set({ from: `${v.slice(0, 4)}-01-01`, to: v })} /></label> : null;
+  const companyBox = company && <Choose label={needCompany ? "사업자 고르기" : "사업자"} value={noCompany ? "" : pick.company} onChange={(v) => pick.set({ company: v })} options={companies} invalid={noCompany} className={cn("md:w-40", noCompany && "[&>span]:after:content-none")} />;
+  const branchBox = branch && <Choose label="지점" value={pick.branch} onChange={(v) => pick.set({ branch: v })} options={BRANCH_OPTIONS} className="md:w-[7.25rem]" />;
+  const kindBox = range && <Choose label="기간" value={pick.period} onChange={(v) => { if (v && v !== "custom") pick.setPeriod(v as Exclude<PeriodKind, "custom">); }} options={PERIOD_KINDS.map((k) => ({ value: k, label: PERIOD_LABEL[k] }))} className="md:w-[6.5rem]" />;
+  const step = (n: number, label: string, Icon: typeof ChevronLeft) => <Button type="button" variant="outline" size="icon" aria-label={label} title={`${label} (${n < 0 ? "[" : "]"})`} className="h-11 w-11 shrink-0 rounded-xl bg-card md:h-9 md:w-8 md:rounded-[8px]" onClick={() => pick.shift(n)}><Icon className="h-4 w-4" /></Button>;
+  const fromBox = <DateBox label="시작일" value={pick.from} onChange={(v) => pick.set({ from: v, to: v > pick.to ? v : pick.to })} />;
+  const toBox = <DateBox label="끝일" value={pick.to} onChange={(v) => pick.set({ to: v, from: v < pick.from ? v : pick.from })} />;
+  const tilde = <span className="text-muted-foreground" aria-hidden>~</span>;
+  const dayBox = period === "day" && <label className="flex min-w-0 items-center gap-2 text-[13px] text-muted-foreground"><span className="shrink-0">기준일</span><DateBox label="기준일" value={pick.to} onChange={(v) => pick.set({ from: `${v.slice(0, 4)}-01-01`, to: v })} /></label>;
   const searchBox = search && (
-    <div className="relative min-w-0 flex-1 md:max-w-64">
+    <div className="relative min-w-0 flex-1 md:min-w-44 md:max-w-64">
       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground md:left-2.5 md:h-3.5 md:w-3.5" />
       <input ref={find} type="search" aria-label="찾기" autoComplete="off" value={search.value} placeholder={search.placeholder} onChange={(e) => search.onChange(e.target.value)}
         onKeyDown={(e) => { if (e.key === "ArrowDown" || (e.key === "Enter" && !e.nativeEvent.isComposing)) { e.preventDefault(); toTable(); } else if (e.key === "Escape" && search.value) { e.preventDefault(); search.onChange(""); } }}
@@ -84,7 +79,7 @@ export function BookBar({ pick, period = "range", company = true, branch = true,
       {search.value && <button type="button" aria-label="찾는 말 지우기" onClick={() => { search.onChange(""); find.current?.focus(); }} className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/[0.06]"><X className="h-3.5 w-3.5" /></button>}
     </div>
   );
-  const btn = "h-11 gap-1.5 rounded-xl bg-card px-3 md:h-9 md:rounded-lg md:px-2.5 md:text-[13px]";
+  const btn = "h-11 gap-1.5 rounded-xl bg-card px-3 md:h-9 md:rounded-[8px] md:px-2.5 md:text-[13px]";
   const out = (
     <>
       {excel && <Button type="button" variant="outline" className={btn} disabled={saving} onClick={() => void excel()} title="엑셀로 내려받기 (F4)" aria-label="엑셀">{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}<span className="max-md:sr-only">엑셀</span></Button>}
@@ -108,8 +103,11 @@ export function BookBar({ pick, period = "range", company = true, branch = true,
         {open && any && (
           <div className="space-y-2 rounded-2xl border bg-muted/40 p-2">
             {(company || branch) && <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-2">{companyBox}{branchBox}</div>}
-            {range && <div className="grid grid-cols-1 gap-2">{kindBox}{dates}</div>}
-            {period === "day" && dates}
+            {range && <>
+              <div className="flex items-center gap-2"><div className="min-w-0 flex-1 [&>button]:w-full">{kindBox}</div>{step(-1, "앞 기간", ChevronLeft)}{step(1, "다음 기간", ChevronRight)}</div>
+              <div className="flex min-w-0 items-center gap-1.5" role="group" aria-label="기간 날짜">{fromBox}{tilde}{toBox}</div>
+            </>}
+            {dayBox}
           </div>
         )}
         {children && <div className="flex flex-wrap items-center gap-2 [&>*]:min-w-0 [&>*]:flex-1">{children}</div>}
@@ -122,7 +120,9 @@ export function BookBar({ pick, period = "range", company = true, branch = true,
       <div className="flex flex-wrap items-center gap-x-2 gap-y-2 rounded-xl border bg-card p-2">
         {companyBox}{branchBox}
         {(company || branch) && period !== "none" && <span className="h-5 w-px bg-border" aria-hidden />}
-        {kindBox}{dates}
+        {kindBox}
+        {range && <div className="flex min-w-0 items-center gap-1" role="group" aria-label="기간 날짜">{step(-1, "앞 기간", ChevronLeft)}{fromBox}{tilde}{toBox}{step(1, "다음 기간", ChevronRight)}</div>}
+        {dayBox}
         {children}
         {searchBox}
         <div className="ml-auto flex items-center gap-2">{out}</div>
