@@ -276,6 +276,40 @@ describe.skipIf(!hasFullDb)("통장 돈 제자리 찾기 (0146)", () => {
     expect(await one("SELECT status, others, allocations, customer_id FROM bank_deposits WHERE id = $1", [t.dep])).toEqual({ status: "pending", others: [], allocations: [], customer_id: null });
   });
 
+  it("입금 승인하며 할인: 한 묶음으로 저장되고, 통장에는 받은 돈만, 되돌리면 둘 다 지워진다", async () => {
+    await slip(LEE, 1_231_600, "2026-11-12");
+    const before = await owe(LEE), t = await tx("in", 1_000_000, "2026-11-13", "고객나");
+    const f = (await one("SELECT id FROM finance_records WHERE customer_id = $1 AND source_type = 'ledger' AND merged_into IS NULL", [LEE])).id;
+    const approve = (rows: Row[]) => db.as(CLERK, "SELECT approve_bank_deposit($1, $2::jsonb)", [t.dep, JSON.stringify(rows)]);
+    expect(await db.refused(() => approve([{ finance_id: f, amount: 1_000_000, discount: before }]))).toContain("입금과 할인을 더해");
+    expect(await db.refused(() => approve([{ finance_id: f, amount: 1_000_000, discount: -1 }]))).toContain("할인금액");
+    expect(await db.refused(() => approve([{ finance_id: f, amount: 0, discount: 1_000 }]))).toContain("받은 돈");
+    await approve([{ finance_id: f, amount: 1_000_000, discount: 231_600 }]);
+    expect(await owe(LEE)).toBe(before - 1_231_600);
+    const pays = await db.q("SELECT amount::int a, is_discount d, method m, batch_id b, id FROM finance_payments WHERE finance_id = $1 AND paid_date = '2026-11-13' ORDER BY amount DESC", [f]);
+    expect(pays.map((p) => [p.a, p.d, p.m])).toEqual([[1_000_000, false, "계좌이체"], [231_600, true, "할인"]]);
+    expect(pays[0].b).toBeTruthy(); expect(pays[0].b).toBe(pays[1].b);
+    expect(await one("SELECT count(*)::int n, sum(amount)::int s FROM bank_tx_allocations WHERE transaction_id = $1", [t.id])).toEqual({ n: 1, s: 1_000_000 });
+    expect(await one("SELECT unallocated_amount::int u, status s FROM bank_deposits WHERE id = $1", [t.dep])).toEqual({ u: 0, s: "approved" });
+    expect((await one("SELECT sum(discount_amount)::int s FROM ledger_entries WHERE customer_id = $1 AND kind = 'discount'", [LEE])).s).toBe(231_600);
+    // 할인만 따로 지울 수 없다
+    expect(await db.refused(() => db.as(CLERK, "SELECT delete_customer_payment($1)", [pays[1].id]))).toContain("입금 확인");
+    await db.as(CLERK, "SELECT revert_bank_deposit($1)", [t.dep]);
+    expect(await owe(LEE)).toBe(before);
+
+    // 나눠 넣을 때도 (일부는 계약금)
+    await settle(CLERK, t.dep!, [{ kind: "customer", finance_id: f, amount: 900_000, discount: 1_600 }, { kind: "advance", customer_id: LEE, amount: 100_000, purpose: "계약금" }]);
+    expect(await owe(LEE)).toBe(before - 901_600);
+    expect((await one("SELECT sum(amount)::int s FROM bank_tx_allocations WHERE transaction_id = $1", [t.id])).s).toBe(1_000_000);
+    await db.as(CLERK, "SELECT revert_bank_deposit($1)", [t.dep]);
+    expect(await owe(LEE)).toBe(before);
+    // 예전처럼 할인 없이 보내면 묶음 없이 한 줄
+    await approve([{ finance_id: f, amount: 1_000_000 }]);
+    expect(await one("SELECT count(*)::int n, count(batch_id)::int b FROM finance_payments WHERE finance_id = $1 AND paid_date = '2026-11-13'", [f])).toEqual({ n: 1, b: 0 });
+    await db.as(CLERK, "SELECT revert_bank_deposit($1)", [t.dep]);
+    await db.as(CLERK, "SELECT delete_ledger_lines($1::jsonb)", [JSON.stringify({ customer_id: LEE, keys: (await db.q("SELECT source_key k FROM ledger_entries WHERE customer_id = $1 AND entry_date = '2026-11-12'", [LEE])).map((r) => r.k), dry: false })]);
+  });
+
   it("입금 후보: 우리 통장끼리 옮긴 돈, 적요에 「계약금」이 있는 고객, 대표 이름을 알아본다", async () => {
     const out = await tx("out", 910_000, "2026-11-20", "개인상사나"), got = await tx("in", 910_000, "2026-11-20", "법인가(주)", ACC2), deal = await tx("in", 910_000, "2026-11-21", "고객가", ACC2), boss = await tx("in", 920_000, "2026-11-21", "대표가");
     await db.q("UPDATE bank_deposits SET raw_text = '계약금' WHERE id = $1", [deal.dep]);

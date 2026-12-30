@@ -11,7 +11,7 @@ export const IN_LABEL: Record<InChoice, string> = {
 export interface InPiece {
   kind: InKind; amount: string;
   /** 미수금에 넣기 */
-  allocations?: { finance_id: string; amount: number }[]; customerName?: string;
+  allocations?: { finance_id: string; amount: number; discount?: number }[]; customerName?: string;
   /** 이미 적은 입금과 잇기 */
   paymentIds?: string[];
   customerId?: string; purpose?: string; machineId?: string; advanceId?: string;
@@ -113,7 +113,7 @@ export function inRowsOf(p: InPiece): Record<string, unknown>[] {
   const amount = num(p.amount), note = p.note?.trim() || null;
   if (p.paymentIds?.length) return [{ kind: "customer", payment_ids: p.paymentIds }];
   switch (p.kind) {
-    case "customer": return (p.allocations ?? []).map((a) => ({ kind: "customer", finance_id: a.finance_id, amount: a.amount }));
+    case "customer": return (p.allocations ?? []).map((a) => ({ kind: "customer", finance_id: a.finance_id, amount: a.amount, ...(a.discount ? { discount: a.discount } : {}) }));
     case "advance": return [p.advanceId ? { kind: "advance", advance_id: p.advanceId, amount } : { kind: "advance", customer_id: p.customerId, amount, purpose: p.purpose?.trim(), machine_id: p.machineId ?? null, note }];
     case "loan_in": return [{ kind: "loan_in", loan_id: p.loanId ?? null, more: !!p.loanId && !!p.more, amount, note }];
     case "vendor_refund": return [{ kind: "vendor_refund", vendor_id: p.vendorId, post: !!p.post, amount, note }];

@@ -17,8 +17,9 @@ import {
   IGNORE_IDEAS, IN_LABEL, IN_NEEDS_NOTE, IN_NOTE_IDEAS, inflowProblems, PURPOSE_IDEAS, suggestInflow,
   type DepositCandidates, type DepositOptions, type InChoice, type InKind, type InPiece,
 } from "@/lib/bankInflow";
-import { allocateDeposit, type OpenReceivable } from "@/lib/depositMatch";
+import { allocateDeposit, withDiscount, type OpenReceivable } from "@/lib/depositMatch";
 import { cn } from "@/lib/utils";
+import { DiscountPick } from "./DiscountPick";
 import { fmtDepositTime, useDepositActions, useDepositPayments, type BankDeposit } from "./useDeposits";
 
 const KINDS: InChoice[] = ["existing", "advance", "customer", "card_payout", "insurance", "loan_in", "interest_income", "subsidy", "vendor_refund", "tax_refund", "owner", "deposit", "other", "none"];
@@ -27,7 +28,8 @@ const day = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))
 const kstDate = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(0, 10);
 
 /** 몫 하나를 사람 말로 */
-export const inText = (p: InPiece) => [p.customerName, p.paymentIds?.length || p.advanceId ? "이미 적은 입금과 잇기" : IN_LABEL[p.kind]].filter(Boolean).join(" · ");
+export const inText = (p: InPiece) => [p.customerName, p.paymentIds?.length || p.advanceId ? "이미 적은 입금과 잇기" : IN_LABEL[p.kind],
+  (p.allocations ?? []).some((a) => a.discount) ? `할인 ${won((p.allocations ?? []).reduce((s, a) => s + (a.discount ?? 0), 0))}` : ""].filter(Boolean).join(" · ");
 
 /** 입금 한 건 정리: 미수금이 아닌 돈의 제자리를 고르거나, 이미 적은 입금과 잇거나, 섞인 돈을 나눈다. 저장은 사람이 누른다 */
 export function DepositDialog({ deposit, options, candidates, rowsOf, preset, onClose }: {
@@ -203,11 +205,12 @@ function InFields({ deposit, piece, onChange, options, rowsOf }: { deposit: Bank
   const amount = digits(piece.amount);
   switch (piece.kind) {
     case "customer": {
-      const owing = piece.customerId ? rowsOf(piece.customerId) : [], got = allocateDeposit(amount, owing), left = owing.reduce((s, r) => s + r.outstanding, 0);
+      const owing = piece.customerId ? rowsOf(piece.customerId) : [], got = allocateDeposit(amount, owing), left = owing.reduce((s, r) => s + r.outstanding, 0), discount = (piece.allocations ?? []).reduce((s, a) => s + (a.discount ?? 0), 0);
       return (
         <div className="space-y-2">
           <CustomerPick deposit={deposit} piece={piece} label="누구의 미수금이에요?" onPick={(c) => onChange({ customerId: c?.id, customerName: c?.name, allocations: c ? allocateDeposit(amount, rowsOf(c.id)).allocations : undefined })} />
           {piece.customerId && (left > 0 ? <p className="text-sm tabular-nums">미수금 {won(left)} 중 <b>{won(amount - got.unallocated)}</b>을 받은 것으로 적어요.</p> : <Warn>이 고객은 지금 받을 미수금이 없어요. 미리 받은 돈이면 「계약금·맡은 돈」으로 골라 주세요.</Warn>)}
+          {piece.customerId && amount > 0 && left > amount && <DiscountPick owe={left} paid={amount} value={discount} onChange={(d) => onChange({ allocations: withDiscount(got.allocations, owing, d) })} />}
           {piece.customerId && left > 0 && got.unallocated > 0 && <Warn>미수금보다 {won(got.unallocated)} 많아요. 아래 「나누기」를 누르면 남는 돈을 「계약금·맡은 돈」으로 나눠요.</Warn>}
         </div>
       );

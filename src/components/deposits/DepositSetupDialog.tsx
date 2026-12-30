@@ -127,7 +127,8 @@ export function DepositSetupDialog({ open, onOpenChange }: { open: boolean; onOp
                 </ul>
               </li>
               <li>같은 화면에서 <b className="text-foreground">Test</b>를 눌러 아래 「최근 받은 기록」에 「앱 시험 도착」이 뜨는지 보고, <b className="text-foreground">Add</b>를 눌러 저장해요. 앱에 success가 떠도 기록에 없으면 주소가 다른 거예요.</li>
-              <li><b className="text-foreground">배터리 제한 풀기</b>: 휴대폰 설정 → 애플리케이션 → Sms Forwarder → 배터리 → 「제한 없음」. 안 풀면 늦게 보내거나 멈춰요. 같은 화면의 권한에서 SMS가 「허용」인지도 보세요.</li>
+              <li><b className="text-foreground">배터리 제한 풀기</b>: 휴대폰 설정 → 애플리케이션 → Sms Forwarder → 배터리 → 「제한 없음」. 안 풀면 늦게 보내거나 멈춰요. 같은 화면의 권한에서 SMS가 「허용」인지 보고, <b className="text-foreground">「사용하지 않는 앱 관리」는 꺼</b> 주세요. 켜 두면 휴대폰이 나중에 문자 권한을 빼앗아요.</li>
+              <li><b className="text-foreground">채팅+ 끄기</b>: 문자는 오는데 아래 기록에 없으면 은행 문자가 채팅+(RCS)로 온 거예요. 앱은 일반 문자만 읽어요. 메시지 앱 → ⋮ → 설정 → 채팅+ 설정에서 꺼 주세요.</li>
               <li>설치할 때 켠 「출처를 알 수 없는 앱 설치」는 다시 꺼 두고, 예전에 쓰던 「SMS 자동전달」은 지워도 돼요.</li>
             </ol>
             <p className="text-xs text-muted-foreground"><b className="text-foreground">아이폰</b>: 단축어 → 자동화 → 「메시지」(내용에 「농협」 포함) → 「URL의 콘텐츠 가져오기」 방법 POST, 주소 붙여넣기, 본문 JSON에 <code>text</code> = 메시지 내용.</p>
