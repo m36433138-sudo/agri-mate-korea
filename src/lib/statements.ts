@@ -157,7 +157,7 @@ export function buildBs(cur: Balances, chart: Chart, opts: { was?: Balances | nu
     if (!check.ok) misses.push({ key: "check", tone: "warn", text: a.loose.length ? "표에 넣지 못한 계정이 있어 자산과 부채와 자본의 합이 맞지 않아요." : "자산과 부채와 자본의 합이 맞지 않아요. 시산표에서 차변과 대변 합계를 확인해 주세요.", to: "/books?tab=trial" });
     if (mode === "year" && a.plOpen) misses.push({ key: "open_pl", tone: "info", text: "기초 잔액에 든 수익과 비용은 올해 1월부터 기초 날짜까지의 누계로 보고 당기순이익에 넣었어요." });
     if (carry) misses.push({ key: "carry", tone: "info", text: "지난 해까지의 손익은 따로 결산 전표를 만들지 않고, 이 표에서만 이월이익잉여금 쪽에 더해 보여요. 저장되는 숫자는 아니에요." });
-    if (opts.was && !wasOk) misses.push({ key: "nowas", tone: "info", text: `${dayText(opts.was.to)}의 자료가 없어 견주는 칸은 비워 두었어요.` });
+    if (opts.was && !wasOk) misses.push({ key: "nowas", tone: "info", text: `${dayText(opts.was.to)}의 자료가 없어 지난해 말과는 견주지 못해요.` });
   }
   sortMiss(misses);
   return {
@@ -240,7 +240,7 @@ export function buildIs(cur: Balances, chart: Chart, opts: IsOpts = {}): Is {
     if (a.loose.length) misses.push({ key: "loose", tone: "warn", to: "/books?tab=chart", text: `어느 묶음인지 모르는 계정 ${a.loose.length}개는 표에 넣지 못했어요. 계정과목에서 묶음을 정해 주세요.` });
     if (opts.partial && !unknown) misses.push({ key: "partial", tone: "warn", to: "/accounting?tab=profit", text: "아직 빠진 원가나 급여가 있어요. 월 손익 화면의 「알아 둘 것」을 먼저 확인해 주세요." });
     if (!t("tax") && !unknown) misses.push({ key: "tax", tone: "info", text: "법인세(개인은 소득세)는 세무사가 결산할 때 정해요. 전표로 넣기 전에는 세금 내기 전 이익과 같아요." });
-    if (opts.was && !wasOk) misses.push({ key: "nowas", tone: "info", text: "지난해 같은 기간은 자료가 없어 견주는 칸을 비워 두었어요." });
+    if (opts.was && !wasOk) misses.push({ key: "nowas", tone: "info", text: "지난해 같은 기간은 자료가 없어 견주지 못해요." });
   }
   sortMiss(misses);
   const b = blocks, s = steps;

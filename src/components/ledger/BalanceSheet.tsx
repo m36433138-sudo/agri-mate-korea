@@ -4,7 +4,7 @@ import { FreshLine } from "@/components/books/BooksParts";
 import { useAccounts, useGlSums } from "@/components/books/booksData";
 import { BookBar, BookTable, bookExcel, bookSheet, printBook, useBalances, useBookPick, useChart, useFreshGl, useGlStatus } from "@/components/ledger/frame";
 import { bsRows, buildBs, costState, dayText, prevYearEnd, yearStart, type FlatRow } from "@/lib/statements";
-import { canOpenRow, CheckPanel, EmptyGuide, MissList, rowIndent, rowKind, statementCols } from "./statements/StatementParts";
+import { canOpenRow, CheckPanel, EmptyGuide, MissList, rowIndent, rowKind, StatementCard, statementCols } from "./statements/StatementParts";
 
 const dot = (d: string) => d.replace(/-/g, ".");
 
@@ -24,7 +24,7 @@ export function BalanceSheet() {
     return buildBs(cur.data, chart, { was: was.data ?? null, costUnknown: !!cost && (cost.unknown || cost.partial), branch: !!pick.branch && pick.branch !== "none" });
   }, [cur.data, was.data, chart, sums.data, acc.data, pick.today, pick.company, pick.branch]);
   const rows = useMemo(() => (bs ? bsRows(bs) : undefined), [bs]);
-  const cols = useMemo(() => statementCols(`${dot(on)} 현재`, bs?.wasOn ? `${dot(bs.wasOn)} (지난해 말)` : was.data ? "지난해 말" : null), [on, bs?.wasOn, was.data]);
+  const cols = useMemo(() => statementCols(`${dot(on)} 현재`, bs?.wasOn ? `${dot(bs.wasOn)} (지난해 말)` : null), [on, bs?.wasOn]);
   const table = { cols, rows: rows ?? [], kind: rowKind, indent: rowIndent };
   const notes = bs ? [bs.check.ok ? "자산 = 부채 + 자본이 맞아요." : `자산과 부채·자본의 합이 ${Math.abs(bs.check.diff).toLocaleString("ko-KR")}원 맞지 않아요.`, ...bs.misses.map((m) => m.text)] : [];
   const top = { title: "재무상태표", company: pick.companyName, period: `${dot(on)} 현재` };
@@ -44,7 +44,7 @@ export function BalanceSheet() {
         </EmptyGuide>
       )}
       <BookTable<FlatRow> label="재무상태표" {...table} rows={rows} rowKey={(r) => r.id} loading={!rows && !error} fetching={cur.isFetching} error={error} onRetry={() => { void cur.refetch(); chartAgain(); }}
-        canOpen={canOpenRow} onOpen={(r) => nav(pick.link("account", { acc: r.code }))} maxHeight="none" />
+        canOpen={canOpenRow} onOpen={(r) => nav(pick.link("account", { acc: r.code }))} maxHeight="none" renderCard={(r) => <StatementCard r={r} wasLabel={bs?.wasOn ? "지난해 말" : null} />} />
       <p className="px-1 text-xs text-muted-foreground [word-break:keep-all]">계정 줄을 누르면 그 계정의 원장이 열려요. (빼기)는 감가상각누계액처럼 그 묶음에서 빼는 계정이에요. 당기순이익은 올해 1월 1일부터 기준일까지의 손익이고 손익계산서와 같아요.</p>
     </div>
   );

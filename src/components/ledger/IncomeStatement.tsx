@@ -6,7 +6,7 @@ import { BookBar, BookTable, Money, bookExcel, bookSheet, lastYear, printBook, u
 import { Segmented } from "@/components/page/PageParts";
 import { monthsOf } from "@/lib/profitLoss";
 import { buildIs, buildIsMonths, cellOf, costState, isMonthRows, isRows, monthCostUnknown, type FlatRow, type MonthRow } from "@/lib/statements";
-import { AmountCell, canOpenRow, EmptyGuide, LabelCell, MissList, rowIndent, rowKind, statementCols } from "./statements/StatementParts";
+import { AmountCell, canOpenRow, EmptyGuide, LabelCell, MissList, rowIndent, rowKind, StatementCard, statementCols } from "./statements/StatementParts";
 
 type View = "sum" | "month";
 const isKind = (r: FlatRow) => (r.kind === "group" ? "sub" as const : rowKind(r));
@@ -35,10 +35,11 @@ export function IncomeStatement() {
   const months = useMemo(() => monthsOf(pick.from, pick.to), [pick.from, pick.to]);
   const monthRows = useMemo(() => (view === "month" && is && byMonth.data && chart && sums.data && acc.data ? isMonthRows(is, buildIsMonths(byMonth.data, chart, months, monthCostUnknown(sums.data, acc.data))) : undefined), [view, is, byMonth.data, chart, sums.data, acc.data, months]);
   const rows = useMemo(() => (is ? isRows(is) : undefined), [is]);
-  const cols = useMemo(() => statementCols("이번 기간", view === "sum" ? "지난해 같은 기간" : null), [view]);
+  const hasWas = !!rows?.some((r) => r.was !== null);
+  const cols = useMemo(() => statementCols("이번 기간", view === "sum" && hasWas ? "지난해 같은 기간" : null), [view, hasWas]);
   const monthCols = useMemo((): BookCol<MonthRow>[] => [
     { key: "label", head: "과목", grow: true, width: "14rem", value: (r) => `${r.no ? `${r.no} ` : ""}${r.code ? `${r.code} ` : ""}${r.label}`, cell: (r) => <LabelCell r={{ ...r, hint: undefined }} /> },
-    ...months.map((m, i): BookCol<MonthRow> => ({ key: m, head: `${Number(m.slice(5))}월`, num: true, width: "6.75rem", card: "value", value: (r) => r.m[i] ?? (r.kind === "line" ? 0 : "모름"), cell: (r) => (r.m[i] === null ? <span className="text-muted-foreground">모름</span> : <Money v={r.m[i]} tone="minus" />) })),
+    ...months.map((m, i): BookCol<MonthRow> => ({ key: m, head: `${Number(m.slice(5))}월`, num: true, width: "5.75rem", card: "value", value: (r) => r.m[i] ?? (r.kind === "line" ? 0 : "모름"), cell: (r) => (r.m[i] === null ? <span className="text-muted-foreground">모름</span> : <Money v={r.m[i]} tone="minus" />) })),
     { key: "sum", head: "합계", num: true, width: "8rem", card: "main", value: (r) => cellOf(r), cell: (r) => <AmountCell r={r} v={r.value} /> },
   ], [months]);
   const error = (cur.error ?? sums.error ?? chartError ?? (view === "month" ? byMonth.error : null)) as Error | null;
@@ -66,7 +67,7 @@ export function IncomeStatement() {
       )}
       {view === "month"
         ? <BookTable<MonthRow> label="손익계산서 달마다" {...mTable} rows={monthRows} rowKey={(r) => r.id} loading={!monthRows && !error} fetching={byMonth.isFetching} error={error} onRetry={again} canOpen={canOpenRow} onOpen={(r) => nav(pick.link("account", { acc: r.code }))} maxHeight="none" />
-        : <BookTable<FlatRow> label="손익계산서" {...table} rows={rows} rowKey={(r) => r.id} loading={!rows && !error} fetching={cur.isFetching} error={error} onRetry={again} canOpen={canOpenRow} onOpen={(r) => nav(pick.link("account", { acc: r.code }))} maxHeight="none" />}
+        : <BookTable<FlatRow> label="손익계산서" {...table} rows={rows} rowKey={(r) => r.id} loading={!rows && !error} fetching={cur.isFetching} error={error} onRetry={again} canOpen={canOpenRow} onOpen={(r) => nav(pick.link("account", { acc: r.code }))} maxHeight="none" renderCard={(r) => <StatementCard r={r} wasLabel="지난해" />} />}
       <p className="px-1 text-xs text-muted-foreground [word-break:keep-all]">부가세를 뺀 금액이에요. 계정 줄을 누르면 그 계정의 원장이 열려요. 쉬운 말로 된 달마다의 손익은 세무·마감의 「월 손익」에서 볼 수 있어요.</p>
     </div>
   );

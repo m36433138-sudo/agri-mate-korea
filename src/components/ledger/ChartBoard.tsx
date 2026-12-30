@@ -10,10 +10,12 @@ import { Switch } from "@/components/ui/switch";
 import { Note, Warn } from "@/components/accounting/AccParts";
 import { useAccounts } from "@/components/books/booksData";
 import { FormDialogTopBar, formDialogBodyClass, formDialogContentClass } from "@/components/forms/FormDialogTopBar";
-import { BookBar, BookTable, bookExcel, bookSheet, printBook, useAccountSave, useBookPick, useChart, type BookCol } from "@/components/ledger/frame";
+import { BookBar, BookTable, bookExcel, bookSheet, printBook, useBookPick, useGlSave, useChart, type BookCol } from "@/components/ledger/frame";
 import { FilterChips } from "@/components/page/PageParts";
 import { ACC_GROUPS, classOfGroup, groupOfCode, type AccClass, type AccGroup, type Chart } from "@/lib/chart";
 import { accountProblem, chartRows, CLASS_LABEL, findChartRows, lineName, type ChartRow } from "@/lib/statements";
+import { isHint } from "@/lib/callRpc";
+import { BOOK_HINTS } from "@/lib/ledgerBooks";
 import { cn } from "@/lib/utils";
 
 type Only = "" | "auto" | "custom" | "unsure";
@@ -74,7 +76,7 @@ export function ChartBoard() {
 const shell = `sm:max-w-lg max-h-[92vh] flex flex-col overflow-hidden ${formDialogContentClass}`;
 /** 계정 더하기·고치기. 번호로 묶음을 알 수 있으면 그대로 두고, 모르는 번호일 때만 묶음을 묻는다 */
 function AccountDialog({ chart, row, onClose }: { chart: Chart; row: ChartRow | null; onClose: () => void }) {
-  const save = useAccountSave();
+  const save = useGlSave<{ p: { code: string; name: string; grp: string | null; is_active: boolean; remove?: boolean } }>("gl_account_save");
   const [code, setCode] = useState(row?.code ?? ""), [name, setName] = useState(row?.name ?? ""), [grp, setGrp] = useState<AccGroup | "">(row && groupOfCode(row.code) !== row.group ? row.group : ""), [active, setActive] = useState(row?.active ?? true);
   const byCode = groupOfCode(code.trim()), group = grp || byCode, problem = accountProblem({ code, name, grp: grp || null }, chart, !!row);
   const submit = async () => {
@@ -84,6 +86,11 @@ function AccountDialog({ chart, row, onClose }: { chart: Chart; row: ChartRow | 
       toast.success(row ? "계정을 고쳤어요." : `${code.trim()} ${name.trim()} 계정을 더했어요. 전표 입력에서 바로 고를 수 있어요.`);
       onClose();
     } catch (e) { toast.error((e as Error).message); }
+  };
+  const remove = async () => {
+    if (!row || save.isPending || !window.confirm(`${row.code} ${row.name} 계정을 지울까요?`)) return;
+    try { await save.mutateAsync({ p: { code: row.code, name: row.name, grp: grp || null, is_active: active, remove: true } }); toast.success("계정을 지웠어요."); onClose(); }
+    catch (e) { toast.error(isHint(e, BOOK_HINTS.accountUsed) ? "이미 전표나 기초 잔액에 쓴 계정이라 지우지 못해요. 「쓰는 계정」을 꺼 두면 새로 고를 때 안 보여요." : (e as Error).message); }
   };
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
@@ -101,6 +108,7 @@ function AccountDialog({ chart, row, onClose }: { chart: Chart; row: ChartRow | 
             </div>
             {group && <p className="text-xs text-muted-foreground">{CLASS_LABEL[classOfGroup(group)]} 계정으로 재무제표의 「{group}」에 나와요.</p>}</div>
           {row && <label className="flex min-h-11 items-center justify-between gap-3 rounded-xl border px-3"><span><span className="block text-sm font-medium">쓰는 계정</span><span className="block text-xs text-muted-foreground">끄면 새로 고를 때 안 보여요. 이미 적은 전표와 잔액은 그대로예요.</span></span><Switch checked={active} onCheckedChange={setActive} aria-label="쓰는 계정" /></label>}
+          {row && <Button type="button" variant="ghost" className="h-11 rounded-xl text-rose-700 dark:text-rose-300" disabled={save.isPending} onClick={() => void remove()}>이 계정 지우기 (한 번도 안 쓴 계정만)</Button>}
         </div>
       </DialogContent>
     </Dialog>

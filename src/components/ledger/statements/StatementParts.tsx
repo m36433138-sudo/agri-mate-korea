@@ -43,6 +43,22 @@ export function statementCols(now: string, was: string | null): BookCol<FlatRow>
   ];
 }
 
+/** 휴대폰 카드: 과목 왼쪽, 금액 오른쪽 (견줄 값은 그 아래 작게) */
+export function StatementCard({ r, wasLabel }: { r: FlatRow; wasLabel?: string | null }) {
+  const pad = r.kind === "line" ? "pl-6" : r.kind === "group" && r.level === 1 ? "pl-3" : "";
+  return (
+    <>
+      <span className={cn("min-w-0 flex-1 [overflow-wrap:anywhere]", pad, r.kind !== "line" && "font-bold")}><LabelCell r={r} /></span>
+      {r.kind !== "head" && (
+        <span className={cn("shrink-0 text-right", r.kind !== "line" && "font-bold")}>
+          <span className="block"><AmountCell r={r} v={r.value} /></span>
+          {wasLabel && r.was !== null && <span className="block text-[11px] font-normal text-muted-foreground">{wasLabel} <AmountCell r={r} v={r.was} was /></span>}
+        </span>
+      )}
+    </>
+  );
+}
+
 /** 알릴 것. 빠진 것(warn)이 먼저 */
 export const MissList = ({ list }: { list: Miss[] }) => (list.length ? <Notes list={list} /> : null);
 
