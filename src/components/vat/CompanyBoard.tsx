@@ -8,11 +8,22 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Note, Retry, Section, Warn } from "@/components/accounting/AccParts";
 import { ShowMore } from "@/components/page/PageParts";
 import { Chip } from "@/components/bank/BankParts";
-import { ORIGIN_LABEL, betweenNet, splitRows, type Company, type UnknownDeal } from "@/lib/companyRules";
+import { TableOut } from "@/components/accounting/TableOut";
+import { BookTable, bookExcel, bookSheet, printBook, type BookCol } from "@/components/ledger/frame";
+import { ORIGIN_LABEL, betweenNet, splitRows, type Company, type SplitRow, type UnknownDeal } from "@/lib/companyRules";
+import { vatLabel } from "@/lib/vatPrep";
 import { cn } from "@/lib/utils";
 import { CompanyRulesCard } from "./CompanyRulesCard";
 import { VatPick } from "./VatPick";
 import { keyRange, md, useBetween, useCompanySplit, useRulesBoard, useVatPick, useVatSave, won } from "./vatData";
+
+const SPLIT_COLS: BookCol<SplitRow>[] = [
+  { key: "name", head: "사업자", grow: true, value: (r) => r.name, cell: (r) => <span className={cn(!r.id && "font-semibold text-amber-700 dark:text-amber-300")}>{r.name}</span> },
+  { key: "n", head: "건수", width: "5rem", align: "right", value: (r) => r.n, cell: (r) => <span className="tabular-nums">{r.n.toLocaleString("ko-KR")}</span> },
+  { key: "sale", head: "판매", num: true, value: (r) => r.sale },
+  { key: "buy", head: "매입", num: true, value: (r) => r.buy },
+  { key: "spend", head: "지출", num: true, value: (r) => r.spend },
+];
 
 /** 세무·마감 「사업자」: 기간의 매출·매입·지출을 사업자로 나눈 표, 모르는 거래, 사업자끼리 주고받을 돈, 업무 × 지점 규칙 */
 export function CompanyBoard() {
@@ -23,6 +34,9 @@ export function CompanyBoard() {
   const companies = useMemo(() => b?.companies ?? [], [b]);
   const mj = data?.groups.filter((g) => g.kind === "mj" && !g.company_id).reduce((s, g) => s + g.n, 0) ?? 0;
   const rows = useMemo(() => (data ? splitRows(data.groups, companies) : []), [data, companies]);
+  const shown = useMemo(() => rows.filter((r) => !company || r.id === company || r.id === null), [rows, company]);
+  const top = { title: "사업자별로 나눈 금액", company: companies.find((c) => c.id === company)?.name ?? "모든 사업자", period: vatLabel(key) };
+  const splitNote = `직접 고른 것, 홈택스 계산서, 돈이 나간 통장·카드, 「어느 사업자 일인가요」 표 차례로 봐서 나눴어요. 천년경영에서 온 줄은 고객 지점으로 나눠요${mj ? `(지점이나 규칙이 없어 못 나눈 것 ${mj}건)` : ""}.`;
   if (b && companies.length < 2) return <p className="py-10 text-center text-sm text-muted-foreground">사업자가 하나라 나눌 것이 없어요.</p>;
   return (
     <div className="space-y-4">
@@ -31,18 +45,17 @@ export function CompanyBoard() {
       {error ? <Retry busy={isFetching} onRetry={() => void refetch()}>{(error as Error).message}</Retry> : isLoading || !data ? <Skeleton className="h-56 rounded-3xl" /> : (
         <>
           {!data.has_rules && <Warn>어느 업무가 어느 사업자 일인지 아직 안 정해서 「확인 필요」가 많아요. 위의 표를 저장하면 크게 줄어요.</Warn>}
-          <Section title="사업자별로 나눈 금액">
-            <div className="divide-y">
-              {rows.filter((r) => !company || r.id === company || r.id === null).map((r) => (
-                <div key={r.id ?? "none"} className="py-3">
-                  <p className={cn("font-semibold", !r.id && "text-amber-700 dark:text-amber-300")}>{r.name} <span className="text-xs font-normal text-muted-foreground">{r.n.toLocaleString("ko-KR")}건</span></p>
-                  <dl className="mt-1 grid grid-cols-3 gap-2 text-sm">
-                    {([["판매", r.sale], ["매입", r.buy], ["지출", r.spend]] as const).map(([l, v]) => <div key={l} className="min-w-0"><dt className="text-xs text-muted-foreground">{l}</dt><dd className="font-semibold tabular-nums [overflow-wrap:anywhere]">{won(v)}</dd></div>)}
-                  </dl>
-                </div>
-              ))}
-            </div>
-            <Note>직접 고른 것, 홈택스 계산서, 돈이 나간 통장·카드, 「어느 사업자 일인가요」 표 차례로 봐서 나눴어요. 천년경영에서 온 줄은 고객 지점으로 나눠요{mj ? `(지점이나 규칙이 없어 못 나눈 것 ${mj}건)` : ""}.</Note>
+          <Section title="사업자별로 나눈 금액" action={<TableOut label="사업자별로 나눈 금액" onExcel={() => bookExcel(`사업자별금액_${from}_${to}`, [bookSheet("사업자별", { cols: SPLIT_COLS, rows: shown }, top)])} onPrint={() => printBook({ ...top, cols: SPLIT_COLS, rows: shown, notes: [splitNote] })} />}>
+            <BookTable<SplitRow> label="사업자별로 나눈 금액" cols={SPLIT_COLS} rows={shown} rowKey={(r) => r.id ?? "none"} maxHeight="none"
+              renderCard={(r) => (
+                <span className="min-w-0 flex-1">
+                  <span className={cn("block font-semibold", !r.id && "text-amber-700 dark:text-amber-300")}>{r.name} <span className="text-xs font-normal text-muted-foreground">{r.n.toLocaleString("ko-KR")}건</span></span>
+                  <span className="mt-1 grid grid-cols-3 gap-2 text-sm">
+                    {([["판매", r.sale], ["매입", r.buy], ["지출", r.spend]] as const).map(([l, v]) => <span key={l} className="min-w-0"><span className="block text-xs text-muted-foreground">{l}</span><span className="block font-semibold tabular-nums [overflow-wrap:anywhere]">{won(v)}</span></span>)}
+                  </span>
+                </span>
+              )} />
+            <Note>{splitNote}</Note>
           </Section>
           {data.has_rules && <UnknownDeals rows={data.unknown} total={data.unknown_n} companies={companies} />}
           {data.picked.length > 0 && <PickedDeals rows={data.picked} companies={companies} />}

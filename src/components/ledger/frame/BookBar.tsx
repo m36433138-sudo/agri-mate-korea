@@ -17,6 +17,8 @@ export type BookBarProps = {
   branch?: boolean;
   /** 사업자를 꼭 골라야 하는 화면(기초 잔액): 「모든 사업자」를 빼고, 안 골랐으면 칸을 강조한다 */
   needCompany?: boolean;
+  /** 사업자 칸에 「모르는 것」(어느 사업자 것인지 모르는 전표만)을 더한다 (전표·월 손익) */
+  unknownCompany?: boolean;
   /** 찾기 칸. F2 나 / 로 들어오고, ↓ 나 Enter 로 표에 내려간다 */
   search?: { value: string; onChange: (v: string) => void; placeholder: string };
   /** 이 화면만의 조건 (계정 고르기, 보기 방식 …). 조건 줄에 이어 놓인다 */
@@ -50,7 +52,7 @@ const DateBox = ({ label, value, onChange, min, max }: { label: string; value: s
  * 장부 위쪽의 조회 조건 한 줄: 사업자, 지점, 기간, 찾기, 화면만의 조건 + 오른쪽 「엑셀」「인쇄」와 단축키 안내.
  * 휴대폰에서는 고른 조건을 한 줄로 줄여 보여 주고, 누르면 두 줄로 펼쳐진다.
  */
-export function BookBar({ pick, period = "range", company = true, branch = true, needCompany, search, children, onExcel, onPrint, actions, keys = [], className }: BookBarProps) {
+export function BookBar({ pick, period = "range", company = true, branch = true, needCompany, unknownCompany, search, children, onExcel, onPrint, actions, keys = [], className }: BookBarProps) {
   const phone = useIsMobile();
   const [open, setOpen] = useState(false), [saving, setSaving] = useState(false);
   const find = useRef<HTMLInputElement>(null);
@@ -61,7 +63,7 @@ export function BookBar({ pick, period = "range", company = true, branch = true,
   const toTable = () => document.querySelector<HTMLElement>("[data-book-table]")?.focus();
 
   const noCompany = !!needCompany && (!pick.company || pick.company === "none");
-  const companies = [...(needCompany ? [] : [{ value: "", label: "모든 사업자" }]), ...pick.companies.map((c) => ({ value: c.id, label: c.name }))];
+  const companies = [...(needCompany ? [] : [{ value: "", label: "모든 사업자" }]), ...pick.companies.map((c) => ({ value: c.id, label: c.name })), ...(unknownCompany && !needCompany ? [{ value: "none", label: "모르는 것" }] : [])];
   const companyBox = company && <Choose label={needCompany ? "사업자 고르기" : "사업자"} value={noCompany ? "" : pick.company} onChange={(v) => pick.set({ company: v })} options={companies} invalid={noCompany} className={cn("md:w-40", noCompany && "[&>span]:after:content-none")} />;
   const branchBox = branch && <Choose label="지점" value={pick.branch} onChange={(v) => pick.set({ branch: v })} options={BRANCH_OPTIONS} className="md:w-[7.25rem]" />;
   const kindBox = range && <Choose label="기간" value={pick.period} onChange={(v) => { if (v && v !== "custom") pick.setPeriod(v as Exclude<PeriodKind, "custom">); }} options={PERIOD_KINDS.map((k) => ({ value: k, label: PERIOD_LABEL[k] }))} className="md:w-[6.5rem]" />;

@@ -21,7 +21,6 @@ export function Pick({ label, value, onChange, options, className }: { label: st
     </Select>
   );
 }
-export const companyOptions = (list: { id: string; name: string }[], none = true) => [{ value: "", label: "모든 사업자" }, ...list.map((c) => ({ value: c.id, label: c.name })), ...(none ? [{ value: "none", label: "모르는 것" }] : [])];
 
 export function MonthNav({ ym, set, max }: { ym: string; set: (v: string) => void; max: string }) {
   return (
