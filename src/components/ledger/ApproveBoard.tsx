@@ -53,7 +53,7 @@ export function ApproveBoard() {
   };
   const act = {
     decide: (v: ManualVoucher, a: "approve" | "reject" | "reopen", reason?: string) => decide.mutate({ p: { id: v.id, rev: v.rev, act: a, reason: reason ?? null } }, {
-      onSuccess: () => { toast.success(a === "approve" ? `전표 ${noText(v)}을 승인했어요` : a === "reject" ? `전표 ${noText(v)}을 돌려보냈어요` : `전표 ${noText(v)}의 승인을 풀었어요`, { description: a === "reopen" ? "장부에서 빠졌고 다시 승인을 기다려요." : undefined }); setOpen(null); setPicked((s) => { const n = new Set(s); n.delete(v.id); return n; }); },
+      onSuccess: () => { toast.success(a === "approve" ? `${noText(v)}번 전표를 승인했어요` : a === "reject" ? `${noText(v)}번 전표를 돌려보냈어요` : `${noText(v)}번 전표의 승인을 풀었어요`, { description: a === "reopen" ? "장부에서 빠졌고 다시 승인을 기다려요." : undefined }); setOpen(null); setPicked((s) => { const n = new Set(s); n.delete(v.id); return n; }); },
       onError: (e) => { toast.error(a === "approve" ? "승인하지 못했어요" : a === "reject" ? "돌려보내지 못했어요" : "승인을 풀지 못했어요", { description: isStale(e) ? "그사이 다른 사람이 이 전표를 바꿨어요. 목록을 다시 읽었으니 다시 열어 주세요." : errorText(e) }); if (isStale(e)) setOpen(null); },
     }),
   };

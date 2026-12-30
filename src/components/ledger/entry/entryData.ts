@@ -42,3 +42,8 @@ export const storeTemplates = (list: Template[]) => { try { localStorage.setItem
 let handed: ManualVoucher | null = null;
 export const handEdit = (v: ManualVoucher) => { handed = v; };
 export const takeEdit = (): ManualVoucher | null => { const v = handed; handed = null; return v; };
+
+/** 지난번에 전표를 적은 사업자·지점 (이 기기). 새 전표의 처음 값으로 쓴다 */
+const LAST = "books.entry.last";
+export const lastPlace = (): { company?: string; branch?: string } => { try { return JSON.parse(localStorage.getItem(LAST) ?? "{}") ?? {}; } catch { return {}; } };
+export const keepPlace = (company: string, branch: string) => { try { localStorage.setItem(LAST, JSON.stringify({ company, branch })); } catch { /* 저장이 막혀도 그대로 */ } };

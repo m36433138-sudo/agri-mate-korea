@@ -74,7 +74,7 @@ export function LineGrid({ lines, onChange, chart, disabled, problems, onDone, h
       if (act === "insert") insert(row); else if (act === "copy") copy(row); else if (act === "remove") remove(row); else if (act === "fill") fill(row);
       else if ((act === "up" || act === "down") && col) go(lines, row + (act === "up" ? -1 : 1), col);
       else return;
-      e.preventDefault();
+      e.preventDefault(); e.stopPropagation(); // F8 은 알림 상자(Radix Toast)도 듣는다: 거기까지 가지 않게
     },
   });
   const colOf = (t: EventTarget): Col | null => { for (const [k, el] of cells.current) if (el === t) return k.slice(k.indexOf(":") + 1) as Col; return null; };

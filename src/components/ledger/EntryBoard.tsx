@@ -25,7 +25,7 @@ import type { BookCol } from "./frame/bookCols";
 import { Kbd } from "./frame/shortcuts";
 import { useBookPick } from "./frame/useBookPick";
 import { useChart } from "./frame/useChart";
-import { errorText, isClosed, isStale, loadTemplates, storeTemplates, takeEdit } from "./entry/entryData";
+import { errorText, isClosed, isStale, keepPlace, lastPlace, loadTemplates, storeTemplates, takeEdit } from "./entry/entryData";
 import { LineGrid, type GridHandle } from "./entry/LineGrid";
 import { PresetDialog } from "./entry/PresetDialog";
 import { dayText, noText, num, StatusBadge, VoucherDialog } from "./entry/VoucherParts";
@@ -41,8 +41,10 @@ let kept: { form: EntryForm; base: string } | null = null;
  */
 export function EntryBoard() {
   const pick = useBookPick(), { chart, isLoading: chartLoading, error: chartError, refetch: chartRetry } = useChart();
-  const today = pick.today, firstCompany = pick.company && pick.company !== "none" ? pick.company : pick.companies.length === 1 ? pick.companies[0].id : "";
-  const [form, setFormState] = useState<EntryForm>(() => kept?.form ?? blankForm(today, firstCompany, pick.branch === "none" ? "" : pick.branch));
+  const today = pick.today, last = useMemo(lastPlace, []);
+  // 새 전표의 사업자: 조회 조건에서 고른 것, 지난번에 적은 것, 하나뿐이면 그것
+  const firstCompany = pick.company && pick.company !== "none" ? pick.company : pick.companies.some((c) => c.id === last.company) ? last.company! : pick.companies.length === 1 ? pick.companies[0].id : "";
+  const [form, setFormState] = useState<EntryForm>(() => kept?.form ?? blankForm(today, firstCompany, pick.branch && pick.branch !== "none" ? pick.branch : last.branch ?? ""));
   const [carried, setCarried] = useState(() => !!kept && kept.base !== snapshotOf(kept.form));
   const [tried, setTried] = useState<SaveMode | null>(null), [presetOpen, setPresetOpen] = useState(false), [keysOpen, setKeysOpen] = useState(false), [tplOpen, setTplOpen] = useState(false);
   const [templates, setTemplates] = useState(loadTemplates), [viewing, setViewing] = useState<ManualVoucher | null>(null);
@@ -102,8 +104,8 @@ export function EntryBoard() {
       }
       save.mutate({ p: toPayload(f, mode, saveKey({ f: snapshotOf(f), mode })) }, {
         onSuccess: (v) => {
-          saveKey.done();
-          toast.success(`전표 ${noText(v)}을 ${mode === "draft" ? "쓰는 중으로 저장했어요" : mode === "submit" ? "승인 올렸어요" : "승인했어요"}`, { description: mode === "draft" ? "승인을 올려야 장부에 들어가요." : mode === "submit" ? "관리자가 승인하면 장부에 들어가요." : "장부와 재무제표에 들어갔어요." });
+          saveKey.done(); keepPlace(f.company_id, f.branch);
+          toast.success(`${noText(v)}번 전표를 ${mode === "draft" ? "쓰는 중으로 저장했어요" : mode === "submit" ? "승인 올렸어요" : "승인했어요"}`, { description: mode === "draft" ? "승인을 올려야 장부에 들어가요." : mode === "submit" ? "관리자가 승인하면 장부에 들어가요." : "장부와 재무제표에 들어갔어요." });
           if (v.d.slice(0, 7) !== ym) setYm(v.d.slice(0, 7));
           if (mode === "draft" && chart) load(fromVoucher(v, chart), true); else load(fresh(f), true);
         },
@@ -136,7 +138,7 @@ export function EntryBoard() {
     edit: (v: ManualVoucher) => { if (!chart || !leaveOk()) return; setViewing(null); load(fromVoucher(v, chart), true); },
     copy: (v: ManualVoucher) => { if (!chart || !leaveOk()) return; setViewing(null); load(copyAsNew(v, chart, today), false, "date"); },
     remove: (v: ManualVoucher) => del.mutate({ p: { id: v.id, rev: v.rev } }, {
-      onSuccess: () => { toast.success(`전표 ${noText(v)}을 지웠어요`); setViewing(null); if (latest.current.id === v.id) load(fresh(), true); },
+      onSuccess: () => { toast.success(`${noText(v)}번 전표를 지웠어요`); setViewing(null); if (latest.current.id === v.id) load(fresh(), true); },
       onError: (e) => toast.error("지우지 못했어요", { description: isStale(e) ? "그사이 다른 사람이 바꿨어요. 목록을 다시 읽었으니 다시 열어 주세요." : errorText(e) }),
     }),
     decide: (v: ManualVoucher, a: "approve" | "reject" | "reopen", reason?: string) => decide.mutate({ p: { id: v.id, rev: v.rev, act: a, reason: reason ?? null } }, {
@@ -149,7 +151,9 @@ export function EntryBoard() {
     { key: "no", head: "번호", width: "4.75rem", value: (v) => noText(v), card: "sub" },
     { key: "d", head: "날짜", width: "3.5rem", value: (v) => dayText(v.d), card: "sub" },
     { key: "what", head: "내용", grow: true, value: (v) => v.memo || (chart ? summaryOf(v.lines, chart) : ""), cell: (v) => <span className="block truncate" title={chart ? summaryOf(v.lines, chart) : undefined}>{v.memo || (chart ? summaryOf(v.lines, chart) : "")}</span> },
-    { key: "total", head: "금액", num: true, width: "6.5rem", value: (v) => v.total },
+    { key: "co", head: "사업자", width: "9rem", value: (v) => `${companyName(v.company_id) ?? ""}${v.branch ? ` ${v.branch}` : ""}`, card: "hide", cell: (v) => <span className="block truncate">{companyName(v.company_id)}{v.branch ? ` ${v.branch}` : ""}</span> },
+    { key: "who", head: "적은 사람", width: "5.5rem", value: (v) => v.created_by_name ?? "", card: "hide" },
+    { key: "total", head: "금액", num: true, width: "7.5rem", value: (v) => v.total },
     { key: "status", head: "상태", width: "5.5rem", value: (v) => MANUAL_STATUS[v.status], cell: (v) => <StatusBadge status={v.status} />, card: "sub" },
   ];
   const editing = form.id ? list.data?.rows.find((v) => v.id === form.id) : undefined;
@@ -166,7 +170,7 @@ export function EntryBoard() {
       </div>
       {chartError && <Retry busy={chartLoading} onRetry={chartRetry}>계정과목표를 읽지 못했어요. {chartError.message}</Retry>}
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_23rem]">
+      <div className="space-y-6">
         {/* 적는 곳 */}
         {list.data && !can.write ? (
           <section className="rounded-3xl border bg-card p-4 text-sm text-muted-foreground">전표를 직접 치려면 「전표 입력」 권한이 있어야 해요. 관리자가 계정 관리에서 줄 수 있어요. 적힌 전표는 볼 수 있어요.</section>
@@ -212,7 +216,7 @@ export function EntryBoard() {
           <FilterChips<ManualStatus | ""> label="상태" value={status} onChange={setStatus} options={[{ value: "", label: "모두" }, ...(["draft", "waiting", "rejected", "approved"] as ManualStatus[]).map((s) => ({ value: s, label: MANUAL_STATUS[s] }))]} />
           {!!list.data?.waiting && <p className="text-xs text-muted-foreground">승인을 기다리는 전표가 모두 {list.data.waiting}장 있어요. <Link to={pick.link("approve")} className="text-primary underline-offset-2 hover:underline">승인 탭에서 보기</Link></p>}
           <BookTable<ManualVoucher> label="직접 친 전표" cols={cols} rows={list.data?.rows} rowKey={(v) => v.id} loading={list.isLoading} fetching={list.isFetching} error={list.error as Error | null} onRetry={() => void list.refetch()}
-            onOpen={setViewing} current={form.id} maxHeight="28rem"
+            onOpen={setViewing} current={form.id} maxHeight="26rem"
             empty={status ? "이 상태의 전표가 없어요." : "이 달에 직접 친 전표가 없어요. 전산이 만든 전표는 세무·마감의 「전표」에서 볼 수 있어요."} />
         </section>
       </div>
