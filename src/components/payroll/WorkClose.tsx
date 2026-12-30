@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { Check, ChevronRight, Clock, ListChecks, Loader2, Lock, Settings2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { ReasonDialog } from "@/components/flow/ReasonDialog";
+import { bookExcel, bookSheet, BookTable, printBook, type BookCol } from "@/components/ledger/frame";
 import { MoreMenu } from "@/components/page/MoreMenu";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,13 +13,15 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useUserRole } from "@/hooks/useUserRole";
 import { callRpc } from "@/lib/callRpc";
 import { withBack } from "@/lib/flows";
-import { atText, dayText, monthShort } from "@/lib/payroll";
+import { atText, dayText, monthLabel, monthShort } from "@/lib/payroll";
 import { DOW, dayLine, defaultWorkMonth, normalAnswer, timesText, type AnswerRow } from "@/lib/workView";
 import { computeWorkMonth, dowOf, minText, toRows, WORK_ENGINE, type WorkDay, type WorkMonth, type WorkReport } from "@/lib/workRules";
 import { cn } from "@/lib/utils";
 import { DayDialog } from "./DayDialog";
 import { Card, Chip, Field, Go, MonthStep, Note, PayDialog, selectClass, Tile } from "./PayParts";
 import { pushTo, useBackRun, useCall, usePayMonths, usePayrollAccess, usePinned, useReloadPay, useWorkMonth, useWorkMonths, type WorkMonthSource, type WorkPerson } from "./payrollData";
+import { forPaper } from "./paper";
+import { TableTools } from "./PayTables";
 import { WorkRulesDialog } from "./WorkRulesDialog";
 
 export type PersonMonth = { p: WorkPerson; m: WorkMonth };
@@ -79,6 +82,27 @@ function Month({ month }: { month: string }) {
       : total ? { t: `확인할 날이 ${total}일 있어요`, d: later === total ? "지문 기록을 올리면 저절로 채워져요." : "나머지 날은 전산이 다 셈해 뒀어요. 이 날들만 답해 주세요." }
         : early ? { t: `${dayText(s.to)}까지 지나면 확정할 수 있어요`, d: "지금까지는 확인할 날이 없어요." } : { t: "이 달을 확정할 수 있어요", d: "확정하면 시간이 잠기고 급여 계산으로 넘어가요." };
 
+  // 사람마다 한 달 표: 화면·엑셀·인쇄가 같은 열 (시간만 있고 금액은 없다)
+  const t = (min: number) => (min ? minText(min) : "-");
+  const cols: BookCol<PersonMonth>[] = [
+    { key: "name", head: "이름", grow: true, value: ({ p }) => p.name, cell: ({ p, m }) => <span className="flex items-center gap-1.5 overflow-hidden"><span className="shrink-0 font-semibold">{p.name}</span>{m.open.length > 0 ? <Chip tone="amber">확인 {m.open.length}</Chip> : <Check className="h-4 w-4 shrink-0 text-emerald-600" aria-label="확인할 것 없음" />}{m.over52.length > 0 && <Chip tone="red">주 52시간 넘음 {m.over52.length}주</Chip>}</span> },
+    { key: "team", head: "팀", width: "4.5rem", value: ({ p }) => p.team ?? "" },
+    { key: "days", head: "일한 날", width: "4.25rem", align: "right", value: ({ m }) => `${m.sums.work_days}일` },
+    { key: "real", head: "일한 시간", width: "6.5rem", align: "right", value: ({ m }) => t(m.sums.real_min) },
+    { key: "ot", head: "연장", width: "5.75rem", align: "right", value: ({ m }) => t(m.sums.ot_min) },
+    { key: "night", head: "야간", width: "5.25rem", align: "right", value: ({ m }) => t(m.sums.night_min) },
+    { key: "hol", head: "휴일", width: "5.25rem", align: "right", value: ({ m }) => t(m.sums.hol_min + m.sums.hol_over_min) },
+    { key: "absent", head: "결근·무급", width: "5.75rem", align: "right", value: ({ m }) => t(m.sums.absent_min) },
+    { key: "old", head: "지금 방식 연장", width: "6.75rem", align: "right", value: ({ m }) => t(m.legacyOt) },
+    { key: "check", head: "확인할 날", width: "4.75rem", align: "right", value: ({ m }) => (m.open.length ? `${m.open.length}일` : "-"), cell: ({ m }) => (m.open.length ? <span className="font-semibold text-amber-700 dark:text-amber-300">{m.open.length}일</span> : <span className="text-muted-foreground">-</span>) },
+    { key: "over", head: "주 52시간 넘음", width: "6.5rem", align: "right", value: ({ m }) => (m.over52.length ? `${m.over52.length}주` : "-"), cell: ({ m }) => (m.over52.length ? <span className="font-semibold text-red-700 dark:text-red-300">{m.over52.length}주</span> : <span className="text-muted-foreground">-</span>) },
+  ];
+  const shownCols = cols.filter((c) => c.key !== "check" && c.key !== "over");   // 이 둘은 화면에서는 이름 옆 표시로 보인다
+  const period = `${dayText(s.from)} ~ ${dayText(s.to)}`, stateText = closed ? `확정 (${s.closing!.by} · ${atText(s.closing!.at)})` : "확정 전 (지금 자료로 셈한 것)";
+  const excel = () => bookExcel(`근태_${month}`, [bookSheet("사람마다 한 달", { cols, rows: list }, { title: `${monthLabel(month)} 근태`, period: `계산 기간 ${period} · ${stateText}` })]);
+  const print = () => printBook({ title: `${monthLabel(month)} 근태`, period: `계산 기간 ${period}`, sub: `${stateText} · ${list.length}명`, cols: forPaper(cols, 1.25, { real: "9.5rem", ot: "8.5rem", night: "7rem", hol: "7rem", absent: "7.5rem", old: "9.5rem", check: "6.5rem", over: "9.75rem" }), rows: list, landscape: true,
+    notes: ["연장·야간·휴일은 근무 규칙(법 기준)으로 나눈 시간이고, 「지금 방식 연장」은 주 40시간 넘은 시간만 센 예전 방식이에요.", "지각·조퇴로 모자란 시간은 기록만 하고 월급에서 빼지 않아요.", ...(total ? [`아직 확인할 날이 ${total}일 있어요. 확정하면 숫자가 달라질 수 있어요.`] : [])] });
+
   return (
     <div className="space-y-4">
       <Card className={cn(!closed && "border-primary/40")}>
@@ -114,15 +138,16 @@ function Month({ month }: { month: string }) {
         );
       })}
 
-      <Card className="px-2 pb-2 sm:px-2">
-        <h3 className="px-3 pb-1 text-[17px] font-bold">사람마다 한 달</h3>
-        <ul>{list.map(({ p, m }) => (
-          <li key={p.id}><button type="button" onClick={() => setOpen({ t: "person", id: p.id })} className="flex min-h-14 w-full items-center gap-3 rounded-2xl px-3 py-2 text-left hover:bg-foreground/[0.04]">
+      <section className="min-w-0 space-y-2" aria-label="사람마다 한 달">
+        <div className="flex items-center gap-2"><h3 className="min-w-0 flex-1 text-[17px] font-bold">사람마다 한 달 <span className="text-sm font-semibold text-muted-foreground">{list.length}명</span></h3>
+          {list.length > 0 && <TableTools onExcel={() => void excel()} onPrint={print} />}</div>
+        <BookTable<PersonMonth> label="사람마다 한 달 근태" cols={shownCols} rows={list} rowKey={({ p }) => p.id} onOpen={({ p }) => setOpen({ t: "person", id: p.id })} current={open && "id" in open ? open.id : null} maxHeight="none" empty="이 달에 볼 직원이 없어요."
+          renderCard={({ p, m }) => (<>
             <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold">{p.name}{m.open.length > 0 ? <Chip tone="amber">확인 {m.open.length}</Chip> : <Check className="h-4 w-4 text-emerald-600" aria-label="확인할 것 없음" />}{m.over52.length > 0 && <Chip tone="red">주 52시간 넘음 {m.over52.length}주</Chip>}</span>
-              <span className="mt-0.5 block text-[13px] text-muted-foreground">{sumText(m)}</span></span><ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" /></button></li>
-        ))}</ul>
-        {!list.length && <p className="px-3 pb-3 text-sm text-muted-foreground">이 달에 볼 직원이 없어요.</p>}
-      </Card>
+              <span className="mt-0.5 block text-[13px] text-muted-foreground">{sumText(m)}</span></span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+          </>)} />
+      </section>
 
       {cur && open?.t === "day" && <DayDialog s={s} p={cur.p} d={cur.m.days.find((d) => d.work_date === open.date)!} onClose={() => setOpen(null)} />}
       {cur && open?.t === "reply" && <ReplyDialog name={cur.p.name} r={open.r} can={s.can} onClose={() => setOpen(null)} />}

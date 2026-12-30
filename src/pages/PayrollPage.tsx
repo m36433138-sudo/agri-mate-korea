@@ -70,7 +70,7 @@ function Inside({ owner }: { owner: boolean }) {
         {tab === "run" && asked.filter((r) => r.month !== month || r.company_id !== company).map((r) => <Note key={r.id}>{monthShort(r.month)} 명세서에 물어본 것이 {r.questions}건 있어요. <button type="button" className="font-semibold underline underline-offset-4" onClick={() => go({ company: r.company_id, month: r.month })}>보러 가기</button></Note>)}
         {monthError && needs ? <Card><p className="text-sm text-destructive">{(monthError as Error).message}</p></Card>
           : tab === "work" ? <WorkClose /> : tab === "terms" ? <PeopleTerms /> : tab === "rates" ? <RatesSettings company={company} /> : tab === "viewers" ? <Viewers />
-          : tab === "remits" ? <RemitBoard m={m} month={month} /> : tab === "compare" ? <CompareBoard m={m} company={company} month={month} /> : <PayRunBoard m={m} company={company} month={month} />}
+          : tab === "remits" ? <RemitBoard m={m} company={company} month={month} /> : tab === "compare" ? <CompareBoard m={m} company={company} month={month} /> : <PayRunBoard m={m} company={company} month={month} />}
       </>}
     </div>
   );
