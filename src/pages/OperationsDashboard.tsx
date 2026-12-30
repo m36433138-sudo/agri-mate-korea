@@ -19,7 +19,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { RefreshCw, AlertCircle, Plus, Wrench, Package, Phone, MapPin, Pencil, FileText, ArrowRight, ChevronDown, ChevronUp, Scissors, Download, Truck, History, Warehouse, Check, ShieldCheck, AlertTriangle } from "lucide-react";
+import { RefreshCw, AlertCircle, Plus, Wrench, Package, Phone, MapPin, Pencil, FileText, ArrowRight, ChevronDown, ChevronUp, Scissors, Download, Truck, History, Warehouse, Clock, Check, ShieldCheck, AlertTriangle } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { OnsiteRowFormModal } from "@/components/onsite/OnsiteRowFormModal";
 import { notifyVisitTechnician } from "@/hooks/useOnsiteVisits";
@@ -51,6 +51,7 @@ import { transitionHint, type JobStepKey } from "@/lib/boardJob";
 import { BoardJobDialog } from "@/components/operations/BoardJobDialog";
 import { DayBoard } from "@/components/operations/DayBoard";
 import { JobLineBar } from "@/components/operations/JobLineBar";
+import { BOARD_GROUPS, hoursText, kindOf, nextWord, stageWord, type BoardGroup, type WorkKind } from "@/lib/boardKind";
 
 type Branch = "전체" | "장흥" | "강진";
 
@@ -64,13 +65,13 @@ const STATUS_TRANSITIONS: Record<OperationStatus, { label: string; next: Operati
 };
 
 /** 단계 배지. 시트에서 온 판의 단계가 아닌 글자(「부품대기」 등)는 옆에 작게 같이 보여 준다 */
-function StatusBadge({ status, label }: { status: OperationStatus; label?: string }) {
+function StatusBadge({ status, label, kind }: { status: OperationStatus; label?: string; kind: WorkKind }) {
   const m = STATUS_META[status];
   const odd = oddStatusLabel(label);
   return (
     <span className="inline-flex items-center gap-1 min-w-0">
       <span className={`inline-flex items-center text-xs font-bold px-2.5 py-1 rounded-full ring-1 ring-inset whitespace-nowrap ${m.badge}`}>
-        {m.label}
+        {stageWord(status, kind)}
       </span>
       {odd && <span className="text-[11px] font-medium text-muted-foreground whitespace-nowrap truncate" title={`적힌 상태: ${odd}`}>{odd}</span>}
     </span>
@@ -194,6 +195,17 @@ function KindTags({ row, insMap, onOpen }: { row: SheetRow; insMap: Map<string, 
   );
 }
 
+/** 기계 사용시간. 안 적은 줄은 눌러서 적는다 */
+function HoursTag({ hours, onOpen }: { hours?: number; onOpen: () => void }) {
+  return (
+    <button type="button" onClick={onOpen} title={hours ? "기계 사용시간 (누르면 고쳐요)" : "기계 사용시간 적기"}
+      className={cn("inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums whitespace-nowrap",
+        hours ? "bg-muted text-foreground hover:bg-muted/70" : "border border-dashed border-border text-muted-foreground hover:border-primary/50 hover:text-primary")}>
+      <Clock className="h-3 w-3" />{hours ? hoursText(hours) : "시간 적기"}
+    </button>
+  );
+}
+
 function BranchBadge({ branch }: { branch: string }) {
   return (
     <span className={cn(
@@ -220,9 +232,9 @@ function TechBadge({ name }: { name?: string }) {
 
 /** 행 동작: 조달 · 수리내역 · 수정 + 다음 단계 버튼 (표와 카드가 같이 쓴다) */
 function RowActions({
-  status, pendingCount, hasDraft, posted, onNote, onDraft, onEdit, onNext, onOnsite, wide,
+  status, pendingCount, hasDraft, posted, onNote, onDraft, onEdit, onNext, onOnsite, wide, kind,
 }: {
-  status: OperationStatus; pendingCount: number; hasDraft: boolean;
+  kind: WorkKind; status: OperationStatus; pendingCount: number; hasDraft: boolean;
   /** 이 작업을 이미 수리이력으로 올림 */
   posted?: boolean;
   onNote: () => void; onDraft: () => void; onEdit: () => void; onNext: () => void;
@@ -284,9 +296,9 @@ function RowActions({
           onClick={onNext}
           className={cn("ml-auto flex items-center gap-1 rounded-xl bg-primary/10 font-bold text-primary transition-colors hover:bg-primary/15 whitespace-nowrap",
             wide ? "h-9 px-3 text-sm" : "h-11 px-2.5 text-[13px]")}
-          title={transition.label}
+          title={nextWord(transition.label, kind)}
         >
-          {transition.label}
+          {nextWord(transition.label, kind)}
           <ArrowRight className="h-4 w-4" />
         </button>
       )}
@@ -345,6 +357,8 @@ export default function OperationsDashboard() {
   // 보험수리 · 일반 수리 창 / 보험수리만 보기
   const [insRow, setInsRow] = useState<SheetRow | null>(null);
   const [insOnly, setInsOnly] = useState(false);
+  // 새기계 세팅 / 중고기계 / 부품 대기만 보기
+  const [group, setGroup] = useState<BoardGroup | null>(null);
   // 재고 기계 출고 준비 · 출고 완료 · 판매 처리
   const [prepRow, setPrepRow] = useState<SheetRow | null>(null);
   const [deliver, setDeliver] = useState<{ row: SheetRow; items: PrepItem[] | null; buyer: BoardBuyer | null } | null>(null);
@@ -355,7 +369,7 @@ export default function OperationsDashboard() {
   const { data: otherMachines = [] } = useOtherMachines();
   const otherOf = (row: SheetRow) => row._machineId || otherMachines.length === 0 ? null
     : boardOtherMachine({ customerName: row.손님성명, phone: row.전화번호, model: row.품목, serial: row.제조번호 }, otherMachines);
-  const { getNotesForRow } = useRepairNotes();
+  const { getNotesForRow, allNotes } = useRepairNotes();
   const { getDraftForRow, getConvertedForRow } = useRepairDrafts();
   const { toast } = useToast();
 
@@ -364,16 +378,17 @@ export default function OperationsDashboard() {
     return ["전체", ...Array.from(set).sort()];
   }, [allData]);
 
-  const { rowsFor, insuranceCount } = useMemo(
-    () => boardView(allData, { branch, techFilter, insOnly }),
-    [allData, branch, techFilter, insOnly],
+  const { rowsFor, insuranceCount, groupCount } = useMemo(
+    () => boardView(allData, { branch, techFilter, insOnly, group, partsLeft: (r) => allNotes.filter((n) => n.branch === r._branch && n.row_index === r._rowIndex && !n.is_done).length }),
+    [allData, branch, techFilter, insOnly, group, allNotes],
   );
   const filtered = rowsFor(statusFilter);
-  const hasFilters = branch !== "전체" || statusFilter !== "전체" || techFilter !== "전체" || insOnly;
+  const hasFilters = branch !== "전체" || statusFilter !== "전체" || techFilter !== "전체" || insOnly || !!group;
   const resetFilters = () => {
     setBranch("전체");
     setTechFilter("전체");
     setInsOnly(false);
+    setGroup(null);
     setStatusFilter("전체");
   };
   // 재고 중고 줄의 전 주인 (중고 매물에 적힌 사람)
@@ -407,7 +422,7 @@ export default function OperationsDashboard() {
       return;
     }
     setConfirmRow(row);
-    setConfirmAction(transition);
+    setConfirmAction({ ...transition, label: nextWord(transition.label, kindOf(row)) });
   };
 
   const handleConfirmTransition = async () => {
@@ -614,9 +629,18 @@ export default function OperationsDashboard() {
             );
           })}
         </div>}
+        {!dayView && <div className="grid grid-cols-3 gap-2" role="group" aria-label="따로 보기">
+          {BOARD_GROUPS.map(({ key, label }) => (
+            <button key={key} type="button" aria-pressed={group === key} onClick={() => setGroup(group === key ? null : key)}
+              className={cn("flex min-h-11 flex-wrap items-center justify-between gap-1 rounded-xl border px-2 py-1.5 text-[13px] font-medium transition-colors sm:px-3",
+                group === key ? "border-primary bg-primary/10 text-primary" : "border-border/70 bg-card hover:border-primary/50")}>
+              {label}<strong className="tabular-nums">{isLoading ? "–" : groupCount[key]}</strong>
+            </button>
+          ))}
+        </div>}
         {!isLoading && !dayView && hasFilters && (
           <div className="flex flex-wrap items-center gap-x-4 px-1 text-sm">
-            <p role="status" className="font-semibold">{statusFilter === "전체" ? "선택한 작업" : statusFilter} {filtered.length}건</p>
+            <p role="status" className="font-semibold">{[BOARD_GROUPS.find((g) => g.key === group)?.label, statusFilter === "전체" ? null : statusFilter].filter(Boolean).join(" · ") || "선택한 작업"} {filtered.length}건</p>
             {statusFilter !== "전체" && <button type="button" onClick={() => setStatusFilter("전체")} className="min-h-10 font-medium text-primary hover:underline">전체 단계 {rowsFor("전체").length}건 보기</button>}
             <button type="button" className="ml-auto min-h-10 font-medium text-primary hover:underline" onClick={resetFilters}>전체 초기화</button>
           </div>
@@ -675,7 +699,7 @@ export default function OperationsDashboard() {
                 style={{ boxShadow: `inset 3px 0 0 ${meta.color}` }}
               >
                 <div className="grid items-center px-4 py-3" style={{ gridTemplateColumns: GRID }}>
-                  <div className="min-w-0 pr-1"><StatusBadge status={status} label={row.status_label} /></div>
+                  <div className="min-w-0 pr-1"><StatusBadge status={status} label={row.status_label} kind={kindOf(row)} /></div>
                   <div><BranchBadge branch={row._branch} /></div>
                   <div className="font-bold text-[15px] truncate pr-2 flex items-center gap-1.5 min-w-0"><RowName row={row} owner={owner} stock={stockOf(row)} /></div>
                   <div className="min-w-0 pr-3">
@@ -685,7 +709,10 @@ export default function OperationsDashboard() {
                       )}
                       {row.품목 && <span className="text-sm font-medium font-mono [overflow-wrap:anywhere]">{row.품목}</span>}
                     </div>
-                    {row.제조번호 && <p className="text-xs font-mono text-muted-foreground [overflow-wrap:anywhere] mt-0.5">{row.제조번호}</p>}
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                      {row.제조번호 && <span className="text-xs font-mono text-muted-foreground [overflow-wrap:anywhere]">{row.제조번호}</span>}
+                      <HoursTag hours={row._hours} onOpen={() => setJob({ row, step: "machine" })} />
+                    </div>
                     <div className="mt-1 empty:hidden flex flex-wrap items-center gap-1">{other && <OtherTag m={other} />}<StockTags row={row} stock={stockOf(row)} chip={chip} onRepairs={() => setDraftRow(row)} onPrep={() => setPrepRow(row)} /><KindTags row={row} insMap={insMap} onOpen={() => setInsRow(row)} /></div>
                   </div>
                   <div className="min-w-0 pr-3">
@@ -717,6 +744,7 @@ export default function OperationsDashboard() {
                   <RowActions
                     wide
                     status={status}
+                    kind={kindOf(row)}
                     pendingCount={pendingNotes.length}
                     hasDraft={hasDraft}
                     posted={posted}
@@ -766,7 +794,7 @@ export default function OperationsDashboard() {
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <StatusBadge status={status} label={row.status_label} />
+                    <StatusBadge status={status} label={row.status_label} kind={kindOf(row)} />
                     <BranchBadge branch={row._branch} />
                   </div>
                   <TechBadge name={row.수리기사} />
@@ -779,6 +807,7 @@ export default function OperationsDashboard() {
                     )}
                     {row.품목 && <span className="text-sm font-semibold font-mono">{row.품목}</span>}
                     {row.제조번호 && <span className="text-[13px] text-muted-foreground font-mono">{row.제조번호}</span>}
+                    <HoursTag hours={row._hours} onOpen={() => setJob({ row, step: "machine" })} />
                   </div>
                   <div className="mt-1.5 empty:hidden flex flex-wrap items-center gap-1">{other && <OtherTag m={other} />}<StockTags row={row} stock={stockOf(row)} chip={chip} onRepairs={() => setDraftRow(row)} onPrep={() => setPrepRow(row)} /><KindTags row={row} insMap={insMap} onOpen={() => setInsRow(row)} /></div>
                 </div>
@@ -802,6 +831,7 @@ export default function OperationsDashboard() {
                 <div className="pt-2 border-t border-border/60 mt-auto">
                   <RowActions
                     status={status}
+                    kind={kindOf(row)}
                     pendingCount={pendingNotes.length}
                     hasDraft={hasDraft}
                     posted={posted}
@@ -830,7 +860,7 @@ export default function OperationsDashboard() {
                 ? `${confirmRow.손님성명 || "재고"}${ownerOf(confirmRow) ? ` (전 주인 ${ownerOf(confirmRow)!.name})` : ""} · ${confirmRow.기계} ${confirmRow.품목}`
                 : `${confirmRow.손님성명}님 · ${confirmRow.기계} ${confirmRow.품목}`)}
               {confirmAction?.next !== "완료" && confirmAction && (
-                <span className="block mt-1 font-medium text-foreground">→ {confirmAction.next}</span>
+                <span className="block mt-1 font-medium text-foreground">→ {stageWord(confirmAction.next as OperationStatus, confirmRow ? kindOf(confirmRow) : "수리")}</span>
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>

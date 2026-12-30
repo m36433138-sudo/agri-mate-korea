@@ -28,6 +28,7 @@ const OP_FIELD: Record<string, string> = {
   writer: "입력자", is_completed: "출고 완료", branch: "지점", priority: "우선순위",
   insurance_work: "보험수리", general_work: "일반 수리", insurance_repair_id: "보험수리 건", machine_id: "재고 기계", prep_checks: "출고 준비", buyer_customer_id: "출고 손님",
   promised_on: "약속한 날", plan_on: "하는 날", diagnosis: "진단", quote_amount: "예상 금액", quote_consent: "손님 답", quote_consent_how: "답 받은 방법", told_what: "손님께 알림",
+  machine_hours: "사용시간", work_kind: "하는 일", waiting_for: "기다리는 부품",
 };
 /** 기록에 보이지 않게 할 칸 (내부 번호) */
 const OP_HIDDEN = new Set(["id", "row_index", "source_tab", "created_by", "updated_by", "updated_at", "created_at", "quote_consent_at", "quote_consent_by", "told_at", "told_by"]);

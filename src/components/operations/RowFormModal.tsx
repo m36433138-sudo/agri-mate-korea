@@ -26,6 +26,8 @@ import { setBoardBuyer } from "@/components/operations/stockBoardData";
 import { CustomerPickerDialog } from "@/components/quotes/PickerDialogs";
 import { BOARD_MACHINE_TYPES, stockRowFields, type BoardStockMachine } from "@/lib/stockBoard";
 import { boardOtherMachine } from "@/lib/otherMachine";
+import { HoursInput, KindPick, WaitField } from "@/components/operations/BoardKindFields";
+import { autoKind, hoursOf, type WorkKind } from "@/lib/boardKind";
 import { useOtherMachines } from "@/components/machines/otherMachineData";
 import { OtherMachineNote } from "@/components/StatusBadge";
 
@@ -122,6 +124,8 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch, stockMachi
   const [buyerPick, setBuyerPick] = useState(false);
   // 이 작업에 들어 있는 수리: 보험수리(보험사 청구) / 일반 수리(손님 청구) — 둘 다일 수 있다
   const [kinds, setKinds] = useState<WorkKinds>({ insurance: false, general: true });
+  // 기계 사용시간 · 하는 일(안 고르면 재고 새 기계는 세팅, 나머지는 수리) · 기다리는 부품
+  const [hours, setHours] = useState(""), [workKind, setWorkKind] = useState<WorkKind | null>(null), [waiting, setWaiting] = useState("");
   const presetId = row ? null : stockMachineId ?? null;
   const { data: linkedMachine } = useBoardMachine(open ? row?._machineId ?? presetId : null);
   const [saving, setSaving] = useState(false);
@@ -145,6 +149,7 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch, stockMachi
       setStockMachine(null);
       setBuyer(row ? buyerOfRow(row) : null);
       setKinds(row ? workKinds(row) : { insurance: false, general: true });
+      setHours(row?._hours ? String(row._hours) : ""); setWorkKind(row?._workKind ?? null); setWaiting(row?._waitingFor ?? "");
     }
   }, [open, row, branch, presetId]);
 
@@ -216,6 +221,7 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch, stockMachi
         // 앱 전용: 보험수리 / 일반 수리 (재고 기계는 일반). 보험을 끄면 보험수리 건 연결도 끊긴다(DB)
         insurance_work: !stockMode && kinds.insurance,
         general_work: stockMode || !kinds.insurance ? true : kinds.general,
+        machine_hours: hoursOf(hours), work_kind: workKind, waiting_for: waiting.trim() || null,
       };
       const values = recordToSheetValues(record);
 
@@ -503,6 +509,20 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch, stockMachi
               className="font-mono"
             />
             <p className="mt-1 text-xs text-muted-foreground">구글 시트에는 저장되지 않습니다.</p>
+          </div>
+
+          {/* 기계 사용시간 · 하는 일 · 기다리는 부품 (앱 전용) */}
+          <div className="col-span-2">
+            <Label htmlFor="op-hours">기계 사용시간</Label>
+            <HoursInput id="op-hours" value={hours} onChange={setHours} />
+          </div>
+          <div className="col-span-2 space-y-1">
+            <Label>하는 일</Label>
+            <KindPick value={workKind ?? autoKind(form.name)} onPick={setWorkKind} />
+          </div>
+          <div className="col-span-2 space-y-1">
+            <Label>기다리는 부품</Label>
+            <WaitField value={waiting} onChange={setWaiting} />
           </div>
 
           {/* 주소 (재고 기계는 없음) */}

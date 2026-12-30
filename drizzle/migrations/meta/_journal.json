@@ -1142,6 +1142,13 @@
       "when": 1798517528337,
       "tag": "0162_common_parts",
       "breakpoints": true
+    },
+    {
+      "idx": 163,
+      "version": "7",
+      "when": 1798596103876,
+      "tag": "0163_board_hours_kind",
+      "breakpoints": true
     }
   ]
 }
