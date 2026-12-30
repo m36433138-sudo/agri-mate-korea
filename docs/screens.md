@@ -72,7 +72,7 @@
 | `/onsite-repairs?need=1`, `?view=` | 수리 기록 없는 완료 방문, 보기 전환 |
 | `/diagrams?d=<id>` (`check`, `p`) | 특정 도면 바로 열기 (뒤로 가기 하면 목록) |
 | `/machines/:id#repair-<수리 id>` | 기계 상세에서 그 수리를 테두리로 표시하고 사용 부품을 펼치기 (홈 최근 수리, 수리이력, 고객 상세에서 들어와요) |
-| `/parts?tab=`, `/purchases?tab=&vendor=&purchase=`, `/hr?tab=`, `/assets?tab=`, `/receivables?tab=`, `/bank?tab=`, `/accounting?tab=`, `/users?tab=`, `/workspace?tab=` | 탭 바로 열기 (값은 `src/lib/sectionTabs.ts`) |
+| `/parts?tab=`, `/purchases?tab=&vendor=&purchase=`, `/hr?tab=`, `/assets?tab=`, `/receivables?tab=`, `/bank?tab=`, `/accounting?tab=`, `/books?tab=`, `/users?tab=`, `/workspace?tab=` | 탭 바로 열기 (값은 `src/lib/sectionTabs.ts`) |
 | `/attachments?item=`, `/messenger?room=`, `/chat?q=` | 작업기 상세, 대화방, AI에 질문 미리 채우기 |
 | `/customers/:id`, `/machines/:id`, `/vendors/:id`, `/quotes/:id`, `/quotes/parts/:id` | 상세 화면 |
 
@@ -569,6 +569,14 @@
   - 전표: 손으로 고치는 단추를 두지 말 것(원래 화면에서 고침). 맨 위 「다른 화면과 숫자가 같아요」 칸 유지. 계정 번호는 「세무사가 보는 모습」 안에만.
   - 장부 자산: 자산관리에 적어 둔 것 가운데 장부에 없는 것을 위에 보여 줌. 방법·햇수에 기본값을 넣지 말 것. 빼면 되살리기가 뜸.
   - 세무사 꾸러미: 1 고르고 받기 → 2 보냈어요 → 3 물어본 것과 답. 보낸 뒤 달라진 줄을 1번 아래에 보여 줌. 전산이 보낸다는 말을 쓰지 말 것.
+
+#### 회계 장부 `/books` (관리자 또는 「세무·마감 조회」, 적기는 「전표 입력」, 승인은 관리자) — `src/pages/BooksPage.tsx`, `src/components/ledger/`, `src/lib/chart.ts`, `src/lib/ledgerBooks.ts`, `src/lib/voucherEntry.ts`, `src/lib/bookViews.ts`, `src/lib/statements.ts`
+- **하는 일**:
+  - 전표: **전표 입력**(위에 날짜·사업자·지점·적요, 줄 표, 차·대 합계와 차액, 쓰는 중 저장/승인 올리기/바로 승인, 「무엇을 적나요?」, 틀로 두기, 아래에 그 달의 직접 친 전표), **승인**(여러 장 한꺼번에, 돌려보내기는 까닭 필수, 승인 풀기)
+  - 장부: **계정별 원장**, **거래처별 원장**, **일계표**(일계·월계), **시산표**. 시산표 → 원장 → 전표 → 원래 화면으로 내려가고 뒤로 가기는 한 단계씩
+  - 재무제표: **재무상태표**, **손익계산서**. 기초 설정: **기초 잔액**(손으로 치거나 세무사 시산표를 읽어 미리 본 뒤 저장), **계정과목**
+- **유지할 것**: 모든 탭 위의 같은 조회 줄과 주소의 `co`·`br`·`from`·`to`, 단축키(F2·/ 찾기, F4 엑셀, F9 인쇄, [ ] 앞뒤 기간, 표에서 ↑↓·Enter), Enter 만으로 전표 끝까지, 차변 = 대변 확인 줄, 기초 잔액이나 원가를 모르면 0원 대신 말로 알리기, 휴대폰은 표 대신 카드, 인쇄물의 제목·사업자·기간·쪽 번호
+- **주의**: 셈은 lib 에 있어요. 판매·매입·지출·통장·급여는 전표가 저절로 만들어지니 여기서 또 적게 하면 두 번 잡혀요.
 
 #### 공급가·원가표 `/price-book` (지정한 계정만) — `src/pages/PriceBookPage.tsx`, `src/components/priceBook/`, `src/lib/priceBook.ts`
 - **하는 일**: 제조사·총판이 보낸 참고가·공급가·원가를 모델별로 봐요.
