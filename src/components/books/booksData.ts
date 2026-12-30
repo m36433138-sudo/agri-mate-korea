@@ -37,7 +37,9 @@ export const usePacks = () => useQuery(get<TaxPack[]>("tax_package_list", {}));
 export async function fetchAccountMap() {
   const { data, error } = await supabase.from("accounting_account_map").select("key, code, name");
   if (error) throw new Error(error.message);
-  return glAccountMap(data);
+  // 우리가 더한 계정(0164). 아직 그 함수가 없는 서버에서도 화면이 열리게 실패는 넘긴다
+  const custom = await callRpc<{ rows: { code: string; name: string; grp: string | null }[] }>("gl_account_list", {}).then((r) => r.rows, () => []);
+  return glAccountMap(data, custom);
 }
 export const useAccounts = () => useQuery({ queryKey: [...GL_KEY, "accounts"], staleTime: 5 * 60_000, queryFn: fetchAccountMap });
 

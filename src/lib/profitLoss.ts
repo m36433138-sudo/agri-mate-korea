@@ -3,7 +3,7 @@
  * 모르는 원가는 0원으로 두지 않고 말로 알려 주고, 천년경영 때(시작일 전)는 원가를 다 알 수 없어 남은 돈을 「모름」으로 둔다.
  */
 import type { AccountMap } from "./douzoneExport";
-import { accountOf, glKey, plGroup, type PlGroup } from "./glAccounts";
+import { accCode, accountOf, glKey, lineAccount, plGroup, type PlGroup } from "./glAccounts";
 
 export type GlSumRow = { ym: string; grp: string; k: string; dr: number; cr: number };
 export type GlSums = {
@@ -23,13 +23,13 @@ export function buildPl(s: Pick<GlSums, "from" | "to" | "start_on" | "rows" | "u
   const sum = new Map<string, number>();
   for (const r of s.rows) {
     if (only && !only(r.ym)) continue;
-    const k = glKey(r.k), g = plGroup(k);
+    const k = glKey(r.k), g = plGroup(k, accounts);
     if (g) sum.set(k, (sum.get(k) ?? 0) + (INCOME.includes(g) ? r.cr - r.dr : r.dr - r.cr));
   }
   const blocks = Object.fromEntries(GROUPS.map((g) => {
-    const lines = [...sum].filter(([k, v]) => v !== 0 && plGroup(k) === g).map(([k, amount]): PlLine => {
-      const d = accountOf(k), a = accounts[k];
-      return { key: k, amount, label: label(k, d?.label), code: a?.code ?? d?.code ?? "", account: a?.name ?? d?.name ?? k, sure: a?.custom || (d?.sure ?? false) };
+    const lines = [...sum].filter(([k, v]) => v !== 0 && plGroup(k, accounts) === g).map(([k, amount]): PlLine => {
+      const a = lineAccount(k, accounts);
+      return { key: k, amount, label: accCode(k) !== null ? `${a.name} (직접 입력)` : label(k, accountOf(k)?.label), code: a.code, account: a.name, sure: a.sure };
     }).sort((a, b) => b.amount - a.amount);
     return [g, { key: g, label: PL_LABEL[g], total: lines.reduce((n, l) => n + l.amount, 0), lines }];
   })) as Record<PlGroup, PlBlock>;
@@ -114,8 +114,8 @@ export function plSheetRows(s: GlSums, accounts: AccountMap): SheetRow[] {
 export function trialRows(s: Pick<GlSums, "rows">, accounts: AccountMap) {
   const m = new Map<string, { code: string; account: string; sure: boolean; dr: number; cr: number }>();
   for (const r of s.rows) {
-    const k = glKey(r.k), d = accountOf(k), a = accounts[k], code = a?.code ?? d?.code ?? "", account = a?.name ?? d?.name ?? k, id = `${code}|${account}`, x = m.get(id) ?? { code, account, sure: true, dr: 0, cr: 0 };
-    x.dr += r.dr; x.cr += r.cr; x.sure &&= a?.custom || (d?.sure ?? false); m.set(id, x);
+    const a = lineAccount(r.k, accounts), code = a.code, account = a.name, id = `${code}|${account}`, x = m.get(id) ?? { code, account, sure: true, dr: 0, cr: 0 };
+    x.dr += r.dr; x.cr += r.cr; x.sure &&= a.sure; m.set(id, x);
   }
   return [...m.values()].sort((a, b) => a.code.localeCompare(b.code) || a.account.localeCompare(b.account));
 }

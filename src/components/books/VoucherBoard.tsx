@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Skeleton } from "@/components/ui/skeleton";
 import { Note, Retry, Section } from "@/components/accounting/AccParts";
 import { FilterChips, SearchField, ShowMore } from "@/components/page/PageParts";
-import { glKey, isSure, type GlVoucher } from "@/lib/glAccounts";
+import { lineAccount, type GlVoucher } from "@/lib/glAccounts";
 import { todayKst } from "@/lib/kstDate";
 import { plRange } from "@/lib/profitLoss";
 import { cn } from "@/lib/utils";
@@ -91,7 +91,7 @@ function Checks({ from, to, on }: { from: string; to: string; on: boolean }) {
 }
 
 const FROM: Record<string, { t: string; to?: (id: string) => string }> = {
-  repair: { t: "수리", to: () => "/repairs" }, part_sale: { t: "부품 판매" }, machine: { t: "기계 판매" }, slip: { t: "거래 입력" }, manual: { t: "직접 입력" }, insurance: { t: "보험수리", to: () => "/insurance-repairs" },
+  repair: { t: "수리", to: () => "/repairs" }, part_sale: { t: "부품 판매" }, machine: { t: "기계 판매" }, slip: { t: "거래 입력" }, manual: { t: "직접 입력" }, gl_manual: { t: "손으로 친 전표", to: (id) => `/books?tab=entry&v=${id}` }, insurance: { t: "보험수리", to: () => "/insurance-repairs" },
   purchase: { t: "매입", to: (id) => `/purchases?purchase=${id}` }, expense: { t: "지출", to: () => "/expenses" }, bank: { t: "통장", to: () => "/bank?tab=tx" }, advance: { t: "맡아 둔 계약금", to: () => "/receivables?tab=advance" }, fixed_asset: { t: "장부 자산", to: () => "/accounting?tab=assets" },
 };
 function VoucherDialog({ v, company, onClose }: { v: GlVoucher | null; company?: string; onClose: () => void }) {
@@ -110,7 +110,7 @@ function VoucherDialog({ v, company, onClose }: { v: GlVoucher | null; company?:
           </div>}
           {from && <p className="text-sm text-muted-foreground">「{from.t}」 기록에서 만들었어요.{from.to && v.origin_id && <> <Link to={from.to(v.origin_id)} className="text-primary underline-offset-2 hover:underline">그 화면 열기</Link></>}</p>}
           {v.lines.length > 0 && <details className="rounded-2xl border px-3"><summary className="flex min-h-11 cursor-pointer items-center text-sm text-muted-foreground">세무사가 보는 모습</summary>
-            <ul className="divide-y pb-2">{v.lines.map((l, i) => { const k = glKey(l.k), a = accounts?.[k]; return <li key={i} className="flex items-start justify-between gap-3 py-2 text-sm"><span className="min-w-0"><span className="text-xs text-muted-foreground">{l.s === "D" ? "차변" : "대변"} {a?.code}</span> {a?.name ?? k}{!isSure(k, a?.custom) && <span className="block text-[11px] text-amber-700 dark:text-amber-300">세무사 확인 전</span>}</span><span className="shrink-0 tabular-nums">{won(l.a)}</span></li>; })}</ul>
+            <ul className="divide-y pb-2">{v.lines.map((l, i) => { const a = lineAccount(l.k, accounts ?? {}); return <li key={i} className="flex items-start justify-between gap-3 py-2 text-sm"><span className="min-w-0"><span className="text-xs text-muted-foreground">{l.s === "D" ? "차변" : "대변"} {a.code}</span> {a.name}{!a.sure && <span className="block text-[11px] text-amber-700 dark:text-amber-300">세무사 확인 전</span>}</span><span className="shrink-0 tabular-nums">{won(l.a)}</span></li>; })}</ul>
           </details>}
           <p className="text-xs text-muted-foreground">{v.frozen ? "마감한 달이라 바뀌지 않아요." : "원래 기록을 고치면 따라 바뀌어요."}</p>
         </>}

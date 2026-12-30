@@ -149,7 +149,7 @@ describe.skipIf(!hasFullDb)("회계 장부 (0164)", () => {
     const c = await call<Row>(ADMIN, "gl_check", "2026-07-01", "2026-07-31");
     for (const r of c.rows as Row[]) if (!r.soft) expect(r.mine, r.label).toBe(r.theirs);
     const l = await call<Row>(ADMIN, "gl_list", { from: "2026-07-01", to: "2026-07-31", source: "직접 입력" });
-    expect(l.rows).toMatchObject([{ kind: "manual", origin_type: "manual", total: 7000 }]);
+    expect(l.rows).toMatchObject([{ kind: "manual", origin_type: "gl_manual", total: 7000 }]);
     const s = await call<Row>(ADMIN, "gl_sums", "2026-07-01", "2026-07-31");
     expect((s.rows as Row[]).filter((r) => r.k.startsWith("acc:"))).toEqual([{ ym: "2026-07", grp: "trade", k: "acc:101", dr: 7000, cr: 0 }, { ym: "2026-07", grp: "trade", k: "acc:401", dr: 0, cr: 7000 }]);
   });
