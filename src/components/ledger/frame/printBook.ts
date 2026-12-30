@@ -25,8 +25,8 @@ const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g,
 const cellText = <Row,>(c: BookCol<Row>, v: string | number | null | undefined) => (typeof v === "number" ? (c.num ? money(v) : String(v)) : v ?? "");
 const right = <Row,>(c: BookCol<Row>) => (c.align ?? (c.num ? "right" : "left"));
 
-/** 종이에서의 열 너비(mm): 금액 열은 십억 자리까지 들어가게 23, 글 열은 화면 너비(rem)에 맞춰. grow 열은 남는 자리 */
-const paper = <Row,>(c: BookCol<Row>): number | null => (c.grow ? null : c.num ? 23 : Math.round((parseFloat(c.width ?? "") || 6.5) * 3.2));
+/** 종이에서의 열 너비(mm): 금액 열은 굵은 백억 자리(소계·합계)까지 들어가게 30, 글 열은 화면 너비(rem)에 맞춰. grow 열은 남는 자리 */
+const paper = <Row,>(c: BookCol<Row>): number | null => (c.grow ? null : c.num ? 30 : Math.round((parseFloat(c.width ?? "") || 6.5) * 3.2));
 const fixedWidth = <Row,>(cols: BookCol<Row>[]) => cols.filter((c) => !c.noPrint).reduce((s, c) => s + (paper(c) ?? 0), 0);
 /** 세로 종이(쓸 수 있는 너비 186mm)에 글 열 자리가 36mm 도 안 남으면 가로로 */
 export const needsLandscape = <Row,>(cols: BookCol<Row>[]) => fixedWidth(cols) > 150;
