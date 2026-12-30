@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { staffNavGroups } from "@/components/nav/navItems";
 import * as T from "./sectionTabs";
 
-const all = [T.PART_SECTIONS, T.PURCHASE_SECTIONS, T.RECEIVABLE_SECTIONS, T.HR_SECTIONS, T.BANK_SECTIONS, T.ACCOUNTING_SECTIONS, T.ASSET_SECTIONS, T.USER_SECTIONS, T.WORK_SECTIONS];
+const all = [T.PART_SECTIONS, T.PURCHASE_SECTIONS, T.RECEIVABLE_SECTIONS, T.HR_SECTIONS, T.BANK_SECTIONS, T.ACCOUNTING_SECTIONS, T.BOOKS_SECTIONS, T.ASSET_SECTIONS, T.USER_SECTIONS, T.WORK_SECTIONS];
 
 describe("구역 탭 목록", () => {
   it("한 화면 안에서 탭 값이 겹치지 않는다 (주소 ?tab= 으로 쓰인다)", () => {
