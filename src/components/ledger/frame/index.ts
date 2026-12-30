@@ -10,6 +10,8 @@
  *    </BookBar>
  *    <BookBar pick={pick} period="day" />              // 기준일 하나 (pick.to; pick.from 은 그 해 1월 1일)
  *    <BookBar pick={pick} period="none" needCompany /> // 기초 잔액: 사업자를 꼭 고른다
+ *    <BookBar pick={pick} branch={false} unknownCompany /> // 전표: 지점 칸 없이, 사업자에 「모르는 것」도
+ *    /books 밖(세무·마감)에서도 쓴다: 그 쪽의 탭 바꾸기도 tabParams 로 조건을 남긴다. pick.link 는 /books 로 가는 주소라 거기서는 쓰지 않는다.
  *    pick.args → RPC 의 p 에 펼친다. pick.link("account", { acc: "108" }) → 조건을 지닌 채 다른 탭으로 가는 주소 (<Link to=…>).
  *    화면만의 값(acc, q …)은 화면이 useSearchParams 로 주소에 적는다. 탭을 바꾸면 조회 조건만 남고 그 값은 지워진다.
  *

@@ -1,69 +1,90 @@
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { CheckCircle2, ChevronRight, Lock } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Note, Retry, Section } from "@/components/accounting/AccParts";
-import { FilterChips, SearchField, ShowMore } from "@/components/page/PageParts";
+import { BookBar, BookTable, Money, bookExcel, bookSheet, printBook, useBookPick, type BookCol } from "@/components/ledger/frame";
+import { FilterChips } from "@/components/page/PageParts";
+import { callRpc } from "@/lib/callRpc";
 import { lineAccount, type GlVoucher } from "@/lib/glAccounts";
-import { todayKst } from "@/lib/kstDate";
-import { plRange } from "@/lib/profitLoss";
 import { cn } from "@/lib/utils";
-import { companyOptions, FreshLine, md, MonthNav, Pick, won } from "./BooksParts";
-import { readPick, useAccounts, useFreshGl, useGlCheck, useGlList, useGlStatus, useKeepPick } from "./booksData";
+import { FreshLine, md, Pick, won } from "./BooksParts";
+import { useAccounts, useFreshGl, useGlCheck, useGlList, useGlStatus, type GlListResult } from "./booksData";
 
-/** 저장된 전표: 기록에서 저절로 만들어 두고, 마감한 달은 그대로 두며 뒤에 바뀐 만큼만 「정정」으로 적는다 */
+/**
+ * 저장된 전표: 기록에서 저절로 만들어 두고, 마감한 달은 그대로 두며 뒤에 바뀐 만큼만 「정정」으로 적는다.
+ * 조회 줄(사업자·기간·찾기·엑셀·인쇄)과 표는 회계 장부와 같은 틀이고, 고른 사업자·기간은 다른 탭과 장부에도 이어진다.
+ */
 export function VoucherBoard() {
-  const today = todayKst(), now = today.slice(0, 7);
+  const pick = useBookPick(), { from, to, company } = pick;
   const [params, setParams] = useSearchParams();
   const group = params.get("kind") === "adjust" ? "adjust" : "";
   const setGroup = (v: string) => setParams((p) => { const n = new URLSearchParams(p); if (v) n.set("kind", v); else n.delete("kind"); return n; }, { replace: true });
-  const [ym, setYm] = useState(now);
-  const [company, setCompany] = useState(readPick().company ?? "");
   const [source, setSource] = useState(""), [flag, setFlag] = useState(""), [q, setQ] = useState(""), [limit, setLimit] = useState(100);
-  useKeepPick(company, readPick().branch ?? "");
+  useEffect(() => setLimit(100), [from, to, company]);
   const fresh = useFreshGl(), { data: status } = useGlStatus(fresh.ready);
-  const [from, to] = plRange(ym, "month"), text = useDeferredValue(q.trim());
-  const { data, isLoading, error, refetch, isFetching } = useGlList({ from, to, company, source, flag, group, q: text, limit }, fresh.ready);
+  const text = useDeferredValue(q.trim());
+  const args = { from, to, company, source, flag, group, q: text };
+  const { data, isLoading, error, refetch, isFetching } = useGlList({ ...args, limit }, fresh.ready);
   const [open, setOpen] = useState<GlVoucher | null>(null);
   const reset = () => { setSource(""); setFlag(""); setQ(""); setLimit(100); if (group) setGroup(""); };
   const filtered = !!(source || flag || q || group);
-  const co = (id: string | null) => status?.companies.find((c) => c.id === id)?.name;
+  const companies = status?.companies;
+  const cols = useMemo((): BookCol<GlVoucher>[] => {
+    const co = (id: string | null) => companies?.find((c) => c.id === id)?.name ?? "사업자 모름";
+    return [
+      { key: "d", head: "날짜", width: "6.25rem", value: (v) => v.d, className: "tabular-nums", card: "sub" },
+      { key: "source", head: "종류", width: "8.5rem", value: (v) => (v.kind === "adjust" && v.source !== "정정" ? `${v.source} (정정)` : v.source), card: "sub",
+        cell: (v) => <span className="flex items-center gap-1.5"><span className="truncate">{v.source}</span>{v.kind === "adjust" && <Badge tone="sky">정정</Badge>}{v.frozen && <Lock className="h-3 w-3 shrink-0 text-muted-foreground" aria-label="잠긴 전표" />}</span> },
+      ...(company ? [] : [{ key: "company", head: "사업자", width: "9rem", value: (v) => co(v.company_id), card: "sub" } satisfies BookCol<GlVoucher>]),
+      { key: "what", head: "거래처·내용", grow: true, value: (v) => v.partner || v.memo || v.source },
+      { key: "flags", head: "확인할 것", width: "12rem", value: (v) => v.flags.join(" · "), card: "sub", cell: (v) => <span className="text-amber-700 dark:text-amber-300" title={v.flags.join(" · ") || undefined}>{v.flags.join(" · ")}</span> },
+      { key: "total", head: "금액", num: true, width: "8.5rem", value: (v) => (v.lines.length ? v.total : "모름"), cell: (v) => (v.lines.length ? <Money v={v.total} zero="0" tone="minus" /> : <span className="text-muted-foreground">모름</span>), foot: data?.total ?? null },
+    ];
+  }, [company, companies, data?.total]);
+  /** 엑셀에는 마감해서 잠긴 전표인지도 적는다 */
+  const sheetCols = useMemo((): BookCol<GlVoucher>[] => [...cols.slice(0, -1), { key: "lock", head: "잠금", value: (v) => (v.frozen ? "잠김" : "") }, cols[cols.length - 1]], [cols]);
+  const top = { title: "전표", company: pick.companyName, period: pick.periodText };
+  const sub = [group ? "정정" : source, flag === "*" ? "확인할 것만" : flag, text && `찾는 말 「${text}」`].filter(Boolean).join(" · ");
+  /** 내보낼 때는 보이는 100장이 아니라 조건에 맞는 전표를 모두 읽는다 */
+  const all = async () => {
+    if (!data) return null;
+    try { return data.rows.length >= data.n ? data : await callRpc<GlListResult>("gl_list", { p: { ...args, limit: Math.max(data.n, 100) } }); } catch (e) { toast.error(`전표를 다 읽지 못했어요. ${(e as Error).message}`); return null; }
+  };
+  const notes = (d: GlListResult) => [`${d.n.toLocaleString("ko-KR")}장 · ${won(d.total)}`, ...(d.hidden > 0 ? [`적은 사람의 급여 합계라 감춘 전표가 ${d.hidden}장 있어요.`] : []), "전표는 매출·매입·지출·통장 기록에서 저절로 만든 것이에요. 금액이 「모름」인 전표는 0원이 아니라 값을 알 수 없는 것이에요."];
+  const excel = async () => { const d = await all(); if (d) await bookExcel(`전표_${pick.companyName}_${from}_${to}`, [bookSheet("전표", { cols: sheetCols, rows: d.rows, footLabel: `합계 ${d.n.toLocaleString("ko-KR")}장` }, top), { name: "알아 둘 것", cells: [["알아 둘 것"], ...notes(d).map((n) => [n])], headRow: 0, numCols: [], widths: [90] }]); };
+  const print = () => void all().then((d) => { if (d) printBook({ ...top, sub: sub || undefined, cols, rows: d.rows, footLabel: `합계 ${d.n.toLocaleString("ko-KR")}장`, notes: notes(d) }); });
+  const can = !!data?.rows.length;
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <Note>전표는 매출·매입·지출·통장 기록에서 저절로 만들어져요. 직접 적거나 고칠 일은 없고, 틀렸으면 원래 화면에서 고치면 따라 바뀌어요.</Note>
-      <div className="grid gap-2 sm:grid-cols-3">
-        <MonthNav ym={ym} set={(v) => { setYm(v); setLimit(100); }} max={now} />
-        <Pick label="사업자" value={company} onChange={setCompany} options={companyOptions(status?.companies ?? [])} />
-        <SearchField value={q} onChange={setQ} placeholder="거래처·내용·금액" />
-      </div>
+      <BookBar pick={pick} branch={false} unknownCompany search={{ value: q, onChange: (v) => { setQ(v); setLimit(100); }, placeholder: "거래처·내용·금액" }} onExcel={can ? excel : undefined} onPrint={can ? print : undefined} />
       <FreshLine fresh={fresh} ranAt={status?.ran_at} />
       <Checks from={from} to={to} on={fresh.ready} />
-      {error ? <Retry busy={isFetching} onRetry={() => void refetch()}>{(error as Error).message}</Retry> : isLoading || !data ? <Skeleton className="h-80 rounded-3xl" /> : (
+      {data && (
         <section className="space-y-3">
           <FilterChips label="종류" value={group || source} onChange={(v) => { setLimit(100); if (v === "adjust") { setSource(""); setGroup("adjust"); } else { if (group) setGroup(""); setSource(v); } }}
             options={[{ value: "", label: "모두" }, ...data.sources.filter((s) => s.source !== "정정").map((s) => ({ value: s.source, label: s.source, count: s.n })), { value: "adjust", label: "정정", count: data.sources.find((s) => s.source === "정정")?.n ?? 0 }]} />
           {data.flags.length > 0 && <Pick label="확인할 것" value={flag} onChange={(v) => { setFlag(v); setLimit(100); }} className="sm:w-80" options={[{ value: "", label: "확인할 것도 모두" }, { value: "*", label: `확인할 것만 ${data.flags.reduce((n, f) => n + f.n, 0)}` }, ...data.flags.map((f) => ({ value: f.label, label: `${f.label} ${f.n}` }))]} />}
           <div className="flex items-center justify-between gap-2 text-sm"><p aria-live="polite">{data.n.toLocaleString("ko-KR")}장 · {won(data.total)}</p>{filtered && <Button variant="ghost" size="sm" className="h-10" onClick={reset}>전체 초기화</Button>}</div>
           {data.hidden > 0 && <Note>적은 사람의 급여 합계라 감춘 전표가 {data.hidden}장 있어요.</Note>}
-          {!data.rows.length ? <p className="rounded-3xl border bg-card py-10 text-center text-sm text-muted-foreground">{filtered ? "맞는 전표가 없어요." : to < (status?.start_on ?? "") ? "장부를 시작하기 전 달이에요." : "이 달에는 아직 전표가 없어요."}</p> : (
-            <ul className={cn("divide-y rounded-3xl border bg-card", isFetching && "opacity-70")}>{data.rows.map((v) => (
-              <li key={v.id}><button type="button" onClick={() => setOpen(v)} className="flex min-h-16 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-muted/40">
-                <span className="min-w-0 flex-1">
-                  <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground tabular-nums">{md(v.d)} · {v.source}{v.kind === "adjust" && <Badge tone="sky">정정</Badge>}{v.frozen && <Lock className="h-3 w-3" aria-label="잠긴 전표" />}{!company && <span className="max-w-[9rem] truncate">· {co(v.company_id) ?? "사업자 모름"}</span>}</span>
-                  <span className="block truncate font-medium">{v.partner || v.memo || v.source}</span>
-                  {v.flags.length > 0 && <span className="block truncate text-xs text-amber-700 dark:text-amber-300">{v.flags.join(" · ")}</span>}
-                </span>
-                <span className="shrink-0 font-semibold tabular-nums">{v.lines.length ? won(v.total) : "모름"}</span>
-                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-              </button></li>
-            ))}</ul>
-          )}
-          <ShowMore shown={data.rows.length} total={data.n} onMore={() => setLimit((l) => l + 100)} />
         </section>
       )}
-      <VoucherDialog v={open} company={open ? co(open.company_id) : undefined} onClose={() => setOpen(null)} />
+      <BookTable<GlVoucher> label="전표" cols={cols} rows={data?.rows} rowKey={(v) => v.id} loading={isLoading || !data} fetching={isFetching} error={error as Error | null} onRetry={() => void refetch()}
+        footLabel={data ? `합계 ${data.n.toLocaleString("ko-KR")}장` : undefined} total={data?.n} onMore={() => setLimit((l) => l + 100)} onOpen={setOpen} current={open?.id}
+        empty={filtered ? "맞는 전표가 없어요." : to < (status?.start_on ?? "") ? "장부를 시작하기 전 기간이에요." : "이 기간에는 아직 전표가 없어요."}
+        renderCard={(v) => <>
+          <span className="min-w-0 flex-1">
+            <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground tabular-nums">{md(v.d)} · {v.source}{v.kind === "adjust" && <Badge tone="sky">정정</Badge>}{v.frozen && <Lock className="h-3 w-3" aria-label="잠긴 전표" />}{!company && <span className="max-w-[9rem] truncate">· {companies?.find((c) => c.id === v.company_id)?.name ?? "사업자 모름"}</span>}</span>
+            <span className="block truncate font-medium">{v.partner || v.memo || v.source}</span>
+            {v.flags.length > 0 && <span className="block truncate text-xs text-amber-700 dark:text-amber-300">{v.flags.join(" · ")}</span>}
+          </span>
+          <span className="shrink-0 font-semibold tabular-nums">{v.lines.length ? won(v.total) : "모름"}</span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+        </>} />
+      <VoucherDialog v={open} company={open ? companies?.find((c) => c.id === open.company_id)?.name : undefined} onClose={() => setOpen(null)} />
     </div>
   );
 }

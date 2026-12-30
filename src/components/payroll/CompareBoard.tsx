@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import { ChevronRight, ClipboardPaste } from "lucide-react";
 import { toast } from "sonner";
+import { BookTable, money, printBook, type BookCol } from "@/components/ledger/frame";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -10,15 +11,36 @@ import { Textarea } from "@/components/ui/textarea";
 import { COMPARE_ITEMS, compareFull, compareSlip, compareSummary, monthLabel, monthShort, oursOf, readCompareTable, shiftMonth, signed, type Amounts, type PayMonth, type Slip } from "@/lib/payroll";
 import { cn } from "@/lib/utils";
 import { Card, Chip, Field, Note, PayDialog, Won, WonInput } from "./PayParts";
+import { forPaper } from "./paper";
+import { Amt, TableTools } from "./PayTables";
 import { useCall, usePayMonth } from "./payrollData";
 
 export function CompareBoard({ m, company, month }: { m: PayMonth | undefined; company: string; month: string }) {
   const { data: before } = usePayMonth(company, shiftMonth(month, -1));
-  const [open, setOpen] = useState<string | null>(null), [paste, setPaste] = useState(false);
+  const [open, setOpen] = useState<string | null>(null), [paste, setPaste] = useState(false), log = useCall("log_payroll_export");
   if (!m) return <Skeleton className="h-80 rounded-3xl" />;
   if (!m.run) return <Card><h2 className="text-lg font-bold">{monthLabel(month)}은 아직 계산하기 전이에요</h2><p className="mt-1 text-[15px] text-muted-foreground">급여대장에서 계산한 뒤에 세무사 금액과 맞춰 봐요.</p></Card>;
   const side = [...(before?.run ? [{ month: before.month, sum: compareSummary(before.slips) }] : []), { month, sum: compareSummary(m.slips) }], slip = m.slips.find((s) => s.id === open);
   const good = side.length === 2 && side.every((x) => x.sum.ok);
+  const state = (s: Slip) => { const off = compareSlip(s).filter((x) => x.diff !== 0).length; return !s.compare ? "안 넣음" : off ? `다름 ${off}` : compareFull(s) ? "같음" : "합계 안 넣음"; };
+  const theirs = (s: Slip) => s.compare?.amounts.net ?? null;   // 세무사 줄 돈을 안 적었으면 모름(null). 0 으로 치지 않는다
+  const offText = (s: Slip) => compareSlip(s).filter((x) => x.diff !== 0).map((x) => `${x.label} ${x.diff > 0 ? "+" : ""}${money(x.diff)}`).join(", ");
+  const cols: BookCol<Slip>[] = [
+    { key: "name", head: "이름", grow: true, value: (s) => s.emp_name, cell: (s) => { const off = compareSlip(s).filter((x) => x.diff !== 0);
+      return <span className="flex items-center gap-1.5 overflow-hidden"><span className="shrink-0 font-semibold">{s.emp_name}</span>{!s.compare ? <Chip>안 넣음</Chip> : off.length ? <Chip tone={s.compare.reason ? "gray" : "amber"}>다름 {off.length}</Chip> : compareFull(s) ? <Chip tone="green">같음</Chip> : <Chip>합계 안 넣음</Chip>}</span>; } },
+    { key: "state", head: "맞춰 본 결과", width: "6rem", value: state },
+    { key: "off", head: "다른 칸 (세무사 − 전산)", width: "15rem", value: offText, cell: (s) => <span className="text-muted-foreground" title={offText(s) || undefined}>{offText(s)}</span> },
+    { key: "ours", head: "전산 줄 돈", num: true, width: "7rem", value: (s) => s.net },
+    { key: "theirs", head: "세무사 줄 돈", num: true, width: "7rem", value: theirs, cell: (s) => <Amt v={theirs(s)} unknown="안 넣음" /> },
+    { key: "diff", head: "차이", num: true, width: "6.5rem", value: (s) => (theirs(s) == null ? null : theirs(s)! - s.net), cell: (s) => <Amt v={theirs(s) == null ? null : theirs(s)! - s.net} tone="sign" /> },
+    { key: "why", head: "까닭", width: "10rem", value: (s) => s.compare?.reason ?? "" },
+  ];
+  const shownCols = cols.filter((c) => c.key !== "state");
+  const print = async () => {
+    try { await log.mutateAsync({ p_run: m.run!.id, p_what: "세무사와 맞춰 보기 인쇄" }); } catch { return; }
+    printBook({ title: "세무사 급여대장과 맞춰 보기", company: m.company?.name, period: monthLabel(month), sub: `${m.slips.length}명 가운데 ${compareSummary(m.slips).filled}명 넣음`, landscape: true, cols: forPaper(cols, 1.25, { state: "8.5rem" }), rows: m.slips,
+      notes: ["「세무사 줄 돈」과 「차이」가 빈칸이면 세무사 금액을 아직 안 넣은 거예요.", "실제로 줄 돈(차인지급액)이나 지급·공제 합계까지 넣어야 「같음」이 돼요."] });
+  };
   return (
     <div className="space-y-4">
       <Card>
@@ -30,19 +52,19 @@ export function CompareBoard({ m, company, month }: { m: PayMonth | undefined; c
         {side.some((x) => x.sum.filled > 0 && x.sum.full < x.sum.filled) && <Note className="mt-3">실제로 줄 돈(차인지급액)이나 지급·공제 합계까지 넣어야 「같음」이 돼요. 소득세만 옮겨 적은 것은 맞춰 본 것이 아니에요.</Note>}
         {m.can && <Button className="mt-4 h-12 w-full gap-2 rounded-2xl text-base font-bold sm:w-auto sm:px-6" onClick={() => setPaste(true)}><ClipboardPaste className="h-5 w-5" />세무사 엑셀 붙여 넣기</Button>}
       </Card>
-      <Card className="px-2 pb-2 sm:px-2">
-        <h3 className="px-3 pb-1 text-[17px] font-bold">{monthShort(month)} 사람마다</h3>
-        <ul>{m.slips.map((s) => {
-          const c = compareSlip(s), off = c.filter((x) => x.diff !== 0);
-          return (
-            <li key={s.id}><button type="button" onClick={() => setOpen(s.id)} className="flex min-h-14 w-full items-center gap-3 rounded-2xl px-3 py-2 text-left hover:bg-foreground/[0.04]">
+      <section className="min-w-0 space-y-2" aria-label="사람마다">
+        <div className="flex items-center gap-2"><h3 className="min-w-0 flex-1 text-[17px] font-bold">{monthShort(month)} 사람마다</h3><TableTools onPrint={() => void print()} busy={log.isPending} /></div>
+        <BookTable<Slip> label="세무사와 맞춰 보기" cols={shownCols} rows={m.slips} rowKey={(s) => s.id} onOpen={(s) => setOpen(s.id)} current={open} maxHeight="none"
+          renderCard={(s) => {
+            const off = compareSlip(s).filter((x) => x.diff !== 0);
+            return (<>
               <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold">{s.emp_name}{!s.compare ? <Chip>안 넣음</Chip> : off.length ? <Chip tone={s.compare.reason ? "gray" : "amber"}>다름 {off.length}</Chip> : compareFull(s) ? <Chip tone="green">같음</Chip> : <Chip>합계 안 넣음</Chip>}</span>
                 {off.length > 0 && <span className="mt-0.5 block text-[13px] leading-snug text-muted-foreground">{off.slice(0, 3).map((x, i) => <span key={x.key}>{i > 0 && ", "}{x.label} <Won n={x.diff} sign={signed} /></span>)}{off.length > 3 && ` 외 ${off.length - 3}`}</span>}
                 {s.compare?.reason && <span className="mt-0.5 block text-[13px] text-muted-foreground">까닭: {s.compare.reason}</span>}</span>
-              <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" /></button></li>
-          );
-        })}</ul>
-      </Card>
+              <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+            </>);
+          }} />
+      </section>
       {slip && <OneDialog key={slip.id} m={m} s={slip} onClose={() => setOpen(null)} />}
       {paste && <PasteDialog m={m} onClose={() => setPaste(false)} />}
     </div>

@@ -2,27 +2,46 @@
 import { useState } from "react";
 import { ChevronRight, Download, FileText } from "lucide-react";
 import { toast } from "sonner";
+import { BookTable, printBook, type BookCol } from "@/components/ledger/frame";
 import { MoreMenu } from "@/components/page/MoreMenu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { todayKst } from "@/lib/kstDate";
 import { dayText, ledgerRows, monthLabel, monthShort, signed, totalRows, type PayMonth, type Remit } from "@/lib/payroll";
+import { REMIT_TO as TO, remitAmount as amount, remitDiff, remitFoot, remitState } from "@/lib/payViews";
 import { cn } from "@/lib/utils";
 import { Card, Chip, Field, Note, PayDialog, Tile, Won, WonInput } from "./PayParts";
+import { forPaper } from "./paper";
+import { Amt, PayStrip, TableTools } from "./PayTables";
 import { saveXlsx, useCall } from "./payrollData";
 
-const daysUntil = (d: string, today: string) => Math.round((Date.parse(d) - Date.parse(today)) / 86_400_000);
-const amount = (r: Remit) => r.billed ?? r.employee_part + r.company_part;
-const TO: Record<string, string> = { 소득세: "홈택스", 지방소득세: "위택스", 국민연금: "공단 고지서", 건강보험: "공단 고지서", 고용보험: "공단 고지서", 산재보험: "공단 고지서" };
-
-export function RemitBoard({ m, month }: { m: PayMonth | undefined; month: string }) {
+export function RemitBoard({ m, company, month }: { m: PayMonth | undefined; company: string; month: string }) {
   const [open, setOpen] = useState<string | null>(null), log = useCall("log_payroll_export"), today = todayKst();
   if (!m) return <Skeleton className="h-80 rounded-3xl" />;
   const run = m.run, done = run?.status === "확정", left = m.remits.filter((r) => !r.paid_on), row = m.remits.find((r) => r.id === open);
   const save = async (what: string, file: string, sheets: () => Record<string, (string | number)[][]>) => { try { await log.mutateAsync({ p_run: run!.id, p_what: what }); } catch { return; } await saveXlsx(`${file}_${m.company!.name}_${month}.xlsx`, sheets()); };
+  const foot = remitFoot(m.remits);
+  const cols: BookCol<Remit>[] = [
+    { key: "kind", head: "낼 것", grow: true, value: (r) => r.kind, cell: (r) => { const d = remitDiff(r); return <span className="flex items-center gap-1.5 overflow-hidden"><span className="shrink-0 font-semibold">{r.kind}</span>{!!d && <Chip tone={r.diff_note ? "gray" : "amber"}>고지서와 다름</Chip>}</span>; } },
+    { key: "base", head: "몇 월분", width: "4.5rem", value: (r) => `${monthShort(r.base_month)}분` },
+    { key: "to", head: "내는 곳", width: "6.5rem", value: (r) => TO[r.kind] ?? "" },
+    { key: "due", head: "기한", width: "6.25rem", value: (r) => `${dayText(r.due_on)}까지` },
+    { key: "state", head: "상태", width: "7.5rem", value: (r) => remitState(r, today).text, cell: (r) => { const x = remitState(r, today); return <Chip tone={x.tone}>{x.text}</Chip>; } },
+    { key: "emp", head: "직원 몫 (뗀 돈)", num: true, width: "7.25rem", value: (r) => r.employee_part, foot: foot.employee },
+    { key: "co", head: "회사 몫", num: true, width: "6.75rem", value: (r) => r.company_part, foot: foot.company },
+    { key: "diff", head: "고지서와 차이", num: true, width: "6.5rem", value: (r) => remitDiff(r), cell: (r) => <Amt v={remitDiff(r)} tone="sign" />, card: "hide" },
+    { key: "amt", head: "낼 돈", num: true, width: "6.75rem", value: (r) => amount(r), foot: foot.amount, cell: (r) => <Amt v={amount(r)} className={cn("font-bold", r.paid_on && "text-muted-foreground")} /> },
+  ];
+  // 낼 돈 표도 급여 자료라 뽑기 전에 기록을 남긴다
+  const print = async () => {
+    try { await log.mutateAsync({ p_run: run!.id, p_what: "세금·보험 낼 돈 인쇄" }); } catch { return; }
+    printBook({ title: "세금·보험 낼 돈", company: m.company?.name, period: monthLabel(month), sub: left.length ? `${left.length}가지 남음` : "다 냈어요", cols: forPaper(cols, 1.25, { due: "10.5rem" }), rows: m.remits, landscape: true,
+      notes: ["신고와 납부는 홈택스·위택스·은행에서 해요. 보험료는 공단 고지서 금액이 맞고, 차이는 다음 달 급여나 정산에서 맞춰요.", "「고지서와 차이」가 빈칸이면 고지서 금액을 아직 안 적은 거예요.", ...m.remits.filter((r) => r.diff_note).map((r) => `${r.kind} 다른 까닭: ${r.diff_note}`)] });
+  };
   return (
     <div className="space-y-4">
+      <PayStrip m={m} company={company} month={month} here="remits" />
       <Card>
         <div className="flex items-start gap-2"><div className="min-w-0 flex-1"><h2 className="text-lg font-bold">세무사에게 넘길 자료</h2>
           <p className="mt-1 text-[15px] leading-relaxed text-muted-foreground [word-break:keep-all]">{done ? `${monthLabel(month)} 급여의 합계예요. 이름이 없는 파일이라 메신저로 보내도 괜찮아요.` : "금액을 확정하면 여기서 합계 엑셀을 받을 수 있어요."}</p></div>
@@ -32,19 +51,18 @@ export function RemitBoard({ m, month }: { m: PayMonth | undefined; month: strin
       </Card>
 
       {m.remits.length > 0 && (
-        <Card className="px-2 pb-2 sm:px-2">
-          <h2 className="px-3 text-[17px] font-bold">낼 돈 {left.length ? <span className="text-sm font-semibold text-muted-foreground">{left.length}가지 남음</span> : <Chip tone="green">다 냈어요</Chip>}</h2>
-          <ul className="mt-1">{m.remits.map((r) => {
-            const d = daysUntil(r.due_on, today), diff = r.billed == null ? 0 : r.billed - r.employee_part - r.company_part;
-            return (
-              <li key={r.id}><button type="button" onClick={() => setOpen(r.id)} className="flex min-h-16 w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-foreground/[0.04]">
-                <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold">{r.kind}{r.paid_on ? <Chip tone="green">{dayText(r.paid_on)} 냄</Chip> : <Chip tone={d < 0 ? "red" : d <= 7 ? "amber" : "gray"}>{d < 0 ? `${-d}일 지남` : d === 0 ? "오늘까지" : `${dayText(r.due_on)}까지`}</Chip>}{diff !== 0 && <Chip tone={r.diff_note ? "gray" : "amber"}>고지서와 다름</Chip>}</span>
+        <section className="min-w-0 space-y-2" aria-label="낼 돈">
+          <div className="flex items-center gap-2"><h2 className="min-w-0 flex-1 text-[17px] font-bold">낼 돈 {left.length ? <span className="text-sm font-semibold text-muted-foreground">{left.length}가지 남음</span> : <Chip tone="green">다 냈어요</Chip>}</h2>
+            {run && <TableTools onPrint={() => void print()} busy={log.isPending} />}</div>
+          <BookTable<Remit> label="세금·보험 낼 돈" cols={cols.filter((c) => c.key !== "due")} rows={m.remits} rowKey={(r) => r.id} onOpen={(r) => setOpen(r.id)} current={open} maxHeight="none"
+            renderCard={(r) => { const x = remitState(r, today), d = remitDiff(r); return (
+              <>
+                <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold">{r.kind}<Chip tone={x.tone}>{x.text}</Chip>{!!d && <Chip tone={r.diff_note ? "gray" : "amber"}>고지서와 다름</Chip>}</span>
                   <span className="mt-0.5 block text-[13px] text-muted-foreground">{monthShort(r.base_month)}분 · {TO[r.kind]}</span></span>
                 <Won n={amount(r)} className={cn("shrink-0 text-[15px] font-bold", r.paid_on && "text-muted-foreground")} /><ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-              </button></li>
-            );
-          })}</ul>
-        </Card>
+              </>
+            ); }} />
+        </section>
       )}
       <Note>신고와 납부는 홈택스·위택스·은행에서 해요. 여기서는 낼 돈을 미리 알려 주고, 낸 날만 적어요. 보험료는 공단 고지서 금액이 맞고, 차이는 다음 달 급여나 정산에서 맞춰요.</Note>
       {row && <RemitDialog r={row} can={m.can} onClose={() => setOpen(null)} />}

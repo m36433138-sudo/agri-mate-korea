@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { callRpc } from "@/lib/callRpc";
@@ -52,10 +51,7 @@ export function useGlSave<A extends Record<string, unknown>, R = unknown>(name: 
     onSettled: () => void qc.invalidateQueries({ queryKey: GL_KEY }),
   });
 }
-/** 지난번에 보던 사업자·지점 (이 기기에만) */
+/** 지난번에 보던 사업자·지점 (이 기기에만). 적는 쪽은 조회 줄(useBookPick)이다 */
 const PICK = "gl.pick";
 export const readPick = (): { company?: string; branch?: string } => { try { return JSON.parse(sessionStorage.getItem(PICK) ?? "{}"); } catch { return {}; } };
-export function useKeepPick(company: string, branch: string) {
-  useEffect(() => { try { sessionStorage.setItem(PICK, JSON.stringify({ company, branch })); } catch { /* 저장이 막혀도 그대로 */ } }, [company, branch]);
-}
 export const whenText = (t: string | null | undefined) => (t ? new Date(t).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }) : "아직");
