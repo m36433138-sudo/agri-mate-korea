@@ -193,9 +193,11 @@ BEGIN
     IF _as > (now() AT TIME ZONE 'Asia/Seoul')::date THEN RAISE EXCEPTION '기준일이 오늘보다 뒤예요'; END IF;
     IF _sd <> _sc THEN RAISE EXCEPTION '차변 합(%)과 대변 합(%)이 달라요. 맞춘 뒤에 저장해 주세요', _sd, _sc USING HINT = 'gl_unbalanced'; END IF;
   END IF;
-  -- 마감한 기간 안의 날짜를 기준일로 두거나, 그런 기준일을 옮기거나 지우면 굳은 달의 장부가 달라진다
+  -- 마감한 기간 안의 날짜를 기준일로 두거나, 그런 기준일의 잔액을 고치거나 옮기거나 지우면 굳은 달의 한가운데가 달라진다.
+  -- 장부 시작일 하루 전이나 마감 뒤의 날짜는 받는다: 세무사 자료를 늦게 받아도 달을 다시 열지 않고 넣을 수 있다
+  PERFORM 1 FROM public.ledger_settings s WHERE s.id = 1 FOR SHARE;
   IF public._is_closed_date(_as) THEN PERFORM public._close_refuse(_as, '기초 잔액은'); END IF;
-  IF _o.as_of IS DISTINCT FROM _as AND public._is_closed_date(_o.as_of) THEN PERFORM public._close_refuse(_o.as_of, '기초 잔액은'); END IF;
+  IF public._is_closed_date(_o.as_of) THEN PERFORM public._close_refuse(_o.as_of, '기초 잔액은'); END IF;
   _was := CASE WHEN _o.company_id IS NULL THEN NULL ELSE jsonb_build_object('as_of', _o.as_of, 'lines', _o.lines) END;
   INSERT INTO public.gl_openings (company_id, as_of, lines, rev, saved_by, saved_by_name, saved_at) VALUES (_co, _as, _lines, 1, auth.uid(), _who, now())
     ON CONFLICT (company_id) DO UPDATE SET as_of = excluded.as_of, lines = excluded.lines, rev = public.gl_openings.rev + 1, saved_by = excluded.saved_by, saved_by_name = excluded.saved_by_name, saved_at = excluded.saved_at;
@@ -224,9 +226,11 @@ BEGIN
 END $$;
 /* 올리거나 승인하기 전에: 날짜와 꺼 둔 계정 */
 CREATE OR REPLACE FUNCTION public._gl_manual_ready(p_d date, p_lines jsonb) RETURNS void
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO '' AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
 DECLARE _off text;
 BEGIN
+  -- 월마감과 동시에 눌러도 마감한 달에 전표가 끼어들지 않게, 마감 설정 줄을 잡고 나서 본다
+  PERFORM 1 FROM public.ledger_settings s WHERE s.id = 1 FOR SHARE;
   IF p_d < public.ledger_switch_date() THEN RAISE EXCEPTION '장부 시작일(%) 전 날짜에는 전표를 적을 수 없어요', to_char(public.ledger_switch_date(), 'YYYY-MM-DD') USING HINT = 'gl_before_start'; END IF;
   IF public._is_closed_date(p_d) THEN PERFORM public._close_refuse(p_d, '전표는'); END IF;
   SELECT string_agg(a.code || ' ' || a.name, ', ') INTO _off FROM public.gl_accounts a WHERE NOT a.is_active AND p_lines @> jsonb_build_array(jsonb_build_object('k', 'acc:' || a.code));
