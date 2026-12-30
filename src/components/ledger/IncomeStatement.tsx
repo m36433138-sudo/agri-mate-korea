@@ -30,7 +30,7 @@ export function IncomeStatement() {
     if (!cur.data || !chart || !sums.data || !acc.data) return null;
     const cost = costState(sums.data, acc.data, cur.data, pick.today, who);
     const old = view === "sum" && was.data && wasSums.data ? costState(wasSums.data, acc.data, was.data, pick.today, who) : null;
-    return buildIs(cur.data, chart, { was: view === "sum" ? was.data ?? null : null, costUnknown: cost.unknown, wasCostUnknown: !!old?.unknown, partial: cost.partial });
+    return buildIs(cur.data, chart, { was: view === "sum" ? was.data ?? null : null, costUnknown: cost.unknown, wasCostUnknown: !!old?.unknown, partial: cost.partial, branch: who.branch });
   }, [cur.data, was.data, chart, sums.data, wasSums.data, acc.data, pick.today, who, view]);
   const months = useMemo(() => monthsOf(pick.from, pick.to), [pick.from, pick.to]);
   const monthRows = useMemo(() => (view === "month" && is && byMonth.data && chart && sums.data && acc.data ? isMonthRows(is, buildIsMonths(byMonth.data, chart, months, monthCostUnknown(sums.data, acc.data))) : undefined), [view, is, byMonth.data, chart, sums.data, acc.data, months]);

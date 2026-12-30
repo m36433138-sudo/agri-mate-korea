@@ -21,7 +21,7 @@ export function BalanceSheet() {
   const bs = useMemo(() => {
     if (!cur.data || !chart) return null;
     const cost = sums.data && acc.data ? costState(sums.data, acc.data, cur.data, pick.today, { company: !!pick.company && pick.company !== "none", branch: !!pick.branch }) : null;
-    return buildBs(cur.data, chart, { was: was.data ?? null, costUnknown: !!cost && (cost.unknown || cost.partial) });
+    return buildBs(cur.data, chart, { was: was.data ?? null, costUnknown: !!cost && (cost.unknown || cost.partial), branch: !!pick.branch && pick.branch !== "none" });
   }, [cur.data, was.data, chart, sums.data, acc.data, pick.today, pick.company, pick.branch]);
   const rows = useMemo(() => (bs ? bsRows(bs) : undefined), [bs]);
   const cols = useMemo(() => statementCols(`${dot(on)} 현재`, bs?.wasOn ? `${dot(bs.wasOn)} (지난해 말)` : was.data ? "지난해 말" : null), [on, bs?.wasOn, was.data]);

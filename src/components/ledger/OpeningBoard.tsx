@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ClipboardPaste, Plus, Trash2 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Note, Retry, Warn } from "@/components/accounting/AccParts";
 import { MoneyInput } from "@/components/bank/BankParts";
-import { whenText } from "@/components/books/booksData";
+import { GL_KEY, whenText } from "@/components/books/booksData";
 import { AccountPick, BookBar, Money, PartnerPick, parseMoney, useBookPick, useChart, useOpening, useOpeningSave } from "@/components/ledger/frame";
 import type { Chart } from "@/lib/chart";
-import type { OpeningLine } from "@/lib/ledgerBooks";
+import { callRpc } from "@/lib/callRpc";
+import type { BookLog, OpeningLine } from "@/lib/ledgerBooks";
 import { addDays, dayText, openingByClass, openingPayload, openingProblems, openingTotals } from "@/lib/statements";
 import { cn } from "@/lib/utils";
 import { TrialImportDialog } from "./statements/TrialImportDialog";
@@ -56,18 +58,23 @@ export function OpeningBoard() {
   }, [dirty]);
 
   const lines = useMemo(() => rows.map(toLine), [rows]), totals = openingTotals(lines);
-  const problems = useMemo(() => (chart ? openingProblems(lines, chart, asOf || null, pick.startOn) : []), [lines, chart, asOf, pick.startOn]);
+  const startOn = data?.start_on ?? pick.startOn;
+  const problems = useMemo(() => (chart ? openingProblems(lines, chart, asOf || null, startOn) : []), [lines, chart, asOf, startOn]);
   const blocks = problems.filter((p) => p.block), bad = new Set(blocks.flatMap((p) => p.rows ?? []));
   const classes = useMemo(() => (chart ? openingByClass(lines, chart).filter((c) => c.n) : []), [lines, chart]);
   const set = (id: number, patch: Partial<Row>) => setRows((l) => l.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   const addRow = () => setRows((l) => [...l, blank(seq.current++)]);
-  const firstDay = pick.startOn ? addDays(pick.startOn, -1) : null;
+  const firstDay = startOn ? addDays(startOn, -1) : null;
   const submit = async () => {
     if (!chart || !data || blocks.length || save.isPending) return;
     try {
       await save.mutateAsync({ p: { company_id: company, rev: data.rev, as_of: asOf, lines: openingPayload(lines, chart) } });
       toast.success("기초 잔액을 저장했어요. 장부와 재무제표에 바로 들어가요.");
     } catch (e) { toast.error((e as Error).message); }
+  };
+  const clear = async () => {
+    if (!data?.as_of || save.isPending || !window.confirm("저장된 기초 잔액을 모두 비울까요? 장부와 재무제표의 잔액에서 빠져요.")) return;
+    try { await save.mutateAsync({ p: { company_id: company, rev: data.rev, as_of: data.as_of, lines: [] } }); toast.success("기초 잔액을 비웠어요."); } catch (e) { toast.error((e as Error).message); }
   };
   const discard = () => { if (!data || !chart) return; try { sessionStorage.removeItem(DRAFT(company)); } catch { /* 그대로 */ } fill(data.as_of ?? "", data.lines.map((l) => ({ code: chart.codeOf(l.k), p: l.p ?? "", dr: fmt(l.dr), cr: fmt(l.cr) }))); setRestored(false); };
   const focusCell = (id: number, col: number) => requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-open-cell="${id}-${col}"] input, input[data-open-cell="${id}-${col}"]`)?.focus());
@@ -130,9 +137,11 @@ export function OpeningBoard() {
             {canWrite && (
               <div className="sticky bottom-[calc(4.5rem+var(--sab))] z-10 flex flex-wrap items-center gap-2 rounded-2xl border bg-card/95 p-2 shadow-sm backdrop-blur md:bottom-3">
                 <span className="min-w-0 flex-1 px-1 text-sm text-muted-foreground [word-break:keep-all]">{!dirty ? "바뀐 것이 없어요." : blocks.length ? blocks[0].text : "저장하면 장부와 재무제표에 바로 들어가요."}</span>
+                {data.as_of && !dirty && <Button type="button" variant="ghost" className="h-11 rounded-xl text-muted-foreground" disabled={save.isPending} onClick={() => void clear()}>모두 비우기</Button>}
                 <Button type="button" className="h-11 rounded-xl px-5" disabled={!dirty || blocks.length > 0 || save.isPending} onClick={() => void submit()}>{save.isPending ? "저장하는 중" : "저장"}</Button>
               </div>
             )}
+            <History company={company} rev={data.rev} />
             {importing && <TrialImportDialog chart={chart as Chart} hasLines={totals.n > 0} onClose={() => setImporting(false)} onApply={(l, d) => { fill(asOf || d || "", l.map((x) => ({ code: chart.codeOf(x.k), p: "", dr: fmt(x.dr), cr: fmt(x.cr) }))); setImporting(false); toast.success(`${l.length}줄을 채웠어요. 확인한 뒤 「저장」을 눌러 주세요.`); }} />}
           </>
         )}
@@ -140,6 +149,18 @@ export function OpeningBoard() {
   );
 }
 
+/** 누가 언제 바꿨는지 (gl_book_history). 금액은 적지 않고 줄 수와 날짜만 */
+function History({ company, rev }: { company: string; rev: number }) {
+  const log = useQuery({ queryKey: [...GL_KEY, "gl_book_history", "opening", company, rev], enabled: rev > 0, staleTime: 60_000, queryFn: () => callRpc<BookLog[]>("gl_book_history", { p: { what: "opening", ref: company, limit: 20 } }) });
+  if (!log.data?.length) return null;
+  const n = (v: unknown) => (Array.isArray((v as { lines?: unknown[] } | null)?.lines) ? (v as { lines: unknown[] }).lines.length : 0), day = (v: unknown) => (v as { as_of?: string | null } | null)?.as_of ?? null;
+  return (
+    <details className="rounded-2xl border bg-card px-4 text-sm">
+      <summary className="flex min-h-11 cursor-pointer items-center text-muted-foreground">바꾼 기록 {log.data.length}번</summary>
+      <ul className="space-y-1 pb-3 text-xs text-muted-foreground">{log.data.map((l) => <li key={l.id}>{whenText(l.at)} {l.actor_name ?? "누군가"}: {n(l.now) ? `${day(l.now) ? `${dayText(day(l.now)!)} 기준 ` : ""}${n(l.now)}줄로 저장` : "비움"}{n(l.was) ? ` (전에는 ${n(l.was)}줄)` : ""}</li>)}</ul>
+    </details>
+  );
+}
 function Amount({ id, label, value, onChange, onEnter, disabled }: { id: string; label: string; value: string; onChange: (v: string) => void; onEnter: () => void; disabled?: boolean }) {
   return <div data-open-cell={id} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter(); } }}><MoneyInput label={label} value={value} onChange={onChange} disabled={disabled} placeholder="" className="h-11 rounded-xl md:h-9 md:rounded-none md:border-0 md:text-[13px] md:shadow-none md:focus-visible:ring-0 md:focus-visible:bg-primary/[0.06] md:focus-visible:[box-shadow:inset_0_0_0_2px_hsl(var(--ring))]" /></div>;
 }

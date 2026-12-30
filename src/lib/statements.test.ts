@@ -56,7 +56,12 @@ describe("재무상태표", () => {
     expect(bs.misses[0].text).toContain("2026년 12월 1일부터");
     expect(bsRows(bs).filter((r) => r.kind === "total").every((r) => r.tag === "확정 아님")).toBe(true);
     const some = buildBs(bal(move, { openings: [{ company_id: "c1", name: "법인가(주)", as_of: "2026-11-30" }, { company_id: "c2", name: "개인가", as_of: "2027-06-30" }] }), chart);
-    expect(some.misses[0].text).toContain("개인가의 기초 잔액이 아직 없어요");
+    expect(some.misses[0]).toMatchObject({ key: "opening_later" });
+    expect(some.misses[0].text).toContain("개인가(2027년 6월 30일)의 기초 잔액은 이 날짜보다 뒤");
+    const two = buildBs(bal(move, { openings: [{ company_id: "c1", name: "법인가(주)", as_of: "2026-11-30" }, { company_id: "c2", name: "개인가", as_of: null }] }), chart);
+    expect(two.misses[0].text).toContain("개인가의 기초 잔액이 아직 없어요");
+    const br = buildBs(bal(move), chart, { branch: true });
+    expect([br.final, br.misses[0].key]).toEqual([false, "branch"]);
   });
   it("원가를 모르면 당기순이익을 확정으로 적지 않고, 확인은 그대로 셈한다", () => {
     const bs = buildBs(cur, chart, { costUnknown: true }), rows = bsRows(bs);

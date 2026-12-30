@@ -67,10 +67,12 @@ export function plOpenMode(b: Pick<Balances, "to" | "openings">, from: string): 
   const used = b.openings.filter((o) => !!o.as_of && o.as_of <= b.to).map((o) => o.as_of! >= from);
   return used.length && used.every(Boolean) ? "year" : used.some(Boolean) ? "mixed" : "before";
 }
-function commonMisses(b: Balances, on: string, loose: Loose[], out: Miss[]) {
-  const miss = openingMissing(b, on), names = miss.map((o) => o.name).join(", ");
-  if (miss.length && miss.length === b.openings.length) out.push({ key: "opening", tone: "warn", to: "/books?tab=opening", text: `기초 잔액을 아직 넣지 않았어요. ${dayText(b.start_on)}부터 전산에 적힌 거래만 더한 숫자라, 그 전부터 있던 예금·재고·외상·대출·자본금은 빠져 있어요.` });
-  else if (miss.length) out.push({ key: "opening", tone: "warn", to: "/books?tab=opening", text: `${names}의 기초 잔액이 아직 없어요. 그 사업자는 ${dayText(b.start_on)}부터 적힌 거래만 더했어요.` });
+function commonMisses(b: Balances, on: string, loose: Loose[], out: Miss[], branch = false) {
+  const never = b.openings.filter((o) => !o.as_of), later = b.openings.filter((o) => !!o.as_of && o.as_of > on), to = "/books?tab=opening";
+  if (branch) out.push({ key: "branch", tone: "warn", text: "기초 잔액은 지점으로 나누지 않아요. 지점을 고르면 그 지점에 적힌 거래만 더한 숫자이고, 기초 잔액은 지점을 「공통」으로 하거나 고르지 않아야 들어가요." });
+  else if (never.length && never.length === b.openings.length) out.push({ key: "opening", tone: "warn", to, text: `기초 잔액을 아직 넣지 않았어요. ${dayText(b.start_on)}부터 전산에 적힌 거래만 더한 숫자라, 그 전부터 있던 예금, 재고, 외상, 대출, 자본금은 빠져 있어요.` });
+  else if (never.length) out.push({ key: "opening", tone: "warn", to, text: `${never.map((o) => o.name).join(", ")}의 기초 잔액이 아직 없어요. 그 사업자는 ${dayText(b.start_on)}부터 적힌 거래만 더했어요.` });
+  if (!branch && later.length) out.push({ key: "opening_later", tone: "warn", to, text: `${later.map((o) => `${o.name}(${dayText(o.as_of!)})`).join(", ")}의 기초 잔액은 이 날짜보다 뒤의 것이라, 이 날짜에는 그 사업자의 숫자가 없어요.` });
   if (b.hidden) out.push({ key: "hidden", tone: "warn", text: `급여 전표 ${b.hidden}장은 급여를 볼 수 있는 사람에게만 보여서 여기에는 빠졌어요. 그만큼 비용이 적고 이익이 많게 보여요.` });
   if (b.no_company) out.push({ key: "no_company", tone: "warn", to: "/accounting?tab=company", text: `어느 사업자 것인지 모르는 전표 ${b.no_company}장은 이 사업자의 표에 없어요.` });
   if (loose.length) out.push({ key: "loose", tone: "warn", to: "/books?tab=chart", text: `어느 묶음인지 모르는 계정 ${loose.length}개(${loose.slice(0, 3).map((l) => l.code || l.key).join(", ")}${loose.length > 3 ? " 등" : ""})는 표에 넣지 못했어요. 계정과목에서 묶음을 정해 주세요.` });
@@ -99,8 +101,8 @@ const BS_ASSET: [string, string, AccGroup[]][] = [["current", "유동자산", ["
 const BS_LIAB: [string, string, AccGroup[]][] = [["current_l", "유동부채", ["유동부채"]], ["fixed_l", "비유동부채", ["비유동부채"]]];
 const BS_EQUITY: AccGroup[] = ["자본금", "자본잉여금", "자본조정", "기타포괄손익", "이익잉여금"];
 export const GROUP_HINT: Partial<Record<AccGroup | "유동자산" | "비유동자산" | "자본", string>> = {
-  유동자산: "한 해 안에 돈으로 바뀌는 것", 당좌자산: "현금·예금·받을 돈", 재고자산: "팔려고 가지고 있는 물건", 비유동자산: "오래 가지고 쓰는 것", 투자자산: "오래 넣어 둔 돈", 유형자산: "땅·건물·차·기계", 무형자산: "권리·소프트웨어",
-  기타비유동자산: "보증금 등", 유동부채: "한 해 안에 갚을 돈", 비유동부채: "한 해 뒤에 갚을 돈", 자본금: "사업에 넣은 돈", 이익잉여금: "벌어서 쌓인 돈", 판매비와관리비: "월급·임차료 같은 운영비", 영업외수익: "이자처럼 장사 밖에서 생긴 돈", 영업외비용: "대출 이자 등",
+  유동자산: "한 해 안에 돈으로 바뀌는 것", 당좌자산: "현금, 예금, 받을 돈", 재고자산: "팔려고 가지고 있는 물건", 비유동자산: "오래 가지고 쓰는 것", 투자자산: "오래 넣어 둔 돈", 유형자산: "땅, 건물, 차, 기계", 무형자산: "권리, 소프트웨어",
+  기타비유동자산: "보증금 등", 유동부채: "한 해 안에 갚을 돈", 비유동부채: "한 해 뒤에 갚을 돈", 자본금: "사업에 넣은 돈", 이익잉여금: "벌어서 쌓인 돈", 판매비와관리비: "월급, 임차료 같은 운영비", 영업외수익: "이자처럼 장사 밖에서 생긴 돈", 영업외비용: "대출 이자 등",
   매출원가: "판 물건을 산 값", 법인세등: "이익에 붙는 세금",
 };
 
@@ -124,7 +126,7 @@ const addWas = (l: { was: number | null }[], has: boolean) => (has ? l.reduce((n
  * 재무상태표. cur = 회계연도 첫날 ~ 기준일의 계정별 잔액, was = 견줄 날짜(보통 지난해 말)의 것. was 에 자료가 없으면 견줌 칸을 비운다.
  * 자산 = 부채 + 자본 확인은 늘 셈한다 (차·대가 맞는 전표만 있으면 원가를 몰라도 맞는다. 안 맞으면 표에 못 넣은 계정이 있다는 뜻).
  */
-export function buildBs(cur: Balances, chart: Chart, opts: { was?: Balances | null; costUnknown?: boolean } = {}): Bs {
+export function buildBs(cur: Balances, chart: Chart, opts: { was?: Balances | null; costUnknown?: boolean; /** 지점을 골라 보고 있다 (기초 잔액이 빠진다) */ branch?: boolean } = {}): Bs {
   const a = bsAmounts(cur, chart), mode = plOpenMode(cur, cur.from), { carry, net } = split(a, mode);
   const wasOk = !!opts.was && hasData(opts.was), w = wasOk ? bsAmounts(opts.was!, chart) : null, ws = w ? split(w, plOpenMode(opts.was!, opts.was!.from)) : null;
   const lineOf = (code: string, x: CodeSum | undefined, wx: CodeSum | undefined): StLine => {
@@ -149,11 +151,11 @@ export function buildBs(cur: Balances, chart: Chart, opts: { was?: Balances | nu
   const misses: Miss[] = [], data = hasData(cur);
   if (!data) misses.push({ key: "nodata", tone: "warn", to: "/books?tab=opening", text: `${dayText(cur.to)}에는 자료가 없어요. 전산 장부는 ${dayText(cur.start_on)}부터이고, 그 전 날짜는 기초 잔액을 넣어야 볼 수 있어요.` });
   else {
-    commonMisses(cur, cur.to, a.loose, misses);
+    commonMisses(cur, cur.to, a.loose, misses, opts.branch);
     if (mode === "mixed") misses.push({ key: "mixed", tone: "warn", text: "사업자마다 기초 잔액 날짜가 달라, 기초에 든 손익을 올해 것과 지난 해 것으로 나누지 못했어요. 사업자를 하나 골라서 보세요." });
     if (opts.costUnknown) misses.push({ key: "cost", tone: "warn", to: "/accounting?tab=profit", text: "판 물건의 산 값(매출원가)을 다 알지 못해요. 그만큼 재고자산과 당기순이익이 실제보다 많게 적혀 있어서, 당기순이익은 확정된 숫자가 아니에요." });
-    if (!check.ok) misses.push({ key: "check", tone: "warn", text: a.loose.length ? "표에 넣지 못한 계정이 있어 자산과 부채·자본의 합이 맞지 않아요." : "자산과 부채·자본의 합이 맞지 않아요. 시산표에서 차변과 대변 합계를 확인해 주세요.", to: "/books?tab=trial" });
-    if (mode === "year") misses.push({ key: "open_pl", tone: "info", text: "기초 잔액에 든 수익·비용은 올해 1월부터 기초 날짜까지의 누계로 보고 당기순이익에 넣었어요." });
+    if (!check.ok) misses.push({ key: "check", tone: "warn", text: a.loose.length ? "표에 넣지 못한 계정이 있어 자산과 부채와 자본의 합이 맞지 않아요." : "자산과 부채와 자본의 합이 맞지 않아요. 시산표에서 차변과 대변 합계를 확인해 주세요.", to: "/books?tab=trial" });
+    if (mode === "year" && a.plOpen) misses.push({ key: "open_pl", tone: "info", text: "기초 잔액에 든 수익과 비용은 올해 1월부터 기초 날짜까지의 누계로 보고 당기순이익에 넣었어요." });
     if (carry) misses.push({ key: "carry", tone: "info", text: "지난 해까지의 손익은 따로 결산 전표를 만들지 않고, 이 표에서만 이월이익잉여금 쪽에 더해 보여요. 저장되는 숫자는 아니에요." });
     if (opts.was && !wasOk) misses.push({ key: "nowas", tone: "info", text: `${dayText(opts.was.to)}의 자료가 없어 견주는 칸은 비워 두었어요.` });
   }
@@ -182,12 +184,14 @@ export const isTotal = (x: IsBlock | IsTotal): x is IsTotal => "value" in x;
 /** 손익 계정의 금액: 수익 묶음은 대변 − 차변, 비용 묶음은 차변 − 대변. withOpen 이면 기간 전 잔액(기초에 든 누계)도 더한다 */
 function plAmounts(rows: Pick<BalanceRow, "k" | "open" | "dr" | "cr">[], chart: Chart, withOpen: boolean) {
   const { by, loose } = sumByCode(rows, chart), amt = new Map<string, number>();
+  let hasOpen = false;
   for (const [code, x] of by) {
     if (!isPl(x.acc.cls)) continue;
+    if (x.open) hasOpen = true;
     const v = x.dr - x.cr + (withOpen ? x.open : 0);
     amt.set(code, x.acc.cls === "income" ? -v : v);
   }
-  return { by, amt, loose: loose.filter((l) => !l.code || Number(l.code.slice(0, 3)) >= 400) };
+  return { by, amt, hasOpen, loose: loose.filter((l) => !l.code || Number(l.code.slice(0, 3)) >= 400) };
 }
 /**
  * 기초 잔액에 든 손익 계정을 이 기간 손익에 넣을지.
@@ -197,7 +201,7 @@ export function openPlUse(b: Pick<Balances, "from" | "to" | "openings">): "none"
   const inside = b.openings.filter((o) => !!o.as_of && o.as_of >= b.from && o.as_of <= b.to);
   return !inside.length ? "none" : b.from === yearStart(b.from) ? "with" : "split";
 }
-export type IsOpts = { was?: Balances | null; costUnknown?: boolean; wasCostUnknown?: boolean; /** 달마다 보기처럼 기초를 빼고 움직임만 */ moveOnly?: boolean; /** 원가 말고 빠진 것이 있다 (plIncomplete) */ partial?: boolean };
+export type IsOpts = { /** 지점을 골라 보고 있다 */ branch?: boolean; was?: Balances | null; costUnknown?: boolean; wasCostUnknown?: boolean; /** 달마다 보기처럼 기초를 빼고 움직임만 */ moveOnly?: boolean; /** 원가 말고 빠진 것이 있다 (plIncomplete) */ partial?: boolean };
 export function buildIs(cur: Balances, chart: Chart, opts: IsOpts = {}): Is {
   const use = opts.moveOnly ? "none" : openPlUse(cur), a = plAmounts(cur.rows, chart, use === "with");
   const wasOk = !!opts.was && hasData(opts.was), w = wasOk ? plAmounts(opts.was!.rows, chart, openPlUse(opts.was!) === "with") : null;
@@ -228,8 +232,9 @@ export function buildIs(cur: Balances, chart: Chart, opts: IsOpts = {}): Is {
   else {
     if (unknown) misses.push({ key: "cost", tone: "warn", to: "/accounting?tab=profit", text: "판 물건의 산 값(매출원가)을 다 알지 못하는 기간이에요. 0원으로 치지 않고 매출총이익부터 당기순이익까지 「모름」으로 두었어요." });
     if (cur.from < cur.start_on && !cur.openings.some((o) => !!o.as_of && o.as_of <= cur.to)) misses.push({ key: "before", tone: "warn", text: `${dayText(cur.start_on)} 전의 매출과 비용은 전산 전표에 없어요. 이 표는 그 뒤 것만 더했어요.` });
-    if (use === "split") misses.push({ key: "open_split", tone: "warn", text: "기초 잔액에 든 수익·비용은 1월부터의 누계라 이 기간 것만 떼어 낼 수 없어서 넣지 않았어요. 기간을 1월 1일부터로 하면 함께 보여요." });
-    if (use === "with") misses.push({ key: "open_pl", tone: "info", text: "기초 잔액에 든 수익·비용(1월부터 기초 날짜까지의 누계)을 함께 넣었어요." });
+    if (opts.branch) misses.push({ key: "branch", tone: "info", text: "지점을 고르면 그 지점에 적힌 거래만 더해요. 급여와 기초 잔액처럼 지점이 없는 것은 「공통」에 있어요." });
+    if (use === "split" && a.hasOpen) misses.push({ key: "open_split", tone: "warn", text: "기초 잔액에 든 수익과 비용은 1월부터의 누계라 이 기간 것만 떼어 낼 수 없어서 넣지 않았어요. 기간을 1월 1일부터로 하면 함께 보여요." });
+    if (use === "with" && a.hasOpen) misses.push({ key: "open_pl", tone: "info", text: "기초 잔액에 든 수익과 비용(1월부터 기초 날짜까지의 누계)을 함께 넣었어요." });
     if (cur.hidden) misses.push({ key: "hidden", tone: "warn", text: `급여 전표 ${cur.hidden}장은 급여를 볼 수 있는 사람에게만 보여서 빠졌어요. 그만큼 이익이 많게 보여요.` });
     if (cur.no_company) misses.push({ key: "no_company", tone: "warn", to: "/accounting?tab=company", text: `어느 사업자 것인지 모르는 전표 ${cur.no_company}장은 이 표에 없어요.` });
     if (a.loose.length) misses.push({ key: "loose", tone: "warn", to: "/books?tab=chart", text: `어느 묶음인지 모르는 계정 ${a.loose.length}개는 표에 넣지 못했어요. 계정과목에서 묶음을 정해 주세요.` });
@@ -250,7 +255,7 @@ export function buildIsMonths(byMonth: Balances, chart: Chart, months: string[],
 }
 
 /* ── 원가를 아는가 (월 손익과 같은 규칙) ─────────────────────── */
-export type CostState = { /** 매출원가를 통째로 모른다 → 이익은 「모름」 */ unknown: boolean; /** 일부 원가·급여가 빠져 있다 → 확정 아님 */ partial: boolean };
+export type CostState = { /** 매출원가를 통째로 모른다 → 이익은 「모름」 */ unknown: boolean; /** 일부 원가나 급여가 빠져 있다 → 확정 아님 */ partial: boolean };
 const COST_NOTES = ["machines", "parts", "parts_from", "loose", "pay", "no_company"];
 /**
  * gl_sums 의 「모르는 것」으로 이 기간의 원가를 아는지 본다 (profitLoss.ts buildPl · plNotes 와 같은 규칙).
@@ -352,7 +357,7 @@ export function openingProblems(lines: OpeningLine[], chart: Chart, asOf: string
   const odd = rows((l) => { const a = acc(l); return !!a && !isContra(a) && !isPl(a.cls) && ((a.cls === "asset" && !!l.cr) || (a.cls !== "asset" && !!l.dr)); });
   if (odd.length) out.push({ key: "side", block: false, rows: odd, text: `보통과 반대쪽에 잔액이 있는 줄이 ${odd.length}개 있어요 (자산인데 대변, 부채·자본인데 차변). 맞는지 한 번 봐 주세요.` });
   const pl = rows((l) => { const a = acc(l); return !!a && isPl(a.cls); });
-  if (pl.length && asOf) out.push({ key: "pl", block: false, rows: pl, text: asOf.slice(5) === "12-31" ? `수익·비용 계정이 ${pl.length}개 들어 있어요. 12월 31일 잔액이면 보통 결산이 끝나 수익·비용이 없어요. 그대로 두면 지난 해 손익으로 보고 이월이익잉여금에 더해 보여요.` : `수익·비용 계정이 ${pl.length}개 들어 있어요. ${asOf.slice(0, 4)}년 1월 1일부터 ${dayText(asOf)}까지의 누계로 보고 그 해 손익에 넣어요.` });
+  if (pl.length && asOf) out.push({ key: "pl", block: false, rows: pl, text: asOf.slice(5) === "12-31" ? `수익과 비용 계정이 ${pl.length}개 들어 있어요. 12월 31일 잔액이면 보통 결산이 끝나 수익과 비용이 없어요. 그대로 두면 지난 해 손익으로 보고 이월이익잉여금에 더해 보여요.` : `수익과 비용 계정이 ${pl.length}개 들어 있어요. ${asOf.slice(0, 4)}년 1월 1일부터 ${dayText(asOf)}까지의 누계로 보고 그 해 손익에 넣어요.` });
   return out;
 }
 export function addDays(d: string, n: number): string {

@@ -18,7 +18,7 @@ const Tag = ({ children, tone = "amber" }: { children: ReactNode; tone?: "amber"
 export function LabelCell({ r }: { r: FlatRow }) {
   return (
     <span className={cn(r.kind === "group" && r.level === 1 && "font-semibold")}>
-      {r.no && <span className="mr-1.5 inline-block w-5 text-muted-foreground">{r.no}</span>}
+      {r.no && <span className="mr-1.5 inline-block w-7 text-muted-foreground">{r.no}</span>}
       {r.code && <span className="mr-1.5 tabular-nums text-muted-foreground">{r.code}</span>}
       {r.contra && <span className="text-muted-foreground">(빼기) </span>}
       {r.label}
@@ -28,10 +28,10 @@ export function LabelCell({ r }: { r: FlatRow }) {
   );
 }
 /** 금액 칸: 모르는 값은 말로, 음수는 붉게 */
-export function AmountCell({ r, v }: { r: FlatRow; v: number | null }) {
+export function AmountCell({ r, v, was }: { r: FlatRow; v: number | null; /** 견주는 칸 */ was?: boolean }) {
   if (r.kind === "head") return null;
   if (r.kind === "check") return v === null ? null : v === 0 ? <span className="font-semibold text-emerald-700 dark:text-emerald-400">맞아요</span> : <Money v={v} tone="minus" className="text-rose-600 dark:text-rose-400" />;
-  if (v === null) return <span className="text-muted-foreground">{v === r.value ? r.word ?? "" : ""}</span>;
+  if (v === null) return <span className="text-muted-foreground">{was ? "" : r.word ?? ""}</span>;
   return <Money v={v} tone="minus" />;
 }
 /** 재무제표의 기본 열: 과목 | 이번 | 견줄 것 */
@@ -39,7 +39,7 @@ export function statementCols(now: string, was: string | null): BookCol<FlatRow>
   return [
     { key: "label", head: "과목", grow: true, value: (r) => `${r.no ? `${r.no} ` : ""}${r.code ? `${r.code} ` : ""}${r.contra ? "(빼기) " : ""}${r.label}${r.tag ? ` (${r.tag})` : ""}`, cell: (r) => <LabelCell r={r} /> },
     { key: "now", head: now, num: true, width: "10rem", card: "main", value: (r) => cellOf(r), cell: (r) => <AmountCell r={r} v={r.value} /> },
-    ...(was ? [{ key: "was", head: was, num: true, width: "10rem", card: "value" as const, value: (r: FlatRow) => (r.kind === "head" ? "" : r.was === null ? "" : r.kind === "check" && r.was === 0 ? "맞아요" : r.was), cell: (r: FlatRow) => <AmountCell r={r} v={r.was} /> }] : []),
+    ...(was ? [{ key: "was", head: was, num: true, width: "10rem", card: "value" as const, value: (r: FlatRow) => (r.kind === "head" ? "" : r.was === null ? "" : r.kind === "check" && r.was === 0 ? "맞아요" : r.was), cell: (r: FlatRow) => <AmountCell r={r} v={r.was} was /> }] : []),
   ];
 }
 
