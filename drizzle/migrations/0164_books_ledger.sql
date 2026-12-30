@@ -217,7 +217,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
 BEGIN
   DELETE FROM public.gl_vouchers WHERE key = 'manual|' || p_id::text;
   INSERT INTO public.gl_vouchers (key, kind, grp, source, origin_type, origin_id, d, company_id, branch, partner, memo, lines, hash)
-  SELECT 'manual|' || m.id::text, 'manual', 'trade', '직접 입력', 'manual', m.id, m.d, m.company_id, m.branch,
+  SELECT 'manual|' || m.id::text, 'manual', 'trade', '직접 입력', 'gl_manual', m.id, m.d, m.company_id, m.branch,
          (SELECT CASE WHEN count(DISTINCT x->>'p') = 1 THEN min(x->>'p') END FROM jsonb_array_elements(m.lines) x WHERE nullif(x->>'p', '') IS NOT NULL), m.memo, m.lines,
          md5(concat_ws('~', m.d, m.company_id, m.branch, m.memo, m.lines))
     FROM public.gl_manual m WHERE m.id = p_id AND m.status = 'approved';
