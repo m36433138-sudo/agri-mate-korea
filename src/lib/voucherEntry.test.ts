@@ -13,7 +13,7 @@ const ctx = { chart, today: "2027-03-10", startOn: "2026-12-01", closedThrough: 
 const L = (s: "D" | "C", code: string, amount: number, over: Partial<EntryLine> = {}) => newLine(s, { code, amount, ...over });
 const form = (lines: EntryLine[], over: Partial<EntryForm> = {}): EntryForm => ({ ...blankForm("2027-03-05", "co1", "장흥"), lines, ...over });
 const voucher = (over: Partial<ManualVoucher> = {}): ManualVoucher => ({
-  id: "v1", rev: 3, no: 7, d: "2027-02-20", company_id: "co1", branch: null, memo: "이자", total: 50000, status: "waiting", reason: null, created_by: "u1", created_by_name: "직원A", created_at: "2027-02-20T01:00:00Z",
+  id: "v1", rev: 3, no: 7, d: "2027-02-20", company_id: "co1", branch: null, memo: "이자", total: 50000, status: "waiting", reason: null, created_by: "u1", created_by_name: "직원A", created_at: "2027-02-20T01:00:00Z", updated_at: "2027-02-20T01:00:00Z",
   decided_by_name: null, decided_at: null, closed: false, mine: true, lines: [{ k: "acc:951", s: "D", a: 50000, p: "은행가", m: "2월 이자" }, { k: "bank", s: "C", a: 50000 }], ...over,
 });
 

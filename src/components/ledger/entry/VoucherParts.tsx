@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
@@ -44,7 +44,9 @@ export type VoucherDo = { edit: (v: ManualVoucher) => void; copy: (v: ManualVouc
 /** 전표 한 장 보기: 줄, 누가 언제, 할 수 있는 일. 돌려보내기는 까닭을 적어야 한다 */
 export function VoucherDialog({ v, chart, company, can, busy, act, onClose, extra }: { v: ManualVoucher | null; chart: Chart; company?: string; can: Can; busy?: boolean; act: Partial<VoucherDo>; onClose: () => void; extra?: ReactNode }) {
   const [rejecting, setRejecting] = useState(false), [reason, setReason] = useState("");
-  const close = () => { setRejecting(false); setReason(""); onClose(); };
+  const id = v?.id;
+  useEffect(() => { setRejecting(false); setReason(""); }, [id]); // 다른 전표를 열면 적던 까닭을 비운다
+  const close = onClose;
   const a = v ? actionsOf(v, can) : null, bad = reasonProblem(reason);
   return (
     <Dialog open={!!v} onOpenChange={(o) => { if (!o) close(); }}>

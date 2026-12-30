@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { GL_KEY } from "@/components/books/booksData";
 import { callRpc, isHint } from "@/lib/callRpc";
-import type { ManualVoucher } from "@/lib/ledgerBooks";
+import { BOOK_HINTS, type ManualList, type ManualVoucher } from "@/lib/ledgerBooks";
 import { isClosedError } from "@/lib/monthClose";
 import { isOffline } from "@/lib/saveKey";
 import { readTemplates, TEMPLATE_KEY, type Template } from "@/lib/voucherEntry";
@@ -27,10 +27,10 @@ export function useApproveMany() {
 }
 
 /** 다른 사람이 먼저 고친 전표 (rev 가 다름) */
-export const isStale = (e: unknown) => isHint(e, "gl_stale") || isHint(e, "gl_gone") || isHint(e, "gl_approved");
-export const isClosed = (e: unknown) => isHint(e, "accounting_closed") || isClosedError(e instanceof Error ? e.message : "");
+export const isStale = (e: unknown) => isHint(e, BOOK_HINTS.stale) || isHint(e, BOOK_HINTS.gone) || isHint(e, BOOK_HINTS.approved);
+export const isClosed = (e: unknown) => isHint(e, BOOK_HINTS.closed) || isClosedError(e instanceof Error ? e.message : "");
 export function errorText(e: unknown): string {
-  if (isOffline(e)) return "인터넷이 끊겨서 저장됐는지 알 수 없어요. 목록을 다시 읽어 확인해 주세요.";
+  if (isOffline(e)) return "인터넷이 끊겨서 저장됐는지 알 수 없어요. 그대로 다시 눌러 주세요. 새 전표는 두 번 눌러도 한 장만 들어가요.";
   return e instanceof Error ? e.message : String(e);
 }
 
@@ -47,3 +47,9 @@ export const takeEdit = (): ManualVoucher | null => { const v = handed; handed =
 const LAST = "books.entry.last";
 export const lastPlace = (): { company?: string; branch?: string } => { try { return JSON.parse(localStorage.getItem(LAST) ?? "{}") ?? {}; } catch { return {}; } };
 export const keepPlace = (company: string, branch: string) => { try { localStorage.setItem(LAST, JSON.stringify({ company, branch })); } catch { /* 저장이 막혀도 그대로 */ } };
+
+/** 번호(id)로 전표 한 장 찾기: 다른 화면의 「원본 열기」(/books?tab=entry&v=<id>). 목록 함수에 id 조건이 없어 날짜 없이 모두 읽어 찾는다 */
+export async function findManual(id: string): Promise<ManualVoucher | null> {
+  const list = await callRpc<ManualList>("gl_manual_list", { p: { limit: 5000 } });
+  return list.rows.find((v) => v.id === id) ?? null;
+}

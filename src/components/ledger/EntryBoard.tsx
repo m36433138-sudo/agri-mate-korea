@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { BookmarkPlus, FilePlus2, Keyboard, Lightbulb, RefreshCcw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -22,10 +22,10 @@ import {
 import { useManualDecide, useManualDelete, useManualList, useManualSave } from "./frame/bookData";
 import { BookTable } from "./frame/BookTable";
 import type { BookCol } from "./frame/bookCols";
-import { Kbd } from "./frame/shortcuts";
+import { Kbd, useBookKeys } from "./frame/shortcuts";
 import { useBookPick } from "./frame/useBookPick";
 import { useChart } from "./frame/useChart";
-import { errorText, isClosed, isStale, keepPlace, lastPlace, loadTemplates, storeTemplates, takeEdit } from "./entry/entryData";
+import { errorText, findManual, isClosed, isStale, keepPlace, lastPlace, loadTemplates, storeTemplates, takeEdit } from "./entry/entryData";
 import { LineGrid, type GridHandle } from "./entry/LineGrid";
 import { PresetDialog } from "./entry/PresetDialog";
 import { dayText, noText, num, StatusBadge, VoucherDialog } from "./entry/VoucherParts";
@@ -79,6 +79,14 @@ export function EntryBoard() {
   const leaveOk = () => !dirty || window.confirm("적던 전표가 저장되지 않았어요. 그래도 바꿀까요?");
   const fresh = (keep = latest.current) => blankForm(keep.d || today, keep.company_id, keep.branch);
 
+  // 다른 화면의 「원본 열기」: ?v=<전표 id> 를 한 번 읽어 그 전표를 보여 주고 주소에서 지운다
+  const [params, setParams] = useSearchParams(), wanted = params.get("v");
+  useEffect(() => {
+    if (!wanted) return;
+    setParams((p) => { const n = new URLSearchParams(p); n.delete("v"); return n; }, { replace: true });
+    findManual(wanted).then((v) => { if (v) { setYm(v.d.slice(0, 7)); setStatus(""); setViewing(v); } else toast.error("그 전표를 찾을 수 없어요", { description: "지워졌을 수 있어요." }); })
+      .catch((e) => toast.error("전표를 열지 못했어요", { description: errorText(e) }));
+  }, [wanted]); // eslint-disable-line react-hooks/exhaustive-deps
   // 승인 탭에서 건넨 전표 열기
   useEffect(() => { if (!chart) return; const v = takeEdit(); if (v && leaveOk()) load(fromVoucher(v, chart), true); }, [chart]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -90,7 +98,8 @@ export function EntryBoard() {
 
   const run = (mode: SaveMode) => {
     if (busy || !can.write || (mode === "approve" && !can.approve)) return;
-    (document.activeElement as HTMLElement | null)?.blur?.(); // 치던 칸의 글을 먼저 값으로
+    const at = document.activeElement as HTMLElement | null, back = () => { if (document.activeElement === document.body) at?.focus?.(); };
+    at?.blur?.(); // 치던 칸의 글을 먼저 값으로
     setTimeout(() => {
       const f = latest.current, c = ctx;
       if (!c) return;
@@ -99,7 +108,7 @@ export function EntryBoard() {
       if (problems.length) {
         toast.error(mode === "draft" ? "아직 저장할 수 없어요" : "아직 올릴 수 없어요", { description: problems.slice(0, 4).map((p) => p.text).join("\n") });
         const p = problems[0];
-        if (p.col === "d") dateRef.current?.focus(); else if (p.col === "company") companyRef.current?.focus(); else if (p.line !== undefined && p.col) grid.current?.focus(p.line, p.col);
+        if (p.col === "d") dateRef.current?.focus(); else if (p.col === "company") companyRef.current?.focus(); else if (p.line !== undefined && p.col) grid.current?.focus(p.line, p.col); else back();
         return;
       }
       save.mutate({ p: toPayload(f, mode, saveKey({ f: snapshotOf(f), mode })) }, {
@@ -110,6 +119,7 @@ export function EntryBoard() {
           if (mode === "draft" && chart) load(fromVoucher(v, chart), true); else load(fresh(f), true);
         },
         onError: (e) => {
+          back();
           if (isStale(e)) toast.error("그사이 다른 사람이 이 전표를 바꿨어요", { description: "목록에서 다시 열어 주세요. 지금 적은 것은 「복사해서 새로」처럼 새 전표로 남길 수 있어요.", action: { label: "새 전표로 남기기", onClick: () => load({ ...latest.current, id: null, rev: null }, false) } });
           else if (isClosed(e)) { toast.error("마감한 날짜예요", { description: errorText(e) }); dateRef.current?.focus(); }
           else toast.error(saveErrorTitle(e), { description: errorText(e) });
@@ -124,13 +134,15 @@ export function EntryBoard() {
     e.preventDefault(); e.stopPropagation();
     run(act === "approve" && !can.approve ? "submit" : act);
   };
+  // 칸 밖(빈 곳)에 초점이 있어도 저장 단축키는 듣는다
+  useBookKeys({ "Ctrl+S": () => run("draft"), "Ctrl+Enter": () => run("submit"), "Ctrl+Shift+Enter": () => run(can.approve ? "approve" : "submit") }, can.write);
   const next = (to: "company" | "memo" | "line") => (e: React.KeyboardEvent) => {
     if (e.key !== "Enter" || e.nativeEvent.isComposing || e.ctrlKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();
     if (to === "company" && !form.company_id) companyRef.current?.focus(); else if (to === "line") grid.current?.focus(0, form.lines[0]?.code ? "amount" : "code"); else memoRef.current?.focus();
   };
 
-  const usePreset = (p: Preset) => { if (!leaveOk()) return; setPresetOpen(false); load({ ...fresh(), memo: p.title, lines: presetLines(p) }, false); };
+  const usePreset = (p: Preset) => { if (!leaveOk()) return; setPresetOpen(false); load({ ...fresh(), lines: presetLines(p) }, false, "date"); };
   const useTemplate = (tpl: Template) => { if (!leaveOk()) return; setPresetOpen(false); load({ ...fresh(), memo: tpl.memo, lines: templateLines(tpl) }, false); };
   const keepTemplates = (l: Template[]) => { setTemplates(l); if (!storeTemplates(l)) toast.error("이 기기에 틀을 두지 못했어요"); };
 
