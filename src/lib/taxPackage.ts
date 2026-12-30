@@ -5,7 +5,7 @@
 import { BANK_ACCOUNT_DEFAULTS } from "./bankVouchers";
 import { accountSheetRows, generalSheetRows, journalSheetRows, totalsSheetRows, vatSheetRows, type AccountMap } from "./douzoneExport";
 import { schedule, type FixedAsset } from "./fixedAssets";
-import { CLOSE_ACCOUNT_DEFAULTS, isSure, toVouchers, type GlVoucher } from "./glAccounts";
+import { accCode, CLOSE_ACCOUNT_DEFAULTS, isSure, lineAccount, toVouchers, type GlVoucher } from "./glAccounts";
 import { maskResident } from "./hometaxExcel";
 import { plNotes, plSheetRows, type GlSums } from "./profitLoss";
 
@@ -61,7 +61,7 @@ export function buildPackFiles(x: PackInput): PackFile[] {
   const files: PackFile[] = [
     { path: "02_전표.xlsx", what: "더존에 옮길 전표", sheets: [
       { name: "매입매출", rows: vatSheetRows(vs) }, { name: "일반전표", rows: generalSheetRows(vs) }, { name: "분개장", rows: journalSheetRows(vs) }, { name: "계정별 합계", rows: totalsSheetRows(vs) },
-      { name: "계정 대응", rows: [...accountSheetRows(accounts), ...[...BANK_ACCOUNT_DEFAULTS, ...CLOSE_ACCOUNT_DEFAULTS].map((d) => ({ 구분: d.group, 쓰는곳: d.label, 계정코드: accounts[d.key]?.code ?? d.code, 계정과목: accounts[d.key]?.name ?? d.name, 더존기본: `${d.code} ${d.name}`, 바꿈: accounts[d.key]?.custom ? "바꿈" : isSure(d.key) ? "" : "세무사 확인 전" }))] },
+      { name: "계정 대응", rows: [...accountSheetRows(accounts), ...[...BANK_ACCOUNT_DEFAULTS, ...CLOSE_ACCOUNT_DEFAULTS].map((d) => ({ 구분: d.group, 쓰는곳: d.label, 계정코드: accounts[d.key]?.code ?? d.code, 계정과목: accounts[d.key]?.name ?? d.name, 더존기본: `${d.code} ${d.name}`, 바꿈: accounts[d.key]?.custom ? "바꿈" : isSure(d.key) ? "" : "세무사 확인 전" })), ...manualAccounts(x.vouchers, accounts)] },
       ...(adjusts.length ? [{ name: "정정", rows: adjusts.flatMap((v) => (v.detail?.length ? v.detail : [null]).map((d) => ({ 정정날짜: v.d, 어느달것: v.for_month?.slice(0, 7) ?? "", 까닭: d?.why ?? "", 종류: d?.source ?? "", 원래날짜: d?.d ?? "", 거래처: d?.partner ?? "", 전: d?.was ?? "", 후: d?.now ?? "" }))) }] : []),
       ...(unknown.length ? [{ name: "금액 모름", rows: unknown.map((v) => ({ 날짜: v.d, 종류: v.source, 거래처: v.partner ?? "", 내용: v.memo ?? "", 까닭: v.flags.join(", ") })) }] : []),
     ] },
@@ -92,6 +92,11 @@ export function buildPackFiles(x: PackInput): PackFile[] {
     ...(p.notes.length ? [{ name: "물음과 답", rows: p.notes.map((n) => ({ 날짜: n.on, 물음: n.q, 답: n.a ?? "아직" })) }] : []),
   ] });
   return files.map((f) => ({ ...f, sheets: f.sheets.map((s) => ({ name: s.name, rows: s.rows.map(maskRow) })) }));
+}
+/** 손으로 친 전표가 쓴 계정: 번호를 사람이 골랐으니 「계정 대응」에 그대로 적는다 */
+function manualAccounts(vouchers: GlVoucher[], accounts: AccountMap): Record<string, unknown>[] {
+  const keys = [...new Set(vouchers.flatMap((v) => v.lines.map((l) => l.k)).filter((k) => accCode(k) !== null))].sort();
+  return keys.map((k) => { const a = lineAccount(k, accounts); return { 구분: "직접 입력", 쓰는곳: "손으로 친 전표", 계정코드: a.code, 계정과목: a.name, 더존기본: "", 바꿈: accounts[k]?.custom ? "우리가 더한 계정" : "" }; });
 }
 /** 어느 칸이든 주민등록번호처럼 보이면 가린다 */
 const maskRow = (r: Record<string, unknown>) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === "string" ? maskText(v) : v]));
