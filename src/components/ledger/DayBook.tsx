@@ -28,7 +28,7 @@ export function DayBook() {
     { key: "cr", head: "대변", num: true, width: "10rem", value: (r) => r.cr, foot: v?.cr ?? null },
   ], [v, how, unit, by]);
   const kind = (r: Row) => (r.kind === "period" ? ("group" as const) : undefined), indent = (r: Row) => (how === "each" && r.kind === "account" ? 1 : 0);
-  const pairs = v ? [{ label: `기간 합계 (${unit} ${v.periods.length}개)`, dr: v.dr, cr: v.cr }] : [];
+  const pairs = v ? [{ label: `기간 합계 (${v.periods.length}${by === "day" ? "일" : "달"})`, dr: v.dr, cr: v.cr }] : [];
   const top = { title, company: pick.companyName, period: pick.periodText };
   const book = { cols, rows: rows ?? [], kind, indent };
   const notes = v ? [proofText(pairs), ...(v.bad.length ? [`차변과 대변이 다른 ${unit}: ${v.bad.map(periodLabel).join(", ")}`] : [])] : [];
@@ -36,7 +36,7 @@ export function DayBook() {
   const open = (r: Row) => {
     const [f, t] = r.t ? periodDays(r.t) : [pick.from, pick.to], n = new URLSearchParams(pick.link("account", { acc: r.code }).split("?")[1]);
     n.set("from", f); n.set("to", t);
-    go(`/books?${n}`);
+    go(`/books?${n}`, title);
   };
 
   if (chartError) return <Retry busy={false} onRetry={chartAgain}>계정과목표를 읽지 못했어요. {chartError.message}</Retry>;

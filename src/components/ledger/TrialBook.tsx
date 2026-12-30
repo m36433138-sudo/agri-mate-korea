@@ -18,14 +18,14 @@ export function TrialBook() {
   const t = useMemo(() => (chart && bal.data && (!needYear || year.data) ? trialBalance(chart, bal.data.rows, { yearOpen: needYear ? year.data!.rows : bal.data.rows }) : undefined), [chart, bal.data, year.data, needYear]);
   const state = bal.data ? openingState(bal.data, pick.company, pick.branch) : null, partial = state?.partial ?? true;
   const pairs = t ? [{ label: "합계", dr: t.total.drSum, cr: t.total.crSum }, { label: "잔액", dr: t.total.drBal, cr: t.total.crBal }] : [];
-  const balHead = partial ? "잔액 (기초 빼고)" : "잔액";
+  const balHead = partial ? `잔액 (${state?.tag ?? ""})` : "잔액";
   const cols: BookCol<TrialLine>[] = useMemo(() => [
-    { key: "drBal", head: balHead, group: "차변", num: true, width: "9rem", value: (l) => l.drBal, foot: t?.total.drBal ?? null },
+    { key: "drBal", head: balHead, group: "차변", num: true, width: "10.5rem", value: (l) => l.drBal, foot: t?.total.drBal ?? null },
     { key: "drSum", head: "합계", group: "차변", num: true, width: "9rem", value: (l) => l.drSum, foot: t?.total.drSum ?? null },
     { key: "code", head: "번호", group: "계정과목", width: "4.25rem", align: "center", value: (l) => (l.kind === "account" ? l.code || "없음" : "") },
     { key: "name", head: "이름", group: "계정과목", grow: true, value: (l) => l.name, cell: (l) => <>{l.name}{l.guess && <span className="ml-1.5 text-[11px] text-amber-700 dark:text-amber-300">묶음 짐작</span>}</> },
     { key: "crSum", head: "합계", group: "대변", num: true, width: "9rem", value: (l) => l.crSum, foot: t?.total.crSum ?? null },
-    { key: "crBal", head: balHead, group: "대변", num: true, width: "9rem", value: (l) => l.crBal, foot: t?.total.crBal ?? null },
+    { key: "crBal", head: balHead, group: "대변", num: true, width: "10.5rem", value: (l) => l.crBal, foot: t?.total.crBal ?? null },
   ], [t, balHead]);
   const kind = (l: TrialLine) => (l.kind === "class" ? ("group" as const) : l.kind === "group" ? ("sub" as const) : undefined);
   const carried = t && t.carried ? `지난 해까지의 손익 ${money(Math.abs(t.carried))}원(${t.carried < 0 ? "이익" : "손실"})은 이월이익잉여금(${RETAINED})에 모아 적었어요. 저장한 값이 아니라 이 화면에서만 옮긴 거예요.` : null;
@@ -45,7 +45,7 @@ export function TrialBook() {
       {carried && <Note>{carried}</Note>}
       {bal.data && <HiddenNotes hidden={bal.data.hidden} noCompany={bal.data.no_company} company={pick.company} />}
       <BookTable<TrialLine> label="합계잔액시산표" {...rows} rows={t?.lines} rowKey={(l) => l.id} loading={!t && !error} fetching={bal.isFetching || year.isFetching} error={error} onRetry={() => { void bal.refetch(); void year.refetch(); }}
-        canOpen={(l) => l.kind === "account" && !!l.code} onOpen={(l) => go(pick.link("account", { acc: l.code }))}
+        canOpen={(l) => l.kind === "account" && !!l.code} onOpen={(l) => go(pick.link("account", { acc: l.code }), "시산표")}
         empty={pick.startOn && pick.to < pick.startOn ? "장부를 시작하기 전 기간이에요." : "이 기간까지 적힌 전표도 기초 잔액도 없어요. 기간을 바꾸거나 기초 잔액을 넣어 보세요."}
         renderCard={(l) => {
           const bal = l.drBal - l.crBal, head = l.kind !== "account";

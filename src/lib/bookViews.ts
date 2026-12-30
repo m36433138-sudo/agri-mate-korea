@@ -93,13 +93,17 @@ export function trialBalance(chart: Chart, rows: BalanceRow[], opt: { yearOpen?:
 }
 
 /* ── 기초 잔액이 있는지 ───────────────────────────────────── */
-export type OpeningState = { /** 기초 잔액이 빠져 있어 잔액이 다가 아니다 */ partial: boolean; missing: string[]; entered: { name: string; as_of: string }[]; text: string };
+export type OpeningState = { /** 기초 잔액이 빠져 있어 잔액이 다가 아니다 */ partial: boolean; missing: string[]; entered: { name: string; as_of: string }[]; text: string; /** 잔액 칸 머리에 붙일 짧은 말. 다 들어 있으면 "" */ tag: string };
 const ymd = (d: string) => `${d.slice(0, 4)}.${d.slice(5, 7)}.${d.slice(8, 10)}`;
 /**
  * 고른 사업자(없으면 모두)의 기초 잔액이 이 잔액에 들어 있는지와 화면에 적을 말.
  * 기초 잔액은 지점으로 나누지 않아서 지점(장흥·강진)을 고르면 들지 않는다. 기준일이 보는 기간보다 뒤여도 들지 않는다.
  */
 export function openingState(b: Pick<Balances, "openings" | "start_on" | "to">, company = "", branch = ""): OpeningState {
+  const r = openingText(b, company, branch), some = r.entered.length > 0 && !(branch && branch !== "none");
+  return { ...r, tag: !r.partial ? "" : some ? "기초 잔액 일부 없이" : "기초 잔액 없이" };
+}
+function openingText(b: Pick<Balances, "openings" | "start_on" | "to">, company: string, branch: string): Omit<OpeningState, "tag"> {
   const list = b.openings.filter((o) => !company || o.company_id === company);
   const missing = list.filter((o) => !o.as_of).map((o) => o.name), entered = list.filter((o) => o.as_of).map((o) => ({ name: o.name, as_of: o.as_of! }));
   const late = entered.filter((e) => e.as_of > b.to), since = `장부를 시작한 날(${ymd(b.start_on)})`;

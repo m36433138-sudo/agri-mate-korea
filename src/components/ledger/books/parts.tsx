@@ -18,14 +18,14 @@ import { money, type BookPick } from "../frame";
  */
 export function useDrill() {
   const [params] = useSearchParams(), nav = useNavigate(), loc = useLocation();
-  const deep = !!(loc.state as { deep?: boolean } | null)?.deep;
+  const st = loc.state as { deep?: boolean; from?: string } | null, deep = !!st?.deep;
   const down = useCallback((set: Record<string, string | null>) => {
     const n = new URLSearchParams(params);
     for (const [k, v] of Object.entries(set)) { if (v === null) n.delete(k); else n.set(k, v); }
     nav({ search: `?${n}` }, { state: { deep: true } });
   }, [params, nav]);
-  /** 다른 탭으로 내려가기 (pick.link 로 만든 주소) */
-  const go = useCallback((to: string) => nav(to, { state: { deep: true } }), [nav]);
+  /** 다른 탭으로 내려가기 (pick.link 로 만든 주소). from = 돌아갈 곳의 이름 (「시산표」) */
+  const go = useCallback((to: string, from: string) => nav(to, { state: { deep: true, from } }), [nav]);
   const up = useCallback((drop: string[]) => {
     if (deep) { nav(-1); return; }
     const n = new URLSearchParams(params);
@@ -38,7 +38,7 @@ export function useDrill() {
     for (const [k, v] of Object.entries(set)) { if (v === null) n.delete(k); else n.set(k, v); }
     nav({ search: `?${n}` }, { replace: true, state: loc.state });
   }, [params, nav, loc.state]);
-  return { params, down, go, up, swap, deep };
+  return { params, down, go, up, swap, deep, /** 다른 장부에서 내려왔으면 그 이름 */ from: st?.from };
 }
 
 /** 전표 상세 (주소의 v = 전표, vd = 날짜, vs = 종류). 원래 화면으로 가는 길은 저장된 전표 화면의 것을 그대로 쓴다 */

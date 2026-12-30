@@ -18,18 +18,18 @@ export function PartnerBook() {
   const [q, setQ] = useState(""), text = useDeferredValue(q.trim());
   const account = chart?.accountOf(`acc:${acc}`), keys = useMemo(() => chart?.keysOf(acc) ?? [], [chart, acc]);
   const bal = useBalances({ ...pick.args, by: "partner", keys }, fresh.ready && !!chart);
-  const state = bal.data ? openingState(bal.data, pick.company, pick.branch) : null, partial = state?.partial ?? true;
+  const state = bal.data ? openingState(bal.data, pick.company, pick.branch) : null, partial = state?.partial ?? true, tag = state?.tag ?? "";
   const cls = account?.cls ?? "asset";
   const view = useMemo(() => (bal.data ? partnerLines(bal.data.rows, cls, { q: partner === undefined ? text : "" }) : undefined), [bal.data, cls, text, partner]);
   const exp = useRef<LedgerExport | null>(null);
   const filtered = !!text && partner === undefined;
   const cols: BookCol<PartnerLine>[] = useMemo(() => [
     { key: "name", head: "거래처", grow: true, value: (l) => l.name, cell: (l) => (l.p ? l.name : <span className="text-muted-foreground">{l.name}</span>) },
-    { key: "open", head: partial ? "기간 전 (기초 빼고)" : "전기이월", num: true, width: "9.5rem", value: (l) => l.open, foot: filtered ? undefined : view?.total.open ?? null },
+    { key: "open", head: partial ? `기간 전 (${tag})` : "전기이월", num: true, width: "11rem", value: (l) => l.open, foot: filtered ? undefined : view?.total.open ?? null },
     { key: "dr", head: "차변", num: true, value: (l) => l.dr, foot: filtered ? undefined : view?.total.dr ?? null },
     { key: "cr", head: "대변", num: true, value: (l) => l.cr, foot: filtered ? undefined : view?.total.cr ?? null },
-    { key: "end", head: partial ? "잔액 (기초 빼고)" : "잔액", num: true, width: "9.5rem", value: (l) => l.end, cell: (l) => <Money v={l.end} tone="minus" zero="0" />, foot: filtered ? undefined : view?.total.end ?? null, card: "main" },
-  ], [partial, view, filtered]);
+    { key: "end", head: partial ? `잔액 (${tag})` : "잔액", num: true, width: "11rem", value: (l) => l.end, cell: (l) => <Money v={l.end} tone="minus" zero="0" />, foot: filtered ? undefined : view?.total.end ?? null, card: "main" },
+  ], [partial, tag, view, filtered]);
   const chips = useMemo(() => (chart ? [...new Set([...QUICK, acc])].map((c) => ({ value: c, label: chart.byCode.get(c)?.name ?? c })) : []), [chart, acc]);
 
   const top = { title: "거래처별 원장", company: pick.companyName, period: pick.periodText };
@@ -51,7 +51,7 @@ export function PartnerBook() {
       {state && <OpeningNote state={state} pick={pick} />}
       {partner !== undefined && chart && account ? <>
         <Crumb back="모든 거래처" onBack={() => { setQ(""); up(["pn"]); }} title={partner || "거래처 안 적힌 줄"} sub={<>{acc} {account.name} · {side}</>} />
-        <LedgerLines key={`${acc}|${partner}`} pick={pick} chart={chart} account={account} partner={partner} q={text} partial={partial} ready={fresh.ready} label={`${partner || "거래처 없음"} ${account.name} 원장`} onExport={(x) => { exp.current = x; }}
+        <LedgerLines key={`${acc}|${partner}`} pick={pick} chart={chart} account={account} partner={partner} q={text} partial={partial} tag={state?.tag ?? ""} ready={fresh.ready} label={`${partner || "거래처 없음"} ${account.name} 원장`} onExport={(x) => { exp.current = x; }}
           empty={text ? "찾는 말에 맞는 줄이 없어요." : "이 기간에는 이 거래처의 줄이 없어요. 기간을 넓혀 보세요."} />
       </> : <>
         <Note>{acc} {account?.name} 계정에 적힌 돈을 거래처마다 모았어요. {side}. 전산이 만든 전표는 거래처가 전표에 하나라서, 통장처럼 거래처가 없는 줄은 「거래처 안 적힘」에 모여요.</Note>

@@ -8,7 +8,7 @@ import { Crumb, HiddenNotes, OpeningNote, VoucherPop, useDrill } from "./books/p
 /** 계정별 원장: 계정을 고르기 전에는 움직인 계정의 목록, 고르면 그 계정의 줄과 잔액. 줄을 누르면 전표 상세 */
 export function AccountBook() {
   const pick = useBookPick(), fresh = useFreshGl(), { chart, error: chartError, refetch: chartAgain } = useChart();
-  const { params, down, up, swap } = useDrill();
+  const { params, down, up, swap, from } = useDrill();
   const acc = params.get("acc") ?? "", partner = params.has("pn") ? params.get("pn")! : undefined;
   const [q, setQ] = useState(""), text = useDeferredValue(q.trim());
   const bal = useBalances({ ...pick.args, by: "account" }, fresh.ready);
@@ -18,16 +18,16 @@ export function AccountBook() {
 
   const list = useMemo(() => (chart && bal.data ? byAccount(chart, bal.data.rows) : undefined), [chart, bal.data]);
   const shown = useMemo(() => { const t = text.replace(/\s/g, "").toLowerCase(); return list?.filter((a) => !t || a.code.startsWith(t) || a.name.toLowerCase().includes(t)); }, [list, text]);
-  const partial = state?.partial ?? true;
+  const partial = state?.partial ?? true, tag = state?.tag ?? "";
   const cols: BookCol<AccLine>[] = useMemo(() => [
     { key: "code", head: "번호", width: "4.5rem", value: (a) => a.code || "없음", card: "sub" },
     { key: "name", head: "계정과목", grow: true, value: (a) => a.name },
     { key: "group", head: "묶음", width: "8rem", value: (a) => a.group, card: "sub" },
-    { key: "open", head: partial ? "기간 전 (기초 빼고)" : "전기이월", num: true, width: "9rem", value: (a) => natural(a.open, a.cls) },
+    { key: "open", head: partial ? `기간 전 (${tag})` : "전기이월", num: true, width: "11rem", value: (a) => natural(a.open, a.cls) },
     { key: "dr", head: "차변", num: true, value: (a) => a.dr, foot: shown?.reduce((s, a) => s + a.dr, 0) ?? null },
     { key: "cr", head: "대변", num: true, value: (a) => a.cr, foot: shown?.reduce((s, a) => s + a.cr, 0) ?? null },
-    { key: "end", head: partial ? "잔액 (기초 빼고)" : "잔액", num: true, width: "9rem", value: (a) => natural(endOf(a), a.cls), cell: (a) => <Money v={natural(endOf(a), a.cls)} tone="minus" zero="0" />, card: "main" },
-  ], [partial, shown]);
+    { key: "end", head: partial ? `잔액 (${tag})` : "잔액", num: true, width: "11rem", value: (a) => natural(endOf(a), a.cls), cell: (a) => <Money v={natural(endOf(a), a.cls)} tone="minus" zero="0" />, card: "main" },
+  ], [partial, tag, shown]);
 
   const top = { title: "계정별 원장", company: pick.companyName, period: pick.periodText };
   const sub = account ? `${account.code} ${account.name}${partner !== undefined ? ` · ${partner || "거래처 안 적힌 줄"}` : ""}${pick.branch ? ` · ${pick.branch === "none" ? "공통" : pick.branch}` : ""}` : "움직인 계정";
@@ -46,9 +46,9 @@ export function AccountBook() {
       </BookBar>
       {state && <OpeningNote state={state} pick={pick} />}
       {account && chart ? <>
-        <Crumb back={partner !== undefined ? "거래처 풀기" : "모든 계정"} onBack={() => { setQ(""); up(partner !== undefined ? ["pn"] : ["acc", "pn"]); }} title={<>{account.code} {account.name}{partner !== undefined && <span className="font-medium text-muted-foreground"> · {partner || "거래처 안 적힌 줄"}</span>}</>}
+        <Crumb back={partner !== undefined ? "거래처 풀기" : from ? `${from}로` : "모든 계정"} onBack={() => { setQ(""); up(partner !== undefined ? ["pn"] : ["acc", "pn"]); }} title={<>{account.code} {account.name}{partner !== undefined && <span className="font-medium text-muted-foreground"> · {partner || "거래처 안 적힌 줄"}</span>}</>}
           sub={<>{account.group}{account.guess ? " (번호로 짐작한 묶음)" : ""} · {account.cls === "asset" || account.cls === "expense" ? "차변에 쌓이는 계정" : "대변에 쌓이는 계정이라 잔액을 대변 − 차변으로 적어요"}</>} />
-        <LedgerLines key={`${account.code}|${partner ?? ""}`} pick={pick} chart={chart} account={account} partner={partner} q={text} partial={partial} ready={fresh.ready} label={`${account.code} ${account.name} 원장`} onExport={(x) => { exp.current = x; }}
+        <LedgerLines key={`${account.code}|${partner ?? ""}`} pick={pick} chart={chart} account={account} partner={partner} q={text} partial={partial} tag={state?.tag ?? ""} ready={fresh.ready} label={`${account.code} ${account.name} 원장`} onExport={(x) => { exp.current = x; }}
           empty={text ? "찾는 말에 맞는 줄이 없어요." : "이 기간에는 이 계정에 적힌 줄이 없어요. 기간을 넓혀 보세요."} />
       </> : <>
         {bal.data && <HiddenNotes hidden={bal.data.hidden} noCompany={bal.data.no_company} company={pick.company} />}

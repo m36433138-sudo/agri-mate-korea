@@ -15,8 +15,8 @@ export type LedgerExport = { rows: () => Promise<BookRows<BookLineView>>; notes:
  * 한 계정(열쇠 여럿)의 줄: 기간 전 잔액 → 줄마다 차변·대변·잔액 → 달마다 월계·누계. 거래처를 주면 그 거래처 줄만.
  * 줄을 누르면 전표 상세로 내려간다. 엑셀·인쇄는 onExport 로 받은 함수가 나머지 줄까지 다 읽어서 준다.
  */
-export function LedgerLines({ pick, chart, account, partner, q, partial, ready, onExport, label, empty }: {
-  pick: BookPick; chart: Chart; account: ChartAccount; partner?: string; q: string; /** 기초 잔액이 빠져 있다 */ partial: boolean; ready: boolean;
+export function LedgerLines({ pick, chart, account, partner, q, partial, tag, ready, onExport, label, empty }: {
+  pick: BookPick; chart: Chart; account: ChartAccount; partner?: string; q: string; /** 기초 잔액이 빠져 있다 */ partial: boolean; /** 잔액 칸에 붙일 말 (기초 잔액 없이 …) */ tag: string; ready: boolean;
   onExport: (x: LedgerExport) => void; label: string; empty: ReactNode;
 }) {
   const { down } = useDrill();
@@ -29,18 +29,18 @@ export function LedgerLines({ pick, chart, account, partner, q, partial, ready, 
   const cls = account.cls, debit = isDebit(cls);
   const lines = useMemo(() => (data ? bookLines(data, cls, { months: !q }) : undefined), [data, cls, q]);
   const broken = data && !q ? brokenAt(data) : -1;
-  const openText = partial ? "기간 전 (기초 잔액 빼고)" : "전기이월";
+  const openText = partial ? `기간 전 (${tag})` : "전기이월";
   const cols: BookCol<BookLineView>[] = useMemo(() => {
     const others = (l: BookLineView) => (l.kind === "line" ? [...new Set(l.row.others.map((k) => chart.accountOf(k).name))].join(", ") : "");
     return [
       { key: "d", head: "날짜", width: "4.25rem", value: (l) => (l.kind === "line" ? md(l.row.d) : ""), card: "sub" },
-      { key: "src", head: "종류", width: "6.5rem", value: (l) => (l.kind === "line" ? l.row.source : ""), card: "sub" },
-      ...(partner === undefined ? [{ key: "p", head: "거래처", width: "9rem", value: (l: BookLineView) => (l.kind === "line" ? l.row.partner ?? "" : ""), card: "sub" as const }] : []),
+      { key: "src", head: "종류", width: "5.25rem", value: (l) => (l.kind === "line" ? l.row.source : ""), card: "sub" },
+      ...(partner === undefined ? [{ key: "p", head: "거래처", width: "7.5rem", value: (l: BookLineView) => (l.kind === "line" ? l.row.partner ?? "" : ""), card: "sub" as const }] : []),
       { key: "memo", head: "적요", grow: true, value: (l) => (l.kind === "open" ? (partial && !l.bal ? "기간 전 잔액은 몰라요 (기초 잔액 없음)" : openText) : l.kind === "line" ? l.row.memo || l.row.partner || l.row.source : l.kind === "month" ? `[월계] ${periodLabel(l.ym)}` : "[누계]") },
-      { key: "oth", head: "상대 계정", width: "9rem", value: others, card: "sub" },
-      { key: "dr", head: "차변", num: true, width: "7.5rem", value: (l) => (l.kind === "open" ? null : l.kind === "line" ? l.row.dr : l.dr), foot: data?.dr ?? null },
-      { key: "cr", head: "대변", num: true, width: "7.5rem", value: (l) => (l.kind === "open" ? null : l.kind === "line" ? l.row.cr : l.cr), foot: data?.cr ?? null },
-      { key: "bal", head: "잔액", num: true, width: "8.5rem", value: (l) => (l.kind === "month" || (l.kind === "open" && partial && !l.bal) ? null : l.bal), cell: (l) => (l.kind === "month" ? "" : l.kind === "open" && partial && !l.bal ? <span className="text-xs text-amber-700 dark:text-amber-300">모름</span> : <Money v={l.bal} tone="minus" zero="0" />), foot: data && !q ? natural(data.open + data.dr - data.cr, cls) : null, card: "main" },
+      { key: "oth", head: "상대 계정", width: "8rem", value: others, card: "sub" },
+      { key: "dr", head: "차변", num: true, width: "6.75rem", value: (l) => (l.kind === "open" ? null : l.kind === "line" ? l.row.dr : l.dr), foot: data?.dr ?? null },
+      { key: "cr", head: "대변", num: true, width: "6.75rem", value: (l) => (l.kind === "open" ? null : l.kind === "line" ? l.row.cr : l.cr), foot: data?.cr ?? null },
+      { key: "bal", head: "잔액", num: true, width: "7.5rem", value: (l) => (l.kind === "month" || (l.kind === "open" && partial && !l.bal) ? null : l.bal), cell: (l) => (l.kind === "month" ? "" : l.kind === "open" && partial && !l.bal ? <span className="text-xs text-amber-700 dark:text-amber-300">모름</span> : <Money v={l.bal} tone="minus" zero="0" />), foot: data && !q ? natural(data.open + data.dr - data.cr, cls) : null, card: "main" },
     ];
   }, [chart, data, partial, openText, partner, q, cls]);
   const kind = (l: BookLineView) => (l.kind === "line" ? undefined : ("sub" as const));
@@ -64,7 +64,7 @@ export function LedgerLines({ pick, chart, account, partner, q, partial, ready, 
         <Stat label={openText} v={partial && !open ? null : open} unknown="모름 (기초 잔액 없음)" />
         <Stat label={debit ? "차변 (늘어난 돈)" : "차변 (줄어든 돈)"} v={data?.dr ?? 0} />
         <Stat label={debit ? "대변 (줄어든 돈)" : "대변 (늘어난 돈)"} v={data?.cr ?? 0} />
-        <Stat label={q ? "잔액 (찾는 중에는 안 보여요)" : partial ? "잔액 (기초 잔액 빼고)" : "잔액"} v={q ? null : end} unknown="-" strong />
+        <Stat label={q ? "잔액 (찾는 중에는 안 보여요)" : partial ? `잔액 (${tag})` : "잔액"} v={q ? null : end} unknown="-" strong />
       </div>
       {broken >= 0 && <Warn>잔액이 {broken + 1}번째 줄에서 앞 줄과 이어지지 않아요. 화면을 새로 고쳐도 같으면 관리자에게 알려 주세요.</Warn>}
       {data && <HiddenNotes hidden={data.hidden} company={pick.company} />}
