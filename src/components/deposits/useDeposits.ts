@@ -22,7 +22,7 @@ export interface BankDeposit {
   /** other = 미수금이 아닌 몫이 있는 입금 (계약금·대출금·보험금 …) */
   status: "pending" | "approved" | "ignored" | "other";
   customer_id: string | null;
-  allocations: { finance_id: string; amount: number; payment_id?: string; existing?: boolean }[];
+  allocations: { finance_id: string; amount: number; payment_id?: string; existing?: boolean; /** 같이 깎아 준 돈 (0165) */ discount?: boolean }[];
   /** 미수금이 아닌 몫 (0146) */
   others?: { kind: string; amount: number; note?: string; label?: string; fee?: number; created?: boolean }[] | null;
   unallocated_amount: number;
@@ -85,8 +85,8 @@ export function useDepositActions() {
   });
   const done = (id: string, title: string, description?: string) => { refresh(); toast.success(title, { description, action: { label: "되돌리기", onClick: () => revert.mutate(id) } }); };
   const approve = useMutation({
-    mutationFn: ({ id, allocations }: { id: string; allocations: Allocation[]; name: string }) => bankRpc("approve_bank_deposit", { _deposit_id: id, _allocations: allocations }),
-    onSuccess: (_d, v) => done(v.id, `${v.name} 미수금에 입금 처리했어요`),
+    mutationFn: ({ id, allocations }: { id: string; allocations: Allocation[]; name: string; discount?: number }) => bankRpc("approve_bank_deposit", { _deposit_id: id, _allocations: allocations }),
+    onSuccess: (_d, v) => done(v.id, `${v.name} 미수금에 입금 처리했어요${v.discount ? ` · 할인 ${v.discount.toLocaleString("ko-KR")}원` : ""}`),
     onError: fail("승인하지 못했어요"),
   });
   /** 미수금이 아닌 돈, 이미 적은 입금 잇기, 나눈 입금. 못 했을 때 무엇을 보여 줄지는 부르는 쪽이 정한다 */

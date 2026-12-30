@@ -72,10 +72,10 @@ export function PaymentsBoard({ canManage }: { canManage: boolean }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-2">
-        <div className="flex items-center gap-1.5">
-          <Input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} className="h-11 w-40" aria-label="시작일" />
+        <div className="flex w-full items-center gap-1.5 sm:w-auto">
+          <Input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} className="h-11 min-w-0 flex-1 px-2 sm:w-40 sm:flex-none sm:px-3" aria-label="시작일" />
           <span className="text-muted-foreground">~</span>
-          <Input type="date" value={to} min={from} max={today} onChange={(e) => setTo(e.target.value)} className="h-11 w-40" aria-label="끝일" />
+          <Input type="date" value={to} min={from} max={today} onChange={(e) => setTo(e.target.value)} className="h-11 min-w-0 flex-1 px-2 sm:w-40 sm:flex-none sm:px-3" aria-label="끝일" />
         </div>
         <div className="flex flex-wrap gap-1.5">
           {quickRanges(today).map((r) => (
@@ -90,11 +90,11 @@ export function PaymentsBoard({ canManage }: { canManage: boolean }) {
       </div>
       <SearchField value={q} onChange={setQ} placeholder="거래처·비고·통장으로 찾기" className="max-w-md" />
 
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {[["입금 건수", `${tot.count}건`, ""], ["입금 합계", `${won(tot.amount)}원`, "text-sky-700 dark:text-sky-300"], ["할인 합계", `${won(tot.discount)}원`, ""]].map(([l, v, tone]) => (
-          <div key={l} className="rounded-3xl border border-border/70 bg-card card-shadow p-4">
+          <div key={l} className={cn("min-w-0 rounded-3xl border border-border/70 bg-card card-shadow p-4", l === "입금 합계" && "order-first col-span-2 sm:order-none sm:col-span-1")}>
             <p className="text-xs sm:text-sm text-muted-foreground">{l}</p>
-            <p className={cn("mt-1.5 text-lg sm:text-2xl font-extrabold tabular-nums", tone)}>{isLoading ? "–" : v}</p>
+            <p className={cn("mt-1.5 text-lg sm:text-2xl font-extrabold tabular-nums break-words", tone)}>{isLoading ? "–" : v}</p>
           </div>
         ))}
       </div>
@@ -130,7 +130,7 @@ export function PaymentsBoard({ canManage }: { canManage: boolean }) {
             {slips.map((s) => (
               <li key={s.key} className="flex items-center gap-2 px-4 py-3">
                 <div className="min-w-0 flex-1">
-                  <p className="flex items-baseline gap-2"><span className="text-xs tabular-nums text-muted-foreground">{s.date.slice(5)}</span>
+                  <p className="flex items-baseline gap-2"><span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted-foreground">{s.date.slice(5)}</span>
                     {s.customer_id ? <Link to={`/customers/${s.customer_id}`} className="font-semibold truncate">{s.customer_name}</Link> : <span>{s.customer_name ?? "–"}</span>}</p>
                   <p className="text-xs text-muted-foreground truncate">{[s.method === "계좌이체" ? "통장" : s.method, s.bank, s.note, nameOf(s.created_by)].filter(Boolean).join(" · ")}</p>
                 </div>

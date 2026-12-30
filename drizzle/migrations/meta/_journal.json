@@ -1156,6 +1156,13 @@
       "when": 1798622036350,
       "tag": "0164_books_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 165,
+      "version": "7",
+      "when": 1798665544550,
+      "tag": "0165_deposit_discount",
+      "breakpoints": true
     }
   ]
 }

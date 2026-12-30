@@ -15,7 +15,8 @@ export interface OpenReceivable {
   learned?: string[];
 }
 
-export interface Allocation { finance_id: string; amount: number }
+/** discount = 입금과 같이 깎아 주는 돈 (0165) */
+export interface Allocation { finance_id: string; amount: number; discount?: number }
 
 export interface MatchCandidate {
   customerId: string | null;
@@ -66,6 +67,25 @@ export function allocateDeposit(amount: number, records: OpenReceivable[], prefe
     left -= take;
   }
   return { allocations, unallocated: left };
+}
+
+/** 할인을 미수금에 나눠 붙인다: 이번 입금이 들어간 미수금부터, 남으면 오래된 것부터. 남은 미수보다 많이는 못 깎는다 */
+export function withDiscount(allocations: Allocation[], records: OpenReceivable[], discount: number): Allocation[] {
+  let left = Math.max(0, Math.round(discount));
+  const out = allocations.map(({ finance_id, amount }): Allocation => ({ finance_id, amount }));
+  const owed = new Map(records.map((r) => [r.id, r.outstanding]));
+  const put = (a: Allocation) => {
+    const take = Math.min(left, Math.max(0, (owed.get(a.finance_id) ?? 0) - a.amount));
+    if (take > 0) { a.discount = take; left -= take; }
+    return take > 0;
+  };
+  out.forEach(put);
+  for (const r of [...records].filter((x) => x.outstanding > 0 && !allocations.some((a) => a.finance_id === x.id)).sort(byOldest)) {
+    if (left <= 0) break;
+    const a: Allocation = { finance_id: r.id, amount: 0 };
+    if (put(a)) out.push(a);
+  }
+  return out;
 }
 
 export function suggestMatches(

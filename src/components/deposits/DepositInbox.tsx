@@ -10,12 +10,13 @@ import { formatPrice } from "@/lib/formatters";
 import type { FinanceRecord } from "@/types/workspace";
 import { outstandingOf, SOURCE_TYPE_LABELS } from "@/types/workspace";
 import {
-  allocateDeposit, confidenceOf, suggestMatches,
+  allocateDeposit, confidenceOf, suggestMatches, withDiscount,
   type MatchCandidate, type OpenReceivable,
 } from "@/lib/depositMatch";
 import { IN_LABEL, suggestInflow, type DepositCandidates, type DepositOptions, type InChoice, type InPiece } from "@/lib/bankInflow";
 import { useDepositActions, useDepositCandidates, useDepositOptions, useDeposits, fmtDepositTime, PRE_NOTE, type BankDeposit } from "./useDeposits";
 import { DepositDialog, inText } from "./DepositDialog";
+import { DiscountPick } from "./DiscountPick";
 import { DepositPasteDialog } from "./DepositPasteDialog";
 import { DepositSetupDialog } from "./DepositSetupDialog";
 import { membersByHead, useFamilyMembers } from "@/components/customers/familyData";
@@ -222,6 +223,10 @@ const PendingRow = memo(function PendingRow({ deposit, tax, switchDate, customer
   }, [pickedCustomer, customers, deposit.amount]);
 
   const chosen = manual ?? candidates[0] ?? null;
+  // 받고도 남는 미수: 그대로 둘지, 깎아 줄지 (고객을 바꾸면 처음부터 다시)
+  const rest = chosen?.customerId ? Math.max(0, chosen.outstandingTotal - Number(deposit.amount)) : 0;
+  const [cut, setCut] = useState<{ who: string | null; amount: number }>({ who: null, amount: 0 });
+  const discount = cut.who === chosen?.customerId ? Math.min(cut.amount, rest) : 0;
   // 전환일 전 입금은 천년경영이 장부라 승인할 수 없다 (DB도 막는다)
   const before = !!switchDate && kstDate(deposit.deposited_at) < switchDate;
   const busy = approve.isPending || settle.isPending || ignore.isPending;
@@ -299,6 +304,7 @@ const PendingRow = memo(function PendingRow({ deposit, tax, switchDate, customer
               </li>
             ))}
           </ul>
+          {canManage && rest > 0 && <DiscountPick owe={chosen.outstandingTotal} paid={Number(deposit.amount)} value={discount} onChange={(amount) => setCut({ who: chosen.customerId, amount })} />}
           {chosen.unallocated > 0 && (
             <div className="flex flex-wrap items-center gap-2 text-xs text-amber-700 dark:text-amber-400">
               <p className="min-w-0 flex-1 basis-52">미수금보다 {formatPrice(chosen.unallocated)} 더 들어왔어요. 남는 돈은 고객에게 맡아 둔 돈으로 적어 둬요.</p>
@@ -316,8 +322,9 @@ const PendingRow = memo(function PendingRow({ deposit, tax, switchDate, customer
       {canManage && (
         <div className="flex flex-wrap items-center gap-2">
           {!before && <>{chosen && <Button size="sm" className="h-10" variant={mineLinked ? "outline" : "default"} disabled={busy || chosen.allocations.length === 0}
-            onClick={() => (over ? onSettle(deposit, over) : approve.mutate({ id: deposit.id, allocations: chosen.allocations, name: chosen.customerName }))}>
-            <Check className="h-4 w-4 mr-1" /> {over ? `${chosen.customerName} 나눠서 넣기` : `${chosen.customerName} 입금 승인`}
+            onClick={() => (over ? onSettle(deposit, over) : approve.mutate({ id: deposit.id, name: chosen.customerName, discount,
+              allocations: discount > 0 ? withDiscount(chosen.allocations, customers.find((c) => c.id === chosen.customerId)?.rows ?? NO_ROWS, discount) : chosen.allocations }))}>
+            <Check className="h-4 w-4 mr-1" /> {over ? `${chosen.customerName} 나눠서 넣기` : `${chosen.customerName} 입금 승인${discount > 0 ? ` · 할인 ${formatPrice(discount)}` : ""}`}
           </Button>}
           <Select open={listOpen} onOpenChange={setListOpen} value={pickedCustomer ?? "__auto"} onValueChange={(v) => setPickedCustomer(v === "__auto" ? null : v)}>
             <SelectTrigger className="h-10 w-auto min-w-[8.5rem] text-xs" aria-label="고객 고르기"><SelectValue placeholder="고객 고르기">{manual ? `${manual.customerName} (${formatPrice(manual.outstandingTotal)})` : candidates.length > 0 ? "추천 고객" : "고객 고르기"}</SelectValue></SelectTrigger>
@@ -340,9 +347,13 @@ const PendingRow = memo(function PendingRow({ deposit, tax, switchDate, customer
   );
 });
 
+/** 통장에 들어온 돈의 몫만 (같이 깎아 준 할인은 뺀다) */
+const paidOf = (d: BankDeposit) => d.allocations.filter((a) => !a.discount);
 /** 어디로 정리했는지: 고객 입금 · 계약금 · 대출금 … */
 function doneText(d: BankDeposit): string {
-  const who = d.customers?.name ?? "고객", parts = d.allocations.length ? [`${who} 입금 ${d.allocations.every((a) => a.existing) ? "기록과 이음" : "처리"}`] : [];
+  const who = d.customers?.name ?? "고객", paid = paidOf(d), cut = d.allocations.filter((a) => a.discount).reduce((s, a) => s + Number(a.amount), 0);
+  const parts = paid.length ? [`${who} 입금 ${paid.every((a) => a.existing) ? "기록과 이음" : "처리"}`] : [];
+  if (cut > 0) parts.push(`할인 ${formatPrice(cut)}`);
   for (const o of d.others ?? []) parts.push([o.kind === "advance" ? `${who} 계약금 맡아 둠` : IN_LABEL[o.kind as InChoice] ?? o.kind, o.label, o.note].filter(Boolean).join(" · "));
   return parts.join(" + ");
 }
@@ -364,8 +375,8 @@ function DoneRow({ deposit, tax, canManage, account, parties }: {
         <Badge variant="secondary" className="text-xs max-w-full whitespace-normal break-words">{transfer || pre ? deposit.note : `장부에 안 넣음${deposit.note ? ` · ${deposit.note}` : ""}`}</Badge>
       )}
       {deposit.status === "approved" && deposit.customer_id && isCrossCompany(account?.company_id, parties?.get(deposit.customer_id)) && <CrossBadge />}
-      {deposit.status === "approved" && deposit.allocations.length > 1 && (
-        <span className="text-xs text-muted-foreground">{deposit.allocations.length}건에 나눠 넣음</span>
+      {deposit.status === "approved" && paidOf(deposit).length > 1 && (
+        <span className="text-xs text-muted-foreground">{paidOf(deposit).length}건에 나눠 넣음</span>
       )}
       {Number(deposit.unallocated_amount) > 0 && (
         <span className="text-xs text-amber-600 dark:text-amber-400">남은 {formatPrice(deposit.unallocated_amount)}</span>

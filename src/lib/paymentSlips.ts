@@ -25,6 +25,7 @@ export function groupPaymentSlips(rows: PaymentRow[]): PaymentSlip[] {
     };
     if (r.is_discount) s.discount += Number(r.amount);
     else {
+      if (s.amount === 0) s.note = r.notes; // 할인 줄이 먼저 와도 비고는 받은 돈의 것
       s.amount += Number(r.amount);
       s.method = s.method ?? r.method;
       s.bank = s.bank ?? r.bank_account ?? null;

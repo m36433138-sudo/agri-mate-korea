@@ -60,6 +60,16 @@ describe("입금 확인", () => {
     await waitFor(() => expect(called("settle_bank_deposit")[0]).toMatchObject({ p: { rows: [{ kind: "customer", finance_id: "f-c2", amount: 1_200_000 }, { kind: "advance", customer_id: "c2", amount: 300_000, purpose: "더 보낸 돈" }] } }));
   });
 
+  it("받고도 남는 미수는 할인을 골라 입금과 같이 승인한다", async () => {
+    state.deposits = [{ ...DEP, depositor_name: "고객바", raw_text: "인터넷", amount: 12_000_000 }];
+    open([owing("c2", "고객바", 12_231_600)]);
+    const box = within(await screen.findByRole("group", { name: "남는 미수" }));
+    expect(box.getByRole("button", { name: /끝전 할인 1,600/ })).toBeTruthy();
+    fireEvent.click(box.getByRole("button", { name: /전부 할인 231,600/ }));
+    fireEvent.click(screen.getByRole("button", { name: /고객바 입금 승인 · 할인/ }));
+    await waitFor(() => expect(called("approve_bank_deposit")[0]).toEqual({ _deposit_id: "d1", _allocations: [{ finance_id: "f-c2", amount: 12_000_000, discount: 231_600 }] }));
+  });
+
   it("장부에 안 넣는 돈은 이유를 적어야 넘어간다", async () => {
     state.deposits = [{ ...DEP, depositor_name: "모르는이", raw_text: "인터넷" }];
     open();
