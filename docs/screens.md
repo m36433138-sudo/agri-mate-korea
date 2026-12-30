@@ -537,6 +537,7 @@
 - **주의**: 숫자 계산은 lib에 있어요. 화면 개편 때 집계를 바꾸지 마세요. 테스트(`RepairStats.test.tsx`)가 화면 글자를 확인해요.
 
 #### 세무·마감 `/accounting` (관리자 또는 「세무·마감 조회」) — `src/pages/AccountingPage.tsx`, `src/lib/vatSummary.ts`, `src/lib/taxType.ts`, `src/components/accounting/MonthCloseBoard.tsx`, `src/lib/monthClose.ts`, `src/components/accounting/StockLedgerBoard.tsx`, `src/lib/stockLedger.ts`, `src/components/accounting/TaxExportBoard.tsx`, `src/lib/douzoneExport.ts`, `src/components/accounting/TaxInvoiceBoard.tsx`, `src/lib/hometaxExcel.ts`, `src/lib/taxReconcile.ts`
+- 전표·월 손익·부가세 집계는 회계 장부와 같은 조회 줄(사업자, 지점, 기간, 찾기, 엑셀, 인쇄)과 표를 쓴다. 꼭 지킬 것: 탭을 바꿔도 사업자·기간이 남는 것, ?tab=vouchers&kind=adjust, 전표의 「다른 화면과 견줌」과 「확인할 것」, 월 손익의 「모름」「아직 없음」과 알아 둘 것, 부가세 집계의 기간 칩 7개와 주의 글, 엑셀 파일의 시트(월손익: 손익·알아 둘 것·계정별 합계 / 부가세집계: 요약·월별).
 - **하는 일**:
   - 부가세·월마감·세무사 자료 위 「장부에 안 들어간 거래가 N건」 줄과 `?outside=1` 창. **유지할 것**: 저절로 넣지 않고 하나씩 고르기.
   - 위쪽 묶음은 **할 일**(지금 할 일·세무 달력) / **부가세**(집계·계산서·영세율·농민·지출 공제) / **사업자** / **장부**(월마감·재고 수불부·세무사 자료). 처음 열리는 곳은 「지금 할 일」이고 옛 `?tab=` 값은 모두 살아 있어요.
