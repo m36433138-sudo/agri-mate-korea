@@ -94,7 +94,7 @@ const FROM: Record<string, { t: string; to?: (id: string) => string }> = {
   repair: { t: "수리", to: () => "/repairs" }, part_sale: { t: "부품 판매" }, machine: { t: "기계 판매" }, slip: { t: "거래 입력" }, manual: { t: "직접 입력" }, gl_manual: { t: "손으로 친 전표", to: (id) => `/books?tab=entry&v=${id}` }, insurance: { t: "보험수리", to: () => "/insurance-repairs" },
   purchase: { t: "매입", to: (id) => `/purchases?purchase=${id}` }, expense: { t: "지출", to: () => "/expenses" }, bank: { t: "통장", to: () => "/bank?tab=tx" }, advance: { t: "맡아 둔 계약금", to: () => "/receivables?tab=advance" }, fixed_asset: { t: "장부 자산", to: () => "/accounting?tab=assets" },
 };
-function VoucherDialog({ v, company, onClose }: { v: GlVoucher | null; company?: string; onClose: () => void }) {
+export function VoucherDialog({ v, company, onClose }: { v: GlVoucher | null; company?: string; onClose: () => void }) {
   const { data: accounts } = useAccounts(), from = v?.origin_type ? FROM[v.origin_type] : undefined;
   return (
     <Dialog open={!!v} onOpenChange={(o) => { if (!o) onClose(); }}>
