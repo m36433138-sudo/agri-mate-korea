@@ -155,6 +155,7 @@
 - **주의**: 날짜 수는 서버가 공휴일을 빼고 세요. 화면에서 따로 계산하지 않아요.
 
 #### 급여 (/payroll) · 내 급여 (/my-pay) · 근태 확정 (/hr?tab=workclose)
+- 급여대장·세금·보험 위에 다섯 단계 줄이 있고 누르면 그 일을 하는 탭으로 간다. 꼭 지킬 것: 단계 순서와 이름, 금액 가리기 중 엑셀·인쇄 막기, 내보내기 앞의 기록.
 - **누가**: /payroll 은 급여 명단(payroll_viewers)만, 관리자도 따로 넣어야 해요. /my-pay 는 직원 모두 자기 것만. 근태 확정은 관리자(금액 없음)와 급여 담당.
 - **급여대장**(?tab=run): 지금 할 일 하나가 맨 위 카드에. 지난달과 달라진 사람이 앞. 사람을 누르면 항목·계산식·고치기. ⋯ 금액 가리기, 임금대장 엑셀, 월급날·수당 방식, 확정 풀기, 명세서 거두기, 이체 표시 풀기, 기록
 - **근태 확정**(?tab=work): 이상한 날만 답 → 확정. 확정하면 급여가 저절로 계산돼요
@@ -537,6 +538,7 @@
 - **주의**: 숫자 계산은 lib에 있어요. 화면 개편 때 집계를 바꾸지 마세요. 테스트(`RepairStats.test.tsx`)가 화면 글자를 확인해요.
 
 #### 세무·마감 `/accounting` (관리자 또는 「세무·마감 조회」) — `src/pages/AccountingPage.tsx`, `src/lib/vatSummary.ts`, `src/lib/taxType.ts`, `src/components/accounting/MonthCloseBoard.tsx`, `src/lib/monthClose.ts`, `src/components/accounting/StockLedgerBoard.tsx`, `src/lib/stockLedger.ts`, `src/components/accounting/TaxExportBoard.tsx`, `src/lib/douzoneExport.ts`, `src/components/accounting/TaxInvoiceBoard.tsx`, `src/lib/hometaxExcel.ts`, `src/lib/taxReconcile.ts`
+- 수불부의 조회 줄(기간·지점·찾기·엑셀·인쇄)은 회계 장부와 같다. 꼭 지킬 것: 타일과 흐름은 전체 합계, 표 합계줄은 보이는 줄 합계.
 - 전표·월 손익·부가세 집계는 회계 장부와 같은 조회 줄(사업자, 지점, 기간, 찾기, 엑셀, 인쇄)과 표를 쓴다. 꼭 지킬 것: 탭을 바꿔도 사업자·기간이 남는 것, ?tab=vouchers&kind=adjust, 전표의 「다른 화면과 견줌」과 「확인할 것」, 월 손익의 「모름」「아직 없음」과 알아 둘 것, 부가세 집계의 기간 칩 7개와 주의 글, 엑셀 파일의 시트(월손익: 손익·알아 둘 것·계정별 합계 / 부가세집계: 요약·월별).
 - **하는 일**:
   - 부가세·월마감·세무사 자료 위 「장부에 안 들어간 거래가 N건」 줄과 `?outside=1` 창. **유지할 것**: 저절로 넣지 않고 하나씩 고르기.
