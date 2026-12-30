@@ -181,3 +181,42 @@ describe("날짜와 계정 더하기", () => {
     expect(accountProblem({ code: "101", name: "가", grp: null }, chart, true)).toContain("기본 계정");
   });
 });
+
+import { chartRows, costState, findChartRows, isMonthRows, monthCostUnknown } from "./statements";
+import type { GlSums } from "./profitLoss";
+
+describe("원가를 아는가, 달마다 표, 계정과목표", () => {
+  const accounts = glAccountMap([]);
+  const unknown: GlSums["unknown"] = { machines: 0, parts: 0, machine_price: 0, no_company: { all: 0, n: 0, sales: 0 }, no_branch: 0, pay_hidden: 0, pay_months: ["2026-12", "2027-01"], asset_months: [], adjusts: 0, parts_from: "2026-12-21", loose: 0, bank_pending: 0 };
+  const sums = (o: Partial<GlSums>, u: Partial<GlSums["unknown"]> = {}): GlSums => ({ from: "2027-01-01", to: "2027-01-31", start_on: "2026-12-01", ran_at: null, rows: [{ ym: "2027-01", grp: "trade", k: "sales_goods", dr: 0, cr: 100 }, { ym: "2027-01", grp: "close", k: "cogs", dr: 40, cr: 0 }], ...o, unknown: { ...unknown, ...u } });
+  const pick = { company: false, branch: false }, got = { to: "2027-01-31", openings: [{ company_id: "c1", name: "법인가(주)", as_of: "2026-11-30" }] }, none = { to: "2027-01-31", openings: [{ company_id: "c1", name: "법인가(주)", as_of: null }] };
+  it("월 손익과 같은 규칙: 시작일 전 기간은 기초 잔액이 덮을 때만 믿는다", () => {
+    expect(costState(sums({}), accounts, got, "2027-02-10", pick)).toEqual({ unknown: false, partial: false });
+    expect(costState(sums({}, { machines: 2 }), accounts, got, "2027-02-10", pick)).toEqual({ unknown: false, partial: true });
+    expect(costState(sums({ from: "2026-01-01", to: "2026-12-31" }), accounts, none, "2027-02-10", pick).unknown).toBe(true);
+    expect(costState(sums({ from: "2026-01-01", to: "2026-12-31" }), accounts, { ...got, to: "2026-12-31" }, "2027-02-10", pick).unknown).toBe(false);
+    // 부품을 팔았는데 원가 기록이 시작되기 전
+    expect(costState(sums({ from: "2026-12-01", to: "2026-12-15", rows: [{ ym: "2026-12", grp: "trade", k: "sales_goods", dr: 0, cr: 100 }] }), accounts, got, "2027-02-10", pick).unknown).toBe(true);
+    const un = monthCostUnknown(sums({ from: "2026-11-01", to: "2027-01-31" }), accounts);
+    expect(["2026-11", "2026-12", "2027-01"].map(un)).toEqual([true, false, false]);
+  });
+  it("달마다 표는 합계에 없는 계정도 줄로 두고, 모르는 달은 null", () => {
+    const b = bal([row("sales_goods", 0, 100, 0, "2027-01"), row("exp:통신비", 30, 0, 0, "2027-01"), row("exp:통신비", 0, 30, 0, "2027-02"), row("sales_goods", 0, 50, 0, "2027-02")]);
+    const total = buildIs(bal([row("sales_goods", 0, 150), row("exp:통신비", 30, 30)]), chart), rows = isMonthRows(total, buildIsMonths(b, chart, ["2027-01", "2027-02"], (ym) => ym === "2027-02"));
+    expect(rows.find((r) => r.id === "sga:814")).toMatchObject({ value: 0, m: [30, -30] });
+    expect(rows.find((r) => r.id === "sales")).toMatchObject({ value: 150, m: [100, 50] });
+    expect(rows.find((r) => r.id === "net")).toMatchObject({ value: 150, m: [70, null] });
+  });
+  it("계정과목표: 전산이 쓰는 일, 끈 계정, 세무사 확인 전", () => {
+    const custom = [{ code: "104", name: "제예금", grp: null, is_active: true }, { code: "860", name: "안 쓰는 계정", grp: null, is_active: false }];
+    const rows = chartRows(buildChart(accounts, custom), accounts, custom);
+    expect(rows.find((r) => r.code === "108")).toMatchObject({ name: "외상매출금", active: true, sure: true, auto: [{ key: "receivable", label: "고객 외상 (미수)", sure: true }] });
+    expect(rows.find((r) => r.code === "401")!.auto.map((j) => j.key)).toEqual(["sales_goods", "sales_machine", "sales_labor"]);
+    expect(rows.find((r) => r.code === "860")).toMatchObject({ custom: true, active: false });
+    expect(rows.find((r) => r.code === "931")).toMatchObject({ group: "영업외비용", sure: false });
+    expect(findChartRows(rows, "외상").map((r) => r.code)).toEqual(["108", "251", "253"]);
+    expect(findChartRows(rows, "10", "asset").map((r) => r.code)).toEqual(["101", "102", "103", "104", "105", "107", "108", "109"]);
+    expect(findChartRows(rows, "", "", "custom").map((r) => r.code)).toEqual(["104", "860"]);
+    expect(findChartRows(rows, "", "", "unsure").some((r) => r.code === "931")).toBe(true);
+  });
+});

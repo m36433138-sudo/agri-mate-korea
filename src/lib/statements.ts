@@ -4,8 +4,11 @@
  * 모르는 값은 0원으로 치지 않는다: 기초 잔액이 없거나 원가를 모르면 무엇이 빠졌는지 말하고, 합계와 이익을 확정된 숫자처럼 보이지 않는다.
  * 손익 계정의 이월: 회계연도(1월 1일) 전의 손익은 저장하지 않고 화면에서만 이월이익잉여금에 더해 보인다.
  */
-import { groupOfCode, type AccClass, type AccGroup, type Chart, type ChartAccount } from "./chart";
+import { groupOfCode, type AccClass, type AccGroup, type Chart, type ChartAccount, type CustomAccount } from "./chart";
+import type { AccountMap } from "./douzoneExport";
+import { ALL_ACCOUNTS } from "./glAccounts";
 import type { Balances, BalanceRow, OpeningLine } from "./ledgerBooks";
+import { buildPl, monthsOf, plNotes, plRange, type GlSums } from "./profitLoss";
 
 /* ── 날짜 ─────────────────────────────────────────────────────── */
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -246,6 +249,38 @@ export function buildIsMonths(byMonth: Balances, chart: Chart, months: string[],
   return months.map((ym) => ({ ym, is: buildIs({ ...byMonth, rows: byMonth.rows.filter((r) => r.t === ym) }, chart, { moveOnly: true, costUnknown: costUnknown(ym) }) }));
 }
 
+/* ── 원가를 아는가 (월 손익과 같은 규칙) ─────────────────────── */
+export type CostState = { /** 매출원가를 통째로 모른다 → 이익은 「모름」 */ unknown: boolean; /** 일부 원가·급여가 빠져 있다 → 확정 아님 */ partial: boolean };
+const COST_NOTES = ["machines", "parts", "parts_from", "loose", "pay", "no_company"];
+/**
+ * gl_sums 의 「모르는 것」으로 이 기간의 원가를 아는지 본다 (profitLoss.ts buildPl · plNotes 와 같은 규칙).
+ * 시작일 전부터인 기간은 원가를 다 알 수 없지만, 그 기간을 덮는 기초 잔액(세무사 시산표의 누계)이 있으면 그 숫자를 믿는다.
+ */
+export function costState(sums: GlSums, accounts: AccountMap, b: Pick<Balances, "to" | "openings">, today: string, pick: { company: boolean; branch: boolean }): CostState {
+  const pl = buildPl(sums, accounts), covered = b.openings.length > 0 && b.openings.every((o) => !!o.as_of && o.as_of <= b.to);
+  return { unknown: pl.noCost || (pl.mj && !covered), partial: plNotes(sums, today, pick).some((n) => COST_NOTES.includes(n.key)) };
+}
+/** 달마다 원가를 모르는지 */
+export function monthCostUnknown(sums: GlSums, accounts: AccountMap): (ym: string) => boolean {
+  const bad = new Set(monthsOf(sums.from, sums.to).filter((m) => { const [from, to] = plRange(m, "month"), pl = buildPl({ ...sums, from, to }, accounts, (x) => x === m); return pl.mj || pl.noCost; }));
+  return (ym) => bad.has(ym);
+}
+/** 달마다 보기의 표: 과목마다 한 줄, 달마다 한 칸 + 합계. 합계는 total(기초에 든 누계까지)의 값이다 */
+export type MonthRow = FlatRow & { m: (number | null)[] };
+export function isMonthRows(total: Is, months: { ym: string; is: Is }[]): MonthRow[] {
+  const out: MonthRow[] = [], all = [total, ...months.map((x) => x.is)];
+  for (const x of total.order) {
+    if (isTotal(x)) { out.push({ id: x.key, level: 0, kind: "total", no: x.no, label: x.label, hint: x.sub, value: x.value, was: null, word: x.value === null ? "모름" : undefined, m: months.map((mo) => mo.is.steps[x.key].value) }); continue; }
+    out.push({ id: x.key, level: 0, kind: "group", no: x.no, label: x.label, value: x.total, was: null, word: x.total === null ? "모름" : undefined, m: months.map((mo) => mo.is.blocks[x.key].total) });
+    const lines = new Map<string, StLine>();
+    for (const is of all) for (const l of is.blocks[x.key].lines) if (!lines.has(l.code)) lines.set(l.code, l);
+    for (const l of [...lines.values()].sort((a, b) => a.code.localeCompare(b.code))) {
+      out.push({ id: `${x.key}:${l.code}`, level: 2, kind: "line", code: l.code, label: l.name, value: total.blocks[x.key].lines.find((t) => t.code === l.code)?.amount ?? 0, was: null, contra: l.contra, keys: l.keys, m: months.map((mo) => mo.is.blocks[x.key].lines.find((t) => t.code === l.code)?.amount ?? 0) });
+    }
+  }
+  return out;
+}
+
 /* ── 표로 펴기 (화면·엑셀·인쇄가 같은 줄을 쓴다) ─────────────── */
 export type FlatRow = {
   id: string; /** 0 = 큰 묶음·합계, 1 = 묶음, 2 = 계정 */ level: 0 | 1 | 2; kind: "head" | "group" | "line" | "total" | "check";
@@ -340,6 +375,25 @@ export function openingByClass(lines: OpeningLine[], chart: Chart): { cls: AccCl
 /* ── 계정과목표 ─────────────────────────────────────────────── */
 export type ChartRow = ChartAccount & { /** 전산이 저절로 이 번호로 적는 일 */ auto: { key: string; label: string; sure: boolean }[]; active: boolean; sure: boolean };
 export const CLASS_LABEL: Record<AccClass, string> = { asset: "자산", liability: "부채", equity: "자본", income: "수익", expense: "비용" };
+/** 계정과목표의 줄: 끈 계정까지 모두, 전산이 저절로 쓰는 일을 붙여서. sure = false 는 번호를 세무사에게 확인하기 전 */
+export function chartRows(chart: Chart, map: AccountMap, custom: CustomAccount[] = []): ChartRow[] {
+  const auto = new Map<string, ChartRow["auto"]>();
+  for (const a of ALL_ACCOUNTS) {
+    const m = map[a.key] ?? { code: a.code, custom: false };
+    auto.set(m.code, [...(auto.get(m.code) ?? []), { key: a.key, label: a.label, sure: m.custom || a.sure }]);
+  }
+  const off = new Set(custom.filter((c) => !c.is_active).map((c) => c.code));
+  return [...chart.byCode.values()].sort((a, b) => a.code.localeCompare(b.code)).map((a) => {
+    const jobs = auto.get(a.code) ?? [];
+    return { ...a, auto: jobs, active: !off.has(a.code), sure: !a.guess && jobs.every((j) => j.sure) };
+  });
+}
+/** 번호·이름·전산이 쓰는 일로 찾기 */
+export function findChartRows(rows: ChartRow[], q: string, cls: AccClass | "" = "", only: "" | "auto" | "custom" | "unsure" = ""): ChartRow[] {
+  const t = q.replace(/\s/g, "").toLowerCase();
+  return rows.filter((r) => (!cls || r.cls === cls) && (!only || (only === "auto" ? r.auto.length > 0 : only === "custom" ? !!r.custom : !r.sure))
+    && (!t || r.code.startsWith(t) || `${r.name}${r.group}${r.auto.map((j) => j.label).join("")}`.replace(/\s/g, "").toLowerCase().includes(t)));
+}
 /** 새 계정을 더하기 전에 볼 것. 문제가 없으면 null */
 export function accountProblem(p: { code: string; name: string; grp: AccGroup | null }, chart: Chart, editing = false): string | null {
   const code = p.code.trim(), name = p.name.trim();
