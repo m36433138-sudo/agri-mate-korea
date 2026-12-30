@@ -77,18 +77,18 @@ export function Combo<Item>(p: ComboProps<Item>) {
           className={cn(
             "w-full min-w-0 bg-transparent text-foreground placeholder:text-muted-foreground focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
             p.dense ? "h-9 rounded-none px-2.5 text-[13px] focus-visible:bg-primary/[0.06] focus-visible:[box-shadow:inset_0_0_0_2px_hsl(var(--ring))]"
-              : "h-11 rounded-xl border bg-card px-3 text-base focus-visible:ring-2 focus-visible:ring-ring md:h-9 md:rounded-lg md:text-[13px]",
+              : "h-11 rounded-xl border bg-card px-3 text-base focus-visible:ring-2 focus-visible:ring-ring md:h-9 md:rounded-[8px] md:px-2.5 md:text-[13px]",
             p.invalid && "border-destructive [box-shadow:inset_0_0_0_1px_hsl(var(--destructive))]", p.className,
           )} />
       </Popover.Anchor>
       <Popover.Portal>
         <Popover.Content role="presentation" align="start" sideOffset={4} collisionPadding={8} onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()}
           onInteractOutside={(e) => { if (e.target === input.current) e.preventDefault(); }} onMouseDown={(e) => e.preventDefault()}
-          className="z-50 max-h-[min(20rem,var(--radix-popover-content-available-height))] w-[max(var(--radix-popover-trigger-width),17rem)] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg">
+          className="z-50 max-h-[min(20rem,var(--radix-popover-content-available-height))] w-[max(var(--radix-popover-trigger-width),17rem)] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border bg-popover md:rounded-[10px] p-1 text-popover-foreground shadow-lg">
           <ul ref={list} id={`${id}-list`} role="listbox" aria-label={`${p.label} 목록`}>
             {items.map((it, i) => (
               <li key={p.itemKey(it)} id={`${id}-${i}`} data-at={i} role="option" aria-selected={i === at} onMouseEnter={() => setAt(i)} onClick={() => { pick(it); input.current?.focus(); }}
-                className={cn("flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm md:min-h-8 md:text-[13px]", i === at && "bg-primary/10 text-foreground")}>{p.renderItem(it)}</li>
+                className={cn("flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm md:min-h-8 md:rounded-[6px] md:text-[13px]", i === at && "bg-primary/10 text-foreground")}>{p.renderItem(it)}</li>
             ))}
             {!items.length && <li className="px-2.5 py-2 text-[13px] text-muted-foreground">{p.loading ? "찾는 중이에요" : p.none}</li>}
           </ul>

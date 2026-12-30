@@ -31,7 +31,7 @@
  *      error={error} onRetry={refetch} empty="이 기간에는 줄이 없어요." onOpen={(r) => setOpen(r)} total={data?.n} onMore={() => setLimit((l) => l + 100)}
  *      kind={(r) => r.kind} indent={(r) => r.depth} />
  *    kind: "group"(묶음 머리) | "sub"(소계) | "total"(합계), indent: 0~3, col.group: 묶음 머리글, col.foot: 붙어 있는 합계줄.
- *    total·onMore 를 안 주면 받은 줄을 100줄씩 그린다. 줄을 누르거나 ↑↓ 뒤 Enter 로 onOpen.
+ *    total·onMore 를 안 주면 받은 줄을 100줄씩 그린다. 줄을 누르거나 ↑↓ 뒤 Enter 로 onOpen (보통 줄만; 묶음·소계도 열려면 canOpen).
  *
  * 4) 내보내기: printBook / bookExcel (같은 cols·rows 를 넘긴다. 나눠 읽는 장부는 다 읽은 줄을 넘긴다)
  *    printBook({ title: "계정별 원장", company: pick.companyName, period: pick.periodText, sub: "108 외상매출금", cols, rows, notes: ["기초 잔액을 아직 넣지 않았어요."] });
@@ -54,7 +54,7 @@ export { BRANCH_OPTIONS, MAX_DAYS, PERIOD_KINDS, PERIOD_LABEL, PICK_PARAMS, addD
 export { BookBar, type BookBarProps } from "./BookBar";
 export { BookTable, type BookTableProps } from "./BookTable";
 export { colWidth, hasFoot, headGroups, leadCol, type BookCol, type BookRows, type RowKind } from "./bookCols";
-export { bookHtml, printBook, printSection, type PrintBook, type PrintSection } from "./printBook";
+export { bookHtml, needsLandscape, printBook, printSection, type PrintBook, type PrintSection } from "./printBook";
 export { bookExcel, bookSheet, type ExcelSheet } from "./bookExcel";
 export { AccountPick, type AccountPickProps } from "./AccountPick";
 export { PartnerPick, findPartners, type PartnerHit, type PartnerPickProps } from "./PartnerPick";
