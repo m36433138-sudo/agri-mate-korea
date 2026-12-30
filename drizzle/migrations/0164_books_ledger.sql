@@ -237,16 +237,16 @@ BEGIN
   IF _off IS NOT NULL THEN RAISE EXCEPTION '쓰지 않기로 한 계정(%)이 들어 있어요. 다른 계정으로 바꿔 주세요', _off; END IF;
 END $$;
 
-/* p {from?, to?, company?, branch?, status?, q?, limit?, offset?}. 날짜가 없으면 모든 날짜 (승인 기다리는 전표 모아 보기) */
+/* p {id?, from?, to?, company?, branch?, status?, q?, limit?, offset?}. 날짜가 없으면 모든 날짜 (승인 기다리는 전표 모아 보기) */
 CREATE OR REPLACE FUNCTION public.gl_manual_list(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO '' SET jit TO 'off' AS $$
-DECLARE _from date := nullif(p->>'from', '')::date; _to date := nullif(p->>'to', '')::date; _co uuid := nullif(p->>'company', '')::uuid; _br text := nullif(p->>'branch', ''); _st text := nullif(p->>'status', '');
+DECLARE _from date := nullif(p->>'from', '')::date; _to date := nullif(p->>'to', '')::date; _co uuid := nullif(p->>'company', '')::uuid; _br text := nullif(p->>'branch', ''); _st text := nullif(p->>'status', ''); _id uuid := nullif(p->>'id', '')::uuid;
   _q text := lower(regexp_replace(coalesce(p->>'q', ''), '\s', '', 'g')); _out jsonb;
 BEGIN
   IF NOT public._can_view_accounting() THEN RAISE EXCEPTION '세무·마감 권한이 있어야 볼 수 있어요'; END IF;
   WITH f AS MATERIALIZED (
     SELECT m, public._gl_manual_json(m) AS j FROM public.gl_manual m
-     WHERE (_from IS NULL OR m.d >= _from) AND (_to IS NULL OR m.d <= _to) AND (_co IS NULL OR m.company_id = _co) AND (_br IS NULL OR (_br = 'none' AND m.branch IS NULL) OR m.branch = _br) AND (_st IS NULL OR m.status = _st)),
+     WHERE (_id IS NULL OR m.id = _id) AND (_from IS NULL OR m.d >= _from) AND (_to IS NULL OR m.d <= _to) AND (_co IS NULL OR m.company_id = _co) AND (_br IS NULL OR (_br = 'none' AND m.branch IS NULL) OR m.branch = _br) AND (_st IS NULL OR m.status = _st)),
   g AS MATERIALIZED (SELECT f.* FROM f WHERE _q = '' OR lower(regexp_replace(concat((f.m).memo, (f.m).lines::text, (f.m).created_by_name), '\s', '', 'g')) LIKE '%' || replace(replace(_q, '%', '\%'), '_', '\_') || '%' OR (f.j->>'total') = replace(_q, ',', ''))
   SELECT jsonb_build_object('n', (SELECT count(*) FROM g), 'waiting', (SELECT count(*) FROM public.gl_manual m WHERE m.status = 'waiting'),
     'can_write', public._can_write_books(), 'can_approve', public._gl_admin(),

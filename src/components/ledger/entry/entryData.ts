@@ -48,8 +48,8 @@ const LAST = "books.entry.last";
 export const lastPlace = (): { company?: string; branch?: string } => { try { return JSON.parse(localStorage.getItem(LAST) ?? "{}") ?? {}; } catch { return {}; } };
 export const keepPlace = (company: string, branch: string) => { try { localStorage.setItem(LAST, JSON.stringify({ company, branch })); } catch { /* 저장이 막혀도 그대로 */ } };
 
-/** 번호(id)로 전표 한 장 찾기: 다른 화면의 「원본 열기」(/books?tab=entry&v=<id>). 목록 함수에 id 조건이 없어 날짜 없이 모두 읽어 찾는다 */
+/** 번호(id)로 전표 한 장 찾기: 다른 화면의 「원본 열기」(/books?tab=entry&v=<id>) */
 export async function findManual(id: string): Promise<ManualVoucher | null> {
-  const list = await callRpc<ManualList>("gl_manual_list", { p: { limit: 5000 } });
+  const list = await callRpc<ManualList>("gl_manual_list", { p: { id } });
   return list.rows.find((v) => v.id === id) ?? null;
 }
