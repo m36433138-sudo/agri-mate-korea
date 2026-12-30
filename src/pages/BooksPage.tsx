@@ -11,6 +11,7 @@ import { IncomeStatement } from "@/components/ledger/IncomeStatement";
 import { OpeningBoard } from "@/components/ledger/OpeningBoard";
 import { PartnerBook } from "@/components/ledger/PartnerBook";
 import { TrialBook } from "@/components/ledger/TrialBook";
+import { tabParams } from "@/components/ledger/frame/bookPick";
 
 const TABS = {
   entry: { sub: "전산이 만들지 않는 전표를 직접 쳐요", el: EntryBoard }, approve: { sub: "올라온 전표를 보고 승인하거나 돌려보내요", el: ApproveBoard },
@@ -21,14 +22,17 @@ const TABS = {
 } as const;
 type Tab = keyof typeof TABS;
 
-/** 회계 장부 (/books, 세무·마감 조회 권한): 전표 직접 입력·승인, 장부, 재무제표, 기초 설정. 전산이 만든 전표(gl_vouchers)와 손으로 친 전표를 함께 센다 */
+/**
+ * 회계 장부 (/books, 세무·마감 조회 권한): 전표 직접 입력·승인, 장부, 재무제표, 기초 설정. 전산이 만든 전표(gl_vouchers)와 손으로 친 전표를 함께 센다.
+ * 탭을 바꿔도 조회 조건(사업자·지점·기간: ?co=&br=&from=&to=)은 남고, 그 화면만의 값(계정·찾는 말)은 지운다 (frame/useBookPick)
+ */
 export default function BooksPage() {
   const [params, setParams] = useSearchParams();
   const tab = validTab(BOOKS_SECTIONS, params.get("tab")) as Tab, View = TABS[tab].el;
   return (
     <div className="space-y-4">
       <PageHeader title="회계 장부" sub={TABS[tab].sub} />
-      <SectionNav label="회계 장부 화면" groups={BOOKS_SECTIONS} value={tab} onChange={(t) => setParams(t === "entry" ? {} : { tab: t }, { replace: true })} />
+      <SectionNav label="회계 장부 화면" groups={BOOKS_SECTIONS} value={tab} onChange={(t) => setParams((p) => tabParams(p, t, "entry"), { replace: true })} />
       <View />
     </div>
   );
