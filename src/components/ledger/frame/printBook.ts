@@ -1,5 +1,5 @@
 import { printHtmlDocument } from "@/lib/printInsuranceEstimate";
-import { colWidth, hasFoot, headGroups, leadCol, type BookCol, type BookRows } from "./bookCols";
+import { hasFoot, headGroups, leadCol, type BookCol, type BookRows } from "./bookCols";
 import { money } from "./Money";
 
 export type PrintBook<Row> = BookRows<Row> & {
@@ -13,7 +13,7 @@ export type PrintBook<Row> = BookRows<Row> & {
   sub?: string;
   /** 표 아래 덧붙이는 글 (모르는 값, 세무사 확인 전 …) */
   notes?: string[];
-  /** 열이 많으면 가로로 */
+  /** 가로로 찍기. 안 적으면 열이 많을 때만 저절로 가로 */
   landscape?: boolean;
   /** 뽑은 때 (기본: 지금, 한국 시각) */
   printedAt?: Date;
@@ -25,6 +25,12 @@ const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g,
 const cellText = <Row,>(c: BookCol<Row>, v: string | number | null | undefined) => (typeof v === "number" ? (c.num ? money(v) : String(v)) : v ?? "");
 const right = <Row,>(c: BookCol<Row>) => (c.align ?? (c.num ? "right" : "left"));
 
+/** 종이에서의 열 너비(mm): 금액 열은 십억 자리까지 들어가게 23, 글 열은 화면 너비(rem)에 맞춰. grow 열은 남는 자리 */
+const paper = <Row,>(c: BookCol<Row>): number | null => (c.grow ? null : c.num ? 23 : Math.round((parseFloat(c.width ?? "") || 6.5) * 3.2));
+const fixedWidth = <Row,>(cols: BookCol<Row>[]) => cols.filter((c) => !c.noPrint).reduce((s, c) => s + (paper(c) ?? 0), 0);
+/** 세로 종이(쓸 수 있는 너비 186mm)에 글 열 자리가 36mm 도 안 남으면 가로로 */
+export const needsLandscape = <Row,>(cols: BookCol<Row>[]) => fixedWidth(cols) > 150;
+
 /** 표 하나의 HTML. 제목 줄은 thead 안에 있어 쪽마다 되풀이된다 */
 function tableHtml<Row>(b: BookRows<Row>, top: string): string {
   const cols = b.cols.filter((c) => !c.noPrint), lead = leadCol(cols), groups = headGroups(cols);
@@ -34,7 +40,7 @@ function tableHtml<Row>(b: BookRows<Row>, top: string): string {
     return `<tr${k ? ` class="${k}"` : ""}>${cols.map((c, j) => `<td class="${right(c)}${c.num ? " n" : ""}"${j === lead && ind ? ` style="padding-left:${4 + ind * 10}pt"` : ""}>${esc(cellText(c, c.value(r)))}</td>`).join("")}</tr>`;
   }).join("");
   const foot = hasFoot(cols) && b.rows.length ? `<tr class="total foot">${cols.map((c, j) => `<td class="${c.foot === undefined ? "left" : right(c)}${c.num ? " n" : ""}">${esc(c.foot === undefined ? (j === lead ? b.footLabel ?? "합계" : "") : cellText(c, c.foot))}</td>`).join("")}</tr>` : "";
-  return `<table><colgroup>${cols.map((c) => `<col${c.grow ? "" : ` style="width:${colWidth(c)}"`}>`).join("")}</colgroup><thead>${head}</thead><tbody>${body || `<tr><td class="empty" colspan="${cols.length}">이 조건에는 줄이 없어요.</td></tr>`}${foot}</tbody></table>`;
+  return `<table><colgroup>${cols.map((c) => { const w = paper(c); return `<col${w === null ? "" : ` style="width:${w}mm"`}>`; }).join("")}</colgroup><thead>${head}</thead><tbody>${body || `<tr><td class="empty" colspan="${cols.length}">이 조건에는 줄이 없어요.</td></tr>`}${foot}</tbody></table>`;
 }
 
 /** 인쇄할 문서의 HTML (A4 흑백). 시험과 미리보기에서도 쓴다 */
@@ -44,7 +50,7 @@ export function bookHtml<Row>(b: PrintBook<Row>, more: PrintSection[] = []): str
   const top = `<div class="title">${esc(b.title)}</div><div class="meta"><span>${esc(b.company ?? "")}${b.sub ? `${b.company ? " · " : ""}${esc(b.sub)}` : ""}</span><span>${esc(b.period ?? "")}</span></div>`;
   const sections = [tableHtml(b, top), ...more.map((s) => s.html)].join("");
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(b.title)}${b.period ? ` ${esc(b.period)}` : ""}</title><style>
-@page { size: A4 ${b.landscape ? "landscape" : "portrait"}; margin: 14mm 12mm 16mm;
+@page { size: A4 ${b.landscape ?? needsLandscape(b.cols) ? "landscape" : "portrait"}; margin: 14mm 12mm 16mm;
   @bottom-left { content: "${at.replace(/"/g, "")} 뽑음"; font: 8pt sans-serif; color: #444; }
   @bottom-right { content: counter(page) " / " counter(pages) " 쪽"; font: 8pt sans-serif; color: #444; } }
 * { box-sizing: border-box; }

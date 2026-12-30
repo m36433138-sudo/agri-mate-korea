@@ -16,7 +16,7 @@ export type BookTableProps<Row> = BookRows<Row> & {
   label: string;
   /** 줄을 누르거나 Enter 를 치면 한 단계 아래로 */
   onOpen?: (row: Row) => void;
-  /** 열 수 없는 줄 (합계·소계는 저절로 못 연다) */
+  /** 열 수 있는 줄. 안 주면 보통 줄만 열린다 (묶음 머리·소계·합계는 안 열린다) */
   canOpen?: (row: Row) => boolean;
   /** 지금 열려 있는 줄 (옆에 상세가 떠 있을 때 표시) */
   current?: string | null;
@@ -57,7 +57,7 @@ export function BookTable<Row>(p: BookTableProps<Row>) {
   const [shown, setShown] = useState(PAGE), [at, setAt] = useState(-1);
   const box = useRef<HTMLDivElement>(null);
   const list = useMemo(() => (rows && !onMore ? rows.slice(0, shown) : rows ?? []), [rows, onMore, shown]);
-  const opens = (r: Row) => !!onOpen && (p.canOpen ? p.canOpen(r) : !["sub", "total"].includes(kind?.(r) ?? ""));
+  const opens = (r: Row) => !!onOpen && (p.canOpen ? p.canOpen(r) : !kind?.(r));
   useEffect(() => { if (at >= list.length) setAt(list.length - 1); }, [at, list.length]);
   useEffect(() => { if (at >= 0) box.current?.querySelector(`[data-row="${at}"]`)?.scrollIntoView?.({ block: "nearest" }); }, [at]);
   const onKey = (e: KeyboardEvent) => {
@@ -89,7 +89,7 @@ export function BookTable<Row>(p: BookTableProps<Row>) {
                   <span className={cn("min-w-0 flex-1", CARD_INDENT[k ? 0 : Math.min(3, indent?.(r) ?? 0)])}>
                     {!k && subs.length > 0 && <span className="block truncate text-xs text-muted-foreground tabular-nums">{subs.map((c) => text(c, r)).filter(Boolean).join(" · ")}</span>}
                     <span className={cn("block [overflow-wrap:anywhere]", k ? "font-bold" : "font-medium")}>{title.map((c) => <span key={c.key}>{show(c, r)} </span>)}</span>
-                    {values.some((c) => c.value(r)) && <span className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">{values.filter((c) => c.value(r)).map((c) => <span key={c.key} className="whitespace-nowrap">{c.group && c.group !== c.head ? `${c.group} ` : ""}{c.head} <span className="font-medium text-foreground tabular-nums">{text(c, r)}</span></span>)}</span>}
+                    {values.some((c) => c.value(r)) && <span className={cn("mt-0.5 text-xs text-muted-foreground", values.length > 2 ? "grid grid-cols-2 gap-x-3" : "flex flex-wrap gap-x-3")}>{values.filter((c) => c.value(r)).map((c) => <span key={c.key} className="whitespace-nowrap">{c.group && c.group !== c.head ? `${c.group} ` : ""}{c.head} <span className="font-medium text-foreground tabular-nums">{text(c, r)}</span></span>)}</span>}
                   </span>
                   {mainCol && <span className={cn("shrink-0 text-right", k ? "font-bold" : "font-semibold")}><span className="block text-[11px] font-normal text-muted-foreground">{mainCol.head}</span>{show(mainCol, r)}</span>}
                   {can && <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />}
@@ -140,7 +140,7 @@ export function BookTable<Row>(p: BookTableProps<Row>) {
             </tbody>
             {foot && !loading && list.length > 0 && (
               <tfoot className="sticky bottom-0 z-10 bg-card font-bold">
-                <tr>{cols.map((c, j) => <td key={c.key} className={cn("h-10 border-t-2 border-foreground/25 px-2.5", alignOf(c), c.num && "tabular-nums", j === lead && c.foot === undefined && "text-left")}>{c.foot === undefined ? (j === lead ? p.footLabel ?? "합계" : "") : typeof c.foot === "number" ? money(c.foot) : c.foot}</td>)}</tr>
+                <tr>{cols.map((c, j) => <td key={c.key} className={cn("h-10 border-t-2 border-foreground/25 px-2.5", alignOf(c), c.num && "tabular-nums", j === lead && c.foot === undefined && !c.align && "text-left")}>{c.foot === undefined ? (j === lead ? p.footLabel ?? "합계" : "") : typeof c.foot === "number" ? money(c.foot) : c.foot}</td>)}</tr>
               </tfoot>
             )}
           </table>
