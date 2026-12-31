@@ -9,6 +9,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { isAppTest, phoneState } from "@/lib/depositPhone";
+import { HELPER_APK_URL } from "@/lib/nativeLocation";
 import { ExcludedAccounts } from "./ExcludedAccounts";
 
 type InboxRow = { id: string; received_at: string; result: string; raw_text: string | null; content_type: string | null; body_keys: string | null };
@@ -117,6 +118,20 @@ export function DepositSetupDialog({ open, onOpenChange }: { open: boolean; onOp
           </div>
           <div className="space-y-1.5">
             <p className="font-medium">2. 휴대폰 설정 (안드로이드, 한 번만)</p>
+            <a href={HELPER_APK_URL} className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 font-semibold text-primary-foreground">
+              <Smartphone className="h-4 w-4" /> 「광문 도우미」 앱 받기
+            </a>
+            <ol className="list-decimal pl-5 space-y-1.5 text-muted-foreground">
+              <li>통장 문자가 오는 휴대폰에서 위 단추를 눌러 설치해요. 우리가 만든 앱이라 「출처를 알 수 없는 앱」 안내가 떠요. 안 받아지면 크롬에서 <code>cs.gwangmun.com/app/helper.apk</code>를 열어 주세요.</li>
+              <li>이 화면으로 돌아와 <b className="text-foreground">1번 주소를 복사</b>하고, 앱에서 「복사한 주소 붙여넣기」를 눌러요. 바로 연결을 시험해요.</li>
+              <li>앱에 보이는 파란 단추를 차례로 눌러 모두 초록 체크로 바꿔요 (문자 권한, 메시지 알림 읽기, 배터리).</li>
+              <li>권한이 「제한된 설정」으로 막히면: 휴대폰 설정 → 애플리케이션 → 광문 도우미 → ⋮ → 「제한된 설정 허용」을 누르고 다시 해요.</li>
+              <li>예전에 쓰던 「Sms Forwarder」는 지워도 돼요. 같이 켜 둬도 같은 문자는 한 번만 저장돼요.</li>
+            </ol>
+            <p className="text-xs text-muted-foreground">농협 번호(1588-2100)의 입금·출금 문자만 보내고 인증번호는 보내지 않아요. 채팅+로 온 문자도 읽고, 못 보낸 문자는 남겨 두었다가 다시 보내요.</p>
+            <details className="rounded-lg border p-3">
+              <summary className="cursor-pointer text-xs font-medium">앱이 설치되지 않으면: 다른 무료 앱 쓰기</summary>
+              <div className="pt-2">
             <ol className="list-decimal pl-5 space-y-1.5 text-muted-foreground">
               <li>휴대폰 인터넷으로 <a href="https://f-droid.org" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline">f-droid.org</a>에 들어가 무료 앱 스토어 <b className="text-foreground">F-Droid</b>를 설치해요. 다른 사이트에서는 받지 마세요.</li>
               <li>F-Droid에서 <a href={F_DROID_APP} target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline">「SMS to URL Forwarder」</a>를 찾아 설치하고, 열었을 때 문자(SMS)를 허용해요. 요금도 광고도 없어요. 앱 글자는 영어예요.</li>
@@ -131,6 +146,8 @@ export function DepositSetupDialog({ open, onOpenChange }: { open: boolean; onOp
               <li><b className="text-foreground">채팅+ 끄기</b>: 문자는 오는데 아래 기록에 없으면 은행 문자가 채팅+(RCS)로 온 거예요. 앱은 일반 문자만 읽어요. 메시지 앱 → ⋮ → 설정 → 채팅+ 설정에서 꺼 주세요.</li>
               <li>설치할 때 켠 「출처를 알 수 없는 앱 설치」는 다시 꺼 두고, 예전에 쓰던 「SMS 자동전달」은 지워도 돼요.</li>
             </ol>
+              </div>
+            </details>
             <p className="text-xs text-muted-foreground"><b className="text-foreground">아이폰</b>: 단축어 → 자동화 → 「메시지」(내용에 「농협」 포함) → 「URL의 콘텐츠 가져오기」 방법 POST, 주소 붙여넣기, 본문 JSON에 <code>text</code> = 메시지 내용.</p>
           </div>
           <div className="space-y-1.5">
@@ -206,7 +223,7 @@ function PhoneStatus({ inbox, loading }: { inbox: InboxRow[]; loading: boolean }
     return (
       <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
         <Smartphone className="h-4 w-4 mt-0.5 shrink-0 text-amber-600 dark:text-amber-300" />
-        <p><b>{st.days}일째 휴대폰에서 문자가 안 왔어요</b> (마지막 {when(last.received_at)}). 전달 앱이 멈췄을 수 있어요. 앱을 한 번 열고 배터리를 「제한 없음」으로 두세요. 「SMS 자동전달」을 쓰고 있다면 무료 이용 시간이 끝난 거예요. 아래 2번의 무료 앱으로 바꿔 주세요.</p>
+        <p><b>{st.days}일째 휴대폰에서 문자가 안 왔어요</b> (마지막 {when(last.received_at)}). 전달 앱이 멈췄을 수 있어요. 앱을 한 번 열고 배터리를 「제한 없음」으로 두세요. 「SMS 자동전달」을 쓰고 있다면 무료 이용 시간이 끝난 거예요. 아래 2번의 앱으로 바꿔 주세요.</p>
       </div>
     );
   }

@@ -8,6 +8,8 @@ import type { BackgroundGeolocationPlugin, Location } from "@capacitor-community
  */
 /** 직원에게 나눠 줄 안드로이드 앱 파일 (public/app 에 둔다) */
 export const ANDROID_APK_URL = "/app/gwangmun.apk";
+/** 따로 설치하는 작은 앱: 농협 문자 → 전산, 통화 뒤 명함·안내 문구 (소스 helper-app/) */
+export const HELPER_APK_URL = "/app/helper.apk";
 
 export const isNativeApp = () => Capacitor.isNativePlatform();
 

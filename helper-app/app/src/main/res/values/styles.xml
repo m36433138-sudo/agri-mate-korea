@@ -1,0 +1,15 @@
+<resources>
+    <color name="icon_bg">#1E7A46</color>
+    <color name="blue">#2F7BF6</color>
+    <style name="App" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:colorAccent">@color/blue</item>
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:statusBarColor">#F2F4F7</item>
+        <item name="android:navigationBarColor">#F2F4F7</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <style name="Pop" parent="@android:style/Theme.DeviceDefault.Light.Dialog.NoActionBar.MinWidth">
+        <item name="android:colorAccent">@color/blue</item>
+        <item name="android:windowCloseOnTouchOutside">true</item>
+    </style>
+</resources>
