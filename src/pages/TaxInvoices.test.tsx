@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import * as XLSX from "xlsx";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -32,7 +32,10 @@ const called = (name: string) => rpc.mock.calls.filter((c) => c[0] === name).map
 /** 읽기만 하는 조회(통장 비교)를 뺀 모든 호출. 누르기 전에는 하나도 없어야 한다 */
 const saves = () => rpc.mock.calls.filter((c) => c[0] !== "tax_cash_match");
 
-beforeEach(() => {
+// 자료 날짜가 2026년 12월이라 화면의 「올해」도 그때로 고정한다
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-20T03:00:00Z") }); });
+  afterEach(() => { vi.useRealTimers(); });
+  beforeEach(() => {
   state.manage = true; state.fail = null; state.down = null;
   tables.tax_invoice_links = [];
   tables.companies = [{ id: "A", company_name: "사업장A", business_number: "000-00-00001", ceo_name: "대표가", address: "주소" }, { id: "B", company_name: "사업장B", business_number: "000-00-00002" }];

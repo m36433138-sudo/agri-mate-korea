@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
-import { BellRing, CheckCircle2, ChevronRight, Download, Loader2, MapPin, Send, Share, Smartphone, SquarePlus, Users } from "lucide-react";
+import { BellRing, CheckCircle2, ChevronRight, Download, Loader2, MapPin, Send, Share, Smartphone, SquarePlus, Users, IdCard } from "lucide-react";
 import { PageHeader } from "@/components/page/PageParts";
 import { useInstallPrompt } from "@/lib/installPrompt";
 import {
@@ -11,7 +11,7 @@ import {
 } from "@/lib/appPush";
 import { useMe } from "@/hooks/useMyAttendance";
 import { TripShareBody } from "@/components/location/TripShare";
-import { ANDROID_APK_URL, isNativeApp } from "@/lib/nativeLocation";
+import { ANDROID_APK_URL, HELPER_APK_URL, isNativeApp } from "@/lib/nativeLocation";
 import { StaffPushOverview } from "@/components/push/StaffPushOverview";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -167,8 +167,22 @@ export default function AppSettings() {
           )}
         </Section>
       )}
+
+      {me && (
+        <Section icon={IdCard} title="통화 뒤 명함·안내 문구 (안드로이드)">
+          <a href={HELPER_APK_URL} className="flex items-center gap-3 rounded-2xl border p-4 hover:bg-accent">
+            <Download className="h-5 w-5 text-primary shrink-0" />
+            <span className="min-w-0">
+              <span className="block font-semibold">「광문 도우미」 앱 받기</span>
+              <span className="block text-xs text-muted-foreground">통화가 끝나면 알림이 떠서, 상대에게 내 명함이나 안내 문구를 바로 보낼 수 있어요. 보내기는 메시지 앱에서 직접 눌러요.</span>
+            </span>
+          </a>
+          {native && <p className="text-xs text-muted-foreground">안 받아지면 크롬에서 {HELPER_ADDRESS} 를 열어 주세요.</p>}
+        </Section>
+      )}
     </div>
   );
 }
+const HELPER_ADDRESS = `cs.gwangmun.com${HELPER_APK_URL}`;
 
 export { testResultToast } from "@/lib/appPush";
