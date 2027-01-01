@@ -38,7 +38,7 @@ export type BookTableProps<Row> = BookRows<Row> & {
    */
   select?: RowSelect<Row>;
   /** 커서 줄이 바뀔 때 (누르거나 ↑↓). 아래 분개 칸이 따라가게 할 때 쓴다: onCursor={(r) => setAt(r?.id ?? null)} */
-  onCursor?: (row: Row | null) => void;
+  onCursor?: (row: NoInfer<Row> | null) => void;
   /** 휴대폰 카드를 직접 그릴 때 */
   renderCard?: (row: Row) => ReactNode;
   className?: string;
