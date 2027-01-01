@@ -136,5 +136,5 @@ export function tradeOverlaps(f: TradeForm, ym: string, lines: TradeLine[], days
   const who = flat(f.partner), total = Math.abs(tradeTotal(f));
   if (!who || !total || !f.day) return [];
   const d = dateOf(ym, f.day);
-  return lines.filter((l) => l.key !== f.key && l.manual !== f.id && Math.abs(l.total) === total && flat(l.partner) === who && dayGap(l.d, d) <= days);
+  return lines.filter((l) => l.key !== f.key && (!f.id || l.manual !== f.id) && Math.abs(l.total) === total && flat(l.partner) === who && dayGap(l.d, d) <= days);
 }
