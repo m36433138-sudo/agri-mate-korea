@@ -11,6 +11,8 @@ import { num, StatusBadge } from "./VoucherParts";
 
 /** 표의 열: □ 일 번호 구분 계정과목 거래처 적요 차변(출금) 대변(입금) 상태 */
 export const SHEET_GRID = "grid grid-cols-[2rem_2.5rem_3rem_4rem_minmax(8rem,1.2fr)_minmax(6rem,1fr)_minmax(6rem,1.3fr)_6.75rem_6.75rem_5rem]";
+/** 매입매출전표의 아래 분개 칸: 구분 계정과목 거래처 적요 차변 대변 */
+export const LINES_GRID = "grid grid-cols-[4rem_minmax(8rem,1.2fr)_minmax(6rem,1fr)_minmax(6rem,1.3fr)_6.75rem_6.75rem]";
 const CELL = "h-8 w-full min-w-0 rounded-none bg-transparent px-2 text-[13px] text-foreground placeholder:text-muted-foreground focus-visible:bg-primary/[0.07] focus-visible:outline-none focus-visible:[box-shadow:inset_0_0_0_2px_hsl(var(--ring))] disabled:opacity-50";
 const BAD = "[box-shadow:inset_0_0_0_1px_hsl(var(--destructive))]";
 const STATIC = "flex h-8 min-w-0 items-center px-2 text-[13px]";
@@ -68,9 +70,9 @@ function GubunCell({ v, row, r, api }: { v: SheetVoucher; row: number; r: SheetR
     className={cn(CELL, "px-1.5 text-left font-semibold", gubunTone(r.g))}><span className="tabular-nums">{r.g}</span> {GUBUN[r.g].name}</button>;
 }
 
-type RowsProps = { v: SheetVoucher; chart: Chart; api: ApiRef; /** 지금 칸이 이 전표 안에 있으면 그 줄 (칸을 적을 수 있게 그린다) */ active: boolean; curRow: number; checked: boolean; problems: SheetProblem[]; error?: string; saving?: boolean; dim?: boolean };
+type RowsProps = { v: SheetVoucher; chart: Chart; api: ApiRef; /** 지금 칸이 이 전표 안에 있으면 그 줄 (칸을 적을 수 있게 그린다) */ active: boolean; curRow: number; checked: boolean; problems: SheetProblem[]; error?: string; saving?: boolean; /** 분개 칸 모양: □·일·번호·상태 열이 없다 */ lines?: boolean };
 /** 손으로 친 전표 한 장의 줄들. 지금 적는 전표만 입력 칸을 그리고 나머지는 글로만 그린다 (전표가 많아도 가볍게) */
-export const VoucherRows = memo(function VoucherRows({ v, chart, api, active, curRow, checked, problems, error, saving }: RowsProps) {
+export const VoucherRows = memo(function VoucherRows({ v, chart, api, active, curRow, checked, problems, error, saving, lines }: RowsProps) {
   const locked = !!v.lock, edit = active && !locked;
   const bad = (row: number, col: SCol) => problems.some((p) => p.row === row && p.col === col);
   const state: ReactNode = saving ? <span className="text-[11px] text-muted-foreground">저장 중</span> : error ? <span className="truncate text-[11px] font-medium text-rose-700 dark:text-rose-300" title={error}>못 저장함</span>
@@ -83,11 +85,11 @@ export const VoucherRows = memo(function VoucherRows({ v, chart, api, active, cu
         : <span data-col="amount" className={cn(STATIC, "justify-end tabular-nums")}>{r.amount ? num(r.amount) : ""}</span>;
     return (
       <div key={r.id} role="row" data-v={v.key} data-row={row} aria-selected={here || undefined} tabIndex={locked ? -1 : undefined} ref={locked ? api.current.reg(v.key, row, "*") : undefined} data-cell={locked ? cellId(v.key, row, "*") : undefined}
-        className={cn(SHEET_GRID, "border-b border-border/60 outline-none [&>*]:border-l [&>*]:border-border/50 [&>*:first-child]:border-l-0", first && row === 0 && "border-t-border", here ? "bg-primary/[0.07]" : active ? "bg-primary/[0.03]" : locked && "bg-muted/30 text-muted-foreground",
+        className={cn(lines ? LINES_GRID : SHEET_GRID, "border-b border-border/60 outline-none [&>*]:border-l [&>*]:border-border/50 [&>*:first-child]:border-l-0", first && row === 0 && "border-t-border", here ? "bg-primary/[0.07]" : active ? "bg-primary/[0.03]" : locked && "bg-muted/30 text-muted-foreground",
           locked && "focus-visible:[box-shadow:inset_0_0_0_2px_hsl(var(--ring))]", error && !active && "bg-rose-500/[0.06]")}>
-        <span className="flex items-center justify-center">{first && v.id && <Checkbox tabIndex={-1} aria-label={`${v.no}번 전표 고르기`} checked={checked} onCheckedChange={(on) => api.current.check(v.key, on === true)} />}</span>
-        <div role="cell">{first ? (edit ? <DayCell v={v} api={api} invalid={bad(0, "day")} /> : <span data-col="day" className={cn(STATIC, "justify-center px-1 tabular-nums")}>{v.day || ""}</span>) : <span data-col="g" className="block h-8" />}</div>
-        <span data-col="day" className={cn(STATIC, "justify-center px-1 text-xs tabular-nums text-muted-foreground")}>{first ? (v.no ?? "새") : ""}</span>
+        {!lines && <span className="flex items-center justify-center">{first && v.id && <Checkbox tabIndex={-1} aria-label={`${v.no}번 전표 고르기`} checked={checked} onCheckedChange={(on) => api.current.check(v.key, on === true)} />}</span>}
+        {!lines && <div role="cell">{first ? (edit ? <DayCell v={v} api={api} invalid={bad(0, "day")} /> : <span data-col="day" className={cn(STATIC, "justify-center px-1 tabular-nums")}>{v.day || ""}</span>) : <span data-col="g" className="block h-8" />}</div>}
+        {!lines && <span data-col="day" className={cn(STATIC, "justify-center px-1 text-xs tabular-nums text-muted-foreground")}>{first ? (v.no ?? "새") : ""}</span>}
         <div role="cell">{edit ? <GubunCell v={v} row={row} r={r} api={api} /> : <span data-col="g" className={cn(STATIC, "px-1.5 font-semibold", !locked && gubunTone(r.g))}><span className="tabular-nums">{r.g}</span>&nbsp;{GUBUN[r.g].name}</span>}</div>
         <div role="cell" className="min-w-0">{edit ? <AccountPick chart={chart} value={r.code} dense invalid={bad(row, "code")} label="계정과목" placeholder="" inputRef={api.current.reg(v.key, row, "code")} className="h-8 px-2"
             onChange={(code) => api.current.edit(v.key, row, { code })} onEnter={() => api.current.enter(v.key, row, "code")} />
@@ -99,7 +101,7 @@ export const VoucherRows = memo(function VoucherRows({ v, chart, api, active, cu
             onChange={(e) => api.current.edit(v.key, row, { memo: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && !e.shiftKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); api.current.enter(v.key, row, "memo"); } }} className={CELL} />
           : <span data-col="memo" className={STATIC}><span className="truncate">{r.memo || (r.hint && !r.code ? <span className="text-muted-foreground">{r.hint}</span> : "")}</span></span>}</div>
         <div role="cell">{amount("D")}</div><div role="cell">{amount("C")}</div>
-        <span data-col="day" className="flex min-w-0 items-center justify-center px-1">{first && state}</span>
+        {!lines && <span data-col="day" className="flex min-w-0 items-center justify-center px-1">{first && state}</span>}
       </div>);
   })}</>;
 });
