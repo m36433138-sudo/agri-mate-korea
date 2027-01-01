@@ -130,7 +130,7 @@ export function closingRows(is: Is, x: ClosingInput, vs: CloseVoucher[], bal: Ba
     const v = (k: IsKey) => after(k) ?? 0, gross = v("sales") - v("cogs"), op = gross - v("sga"), pre = op + v("other_in") - v("other_out");
     return s === "gross" ? gross : s === "operating" ? op : s === "pretax" ? pre : pre - v("tax");
   };
-  const input = (id: string, field: CloseField, label: string, hint: string, book: number | null, entry: number | null): CloseRow => ({ id, level: 2, kind: "input", field, label, hint, book, entry, sum: null });
+  const input = (id: string, field: CloseField, label: string, hint: string, book: number | null, entry: number | null): CloseRow => ({ id: `in:${id}`, level: 2, kind: "input", field, label, hint, book, entry, sum: null });
   const gap = stockGap(x, bal);
   for (const b of is.order) {
     if (isTotal(b)) { const sum = stepAfter(b.key); out.push({ id: b.key, level: 0, kind: "total", no: b.no, label: b.label, hint: b.sub, book: b.value, entry: sum === null || b.value === null ? null : sum - b.value, sum, word: sum === null ? "모름" : undefined }); continue; }
@@ -159,7 +159,7 @@ export function closingRows(is: Is, x: ClosingInput, vs: CloseVoucher[], bal: Ba
     }
   }
   const v = vatClosing(bal);
-  out.push({ id: "vat", level: 0, kind: "group", label: "부가세 정리 (손익에는 들지 않아요)", book: null, entry: null, sum: null });
+  out.push({ id: "g:vat", level: 0, kind: "group", label: "부가세 정리 (손익에는 들지 않아요)", book: null, entry: null, sum: null });
   out.push({ id: "vat:out", level: 2, kind: "info", code: CLOSE_ACC.vatOut, label: "부가세예수금 잔액", hint: "판매에서 받아 둔 부가세", book: v.out, entry: x.vat && v.lines.length ? -v.out : null, sum: x.vat && v.lines.length ? 0 : v.out });
   out.push({ id: "vat:in", level: 2, kind: "info", code: CLOSE_ACC.vatIn, label: "부가세대급금 잔액", hint: "매입에서 낸 부가세", book: v.inn, entry: x.vat && v.lines.length ? -v.inn : null, sum: x.vat && v.lines.length ? 0 : v.inn });
   out.push({ ...input("vat", "vat", v.due >= 0 ? "낼 부가세 (예수금 − 대급금)" : "돌려받을 부가세 (대급금 − 예수금)", "정리 전표를 만들면 두 잔액을 지우고 이 금액을 낼 돈이나 받을 돈으로 옮겨요", Math.abs(v.due), null) });
