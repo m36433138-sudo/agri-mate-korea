@@ -45,6 +45,8 @@ describe("손 전표 계정 (acc:번호)", () => {
     const v: GlVoucher = { id: "1", key: "manual|1", kind: "manual", grp: "trade", source: "직접 입력", origin_type: "gl_manual", origin_id: "1", d: "2026-07-10", company_id: "c", branch: null, partner: null, bizno: null, memo: "이자", vat: null, flags: [],
       lines: [{ k: "acc:951", s: "D", a: 9 }, { k: "acc:8451", s: "D", a: 1 }, { k: "acc:103", s: "C", a: 10 }], frozen: false, for_month: null, total: 10, updated_at: "", detail: null };
     expect(toVouchers([v], map)[0]).toMatchObject({ source: "직접 입력", partner: "", lines: [{ side: "차변", code: "951", account: "이자비용", amount: 9 }, { side: "차변", code: "8451", account: "행사비", amount: 1 }, { side: "대변", code: "103", account: "보통예금", amount: 10 }] });
+    // 손 전표의 유형(54 불공·17 카과 …)도 매입매출 시트에 이름이 적힌다
+    expect(toVouchers([{ ...v, vat: { code: "54", supply: 9, vat: 1, total: 10 } }, { ...v, key: "manual|2", vat: { code: "17", supply: 9, vat: 1, total: 10 } }], map).map((x) => x.vat?.name)).toEqual(["불공", "카과"]);
   });
   it("계정과목표: 전산 열쇠와 손 전표 열쇠가 같은 번호로 모인다", () => {
     const c = buildChart(map, [{ code: "8451", name: "행사비", grp: null, is_active: true }, { code: "1039", name: "모임 회비", grp: "판매비와관리비", is_active: false }]);
