@@ -45,13 +45,13 @@ const read = async () => {
   const res = await handler(new Request("http://fn", { method: "POST", headers: { Authorization: "Bearer t" }, body: JSON.stringify({ file: `data:image/jpeg;base64,${btoa("x")}`, filename: "명세서.jpg" }) }));
   return { status: res.status, body: await res.json() };
 };
-const { careful, best } = AI_LEVELS;
+const { best, top } = AI_LEVELS;
 
 describe("read-receipt", () => {
   it("검산이 맞으면 한 번만 읽는다", async () => {
     replies = [doc({})];
     const r = await read();
-    expect(models).toEqual([careful.model]);
+    expect(models).toEqual([best.model]);
     expect(prompts[0]).toContain(today);
     expect(r.body.check).toEqual({ problems: [], sumOk: true });
     expect(note).toBeNull();
@@ -59,7 +59,7 @@ describe("read-receipt", () => {
   it("안 맞으면 어디가 안 맞는지 알려 주고 더 좋은 AI로 다시 읽어 바로잡는다", async () => {
     replies = [doc({ items: [line(2, 50_000, 180_000)] }), doc({})];
     const r = await read();
-    expect(models).toEqual([careful.model, best.model]);
+    expect(models).toEqual([best.model, top.model]);
     expect(prompts[1]).toContain("180,000원");
     expect(r.body.items[0].amount).toBe(100_000);
     expect(r.body.check).toEqual({ problems: [], sumOk: true, reread: true, same: false });

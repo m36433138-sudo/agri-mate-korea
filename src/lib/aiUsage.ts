@@ -89,7 +89,7 @@ export function featurePlans(rows: AiUsageRow[], usdKrw: number): { level: AiLev
     s.n += 1; s.usd += Number(r.cost_usd || 0);
     sum.set(r.feature, s);
   }
-  return (["best", "careful", "basic"] as const).map((level) => ({
+  return (["top", "best", "careful", "basic"] as const).map((level) => ({
     level,
     items: Object.entries(AI_FEATURES).filter(([, f]) => f.level === level && !f.unused).map(([key, f]) => {
       const s = sum.get(key);

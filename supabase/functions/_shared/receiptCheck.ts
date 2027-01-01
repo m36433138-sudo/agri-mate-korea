@@ -12,7 +12,7 @@ export type ReceiptCheck = {
   reread?: boolean;
   /** 두 번 읽은 숫자가 같다 → 종이에 그렇게 적혀 있을 가능성이 크다 */
   same?: boolean;
-  /** 정해 둔 AI를 못 써서 기본 AI로 읽었다 */
+  /** 정해 둔 AI를 못 써서 한 단계 아래 AI로 읽었다 */
   degraded?: boolean;
 };
 

@@ -19,7 +19,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 /** 함수는 한 번에 150초쯤까지 산다: 찾기는 90초까지, 답은 138초까지 */
 const SEARCH_MS = 90_000, TOTAL_MS = 138_000, MAX_TURNS = 8, MAX_TOKENS = 8000;
-/** 오늘 회사 AI 금액을 이만큼 쓰면 물어보기는 기본 AI로 (영수증·명세서 읽을 몫을 남긴다) */
+/** 오늘 회사 AI 금액을 이만큼 쓰면 물어보기는 꼼꼼 AI로 (영수증·명세서 읽을 몫을 남긴다) */
 const SHARE = 0.7;
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
@@ -61,9 +61,9 @@ Deno.serve(async (req: Request) => {
     const can = (k: string) => isAdmin === true || on.has(k);
     let notice = "";
     if (!careful && spent?.budget > 0 && spent.spent >= spent.budget * SHARE) {
-      run.level = "basic";
-      run.note("예산이 얼마 안 남아 기본 AI로 답함");
-      notice = "오늘 회사 AI 금액을 많이 써서 빠른 AI로 답해요. 내일은 다시 꼼꼼한 AI로 답해요.";
+      run.level = "careful";
+      run.note("예산이 얼마 안 남아 꼼꼼 AI로 답함");
+      notice = "오늘 회사 AI 금액을 많이 써서 한 단계 아래 AI로 답해요. 내일은 다시 가장 좋은 AI로 답해요.";
     }
 
     // ───────── 대화 적기 ─────────
@@ -177,7 +177,7 @@ function answer({ run, chat, notice, refs, toolCtx, messages, careful }: {
       if (r.stop === "refusal") { content = "이 질문에는 답할 수 없어요. 다르게 물어봐 주세요."; say(content); }
       else if (r.stop === "max_tokens") { const t = "\n\n(답이 길어 여기까지만 보여 드려요. 나눠서 물어봐 주세요)"; content += t; say(t); }
       else if (!content.trim()) { content = "답을 만들지 못했어요. 「다시 묻기」를 눌러 주세요."; say(content); }
-      if (run.degraded && !notice) emit({ notice: "꼼꼼한 AI가 바빠서 빠른 AI로 답했어요. 중요한 것은 화면에서 한 번 더 확인해 주세요." });
+      if (run.degraded && !notice) emit({ notice: "좋은 AI가 바빠서 한 단계 아래 AI로 답했어요. 중요한 것은 화면에서 한 번 더 확인해 주세요." });
       await close(content, "done");
       await run.finish("ok");
     } catch (e) {

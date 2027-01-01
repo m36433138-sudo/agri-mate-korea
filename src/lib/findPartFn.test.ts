@@ -55,7 +55,7 @@ describe("find-part-by-photo", () => {
   it("가장 좋은 AI로 두 번 묻고, 도면에 없는 번호는 버린다", async () => {
     replies = [step1, { matches: [hit("1A2345-00001"), hit("9Z9999-99999")] }];
     const r = await find();
-    expect(models).toEqual([AI_LEVELS.best.model, AI_LEVELS.best.model]);
+    expect(models).toEqual([AI_LEVELS.top.model, AI_LEVELS.top.model]);
     expect(r.body.matches.map((m: { part_code: string }) => m.part_code)).toEqual(["1A2345-00001"]);
     expect(r.body.degraded).toBe(false);
     expect(finished?.p_status).toBe("ok");
