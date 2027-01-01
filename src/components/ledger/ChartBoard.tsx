@@ -17,10 +17,17 @@ import { accountProblem, chartRows, CLASS_LABEL, findChartRows, lineName, type C
 import { isHint } from "@/lib/callRpc";
 import { BOOK_HINTS } from "@/lib/ledgerBooks";
 import { cn } from "@/lib/utils";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 type Only = "" | "auto" | "custom" | "unsure";
 type Filter = AccClass | Only;
 const CLASSES = Object.keys(CLASS_LABEL) as AccClass[];
+/** 관계코드: 차감 계정(누계액·대손충당금)은 바로 앞 번호의 본 계정, 상품매출원가는 상품 */
+const relationOf = (r: ChartRow, chart: Chart | undefined): string => {
+  if (r.code === "451") return "146";
+  const parent = chart?.byCode.get(String(Number(r.code) - 1));
+  return /누계액$|^대손충당금$/.test(r.name) && parent && !/누계액$|^대손충당금$/.test(parent.name) ? parent.code : "";
+};
 const badge = "ml-1.5 inline-block whitespace-nowrap rounded px-1.5 py-px align-middle text-[11px] font-medium";
 
 /**
@@ -28,21 +35,22 @@ const badge = "ml-1.5 inline-block whitespace-nowrap rounded px-1.5 py-px align-
  * 번호와 이름은 흔히 쓰는 기본 번호라, 세무사의 표와 맞추기 전까지 「세무사 확인 전」으로 알린다
  */
 export function ChartBoard() {
-  const pick = useBookPick(), [params, setParams] = useSearchParams();
+  const pick = useBookPick(), [params, setParams] = useSearchParams(), phone = useIsMobile();
   const { chart, custom, canWrite, error, customError, isLoading, refetch } = useChart(), map = useAccounts();
   const q = params.get("q") ?? "", filter = (params.get("f") ?? "") as Filter;
   const setParam = (k: string, v: string) => setParams((p) => { const n = new URLSearchParams(p); if (v) n.set(k, v); else n.delete(k); return n; }, { replace: true });
-  const [editing, setEditing] = useState<ChartRow | "new" | null>(null);
+  const [editing, setEditing] = useState<ChartRow | "new" | null>(null), [at, setAt] = useState("");
   const all = useMemo(() => (chart && map.data ? chartRows(chart, map.data, custom) : undefined), [chart, map.data, custom]);
   const isClass = (CLASSES as string[]).includes(filter);
   const rows = useMemo(() => (all ? findChartRows(all, q, isClass ? (filter as AccClass) : "", isClass ? "" : (filter as Only)) : undefined), [all, q, filter, isClass]);
   const count = (f: Filter) => (all ? findChartRows(all, "", (CLASSES as string[]).includes(f) ? (f as AccClass) : "", (CLASSES as string[]).includes(f) ? "" : (f as Only)).length : undefined);
   const cols = useMemo((): BookCol<ChartRow>[] => [
-    { key: "code", head: "번호", width: "4.5rem", value: (r) => r.code, card: "sub" },
-    { key: "name", head: "계정 이름", grow: true, value: (r) => (chart ? lineName(r, chart) : r.name), cell: (r) => <span className={cn(!r.active && "text-muted-foreground line-through")}>{chart ? lineName(r, chart) : r.name}{r.custom && <span className={cn(badge, "bg-sky-500/15 text-sky-800 dark:text-sky-300")}>더한 계정</span>}{!r.active && <span className={cn(badge, "bg-muted text-muted-foreground no-underline")}>끔</span>}{!r.sure && <span className={cn(badge, "bg-amber-500/15 text-amber-800 dark:text-amber-300")}>세무사 확인 전</span>}</span> },
-    { key: "cls", head: "구분", width: "4rem", value: (r) => CLASS_LABEL[r.cls], card: "sub" },
-    { key: "group", head: "묶음", width: "8.5rem", value: (r) => `${r.group}${r.guess ? " (짐작)" : ""}`, card: "sub" },
-    { key: "auto", head: "전산이 저절로 적는 일", width: "22rem", value: (r) => r.auto.map((j) => j.label).join(", "), card: "hide", cell: (r) => <span className="text-muted-foreground" title={r.auto.map((j) => j.label).join(", ")}>{r.auto.map((j) => j.label).join(", ")}</span> },
+    { key: "code", head: "Code", width: "4.5rem", align: "center", value: (r) => r.code, card: "sub", className: "tabular-nums" },
+    { key: "name", head: "계정과목", grow: true, value: (r) => (chart ? lineName(r, chart) : r.name), cell: (r) => <span className={cn(!r.active && "text-muted-foreground line-through")}>{chart ? lineName(r, chart) : r.name}{r.custom && <span className={cn(badge, "bg-sky-500/15 text-sky-800 dark:text-sky-300")}>더한 계정</span>}{!r.active && <span className={cn(badge, "bg-muted text-muted-foreground no-underline")}>끔</span>}{!r.sure && <span className={cn(badge, "bg-amber-500/15 text-amber-800 dark:text-amber-300")}>세무사 확인 전</span>}</span> },
+    { key: "group", head: "구분", width: "8.5rem", value: (r) => `${r.group}${r.guess ? " (짐작)" : ""}`, card: "sub" },
+    { key: "use", head: "사용", width: "3.5rem", align: "center", value: (r) => (r.active ? "여" : "부"), card: "hide" },
+    { key: "rel", head: "관계", width: "4rem", align: "center", value: (r) => relationOf(r, chart), card: "hide", className: "tabular-nums text-muted-foreground" },
+    { key: "auto", head: "전산이 저절로 적는 일", width: "16rem", value: (r) => r.auto.map((j) => j.label).join(", "), card: "hide", cell: (r) => <span className="text-muted-foreground" title={r.auto.map((j) => j.label).join(", ")}>{r.auto.map((j) => j.label).join(", ")}</span> },
   ], [chart]);
   const table = { cols, rows: rows ?? [] };
   const top = { title: "계정과목표", company: "", period: "" };
@@ -57,9 +65,11 @@ export function ChartBoard() {
       ]} />
       <Note>번호와 이름은 회계 프로그램에서 흔히 쓰는 기본 번호예요. 세무사가 쓰는 번호표를 받으면 여기와 견줘 보고, 다른 것은 맞춰 주세요. 전산이 저절로 적는 계정의 번호는 <Link to="/accounting?tab=export" className="underline">세무·마감의 세무사 자료</Link>에서 관리자가 바꿔요.</Note>
       {customError && <Warn>우리가 더한 계정을 읽지 못했어요. 기본 계정만 보여요. ({customError.message})</Warn>}
+      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0">
       <BookTable<ChartRow> label="계정과목표" {...table} rows={rows} rowKey={(r) => r.code} loading={isLoading} error={error} onRetry={refetch}
         empty={q ? "찾는 계정이 없어요. 번호나 이름을 다르게 적어 보거나 「계정 더하기」로 새로 만들어 주세요." : "이 묶음에는 계정이 없어요."}
-        canOpen={(r) => canWrite && !!r.custom} onOpen={(r) => setEditing(r)}
+        current={at || null} onOpen={(r) => { setAt(r.code); if (phone && canWrite && r.custom) setEditing(r); }}
         renderCard={(r) => (
           <span className="min-w-0 flex-1">
             <span className="block text-xs tabular-nums text-muted-foreground">{r.code} {CLASS_LABEL[r.cls]}, {r.group}{r.guess ? " (짐작)" : ""}</span>
@@ -67,7 +77,30 @@ export function ChartBoard() {
             {r.auto.length > 0 && <span className="mt-0.5 block text-xs text-muted-foreground [word-break:keep-all]">전산: {r.auto.map((j) => j.label).join(", ")}</span>}
           </span>
         )} />
-      <p className="px-1 text-xs text-muted-foreground [word-break:keep-all]">기본 계정은 지우거나 바꾸지 못해요. 우리가 더한 계정은 줄을 눌러 이름과 묶음을 고치거나 끌 수 있어요. 이미 전표에 쓴 계정은 지우지 않고 꺼서 새로 고르지 못하게만 해요.</p>
+        </div>
+        {!phone && (() => {
+          const r = all?.find((x) => x.code === at);
+          return (
+            <aside aria-label="계정 상세" className="rounded-2xl border bg-card p-4 text-sm max-xl:hidden xl:sticky xl:top-20 xl:self-start">
+              {!r ? <p className="text-muted-foreground">왼쪽에서 계정을 고르면 자세한 내용을 볼 수 있어요.</p> : (
+                <dl className="grid grid-cols-[6rem_1fr] gap-x-2 gap-y-1.5">
+                  <dt className="text-muted-foreground">Code</dt><dd className="tabular-nums">{r.code}</dd>
+                  <dt className="text-muted-foreground">계정과목명</dt><dd className="font-semibold">{chart ? lineName(r, chart) : r.name}</dd>
+                  <dt className="text-muted-foreground">성격</dt><dd>{CLASS_LABEL[r.cls]}</dd>
+                  <dt className="text-muted-foreground">구분</dt><dd>{r.group}{r.guess ? " (번호로 짐작)" : ""}</dd>
+                  <dt className="text-muted-foreground">관계코드</dt><dd>{relationOf(r, chart) ? `${relationOf(r, chart)} ${chart?.byCode.get(relationOf(r, chart))?.name ?? ""}` : "없음"}</dd>
+                  <dt className="text-muted-foreground">사용여부</dt><dd>{r.active ? "여" : "부"}</dd>
+                  <dt className="text-muted-foreground">종류</dt><dd>{r.custom ? "우리가 더한 계정" : "기본 계정 (고칠 수 없음)"}</dd>
+                  <dt className="text-muted-foreground">전산이 적는 일</dt><dd className="[word-break:keep-all]">{r.auto.length ? r.auto.map((j) => j.label).join(", ") : "없음 (손으로 적는 전표에만)"}</dd>
+                  {!r.sure && <><dt className="text-muted-foreground">확인</dt><dd className="text-amber-700 dark:text-amber-300">세무사 번호표와 맞추기 전</dd></>}
+                </dl>
+              )}
+              {r && <div className="mt-3 flex flex-wrap gap-2"><Button asChild variant="outline" size="sm"><Link to={pick.link("account", { acc: r.code })}>원장 보기</Link></Button>{canWrite && r.custom && <Button size="sm" onClick={() => setEditing(r)}>고치기</Button>}</div>}
+            </aside>
+          );
+        })()}
+      </div>
+      <p className="px-1 text-xs text-muted-foreground [word-break:keep-all]">기본 계정은 지우거나 바꾸지 못해요. 우리가 더한 계정은 줄을 고른 뒤 「고치기」로 이름과 묶음을 고치거나 끌 수 있어요. 이미 전표에 쓴 계정은 지우지 않고 꺼서 새로 고르지 못하게만 해요.</p>
       {editing && chart && <AccountDialog chart={chart} row={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
     </div>
   );
