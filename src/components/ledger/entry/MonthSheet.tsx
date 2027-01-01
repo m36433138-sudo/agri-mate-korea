@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Note, Retry } from "@/components/accounting/AccParts";
+import { useUserRole } from "@/hooks/useUserRole";
 import { MonthNav } from "@/components/books/BooksParts";
 import { GL_KEY, useGlList } from "@/components/books/booksData";
 import { VoucherDialog as AutoDialog } from "@/components/books/VoucherBoard";
@@ -37,7 +38,7 @@ const AUTO_LABEL: Record<SaveMode, string> = { draft: "쓰는 중으로 저장",
 const SELECT = "h-9 min-w-0 rounded-[8px] border bg-card px-2 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const MAX_AUTO = 400;
 /** 적던 것은 탭을 옮겨도 남긴다 (새로 고치면 사라진다) */
-let kept: { ym: string; company: string; st: State } | null = null;
+let kept: { who: string | null; ym: string; company: string; st: State } | null = null;
 
 /**
  * 일반전표입력: 한 달 표에 이어서 줄로 친다. 열은 □ 일 번호 구분 계정과목 거래처 적요 차변(출금) 대변(입금).
@@ -46,6 +47,8 @@ let kept: { ym: string; company: string; st: State } | null = null;
  */
 export function MonthSheet() {
   const pick = useBookPick(), { chart, isLoading: chartLoading, error: chartError, refetch: chartRetry } = useChart();
+  const { userId } = useUserRole();
+  if (kept && kept.who !== (userId ?? null)) kept = null; // 다른 사람이 로그인했으면 적던 것을 잇지 않는다
   const qc = useQueryClient(), today = pick.today, last = useMemo(lastPlace, []);
   const firstCompany = pick.company && pick.company !== "none" ? pick.company : pick.companies.some((c) => c.id === last.company) ? last.company! : pick.companies[0]?.id ?? "";
   const [ym, setYmState] = useState(kept?.ym ?? today.slice(0, 7)), [company, setCompanyState] = useState(kept?.company ?? ""), [branch, setBranch] = useState(pick.branch && pick.branch !== "none" ? pick.branch : last.branch ?? "");
@@ -86,7 +89,7 @@ export function MonthSheet() {
   ref.current = { st, cur, all, flat, ym, ctx, auto, can, place, saved, chart, checked, byId };
   const find = (key: string) => ref.current.all.find((v) => v.key === key);
   const sheetOf = (key: string): SheetVoucher | undefined => { const v = find(key); return v && !v.key.startsWith("a:") ? (v as SheetVoucher) : undefined; };
-  useEffect(() => { kept = { ym, company, st }; }, [ym, company, st]);
+  useEffect(() => { kept = { who: userId ?? null, ym, company, st }; }, [userId, ym, company, st]);
   const dirtyCount = Object.values(st.locals).filter((v) => !isBlank(v)).length;
   useEffect(() => { if (!dirtyCount) return; const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); }; window.addEventListener("beforeunload", warn); return () => window.removeEventListener("beforeunload", warn); }, [dirtyCount]);
 
