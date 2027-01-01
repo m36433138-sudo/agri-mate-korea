@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { Note, Retry } from "@/components/accounting/AccParts";
 import { SectionTabs } from "@/components/page/PageParts";
 import { byAccount, openingState, periodDays } from "@/lib/bookViews";
@@ -43,14 +43,18 @@ export function GeneralBook() {
     go(`/books?${n}`, "총계정원장");
   };
 
+  // 넓은 화면에서는 목록의 첫 계정을 바로 보인다 (좁은 화면은 목록에서 고른다)
+  const first = list?.find((a) => a.code)?.code;
+  useEffect(() => { if (!acc && first && window.matchMedia?.("(min-width: 1024px)").matches) swap({ acc: first }); }, [acc, first]); // eslint-disable-line react-hooks/exhaustive-deps -- swap 은 주소가 바뀔 때마다 새 함수
+
   if (chartError) return <Retry busy={false} onRetry={chartAgain}>계정과목표를 읽지 못했어요. {chartError.message}</Retry>;
-  return (
+  return (<div className="space-y-2">
+    <SectionTabs label="총계정원장 보기" value={by} onChange={(t) => swap({ by: t === "day" ? "day" : null })} options={[{ value: "month", label: "월별" }, { value: "day", label: "일별" }]} />
     <BookShell
       bar={<BookBar pick={pick} onExcel={can ? () => bookExcel(`총계정원장_${acc}_${from}_${to}`, [bookSheet(sub, book, { ...top, period: `${top.period}  ${sub}` })]) : undefined} onPrint={can ? () => void printBook({ ...top, sub, notes, ...forPaper(book) }) : undefined}>
         <AccountPick chart={chart} value={acc} onChange={(code) => swap({ acc: code || null })} className="md:w-56" placeholder="계정 번호나 이름" />
       </BookBar>}
       notes={<>
-        <SectionTabs label="총계정원장 보기" value={by} onChange={(t) => swap({ by: t === "day" ? "day" : null })} options={[{ value: "month", label: "월별" }, { value: "day", label: "일별" }]} />
         {by === "month" && (from !== pick.from || to !== pick.to) && <Note>월별은 달 단위로 봐요. 고른 기간을 {periodText(from, to)}로 넓혔어요.</Note>}
         {state?.partial && <OpeningNote state={state} pick={pick} />}
         {all.data && <HiddenNotes hidden={all.data.hidden} noCompany={all.data.no_company} company={pick.company} />}
@@ -70,5 +74,5 @@ export function GeneralBook() {
         </div>
       </div>
     </BookShell>
-  );
+  </div>);
 }

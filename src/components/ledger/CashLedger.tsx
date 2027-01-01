@@ -5,6 +5,7 @@ import { openingState } from "@/lib/bookViews";
 import { CASH } from "@/lib/journalViews";
 import { BookBar, BookShell, GuidePanel, SplitLines, bookExcel, bookSheet, printBook, useBalances, useBookPick, useChart, useFreshGl } from "./frame";
 import { usePartnerCodes } from "./books/journalParts";
+import { GUIDE } from "./books/guides";
 import { LedgerLines, type LedgerExport } from "./books/LedgerLines";
 import { forPaper, OpeningNote, useDrill, VoucherPop } from "./books/parts";
 
@@ -37,7 +38,7 @@ export function CashLedger() {
         <Note>전표에 현금 계정(101)으로 적힌 돈이에요. 지점 금고에서 날마다 적는 현금 출납부는 <Link to="/bank?tab=cash" className="font-medium text-primary underline-offset-2 hover:underline">통장·자금의 현금 출납부</Link>에 있어요.</Note>
       </>}
       split={<SplitLines id={at} onClose={() => setAt(null)} onChanged={() => setAt(null)} />}
-      guide={<GuidePanel chart={chart} />}>
+      guide={<GuidePanel field={GUIDE.cash} chart={chart} />}>
       {chart && account && <LedgerLines key={byDay ? "d" : "e"} pick={pick} chart={chart} account={account} q={text} partial={partial} tag={state?.tag ?? ""} ready={fresh.ready} label="현금출납장" onExport={(x) => { exp.current = x; }}
         heads={{ dr: "입금", cr: "출금" }} dayBalance={byDay} partnerCode={codes.text} onPick={setAt} current={at}
         empty={text ? "찾는 말에 맞는 줄이 없어요." : "이 기간에는 현금으로 주고받은 전표가 없어요. 기간을 넓혀 보세요."} />}

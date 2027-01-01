@@ -1,10 +1,11 @@
-import { useDeferredValue, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Retry } from "@/components/accounting/AccParts";
 import { byAccount, openingState } from "@/lib/bookViews";
 import { cn } from "@/lib/utils";
 import { AccountPick, BookBar, BookShell, GuidePanel, SplitLines, bookExcel, bookSheet, printBook, useBalances, useBookPick, useChart, useFreshGl, type BookRows } from "./frame";
 import { AccountList } from "./books/AccountList";
 import { usePartnerCodes } from "./books/journalParts";
+import { GUIDE } from "./books/guides";
 import { LedgerLines, type LedgerExport } from "./books/LedgerLines";
 import { Crumb, forPaper, HiddenNotes, OpeningNote, VoucherPop, useDrill } from "./books/parts";
 
@@ -32,6 +33,10 @@ export function AccountBook() {
   const out = account ? async (how: "excel" | "print") => emit(how, await exp.current!.rows()) : undefined;
   const choose = (code: string) => { setQ(""); setAt(null); swap({ acc: code || null, pn: null }); };
 
+  // 넓은 화면에서는 목록의 첫 계정을 바로 보인다 (좁은 화면은 목록에서 고른다)
+  const first = list?.find((a) => a.code)?.code;
+  useEffect(() => { if (!acc && first && window.matchMedia?.("(min-width: 1024px)").matches) swap({ acc: first }); }, [acc, first]); // eslint-disable-line react-hooks/exhaustive-deps -- swap 은 주소가 바뀔 때마다 새 함수
+
   if (chartError) return <Retry busy={false} onRetry={chartAgain}>계정과목표를 읽지 못했어요. {chartError.message}</Retry>;
   return (
     <BookShell
@@ -40,7 +45,7 @@ export function AccountBook() {
       </BookBar>}
       notes={<>{state?.partial && <OpeningNote state={state} pick={pick} />}{bal.data && <HiddenNotes hidden={bal.data.hidden} noCompany={bal.data.no_company} company={pick.company} />}</>}
       split={<SplitLines id={at} onClose={() => setAt(null)} onChanged={() => setAt(null)} />}
-      guide={<GuidePanel chart={chart} partner={partner || null} />}>
+      guide={<GuidePanel field={GUIDE.account} chart={chart} partner={partner || null} />}>
       <div className="grid items-start gap-3 lg:grid-cols-[17rem_minmax(0,1fr)]">
         <div className={cn(account && "max-lg:hidden")}>
           <AccountList lines={list} value={acc} onPick={choose} loading={bal.isLoading || !fresh.ready || !chart} fetching={bal.isFetching} error={bal.error as Error | null} onRetry={() => void bal.refetch()}

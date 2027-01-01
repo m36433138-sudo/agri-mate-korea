@@ -8,6 +8,7 @@ import { filterJournal, journalRows, journalTotal, SLIP_LABEL, slipForms, type J
 import { BookBar, BookShell, BookTable, GuidePanel, SplitLines, bookExcel, bookSheet, useBookPick, useChart, useFreshGl, useRowSelect, type BookCol } from "./frame";
 import { JournalNotes, SlipWord, useJournal, usePartnerCodes, ymd } from "./books/journalParts";
 import { slipsHtml } from "./books/slipPrint";
+import { GUIDE } from "./books/guides";
 import { useDrill, VoucherPop } from "./books/parts";
 
 const SLIPS: { value: SlipPick | "all"; label: string }[] = [{ value: "all", label: "0.전체" }, { value: "out", label: "1.출금" }, { value: "in", label: "2.입금" }, { value: "transfer", label: "3.대체" }, { value: "cash", label: "4.현금" }];
@@ -76,7 +77,7 @@ export function SlipsBoard() {
         <JournalNotes j={j} pick={pick} />
       </>}
       split={<SplitLines id={at} onClose={() => setAt(null)} onChanged={() => setAt(null)} />}
-      guide={<GuidePanel chart={chart} partner={(at && shown?.find((v) => v.id === at)?.partner) || null} />}
+      guide={<GuidePanel field={GUIDE.slips} chart={chart} partner={(at && shown?.find((v) => v.id === at)?.partner) || null} />}
       select={{ count: sel.count, onClear: sel.clear, actions: [{ key: "print", label: `전표 ${pickedIds.size}장 인쇄`, icon: Printer, tone: "primary", onClick: () => print(true) }] }}>
       <BookTable<JRow> label="전표 목록" {...book} rows={rows} rowKey={(r) => r.id} select={sel.select} current={at ? rows?.find((r) => r.v.id === at)?.id : null} loading={j.isLoading || !fresh.ready || !chart} fetching={j.isFetching} error={j.error as Error | null} onRetry={() => void j.refetch()}
         onOpen={(r) => setAt(r.v.id)} onCursor={(r) => { if (r) setAt(r.v.id); }}

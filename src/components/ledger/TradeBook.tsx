@@ -7,6 +7,7 @@ import { tradeType, vatType } from "@/lib/vatTypes";
 import { BookBar, BookShell, BookTable, GuidePanel, SplitLines, bookExcel, bookSheet, money, printBook, useBookPick, useChart, useFreshGl, type BookCol } from "./frame";
 import { useTrades } from "./frame/bookData";
 import { JOURNAL_MAX, usePartnerCodes, ymd } from "./books/journalParts";
+import { GUIDE } from "./books/guides";
 import { useDrill, VoucherPop } from "./books/parts";
 
 type Side = "sale" | "buy";
@@ -64,7 +65,8 @@ export function TradeBook() {
   };
   const empty = text || code || eOnly ? "조건에 맞는 거래가 없어요. 유형과 찾는 말을 지워 보세요." : pick.startOn && pick.to < pick.startOn ? "장부를 시작하기 전 기간이에요." : `이 기간에는 부가세가 있는 ${SIDE[side]} 거래가 없어요.`;
 
-  return (
+  return (<div className="space-y-2">
+    <SectionTabs label="매입매출장 보기" value={side} onChange={(s) => { setAt(null); swap({ ts: s === "buy" ? "buy" : null, vt: null }); }} options={[{ value: "sale", label: "매출" }, { value: "buy", label: "매입" }]} />
     <BookShell
       more={[
         { key: "list", label: "전표마다 보기", onClick: () => swap({ view: null }), disabled: view === "list" },
@@ -76,14 +78,13 @@ export function TradeBook() {
         <FilterPick label="유형" many value={code || "all"} onChange={(x) => swap({ vt: x === "all" ? null : x })} options={[{ value: "all", label: "유형 전체" }, ...types.map((c) => ({ value: c || "none", label: c ? `${c} ${typeName(c)}` : "증빙 없음" }))]} />
       </BookBar>}
       notes={<>
-        <SectionTabs label="매입매출장 보기" value={side} onChange={(s) => { setAt(null); swap({ ts: s === "buy" ? "buy" : null, vt: null }); }} options={[{ value: "sale", label: "매출" }, { value: "buy", label: "매입" }]} />
         {cut && <Warn>이 기간에는 거래가 {money(tr.data!.n)}건이라 앞의 {money(JOURNAL_MAX)}건만 읽었어요. 합계가 다가 아니니 기간을 줄여 주세요.</Warn>}
         {view !== "list" && <Note>{view === "type" ? "과세유형마다 건수와 금액을 모았어요." : "거래처마다 건수와 금액을 모았어요. 사업자번호가 같으면 한 거래처로 봐요."} 「기능모음 › 전표마다 보기」로 돌아가요.</Note>}
         {unsure > 0 && <Note>유형 옆에 「확인 전」이 붙은 거래가 {unsure}건 있어요. 홈택스 세금계산서와 아직 맞춰 보지 않아 짐작한 유형이에요. 세무·마감의 「세금계산서」에서 맞추면 정해져요.</Note>}
         {!!tr.data?.hidden && <Note>적은 사람의 급여 합계라 감춘 전표가 {tr.data.hidden}장 있어요.</Note>}
       </>}
       split={view === "list" ? <SplitLines id={at} onClose={() => setAt(null)} onChanged={() => setAt(null)} /> : undefined}
-      guide={<GuidePanel chart={chart} partner={(at && shown?.find((t) => t.id === at)?.partner) || null} />}>
+      guide={<GuidePanel field={GUIDE.tradebook} chart={chart} partner={(at && shown?.find((t) => t.id === at)?.partner) || null} />}>
       {view === "list"
         ? <BookTable<TradeLine> label={title} cols={cols} rows={book?.rows} rowKey={(r) => r.id} kind={kind} current={at} footLabel={`합계 (${book?.total.n ?? 0}건)`} loading={tr.isLoading || !fresh.ready} fetching={tr.isFetching} error={tr.error as Error | null} onRetry={() => void tr.refetch()}
           canOpen={(r) => r.kind === "line"} onOpen={(r) => setAt(r.id)} onCursor={(r) => { if (r?.kind === "line") setAt(r.id); }} empty={empty} />
@@ -91,5 +92,5 @@ export function TradeBook() {
           onOpen={(g) => (view === "type" ? swap({ view: null, vt: g.code || "none" }) : (setQ(g.name), swap({ view: null })))} empty={empty} />}
       <VoucherPop pick={pick} />
     </BookShell>
-  );
+  </div>);
 }

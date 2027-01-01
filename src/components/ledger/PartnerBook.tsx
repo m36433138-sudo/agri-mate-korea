@@ -8,6 +8,7 @@ import { endOf, natural, NO_PARTNER, openingState, partnerAccounts, partnerLines
 import { cn } from "@/lib/utils";
 import { AccountPick, BookBar, BookShell, BookTable, CodeRangeBox, GuidePanel, Money, SplitLines, bookExcel, bookSheet, inCodeRange, parseCodeRange, codeRangeText, printBook, useBalances, useBookPick, useChart, useFreshGl, type BookCol, type BookRows } from "./frame";
 import { usePartnerCodes } from "./books/journalParts";
+import { GUIDE } from "./books/guides";
 import { LedgerLines, type LedgerExport } from "./books/LedgerLines";
 import { Crumb, forPaper, HiddenNotes, OpeningNote, VoucherPop, useDrill } from "./books/parts";
 
@@ -83,20 +84,20 @@ export function PartnerBook() {
   const loading = bal.isLoading || !fresh.ready || !chart;
 
   if (chartError) return <Retry busy={false} onRetry={chartAgain}>계정과목표를 읽지 못했어요. {chartError.message}</Retry>;
-  return (
+  return (<div className="space-y-2">
+    <SectionTabs label="거래처원장 보기" value={tab} onChange={setTab} options={TABS} />
     <BookShell
       bar={<BookBar pick={pick} search={{ value: q, onChange: setQ, placeholder: lines ? "적요, 금액" : "거래처 이름" }} onExcel={can ? () => out("excel") : undefined} onPrint={can ? () => void out("print") : undefined}>
         {whole ? <CodeRangeBox kind="account" chart={chart} value={range} onChange={(r) => swap({ ar: r ? codeRangeText(r) : null })} />
           : <AccountPick chart={chart} value={acc} onChange={(code) => { if (code) { setQ(""); setAt(null); swap({ acc: code, ...(tab === "bal" ? { pn: null } : {}) }); } }} className="md:w-56" label="계정과목" />}
       </BookBar>}
       notes={<>
-        <SectionTabs label="거래처원장 보기" value={tab} onChange={setTab} options={TABS} />
         {!whole && listing && <FilterChips label="자주 보는 계정" value={acc} onChange={(v) => { setQ(""); swap({ acc: v }); }} options={chips} />}
         {state?.partial && <OpeningNote state={state} pick={pick} />}
         {bal.data && <HiddenNotes hidden={bal.data.hidden} company={pick.company} />}
       </>}
       split={lines ? <SplitLines id={at} onClose={() => setAt(null)} onChanged={() => setAt(null)} /> : undefined}
-      guide={<GuidePanel chart={chart} partner={partner || null} />}>
+      guide={<GuidePanel field={GUIDE.partner} chart={chart} partner={partner || null} />}>
       {!whole && listing && <>
         <Note>{tab === "detail" ? "거래처를 누르면 그 거래처의 줄이 나와요. " : ""}{acc} {account?.name} 계정에 적힌 돈을 거래처마다 모았어요. {side}. 통장처럼 거래처가 없는 줄은 「{NO_PARTNER}」에 모여요.</Note>
         <BookTable<PartnerLine> label="거래처마다 잔액" cols={cols} rows={view?.lines} rowKey={(l) => l.p ?? ""} loading={loading} fetching={bal.isFetching} error={bal.error as Error | null} onRetry={() => void bal.refetch()}
@@ -132,5 +133,5 @@ export function PartnerBook() {
       </div>}
       <VoucherPop pick={pick} />
     </BookShell>
-  );
+  </div>);
 }

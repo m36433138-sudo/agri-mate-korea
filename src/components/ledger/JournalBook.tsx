@@ -4,6 +4,7 @@ import { FilterPick } from "@/components/page/PageParts";
 import { crossCheck, filterJournal, journalRows, journalTotal, SLIP_LABEL, type JRow, type SlipPick, type TypePick } from "@/lib/journalViews";
 import { BookBar, BookShell, BookTable, GuidePanel, SplitLines, bookExcel, bookSheet, printBook, useBalances, useBookPick, useChart, useFreshGl, type BookCol } from "./frame";
 import { CrossProof, crossText, JournalNotes, SlipWord, useJournal, usePartnerCodes, ymd } from "./books/journalParts";
+import { GUIDE } from "./books/guides";
 import { useDrill, VoucherPop } from "./books/parts";
 
 const TYPES: { value: TypePick | "all"; label: string }[] = [{ value: "all", label: "0.전체" }, { value: "general", label: "1.일반" }, { value: "trade", label: "2.매출매입" }, { value: "sale", label: "3.매출" }, { value: "buy", label: "4.매입" }];
@@ -53,7 +54,7 @@ export function JournalBook() {
       </BookBar>}
       notes={<>{cross && <CrossProof c={cross} filtered={filtered} />}<JournalNotes j={j} pick={pick} /></>}
       split={<SplitLines id={picked?.id ?? null} onClose={() => setSel(null)} onChanged={() => setSel(null)} />}
-      guide={<GuidePanel partner={picked?.partner ?? null} chart={chart} />}>
+      guide={<GuidePanel field={GUIDE.journal} partner={picked?.partner ?? null} chart={chart} />}>
       <BookTable<JRow> label="분개장" {...book} rows={rows} rowKey={(r) => r.id} current={picked ? rows?.find((r) => r.v.id === picked.id)?.id : null} loading={j.isLoading || !fresh.ready || !chart} fetching={j.isFetching} error={j.error as Error | null} onRetry={() => void j.refetch()}
         onOpen={(r) => setSel(r.v.id)} onCursor={(r) => { if (r) setSel(r.v.id); }}
         empty={filtered ? "조건에 맞는 전표가 없어요. 전표와 선택을 「전체」로 바꿔 보세요." : pick.startOn && pick.to < pick.startOn ? "장부를 시작하기 전 기간이에요." : "이 기간에는 전표가 없어요. 기간을 바꿔 보세요."} />
