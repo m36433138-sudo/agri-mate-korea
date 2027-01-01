@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, dailyView, moveTime, emptyPlan, flowLink, missingText, moveSummary, outlookView, planDates, planPayload, planProblems, staleText, weekOut, type FundDaily, type FundFlow, type FundSrc } from "./funds";
+import { addDays, dailyView, moveTime, emptyPlan, flowLink, missingText, moveSummary, outlookFrom, outlookView, planDates, planPayload, planProblems, staleText, weekOut, type FundDaily, type FundFlow, type FundSrc } from "./funds";
 
 const acct = (id: string, o: Partial<FundDaily["accounts"][number]> = {}): FundDaily["accounts"][number] => ({ id, name: `통장${id}`, bank: "은행가", masked: "***-**-1234", company_id: "c1", company: "법인가(주)", prev: 1000, in: 300, out: 100, bal: 1200, last_on: "2027-01-04", gaps: 0, ...o });
 const move = (account: string, dir: "in" | "out", amount: number, party: string | null, o: Partial<FundDaily["moves"][number]> = {}): FundDaily["moves"][number] => ({ src: "bank", at: "09:10", account, dir, amount, party, memo: null, sorted: true, ...o });
@@ -80,6 +80,12 @@ describe("자금계획 (예상)", () => {
     const v = outlookView(o, "2027-01-08", "2027-02-28");
     expect(v.start).toBe(1200);
     expect(v.days.map((d) => [d.on, d.balance])).toEqual([["2027-01-10", 300], ["2027-02-01", 270]]);
+    // 화면은 오늘부터 받아 와야 그 셈이 된다. 180일이 넘으면 고른 날부터만 받고 잔액은 모름
+    expect(outlookFrom("2027-01-08", "2027-02-28", "2027-01-05")).toBe("2027-01-05");
+    expect(outlookFrom("2027-01-05", "2027-02-28", "2027-01-05")).toBe("2027-01-05");
+    expect(outlookFrom("2027-09-01", "2027-09-30", "2027-01-05")).toBe("2027-09-01");
+    expect(outlookView({ ...o, from: "2027-01-08" }, "2027-01-08", "2027-02-28")).toMatchObject({ start: null, end: null, low: null });
+    expect(outlookView({ ...o, from: "2027-01-05" }, "2027-01-09", "2027-02-28").maturities).toEqual([]);
   });
   it("지난 기간을 물으면 오늘부터만, 빈 날 보이기, 출처 고르기", () => {
     expect(outlookView(o, "2026-12-01", "2027-01-06").days.map((d) => d.on)).toEqual(["2027-01-05", "2027-01-06"]);

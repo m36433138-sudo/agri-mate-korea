@@ -48,7 +48,8 @@ export function rowsOf(lines: BookLine[], chart: Chart): SheetRow[] {
   const L = lines as Line[], code = (l: Line) => (l.k ? chart.codeOf(l.k) : "");
   if (L.length === 2 && L[0].s !== L[1].s && L[0].a === L[1].a && L[0].a > 0 && !L.some((l) => l.t === "c")) {
     const cash = L.findIndex((l) => code(l) === CASH), other = L[1 - cash];
-    if (cash >= 0 && code(other) !== CASH && code(other)) return [newRow(other.s === "D" ? 1 : 2, { code: code(other), partner: other.p ?? L[cash].p ?? "", memo: other.m ?? L[cash].m ?? "", amount: Math.round(other.a) })];
+    const same = (a?: string | null, b?: string | null) => !a || a === b; // 현금 줄에 따로 적은 거래처나 적요가 있으면 접지 않는다: 접었다 저장하면 그 값이 덮인다
+    if (cash >= 0 && code(other) !== CASH && code(other) && same(L[cash].p, other.p) && same(L[cash].m, other.m)) return [newRow(other.s === "D" ? 1 : 2, { code: code(other), partner: other.p ?? "", memo: other.m ?? "", amount: Math.round(other.a) })];
   }
   return L.map((l) => newRow(ofSide(l.s, l.t === "c"), { code: code(l), partner: l.p ?? "", memo: l.m ?? "", amount: Math.round(Number(l.a) || 0) }));
 }
@@ -176,7 +177,7 @@ export function sheetPayload(v: SheetVoucher, ym: string, mode: SaveMode, client
   return { ...(v.id ? { id: v.id, rev: v.rev ?? undefined } : clientKey ? { client_key: clientKey } : {}), d: dateOf(ym, v.day), company_id: v.company_id, branch: v.branch || null, memo: text(v.memo), lines: linesOf(v.rows), submit: mode !== "draft", ...(mode === "approve" ? { approve: true } : {}) };
 }
 /** 고쳤는지 견주는 글 */
-export const sheetSnap = (v: SheetVoucher) => JSON.stringify([v.day, v.company_id, v.branch, v.rows.filter((r) => !isBlankRow(r)).map((r) => [r.g, r.code, r.partner.trim(), r.memo.trim(), r.amount])]);
+export const sheetSnap = (v: SheetVoucher) => JSON.stringify([v.day, v.company_id, v.branch, v.memo.trim(), v.rows.filter((r) => !isBlankRow(r)).map((r) => [r.g, r.code, r.partner.trim(), r.memo.trim(), r.amount])]);
 
 /* ── 읽어 온 전표 → 표 ───────────────────────────────────── */
 export const VAT_LOCK = "부가세 칸이 있는 전표라 매입매출전표입력에서 고쳐요";
