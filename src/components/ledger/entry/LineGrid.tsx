@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref } from "react";
 import { Copy, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -154,7 +155,7 @@ function AmountCell({ value, active, onValue, onEnter, onFill, dense, disabled, 
     onKeyDown={(e) => {
       if (e.nativeEvent.isComposing || e.shiftKey || e.ctrlKey || e.metaKey) return;
       if (e.key === " " && !value && !text?.trim()) { e.preventDefault(); onFill(); }
-      else if (e.key === "Enter") { e.preventDefault(); if (!unread) { setText(null); onEnter(); } }
+      else if (e.key === "Enter") { e.preventDefault(); if (unread) toast.error("금액을 읽지 못했어요", { id: "sheet-amount", description: "숫자만 적어 주세요. 예: 150000" }); else { setText(null); onEnter(); } }
     }}
     className={cn(dense ? CELL : FIELD, "text-right tabular-nums", (unread || invalid) && BAD, !active && "placeholder:opacity-0")} />;
 }

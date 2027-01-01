@@ -1,4 +1,5 @@
 import { memo, useState, type MutableRefObject, type ReactNode } from "react";
+import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { Chart } from "@/lib/chart";
 import { amountSide, GUBUN, gubunOfKey, type AutoVoucher, type Gubun, type SCol, type SheetProblem, type SheetRow, type SheetVoucher } from "@/lib/entrySheet";
@@ -44,7 +45,7 @@ export function SheetAmount({ value, onValue, onEnter, onFill, invalid, label, i
       if (e.nativeEvent.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "+") { e.preventDefault(); const el = e.currentTarget, cur = text ?? amountText(value); if (cur.trim() && el.selectionStart !== 0) put(`${cur.replace(/[,\s]/g, "")}000`); }
       else if (e.key === " " && !value && !text?.trim()) { e.preventDefault(); onFill(); }
-      else if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!unread) { setText(null); onEnter(); } }
+      else if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (unread) toast.error("금액을 읽지 못했어요", { id: "sheet-amount", description: "숫자만 적어 주세요. 예: 150000" }); else { setText(null); onEnter(); } }
     }}
     className={cn(CELL, "text-right tabular-nums", (unread || invalid) && BAD)} />;
 }
