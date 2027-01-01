@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, CheckCircle2, ChevronRight } from "lucide-react";
 import { Notes } from "@/components/books/BooksParts";
-import { Money, type BookCol, type RowKind } from "@/components/ledger/frame";
+import { GuidePanel, GuideSection, Money, type BookCol, type GuideField, type RowKind } from "@/components/ledger/frame";
 import { cellOf, ratioOf, ratioText, type BsCheck, type FlatRow, type Miss } from "@/lib/statements";
 import { cn } from "@/lib/utils";
 
@@ -112,3 +112,25 @@ export function useStatementView([params, setParams]: [URLSearchParams, (f: (p: 
 export const RatioToggle = ({ on, set }: { on: boolean; set: (on: boolean) => void }) => (
   <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border bg-background px-2.5 text-sm max-md:h-11"><input type="checkbox" className="h-4 w-4 accent-primary" checked={on} onChange={(e) => set(e.target.checked)} />구성비</label>
 );
+
+/** 오른쪽 가이드 칸: 이 화면을 읽는 법 + 요약 숫자(모르는 값은 말로) + 빠진 것 */
+export type GuideRow = { label: string; v: number | null; word?: string; strong?: boolean };
+export function StatementGuide({ field, title = "요약", rows, misses, children }: { field: GuideField; title?: string; rows?: GuideRow[]; misses?: Miss[]; children?: ReactNode }) {
+  return (
+    <GuidePanel field={field}>
+      {!!rows?.length && (
+        <GuideSection title={title}>
+          <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 px-3 pb-2.5 text-[13px] tabular-nums">
+            {rows.map((r) => <div key={r.label} className="contents"><dt className={cn("min-w-0 truncate", r.strong ? "font-semibold" : "text-muted-foreground")}>{r.label}</dt><dd className={cn("text-right", r.strong && "font-semibold")}>{r.v === null ? <span className="text-muted-foreground">{r.word ?? "모름"}</span> : <Money v={r.v} tone="minus" />}</dd></div>)}
+          </dl>
+        </GuideSection>
+      )}
+      {!!misses?.length && (
+        <GuideSection title={`알아 둘 것 ${misses.length}`}>
+          <ul className="space-y-1.5 px-3 pb-2.5 text-xs [word-break:keep-all]">{misses.map((m) => <li key={m.key} className={m.tone === "warn" ? "text-amber-800 dark:text-amber-300" : "text-muted-foreground"}>{m.text}</li>)}</ul>
+        </GuideSection>
+      )}
+      {children}
+    </GuidePanel>
+  );
+}

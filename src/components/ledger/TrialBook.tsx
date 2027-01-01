@@ -5,7 +5,7 @@ import { submitTrial } from "@/lib/statements";
 import { Note, Retry } from "@/components/accounting/AccParts";
 import { RETAINED, openingState, trialBalance, yearStart, type TrialLine } from "@/lib/bookViews";
 import { cn } from "@/lib/utils";
-import { BookBar, BookTable, addDays, bookExcel, bookSheet, money, printBook, useBalances, useBookPick, useChart, useFreshGl, type BookCol } from "./frame";
+import { BookBar, BookShell, BookTable, GuidePanel, GuideSection, addDays, bookExcel, bookSheet, money, printBook, useBalances, useBookPick, useChart, useFreshGl, type BookCol } from "./frame";
 import { forPaper, HiddenNotes, OpeningNote, Proof, proofText, useDrill } from "./books/parts";
 
 /**
@@ -43,16 +43,26 @@ export function TrialBook() {
 
   if (chartError) return <Retry busy={false} onRetry={chartAgain}>계정과목표를 읽지 못했어요. {chartError.message}</Retry>;
   const error = (bal.error ?? year.error) as Error | null;
+  const guide = (
+    <GuidePanel field={{ name: "합계잔액시산표", help: "계정마다 차변과 대변의 합계, 그리고 잔액이에요. 맨 아래에서 차변과 대변이 같아야 해요. 계정을 누르면 그 계정의 원장으로 내려가요. 제출용은 현금과 예금, 매출채권, 매입채무를 한 줄로 묶어요." }}>
+      {t && <GuideSection title="차변과 대변"><dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 px-3 pb-2.5 text-[13px] tabular-nums">
+        {pairs.map((x) => <div key={x.label} className="contents"><dt className="text-muted-foreground">{x.label} 차변 / 대변</dt><dd className={cn("text-right", x.dr !== x.cr && "font-semibold text-rose-600 dark:text-rose-400")}>{money(x.dr)} / {money(x.cr)}</dd></div>)}
+        <div className="contents"><dt className="text-muted-foreground">계정 수</dt><dd className="text-right">{t.accounts}</dd></div>
+      </dl></GuideSection>}
+    </GuidePanel>
+  );
   return (
-    <div className="space-y-3">
+    <BookShell guide={guide} bar={
       <BookBar pick={pick} onExcel={can ? () => bookExcel(`합계잔액시산표_${pick.from}_${pick.to}`, [bookSheet("시산표", rows, top)]) : undefined}
         onPrint={can ? () => void printBook({ ...top, sub: pick.branch ? (pick.branch === "none" ? "공통" : pick.branch) : undefined, notes, landscape: true, ...forPaper(rows) }) : undefined}>
         <Segmented<"own" | "submit"> label="양식" value={submit ? "submit" : "own"} onChange={(v) => setParams((p) => { const n = new URLSearchParams(p); if (v === "submit") n.set("v", "submit"); else n.delete("v"); return n; }, { replace: true })} options={[{ value: "own", label: "과목별" }, { value: "submit", label: "제출용" }]} className="max-md:h-11 md:h-9" />
-      </BookBar>
+      </BookBar>}
+      notes={<>
       {state && <OpeningNote state={state} pick={pick} />}
       {t && t.lines.length > 0 && <Proof pairs={pairs} okText="차변과 대변이 같아요" badText="전표마다 차변과 대변이 같아야 하므로 이 차이는 있으면 안 돼요. 기초 잔액의 차변과 대변이 다르게 들어갔거나 전표가 깨졌을 수 있어요. 숫자를 그대로 관리자에게 알려 주세요." />}
       {carried && <Note>{carried}</Note>}
       {bal.data && <HiddenNotes hidden={bal.data.hidden} noCompany={bal.data.no_company} company={pick.company} />}
+      </>}>
       <BookTable<TrialLine> label="합계잔액시산표" {...rows} rows={t?.lines} rowKey={(l) => l.id} loading={!t && !error} fetching={bal.isFetching || year.isFetching} error={error} onRetry={() => { void bal.refetch(); void year.refetch(); }}
         canOpen={(l) => l.kind === "account" && !!l.code} onOpen={(l) => go(pick.link("account", { acc: l.code }), "시산표")}
         empty={pick.startOn && pick.to < pick.startOn ? "장부를 시작하기 전 기간이에요." : "이 기간까지 적힌 전표도 기초 잔액도 없어요. 기간을 바꾸거나 기초 잔액을 넣어 보세요."}
@@ -66,6 +76,6 @@ export function TrialBook() {
             <span className={cn("shrink-0 text-right tabular-nums", head ? "font-bold" : "font-semibold")}><span className="block text-[11px] font-normal text-muted-foreground">{head ? "잔액 차변 / 대변" : bal < 0 ? "대변 잔액" : "차변 잔액"}</span>{head ? `${money(l.drBal)} / ${money(l.crBal)}` : money(Math.abs(bal))}</span>
           </>;
         }} />
-    </div>
+    </BookShell>
   );
 }

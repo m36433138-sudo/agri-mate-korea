@@ -6,8 +6,8 @@ import { useAccounts, useGlSums } from "@/components/books/booksData";
 import { Segmented } from "@/components/page/PageParts";
 import { monthsOf } from "@/lib/profitLoss";
 import { bucketsOf, buildIs, buildIsBuckets, cellOf, costState, isMonthRows, monthCostUnknown, monthYearAgo, openPlUse, yoyRows, type BucketUnit, type YoyRow } from "@/lib/statements";
-import { BookBar, BookTable, Money, bookExcel, bookSheet, lastYear, printBook, useBalances, useBookPick, useChart, useFreshGl, useGlStatus, type BookCol } from "./frame";
-import { AmountCell, canOpenRow, EmptyGuide, LabelCell, MissList, rowKind } from "./statements/StatementParts";
+import { BookBar, BookShell, BookTable, Money, bookExcel, bookSheet, lastYear, printBook, useBalances, useBookPick, useChart, useFreshGl, useGlStatus, type BookCol } from "./frame";
+import { AmountCell, canOpenRow, EmptyGuide, LabelCell, MissList, rowKind, StatementGuide } from "./statements/StatementParts";
 
 const TABS: { value: string; label: string; unit: BucketUnit; yoy: boolean }[] = [
   { value: "month", label: "월별", unit: "month", yoy: false }, { value: "quarter", label: "분기별", unit: "quarter", yoy: false }, { value: "half", label: "반기별", unit: "half", yoy: false },
@@ -59,18 +59,25 @@ export function PeriodProfit() {
   const top = { title: `기간별손익계산서 (${tab.label})`, company: pick.companyName, period: pick.periodText };
   const notes = [...(made?.total.misses.map((m) => m.text) ?? []), ...(made?.openPl ? ["기초 잔액에 든 수익과 비용은 1월부터의 누계라 달로 나눌 수 없어 이 표에는 넣지 않았어요. 손익계산서에서는 함께 보여요."] : []), ...(tab.yoy && old && !old.has ? ["지난해 같은 기간은 자료가 없어 견주지 못해요."] : [])];
   const error = (cur.error ?? sums.error ?? chartError ?? (tab.yoy ? was.error : null)) as Error | null;
+  const t = made?.total;
+  const guide = (
+    <StatementGuide title="기간 합계" field={{ name: "기간별손익계산서", help: "달, 분기, 반기마다 손익을 나란히 봐요. 전년대비 탭은 지난해 같은 때를 옆에 붙여요. 계정 줄을 누르면 그 계정의 원장으로 내려가요." }}
+      rows={t ? [{ label: "매출액", v: t.blocks.sales.total, strong: true }, { label: "매출총이익", v: t.steps.gross.value }, { label: "영업이익", v: t.steps.operating.value }, { label: "당기순이익", v: t.steps.net.value, strong: true }] : []} />
+  );
   return (
-    <div className="space-y-3">
+    <BookShell guide={guide} bar={
       <BookBar pick={pick} onExcel={rows ? () => bookExcel(`기간별손익_${tab.label}_${pick.from}_${pick.to}`, [bookSheet(tab.label, table, top)]) : undefined} onPrint={rows ? () => printBook({ ...table, ...top, notes, landscape: true }) : undefined}>
         <Segmented label="보기" value={tab.value} onChange={(v) => setParams((p) => { const n = new URLSearchParams(p); if (v === "month") n.delete("pv"); else n.set("pv", v); return n; }, { replace: true })} options={TABS.map((t) => ({ value: t.value, label: t.label }))} className="max-md:h-11 md:h-9" />
-      </BookBar>
+      </BookBar>}
+      notes={<>
       <FreshLine fresh={fresh} ranAt={status?.ran_at} />
       {made && <MissList list={made.total.misses} />}
       {notes.slice(made?.total.misses.length ?? 0).map((n) => <Note key={n}>{n}</Note>)}
       {made?.total.empty && !error && <EmptyGuide title="이 기간에는 적힌 수익과 비용이 없어요"><p>양식은 아래에 그대로 있어요. 판매, 매입, 지출을 전산에 적으면 달마다 저절로 채워져요.</p></EmptyGuide>}
+      </>}>
       <BookTable<YoyRow> label="기간별손익계산서" {...table} rows={rows} rowKey={(r) => r.id} loading={!rows && !error} fetching={cur.isFetching || was.isFetching} error={error} onRetry={() => { void cur.refetch(); void sums.refetch(); void was.refetch(); chartAgain(); }}
         canOpen={canOpenRow} onOpen={(r) => nav(pick.link("account", { acc: r.code }))} maxHeight="none" />
       <p className="px-1 text-xs text-muted-foreground [word-break:keep-all]">부가세를 뺀 금액이에요. 「모름」은 그 칸에 산 값을 다 알지 못하는 달이 들어 있다는 뜻이에요. 계정 줄을 누르면 그 계정의 원장이 열려요.</p>
-    </div>
+    </BookShell>
   );
 }

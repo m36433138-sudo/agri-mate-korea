@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { FilePlus2, Plus, Trash2 } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { Calculator, FilePlus2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Note, Warn } from "@/components/accounting/AccParts";
-import { MoneyInput } from "@/components/bank/BankParts";
 import { FreshLine } from "@/components/books/BooksParts";
 import { useAccounts, useAssetList, useGlSums } from "@/components/books/booksData";
 import { Button } from "@/components/ui/button";
@@ -12,12 +11,11 @@ import { Input } from "@/components/ui/input";
 import { closingProblems, closingRows, closingVouchers, CLOSE_ACC, DEP_PAIRS, depFromAssets, emptyClosing, isClosingMemo, vatClosing, type Accrual, type CloseField, type CloseRow, type CloseVoucher, type ClosingInput } from "@/lib/closing";
 import { buildIs, costState, sumByCode } from "@/lib/statements";
 import { cn } from "@/lib/utils";
-import { AccountPick, BookBar, BookTable, Money, bookExcel, bookSheet, money, parseMoney, printBook, useBalances, useBookPick, useChart, useFreshGl, useGlStatus, useManualList, useManualSave, type BookCol, type RowKind } from "./frame";
+import { AccountPick, BookBar, BookShell, BookTable, GuidePanel, GuideSection, Money, MoneyBox, bookExcel, bookSheet, money, printBook, useBalances, useBookPick, useChart, useFreshGl, useGlStatus, useManualList, useManualSave, type BookCol, type RowKind } from "./frame";
 import { EmptyGuide, MissList } from "./statements/StatementParts";
 
 const KEEP = (company: string, to: string) => `books.closing.draft.${company}.${to}`;
 const read = (company: string, to: string): ClosingInput => { try { return { ...emptyClosing(), ...(JSON.parse(sessionStorage.getItem(KEEP(company, to)) ?? "null") ?? {}) }; } catch { return emptyClosing(); } };
-const fmt = (n: number | null | undefined) => (n ? n.toLocaleString("ko-KR") : "");
 const kindOf = (r: CloseRow): RowKind => (r.kind === "total" ? "total" : r.kind === "group" ? "sub" : undefined);
 const cellText = (r: CloseRow, v: number | null) => (v === null ? (r.kind === "group" || r.kind === "total" ? r.word ?? "" : "") : v);
 
@@ -26,11 +24,11 @@ const cellText = (r: CloseRow, v: number | null) => (v === null ? (r.kind === "g
  * 저절로 승인하지 않고, 비율로 금액을 지어내지 않는다. 상품 원가는 팔 때마다 나가므로 기말 재고는 차이만 본다 (src/lib/closing.ts)
  */
 export function ClosingBoard() {
-  const pick = useBookPick("year"), fresh = useFreshGl(), { data: status } = useGlStatus(fresh.ready), { chart, canWrite } = useChart(), acc = useAccounts();
+  const pick = useBookPick("year"), nav = useNavigate(), fresh = useFreshGl(), { data: status } = useGlStatus(fresh.ready), { chart, canWrite } = useChart(), acc = useAccounts();
   const company = pick.company && pick.company !== "none" ? pick.company : "";
   const cur = useBalances({ ...pick.args, by: "account" }, fresh.ready), sums = useGlSums(pick.from, pick.to, pick.company, pick.branch, fresh.ready);
   const assets = useAssetList(), made = useManualList({ from: pick.to, to: pick.to, ...(company ? { company } : {}), limit: 200 }, fresh.ready && !!company);
-  const [x, setX] = useState<ClosingInput>(() => read(company, pick.to)), [open, setOpen] = useState<"" | "preview" | "dep" | "accrued" | "prepaid">("");
+  const [x, setX] = useState<ClosingInput>(() => read(company, pick.to)), [open, setOpen] = useState<"" | "preview" | "dep" | "accrued" | "prepaid">(""), [at, setAt] = useState<CloseRow | null>(null);
   useEffect(() => { setX(read(company, pick.to)); }, [company, pick.to]);
   const set = (patch: Partial<ClosingInput>) => setX((o) => { const n = { ...o, ...patch }; try { sessionStorage.setItem(KEEP(company, pick.to), JSON.stringify(n)); } catch { /* 저장이 막혀도 그대로 */ } return n; });
 
@@ -50,7 +48,7 @@ export function ClosingBoard() {
   const vat = vatClosing(bal);
 
   const field = (r: CloseRow, f: CloseField) => {
-    const num = (v: number, on: (n: number) => void, label: string) => <MoneyInput label={label} value={fmt(v)} onChange={(s) => on(parseMoney(s) ?? 0)} disabled={!canWrite} className="h-8 w-full max-w-[9.5rem] px-2 text-sm md:ml-auto" />;
+    const num = (v: number, on: (n: number) => void, label: string) => <MoneyBox label={label} value={v || null} onChange={(n) => on(n ?? 0)} disabled={!canWrite} className="h-8 w-full max-w-[9.5rem] rounded-md border bg-background px-2 text-right text-sm tabular-nums md:ml-auto" />;
     if (f === "retire") return num(x.retire, (n) => set({ retire: n }), r.label);
     if (f === "tax") return num(x.tax, (n) => set({ tax: n }), r.label);
     if (f === "dep") return num(x.dep, (n) => set({ dep: n }), r.label);
@@ -62,7 +60,7 @@ export function ClosingBoard() {
   const cols: BookCol<CloseRow>[] = [
     { key: "label", head: "과목", grow: true, value: (r) => `${r.no ? `${r.no} ` : ""}${r.code ? `${r.code} ` : ""}${r.label}`, cell: (r) => <Label r={r} /> },
     { key: "book", head: "결산입력사항금액", num: true, width: "11rem", card: "value", value: (r) => cellText(r, r.book),
-      cell: (r) => (r.field === "stock" ? <MoneyInput label={r.label} value={fmt(x.stock)} onChange={(s) => set({ stock: s ? parseMoney(s) ?? 0 : null })} disabled={!canWrite} placeholder="안 적음" className="ml-auto h-8 w-full max-w-[9.5rem] px-2 text-sm" /> : r.book === null ? <span className="text-muted-foreground">{cellText(r, null)}</span> : <Money v={r.book} tone="minus" />) },
+      cell: (r) => (r.field === "stock" ? <MoneyBox label={r.label} value={x.stock} onChange={(n) => set({ stock: n })} disabled={!canWrite} placeholder="안 적음" className="ml-auto h-8 w-full max-w-[9.5rem] rounded-md border bg-background px-2 text-right text-sm tabular-nums" /> : r.book === null ? <span className="text-muted-foreground">{cellText(r, null)}</span> : <Money v={r.book} tone="minus" />) },
     { key: "entry", head: "결산분개금액", num: true, width: "11rem", card: "value", className: "bg-muted/40", value: (r) => (r.field && r.field !== "stock" ? r.entry ?? "" : r.entry ?? ""),
       cell: (r) => (r.field && r.field !== "stock" ? field(r, r.field) : r.entry === null ? null : <Money v={r.entry} tone="minus" />) },
     { key: "sum", head: "결산금액(합계)", num: true, width: "10rem", card: "main", value: (r) => (r.field === "stock" ? (r.sum === null ? "" : r.sum === 0 ? "차이 없음" : r.sum) : cellText(r, r.sum)),
@@ -72,19 +70,51 @@ export function ClosingBoard() {
   const top = { title: "결산자료입력", company: pick.companyName, period: pick.periodText };
   const notes = ["결산 분개는 「쓰는 중」 전표로만 만들어요. 승인은 전표 승인 화면에서 따로 해요.", ...(is?.misses.map((m) => m.text) ?? [])];
   const error = (cur.error ?? sums.error) as Error | null;
+  const help: Record<string, string> = {
+    stock: "창고를 세어 본 금액을 적으면 장부 잔액과의 차이만 알려 줘요. 상품 원가는 팔 때마다 나가 있어서 전표는 만들지 않아요.",
+    retire: "차변 퇴직급여(806) / 대변 퇴직급여충당부채(295). 세무사나 노무사가 셈한 금액을 적어요.",
+    dep: "차변 감가상각비(818) / 대변 감가상각누계액. 장부 자산에 넣은 자산은 달마다 전표가 저절로 생기니, 거기에 없는 자산의 상각비만 적어요.",
+    accrued: "차변 비용 / 대변 미지급비용(262). 이 기간에 쓴 비용인데 아직 내지 않은 것이에요.",
+    prepaid: "차변 선급비용(133) / 대변 비용. 미리 낸 돈 가운데 다음 기간 몫이에요.",
+    taxPaid: "미리 낸 세금(선납세금 136)을 법인세비용(998)으로 돌려요.",
+    tax: "차변 법인세비용(998) / 대변 미지급세금(261). 세무사가 셈한 세금에서 미리 낸 것을 뺀 금액이에요.",
+    vat: "차변 부가세예수금(255) / 대변 부가세대급금(135), 차액은 낼 돈(미지급세금 261)이나 받을 돈(미수금 120)으로 옮겨요.",
+  };
+  const fieldKey = at?.field ? (at.field.startsWith("bad:") ? "bad" : at.field) : "";
+  const guide = (
+    <GuidePanel field={at?.field ? { name: at.label, help: fieldKey === "bad" ? "차변 대손상각비(835) / 대변 대손충당금. 채권 잔액과 이미 쌓인 충당금을 보고 이번에 쌓을 금액을 적어요. 비율로 셈해 주지 않아요." : help[fieldKey] } : { name: "결산자료입력", help: "기말에 정리할 금액을 가운데 칸에 적고 「전표추가」를 누르면 결산 분개를 쓰는 중 전표로 만들어요. 계정 줄을 누르면 그 계정의 원장으로 내려가요.", keys: [{ keys: "+", label: "000 붙이기" }] }}>
+      <GuideSection title={`만들 결산 전표 ${vouchers.length}`}>
+        {vouchers.length === 0 ? <p className="px-3 pb-2.5 text-xs text-muted-foreground">아직 적은 금액이 없어요.</p> : (
+          <ul className="space-y-1 px-3 pb-2.5 text-[13px]">{vouchers.map((v) => <li key={v.key} className="flex justify-between gap-2"><span className="min-w-0 truncate">{v.title}</span><span className="shrink-0 tabular-nums">{money(v.total)}</span></li>)}</ul>
+        )}
+      </GuideSection>
+      <GuideSection title="결산 전에 볼 것">
+        <ul className="space-y-1 px-3 pb-2.5 text-[13px]">
+          <li><Link className="underline" to={pick.link("trial")}>합계잔액시산표</Link>에서 차변과 대변이 같은지</li>
+          <li><Link className="underline" to="/accounting?tab=assets">장부 자산</Link>에 상각 방법을 안 정한 자산이 없는지{dep?.unset ? ` (지금 ${dep.unset}개)` : ""}</li>
+          <li><Link className="underline" to="/accounting?tab=stock">재고 수불부</Link>의 기말 금액과 실사 금액</li>
+          <li><Link className="underline" to={pick.link("approve")}>승인</Link>을 기다리는 전표가 남아 있는지</li>
+        </ul>
+      </GuideSection>
+    </GuidePanel>
+  );
+  const shut = !!pick.closedThrough && pick.to <= pick.closedThrough;
   return (
-    <div className="space-y-3">
-      <BookBar pick={pick} needCompany onExcel={rows ? () => bookExcel(`결산자료입력_${pick.companyName}_${pick.to}`, [bookSheet("결산자료입력", table, top)]) : undefined} onPrint={rows ? () => printBook({ ...table, ...top, notes }) : undefined}
-        actions={<>
-          <Button type="button" variant="outline" className="h-9" onClick={() => setOpen("dep")}>감가상각비 반영</Button>
-          <Button type="button" className="h-9" disabled={!canWrite || !vouchers.length} onClick={() => setOpen("preview")}><FilePlus2 className="mr-1 h-4 w-4" />전표추가{vouchers.length ? ` ${vouchers.length}` : ""}</Button>
-        </>} />
-      <FreshLine fresh={fresh} ranAt={status?.ran_at} />
-      {!company && <EmptyGuide title="사업자를 하나 골라 주세요"><p>결산 전표는 사업자마다 따로 만들어요. 위에서 사업자를 고르면 적는 칸이 열려요.</p></EmptyGuide>}
-      {before.length > 0 && <Warn>{pick.to} 날짜로 이미 만든 결산 전표가 {before.length}장 있어요({before.map((v) => (v.memo ?? "").replace("[결산] ", "")).slice(0, 3).join(", ")}{before.length > 3 ? " 등" : ""}). 다시 만들면 두 번 적히니, 먼저 <Link className="underline" to={pick.link("entry")}>일반전표입력</Link>에서 지우거나 고쳐 주세요.</Warn>}
-      {is && <MissList list={is.misses} />}
-      <Note>전산이 이미 해 둔 것: 상품 원가는 팔 때마다 나가고, 장부 자산의 감가상각은 달마다 전표가 생겨요. 여기서는 그 밖의 기말 정리만 적어요. 비율로 셈해 주지 않으니 세무사가 알려 준 금액을 적어 주세요. 손익의 발생과 이연, 소모품 정리, 가지급금 정리처럼 여기 없는 것은 일반전표입력에서 직접 적어요.</Note>
+    <BookShell guide={guide}
+      actions={[{ key: "dep", label: "감가상각비 반영", icon: Calculator, onClick: () => setOpen("dep") }, { key: "add", label: `전표추가${vouchers.length ? ` ${vouchers.length}` : ""}`, icon: FilePlus2, tone: "primary", disabled: !canWrite || !vouchers.length, why: !canWrite ? "장부를 적을 권한이 없어요" : !vouchers.length ? "먼저 금액을 적어 주세요" : undefined, onClick: () => setOpen("preview") }]}
+      more={[{ key: "accrued", label: "아직 안 낸 비용 적기", disabled: !canWrite || !company, onClick: () => setOpen("accrued") }, { key: "prepaid", label: "미리 낸 비용 적기", disabled: !canWrite || !company, onClick: () => setOpen("prepaid") }, { key: "entry", label: "일반전표입력으로", onClick: () => nav(pick.link("entry")) }, { key: "clear", label: "적은 금액 모두 비우기", disabled: !canWrite, onClick: () => set(emptyClosing()) }]}
+      bar={<BookBar pick={pick} needCompany onExcel={rows ? () => bookExcel(`결산자료입력_${pick.companyName}_${pick.to}`, [bookSheet("결산자료입력", table, top)]) : undefined} onPrint={rows ? () => printBook({ ...table, ...top, notes }) : undefined} />}
+      notes={<>
+        <FreshLine fresh={fresh} ranAt={status?.ran_at} />
+        {!company && <EmptyGuide title="사업자를 하나 골라 주세요"><p>결산 전표는 사업자마다 따로 만들어요. 위에서 사업자를 고르면 적는 칸이 열려요.</p></EmptyGuide>}
+        {!!company && !canWrite && <Warn>보기만 할 수 있어요. 결산 전표를 만들려면 관리자이거나 「회계 전표 입력」 권한이 있어야 해요.</Warn>}
+        {!!company && shut && <Warn>{pick.to}은 이미 마감한 기간이에요({pick.closedThrough}까지 마감). 금액을 적어 볼 수는 있지만 전표는 만들지 못해요. 마감을 다시 연 뒤에 만들어 주세요.</Warn>}
+        {before.length > 0 && <Warn>{pick.to} 날짜로 이미 만든 결산 전표가 {before.length}장 있어요({before.map((v) => (v.memo ?? "").replace("[결산] ", "")).slice(0, 3).join(", ")}{before.length > 3 ? " 등" : ""}). 다시 만들면 두 번 적히니, 먼저 <Link className="underline" to={pick.link("entry")}>일반전표입력</Link>에서 지우거나 고쳐 주세요.</Warn>}
+        {is && <MissList list={is.misses} />}
+        <Note>전산이 이미 해 둔 것: 상품 원가는 팔 때마다 나가고, 장부 자산의 감가상각은 달마다 전표가 생겨요. 여기서는 그 밖의 기말 정리만 적어요. 비율로 셈해 주지 않으니 세무사가 알려 준 금액을 적어 주세요. 손익의 발생과 이연, 소모품 정리, 가지급금 정리처럼 여기 없는 것은 일반전표입력에서 직접 적어요.</Note>
+      </>}>
       <BookTable<CloseRow> label="결산자료입력" {...table} rows={company ? rows : []} rowKey={(r) => r.id} loading={!!company && !rows && !error} fetching={cur.isFetching} error={error} onRetry={() => { void cur.refetch(); void sums.refetch(); }} maxHeight="none"
+        onCursor={setAt} canOpen={(r) => r.kind === "line" && !!r.code} onOpen={(r) => nav(pick.link("account", { acc: r.code }))}
         empty="사업자를 고르면 결산 항목이 나와요."
         renderCard={(r) => (
           <div className="w-full min-w-0">
@@ -100,11 +130,11 @@ export function ClosingBoard() {
             )}
           </div>
         )} />
-      {problems.length > 0 && vouchers.length > 0 && <Warn>{problems.map((p) => p.text).join(" ")}</Warn>}
+      {problems.filter((p) => p.key !== "closed").length > 0 && vouchers.length > 0 && <Warn>{problems.filter((p) => p.key !== "closed").map((p) => p.text).join(" ")}</Warn>}
       {open === "preview" && <Preview vouchers={vouchers} problems={problems.map((p) => p.text)} before={before.length} to={pick.to} company={company} chartName={(k) => { const a = chart?.accountOf(k); return a ? `${a.code} ${a.name}` : k; }} entryLink={pick.link("entry")} onClose={() => setOpen("")} onDone={() => { set(emptyClosing()); setOpen(""); }} />}
       {open === "dep" && <DepDialog dep={dep} posted={posted} x={x} set={set} chart={chart} canWrite={canWrite} onClose={() => setOpen("")} />}
       {(open === "accrued" || open === "prepaid") && chart && <AccrualDialog kind={open} rows={x[open]} chart={chart} onSave={(rows) => { set({ [open]: rows } as Partial<ClosingInput>); setOpen(""); }} onClose={() => setOpen("")} />}
-    </div>
+    </BookShell>
   );
 }
 
@@ -184,7 +214,7 @@ function DepDialog({ dep, posted, x, set, chart, canWrite, onClose }: { dep: Ret
             <div className="rounded-xl border p-3">
               <p className="font-medium">장부 자산에 없는 자산의 상각비 (더 적을 금액)</p>
               <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                <MoneyInput label="더 적을 감가상각비" value={fmt(x.dep)} onChange={(s) => set({ dep: parseMoney(s) ?? 0 })} disabled={!canWrite} />
+                <MoneyBox label="더 적을 감가상각비" value={x.dep || null} onChange={(n) => set({ dep: n ?? 0 })} disabled={!canWrite} placeholder="0" className="h-10 rounded-md border bg-background px-3 text-right tabular-nums" />
                 <select aria-label="감가상각누계액 계정" className="h-10 rounded-md border bg-background px-2 text-sm" value={x.depAcc} disabled={!canWrite} onChange={(e) => set({ depAcc: e.target.value })}>
                   <option value="">누계액 계정 고르기</option>
                   {DEP_PAIRS.map(([asset, accum]) => <option key={accum} value={accum}>{accum} 감가상각누계액 ({chart?.byCode.get(asset)?.name ?? asset})</option>)}
@@ -212,7 +242,7 @@ function AccrualDialog({ kind, rows, chart, onSave, onClose }: { kind: "accrued"
           {list.map((r, i) => (
             <div key={i} className="grid grid-cols-[1fr_auto] gap-2 rounded-xl border p-2 sm:grid-cols-[1.3fr_1fr_1.2fr_auto]">
               <AccountPick chart={chart} value={r.code} onChange={(code) => up(i, { code })} filter={(a) => a.cls === "expense"} label={`${i + 1}째 줄 비용 계정`} />
-              <MoneyInput label={`${i + 1}째 줄 금액`} value={fmt(r.amount)} onChange={(s) => up(i, { amount: parseMoney(s) ?? 0 })} className="max-sm:col-start-1" />
+              <MoneyBox label={`${i + 1}째 줄 금액`} value={r.amount || null} onChange={(n) => up(i, { amount: n ?? 0 })} placeholder="금액" className="h-10 rounded-md border bg-background px-3 text-right tabular-nums max-sm:col-start-1" />
               <Input aria-label={`${i + 1}째 줄 적요`} placeholder="적요" value={r.memo} maxLength={60} onChange={(e) => up(i, { memo: e.target.value })} className="max-sm:col-start-1" />
               <Button type="button" variant="ghost" size="icon" aria-label={`${i + 1}째 줄 지우기`} className="max-sm:col-start-2 max-sm:row-start-1" onClick={() => setList((l) => l.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></Button>
             </div>

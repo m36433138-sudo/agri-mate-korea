@@ -2,11 +2,11 @@ import { useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { FreshLine } from "@/components/books/BooksParts";
 import { useAccounts, useGlSums } from "@/components/books/booksData";
-import { BookBar, BookTable, Money, bookExcel, bookSheet, lastYear, printBook, useBalances, useBookPick, useChart, useFreshGl, useGlStatus, type BookCol } from "@/components/ledger/frame";
+import { BookBar, BookShell, BookTable, Money, bookExcel, bookSheet, lastYear, printBook, useBalances, useBookPick, useChart, useFreshGl, useGlStatus, type BookCol } from "@/components/ledger/frame";
 import { Segmented } from "@/components/page/PageParts";
 import { monthsOf } from "@/lib/profitLoss";
 import { buildIs, buildIsMonths, cellOf, costState, isMonthRows, isRows, monthCostUnknown, type FlatRow, type MonthRow } from "@/lib/statements";
-import { AmountCell, canOpenRow, EmptyGuide, LabelCell, MissList, RatioToggle, rowIndent, rowKind, StatementCard, statementCols, useStatementView } from "./statements/StatementParts";
+import { AmountCell, canOpenRow, EmptyGuide, LabelCell, MissList, RatioToggle, rowIndent, rowKind, StatementCard, StatementGuide, statementCols, useStatementView } from "./statements/StatementParts";
 
 type View = "sum" | "month";
 const isKind = (r: FlatRow) => (r.kind === "group" ? "sub" as const : rowKind(r));
@@ -49,14 +49,20 @@ export function IncomeStatement() {
   const ready = view === "month" ? !!monthRows : !!rows;
   const again = () => { void cur.refetch(); void sums.refetch(); void byMonth.refetch(); chartAgain(); };
   const noteSheet = { name: "알아 둘 것", cells: [["알아 둘 것"], ...notes.map((n) => [n])], headRow: 0, numCols: [], widths: [90] };
+  const step = (k: "gross" | "operating" | "pretax" | "net") => is?.steps[k].value ?? null;
+  const guide = (
+    <StatementGuide field={{ name: "손익계산서", help: "매출액에서 매출원가, 판매비와관리비, 영업외손익, 법인세를 차례로 빼 내려가요. 계정 줄을 누르면 그 계정의 원장으로 내려가요. 「모름」은 산 값을 다 알지 못한다는 뜻이에요." }}
+      rows={is ? [{ label: "매출액", v: is.blocks.sales.total, strong: true }, { label: "매출총이익", v: step("gross") }, { label: "영업이익", v: step("operating") }, { label: "법인세차감전순이익", v: step("pretax") }, { label: is.final ? "당기순이익" : "당기순이익 (확정 아님)", v: step("net"), strong: true }] : []} />
+  );
   return (
-    <div className="space-y-3">
+    <BookShell guide={guide} bar={
       <BookBar pick={pick}
         onExcel={ready ? () => bookExcel(`손익계산서_${pick.companyName}_${pick.from}_${pick.to}`, [view === "month" ? bookSheet("달마다", mTable, top) : bookSheet("손익계산서", table, top), noteSheet]) : undefined}
         onPrint={ready ? () => (view === "month" ? printBook({ ...mTable, ...top, sub: "달마다", notes, landscape: true }) : printBook({ ...table, ...top, notes })) : undefined}>
         <Segmented<View> label="보기" value={view} onChange={setView} options={[{ value: "sum", label: "지난해와" }, { value: "month", label: "달마다" }]} className="max-md:h-11 md:h-9" />
         {view === "sum" && <RatioToggle on={sv.ratio} set={(on) => sv.set("ratio", on ? "1" : null)} />}
-      </BookBar>
+      </BookBar>}
+      notes={<>
       <FreshLine fresh={fresh} ranAt={status?.ran_at} />
       {is && <Headline net={is.steps.net.value} sales={is.blocks.sales.total ?? 0} final={is.final} period={pick.periodText} />}
       {is && <MissList list={is.misses} />}
@@ -66,11 +72,12 @@ export function IncomeStatement() {
           <p>전산을 쓰기 전의 손익은 세무사 시산표를 「기초 잔액」에 넣으면 1월 1일부터의 누계로 함께 보여요.</p>
         </EmptyGuide>
       )}
+      </>}>
       {view === "month"
         ? <BookTable<MonthRow> label="손익계산서 달마다" {...mTable} rows={monthRows} rowKey={(r) => r.id} loading={!monthRows && !error} fetching={byMonth.isFetching} error={error} onRetry={again} canOpen={canOpenRow} onOpen={(r) => nav(pick.link("account", { acc: r.code }))} maxHeight="none" />
         : <BookTable<FlatRow> label="손익계산서" {...table} rows={rows} rowKey={(r) => r.id} loading={!rows && !error} fetching={cur.isFetching} error={error} onRetry={again} canOpen={canOpenRow} onOpen={(r) => nav(pick.link("account", { acc: r.code }))} maxHeight="none" renderCard={(r) => <StatementCard r={r} wasLabel="지난해" />} />}
       <p className="px-1 text-xs text-muted-foreground [word-break:keep-all]">부가세를 뺀 금액이에요. 계정 줄을 누르면 그 계정의 원장이 열려요. 쉬운 말로 된 달마다의 손익은 세무·마감의 「월 손익」에서 볼 수 있어요.</p>
-    </div>
+    </BookShell>
   );
 }
 

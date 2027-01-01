@@ -7,11 +7,10 @@ import { Segmented, SearchField } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { biznoText, partnerProblem, PARTNER_TABS, type PartnerTab } from "@/lib/closing";
 import { PARTNER_KIND, type Partner } from "@/lib/ledgerBooks";
 import { cn } from "@/lib/utils";
-import { BookTable, Money, bookExcel, bookSheet, printBook, useBookPick, useChart, type BookCol } from "./frame";
+import { BookShell, BookTable, GuidePanel, GuideSection, Money, bookExcel, bookSheet, printBook, useBookPick, useChart, useRowSelect, type BookCol } from "./frame";
 import { usePartnerCard, usePartnerList, usePartnerSave, usePartnerSync } from "./statements/closeData";
 
 const NEW = -1;
@@ -23,7 +22,7 @@ const formOf = (p: Partner | null): Form => ({ code: p ? String(p.code) : "", na
  * 이름과 사업자번호는 고객·업체·통장 화면의 것을 그대로 쓰고, 여기서는 코드·사용 여부·메모와 「기타」 거래처만 고친다. 주민등록번호는 넣지 않는다
  */
 export function PartnersBoard() {
-  const pick = useBookPick(), phone = useIsMobile(), { chart } = useChart(), [params, setParams] = useSearchParams();
+  const pick = useBookPick(), wide = useWide(), { chart } = useChart(), [params, setParams] = useSearchParams();
   const tab = (PARTNER_TABS.find((t) => t.value === params.get("pk")) ?? PARTNER_TABS[0]).value as PartnerTab, range = PARTNER_TABS.find((t) => t.value === tab)!.range;
   const [q, setQ] = useState(""), [limit, setLimit] = useState(200), [at, setAt] = useState<number | null>(null);
   const setTab = (v: PartnerTab) => { setAt(null); setLimit(200); setParams((p) => { const n = new URLSearchParams(p); if (v === "general") n.delete("pk"); else n.set("pk", v); return n; }, { replace: true }); };
@@ -39,28 +38,46 @@ export function PartnersBoard() {
   const table = { cols, rows: rows ?? [] }, top = { title: `거래처 코드 (${PARTNER_TABS.find((t) => t.value === tab)!.label})`, company: "", period: "" };
   const run = async () => { try { const r = await sync.mutateAsync({}); toast.success(r.added ? `${r.added}곳에 코드를 붙였어요.` : "코드가 없는 거래처가 없어요."); } catch (e) { toast.error((e as Error).message); } };
   const detail = at !== null && (at === NEW || !!cur) && <Detail key={at} partner={cur} tab={tab} canWrite={canWrite} company={pick.company && pick.company !== "none" ? pick.company : ""} nameOf={(k) => { const a = chart?.accountOf(k); return a ? `${a.code} ${a.name}` : k; }} onDone={(code) => setAt(code)} onClose={() => setAt(null)} />;
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Segmented<PartnerTab> label="거래처 묶음" value={tab} onChange={setTab} options={PARTNER_TABS.map((t) => ({ value: t.value, label: t.label }))} className="max-md:h-11 md:h-9" />
-        <SearchField value={q} onChange={(v) => { setQ(v); setLimit(200); }} placeholder="이름, 코드, 사업자번호" className="min-w-0 flex-1 md:max-w-xs" />
-        <div className="ml-auto flex flex-wrap gap-2">
-          {canWrite && <Button type="button" variant="outline" className="h-9" disabled={sync.isPending} onClick={run}><RefreshCw className={cn("mr-1 h-4 w-4", sync.isPending && "animate-spin")} />코드 붙이기{list.data?.missing ? ` ${list.data.missing}` : ""}</Button>}
-          {canWrite && tab === "general" && <Button type="button" className="h-9" onClick={() => setAt(NEW)}><Plus className="mr-1 h-4 w-4" />기타 거래처</Button>}
-          <Button type="button" variant="outline" className="h-9" disabled={!rows?.length} onClick={() => void bookExcel(`거래처코드_${tab}`, [bookSheet("거래처", table, top)])}>엑셀</Button>
-          <Button type="button" variant="outline" className="h-9" disabled={!rows?.length} onClick={() => void printBook({ ...table, ...top })}>인쇄</Button>
-        </div>
-      </div>
-      {!!list.data?.missing && <Warn>아직 코드가 없는 고객, 업체, 통장, 카드가 {list.data.missing}곳 있어요. {canWrite ? "「코드 붙이기」를 누르면 비어 있는 번호를 차례로 붙여요. 이미 붙은 번호는 바뀌지 않아요." : "장부를 적는 사람이 「코드 붙이기」를 누르면 번호가 붙어요."}</Warn>}
-      <Note>이름과 사업자등록번호는 고객, 업체, 통장, 카드 화면에서 고친 것이 그대로 따라와요. 여기서는 코드와 사용 여부, 메모만 고쳐요. 어디에도 없는 상대(세무서, 보험사 등)는 「기타 거래처」로 더해요. 주민등록번호는 넣지 않아요.</Note>
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <BookTable<Partner> label="거래처 코드" {...table} rows={rows} rowKey={(r) => String(r.code)} loading={list.isLoading} fetching={list.isFetching} error={list.error as Error | null} onRetry={() => void list.refetch()} current={at === null ? null : String(at)}
-          onOpen={(r) => setAt(r.code)} total={list.data?.n} onMore={() => setLimit((l) => l + 200)} empty={q ? "찾는 거래처가 없어요." : list.data?.missing ? "아직 코드를 붙이지 않았어요. 「코드 붙이기」를 눌러 주세요." : "이 묶음에는 거래처가 없어요."} />
-        {!phone && <aside className="rounded-2xl border bg-card p-4 text-sm lg:sticky lg:top-20 lg:self-start">{detail || <p className="text-muted-foreground">왼쪽에서 거래처를 고르면 코드와 잔액을 볼 수 있어요.</p>}</aside>}
-      </div>
-      {phone && at !== null && <Dialog open onOpenChange={(o) => { if (!o) setAt(null); }}><DialogContent className="max-h-[90dvh] overflow-y-auto"><DialogHeader><DialogTitle>{cur ? cur.name : "기타 거래처 더하기"}</DialogTitle></DialogHeader>{detail}</DialogContent></Dialog>}
-    </div>
+  const sel = useRowSelect(rows, (r) => String(r.code)), save = usePartnerSave();
+  const setUse = async (on: boolean) => {
+    let n = 0;
+    try { for (const r of sel.picked) { if (r.is_active !== on) { await save.mutateAsync({ p: { code: r.code, is_active: on } }); n += 1; } } toast.success(`${n}곳을 ${on ? "사용" : "안 씀"}으로 바꿨어요.`); sel.clear(); }
+    catch (e) { toast.error(`${n}곳을 바꾼 뒤 멈췄어요. ${(e as Error).message}`); }
+  };
+  const guide = (
+    <GuidePanel field={{ name: "거래처 코드", help: "장부에서 거래처를 번호로 찾게 해 줘요. 이름과 사업자등록번호는 고객, 업체, 통장, 카드 화면의 것이 그대로 따라오고, 여기서는 코드와 사용 여부, 메모만 고쳐요.", codes: PARTNER_TABS.map((t) => ({ code: `${t.range[0]}~${t.range[1]}`, label: t.label })) }}>
+      <GuideSection title={at === NEW ? "기타 거래처 더하기" : cur ? cur.name : "거래처 상세"}>
+        <div className="px-3 pb-3">{detail || <p className="text-[13px] text-muted-foreground">표에서 거래처를 고르면 코드와 잔액을 볼 수 있어요.</p>}</div>
+      </GuideSection>
+    </GuidePanel>
   );
+  return (
+    <BookShell guide={guide}
+      actions={canWrite ? [{ key: "sync", label: `코드 붙이기${list.data?.missing ? ` ${list.data.missing}` : ""}`, icon: RefreshCw, busy: sync.isPending, onClick: () => void run() }, ...(tab === "general" ? [{ key: "new", label: "기타 거래처", icon: Plus, tone: "primary" as const, onClick: () => setAt(NEW) }] : [])] : undefined}
+      more={[{ key: "xls", label: "엑셀로 받기", disabled: !rows?.length, onClick: () => void bookExcel(`거래처코드_${tab}`, [bookSheet("거래처", table, top)]) }, { key: "print", label: "인쇄", disabled: !rows?.length, onClick: () => void printBook({ ...table, ...top }) }]}
+      select={canWrite ? { count: sel.count, onClear: sel.clear, unit: "곳", actions: [{ key: "on", label: "사용으로", onClick: () => void setUse(true) }, { key: "off", label: "안 씀으로", onClick: () => void setUse(false) }] } : undefined}
+      bar={
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border bg-card p-2">
+          <Segmented<PartnerTab> label="거래처 묶음" value={tab} onChange={setTab} options={PARTNER_TABS.map((t) => ({ value: t.value, label: t.label }))} className="max-md:h-11 md:h-9" />
+          <SearchField value={q} onChange={(v) => { setQ(v); setLimit(200); }} placeholder="이름, 코드, 사업자번호" className="min-w-0 flex-1 md:max-w-xs" />
+        </div>}
+      notes={<>
+        {list.data && !canWrite && <Warn>보기만 할 수 있어요. 코드를 붙이거나 고치려면 관리자이거나 「회계 전표 입력」 권한이 있어야 해요.</Warn>}
+        {!!list.data?.missing && <Warn>아직 코드가 없는 고객, 업체, 통장, 카드가 {list.data.missing}곳 있어요. {canWrite ? "「코드 붙이기」를 누르면 비어 있는 번호를 차례로 붙여요. 이미 붙은 번호는 바뀌지 않아요." : "장부를 적는 사람이 「코드 붙이기」를 누르면 번호가 붙어요."}</Warn>}
+        <Note>어디에도 없는 상대(세무서, 보험사 등)는 「기타 거래처」로 더해요. 주민등록번호는 넣지 않아요.</Note>
+      </>}>
+      <BookTable<Partner> label="거래처 코드" {...table} rows={rows} rowKey={(r) => String(r.code)} loading={list.isLoading} fetching={list.isFetching} error={list.error as Error | null} onRetry={() => void list.refetch()} current={at === null ? null : String(at)}
+        select={canWrite ? sel.select : undefined} onOpen={(r) => setAt(r.code)} total={list.data?.n} onMore={() => setLimit((l) => l + 200)} empty={q ? "찾는 거래처가 없어요." : list.data?.missing ? "아직 코드를 붙이지 않았어요. 「코드 붙이기」를 눌러 주세요." : "이 묶음에는 거래처가 없어요."} />
+      {!wide && at !== null && detail && <Dialog open onOpenChange={(o) => { if (!o) setAt(null); }}><DialogContent className="max-h-[90dvh] overflow-y-auto"><DialogHeader><DialogTitle>{cur ? cur.name : "기타 거래처 더하기"}</DialogTitle></DialogHeader>{detail}</DialogContent></Dialog>}
+    </BookShell>
+  );
+}
+
+/** 가이드 칸이 옆에 붙는 너비(1280px)인지 */
+function useWide() {
+  const [wide, setWide] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1280px)").matches);
+  useEffect(() => { const m = window.matchMedia("(min-width: 1280px)"), on = () => setWide(m.matches); m.addEventListener("change", on); return () => m.removeEventListener("change", on); }, []);
+  return wide;
 }
 
 function Detail({ partner, tab, canWrite, company, nameOf, onDone, onClose }: { partner: Partner | null; tab: PartnerTab; canWrite: boolean; company: string; nameOf: (k: string) => string; onDone: (code: number) => void; onClose: () => void }) {
@@ -80,8 +97,7 @@ function Detail({ partner, tab, canWrite, company, nameOf, onDone, onClose }: { 
   const row = (label: string, el: React.ReactNode) => <label className="grid grid-cols-[6.5rem_1fr] items-center gap-2"><span className="text-muted-foreground">{label}</span>{el}</label>;
   return (
     <div className="space-y-2.5 text-sm">
-      <h3 className="font-semibold max-md:hidden">{partner ? partner.name : "기타 거래처 더하기"}</h3>
-      {row("Code", <Input aria-label="코드" inputMode="numeric" value={f.code} disabled={!canWrite} placeholder={isNew ? "비우면 저절로" : ""} maxLength={5} onChange={(e) => setF({ ...f, code: e.target.value.replace(/[^0-9]/g, "") })} className="h-9 tabular-nums" />)}
+            {row("Code", <Input aria-label="코드" inputMode="numeric" value={f.code} disabled={!canWrite} placeholder={isNew ? "비우면 저절로" : ""} maxLength={5} onChange={(e) => setF({ ...f, code: e.target.value.replace(/[^0-9]/g, "") })} className="h-9 tabular-nums" />)}
       {row("거래처명", <Input aria-label="거래처명" value={f.name} disabled={!canWrite || fixed} maxLength={60} onChange={(e) => setF({ ...f, name: e.target.value })} className="h-9" />)}
       {row("사업자등록번호", <Input aria-label="사업자등록번호" inputMode="numeric" value={f.bizno} disabled={!canWrite || fixed} maxLength={12} placeholder="000-00-00000" onChange={(e) => setF({ ...f, bizno: e.target.value })} className="h-9 tabular-nums" />)}
       {partner && row("구분", <span>{PARTNER_KIND[partner.kind]}{fixed && <span className="ml-1.5 text-xs text-muted-foreground">이름은 그 화면에서 고쳐요</span>}</span>)}
