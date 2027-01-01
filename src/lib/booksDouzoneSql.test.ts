@@ -240,6 +240,12 @@ describe.skipIf(!hasFullDb)("회계 장부 보완 (0166)", () => {
     expect(await call<PartnerSync>(CLERK, "gl_partner_sync")).toMatchObject({ added: 1, customer: 1 });
     expect((await call<PartnerList>(CLERK, "gl_partner_list", { range: [104, 105] })).rows.map((r) => [r.code, r.name])).toEqual([[104, "부품상사바(주)"], [105, "고객마"]]);
     await db.exec(`UPDATE vendors SET name = '부품상사바' WHERE id = '${V1}'`);
+    // 별명에 숫자 13자리(계좌번호 통째)를 적은 통장·카드가 있어도 코드 만들기가 멈추지 않는다: 그것만 빠진다
+    await db.exec(`INSERT INTO bank_accounts (id, company_id, bank_name, nickname, account_number_masked, account_number_hash, opening_balance, opening_date) VALUES ('${uid(402)}', '${A}', '은행가', '통장 3010123456781', '***-**-5678', 'h2', 0, '2026-07-01');
+      INSERT INTO company_cards (id, name, issuer, last4) VALUES ('${uid(502)}', '카드 800101-1234567', '카드사가', '9999'); INSERT INTO customers (id, name, phone) VALUES ('${uid(105)}', '고객바', '010-0000-0105');`);
+    expect(await call<PartnerSync>(CLERK, "gl_partner_sync")).toEqual({ added: 1, customer: 1, vendor: 0, bank: 0, card: 0 });
+    expect(J(await db.q("SELECT name, memo FROM gl_partners"))).not.toMatch(/3010123456781|800101/);
+    await db.exec(`DELETE FROM gl_partners WHERE ref = '${uid(105)}'; DELETE FROM customers WHERE id = '${uid(105)}'; DELETE FROM bank_accounts WHERE id = '${uid(402)}'; DELETE FROM company_cards WHERE id = '${uid(502)}';`);
   });
 
   it("거래처 코드 고치기: 기타 더하기, 코드 바꾸면 적어 둔 전표도 따라가고, 쓰인 것은 지우지 못한다", async () => {

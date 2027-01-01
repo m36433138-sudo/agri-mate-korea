@@ -384,11 +384,11 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
   SELECT 'vendor', v.id, left(btrim(v.name), 80), public._gl_bizno(v.business_number, false), NULL, v.created_at FROM public.vendors v
    WHERE btrim(coalesce(v.name, '')) <> '' AND NOT public._tax_has_resident(v.name) AND NOT EXISTS (SELECT 1 FROM public.gl_partners g WHERE g.kind = 'vendor' AND g.ref = v.id)
   UNION ALL
-  SELECT 'bank', b.id, left(concat_ws(' ', b.bank_name, b.nickname), 80), NULL, b.account_number_masked, b.created_at FROM public.bank_accounts b
-   WHERE NOT EXISTS (SELECT 1 FROM public.gl_partners g WHERE g.kind = 'bank' AND g.ref = b.id)
+  SELECT 'bank', b.id, left(concat_ws(' ', b.bank_name, b.nickname), 80), NULL, CASE WHEN NOT public._tax_has_resident(b.account_number_masked) THEN left(b.account_number_masked, 200) END, b.created_at FROM public.bank_accounts b
+   WHERE NOT public._tax_has_resident(concat_ws(' ', b.bank_name, b.nickname)) AND NOT EXISTS (SELECT 1 FROM public.gl_partners g WHERE g.kind = 'bank' AND g.ref = b.id) -- 별명에 계좌번호 13자리를 통째로 적은 통장 하나 때문에 코드 만들기가 모두 멈추지 않게
   UNION ALL
   SELECT 'card', k.id, left(btrim(k.name), 80), NULL, '끝 ' || k.last4, k.created_at FROM public.company_cards k
-   WHERE btrim(coalesce(k.name, '')) <> '' AND NOT EXISTS (SELECT 1 FROM public.gl_partners g WHERE g.kind = 'card' AND g.ref = k.id)
+   WHERE btrim(coalesce(k.name, '')) <> '' AND NOT public._tax_has_resident(k.name) AND NOT EXISTS (SELECT 1 FROM public.gl_partners g WHERE g.kind = 'card' AND g.ref = k.id)
 $$;
 
 /* p {q?, kind?, range?: [from, to], active?, limit?, offset?} */
