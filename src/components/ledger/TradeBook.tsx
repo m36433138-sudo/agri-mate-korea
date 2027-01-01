@@ -36,15 +36,15 @@ export function TradeBook() {
   const unsure = shown?.filter((t) => t.sure === false).length ?? 0, knowsE = !!mine?.some((t) => t.e !== null && t.e !== undefined);
   const cut = !!tr.data && tr.data.rows.length < tr.data.n;
   const cols: BookCol<TradeLine>[] = useMemo(() => [
-    { key: "type", head: "구분", width: "4.75rem", value: (r) => (r.kind === "line" ? `${typeName(r.code)}${r.sure === false ? " (확인 전)" : ""}` : SIDE[side]), cell: (r) => (r.kind === "line" ? <span title={r.why}>{typeName(r.code)}{r.sure === false && <span className="ml-1 text-[11px] text-amber-700 dark:text-amber-300">확인 전</span>}</span> : SIDE[side]), card: "sub" },
+    { key: "type", head: "구분", width: "6.25rem", value: (r) => (r.kind === "line" ? `${typeName(r.code)}${r.sure === false ? " (확인 전)" : ""}` : SIDE[side]), cell: (r) => (r.kind === "line" ? <span title={r.why}>{typeName(r.code)}{r.sure === false && <span className="ml-1 text-[11px] text-amber-700 dark:text-amber-300">확인 전</span>}</span> : SIDE[side]), card: "sub" },
     { key: "d", head: "전표일자", width: "6rem", value: (r) => (r.kind === "line" ? ymd(r.d) : ""), card: "sub" },
     { key: "pc", head: "Code", width: "4rem", value: (r) => (r.kind === "line" ? codes.text(r.partner) : ""), card: "hide" },
     { key: "p", head: "거래처", width: "9rem", value: (r) => (r.kind === "line" ? r.partner ?? "" : r.label), card: "title" },
     { key: "biz", head: "사업자번호", width: "7.5rem", value: (r) => (r.kind === "line" ? biznoText(r.bizno) : ""), card: "sub" },
     { key: "item", head: "품명", grow: true, value: (r) => (r.kind === "line" ? r.item ?? r.source : `${r.n}건`), card: "sub" },
-    { key: "supply", head: "공급가액", num: true, width: "8rem", value: (r) => r.supply, foot: book?.total.supply ?? null },
-    { key: "vat", head: "부가세", num: true, width: "7rem", value: (r) => r.vat, foot: book?.total.vat ?? null },
-    { key: "total", head: "합계", num: true, width: "8rem", value: (r) => r.total, foot: book?.total.total ?? null, card: "main" },
+    { key: "supply", head: "공급가액", num: true, width: "8rem", value: (r) => r.supply },
+    { key: "vat", head: "부가세", num: true, width: "7rem", value: (r) => r.vat },
+    { key: "total", head: "합계", num: true, width: "8rem", value: (r) => r.total, card: "main" },
   ], [book, codes, side]);
   const gcols: BookCol<TradeGroup>[] = useMemo(() => [
     ...(view === "type" ? [{ key: "code", head: "유형", width: "3.5rem", value: (g: TradeGroup) => g.code || "-", card: "sub" as const }, { key: "name", head: "이름", grow: true, value: (g: TradeGroup) => `${typeName(g.code)}${vatType(g.code) ? ` (${vatType(g.code)!.say})` : ""}` }]
@@ -60,7 +60,7 @@ export function TradeBook() {
   const notes = ["누계는 조회 기간 안에서 센 값이에요.", "부가세 신고는 세무사나 홈택스에서 해요. 이 장부는 신고 전에 맞춰 보는 자료예요.", ...(unsure ? [`유형이 「확인 전」인 거래 ${unsure}건: 세금계산서와 아직 맞춰 보지 않아 짐작한 유형이에요.`] : [])];
   const can = !!shown?.length;
   const out = (how: "excel" | "print") => {
-    const b = view === "list" ? { cols, rows: book?.rows ?? [], kind, footLabel: `합계 (${book?.total.n ?? 0}건)` } : { cols: gcols, rows: groups ?? [], footLabel: `합계 (${book?.total.n ?? 0}건)` };
+    const b = view === "list" ? { cols, rows: book?.rows ?? [], kind } : { cols: gcols, rows: groups ?? [], footLabel: `합계 (${book?.total.n ?? 0}건)` };
     return how === "excel" ? bookExcel(`매입매출장_${SIDE[side]}_${pick.from}_${pick.to}`, [bookSheet(title, b as never, { ...top, period: `${top.period}  ${sub}` })]) : printBook({ ...top, sub, notes, landscape: view === "list", ...(b as { cols: BookCol<unknown>[]; rows: unknown[] }) });
   };
   const empty = text || code || eOnly ? "조건에 맞는 거래가 없어요. 유형과 찾는 말을 지워 보세요." : pick.startOn && pick.to < pick.startOn ? "장부를 시작하기 전 기간이에요." : `이 기간에는 부가세가 있는 ${SIDE[side]} 거래가 없어요.`;
@@ -86,7 +86,7 @@ export function TradeBook() {
       split={view === "list" ? <SplitLines id={at} onClose={() => setAt(null)} onChanged={() => setAt(null)} /> : undefined}
       guide={<GuidePanel field={GUIDE.tradebook} chart={chart} partner={(at && shown?.find((t) => t.id === at)?.partner) || null} />}>
       {view === "list"
-        ? <BookTable<TradeLine> label={title} cols={cols} rows={book?.rows} rowKey={(r) => r.id} kind={kind} current={at} footLabel={`합계 (${book?.total.n ?? 0}건)`} loading={tr.isLoading || !fresh.ready} fetching={tr.isFetching} error={tr.error as Error | null} onRetry={() => void tr.refetch()}
+        ? <BookTable<TradeLine> label={title} cols={cols} rows={book?.rows} rowKey={(r) => r.id} kind={kind} current={at} loading={tr.isLoading || !fresh.ready} fetching={tr.isFetching} error={tr.error as Error | null} onRetry={() => void tr.refetch()}
           canOpen={(r) => r.kind === "line"} onOpen={(r) => setAt(r.id)} onCursor={(r) => { if (r?.kind === "line") setAt(r.id); }} empty={empty} />
         : <BookTable<TradeGroup> label={view === "type" ? "유형별 전표집계" : "거래처별 집계"} cols={gcols} rows={groups} rowKey={(g) => g.id} footLabel={`합계 (${book?.total.n ?? 0}건)`} loading={tr.isLoading || !fresh.ready} fetching={tr.isFetching} error={tr.error as Error | null} onRetry={() => void tr.refetch()}
           onOpen={(g) => (view === "type" ? swap({ view: null, vt: g.code || "none" }) : (setQ(g.name), swap({ view: null })))} empty={empty} />}

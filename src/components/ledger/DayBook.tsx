@@ -54,7 +54,7 @@ function Sheet({ pick, month }: { pick: BookPick; month: boolean }) {
     { key: "name", head: "계정과목", grow: true, align: "center", value: (r) => (codesOn && r.code ? `${r.code} ${r.name}` : r.name), card: "title" },
     { key: "crCash", head: "현금", group: "대변", num: true, width: "7.5rem", value: (r) => r.crCash },
     { key: "crTr", head: "대체", group: "대변", num: true, width: "8rem", value: (r) => r.crTr },
-    { key: "crSum", head: "계", group: "대변", num: true, width: "8rem", value: (r) => r.crSum, card: "value" },
+    { key: "crSum", head: "계", group: "대변", num: true, width: "8rem", value: (r) => r.crSum },
   ], [codesOn]);
   const kind = (r: Row) => (r.kind === "class" ? ("group" as const) : r.kind === "group" || r.kind === "sub" || r.kind === "cash" ? ("sub" as const) : r.kind === "total" ? ("total" as const) : undefined);
   const pairs = sheet && foot && cash ? [

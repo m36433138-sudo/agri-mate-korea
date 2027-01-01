@@ -73,7 +73,7 @@ export function SlipsBoard() {
         <FilterPick label="유형" many value={type || "all"} onChange={(x) => swap({ jt: x === "all" ? null : x })} options={TYPES} />
       </BookBar>}
       notes={<>
-        <Note>줄을 체크하면 그 전표만, 체크하지 않으면 조건에 맞는 전표를 모두 찍어요. A4 한 쪽에 {per}장씩, 전표번호는 {showNo ? "찍어요" : "찍지 않아요"} (기능모음에서 바꿔요). 전표번호는 그날 안의 차례예요: 일반전표 1번부터, 매입매출 50001번부터.</Note>
+        <Note>체크한 전표만, 체크가 없으면 보이는 전표를 모두 찍어요. A4 한 쪽에 {per}장, 전표번호 {showNo ? "찍음" : "안 찍음"} (기능모음에서 바꿔요).</Note>
         <JournalNotes j={j} pick={pick} />
       </>}
       split={<SplitLines id={at} onClose={() => setAt(null)} onChanged={() => setAt(null)} />}
