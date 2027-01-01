@@ -19,6 +19,14 @@ export const BOOK_KEYS = {
   fill: { keys: "F8", label: "차액 채우기" },
   open: { keys: "Enter", label: "열기" },
   move: { keys: "↑↓", label: "줄 옮기기" },
+  help: { keys: "F2", label: "코드도움" },
+  insRow: { keys: "Ctrl+Insert", label: "줄 넣기" },
+  delRow: { keys: "Ctrl+Delete", label: "줄 지우기" },
+  zeros: { keys: "+", label: "000" },
+  check: { keys: "Space", label: "줄 고르기" },
+  nextCell: { keys: "Enter", label: "다음 칸" },
+  cancel: { keys: "Esc", label: "취소" },
+  menu: { keys: "M", label: "전체메뉴" },
 } as const;
 export type KeyHintItem = { keys: string; also?: string; label: string };
 
