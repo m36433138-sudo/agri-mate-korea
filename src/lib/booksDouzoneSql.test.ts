@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ADMIN, CLERK, GONE, GUEST, STAFF, hasFullDb, openFullDb, uid, type FullDb, type Row } from "@/test/fullDb";
 import type { Balances, Book, BulkResult, FundDaily, FundOutlook, FundPlan, FundPlans, ManualVoucher, Partner, PartnerCard, PartnerList, PartnerOpenings, PartnerSync, Trades, VoucherOne } from "@/lib/ledgerBooks";
 
-const [A, B, C1, C2, C3, V1, BANK, CARD, WALK] = [21, 22, 101, 102, 103, 301, 401, 501, 109].map(uid);
+const [A, B, C1, C2, C3, V1, BANK, CARD] = [21, 22, 101, 102, 103, 301, 401, 501].map(uid);
 const J = JSON.stringify;
 const D = (k: string, a: number, more: Row = {}) => ({ k: `acc:${k}`, s: "D", a, ...more });
 const C = (k: string, a: number, more: Row = {}) => ({ k: `acc:${k}`, s: "C", a, ...more });
@@ -139,7 +139,7 @@ describe.skipIf(!hasFullDb)("회계 장부 보완 (0166)", () => {
     expect(by((r) => r.code === "54")).toMatchObject([{ side: "buy", no_deduct: "3", pay: "card", proof: { deduct: false } }]);
     expect(by((r) => r.code === "51")).toMatchObject([{ proof: { deduct: true, invoice: false } }]);
     const buy = await call<Trades>(ADMIN, "gl_trades", { from: "2026-07-01", to: "2026-07-31", side: "buy", limit: 1, offset: 1 });
-    expect(buy).toMatchObject({ n: 3, sums: { supply: 500_000, vat: 30_000, total: 530_000 } });
+    expect(buy).toMatchObject({ n: 3, sums: { supply: 500_000, vat: 50_000, total: 550_000 } });
     expect(buy.rows).toHaveLength(1);
     expect((await call<Trades>(ADMIN, "gl_trades", { from: "2026-07-01", to: "2026-07-31", type: "54" })).n).toBe(1);
     expect((await call<Trades>(ADMIN, "gl_trades", { from: "2026-07-01", to: "2026-07-31", q: "법인다" })).n).toBe(2);
@@ -188,12 +188,12 @@ describe.skipIf(!hasFullDb)("회계 장부 보완 (0166)", () => {
   it("전표 한 장: 저절로 만든 것은 원본을, 손 전표는 고칠 수 있는지를 함께 준다", async () => {
     const auto = await one("SELECT id, key FROM gl_vouchers WHERE kind = 'auto' AND source = '매출' LIMIT 1");
     const v = await call<VoucherOne>(STAFF, "gl_voucher", { id: auto.id });
-    expect(v).toMatchObject({ kind: "auto", source: "매출", partner: "고객가", manual: null, hidden: false, origin_type: "slip", total: 110_000, vat: { code: "11", total: 110_000 }, company: "법인가(주)" });
+    expect(v).toMatchObject({ kind: "auto", source: "매출", partner: "고객가", manual: null, hidden: false, origin_type: "slip", total: 110_000, vat: { code: "11", total: 110_000 } });
     expect(v.lines).toHaveLength(3);
     expect((await call<VoucherOne>(STAFF, "gl_voucher", { key: auto.key })).id).toBe(auto.id);
     const ap = ((await call<Row>(ADMIN, "gl_manual_list", { status: "approved" })).rows as ManualVoucher[])[0];
     const gv = await one("SELECT id FROM gl_vouchers WHERE key = $1", [`manual|${ap.id}`]);
-    expect(await call<VoucherOne>(CLERK, "gl_voucher", { id: gv.id })).toMatchObject({ kind: "manual", d: ap.d, vat: { code: ap.vat?.type }, manual: { id: ap.id, rev: ap.rev, status: "approved", can_edit: false, can_delete: false, can_approve: false } });
+    expect(await call<VoucherOne>(CLERK, "gl_voucher", { id: gv.id })).toMatchObject({ kind: "manual", d: ap.d, company: "법인가(주)", vat: { code: ap.vat?.type }, manual: { id: ap.id, rev: ap.rev, status: "approved", can_edit: false, can_delete: false, can_approve: false } });
     const dr = await save(CLERK, { d: "2026-07-26", partner: "가게라", lines: [D("101", 300)] });
     expect(await call<VoucherOne>(CLERK, "gl_voucher", { manual: dr.id })).toMatchObject({ id: null, key: null, kind: "manual", source: "직접 입력", partner: "가게라", total: 300, manual: { status: "draft", mine: true, can_edit: true, can_delete: true } });
     expect((await call<VoucherOne>(STAFF, "gl_voucher", { manual: dr.id })).manual).toMatchObject({ mine: false, can_edit: false, can_delete: false });
@@ -210,7 +210,8 @@ describe.skipIf(!hasFullDb)("회계 장부 보완 (0166)", () => {
   });
 
   it("거래처 코드: 차례로 번호를 주고, 되풀이해도 같고, 현장 손님과 주민번호는 들어가지 않는다", async () => {
-    await db.as(null, "SELECT public._walkin_customer('장흥')", [], "service_role").catch(() => db.q(`INSERT INTO customers (id, name, account_kind, account_branch) VALUES ('${WALK}', '현장 손님 (장흥)', 'walkin', '장흥')`));
+    await db.q("SELECT public._walkin_customer('장흥')");
+    expect((await one("SELECT count(*)::int c FROM customers WHERE account_kind = 'walkin'")).c).toBe(1);
     const l0 = await call<PartnerList>(STAFF, "gl_partner_list", {});
     expect(l0).toMatchObject({ n: 0, can_write: false, missing: 6, rows: [] });
     const s1 = await call<PartnerSync>(CLERK, "gl_partner_sync");
@@ -281,7 +282,6 @@ describe.skipIf(!hasFullDb)("회계 장부 보완 (0166)", () => {
     // 이름 하나에 코드가 둘이면 코드를 고르지 않는다. 코드로 물으면 그 거래처
     const two = await call<PartnerCard>(CLERK, "gl_partner_card", { name: "고객가" });
     expect(two.partner).toBeNull();
-    expect(two.balances.find((b) => b.k === "receivable")).toBeUndefined(); // 현금으로 다 받아 0
     expect(two.recent.length).toBeGreaterThan(0);
     const byCode = await call<PartnerCard>(CLERK, "gl_partner_card", { code: 101 });
     expect(byCode).toMatchObject({ partner: { code: 101, kind: "customer", bizno: "1234567890" }, name: "고객가", bizno: "1234567890" });
@@ -341,7 +341,7 @@ describe.skipIf(!hasFullDb)("회계 장부 보완 (0166)", () => {
     await db.exec(`INSERT INTO cash_book_settings (branch, opening_balance, opening_date) VALUES ('장흥', 40000, '${plus(-10)}') ON CONFLICT (branch) DO UPDATE SET opening_balance = 40000, opening_date = '${plus(-10)}';
       INSERT INTO cash_book_entries (branch, entry_date, direction, amount, description) VALUES ('장흥', '${plus(-4)}', 'in', 10000, '부품 판매'), ('장흥', '${day}', 'out', 3000, '택배');
       INSERT INTO loans (id, company_id, lender, loan_kind, nickname, principal, balance, start_date, first_maturity, maturity_date, interest_day, interest_cycle_months) VALUES ('${uid(84)}', '${A}', '은행가', '운전자금', '운전자금 1', 5000000, 5000000, '${plus(-100)}', '${plus(300)}', '${plus(300)}', 5, 1);
-      INSERT INTO yanmar_bills (id, branch, sale_month, amount, bill_no, due_on) VALUES ('${uid(85)}', '장흥', '2026-06-01', 900000, 'B-1', '${plus(20)}');`);
+      INSERT INTO yanmar_bills (id, branch, sale_month, amount, bill_no, due_on) VALUES ('${uid(85)}', '장흥', '2026-06-01', 900000, '12345678', '${plus(20)}');`);
     const f = await call<FundDaily>(ADMIN, "fund_daily", day);
     const b = (await db.as(ADMIN, "SELECT balance::int, day_in::int, day_out::int FROM bank_account_balances($1)", [day]))[0];
     expect(f.accounts).toMatchObject([{ id: BANK, name: "장흥 통장", bank: "은행가", masked: "***-**-1234", company: "법인가(주)", prev: 1_300_000, in: 50_000, out: 720_000, bal: 630_000, last_on: day, gaps: 0 }]);

@@ -467,7 +467,7 @@ BEGIN
       RETURN jsonb_build_object('removed', true);
     END IF;
     IF _new IS NOT NULL AND _new <> _code THEN
-      IF CASE _old.kind WHEN 'bank' THEN _new NOT BETWEEN 98000 AND 99599 WHEN 'card' THEN _new NOT BETWEEN 99600 AND 99999 ELSE _new NOT BETWEEN 101 AND 97999 END THEN
+      IF (CASE _old.kind WHEN 'bank' THEN _new NOT BETWEEN 98000 AND 99599 WHEN 'card' THEN _new NOT BETWEEN 99600 AND 99999 ELSE _new NOT BETWEEN 101 AND 97999 END) THEN
         RAISE EXCEPTION '이 거래처의 코드는 %번대 안에서 정해 주세요', CASE _old.kind WHEN 'bank' THEN '98000~99599' WHEN 'card' THEN '99600~99999' ELSE '101~97999' END USING HINT = 'gl_partner_code'; END IF;
       IF EXISTS (SELECT 1 FROM public.gl_partners g WHERE g.code = _new) THEN RAISE EXCEPTION '코드 %는 이미 쓰고 있어요', _new USING HINT = 'gl_partner_code'; END IF;
       -- 적어 둔 전표와 초기이월의 코드 글자도 함께 바꾼다 (이름·금액은 그대로라 장부는 달라지지 않는다)
@@ -511,10 +511,10 @@ BEGIN
        AND (_co IS NULL OR (_co = 'none' AND v.company_id IS NULL) OR v.company_id::text = _co) AND (_br IS NULL OR (_br = 'none' AND v.branch IS NULL) OR v.branch = _br)),
   vis AS MATERIALIZED (SELECT * FROM vs WHERE _pay OR NOT vs.secret),
   sd AS MATERIALIZED (
-    SELECT vis.id, vis.d, vis.lines, (SELECT coalesce(jsonb_agg(DISTINCT x->>'k' ORDER BY x->>'k'), '[]'::jsonb) FROM jsonb_array_elements(vis.lines) x WHERE x->>'s' = 'D') AS dr,
+    SELECT vis.id, vis.d, vis.created_at, vis.lines, (SELECT coalesce(jsonb_agg(DISTINCT x->>'k' ORDER BY x->>'k'), '[]'::jsonb) FROM jsonb_array_elements(vis.lines) x WHERE x->>'s' = 'D') AS dr,
            (SELECT coalesce(jsonb_agg(DISTINCT x->>'k' ORDER BY x->>'k'), '[]'::jsonb) FROM jsonb_array_elements(vis.lines) x WHERE x->>'s' = 'C') AS cr
       FROM vis WHERE vis.d > _t - 400 AND vis.kind <> 'adjust' AND vis.lines <> '[]'::jsonb),
-  hb AS (SELECT sd.dr, sd.cr, count(*)::int AS n, max(sd.d) AS last, (array_agg(sd.lines ORDER BY sd.d DESC, sd.id))[1] AS lines FROM sd GROUP BY sd.dr, sd.cr)
+  hb AS (SELECT sd.dr, sd.cr, count(*)::int AS n, max(sd.d) AS last, (array_agg(sd.lines ORDER BY sd.d DESC, sd.created_at DESC, sd.id))[1] AS lines FROM sd GROUP BY sd.dr, sd.cr)
   SELECT jsonb_build_object('partner', _pj, 'name', _name,
     'bizno', coalesce(_pj->>'bizno', (SELECT public._gl_bizno(vis.bizno, false) FROM vis WHERE public._gl_bizno(vis.bizno, false) IS NOT NULL ORDER BY vis.d DESC LIMIT 1)),
     'balances', coalesce((SELECT jsonb_agg(jsonb_build_object('k', b.k, 'bal', b.bal) ORDER BY b.k) FROM (
