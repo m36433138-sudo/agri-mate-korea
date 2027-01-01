@@ -45,7 +45,7 @@ export function PartnersBoard() {
     catch (e) { toast.error(`${n}곳을 바꾼 뒤 멈췄어요. ${(e as Error).message}`); }
   };
   const guide = (
-    <GuidePanel field={{ name: "거래처 코드", help: "장부에서 거래처를 번호로 찾게 해 줘요. 이름과 사업자등록번호는 고객, 업체, 통장, 카드 화면의 것이 그대로 따라오고, 여기서는 코드와 사용 여부, 메모만 고쳐요.", codes: PARTNER_TABS.map((t) => ({ code: `${t.range[0]}~${t.range[1]}`, label: t.label })) }}>
+    <GuidePanel field={{ name: "거래처 코드", help: "장부에서 거래처를 번호로 찾게 해 줘요. 이름과 사업자등록번호는 고객, 업체, 통장, 카드 화면의 것이 그대로 따라오고, 여기서는 코드와 사용 여부, 메모만 고쳐요. 번호대는 일반 101~97999, 금융 98000~99599, 카드 99600~99999예요." }}>
       <GuideSection title={at === NEW ? "기타 거래처 더하기" : cur ? cur.name : "거래처 상세"}>
         <div className="px-3 pb-3">{detail || <p className="text-[13px] text-muted-foreground">표에서 거래처를 고르면 코드와 잔액을 볼 수 있어요.</p>}</div>
       </GuideSection>
