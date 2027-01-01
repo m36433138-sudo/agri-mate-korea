@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Retry } from "@/components/accounting/AccParts";
 import { ShowMore } from "@/components/page/PageParts";
@@ -32,10 +32,32 @@ export type BookTableProps<Row> = BookRows<Row> & {
   onMore?: () => void;
   /** 표가 스스로 구르는 높이 (머리글·합계줄이 붙어 있게). 기본은 화면 높이에서 머리말을 뺀 만큼 */
   maxHeight?: string;
+  /**
+   * 체크 상자 열 (왼쪽 첫 칸). 머리글의 상자는 보이는 줄 모두, Shift 를 누른 채 누르면 앞서 누른 줄부터 구간, Space 는 커서 줄, Esc 는 모두 풀기.
+   * const sel = useRowSelect(rows, rowKey);  <BookTable select={sel.select} … />  <BookShell select={{ count: sel.count, onClear: sel.clear, actions }} />
+   */
+  select?: RowSelect<Row>;
+  /** 커서 줄이 바뀔 때 (누르거나 ↑↓). 아래 분개 칸이 따라가게 할 때 쓴다: onCursor={(r) => setAt(r?.id ?? null)} */
+  onCursor?: (row: Row | null) => void;
   /** 휴대폰 카드를 직접 그릴 때 */
   renderCard?: (row: Row) => ReactNode;
   className?: string;
 };
+
+/** 체크한 줄 (열쇠 = rowKey) */
+export type RowSelect<Row> = { keys: ReadonlySet<string>; onChange: (next: Set<string>) => void; /** 체크할 수 있는 줄. 안 주면 보통 줄 (묶음·소계·합계는 안 된다) */ can?: (row: Row) => boolean };
+/** 체크한 줄을 들고 있기. rows 가 바뀌어 없어진 줄은 세지 않는다 */
+export function useRowSelect<Row>(rows: Row[] | undefined, rowKey: (row: Row) => string, can?: (row: Row) => boolean) {
+  const [keys, setKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const picked = useMemo(() => (keys.size ? (rows ?? []).filter((r) => keys.has(rowKey(r))) : []), [rows, keys]); // eslint-disable-line react-hooks/exhaustive-deps -- rowKey 는 화면이 매번 새로 만드는 함수
+  const clear = useCallback(() => setKeys(new Set()), []);
+  const select: RowSelect<Row> = useMemo(() => ({ keys, onChange: setKeys, can }), [keys]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { keys, select, picked, count: picked.length, clear, set: setKeys };
+}
+const Box = ({ on, some, label, onChange, className }: { on: boolean; some?: boolean; label: string; onChange: (shift: boolean) => void; className?: string }) => (
+  <input type="checkbox" aria-label={label} checked={on} ref={(el) => { if (el) el.indeterminate = !!some && !on; }} onChange={() => undefined} onClick={(e) => { e.stopPropagation(); onChange(e.shiftKey); }}
+    className={cn("h-4 w-4 cursor-pointer rounded-[3px] align-middle accent-[hsl(var(--primary))] max-md:h-5 max-md:w-5", className)} />
+);
 
 const PAGE = 100;
 const show = <Row,>(c: BookCol<Row>, row: Row): ReactNode => {
@@ -52,13 +74,26 @@ const INDENT = ["", "pl-7", "pl-11", "pl-[3.75rem]"], CARD_INDENT = ["", "pl-3",
  * 표를 누르거나 Tab 으로 들어온 뒤 ↑↓(Home·End·PageUp·PageDown)로 줄을 옮기고 Enter 로 연다.
  */
 export function BookTable<Row>(p: BookTableProps<Row>) {
-  const { cols, rows, rowKey, kind, indent, onOpen, total, onMore } = p;
+  const { cols, rows, rowKey, kind, indent, onOpen, total, onMore, select } = p;
   const phone = useIsMobile();
   const [shown, setShown] = useState(PAGE), [at, setAt] = useState(-1);
   const box = useRef<HTMLDivElement>(null);
   const list = useMemo(() => (rows && !onMore ? rows.slice(0, shown) : rows ?? []), [rows, onMore, shown]);
   const opens = (r: Row) => !!onOpen && (p.canOpen ? p.canOpen(r) : !kind?.(r));
   useEffect(() => { if (at >= list.length) setAt(list.length - 1); }, [at, list.length]);
+  const cursorKey = at >= 0 && list[at] ? rowKey(list[at]) : null, onCursor = useRef(p.onCursor), listRef = useRef(list), last = useRef<number>(-1);
+  onCursor.current = p.onCursor; listRef.current = list;
+  useEffect(() => { onCursor.current?.(cursorKey === null ? null : listRef.current.find((r) => rowKey(r) === cursorKey) ?? null); }, [cursorKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const picks = (r: Row) => !!select && (select.can ? select.can(r) : !kind?.(r));
+  const able = select ? list.filter(picks) : [], onCount = select ? able.filter((r) => select.keys.has(rowKey(r))).length : 0;
+  const toggle = (i: number, shift: boolean) => {
+    if (!select || !list[i] || !picks(list[i])) return;
+    const next = new Set(select.keys), key = rowKey(list[i]), to = !next.has(key);
+    const [a, b] = shift && last.current >= 0 ? [Math.min(last.current, i), Math.max(last.current, i)] : [i, i];
+    for (let j = a; j <= b; j += 1) if (list[j] && picks(list[j])) { if (to) next.add(rowKey(list[j])); else next.delete(rowKey(list[j])); }
+    last.current = i; select.onChange(next);
+  };
+  const toggleAll = () => { if (!select) return; const next = new Set(select.keys); for (const r of able) { if (onCount === able.length) next.delete(rowKey(r)); else next.add(rowKey(r)); } select.onChange(next); };
   useEffect(() => { if (at >= 0) box.current?.querySelector(`[data-row="${at}"]`)?.scrollIntoView?.({ block: "nearest" }); }, [at]);
   const onKey = (e: KeyboardEvent) => {
     if (!list.length || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -66,6 +101,8 @@ export function BookTable<Row>(p: BookTableProps<Row>) {
     const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: list.length - 1, PageDown: at + page, PageUp: at - page }[e.key];
     if (to !== undefined) { e.preventDefault(); setAt(Math.min(list.length - 1, Math.max(0, to))); }
     else if (e.key === "Enter" && at >= 0 && opens(list[at])) { e.preventDefault(); onOpen!(list[at]); }
+    else if (e.key === " " && select && at >= 0) { e.preventDefault(); toggle(at, e.shiftKey); }
+    else if (e.key === "Escape" && select && select.keys.size) { e.preventDefault(); select.onChange(new Set()); }
   };
   const more = <ShowMore shown={list.length} total={onMore ? total ?? list.length : rows?.length ?? 0} onMore={onMore ?? (() => setShown((n) => n + PAGE))} />;
 
@@ -80,9 +117,10 @@ export function BookTable<Row>(p: BookTableProps<Row>) {
     const subs = cols.filter((c) => c.card === "sub" || (!c.card && !c.num && !title.includes(c)));
     return (
       <div className={cn("space-y-3", p.className)} aria-busy={loading || p.fetching}>
-        {loading ? <Skeleton className="h-64 rounded-2xl" /> : !list.length ? <p className="rounded-2xl border bg-card px-4 py-10 text-center text-sm text-muted-foreground [word-break:keep-all]">{emptyText}</p> : (
+        {loading ? <Skeleton className="h-64 rounded-2xl" /> : !list.length ? <p className="rounded-2xl border bg-card px-4 py-10 text-center text-sm text-muted-foreground [word-break:keep-all]">{emptyText}</p> : (<>
+          {select && able.length > 0 && <label className="flex h-9 items-center gap-2 px-2 text-[13px] text-muted-foreground"><span className="flex w-11 justify-center"><Box on={onCount === able.length} some={onCount > 0} label="보이는 줄 모두 고르기" onChange={toggleAll} /></span>모두 고르기</label>}
           <ul aria-label={p.label} className={cn("divide-y overflow-hidden rounded-2xl border bg-card", p.fetching && "opacity-70")}>
-            {list.map((r) => {
+            {list.map((r, i) => {
               const k = kind?.(r), can = opens(r), key = rowKey(r);
               const body = p.renderCard ? p.renderCard(r) : (
                 <>
@@ -95,11 +133,13 @@ export function BookTable<Row>(p: BookTableProps<Row>) {
                   {can && <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />}
                 </>
               );
-              const cls = cn("flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left text-sm", k === "group" && "min-h-11 bg-muted/50", (k === "sub" || k === "total") && "bg-muted/30", p.current === key && "bg-primary/[0.07]");
-              return <li key={key} data-kind={k}>{can ? <button type="button" className={cn(cls, "hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring")} onClick={() => onOpen!(r)}>{body}</button> : <div className={cls}>{body}</div>}</li>;
+              const picked = !!select && select.keys.has(key);
+              const cls = cn("flex min-h-14 w-full min-w-0 items-center gap-3 px-4 py-2.5 text-left text-sm", k === "group" && "min-h-11 bg-muted/50", k === "sub" && "bg-amber-400/15", k === "total" && "bg-primary/[0.08]", (p.current === key || picked) && "bg-primary/[0.08]", select && "pl-2");
+              const inner = can ? <button type="button" className={cn(cls, "hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring")} onClick={() => { setAt(i); onOpen!(r); }}>{body}</button> : <div className={cls} onClick={() => setAt(i)}>{body}</div>;
+              return <li key={key} data-kind={k} className={cn(select && "flex items-stretch", picked && "bg-primary/[0.08]")}>{select && <label className="flex w-11 shrink-0 items-center justify-center">{picks(r) && <Box on={picked} label="이 줄 고르기" onChange={(sh) => toggle(i, sh)} />}</label>}{inner}</li>;
             })}
           </ul>
-        )}
+        </>)}
         {!loading && foot && list.length > 0 && (
           <dl aria-label={`${p.label} ${p.footLabel ?? "합계"}`} className="rounded-2xl border bg-card px-4 py-3 text-sm">
             <dt className="mb-1 font-bold">{p.footLabel ?? "합계"}</dt>
@@ -112,35 +152,38 @@ export function BookTable<Row>(p: BookTableProps<Row>) {
   }
 
   const cell = "h-9 border-b px-2.5 align-middle";
-  const tone = (k: RowKind) => (k === "group" ? "bg-muted/50 font-bold" : k === "sub" ? "bg-muted/25 font-semibold" : k === "total" ? "bg-muted/50 font-bold" : "");
+  // 머리글 아래는 진한 줄, 소계는 옅은 노랑, 합계와 고른 줄은 옅은 파랑 (붙어 있는 합계줄은 비치지 않게 card 색과 섞는다)
+  const tone = (k: RowKind) => (k === "group" ? "bg-muted/50 font-bold" : k === "sub" ? "bg-amber-400/15 font-semibold" : k === "total" ? "bg-primary/[0.08] font-bold" : "");
+  const BOX = "2.25rem", boxCell = "w-9 px-0 text-center";
   return (
     <div className={cn("space-y-3", p.className)}>
       <div className="overflow-hidden rounded-xl border bg-card">
         <div ref={box} data-book-table tabIndex={0} onKeyDown={onKey} onFocus={() => { if (at < 0 && list.length) setAt(0); }} aria-busy={loading || p.fetching}
-          className={cn("group/book overflow-auto outline-none", p.fetching && "opacity-70")} style={{ maxHeight: p.maxHeight ?? "max(20rem, calc(100dvh - 17rem))" }}>
-          <table aria-label={p.label} className="w-full table-fixed border-separate border-spacing-0 text-[13px]" style={{ minWidth: `calc(${cols.map((c) => (c.grow ? "12rem" : colWidth(c))).join(" + ")})` }}>
-            <colgroup>{cols.map((c) => <col key={c.key} style={c.grow ? undefined : { width: colWidth(c) }} />)}</colgroup>
-            <thead className="sticky top-0 z-10 bg-muted text-xs text-muted-foreground">
-              {groups && <tr>{groups.map((g, i) => <th key={i} colSpan={g.span} scope="colgroup" className={cn("h-7 border-b px-2.5 text-center font-semibold", g.label && "border-x first:border-l-0 last:border-r-0")}>{g.label}</th>)}</tr>}
-              <tr>{cols.map((c) => <th key={c.key} scope="col" className={cn("h-9 whitespace-nowrap border-b px-2.5 font-semibold", alignOf(c))}>{c.head}</th>)}</tr>
+          className={cn("group/book overflow-auto outline-none", p.fetching && "opacity-70")} style={{ maxHeight: p.maxHeight ?? "var(--book-table-h, max(20rem, calc(100dvh - 17rem)))" }}>
+          <table aria-label={p.label} className="w-full table-fixed border-separate border-spacing-0 text-[13px]" style={{ minWidth: `calc(${[...(select ? [BOX] : []), ...cols.map((c) => (c.grow ? "12rem" : colWidth(c)))].join(" + ")})` }}>
+            <colgroup>{select && <col style={{ width: BOX }} />}{cols.map((c) => <col key={c.key} style={c.grow ? undefined : { width: colWidth(c) }} />)}</colgroup>
+            <thead className="sticky top-0 z-10 bg-muted text-xs text-foreground/75">
+              {groups && <tr>{select && <th rowSpan={2} className={cn("border-b-2 border-foreground/30", boxCell)}><Box on={able.length > 0 && onCount === able.length} some={onCount > 0} label="보이는 줄 모두 고르기" onChange={toggleAll} /></th>}{groups.map((g, i) => <th key={i} colSpan={g.span} scope="colgroup" className={cn("h-7 border-b px-2.5 text-center font-semibold", g.label && "border-x first:border-l-0 last:border-r-0")}>{g.label}</th>)}</tr>}
+              <tr>{select && !groups && <th className={cn("border-b-2 border-foreground/30", boxCell)}><Box on={able.length > 0 && onCount === able.length} some={onCount > 0} label="보이는 줄 모두 고르기" onChange={toggleAll} /></th>}{cols.map((c) => <th key={c.key} scope="col" className={cn("h-9 whitespace-nowrap border-b-2 border-foreground/30 px-2.5 font-semibold", alignOf(c))}>{c.head}</th>)}</tr>
             </thead>
             <tbody>
-              {loading ? Array.from({ length: 8 }, (_, i) => <tr key={i}>{cols.map((c) => <td key={c.key} className={cell}><Skeleton className={cn("h-3.5 rounded", c.num ? "ml-auto w-16" : c.grow ? "w-2/5" : "w-12")} /></td>)}</tr>)
-                : !list.length ? <tr><td colSpan={cols.length} className="px-4 py-12 text-center text-sm text-muted-foreground [word-break:keep-all]">{emptyText}</td></tr>
+              {loading ? Array.from({ length: 8 }, (_, i) => <tr key={i}>{select && <td className={cell} />}{cols.map((c) => <td key={c.key} className={cell}><Skeleton className={cn("h-3.5 rounded", c.num ? "ml-auto w-16" : c.grow ? "w-2/5" : "w-12")} /></td>)}</tr>)
+                : !list.length ? <tr><td colSpan={cols.length + (select ? 1 : 0)} className="px-4 py-12 text-center text-sm text-muted-foreground [word-break:keep-all]">{emptyText}</td></tr>
                 : list.map((r, i) => {
-                  const k = kind?.(r), can = opens(r), key = rowKey(r), on = i === at;
+                  const k = kind?.(r), can = opens(r), key = rowKey(r), on = i === at, picked = !!select && select.keys.has(key);
                   return (
-                    <tr key={key} data-row={i} data-kind={k} aria-selected={on || undefined} aria-current={p.current === key || undefined}
+                    <tr key={key} data-row={i} data-kind={k} data-picked={picked || undefined} aria-selected={on || undefined} aria-current={p.current === key || undefined}
                       onClick={() => { setAt(i); if (can) onOpen!(r); }}
-                      className={cn("scroll-my-10", tone(k), can && "cursor-pointer hover:bg-primary/[0.04]", p.current === key && "bg-primary/[0.07]", on && "group-focus/book:bg-primary/[0.08] group-focus/book:[box-shadow:inset_2px_0_0_hsl(var(--primary))]")}>
+                      className={cn("scroll-my-10", tone(k), can && "cursor-pointer hover:bg-primary/[0.04]", (p.current === key || picked) && "bg-primary/[0.08]", on && "group-focus/book:bg-primary/[0.1] group-focus/book:[box-shadow:inset_2px_0_0_hsl(var(--primary))]")}>
+                      {select && <td className={cn(cell, boxCell)} onClick={(e) => e.stopPropagation()}>{picks(r) && <Box on={picked} label="이 줄 고르기" onChange={(sh) => { setAt(i); toggle(i, sh); }} />}</td>}
                       {cols.map((c, j) => <td key={c.key} className={cn(cell, alignOf(c), c.num ? "tabular-nums" : "truncate", j === lead && !k && INDENT[Math.min(3, indent?.(r) ?? 0)], c.className)} title={!c.num && !c.cell ? text(c, r) || undefined : undefined}>{show(c, r)}</td>)}
                     </tr>
                   );
                 })}
             </tbody>
             {foot && !loading && list.length > 0 && (
-              <tfoot className="sticky bottom-0 z-10 bg-card font-bold">
-                <tr>{cols.map((c, j) => <td key={c.key} className={cn("h-10 border-t-2 border-foreground/25 px-2.5", alignOf(c), c.num && "tabular-nums", j === lead && c.foot === undefined && !c.align && "text-left")}>{c.foot === undefined ? (j === lead ? p.footLabel ?? "합계" : "") : typeof c.foot === "number" ? money(c.foot) : c.foot}</td>)}</tr>
+              <tfoot className="sticky bottom-0 z-10 bg-[color-mix(in_srgb,hsl(var(--primary))_9%,hsl(var(--card)))] font-bold">
+                <tr>{select && <td className="border-t-2 border-foreground/25" />}{cols.map((c, j) => <td key={c.key} className={cn("h-10 border-t-2 border-foreground/25 px-2.5", alignOf(c), c.num && "tabular-nums", j === lead && c.foot === undefined && !c.align && "text-left")}>{c.foot === undefined ? (j === lead ? p.footLabel ?? "합계" : "") : typeof c.foot === "number" ? money(c.foot) : c.foot}</td>)}</tr>
               </tfoot>
             )}
           </table>
