@@ -85,6 +85,11 @@ describe("자금계획 (예상)", () => {
     expect(outlookView(o, "2026-12-01", "2027-01-06").days.map((d) => d.on)).toEqual(["2027-01-05", "2027-01-06"]);
     expect(outlookView(o, "2027-01-05", "2027-01-07", { everyDay: true }).days.map((d) => d.balance)).toEqual([800, 1200, 1200]);
     expect(outlookView(o, "2027-01-05", "2027-01-31", { src: ["plan"] }).days.map((d) => d.on)).toEqual(["2027-01-06"]);
+    // 사업자를 고르면 잔액은 모름: 가진 돈은 모든 사업자의 합뿐이라 한 사업자의 줄만 더하고 빼면 틀린 잔액이 된다
+    const one = outlookView(o, "2027-01-05", "2027-01-31", { company: "c1" });
+    expect(one).toMatchObject({ partial: true, start: null, end: null, low: null });
+    expect(one.days.every((d) => d.balance === null)).toBe(true);
+    expect(outlookView(o, "2027-01-05", "2027-01-31").partial).toBe(false);
   });
   it("늘어나기만 하면 「가장 적은 날」은 없다", () => {
     expect(outlookView({ today: "2027-01-05", bal: 0, cash: null, rows: [flow("promise", "2027-01-06", 5)] }, "2027-01-05", "2027-01-31").low).toBeNull();
