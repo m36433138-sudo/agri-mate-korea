@@ -51,4 +51,23 @@ final class Rules {
         int n = mobile.length();
         return n < 10 ? mobile : mobile.substring(0, 3) + "-" + mobile.substring(3, n - 4) + "-" + mobile.substring(n - 4);
     }
+
+    /** days 일요일부터 일곱 자리, 시각은 HH:mm. 시작과 끝이 같으면 하루 종일, 끝이 이르면 밤을 넘긴다 */
+    static boolean open(String days, String from, String to, int day, int minute) {
+        int a = minutes(from), z = minutes(to);
+        if (a < z || a == z) return days.charAt(day) == '1' && (a == z || (minute >= a && minute < z));
+        return minute >= a ? days.charAt(day) == '1' : minute < z && days.charAt((day + 6) % 7) == '1';
+    }
+    static int minutes(String t) { return Integer.parseInt(t.substring(0, 2)) * 60 + Integer.parseInt(t.substring(3)); }
+
+    /** 우리나라 통신사 문자 한 통(80바이트)에 들어가는지. 넘으면 긴 문자(MMS)로 보낸다 */
+    static boolean isShort(String text) {
+        int n = 0;
+        for (int i = 0; i < text.length(); i++) n += text.charAt(i) < 128 ? 1 : 2;
+        return n <= 80;
+    }
+
+    static boolean newer(String json, int mine) {
+        try { return new org.json.JSONObject(json).getInt("code") > mine; } catch (org.json.JSONException e) { return false; }
+    }
 }
