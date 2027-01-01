@@ -93,7 +93,7 @@ export function SplitLines({ id, vkey, voucher, onClose, onEdit, onChanged, empt
           {manual && !canEdit && <span className="text-xs text-muted-foreground">{manual.status === "approved" ? "승인된 전표라 고칠 수 없어요" : "고칠 수 없는 전표예요"}</span>}
           {origin && (origin.to ? <Button asChild size="sm" variant="outline" className="h-7 gap-1 px-2 text-xs"><Link to={origin.to}><ExternalLink className="h-3.5 w-3.5" />원본 열기</Link></Button> : <span className="text-xs text-muted-foreground">「{origin.label}」 기록에서 만든 전표예요</span>)}
         </>}
-        {onClose && !phone && <button type="button" aria-label="분개 칸 닫기" onClick={onClose} className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"><X className="h-3.5 w-3.5" /></button>}
+        {onClose && !phone && !editing && <button type="button" aria-label="분개 칸 닫기" onClick={onClose} className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"><X className="h-3.5 w-3.5" /></button>}
       </span>
     </div>
   );
@@ -129,12 +129,26 @@ export function SplitLines({ id, vkey, voucher, onClose, onEdit, onChanged, empt
       </table>
     </div>
   );
+  // 휴대폰에서 보기만 할 때는 표 대신 두 줄짜리 목록 (옆으로 밀지 않게)
+  const cards = v && (
+    <ul aria-label="분개" className="divide-y text-sm">
+      {!shown.length && <li className="px-4 py-5 text-center text-muted-foreground">금액을 몰라 분개를 만들지 못한 전표예요.</li>}
+      {shown.map((r, i) => { const a = chart?.accountOf(r.k || `acc:${r.code}`); return (
+        <li key={i} className="flex items-start gap-3 px-4 py-2.5">
+          <span className={cn("w-8 shrink-0 font-medium", r.s === "D" ? "text-sky-700 dark:text-sky-300" : "text-rose-600 dark:text-rose-400")}>{r.s === "D" ? "차변" : "대변"}</span>
+          <span className="min-w-0 flex-1"><span className="block [overflow-wrap:anywhere]"><span className="mr-1.5 tabular-nums text-muted-foreground">{a?.code ?? r.code}</span>{a?.name}</span>{(r.p || r.m) && <span className="block truncate text-xs text-muted-foreground">{[r.p, r.m].filter(Boolean).join(" · ")}</span>}</span>
+          <Money v={r.a} className="shrink-0 font-semibold" />
+        </li>
+      ); })}
+      {shown.length > 0 && <li className="flex justify-between gap-3 bg-primary/[0.08] px-4 py-2.5 font-bold"><span>합계</span><span className="tabular-nums">차변 {money(sums.dr, "0")} · 대변 {money(sums.cr, "0")}</span></li>}
+    </ul>
+  );
   const body = (
     <>
       {none ? <p className="px-3 py-5 text-center text-[13px] text-muted-foreground">{empty ?? "표에서 줄을 고르면 그 전표의 분개가 여기에 보여요."}</p>
         : read.isLoading && voucher === undefined ? <p className="px-3 py-5 text-center text-[13px] text-muted-foreground">분개를 읽는 중이에요</p>
         : !v ? <p className="px-3 py-5 text-center text-[13px] text-muted-foreground [word-break:keep-all]">{read.error ? `전표를 읽지 못했어요. ${(read.error as Error).message}` : "이 전표를 찾지 못했어요. 원래 기록이 바뀌어 전표가 새로 만들어졌을 수 있어요."}</p>
-        : <>{head}{table}</>}
+        : <>{head}{phone && !editing ? cards : table}</>}
       {fail && <p role="alert" className="border-t bg-rose-500/10 px-3 py-1.5 text-[13px] text-rose-700 dark:text-rose-300">{fail}</p>}
       <AlertDialog open={ask} onOpenChange={setAsk}>
         <AlertDialogContent>
