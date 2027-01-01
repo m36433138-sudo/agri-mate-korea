@@ -1,4 +1,4 @@
-import { useCallback, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight } from "lucide-react";
@@ -79,4 +79,10 @@ export function NeedCompany() {
 /** 세무·마감의 고치는 화면으로 가는 작은 링크 */
 export function Go({ to, children }: { to: string; children: ReactNode }) {
   return <Link to={to} className="inline-flex items-center gap-0.5 whitespace-nowrap font-medium text-primary underline-offset-2 hover:underline">{children}<ArrowUpRight className="h-3.5 w-3.5" /></Link>;
+}
+/** 서식 옆에 거래 칸을 나란히 놓을 만큼 넓은지 (왼쪽 메뉴와 가이드 칸을 빼고도 두 칸이 들어가는 너비) */
+export function useRoomy(px = 1800) {
+  const [ok, setOk] = useState(() => typeof window !== "undefined" && window.innerWidth >= px);
+  useEffect(() => { const m = window.matchMedia(`(min-width: ${px}px)`), on = () => setOk(m.matches); on(); m.addEventListener("change", on); return () => m.removeEventListener("change", on); }, [px]);
+  return ok;
 }

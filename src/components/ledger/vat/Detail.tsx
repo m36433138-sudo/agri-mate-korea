@@ -20,7 +20,7 @@ export function DetailSheet({ open, onClose, title, sub, children }: { open: boo
 const stateText = (b: BuyRow) => (b.state === "공제" ? "공제" : b.state === "확인 필요" ? "공제되는지 안 정함" : b.state === "공제 안 됨" ? `공제 안 됨${b.reason ? ` · ${b.reason}` : ""}` : b.state);
 /** 매입 쪽 한 줄씩 (vat_detail.buys): 일자 · 거래처 · 증빙 · 내용 · 공급가액 · 세액 · 공제 */
 export const buyCols = (rows: BuyRow[], o: { state?: boolean } = {}): BookCol<BuyRow>[] => [
-  { key: "d", head: "일자", width: "5.75rem", value: (r) => r.d, card: "sub" },
+  { key: "d", head: "일자", width: "6.75rem", value: (r) => r.d, card: "sub" },
   { key: "party", head: "거래처", grow: true, value: (r) => r.party ?? "" },
   { key: "biz", head: "사업자번호", width: "7.25rem", value: (r) => bizNo(r.biz_no), card: "sub" },
   { key: "src", head: "증빙", width: "5.5rem", value: (r) => r.src, card: "sub" },

@@ -11,7 +11,7 @@ import { useVatReady } from "@/components/vat/vatData";
 
 type Top = { id: string; group: string; label: string; line: SumLine; kind?: "sub" | "total" };
 const SIDES = [{ value: "sales", label: "매출" }, { value: "purchase", label: "매입" }] as const;
-const DOCS = [{ value: "tax", label: "세금계산서" }, { value: "free", label: "계산서(면세)" }] as const;
+const DOCS = [{ value: "tax", label: "세금계산서" }, { value: "free", label: "계산서" }] as const;
 
 /**
  * 세금계산서합계표: 홈택스에서 올린 계산서를 거래처마다 매수·공급가액·세액으로. 위는 서식의 총합계(전자 / 전자 외, 사업자등록번호 / 주민등록번호 발급분),
@@ -32,7 +32,7 @@ export function TaxSumBoard() {
   ];
   const topCols: BookCol<Top>[] = [
     { key: "group", head: "구분", width: "5rem", value: (r) => r.group, card: "sub" }, { key: "label", head: "", grow: true, value: (r) => r.label },
-    { key: "parties", head: `${who}수`, width: "5.5rem", align: "right", value: (r) => r.line.parties.toLocaleString("ko-KR"), card: "sub" }, { key: "n", head: "매수", width: "5.5rem", align: "right", value: (r) => r.line.n.toLocaleString("ko-KR"), card: "sub" },
+    { key: "parties", head: `${who}수`, width: "5.5rem", align: "right", value: (r) => `${r.line.parties.toLocaleString("ko-KR")}곳`, card: "sub" }, { key: "n", head: "매수", width: "5.5rem", align: "right", value: (r) => `${r.line.n.toLocaleString("ko-KR")}장`, card: "sub" },
     { key: "supply", head: "공급가액", num: true, width: "10rem", value: (r) => r.line.supply, card: "value" }, { key: "vat", head: "세액", num: true, width: "9rem", value: (r) => r.line.vat, card: "main" },
   ];
   const partyCols: BookCol<SumParty>[] = useMemo(() => [
@@ -59,8 +59,10 @@ export function TaxSumBoard() {
   return (
     <BookShell bar={<BookBar pick={pick} period="none" branch={false} needCompany onExcel={excel} onPrint={print}>
         <VatKeyPick vk={vk} />
-        <Segmented label="매출·매입" value={side} onChange={(v) => patch({ side: v === "sales" ? null : v, party: null })} options={[...SIDES]} className="h-11 md:h-9" />
-        <Segmented label="서류" value={doc} onChange={(v) => patch({ doc: v === "tax" ? null : v, party: null })} options={[...DOCS]} className="h-11 md:h-9" />
+        <div className="flex min-w-0 flex-wrap gap-2 max-md:basis-full">
+          <Segmented label="매출·매입" value={side} onChange={(v) => patch({ side: v === "sales" ? null : v, party: null })} options={[...SIDES]} className="h-11 md:h-9" />
+          <Segmented label="서류" value={doc} onChange={(v) => patch({ doc: v === "tax" ? null : v, party: null })} options={[...DOCS]} className="h-11 md:h-9" />
+        </div>
       </BookBar>}
       notes={<FormHead />}>
       {!company ? <NeedCompany /> : inv.error ? <Retry busy={inv.isFetching} onRetry={() => void inv.refetch()}>계산서를 읽지 못했어요. {(inv.error as Error).message}</Retry> : (

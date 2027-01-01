@@ -2,16 +2,15 @@ import { useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Note, Retry } from "@/components/accounting/AccParts";
 import { Segmented } from "@/components/page/PageParts";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { BOX_TYPES, TYPE_NAME, boxOf, boxTrades, buildForm, formNotes, handTrades, FORM_BASIS, FORM_WARN, type FormBox } from "@/lib/vatForm";
 import { diffLabel } from "@/lib/vatPrep";
 import { cn } from "@/lib/utils";
 import { BookBar, BookShell, BookTable, GuidePanel, GuideSection, bookExcel, bookSheet, money, printBook, printSection, useBookPick, type BookCol } from "./frame";
 import { useTrades } from "./frame/bookData";
-import { Cell, FormHead, Go, NeedCompany, StateTag, VatKeyPick, cellValue, useVatForm, useVatKey } from "./vat/parts";
+import { Cell, FormHead, Go, NeedCompany, StateTag, VatKeyPick, cellValue, useRoomy, useVatForm, useVatKey } from "./vat/parts";
+import { DetailSheet } from "./vat/Detail";
 import { TradeList, tradeOutCols } from "./vat/TradeList";
 
 type Row = FormBox | { id: string; head: string };
@@ -34,7 +33,7 @@ const VIEWS = [{ value: "main", label: "신고내용" }, { value: "extra", label
  * 전산이 모르는 칸은 0 이 아니라 「확인 필요」·「전산에 없음」. 저장하거나 신고하지 않는다: 세무사에게 보여 주는 예상이다.
  */
 export function VatFormBoard() {
-  const pick = useBookPick(), vk = useVatKey(), phone = useIsMobile(), nav = useNavigate();
+  const pick = useBookPick(), vk = useVatKey(), roomy = useRoomy(), nav = useNavigate();
   const [params, setParams] = useSearchParams();
   const { company, ready, detail, error, loading, fetching, again } = useVatForm(pick, vk);
   const view = params.get("fv") === "extra" ? "extra" : "main", boxId = params.get("box");
@@ -114,7 +113,7 @@ export function VatFormBoard() {
             </div>
           )}
           <Segmented label="신고서 쪽" value={view} onChange={(v) => patch({ fv: v === "main" ? null : v, box: null })} options={[...VIEWS]} className="h-10" />
-          <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,11fr)_minmax(0,9fr)]">
+          <div className={cn("grid items-start gap-3", roomy && "grid-cols-[minmax(0,11fr)_minmax(0,9fr)]")}>
             <BookTable<Row> label="부가가치세 신고서" cols={cols} rows={rows} rowKey={(x) => x.id} kind={kind} indent={(x) => (isHead(x) ? 0 : 1 + (x.depth ?? 0))} loading={loading} fetching={fetching}
               current={boxId} canOpen={(x) => !isHead(x)} onOpen={(x) => patch({ box: x.id })} empty="이 기간의 자료가 없어요." maxHeight="none"
               renderCard={(x) => isHead(x) ? <span className="font-bold">{x.head}</span> : <>
@@ -122,8 +121,8 @@ export function VatFormBoard() {
                   {x.amount !== undefined && <span className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">금액 <Cell v={x.amount} state={x.state} /></span>}</span>
                 <span className={cn("shrink-0 text-right", x.kind === "total" && "font-bold")}>{x.tax !== undefined ? <><span className="block text-[11px] text-muted-foreground">세액</span><Cell v={x.tax} state={x.state} /></> : x.state === "rough" ? <StateTag state="rough" /> : null}</span>
               </>} />
-            {!phone && (
-              <section aria-label="고른 칸의 거래" className="min-w-0 space-y-3 rounded-2xl border bg-card p-3 xl:sticky xl:top-20">
+            {roomy && (
+              <section aria-label="고른 칸의 거래" className="min-w-0 space-y-3 rounded-2xl border bg-card p-3 sticky top-2">
                 {box ? <>
                   <div className="flex items-start justify-between gap-2"><h3 className="text-sm font-bold"><span className="mr-1.5 tabular-nums text-muted-foreground">{box.no}{box.mark}</span>{box.label} <StateTag state={box.state} className="ml-1" /></h3>
                     <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" aria-label="닫기" onClick={() => patch({ box: null })}><X className="h-4 w-4" /></Button></div>
@@ -132,13 +131,8 @@ export function VatFormBoard() {
               </section>
             )}
           </div>
-          {phone && (
-            <Sheet open={!!box} onOpenChange={(o) => { if (!o) patch({ box: null }); }}>
-              <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-2xl">
-                <SheetHeader className="text-left"><SheetTitle className="pr-10 text-base">{box?.no}{box?.mark} {box?.label}</SheetTitle><SheetDescription>{box ? (box.state === "none" ? "전산에 없는 칸이에요." : "이 칸을 이룬 거래예요.") : ""}</SheetDescription></SheetHeader>
-                <div className="mt-2">{detailBody}</div>
-              </SheetContent>
-            </Sheet>
+          {!roomy && (
+            <DetailSheet open={!!box} onClose={() => patch({ box: null })} title={<>{box?.no}{box?.mark} {box?.label}</>} sub={box ? (box.state === "none" ? "전산에 없는 칸이에요." : "이 칸을 이룬 거래예요.") : ""}>{detailBody}</DetailSheet>
           )}
         </>
       )}

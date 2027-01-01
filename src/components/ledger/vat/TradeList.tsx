@@ -7,13 +7,12 @@ const typeText = (t: string) => (t ? `${t} ${TYPE_NAME[t] ?? ""}` : "나눌 수 
 export const tradeCols = (rows: BoxTrade[]): BookCol<BoxTrade>[] => [
   { key: "d", head: "일자", width: "5.75rem", value: (r) => r.d ?? "", cell: (r) => <span className="tabular-nums">{r.d ? r.d.slice(5).replace("-", ".") : ""}</span>, card: "sub" },
   { key: "party", head: "거래처", grow: true, value: (r) => r.party, cell: (r) => <>{r.party || "이름 없음"}{r.memo && <span className="ml-1.5 text-[11px] text-muted-foreground">{r.memo}</span>}</> },
-  { key: "biz", head: "사업자번호", width: "7.25rem", value: (r) => bizNo(r.biz_no), card: "sub", className: "max-2xl:hidden" },
   { key: "type", head: "유형", width: "4.5rem", value: (r) => typeText(r.type), card: "sub" },
   { key: "supply", head: "금액", num: true, width: "7rem", value: (r) => r.supply, foot: rows.reduce((a, x) => a + x.supply, 0), card: "value" },
   { key: "vat", head: "세액", num: true, width: "6.25rem", value: (r) => r.vat, foot: rows.reduce((a, x) => a + (x.vat ?? 0), 0), card: "main" },
 ];
-/** 인쇄·엑셀용: 좁은 화면에서 감춘 열도 넣고 비고를 따로 */
-export const tradeOutCols = (rows: BoxTrade[]): BookCol<BoxTrade>[] => [...tradeCols(rows).map((c) => ({ ...c, className: undefined, value: c.key === "party" ? (r: BoxTrade) => r.party : c.value })), { key: "item", head: "내용", width: "9rem", value: (r) => r.item ?? "" }, { key: "memo", head: "비고", width: "9rem", value: (r) => r.memo }];
+/** 인쇄·엑셀용: 사업자번호·내용·비고 열을 더한다 */
+export const tradeOutCols = (rows: BoxTrade[]): BookCol<BoxTrade>[] => [...tradeCols(rows), { key: "biz", head: "사업자번호", width: "7.25rem", value: (r) => bizNo(r.biz_no) }, { key: "item", head: "내용", width: "9rem", value: (r) => r.item ?? "" }, { key: "memo", head: "비고", width: "9rem", value: (r) => r.memo }];
 
 /**
  * 고른 칸을 이룬 거래: 위에는 과세유형마다 건수·금액·세액(전표내역), 아래에는 거래 한 줄씩(전표상세내역).
