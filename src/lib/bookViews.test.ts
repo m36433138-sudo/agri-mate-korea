@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildChart } from "./chart";
 import { glAccountMap } from "./glAccounts";
 import type { BalanceRow, BookRow } from "./ledgerBooks";
-import { bookLines, brokenAt, byAccount, carryYear, endOf, natural, openingState, partnerLines, periodDays, periodLabel, periodView, trialAmounts, trialBalance, yearStart } from "./bookViews";
+import { bookLines, brokenAt, byAccount, carryYear, endOf, natural, openingState, partnerAccounts, partnerLines, partnerNames, periodDays, periodLabel, periodView, trialAmounts, trialBalance, yearStart } from "./bookViews";
 
 const chart = buildChart(glAccountMap([]));
 const row = (k: string, open: number, dr: number, cr: number, x: Partial<BalanceRow> = {}): BalanceRow => ({ k, open, dr, cr, ...x });
@@ -216,5 +216,23 @@ describe("날짜", () => {
     expect(periodDays("2027-02")).toEqual(["2027-02-01", "2027-02-28"]);
     expect(periodDays("2028-02")).toEqual(["2028-02-01", "2028-02-29"]);
     expect(periodDays("2027-03-05")).toEqual(["2027-03-05", "2027-03-05"]);
+  });
+});
+
+describe("거래처원장 총괄", () => {
+  const rows = [row("acc:108", 100, 50, 0, { p: "고객나" }), row("acc:108", 0, 30, 10, { p: "고객가" }), row("acc:259", 0, 0, 70, { p: "고객가" }), row("acc:103", 0, 5, 0, { p: null }), row("acc:251", 0, 0, 9, { p: " " })];
+  it("거래처 이름은 가나다 순, 거래처 안 적힌 줄은 맨 뒤에 한 번만", () => {
+    expect(partnerNames(rows).map((x) => x.name)).toEqual(["고객가", "고객나", "거래처 안 적힘"]);
+    expect(partnerNames(rows, "객 나").map((x) => x.p)).toEqual(["고객나"]);
+  });
+  it("한 거래처의 계정마다 한 줄, 계정 구간으로 거를 수 있어요", () => {
+    expect(partnerAccounts(chart, rows, "고객가").map((a) => [a.code, a.dr, a.cr])).toEqual([["108", 30, 10], ["259", 0, 70]]);
+    expect(partnerAccounts(chart, rows, "고객가", (c) => c < "200").map((a) => a.code)).toEqual(["108"]);
+    expect(partnerAccounts(chart, rows, null).map((a) => a.code)).toEqual(["103", "251"]);
+  });
+  it("거래처마다 나눈 합은 계정 전체의 합과 같아요", () => {
+    const all = partnerNames(rows).flatMap((x) => partnerAccounts(chart, rows, x.p));
+    expect(all.reduce((s, a) => s + a.dr, 0)).toBe(rows.reduce((s, r) => s + r.dr, 0));
+    expect(all.reduce((s, a) => s + a.cr, 0)).toBe(rows.reduce((s, r) => s + r.cr, 0));
   });
 });

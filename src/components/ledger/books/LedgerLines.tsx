@@ -16,16 +16,17 @@ export type LedgerExport = { rows: () => Promise<BookRows<BookLineView>>; notes:
  * 열 순서는 회계 프로그램의 원장과 같다: 일자 · 적요 · Code · 거래처 · 차변 · 대변 · 잔액.
  * 줄을 고르면 onPick 으로 전표를 알리고(아래 분개 칸), 엑셀·인쇄는 onExport 로 받은 함수가 나머지 줄까지 다 읽어서 준다.
  */
-export function LedgerLines({ pick, chart, account, partner, q, partial, tag, ready, onExport, label, empty, heads, dayBalance, partnerCode, onPick, current, stats = true }: {
+export function LedgerLines({ pick, chart, account, partner, q, partial, tag, ready, onExport, label, empty, heads, dayBalance, partnerCode, onPick, current, stats = true, keysOnly }: {
   pick: BookPick; chart: Chart; account?: ChartAccount; partner?: string; q: string; /** 기초 잔액이 빠져 있다 */ partial: boolean; /** 잔액 칸에 붙일 말 (기초 잔액 없이 …) */ tag: string; ready: boolean;
   onExport: (x: LedgerExport) => void; label: string; empty: ReactNode;
   /** 차변·대변 칸의 이름 (현금출납장: 입금·출금) */ heads?: { dr: string; cr: string };
   /** 일자별 잔액표시: 같은 날의 마지막 줄에만 잔액 */ dayBalance?: boolean;
   /** 거래처 이름 → 코드 글 */ partnerCode?: (name: string | null | undefined) => string;
   /** 줄을 고르면 (전표 id) */ onPick?: (voucher: string) => void; /** 지금 고른 전표 */ current?: string | null; stats?: boolean;
+  /** 계정 없이 볼 때(총괄내용) 이 번호의 계정만 */ keysOnly?: (code: string) => boolean;
 }) {
   const [limit, setLimit] = useState(100);
-  const keys = useMemo(() => (account ? chart.keysOf(account.code) : undefined), [chart, account]);
+  const keys = useMemo(() => (account ? chart.keysOf(account.code) : keysOnly ? chart.list.filter((a) => keysOnly(a.code)).flatMap((a) => chart.keysOf(a.code)) : undefined), [chart, account, keysOnly]);
   const base: BookQuery = useMemo(() => ({ ...pick.args, ...(keys ? { keys } : {}), ...(partner !== undefined ? { partner } : {}), ...(q ? { q } : {}) }), [pick.args, keys, partner, q]);
   const sig = JSON.stringify(base);
   useEffect(() => setLimit(100), [sig]);
