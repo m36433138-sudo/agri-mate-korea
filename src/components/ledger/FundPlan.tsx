@@ -67,7 +67,7 @@ export function FundPlan() {
   const top = { title: "자금계획 (예상)", company: pick.companyName, period: `${from.replace(/-/g, ".")} ~ ${to.replace(/-/g, ".")}` };
   const kind = (r: Row) => r.kind, indent = (r: Row) => (how === "each" && r.flow ? 1 : 0);
   const missing = q.data ? missingText(q.data.missing) : null;
-  const notes = v ? [`오늘(${md(today)}) 가진 돈 ${won(q.data ? outlookStart(q.data) : null)}에서 적혀 있는 것만 더하고 뺀 예상이에요. 월급, 세금, 앞으로 팔 것은 적어 두지 않으면 들어 있지 않아요.`, ...(v.maturities.length ? [`대출 만기 원금 ${v.maturities.map((m) => `${m.title} ${md(m.on)} ${money(m.amount)}원`).join(", ")}은 대개 연장하므로 잔액에서 빼지 않았어요.`] : []), ...(missing ? [missing] : [])] : [];
+  const notes = v ? [v.partial ? "사업자나 종류를 골라 보는 중이라 예상 잔액은 셈하지 않았어요. 전체로 보면 나와요." : `오늘(${md(today)}) 가진 돈 ${won(q.data ? outlookStart(q.data) : null)}에서 적혀 있는 것만 더하고 뺀 예상이에요. 월급, 세금, 앞으로 팔 것은 적어 두지 않으면 들어 있지 않아요.`, ...(v.maturities.length ? [`대출 만기 원금 ${v.maturities.map((m) => `${m.title} ${md(m.on)} ${money(m.amount)}원`).join(", ")}은 대개 연장하므로 잔액에서 빼지 않았어요.`] : []), ...(missing ? [missing] : [])] : [];
   const can = how === "list" ? !!list?.length : !!rows?.length;
   const excel = can ? () => bookExcel(`자금계획_${from}_${to}`, how === "list" ? [bookSheet("적어 둔 계획", { cols: planCols, rows: list ?? [] }, { ...top, title: "적어 둔 자금계획" })] : [bookSheet("자금계획", { cols, rows: rows ?? [], kind, indent }, top)]) : undefined;
   const print = can ? () => void (how === "list" ? printBook({ ...top, title: "적어 둔 자금계획", period: "", cols: planCols, rows: list ?? [] }) : printBook({ ...top, sub: src === "plan" ? "직접 적은 계획만" : src === "known" ? "전산이 아는 것만" : undefined, notes, cols, rows: rows ?? [], kind, indent })) : undefined;
@@ -125,10 +125,10 @@ export function FundPlan() {
         <>
           {v && (
             <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-              <Tile label={from === today ? "오늘 가진 돈" : `${md(from)} 시작 예상`} value={won(v.start)} sub={q.data?.bal === null ? "통장을 못 봐서 몰라요" : q.data?.cash === null ? "통장만 (현금 출납부를 안 써요)" : "통장 + 현금"} />
+              <Tile label={from === today ? "오늘 가진 돈" : `${md(from)} 시작 예상`} value={won(v.start)} sub={v.partial ? "골라 보는 중이라 셈하지 않아요" : q.data?.bal === null ? "통장을 못 봐서 몰라요" : q.data?.cash === null ? "통장만 (현금 출납부를 안 써요)" : "통장 + 현금"} />
               <Tile label="들어올 돈 (예상)" value={won(v.in)} sub={`${v.days.filter((d) => d.in > 0).length}일`} valueTone="text-sky-700 dark:text-sky-300" />
               <Tile label="나갈 돈 (예상)" value={won(v.out)} sub={`직접 적은 것 ${v.planned}건, 전산이 아는 것 ${v.known}건`} valueTone="text-rose-600 dark:text-rose-400" />
-              <Tile label={`${md(to)} 예상 잔액`} value={won(v.end)} sub={v.low ? `가장 적은 날 ${md(v.low.on)} ${won(v.low.balance)}` : "기간 안에 줄지 않아요"} valueTone={v.end !== null && v.end < 0 ? "text-rose-600 dark:text-rose-400" : undefined} />
+              <Tile label={`${md(to)} 예상 잔액`} value={won(v.end)} sub={v.low ? `가장 적은 날 ${md(v.low.on)} ${won(v.low.balance)}` : v.partial ? "전체로 보면 나와요" : v.end === null ? "오늘 잔액을 몰라요" : "기간 안에 줄지 않아요"} valueTone={v.end !== null && v.end < 0 ? "text-rose-600 dark:text-rose-400" : undefined} />
             </div>
           )}
           {v?.low && (v.low.balance ?? 0) < 0 && <Warn>{dayText(v.low.on)}쯤 가진 돈이 모자랄 수 있어요. 예상 잔액 {won(v.low.balance)}. 적혀 있는 것만 셈한 예상이니 들어올 돈을 더 적거나 나갈 날을 미룰 수 있는지 봐 주세요.</Warn>}
