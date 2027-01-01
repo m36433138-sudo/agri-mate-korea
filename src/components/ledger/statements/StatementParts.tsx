@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { AlertTriangle, CheckCircle2, ChevronRight } from "lucide-react";
 import { Notes } from "@/components/books/BooksParts";
 import { Money, type BookCol, type RowKind } from "@/components/ledger/frame";
-import { cellOf, type BsCheck, type FlatRow, type Miss } from "@/lib/statements";
+import { cellOf, ratioOf, ratioText, type BsCheck, type FlatRow, type Miss } from "@/lib/statements";
 import { cn } from "@/lib/utils";
 
 /** 재무제표 줄의 종류 → 표의 줄 모양. 묶음 안의 작은 묶음(당좌자산 …)은 들여 쓴 굵은 줄 */
@@ -34,12 +34,24 @@ export function AmountCell({ r, v, was }: { r: FlatRow; v: number | null; /** �
   if (v === null) return <span className="text-muted-foreground">{was ? "" : r.word ?? ""}</span>;
   return <Money v={v} tone="minus" />;
 }
+/** 열의 꾸밈: split = 계정 금액과 묶음 합계를 두 칸으로(당기·전기 머리 아래 금액 | 금액), base = 구성비의 밑(자산 합계·매출액) */
+export type StatementOpt = { split?: boolean; base?: number | null; wasBase?: number | null };
+const wasValue = (r: FlatRow) => (r.kind === "head" ? "" : r.was === null ? "" : r.kind === "check" && r.was === 0 ? "맞아요" : r.was);
+const ratioCol = (key: string, group: string | undefined, get: (r: FlatRow) => number | null, base: number | null | undefined): BookCol<FlatRow> => ({
+  key, head: "구성비", group, width: "5.25rem", align: "right", card: "hide", className: "text-muted-foreground tabular-nums", value: (r) => (r.kind === "head" || r.kind === "check" ? "" : ratioText(ratioOf(get(r), base ?? null))),
+});
 /** 재무제표의 기본 열: 과목 | 이번 | 견줄 것 */
-export function statementCols(now: string, was: string | null): BookCol<FlatRow>[] {
+export function statementCols(now: string, was: string | null, opt: StatementOpt = {}): BookCol<FlatRow>[] {
+  const label: BookCol<FlatRow> = { key: "label", head: "과목", grow: true, value: (r) => `${r.no ? `${r.no} ` : ""}${r.code ? `${r.code} ` : ""}${r.contra ? "(빼기) " : ""}${r.label}${r.tag ? ` (${r.tag})` : ""}`, cell: (r) => <LabelCell r={r} /> };
+  const line = (r: FlatRow) => r.kind === "line";
+  const pair = (key: string, group: string, get: (r: FlatRow) => number | null, text: (r: FlatRow) => string | number, isWas: boolean): BookCol<FlatRow>[] => (opt.split ? [
+    { key: `${key}1`, head: "금액", group, num: true, width: "8.5rem", card: "hide", value: (r) => (line(r) ? text(r) : ""), cell: (r) => (line(r) ? <AmountCell r={r} v={get(r)} was={isWas} /> : null) },
+    { key: `${key}2`, head: "금액", group, num: true, width: "9rem", card: isWas ? "value" : "main", value: (r) => (line(r) ? "" : text(r)), cell: (r) => (line(r) ? null : <AmountCell r={r} v={get(r)} was={isWas} />) },
+  ] : [{ key, head: group, num: true, width: "10rem", card: isWas ? "value" : "main", value: text, cell: (r) => <AmountCell r={r} v={get(r)} was={isWas} /> }]);
+  const g = (name: string) => (opt.split || opt.base !== undefined ? name : undefined);
   return [
-    { key: "label", head: "과목", grow: true, value: (r) => `${r.no ? `${r.no} ` : ""}${r.code ? `${r.code} ` : ""}${r.contra ? "(빼기) " : ""}${r.label}${r.tag ? ` (${r.tag})` : ""}`, cell: (r) => <LabelCell r={r} /> },
-    { key: "now", head: now, num: true, width: "10rem", card: "main", value: (r) => cellOf(r), cell: (r) => <AmountCell r={r} v={r.value} /> },
-    ...(was ? [{ key: "was", head: was, num: true, width: "10rem", card: "value" as const, value: (r: FlatRow) => (r.kind === "head" ? "" : r.was === null ? "" : r.kind === "check" && r.was === 0 ? "맞아요" : r.was), cell: (r: FlatRow) => <AmountCell r={r} v={r.was} was /> }] : []),
+    label, ...pair("now", now, (r) => r.value, (r) => cellOf(r), false).map((c) => ({ ...c, group: g(now) })), ...(opt.base !== undefined ? [ratioCol("nowRatio", g(now), (r) => r.value, opt.base)] : []),
+    ...(was ? [...pair("was", was, (r) => r.was, wasValue, true).map((c) => ({ ...c, group: g(was) })), ...(opt.base !== undefined ? [ratioCol("wasRatio", g(was), (r) => r.was, opt.wasBase)] : [])] : []),
   ];
 }
 
@@ -91,3 +103,12 @@ export function EmptyGuide({ title, children, to, action }: { title: string; chi
     </section>
   );
 }
+
+/** 관리용/제출용과 구성비 켜기: 주소(?v=submit&ratio=1)에 적는다 */
+export function useStatementView([params, setParams]: [URLSearchParams, (f: (p: URLSearchParams) => URLSearchParams, o?: { replace?: boolean }) => void]) {
+  const set = (key: string, v: string | null) => setParams((p) => { const n = new URLSearchParams(p); if (v === null) n.delete(key); else n.set(key, v); return n; }, { replace: true });
+  return { submit: params.get("v") === "submit", ratio: params.get("ratio") === "1", set };
+}
+export const RatioToggle = ({ on, set }: { on: boolean; set: (on: boolean) => void }) => (
+  <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border bg-background px-2.5 text-sm max-md:h-11"><input type="checkbox" className="h-4 w-4 accent-primary" checked={on} onChange={(e) => set(e.target.checked)} />구성비</label>
+);

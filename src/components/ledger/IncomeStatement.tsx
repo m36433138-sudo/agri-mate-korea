@@ -6,7 +6,7 @@ import { BookBar, BookTable, Money, bookExcel, bookSheet, lastYear, printBook, u
 import { Segmented } from "@/components/page/PageParts";
 import { monthsOf } from "@/lib/profitLoss";
 import { buildIs, buildIsMonths, cellOf, costState, isMonthRows, isRows, monthCostUnknown, type FlatRow, type MonthRow } from "@/lib/statements";
-import { AmountCell, canOpenRow, EmptyGuide, LabelCell, MissList, rowIndent, rowKind, StatementCard, statementCols } from "./statements/StatementParts";
+import { AmountCell, canOpenRow, EmptyGuide, LabelCell, MissList, RatioToggle, rowIndent, rowKind, StatementCard, statementCols, useStatementView } from "./statements/StatementParts";
 
 type View = "sum" | "month";
 const isKind = (r: FlatRow) => (r.kind === "group" ? "sub" as const : rowKind(r));
@@ -18,7 +18,7 @@ const isIndent = (r: FlatRow) => (r.kind === "line" ? 1 : 0);
  */
 export function IncomeStatement() {
   const pick = useBookPick("year"), nav = useNavigate(), [params, setParams] = useSearchParams();
-  const view: View = params.get("view") === "month" ? "month" : "sum";
+  const view: View = params.get("view") === "month" ? "month" : "sum", sv = useStatementView([params, setParams]);
   const setView = (v: View) => setParams((p) => { const n = new URLSearchParams(p); if (v === "sum") n.delete("view"); else n.set("view", v); return n; }, { replace: true });
   const fresh = useFreshGl(), { data: status } = useGlStatus(fresh.ready), { chart, error: chartError, refetch: chartAgain } = useChart(), acc = useAccounts();
   const [wf, wt] = lastYear(pick.from, pick.to), scope = { ...(pick.args.company ? { company: pick.args.company } : {}), ...(pick.args.branch ? { branch: pick.args.branch } : {}) };
@@ -36,7 +36,7 @@ export function IncomeStatement() {
   const monthRows = useMemo(() => (view === "month" && is && byMonth.data && chart && sums.data && acc.data ? isMonthRows(is, buildIsMonths(byMonth.data, chart, months, monthCostUnknown(sums.data, acc.data))) : undefined), [view, is, byMonth.data, chart, sums.data, acc.data, months]);
   const rows = useMemo(() => (is ? isRows(is) : undefined), [is]);
   const hasWas = !!rows?.some((r) => r.was !== null);
-  const cols = useMemo(() => statementCols("이번 기간", view === "sum" && hasWas ? "지난해 같은 기간" : null), [view, hasWas]);
+  const cols = useMemo(() => statementCols("당기", view === "sum" && hasWas ? "전기 (지난해 같은 기간)" : null, { split: true, ...(sv.ratio ? { base: is?.blocks.sales.total ?? null, wasBase: is?.blocks.sales.was ?? null } : {}) }), [view, hasWas, sv.ratio, is]);
   const monthCols = useMemo((): BookCol<MonthRow>[] => [
     { key: "label", head: "과목", grow: true, width: "14rem", value: (r) => `${r.no ? `${r.no} ` : ""}${r.code ? `${r.code} ` : ""}${r.label}`, cell: (r) => <LabelCell r={{ ...r, hint: undefined }} /> },
     ...months.map((m, i): BookCol<MonthRow> => ({ key: m, head: `${Number(m.slice(5))}월`, num: true, width: "5.75rem", card: "value", value: (r) => r.m[i] ?? (r.kind === "line" ? 0 : "모름"), cell: (r) => (r.m[i] === null ? <span className="text-muted-foreground">모름</span> : <Money v={r.m[i]} tone="minus" />) })),
@@ -55,6 +55,7 @@ export function IncomeStatement() {
         onExcel={ready ? () => bookExcel(`손익계산서_${pick.companyName}_${pick.from}_${pick.to}`, [view === "month" ? bookSheet("달마다", mTable, top) : bookSheet("손익계산서", table, top), noteSheet]) : undefined}
         onPrint={ready ? () => (view === "month" ? printBook({ ...mTable, ...top, sub: "달마다", notes, landscape: true }) : printBook({ ...table, ...top, notes })) : undefined}>
         <Segmented<View> label="보기" value={view} onChange={setView} options={[{ value: "sum", label: "지난해와" }, { value: "month", label: "달마다" }]} className="max-md:h-11 md:h-9" />
+        {view === "sum" && <RatioToggle on={sv.ratio} set={(on) => sv.set("ratio", on ? "1" : null)} />}
       </BookBar>
       <FreshLine fresh={fresh} ranAt={status?.ran_at} />
       {is && <Headline net={is.steps.net.value} sales={is.blocks.sales.total ?? 0} final={is.final} period={pick.periodText} />}
