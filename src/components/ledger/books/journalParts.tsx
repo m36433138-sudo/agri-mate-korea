@@ -1,22 +1,18 @@
-import { useMemo, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { Note, Warn } from "@/components/accounting/AccParts";
 import { GL_KEY, type GlListResult } from "@/components/books/booksData";
-import { Button } from "@/components/ui/button";
 import { callRpc } from "@/lib/callRpc";
 import type { Chart } from "@/lib/chart";
 import type { GlVoucher } from "@/lib/glAccounts";
-import { buildJournal, SLIP_LABEL, TYPE_LABEL, type CrossCheck, type JVoucher, type SlipKind } from "@/lib/journalViews";
+import { buildJournal, SLIP_LABEL, type CrossCheck, type SlipKind } from "@/lib/journalViews";
 import type { PartnerList } from "@/lib/ledgerBooks";
 import { cn } from "@/lib/utils";
-import { Money, money, type BookPick } from "../frame";
-import { useDrill, voucherAt } from "./parts";
+import { money, type BookPick } from "../frame";
 
 /** 한 번에 읽는 전표 수. 이보다 많으면 기간을 줄이라고 알린다 (반쪽 장부를 다 센 것처럼 보이면 안 된다) */
 export const JOURNAL_MAX = 20000;
-const md = (d: string) => `${d.slice(5, 7)}.${d.slice(8, 10)}`;
 export const ymd = (d: string) => `${d.slice(0, 4)}.${d.slice(5, 7)}.${d.slice(8, 10)}`;
 
 /**
@@ -79,38 +75,3 @@ export function CrossProof({ c, filtered }: { c: CrossCheck; filtered?: boolean 
   );
 }
 export const crossText = (c: CrossCheck) => [c.journal, c.trial, ...(c.general ? [c.general] : [])].map((p) => `${p.label}: 차변 ${money(p.dr, "0")} / 대변 ${money(p.cr, "0")}`).join(", ") + (c.ok ? " (세 장부가 같아요)" : " (달라요)");
-
-/**
- * 아래 분개 칸: 장부에서 고른 줄의 전표를 화면 아래에 분개 모습 그대로 보인다.
- * 손으로 친 전표는 일반전표입력에서 고치고, 전산이 만든 전표는 원래 화면에서 고친다 (여기서는 고치지 않는다).
- */
-export function VoucherBelow({ v, pick, onClose, children }: { v: JVoucher; pick: BookPick; onClose: () => void; children?: ReactNode }) {
-  const { down } = useDrill();
-  return (
-    <section aria-label="고른 전표의 분개" className="rounded-xl border bg-card">
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-2">
-        <p className="min-w-0 flex-1 text-sm font-semibold"><span className="tabular-nums">{ymd(v.d)}</span> <span className="tabular-nums text-muted-foreground">{String(v.no).padStart(5, "0")}</span> <SlipWord kind={v.slip} />전표 <span className="font-normal text-muted-foreground">· {TYPE_LABEL[v.type]} · {v.source}{v.partner ? ` · ${v.partner}` : ""}</span></p>
-        {children}
-        {v.manual && v.origin_id ? <Button asChild size="sm" variant="outline" className="h-9 md:h-8 md:text-[13px]"><Link to={pick.link("entry", { v: v.origin_id })}>전표 고치기</Link></Button>
-          : <Button type="button" size="sm" variant="outline" className="h-9 md:h-8 md:text-[13px]" onClick={() => down(voucherAt(v))}>원본 열기</Button>}
-        <button type="button" aria-label="분개 칸 닫기" onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><X className="h-4 w-4" /></button>
-      </header>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[34rem] text-[13px]">
-          <thead><tr className="border-b text-xs text-muted-foreground"><th className="w-12 px-2 py-1.5 text-left font-medium">구분</th><th className="px-2 py-1.5 text-left font-medium">계정과목</th><th className="px-2 py-1.5 text-left font-medium">거래처</th><th className="px-2 py-1.5 text-left font-medium">적요</th><th className="w-28 px-2 py-1.5 text-right font-medium">차변</th><th className="w-28 px-2 py-1.5 text-right font-medium">대변</th></tr></thead>
-          <tbody>{v.lines.map((l) => (
-            <tr key={l.i} className="border-b last:border-0">
-              <td className="px-2 py-1.5">{l.side === "D" ? "차변" : "대변"}</td>
-              <td className="px-2 py-1.5"><span className="tabular-nums text-muted-foreground">{l.code || "없음"}</span> {l.name}</td>
-              <td className="px-2 py-1.5">{l.partner ?? ""}</td><td className="px-2 py-1.5 text-muted-foreground">{l.memo ?? ""}</td>
-              <td className="px-2 py-1.5 text-right">{l.side === "D" && <Money v={l.amount} zero="0" />}</td><td className="px-2 py-1.5 text-right">{l.side === "C" && <Money v={l.amount} zero="0" />}</td>
-            </tr>
-          ))}</tbody>
-          <tfoot><tr className="bg-primary/[0.06] font-semibold"><td className="px-2 py-1.5" colSpan={4}>합계{v.dr !== v.cr && <span className="ml-2 text-rose-600 dark:text-rose-400">차액 {money(Math.abs(v.dr - v.cr))}</span>}</td><td className="px-2 py-1.5 text-right tabular-nums">{money(v.dr, "0")}</td><td className="px-2 py-1.5 text-right tabular-nums">{money(v.cr, "0")}</td></tr></tfoot>
-        </table>
-      </div>
-      <p className="px-3 py-2 text-xs text-muted-foreground [word-break:keep-all]">{v.manual ? "손으로 친 전표예요. 「전표 고치기」를 누르면 일반전표입력에서 고치거나 지울 수 있어요." : "전산이 기록에서 만든 전표라 여기서는 고치지 못해요. 「원본 열기」로 원래 화면에 가서 고치면 전표도 따라 바뀌어요."}</p>
-    </section>
-  );
-}
-export const mdText = md;

@@ -20,7 +20,7 @@ function slipHtml(f: SlipForm, o: Required<Pick<SlipPrint, "showNo" | "approvers
   const blank = Array.from({ length: Math.max(0, o.perSlip - f.rows.length) }, () => `<tr class="blank"><td>&nbsp;</td><td></td><td></td><td></td>${two ? "<td></td>" : ""}</tr>`).join("");
   const sum = f.total ? (two ? `<td class="n">${money(f.total.dr, "0")}</td><td class="n">${money(f.total.cr, "0")}</td>` : `<td class="n">${money(f.kind === "in" ? f.total.cr : f.total.dr, "0")}</td>`) : `<td class="next"${two ? ' colspan="2"' : ""}>다음 장으로 이어짐</td>`;
   return `<section class="slip ${f.kind}">
-<div class="head"><div class="title"><h1>${spaced(f.title)}</h1><p>${esc(o.company ?? "")}</p></div>
+<div class="head"><div class="title"><h1>${spaced(f.title)}</h1><p>${esc(f.company ?? o.company ?? "")}</p></div>
 <table class="sign"><tr><th rowspan="2" class="v">결<br>재</th>${o.approvers.map((a) => `<th>${esc(a)}</th>`).join("")}</tr><tr>${o.approvers.map(() => "<td></td>").join("")}</tr></table></div>
 <div class="meta"><span>${ymd(f.d)}</span>${o.showNo ? `<span>전표번호 ${String(f.no).padStart(5, "0")}${f.pages > 1 ? ` (${f.page}/${f.pages})` : ""}</span>` : f.pages > 1 ? `<span>${f.page}/${f.pages}</span>` : ""}<span class="grow">${f.partner ? `거래처 ${esc(f.partner)}` : ""}</span></div>
 <table class="lines"><colgroup><col style="width:${two ? 22 : 26}%"><col style="width:${two ? 17 : 20}%"><col><col style="width:${two ? 15 : 20}%">${two ? '<col style="width:15%">' : ""}</colgroup>

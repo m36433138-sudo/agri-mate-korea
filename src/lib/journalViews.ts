@@ -192,7 +192,7 @@ export const lastOfDay = <T extends { d: string }>(rows: T[], i: number) => rows
 
 /* ── 매입매출장 ──────────────────────────────────────────── */
 /** 부가세 칸이 있는 거래 한 줄. gl_trades 의 줄(TradeRow)도 이 모양이다 */
-export type Trade = { id: string; d: string; side: "sale" | "buy" | null; code: string; partner: string | null; bizno: string | null; item: string | null; supply: number; vat: number; total: number; source: string; e?: boolean | null };
+export type Trade = { id: string; d: string; side: "sale" | "buy" | null; code: string; partner: string | null; bizno: string | null; item: string | null; supply: number; vat: number; total: number; source: string; e?: boolean | null; /** 유형 번호를 증빙으로 정했는지. false = 짐작(확인 전) */ sure?: boolean; why?: string };
 export type TradeLine =
   | ({ kind: "line" } & Trade)
   | { kind: "month" | "quarter" | "half" | "cum"; id: string; label: string; n: number; supply: number; vat: number; total: number };
@@ -284,16 +284,16 @@ export function crossCheck(chart: Chart, list: JVoucher[], trial: Pick<Balances,
 
 /* ── 전표 양식 (전표출력) ─────────────────────────────────── */
 export type SlipForm = {
-  kind: SlipKind; title: string; d: string; no: number; partner: string; /** 이어지는 장이면 2, 3 … */ page: number; pages: number;
+  kind: SlipKind; title: string; /** 전표를 끊은 사업자 */ company?: string; d: string; no: number; partner: string; /** 이어지는 장이면 2, 3 … */ page: number; pages: number;
   rows: { account: string; memo: string; dr: number | null; cr: number | null; partner: string }[]; /** 마지막 장에만 합계. 이어지는 장은 null */ total: { dr: number; cr: number } | null;
 };
 /**
  * 전표 한 장의 양식. 입금·출금 전표는 상대 계정만(현금은 제목이 말한다), 대체 전표는 차변·대변을 모두 적는다.
  * 줄이 perSlip 을 넘으면 다음 장으로 잇고 합계는 마지막 장에만 적는다.
  */
-export function slipForms(v: JVoucher, perSlip = 5): SlipForm[] {
+export function slipForms(v: JVoucher, perSlip = 5, company?: string): SlipForm[] {
   const lines = v.slip === "transfer" ? v.lines : v.lines.filter((l) => !l.cash);
   const rows = lines.map((l) => ({ account: `${l.code ? `${l.code} ` : ""}${l.name}`, memo: l.memo ?? "", partner: l.partner ?? "", dr: l.side === "D" ? l.amount : null, cr: l.side === "C" ? l.amount : null }));
   const pages = Math.max(1, Math.ceil(rows.length / perSlip)), total = { dr: sum(lines, (l) => (l.side === "D" ? l.amount : 0)), cr: sum(lines, (l) => (l.side === "C" ? l.amount : 0)) };
-  return Array.from({ length: pages }, (_, p) => ({ kind: v.slip, title: `${SLIP_LABEL[v.slip]}전표`, d: v.d, no: v.no, partner: v.partner ?? "", page: p + 1, pages, rows: rows.slice(p * perSlip, (p + 1) * perSlip), total: p === pages - 1 ? total : null }));
+  return Array.from({ length: pages }, (_, p) => ({ kind: v.slip, company, title: `${SLIP_LABEL[v.slip]}전표`, d: v.d, no: v.no, partner: v.partner ?? "", page: p + 1, pages, rows: rows.slice(p * perSlip, (p + 1) * perSlip), total: p === pages - 1 ? total : null }));
 }
