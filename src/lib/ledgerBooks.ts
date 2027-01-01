@@ -116,19 +116,19 @@ export type PartnerOpenings = {
 export type FundDaily = {
   on: string;
   accounts: { id: string; name: string; bank: string | null; masked: string | null; company_id: string | null; company: string | null; prev: number | null; in: number; out: number; bal: number | null; last_on: string | null; gaps: number }[];
-  /** 현금 출납부, 지점마다 */ cash: { branch: string; prev: number; in: number; out: number; bal: number }[] | null;
+  /** 현금 출납부, 쓰는 지점만 (기준 잔액을 넣었거나 줄이 있는 지점; 안 쓰면 줄이 없다) */ cash: { branch: string; prev: number; in: number; out: number; bal: number }[] | null;
   /** 남은 어음 (세무·마감 권한) */ bills: { id: string; branch: string; due_on: string | null; left: number; late: boolean }[] | null;
   /** 대출 잔액 */ loans: { id: string; name: string; company_id: string | null; bal: number; maturity: string | null }[] | null;
   /** 그날 들고 난 줄 (통장 + 현금). 급여 줄은 급여 권한이 없으면 빠지고 hidden_payroll 로 센다 */
   moves: { src: "bank" | "cash"; at: string | null; account: string; dir: "in" | "out"; amount: number; party: string | null; memo: string | null; sorted: boolean }[];
   hidden_payroll: number;
-  /** 앞으로 7일 나갈 돈과 들어올 돈 (fund_outlook 과 같은 줄) */ next7: FundFlow[];
+  /** 기준일부터 7일 나갈 돈과 들어올 돈 (fund_outlook 과 같은 줄). 기준일 것도 들고, 기한이 지났는데 안 끝난 것은 late = true 로 함께 온다 */ next7: FundFlow[];
   missing: string[];
 };
 /** 자금 줄. src: plan = 손으로 적은 계획, 나머지는 전산이 아는 것(약속·업체 결제일·어음·정산 현금·대출 이자·만기). 급여는 넣지 않는다 */
 export type FundSrc = "plan" | "promise" | "vendor" | "bill" | "settle" | "loan_interest" | "loan_due";
-export type FundFlow = { on: string; dir: "in" | "out"; amount: number; title: string; src: FundSrc; id: string | null; grp: string | null; company_id: string | null; done: boolean; /** 전산이 아는 줄을 여는 화면 주소 */ url?: string | null };
-/** fund_outlook(p_from, p_to): 날짜별 줄 (180일까지). bal = 오늘 통장 잔액 합(권한 없으면 null), bal_on = 그 잔액의 기준일. missing = 권한이 없어 빠진 출처 */
+export type FundFlow = { on: string; dir: "in" | "out"; amount: number; title: string; src: FundSrc; id: string | null; grp: string | null; company_id: string | null; done: boolean; /** 전산이 아는 줄을 여는 화면 주소 (손으로 적은 계획은 null) */ url: string | null; /** 기한이 오늘보다 앞인데 안 끝난 것 */ late: boolean };
+/** fund_outlook(p_from, p_to): 날짜별 줄 (180일까지). bal = 오늘 통장 잔액 합, cash = 현금 출납부를 쓰는 지점의 합(쓰는 지점이 없으면 null), bal_on = 그 잔액의 기준일. missing = 권한이 없어 빠진 출처 */
 export type FundOutlook = { from: string; to: string; today: string; bal: number | null; cash: number | null; rows: FundFlow[]; missing: string[] };
 /** fund_plan_list(p {from?, to?, done?}) / fund_plan_save(p FundPlanSave) / fund_plan_delete(p {id, rev}). repeat monthly = 같은 날짜로 달마다 (until 까지, 비우면 1년) */
 export type FundPlan = { id: string; rev: number; on: string; dir: "in" | "out"; amount: number; title: string; grp: string | null; company_id: string | null; repeat: "none" | "monthly"; until: string | null; done: boolean; memo: string | null; created_by_name: string | null; updated_at: string };
