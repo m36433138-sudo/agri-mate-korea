@@ -700,7 +700,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
 $$;
 CREATE OR REPLACE FUNCTION public._fund_flow_json(p_from date, p_to date) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
-  SELECT coalesce(jsonb_agg(jsonb_build_object('on', f.on_day, 'dir', f.dir, 'amount', f.amount, 'title', f.title, 'src', f.src, 'id', f.id, 'grp', f.grp, 'company_id', f.company_id, 'done', f.done, 'url', f.url) ORDER BY f.on_day, f.src, f.title, f.amount), '[]'::jsonb)
+  SELECT coalesce(jsonb_agg(jsonb_build_object('on', f.on_day, 'dir', f.dir, 'amount', f.amount, 'title', f.title, 'src', f.src, 'id', f.id, 'grp', f.grp, 'company_id', f.company_id, 'done', f.done, 'url', f.url,
+           'late', f.on_day < (now() AT TIME ZONE 'Asia/Seoul')::date AND NOT f.done) ORDER BY f.on_day, f.src, f.title, f.amount), '[]'::jsonb)
     FROM public._fund_flows(p_from, p_to) f
 $$;
 
@@ -717,7 +718,8 @@ BEGIN
           'prev', CASE WHEN a.opening_date <= _on THEN coalesce(y.balance, a.opening_balance) END, 'in', a.day_in, 'out', a.day_out, 'bal', CASE WHEN a.opening_date <= _on THEN a.balance END,
           'last_on', (a.last_tx_at AT TIME ZONE 'Asia/Seoul')::date, 'gaps', a.gap_count) ORDER BY a.sort_order, a.nickname)
         FROM public.bank_account_balances(_on) a LEFT JOIN public.bank_account_balances(_on - 1) y ON y.id = a.id AND y.opening_date <= _on - 1 WHERE a.is_active OR a.day_in <> 0 OR a.day_out <> 0 OR a.balance <> 0), '[]'::jsonb),
-    'cash', (SELECT coalesce(jsonb_agg(jsonb_build_object('branch', c.branch, 'prev', c.before_balance, 'in', c.period_in, 'out', c.period_out, 'bal', c.before_balance + c.period_in - c.period_out)), '[]'::jsonb) FROM public.cash_book_summary(_on, _on) c),
+    'cash', (SELECT coalesce(jsonb_agg(jsonb_build_object('branch', c.branch, 'prev', c.before_balance, 'in', c.period_in, 'out', c.period_out, 'bal', c.before_balance + c.period_in - c.period_out)), '[]'::jsonb) FROM public.cash_book_summary(_on, _on) c
+              WHERE c.opening_date IS NOT NULL OR c.balance <> 0 OR c.period_in <> 0 OR c.period_out <> 0), -- 현금 출납부를 쓰지 않는 지점은 0 이 아니라 줄이 없다
     'bills', CASE WHEN _acc THEN (SELECT coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'branch', b.branch, 'due_on', b.due_on, 'left', b.remaining, 'late', b.due_on < _on) ORDER BY b.due_on NULLS LAST, b.id), '[]'::jsonb) FROM public._yanmar_open_bills() b) END,
     'loans', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'name', coalesce(nullif(btrim(n.nickname), ''), n.lender || ' ' || n.loan_kind), 'company_id', n.company_id, 'bal', n.balance, 'maturity', n.maturity_date) ORDER BY n.maturity_date, n.id), '[]'::jsonb)
                 FROM public.loans n WHERE n.status = 'active'),
@@ -729,7 +731,7 @@ BEGIN
         SELECT 2, NULL, e.seq_no, jsonb_build_object('src', 'cash', 'at', NULL, 'account', '현금 ' || e.branch, 'dir', e.direction, 'amount', e.amount, 'party', e.counterparty, 'memo', e.description, 'sorted', true)
           FROM public.cash_book_entries e WHERE e.entry_date = _on) m), '[]'::jsonb),
     'hidden_payroll', CASE WHEN _sees THEN 0 ELSE (SELECT count(*) FROM public.bank_transactions t WHERE t.tx_date = _on AND t.match_kinds @> ARRAY['payroll']) END,
-    'next7', public._fund_flow_json(_on + 1, _on + 7),
+    'next7', public._fund_flow_json(_on, _on + 7), -- 기준일 것부터. 기한이 지났는데 안 끝난 것은 late 로 함께 (기간이 오늘을 품을 때)
     'missing', public._fund_missing()) INTO _out;
   RETURN _out;
 END $$;
@@ -743,7 +745,7 @@ BEGIN
   IF p_from IS NULL OR p_to IS NULL OR p_to < p_from OR p_to - p_from > 180 THEN RAISE EXCEPTION '기간을 확인해 주세요(180일까지)'; END IF;
   RETURN jsonb_build_object('from', p_from, 'to', p_to, 'today', _t,
     'bal', (SELECT sum(a.balance)::bigint FROM public.bank_account_balances(_t) a WHERE a.is_active AND a.opening_date <= _t),
-    'cash', (SELECT sum(c.balance)::bigint FROM public.cash_book_summary(_t, _t) c),
+    'cash', (SELECT sum(c.balance)::bigint FROM public.cash_book_summary(_t, _t) c WHERE c.opening_date IS NOT NULL OR c.balance <> 0),
     'rows', public._fund_flow_json(p_from, p_to), 'missing', public._fund_missing());
 END $$;
 

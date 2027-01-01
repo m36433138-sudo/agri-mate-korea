@@ -3,9 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { callRpc } from "@/lib/callRpc";
+import { PARTNER_KIND } from "@/lib/ledgerBooks";
 import { findAccounts, type Chart, type ChartAccount } from "@/lib/chart";
 import { cn } from "@/lib/utils";
+import { fetchPartners } from "./bookData";
 import { parseCodeRange, type CodeRange } from "./codeRange";
 import { findPartners } from "./PartnerPick";
 import { Kbd } from "./shortcuts";
@@ -28,16 +29,13 @@ export type CodeHelpProps = {
   onRange?: (range: CodeRange, items: CodeItem[]) => void;
 };
 
-const KIND: Record<string, string> = { customer: "고객", vendor: "업체", bank: "금융기관", card: "카드", etc: "기타" };
-type PartnerRow = { code: number | null; name: string; kind: string | null; bizno?: string | null };
-/** 거래처 목록: gl_partner_list (0166). 그 함수가 아직 없으면 고객·업체 이름 찾기로 (코드 없이) */
+/** 거래처 목록: gl_partner_list (코드·이름·사업자번호로 찾기, 구간). 코드를 아직 매기지 않았거나 목록에 없으면 고객·업체 이름 찾기도 함께 (코드 없이) */
 async function partnerList(q: string, range: CodeRange | null): Promise<CodeItem[]> {
-  try {
-    const r = await callRpc<{ rows: PartnerRow[] }>("gl_partner_list", { p: { q: range ? "" : q, limit: 200, ...(range ? { range: [Number(range.from || 0), Number(range.to || 99999)] } : {}) } });
-    return (r?.rows ?? []).map((x) => ({ code: x.code === null ? "" : String(x.code), name: x.name, sub: x.kind ? KIND[x.kind] ?? x.kind : undefined, bizno: x.bizno }));
-  } catch {
-    return (await findPartners(q)).map((h) => ({ code: "", name: h.name, sub: KIND[h.kind] }));
-  }
+  const r = await fetchPartners({ q: range ? undefined : q || undefined, active: true, limit: 300, ...(range ? { range: [range.from ? Number(range.from) : null, range.to ? Number(range.to) : null] as [number | null, number | null] } : {}) });
+  const coded: CodeItem[] = r.rows.map((x) => ({ code: String(x.code), name: x.name, sub: PARTNER_KIND[x.kind], bizno: x.bizno }));
+  if (range || !q || coded.length >= 8) return coded;
+  const seen = new Set(coded.map((c) => c.name));
+  return [...coded, ...(await findPartners(q)).filter((h) => !seen.has(h.name)).map((h) => ({ code: "", name: h.name, sub: PARTNER_KIND[h.kind] }))];
 }
 
 /**
@@ -62,7 +60,11 @@ export function CodeHelp({ open, onOpenChange, kind, chart, filter, query = "", 
   useEffect(() => { list.current?.querySelector(`[data-at="${at}"]`)?.scrollIntoView?.({ block: "nearest" }); }, [at]);
   const span = anchor === null ? null : [Math.min(anchor, at), Math.max(anchor, at)] as const;
   const close = () => onOpenChange(false);
-  const pick = (i: number) => { const it = items[i]; if (!it) return; if (onPick) { onPick(it); close(); } else if (onRange) { onRange({ from: it.code, to: it.code }, [it]); close(); } };
+  const pick = (i: number) => {
+    const it = items[i];
+    // 목록에 없는 거래처는 친 이름 그대로 (은행, 세무서처럼 등록하지 않은 곳)
+    if (!it) { if (kind === "partner" && onPick && term && !partners.isFetching) { onPick({ code: "", name: term }); close(); } return; } if (onPick) { onPick(it); close(); } else if (onRange) { onRange({ from: it.code, to: it.code }, [it]); close(); }
+  };
   const putRange = () => {
     if (!onRange) return;
     if (typed && !span) { onRange(typed, items); close(); return; }
@@ -73,7 +75,7 @@ export function CodeHelp({ open, onOpenChange, kind, chart, filter, query = "", 
   const name = kind === "account" ? "계정과목" : "거래처";
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[min(40rem,88dvh)] w-[calc(100vw-1rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg" onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).querySelector<HTMLInputElement>("input")?.focus(); }}>
+      <DialogContent className="flex max-h-[min(40rem,88dvh)] w-[calc(100vw-1rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg" onOpenAutoFocus={(e) => { e.preventDefault(); const el = (e.currentTarget as HTMLElement).querySelector<HTMLInputElement>("input"); el?.focus(); el?.select(); }}>
         <DialogHeader className="border-b px-4 py-3 text-left"><DialogTitle className="text-base">{name} 코드도움</DialogTitle>
           <DialogDescription className="text-xs">{onRange ? "처음 줄을 누르고 Shift 를 누른 채 끝 줄을 누르면 구간이 골라져요. 「102~110」 처럼 쳐도 돼요." : "번호나 이름 두 글자를 치고, 위아래 화살표로 옮겨 Enter 로 골라요."}</DialogDescription></DialogHeader>
         <div className="relative border-b">
@@ -96,7 +98,7 @@ export function CodeHelp({ open, onOpenChange, kind, chart, filter, query = "", 
               <span className="px-2 font-medium tabular-nums">{it.code || <span className="font-normal text-muted-foreground">없음</span>}</span><span className="min-w-0 truncate px-2">{it.name}{it.bizno && <span className="ml-2 text-xs text-muted-foreground tabular-nums">{it.bizno}</span>}</span><span className="truncate px-2 text-xs text-muted-foreground">{it.sub}</span>
             </div>
           ); })}
-          {!items.length && <p className="px-4 py-8 text-center text-[13px] text-muted-foreground [word-break:keep-all]">{kind === "partner" && partners.isFetching ? "찾는 중이에요" : kind === "partner" && !term ? "거래처 이름이나 코드를 쳐 주세요." : kind === "account" ? "맞는 계정이 없어요. 계정과목 메뉴에서 더할 수 있어요." : "맞는 거래처가 없어요. 이름을 그대로 적어도 돼요."}</p>}
+          {!items.length && <p className="px-4 py-8 text-center text-[13px] text-muted-foreground [word-break:keep-all]">{kind === "partner" && partners.isFetching ? "찾는 중이에요" : kind === "partner" && !term ? "거래처 이름이나 코드를 쳐 주세요." : kind === "account" ? "맞는 계정이 없어요. 계정과목 메뉴에서 더할 수 있어요." : "맞는 거래처가 없어요. Enter 를 치면 적은 이름 그대로 들어가요."}</p>}
         </div>
         <div className="flex items-center gap-3 border-t px-4 py-2 text-xs text-muted-foreground">
           <span className="hidden items-center gap-1 md:flex"><Kbd>↑↓</Kbd>옮기기</span><span className="hidden items-center gap-1 md:flex"><Kbd>Enter</Kbd>고르기</span>{onRange && <span className="hidden items-center gap-1 md:flex"><Kbd>Shift</Kbd>구간</span>}

@@ -70,7 +70,7 @@ export function BookBar({ pick, period = "range", company = true, branch = true,
 
   const noCompany = !!needCompany && (!pick.company || pick.company === "none");
   const companies = [...(needCompany ? [] : [{ value: "", label: "모든 사업자" }]), ...pick.companies.map((c) => ({ value: c.id, label: c.name })), ...(unknownCompany && !needCompany ? [{ value: "none", label: "모르는 것" }] : [])];
-  const companyBox = company && <Choose label={needCompany ? "사업자 고르기" : "사업자"} value={noCompany ? "" : pick.company} onChange={(v) => pick.set({ company: v })} options={companies} invalid={noCompany} className={cn("md:w-40", noCompany && "[&>span]:after:content-none")} />;
+  const companyBox = company && <Choose label={needCompany ? "사업자 고르기" : "사업자"} value={noCompany ? "" : pick.company} onChange={(v) => pick.set({ company: v })} options={companies} invalid={noCompany} className={cn("md:w-36", noCompany && "[&>span]:after:content-none")} />;
   const branchBox = branch && <Choose label="지점" value={pick.branch} onChange={(v) => pick.set({ branch: v })} options={BRANCH_OPTIONS} className="md:w-[7.25rem]" />;
   const kindBox = range && <Choose label="기간" value={pick.period} onChange={(v) => { if (v && v !== "custom") pick.setPeriod(v as Exclude<PeriodKind, "custom">); }} options={PERIOD_KINDS.map((k) => ({ value: k, label: PERIOD_LABEL[k] }))} className="md:w-[6.5rem]" />;
   const step = (n: number, label: string, Icon: typeof ChevronLeft) => <Button type="button" variant="outline" size="icon" aria-label={label} title={`${label} (${n < 0 ? "[" : "]"})`} className="h-11 w-11 shrink-0 rounded-xl bg-card md:h-9 md:w-8 md:rounded-[8px]" onClick={() => pick.shift(n)}><Icon className="h-4 w-4" /></Button>;
@@ -79,7 +79,7 @@ export function BookBar({ pick, period = "range", company = true, branch = true,
   const tilde = <span className="text-muted-foreground" aria-hidden>~</span>;
   const dayBox = period === "day" && <label className="flex min-w-0 items-center gap-2 text-[13px] text-muted-foreground"><span className="shrink-0">기준일</span><DateBox label="기준일" value={pick.to} onChange={(v) => pick.set({ from: `${v.slice(0, 4)}-01-01`, to: v })} /></label>;
   const searchBox = search && (
-    <div className="relative min-w-0 flex-1 md:min-w-44 md:max-w-64">
+    <div className="relative min-w-0 flex-1 md:min-w-36 md:max-w-64">
       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground md:left-2.5 md:h-3.5 md:w-3.5" />
       <input ref={find} type="search" aria-label="찾기" autoComplete="off" value={search.value} placeholder={search.placeholder} onChange={(e) => search.onChange(e.target.value)}
         onKeyDown={(e) => { if (e.key === "ArrowDown" || (e.key === "Enter" && !e.nativeEvent.isComposing)) { e.preventDefault(); toTable(); } else if (e.key === "Escape" && search.value) { e.preventDefault(); search.onChange(""); } }}
@@ -140,7 +140,7 @@ export function BookBar({ pick, period = "range", company = true, branch = true,
         </div>
         {detail && more && <div className="flex w-full flex-wrap items-center gap-2 border-t pt-2" role="group" aria-label="상세검색">{detail}</div>}
       </div>
-      <KeyHint items={hints} className="justify-end px-1" />
+      {slots.keys ? createPortal(<KeyHint items={hints} className="flex-nowrap justify-end" />, slots.keys) : <KeyHint items={hints} className="justify-end px-1" />}
     </div>
   );
 }
