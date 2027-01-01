@@ -166,6 +166,18 @@ export function partnerLines(rows: BalanceRow[], cls: AccClass, opt: { q?: strin
   return { lines, total, all: all.length };
 }
 
+/** 총괄잔액의 왼쪽: 줄이 있는 거래처 이름 (가나다 순, 거래처 안 적힌 줄은 맨 뒤). rows = gl_balances(by: partner) 의 모든 계정 줄 */
+export function partnerNames(rows: BalanceRow[], q = ""): { p: string | null; name: string }[] {
+  const t = q.replace(/\s/g, "").toLowerCase(), seen = new Set<string>();
+  for (const r of rows) seen.add(r.p?.trim() || "");
+  return [...seen].map((p) => ({ p: p || null, name: p || NO_PARTNER })).filter((x) => !t || x.name.replace(/\s/g, "").toLowerCase().includes(t))
+    .sort((a, b) => (a.p === null ? 1 : b.p === null ? -1 : a.name.localeCompare(b.name, "ko")));
+}
+/** 총괄잔액의 오른쪽: 한 거래처의 계정마다 한 줄 (번호 순). only = 볼 계정 번호를 거르는 함수 */
+export function partnerAccounts(chart: Chart, rows: BalanceRow[], p: string | null, only?: (code: string) => boolean): AccLine[] {
+  return byAccount(chart, rows.filter((r) => (r.p?.trim() || null) === p)).filter((a) => (a.open || a.dr || a.cr) && (!only || only(a.code)));
+}
+
 /* ── 일계표 · 월계표 ─────────────────────────────────────── */
 export type PeriodAccount = { code: string; name: string; cls: AccClass; dr: number; cr: number; keys: string[] };
 export type PeriodLine = { t: string; dr: number; cr: number; /** 그날(달) 차변 합 = 대변 합 */ ok: boolean; accounts: PeriodAccount[] };

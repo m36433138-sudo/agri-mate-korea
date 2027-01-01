@@ -5,6 +5,7 @@
  */
 import { BANK_ACCOUNT_DEFAULTS } from "./bankVouchers";
 import { groupFor, STANDARD_NAMES, type AccGroup } from "./chartBase";
+import { vatType } from "./vatTypes";
 import { ACCOUNT_DEFAULTS, expenseKey, isUnsureAccount, type AccountDef, type AccountMap, type AccountOverride, type Side, type Voucher } from "./douzoneExport";
 
 /** 손익 묶음. null 이면 재산·빚·돈 (손익에 안 든다) */
@@ -98,7 +99,7 @@ export function toVouchers(rows: GlVoucher[], accounts: AccountMap): Voucher[] {
     const no = (seq.get(r.d) ?? 0) + 1; seq.set(r.d, no);
     return {
       date: r.d, no, source: r.source as Voucher["source"], partner: r.partner ?? "", bizno: r.bizno ?? "", memo: r.memo ?? "", flags: r.flags, book: null,
-      vat: r.vat ? { ...r.vat, name: VAT_NAME[r.vat.code] ?? "" } : null,
+      vat: r.vat ? { ...r.vat, name: VAT_NAME[r.vat.code] ?? vatType(r.vat.code)?.name ?? "" } : null, // 손 전표는 14 건별·17 카과·54 불공 같은 유형도 쓴다
       lines: r.lines.map((l) => { const acc = lineAccount(l.k, accounts); return { side: (l.s === "D" ? "차변" : "대변") as Side, key: acc.key, amount: l.a, code: acc.code, account: acc.name }; }),
     };
   });

@@ -58,11 +58,26 @@ export const ACCOUNTING_SECTIONS: SectionGroup[] = [
 ];
 
 /** 회계 (/books) */
+/** 회계 장부(/books)의 메뉴. 이름은 회계 프로그램에서 흔히 쓰는 메뉴 이름 그대로, ?tab= 값은 바꾸지 않는다. 전체메뉴(src/lib/booksMenu.ts)도 이것을 쓴다 */
 export const BOOKS_SECTIONS: SectionGroup[] = [
-  { id: "voucher", label: "전표", tabs: [{ value: "entry", label: "전표 입력", also: "일반전표 분개 직접 입력 대체전표" }, { value: "approve", label: "승인", also: "전표 결재 승인 기다림" }] },
-  { id: "book", label: "장부", tabs: [{ value: "account", label: "계정별 원장", also: "계정 원장 보통예금 현금출납" }, { value: "partner", label: "거래처별 원장", also: "거래처 원장 외상 잔액" }, { value: "day", label: "일계표", also: "월계표 하루 합계" }, { value: "trial", label: "시산표", also: "합계잔액시산표" }] },
-  { id: "statement", label: "재무제표", tabs: [{ value: "bs", label: "재무상태표", also: "대차대조표 자산 부채 자본" }, { value: "is", label: "손익계산서", also: "당기순이익 영업이익" }] },
-  { id: "base", label: "기초 설정", tabs: [{ value: "opening", label: "기초 잔액", also: "이월 잔액 전기 시산표" }, { value: "chart", label: "계정과목", also: "계정 번호 계정코드" }] },
+  { id: "voucher", label: "전표", tabs: [
+    { value: "entry", label: "일반전표입력", also: "전표 입력 일반전표 분개 직접 입력 대체전표 출금 입금" }, { value: "trade", label: "매입매출전표입력", also: "매입매출 부가세 전표 세금계산서 과세 유형" },
+    { value: "approve", label: "승인", also: "전표 결재 승인 기다림" }, { value: "slips", label: "전표출력", also: "전표 인쇄 입금전표 출금전표 대체전표" }] },
+  { id: "book", label: "주요장부", tabs: [
+    { value: "journal", label: "분개장", also: "분개 날짜순 전표 목록" }, { value: "day", label: "일월계표", also: "일계표 월계표 하루 합계" }, { value: "general", label: "총계정원장", also: "총계정 원장 월별 일별" },
+    { value: "cash", label: "현금출납장", also: "현금 출납 전일이월" }, { value: "account", label: "계정별원장", also: "계정별 원장 계정 원장 보통예금" }, { value: "partner", label: "거래처원장", also: "거래처별 원장 외상 잔액" },
+    { value: "tradebook", label: "매입매출장", also: "매입장 매출장 유형별 부가세" }] },
+  { id: "statement", label: "결산", tabs: [
+    { value: "closing", label: "결산자료입력", also: "결산 기말 정리 감가상각 대손" }, { value: "trial", label: "합계잔액시산표", also: "시산표" }, { value: "bs", label: "재무상태표", also: "대차대조표 자산 부채 자본" },
+    { value: "is", label: "손익계산서", also: "당기순이익 영업이익" }, { value: "period", label: "기간별손익", also: "기간별 손익 월별 분기별 비교" }] },
+  { id: "vat", label: "부가세", tabs: [
+    { value: "vatform", label: "부가세신고서", also: "부가가치세 신고서 일반과세자 예상" }, { value: "taxsum", label: "세금계산서합계표", also: "매출처별 매입처별 합계표" },
+    { value: "cardsum", label: "카드·현금영수증 명세", also: "신용카드 매출전표 수령명세서 현금영수증" }, { value: "nodeduct", label: "공제 못 받는 매입세액", also: "공제받지 못할 매입세액 불공제" }] },
+  { id: "fund", label: "자금", tabs: [
+    { value: "fund", label: "일일자금명세", also: "경리일보 자금 일보 통장 잔액" }, { value: "plan", label: "자금계획", also: "자금 계획 들어올 돈 나갈 돈 예상" }, { value: "deposits", label: "예적금·차입금·어음", also: "예금 적금 대출 차입금 어음 현황" }] },
+  { id: "base", label: "기초정보", tabs: [
+    { value: "opening", label: "전기이월", also: "기초 잔액 이월 잔액 전기 시산표 전기분 재무상태표" }, { value: "popening", label: "거래처별 초기이월", also: "거래처 초기이월 외상 기초" },
+    { value: "partners", label: "거래처 코드", also: "거래처등록 거래처 번호" }, { value: "chart", label: "계정과목", also: "계정 번호 계정코드 계정과목및적요" }] },
 ];
 
 export const PAYROLL_SECTIONS: SectionGroup[] = [

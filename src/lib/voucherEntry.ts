@@ -329,9 +329,9 @@ export const ENTRY_KEYS: { keys: string; does: string }[] = [
   { keys: "금액 뒤에 +", does: "000 을 붙여요 (1200+ 는 1,200,000)" },
   { keys: "구분 칸에서 3, 4", does: "3 차변, 4 대변 (차, 대 글자나 스페이스도 돼요)" },
   { keys: "↑↓", does: "윗줄, 아랫줄의 같은 칸" },
-  { keys: "Ctrl+I", does: "아래에 줄 넣기" },
+  { keys: "Ctrl+Insert", does: "아래에 줄 넣기 (Ctrl+I 도 돼요)" },
   { keys: "Ctrl+D", does: "지금 줄을 아래에 복사" },
-  { keys: "Ctrl+Backspace", does: "지금 줄 지우기" },
+  { keys: "Ctrl+Delete", does: "지금 줄 지우기 (Ctrl+Backspace 도 돼요)" },
   { keys: "Ctrl+S", does: "쓰는 중으로 저장" },
   { keys: "Ctrl+Enter", does: "승인 올리기" },
   { keys: "Ctrl+Shift+Enter", does: "바로 승인 (관리자)" },
@@ -342,7 +342,7 @@ export function keyAct(e: { key: string; ctrlKey?: boolean; metaKey?: boolean; s
   const mod = !!(e.ctrlKey || e.metaKey), k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (e.altKey) return null;
   if (mod && k === "Enter") return e.shiftKey ? "approve" : "submit";
-  if (mod && !e.shiftKey) return k === "s" || k === "ㄴ" ? "draft" : k === "d" || k === "ㅇ" ? "copy" : k === "i" || k === "ㅑ" ? "insert" : k === "Backspace" ? "remove" : null;
+  if (mod && !e.shiftKey) return k === "s" || k === "ㄴ" ? "draft" : k === "d" || k === "ㅇ" ? "copy" : k === "i" || k === "ㅑ" || k === "Insert" ? "insert" : k === "Backspace" || k === "Delete" ? "remove" : null;
   if (mod || e.shiftKey) return null;
   return k === "F8" ? "fill" : k === "ArrowUp" ? "up" : k === "ArrowDown" ? "down" : null;
 }
