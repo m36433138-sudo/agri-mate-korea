@@ -103,11 +103,11 @@ export function OpeningBoard() {
               </div>
             </Step>
 
-            <Step n={2} title="계정마다 잔액 넣기" sub="자산은 보통 차변, 부채와 자본은 대변에 적어요. 외상은 거래처를 적으면 거래처별 원장에도 나와요(안 적어도 돼요)."
+            <Step n={2} title="계정마다 잔액 넣기" sub="자산은 보통 차변, 부채와 자본은 대변에 적어요. 외상은 거래처를 적으면 거래처별 원장에도 나와요(안 적어도 돼요). 거래처는 여기에 적거나 「거래처별 초기이월」에서 나누거나 한 곳에서만 해요. 대손충당금과 감가상각누계액은 빼기로 적지 않고 대변에 적어요."
               action={canWrite && <Button type="button" variant="outline" className="h-11 gap-1.5 rounded-xl md:h-9 md:rounded-lg md:text-[13px]" onClick={() => setImporting(true)}><ClipboardPaste className="h-4 w-4" />시산표 읽어 오기</Button>}>
               <div role="table" aria-label="기초 잔액 줄" className="overflow-hidden rounded-xl border bg-card">
                 <div role="row" className="hidden grid-cols-[2.25rem_minmax(0,1.4fr)_minmax(0,1fr)_9rem_9rem_2.5rem] border-b bg-muted text-xs font-semibold text-muted-foreground md:grid">
-                  {["", "계정과목", "거래처 (선택)", "차변", "대변", ""].map((h, i) => <span key={i} role="columnheader" className={cn("flex h-9 items-center px-2.5", i > 2 && i < 5 && "justify-end")}>{h}</span>)}
+                  {["", "Code / 계정과목", "거래처 (선택)", "차변", "대변", ""].map((h, i) => <span key={i} role="columnheader" className={cn("flex h-9 items-center px-2.5", i > 2 && i < 5 && "justify-end")}>{h}</span>)}
                 </div>
                 {rows.map((r, i) => (
                   <div key={r.id} role="row" className={cn("grid grid-cols-2 gap-2 border-b p-3 last:border-b-0 md:grid-cols-[2.25rem_minmax(0,1.4fr)_minmax(0,1fr)_9rem_9rem_2.5rem] md:gap-0 md:p-0", bad.has(i) && "bg-rose-500/[0.06]")}>
@@ -120,6 +120,13 @@ export function OpeningBoard() {
                   </div>
                 ))}
                 {!rows.length && <p className="px-4 py-8 text-center text-sm text-muted-foreground">줄이 없어요. 「줄 더하기」나 「시산표 읽어 오기」로 채워 주세요.</p>}
+                {rows.length > 0 && (
+                  <div role="row" aria-label="합계와 차액" className="grid grid-cols-2 gap-x-2 border-t bg-primary/5 px-3 py-2 text-sm font-semibold tabular-nums md:grid-cols-[2.25rem_minmax(0,1.4fr)_minmax(0,1fr)_9rem_9rem_2.5rem] md:px-0 md:py-0">
+                    <span className="hidden md:block" /><span className="col-span-2 flex items-center md:col-span-2 md:h-9 md:px-2.5">합계{totals.diff !== 0 && <span className="ml-3 font-medium text-rose-700 dark:text-rose-300">차액 <Money v={Math.abs(totals.diff)} /></span>}{totals.diff === 0 && totals.n > 0 && <span className="ml-3 font-medium text-emerald-700 dark:text-emerald-400">차액 없음</span>}</span>
+                    <span className="flex items-center justify-between md:h-9 md:justify-end md:border-l md:px-2.5"><span className="text-xs font-normal text-muted-foreground md:hidden">차변</span><Money v={totals.dr} /></span>
+                    <span className="flex items-center justify-between md:h-9 md:justify-end md:border-l md:px-2.5"><span className="text-xs font-normal text-muted-foreground md:hidden">대변</span><Money v={totals.cr} /></span>
+                  </div>
+                )}
               </div>
               {canWrite && <Button type="button" variant="outline" className="h-11 w-full gap-1.5 rounded-xl md:h-9 md:w-auto md:rounded-lg md:text-[13px]" onClick={addRow}><Plus className="h-4 w-4" />줄 더하기</Button>}
             </Step>

@@ -38,7 +38,7 @@ export function PartnersBoard() {
   ], []);
   const table = { cols, rows: rows ?? [] }, top = { title: `거래처 코드 (${PARTNER_TABS.find((t) => t.value === tab)!.label})`, company: "", period: "" };
   const run = async () => { try { const r = await sync.mutateAsync({}); toast.success(r.added ? `${r.added}곳에 코드를 붙였어요.` : "코드가 없는 거래처가 없어요."); } catch (e) { toast.error((e as Error).message); } };
-  const detail = at !== null && <Detail key={at} partner={cur} tab={tab} canWrite={canWrite} company={pick.company && pick.company !== "none" ? pick.company : ""} nameOf={(k) => { const a = chart?.accountOf(k); return a ? `${a.code} ${a.name}` : k; }} onDone={(code) => setAt(code)} onClose={() => setAt(null)} />;
+  const detail = at !== null && (at === NEW || !!cur) && <Detail key={at} partner={cur} tab={tab} canWrite={canWrite} company={pick.company && pick.company !== "none" ? pick.company : ""} nameOf={(k) => { const a = chart?.accountOf(k); return a ? `${a.code} ${a.name}` : k; }} onDone={(code) => setAt(code)} onClose={() => setAt(null)} />;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">

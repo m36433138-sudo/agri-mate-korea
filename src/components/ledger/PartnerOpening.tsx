@@ -46,7 +46,7 @@ export function PartnerOpening() {
   const cols: BookCol<PoAccount>[] = [
     { key: "code", head: "Code", width: "4.25rem", align: "center", value: (a) => a.code, className: "tabular-nums" },
     { key: "name", head: "계정과목", grow: true, value: (a) => a.name, cell: (a) => <>{a.name}{a.locked && <span className="ml-1.5 text-[11px] text-muted-foreground">기초 잔액에서 나눔</span>}</> },
-    { key: "amt", head: "금액", num: true, width: "8.5rem", card: "main", value: (a) => Math.abs(a.opening), foot: null },
+    { key: "amt", head: "금액", num: true, width: "8.5rem", card: "main", value: (a) => Math.abs(a.opening) },
     { key: "gap", head: "차액", num: true, width: "7.5rem", card: "value", value: (a) => (a.locked || !a.n ? "" : Math.abs(a.gap)), cell: (a) => (a.locked || !a.n ? null : a.gap === 0 ? <span className="text-emerald-700 dark:text-emerald-400">맞아요</span> : <span className="text-amber-700 dark:text-amber-300">{money(Math.abs(a.gap))}</span>) },
   ];
   const table = { cols, rows: accounts ?? [] }, top = { title: "거래처별 초기이월", company: pick.companyName, period: po.data?.as_of ? `${dayText(po.data.as_of)} 기준` : "" };
