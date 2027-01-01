@@ -28,11 +28,11 @@ import { SplitLines } from "./frame/SplitLines";
 import { useBookPick } from "./frame/useBookPick";
 import { useChart } from "./frame/useChart";
 import { imeKeys, tabAsEnter } from "./entry/cellKeys";
-import { errorText, isClosed, isStale, keepAuto, keepPlace, lastPlace, loadAuto, partnerCard } from "./entry/entryData";
+import { errorText, isClosed, isStale, keepAuto, keepPlace, lastPlace, loadAuto, partnerCard, takeEdit } from "./entry/entryData";
 import { LINES_GRID, SheetAmount, VoucherRows, type SheetApi } from "./entry/SheetCells";
 import { noText, num, StatusBadge } from "./entry/VoucherParts";
 
-const GRID = "grid grid-cols-[2.5rem_minmax(7rem,1.1fr)_4.5rem_minmax(6rem,1.2fr)_3.5rem_5.5rem_6.5rem_5.75rem_6.5rem_2.75rem_4rem_5rem]";
+const GRID = "grid grid-cols-[2.25rem_minmax(5.5rem,1fr)_4.25rem_minmax(5rem,1fr)_3rem_5rem_6rem_5.25rem_6rem_2.5rem_3.5rem_4.75rem]";
 const CELL = "h-8 w-full min-w-0 rounded-none bg-transparent px-2 text-[13px] text-foreground placeholder:text-muted-foreground focus-visible:bg-primary/[0.07] focus-visible:outline-none focus-visible:[box-shadow:inset_0_0_0_2px_hsl(var(--ring))]";
 const BAD = "[box-shadow:inset_0_0_0_1px_hsl(var(--destructive))]";
 const STATIC = "flex h-8 min-w-0 items-center px-2 text-[13px]";
@@ -269,8 +269,12 @@ export function TradeBoard() {
 
   const setYm = async (next: string) => { if (next === ym || !(await leaveOk())) return; setYmState(next); startNew({ ...newTrade(0), type: form.type, pay: form.pay } as TradeForm); };
   const setCompany = async (next: string) => { if (next === company || !(await leaveOk())) return; setCompanyState(next); startNew({ ...newTrade(0), type: form.type, pay: form.pay } as TradeForm); };
+  // 승인 화면에서 건넨 전표: 그 달로 가서 그 줄을 연다
+  const [jump, setJump] = useState<string | null>(null);
+  useEffect(() => { const v = takeEdit(); if (v?.vat) { setCompanyState(v.company_id); setYmState(v.d.slice(0, 7)); setJump(v.id); } }, []);
+  useEffect(() => { if (jump && chart && shown.some((l) => l.key === jump)) { setJump(null); void select(jump); } }, [jump, shown, chart]); // eslint-disable-line react-hooks/exhaustive-deps
   const started = useRef(false);
-  useEffect(() => { if (started.current || phone || !chart || !manuals.data) return; started.current = true; if (can.write) focusTop("day"); }, [chart, manuals.data, phone]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (started.current || phone || !chart || !manuals.data) return; started.current = true; if (can.write && !jump) focusTop("day"); }, [chart, manuals.data, phone]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selLine = shown.find((l) => l.key === sel), sums = useMemo(() => shown.reduce((s, l) => ({ supply: s.supply + l.supply, vat: s.vat + l.vat, total: s.total + l.total }), { supply: 0, vat: 0, total: 0 }), [shown]);
   const types = usableTypes(side === "all" ? undefined : side);
@@ -351,11 +355,11 @@ export function TradeBoard() {
             <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted-foreground"><span className="tabular-nums">{Number(l.d.slice(5, 7))}.{l.d.slice(8, 10)}</span><span className={typeTone(l.code)}>{l.code ? `${l.code} ${vatType(l.code)?.name}` : "증빙 없음"}</span><span className="min-w-0 truncate">{l.item}</span><span>공급 {signed(l.supply)}</span>{!!l.vat && <span>세액 {signed(l.vat)}</span>}<span>{l.status ? MANUAL_STATUS[l.status] : l.source}</span></p></li>))}</ul>
       ) : <>
         <div ref={topBox} role="table" aria-label="매입매출전표" onKeyDownCapture={topKeys} onCompositionEnd={(e) => { if (topBox.current?.contains(e.target as Node)) ime.end(e); }} className="overflow-x-auto rounded-xl border bg-card">
-          <div className="min-w-[58rem]">
+          <div className="min-w-[53rem]">
             <div role="row" className={cn(GRID, "border-b-2 border-foreground/30 bg-muted text-xs font-semibold [&>span]:px-2 [&>span]:py-2")}>
               <span className="!px-1 text-center">일</span><span>거래처</span><span className="!px-1.5">유형</span><span>품명</span><span className="text-right">수량</span><span className="text-right">단가</span><span className="text-right">공급가액</span><span className="text-right">부가세</span><span className="text-right">합계</span><span className="!px-1 text-center">전자</span><span className="!px-1.5">분개</span><span className="!px-1 text-center">상태</span>
             </div>
-            <div className="max-h-[calc(100dvh-33rem)] min-h-[9rem] overflow-y-auto">
+            <div className="max-h-[calc(100dvh-34rem)] min-h-[9rem] overflow-y-auto">
               {loading ? <div className="space-y-1 p-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-8" />)}</div> : failed ? <div className="p-3"><Retry busy={trades.isFetching} onRetry={() => { void trades.refetch(); void manuals.refetch(); }}>거래를 읽지 못했어요. {failed.message}</Retry></div> : <>
                 {shown.map((l) => l.key === form.key && !form.lock ? <div key={l.key}>{formRow}</div> : (
                   <div key={l.key} role="row" tabIndex={-1} ref={(el) => { if (el) cells.current.set(`row:${l.key}`, el); }} aria-selected={sel === l.key || undefined} onMouseDown={(e) => { e.preventDefault(); void select(l.key); }} onKeyDown={(e) => staticKeys(e, l)}

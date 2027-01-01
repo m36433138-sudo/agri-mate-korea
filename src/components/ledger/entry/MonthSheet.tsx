@@ -65,9 +65,11 @@ export function MonthSheet() {
 
   /* ── 보이는 전표 ── */
   const cache = useRef(new Map<string, { m: ManualVoucher; v: SheetVoucher }>());
+  useEffect(() => { cache.current.clear(); }, [chart, can]);
   const saved = useMemo(() => {
     if (!chart || !list.data) return [] as SheetVoucher[];
-    return list.data.rows.map((m) => { const c = cache.current.get(m.id); if (c && c.m === m) return c.v; const v = sheetVoucher(m, chart, can); cache.current.set(m.id, { m, v }); return v; });
+    // 부가세 칸이 있는 전표는 매입매출전표입력의 것이라 이 표에는 보이지 않는다
+    return list.data.rows.filter((m) => !m.vat).map((m) => { const c = cache.current.get(m.id); if (c && (c.m === m || (c.m.rev === m.rev && c.m.status === m.status && c.m.closed === m.closed && c.m.updated_at === m.updated_at))) return c.v; const v = sheetVoucher(m, chart, can); cache.current.set(m.id, { m, v }); return v; });
   }, [list.data, chart, can]);
   const byId = useMemo(() => new Map((list.data?.rows ?? []).map((m) => [m.id, m])), [list.data]);
   const autos = useMemo(() => (showAuto && chart ? (autoList.data?.rows ?? []).filter((g) => g.kind !== "manual").slice(0, MAX_AUTO).map((g) => autoVoucher(g, chart)) : []), [showAuto, autoList.data, chart]);
@@ -98,18 +100,22 @@ export function MonthSheet() {
   }, [st.news, st.locals, company, can.write, place]);
 
   /* ── 칸 옮기기 ── */
-  const cells = useRef(new Map<string, HTMLElement>()), want = useRef(false), box = useRef<HTMLDivElement>(null), inside = useRef(false);
+  const cells = useRef(new Map<string, HTMLElement>()), want = useRef<string | null>(null), box = useRef<HTMLDivElement>(null), inside = useRef(false);
   useLayoutEffect(() => {
-    if (!want.current || !cur) return;
+    // want = 초점을 둘 칸의 이름. 그 칸이 지금 칸(cur)이 된 그림에서만 옮긴다 (저장 뒤 전표 열쇠가 바뀌는 사이에 옛 칸으로 가지 않게)
+    if (!cur || want.current !== idOf(cur)) return;
     const el = cells.current.get(`${cur.key}:${cur.row}:${cur.col}`) ?? cells.current.get(`${cur.key}:${cur.row}:*`);
     if (!el) return;
-    want.current = false;
+    want.current = null;
     if (document.activeElement !== el) { el.focus(); if (el instanceof HTMLInputElement) el.select(); }
     el.scrollIntoView?.({ block: "nearest" });
   });
+  const idOf = (c: Cur) => `${c.key}:${c.row}:${c.col}`;
+  /** 지금 칸에 초점을 다시 둔다 (저장한 뒤, 되돌린 뒤) */
+  const refocus = (c: Cur) => { want.current = idOf(c); setCurState({ ...c }); };
   const setCur = (next: Cur | null, focus: boolean) => {
     const prev = ref.current.cur;
-    if (focus) want.current = true;
+    want.current = focus && next ? idOf(next) : null;
     if (prev?.key === next?.key && prev?.row === next?.row && prev?.col === next?.col) { if (focus) setCurState(next ? { ...next } : null); return; }
     setCurState(next);
     if (prev && prev.key !== next?.key) void commit(prev.key);
@@ -166,7 +172,7 @@ export function MonthSheet() {
       });
       setErr(key, null); setTried((t) => (t === key ? null : t));
       const at = ref.current.cur;
-      if (at?.key === key) { if (inside.current) want.current = true; setCurState({ ...at, key: m.id }); }
+      if (at?.key === key) { const next = { ...at, key: m.id }; if (inside.current || explicit) refocus(next); else setCurState(next); }
       if (explicit) toast.success(`${noText(m)}번 전표를 ${mode === "draft" ? "쓰는 중으로 저장했어요" : mode === "submit" ? "승인 올렸어요" : "승인했어요"}`);
       else if (v.status === "waiting" && mode === "draft") toast.message(`${noText(m)}번 전표에 차액이 있어 쓰는 중으로 내렸어요`);
       return true;
@@ -256,7 +262,8 @@ export function MonthSheet() {
     if (e.key === "Escape") {
       if (!ref.current.st.locals[c.key]) return;
       e.preventDefault();
-      if (sv.id) { drop(c.key); setErr(c.key, null); want.current = true; setCurState({ key: c.key, row: 0, col: c.col === "day" ? "day" : c.col }); }
+      (document.activeElement as HTMLElement | null)?.blur?.(); // 칸에 치던 글도 버린다
+      if (sv.id) { drop(c.key); setErr(c.key, null); refocus({ key: c.key, row: 0, col: c.col }); }
       else { patch(c.key, (x) => ({ ...x, rows: [newRow(x.rows[0]?.g ?? 3)] })); go(c.key, 0, "day"); }
       toast.message(sv.id ? "고치던 것을 버렸어요" : "적던 전표를 비웠어요"); return;
     }
@@ -267,7 +274,7 @@ export function MonthSheet() {
     else if (act === "copy") { const rows = copyRow(sv.rows, c.row); if (rows !== sv.rows) { patch(c.key, (x) => ({ ...x, rows })); setTimeout(() => go(c.key, c.row + 1, "amount"), 0); } }
     else if (act === "remove") removeRow(sv, c.row);
     else if (act === "fill") api.current.fill(c.key, c.row);
-    else { (document.activeElement as HTMLElement | null)?.blur?.(); setTimeout(() => void commit(c.key, act).then(() => { want.current = true; setCurState((x) => (x ? { ...x } : x)); }), 0); }
+    else { (document.activeElement as HTMLElement | null)?.blur?.(); setTimeout(() => void commit(c.key, act).then((ok) => { if (!ok && !want.current && ref.current.cur) refocus(ref.current.cur); }), 0); }
   };
   const removeRow = (v: SheetVoucher, row: number) => {
     if (v.rows.length > 1) { patch(v.key, (x) => ({ ...x, rows: dropRow(x.rows, row) })); setTimeout(() => go(v.key, Math.min(row, v.rows.length - 2), row === 0 ? "day" : "g"), 0); return; }
@@ -414,7 +421,7 @@ export function MonthSheet() {
             <div role="row" className={cn(SHEET_GRID, "sticky top-0 z-10 border-b-2 border-foreground/30 bg-muted text-xs font-semibold [&>span]:px-2 [&>span]:py-2")}>
               <span /><span className="!px-1 text-center">일</span><span className="!px-1 text-center">번호</span><span className="!px-1.5">구분</span><span>계정과목</span><span>거래처</span><span>적요</span><span className="text-right">차변(출금)</span><span className="text-right">대변(입금)</span><span className="!px-1 text-center">상태</span>
             </div>
-            <div className="max-h-[calc(100dvh-31rem)] min-h-[14rem] overflow-y-auto">
+            <div className="max-h-[calc(100dvh-25rem)] min-h-[14rem] overflow-y-auto">
               {(list.isLoading || chartLoading || !chart) ? <div className="space-y-1 p-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-8" />)}</div>
                 : list.error ? <div className="p-3"><Retry busy={list.isFetching} onRetry={() => void list.refetch()}>전표를 읽지 못했어요. {(list.error as Error).message}</Retry></div>
                 : all.map((v) => isAuto(v) ? <AutoRows key={v.key} v={v} api={api} active={cur?.key === v.key} curRow={cur?.key === v.key ? cur.row : -1} />

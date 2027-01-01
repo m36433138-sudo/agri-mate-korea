@@ -14,7 +14,10 @@ import { useManualDecide, useManualList } from "./frame/bookData";
 import { useBookKeys } from "./frame/shortcuts";
 import { useBookPick } from "./frame/useBookPick";
 import { useChart } from "./frame/useChart";
-import { errorText, handEdit, isStale, useApproveMany, WAITING_ARGS } from "./entry/entryData";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { GL_KEY } from "@/components/books/booksData";
+import { vatTypeText } from "@/lib/vatTypes";
+import { bulkManual, errorText, handEdit, isStale, WAITING_ARGS } from "./entry/entryData";
 import { noText, num, StatusBadge, VoucherDialog } from "./entry/VoucherParts";
 
 type View = "waiting" | "rejected" | "approved";
@@ -29,7 +32,9 @@ export function ApproveBoard() {
   const [view, setView] = useState<View>("waiting"), [picked, setPicked] = useState<Set<string>>(new Set()), [open, setOpen] = useState<ManualVoucher | null>(null);
   // 기다리는 것과 돌려보낸 것은 기간과 상관없이 모두, 승인한 것은 고른 기간만
   const args = view === "waiting" ? WAITING_ARGS : view === "rejected" ? { ...WAITING_ARGS, status: "rejected" as const } : { from: pick.from, to: pick.to, status: "approved" as const, limit: 200 };
-  const list = useManualList(args), decide = useManualDecide(), many = useApproveMany();
+  const qc = useQueryClient();
+  // 여러 장 승인은 한 거래로 (gl_manual_bulk). 못 한 전표는 까닭과 함께 돌려받는다
+  const list = useManualList(args), decide = useManualDecide(), many = useMutation({ mutationFn: (vs: ManualVoucher[]) => bulkManual("approve", vs), onSettled: () => void qc.invalidateQueries({ queryKey: GL_KEY }) });
   const rows = useMemo(() => list.data?.rows ?? [], [list.data]);
   const can = { write: !!list.data?.can_write, approve: !!list.data?.can_approve }, busy = decide.isPending || many.isPending;
   const waiting = view === "waiting" && can.approve;
@@ -42,10 +47,10 @@ export function ApproveBoard() {
   const approveAll = () => {
     if (!plan.ok.length || busy) return;
     if (!window.confirm(`고른 ${plan.ok.length}장(${num(plan.total)}원)을 승인할까요? 승인하면 장부와 재무제표에 들어가요.`)) return;
-    many.mutate(plan.ok.map((v) => ({ id: v.id, rev: v.rev, no: v.no })), {
+    many.mutate(plan.ok, {
       onSuccess: (r) => {
         setPicked(new Set());
-        if (r.failed.length) toast.error(`${r.done}장을 승인했고 ${r.failed.length}장은 못 했어요`, { description: r.failed.slice(0, 3).map((f) => `${f.no}번: ${f.why}`).join("\n"), duration: 10_000 });
+        if (r.skipped.length) toast.error(`${r.done}장을 승인했고 ${r.skipped.length}장은 못 했어요`, { description: r.skipped.slice(0, 3).map((f) => { const v = rows.find((x) => x.id === f.id); return `${v ? noText(v) : ""}번: ${f.why}`; }).join("\n"), duration: 10_000 });
         else toast.success(`${r.done}장을 승인했어요`, { description: "장부와 재무제표에 들어갔어요." });
       },
       onError: (e) => toast.error("승인하지 못했어요", { description: errorText(e) }),
@@ -82,7 +87,7 @@ export function ApproveBoard() {
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-x-1.5 text-xs tabular-nums text-muted-foreground">{noText(v)} · {v.d.slice(5).replace("-", ".")} · {company(v.company_id)}{v.branch ? ` ${v.branch}` : ""} · {v.created_by_name ?? "모르는 사람"}{view !== "waiting" && <StatusBadge status={v.status} />}</span>
                   <span className="block truncate font-medium">{v.memo || (chart ? summaryOf(v.lines, chart) : "")}</span>
-                  <span className="block truncate text-xs text-muted-foreground">{v.status === "rejected" ? `까닭: ${v.reason || "적지 않음"}` : chart ? summaryOf(v.lines, chart) : ""}{v.closed ? " · 마감한 달" : ""}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{v.status === "rejected" ? `까닭: ${v.reason || "적지 않음"}` : chart ? summaryOf(v.lines, chart) : ""}{v.vat ? ` · ${vatTypeText(v.vat.type)} ${v.partner ?? ""} 공급 ${num(v.vat.supply)} 세액 ${num(v.vat.vat)}` : ""}{v.closed ? " · 마감한 달" : ""}</span>
                 </span>
                 <span className="shrink-0 font-semibold tabular-nums">{num(v.total)}</span>
               </button>
@@ -92,7 +97,10 @@ export function ApproveBoard() {
       {plan.skip.length > 0 && <Warn>고른 것 가운데 {plan.skip.length}장은 승인할 수 없어 빼요: {plan.skip.slice(0, 3).map((s) => `${noText(s.v)} ${s.why}`).join(", ")}</Warn>}
       {list.data && list.data.n > rows.length && <Note>가까운 {rows.length}장만 보여 드려요. 모두 {list.data.n}장이에요.</Note>}
       {chart && <VoucherDialog v={open} chart={chart} company={open ? company(open.company_id) : undefined} can={can} busy={busy} act={act} onClose={() => setOpen(null)}
-        extra={open && actionsOf(open, can).edit ? <p className="text-xs text-muted-foreground">줄을 고치려면 <Link className="text-primary underline-offset-2 hover:underline" to={pick.link("entry")} onClick={() => handEdit(open)}>전표 입력에서 열기</Link></p> : undefined} />}
+        extra={open && <>
+          {open.vat && <p className="rounded-xl border bg-muted/40 px-3 py-2 text-sm">부가세 칸: <b>{vatTypeText(open.vat.type)}</b> · {open.partner ?? "거래처 없음"}{open.vat.item ? ` · ${open.vat.item}` : ""} · 공급가액 <b className="tabular-nums">{num(open.vat.supply)}</b> · 부가세 <b className="tabular-nums">{num(open.vat.vat)}</b>{open.vat.e ? " · 전자" : ""}. 승인하면 매입매출장과 부가세 자료에도 들어가요.</p>}
+          {actionsOf(open, can).edit && <p className="text-xs text-muted-foreground">줄을 고치려면 <Link className="text-primary underline-offset-2 hover:underline" to={pick.link(open.vat ? "trade" : "entry")} onClick={() => handEdit(open)}>{open.vat ? "매입매출전표입력" : "일반전표입력"}에서 열기</Link></p>}
+        </>} />}
     </div>
   );
 }

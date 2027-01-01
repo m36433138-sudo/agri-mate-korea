@@ -1,5 +1,3 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { GL_KEY } from "@/components/books/booksData";
 import { callRpc, isHint } from "@/lib/callRpc";
 import { BOOK_HINTS, type BulkAct, type BulkResult, type ManualList, type ManualVoucher, type PartnerCard } from "@/lib/ledgerBooks";
 import { isClosedError } from "@/lib/monthClose";
@@ -8,23 +6,6 @@ import { readTemplates, TEMPLATE_KEY, type Template } from "@/lib/voucherEntry";
 
 /** 승인 탭에 띄울 것: 기간 없이 기다리는 전표 모두 */
 export const WAITING_ARGS = { from: "2000-01-01", to: "2999-12-31", status: "waiting" as const, limit: 200 };
-
-function useGlWrite<A, R>(fn: (a: A) => Promise<R>) {
-  const qc = useQueryClient();
-  return useMutation({ mutationFn: fn, onSettled: () => void qc.invalidateQueries({ queryKey: GL_KEY }) });
-}
-/** 여러 장을 차례로 승인. 한 장이 거절돼도 나머지는 이어서 하고, 못 한 것과 까닭을 돌려준다 */
-export function useApproveMany() {
-  return useGlWrite(async (list: { id: string; rev: number; no: number }[]) => {
-    const failed: { no: number; why: string }[] = [];
-    let done = 0;
-    for (const v of list) {
-      try { await callRpc<ManualVoucher>("gl_manual_decide", { p: { id: v.id, rev: v.rev, act: "approve", reason: null } }); done++; }
-      catch (e) { failed.push({ no: v.no, why: errorText(e) }); if (isOffline(e)) break; }
-    }
-    return { done, failed };
-  });
-}
 
 /** 다른 사람이 먼저 고친 전표 (rev 가 다름) */
 export const isStale = (e: unknown) => isHint(e, BOOK_HINTS.stale) || isHint(e, BOOK_HINTS.gone) || isHint(e, BOOK_HINTS.approved);
