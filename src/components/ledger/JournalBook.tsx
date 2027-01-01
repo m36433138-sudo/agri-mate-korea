@@ -2,8 +2,8 @@ import { useDeferredValue, useMemo, useState } from "react";
 import { Retry } from "@/components/accounting/AccParts";
 import { FilterPick } from "@/components/page/PageParts";
 import { crossCheck, filterJournal, journalRows, journalTotal, SLIP_LABEL, type JRow, type SlipPick, type TypePick } from "@/lib/journalViews";
-import { BookBar, BookTable, bookExcel, bookSheet, printBook, useBalances, useBookPick, useChart, useFreshGl, type BookCol } from "./frame";
-import { CrossProof, crossText, JournalNotes, SlipWord, useJournal, usePartnerCodes, VoucherBelow, ymd } from "./books/journalParts";
+import { BookBar, BookShell, BookTable, GuidePanel, SplitLines, bookExcel, bookSheet, printBook, useBalances, useBookPick, useChart, useFreshGl, type BookCol } from "./frame";
+import { CrossProof, crossText, JournalNotes, SlipWord, useJournal, usePartnerCodes, ymd } from "./books/journalParts";
 import { useDrill, VoucherPop } from "./books/parts";
 
 const TYPES: { value: TypePick | "all"; label: string }[] = [{ value: "all", label: "0.전체" }, { value: "general", label: "1.일반" }, { value: "trade", label: "2.매출매입" }, { value: "sale", label: "3.매출" }, { value: "buy", label: "4.매입" }];
@@ -45,19 +45,19 @@ export function JournalBook() {
 
   if (chartError) return <Retry busy={false} onRetry={chartAgain}>계정과목표를 읽지 못했어요. {chartError.message}</Retry>;
   return (
-    <div className="space-y-3">
-      <BookBar pick={pick} search={{ value: q, onChange: setQ, placeholder: "거래처, 적요, 계정, 금액" }} onExcel={can ? () => bookExcel(`분개장_${pick.from}_${pick.to}`, [bookSheet("분개장", book, { ...top, period: `${top.period}  ${sub}` })]) : undefined} onPrint={can ? () => void printBook({ ...top, sub, notes, landscape: true, ...book }) : undefined}>
+    <BookShell
+      more={[{ key: "cash", label: join ? "현금합산 풀기" : "현금합산", onClick: () => swap({ cash: join ? null : "sum" }) }]}
+      bar={<BookBar pick={pick} search={{ value: q, onChange: setQ, placeholder: "거래처, 적요, 계정, 금액" }} onExcel={can ? () => bookExcel(`분개장_${pick.from}_${pick.to}`, [bookSheet("분개장", book, { ...top, period: `${top.period}  ${sub}` })]) : undefined} onPrint={can ? () => void printBook({ ...top, sub, notes, landscape: true, ...book }) : undefined}>
         <FilterPick label="전표" many value={type || "all"} onChange={(x) => swap({ jt: x === "all" ? null : x })} options={TYPES} />
         <FilterPick label="선택" many value={slip || "all"} onChange={(x) => swap({ js: x === "all" ? null : x })} options={SLIPS} />
-        <FilterPick label="현금 줄" many value={join ? "sum" : "each"} onChange={(x) => swap({ cash: x === "sum" ? "sum" : null })} options={[{ value: "each", label: "현금 줄 그대로" }, { value: "sum", label: "현금합산" }]} />
-      </BookBar>
-      {cross && <CrossProof c={cross} filtered={filtered} />}
-      <JournalNotes j={j} pick={pick} />
+      </BookBar>}
+      notes={<>{cross && <CrossProof c={cross} filtered={filtered} />}<JournalNotes j={j} pick={pick} /></>}
+      split={<SplitLines id={picked?.id ?? null} onClose={() => setSel(null)} onChanged={() => setSel(null)} />}
+      guide={<GuidePanel partner={picked?.partner ?? null} chart={chart} />}>
       <BookTable<JRow> label="분개장" {...book} rows={rows} rowKey={(r) => r.id} current={picked ? rows?.find((r) => r.v.id === picked.id)?.id : null} loading={j.isLoading || !fresh.ready || !chart} fetching={j.isFetching} error={j.error as Error | null} onRetry={() => void j.refetch()}
-        onOpen={(r) => setSel(r.v.id)} maxHeight={picked ? "46dvh" : undefined}
+        onOpen={(r) => setSel(r.v.id)} onCursor={(r) => { if (r) setSel(r.v.id); }}
         empty={filtered ? "조건에 맞는 전표가 없어요. 전표와 선택을 「전체」로 바꿔 보세요." : pick.startOn && pick.to < pick.startOn ? "장부를 시작하기 전 기간이에요." : "이 기간에는 전표가 없어요. 기간을 바꿔 보세요."} />
-      {picked && <VoucherBelow v={picked} pick={pick} onClose={() => setSel(null)} />}
       <VoucherPop pick={pick} />
-    </div>
+    </BookShell>
   );
 }
