@@ -126,7 +126,7 @@ export function tradeLines(trades: TradeRow[], manuals: ManualVoucher[]): TradeL
   }
   return out.sort((x, y) => x.d.localeCompare(y.d) || (x.kind === y.kind ? 0 : x.kind === "auto" ? -1 : 1));
 }
-const flat = (s: string) => s.replace(/[\s()㈜.,·-]|주식회사|\(주\)/g, "").toLowerCase();
+const flat = (s: string) => s.replace(/주식회사|\(주\)|㈜/g, "").replace(/[\s().,·-]/g, "").toLowerCase();
 const dayGap = (a: string, b: string) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000;
 /**
  * 겹침 경고: 같은 거래처(띄어쓰기·(주) 무시), 같은 합계(부호 무시), 7일 안의 거래. 자기 자신은 뺀다.
