@@ -205,8 +205,11 @@ describe.skipIf(!hasFullDb)("회계 장부 보완 (0166)", () => {
     expect(await no(CLERK, "gl_voucher", {})).toContain("gl_gone");
     // 급여를 못 보는 사람에게 secret 전표는 줄 없이
     await db.q("INSERT INTO gl_vouchers (key, grp, source, d, company_id, lines, secret, hash) VALUES ('pay|x', 'close', '급여', '2026-07-31', $1, $2, true, 'h')", [A, J([{ k: "pay:wage", s: "D", a: 900 }, { k: "bank", s: "C", a: 900 }])]);
+    await db.q("UPDATE gl_vouchers SET memo = '7월 급여 2명', partner = '직원A', origin_type = 'payroll', origin_id = $1 WHERE key = 'pay|x'", [uid(777)]);
     const sec = await one("SELECT id FROM gl_vouchers WHERE key = 'pay|x'");
-    expect(await call<VoucherOne>(CLERK, "gl_voucher", { id: sec.id })).toMatchObject({ hidden: true, lines: [], total: 0 });
+    // 장부·전표 목록이 빼는 전표다: 열쇠를 알아도 적요·거래처·원본은 주지 않는다
+    expect(await call<VoucherOne>(CLERK, "gl_voucher", { id: sec.id })).toMatchObject({ hidden: true, lines: [], total: 0, memo: null, partner: null, origin_type: null, origin_id: null });
+    expect(J(await call<VoucherOne>(CLERK, "gl_voucher", { key: "pay|x" }))).not.toMatch(/급여 2명|직원A|777/);
     expect(await call<VoucherOne>(ADMIN, "gl_voucher", { id: sec.id })).toMatchObject({ hidden: false, total: 900 });
     await db.q("DELETE FROM gl_vouchers WHERE key = 'pay|x'");
     await call(CLERK, "gl_manual_delete", { id: dr.id, rev: dr.rev });
@@ -237,6 +240,12 @@ describe.skipIf(!hasFullDb)("회계 장부 보완 (0166)", () => {
     expect(await call<PartnerSync>(CLERK, "gl_partner_sync")).toMatchObject({ added: 1, customer: 1 });
     expect((await call<PartnerList>(CLERK, "gl_partner_list", { range: [104, 105] })).rows.map((r) => [r.code, r.name])).toEqual([[104, "부품상사바(주)"], [105, "고객마"]]);
     await db.exec(`UPDATE vendors SET name = '부품상사바' WHERE id = '${V1}'`);
+    // 별명에 숫자 13자리(계좌번호 통째)를 적은 통장·카드가 있어도 코드 만들기가 멈추지 않는다: 그것만 빠진다
+    await db.exec(`INSERT INTO bank_accounts (id, company_id, bank_name, nickname, account_number_masked, account_number_hash, opening_balance, opening_date) VALUES ('${uid(402)}', '${A}', '은행가', '통장 3010123456781', '***-**-5678', 'h2', 0, '2026-07-01');
+      INSERT INTO company_cards (id, name, issuer, last4) VALUES ('${uid(502)}', '카드 800101-1234567', '카드사가', '9999'); INSERT INTO customers (id, name, phone) VALUES ('${uid(105)}', '고객바', '010-0000-0105');`);
+    expect(await call<PartnerSync>(CLERK, "gl_partner_sync")).toEqual({ added: 1, customer: 1, vendor: 0, bank: 0, card: 0 });
+    expect(J(await db.q("SELECT name, memo FROM gl_partners"))).not.toMatch(/3010123456781|800101/);
+    await db.exec(`DELETE FROM gl_partners WHERE ref = '${uid(105)}'; DELETE FROM customers WHERE id = '${uid(105)}'; DELETE FROM bank_accounts WHERE id = '${uid(402)}'; DELETE FROM company_cards WHERE id = '${uid(502)}';`);
   });
 
   it("거래처 코드 고치기: 기타 더하기, 코드 바꾸면 적어 둔 전표도 따라가고, 쓰인 것은 지우지 못한다", async () => {
@@ -430,4 +439,49 @@ describe.skipIf(!hasFullDb)("회계 장부 보완 (0166)", () => {
     // 계획은 장부·통장 어디에도 적히지 않는다
     expect((await one("SELECT count(*)::int c FROM gl_vouchers WHERE memo LIKE '%임대%' OR partner LIKE '%임대%'")).c).toBe(0);
   });
+  it("옛 화면(부가세 칸을 모르는 탭)이 다시 저장해도 부가세 칸이 남고, 마감한 날로는 한꺼번에도 못 옮긴다", async () => {
+    const vat = { type: "51", supply: 100_000, vat: 10_000, total: 110_000, pay: "credit" };
+    const lines = [D("146", 100_000), D("135", 10_000), C("251", 110_000)];
+    const m = await save(CLERK, { d: "2026-08-10", partner: "법인다(주)", lines, vat, submit: true });
+    // 옛 화면은 vat · partner 열쇠 없이 보낸다
+    const m2 = await save(CLERK, { id: m.id, rev: m.rev, d: "2026-08-11", lines, submit: true });
+    expect(m2).toMatchObject({ status: "waiting", partner: "법인다(주)", vat });
+    // 옛 화면이 분개의 부가세 줄을 빼고 올리면 거절, 쓰는 중으로는 남고 칸은 그대로
+    expect(await no(CLERK, "gl_manual_save", { company_id: A, id: m.id, rev: m2.rev, d: "2026-08-11", lines: [D("146", 110_000), C("251", 110_000)], submit: true })).toContain("gl_vat");
+    const dr = await save(CLERK, { id: m.id, rev: m2.rev, d: "2026-08-11", lines: [D("146", 110_000), C("251", 110_000)] });
+    expect(dr).toMatchObject({ status: "draft", vat });
+    // 새 화면이 칸을 비워 보내면 지워진다
+    expect((await save(CLERK, { id: m.id, rev: dr.rev, d: "2026-08-11", lines: [D("146", 110_000), C("251", 110_000)], vat: null })).vat).toBeNull();
+    // 마감: 승인된 것은 그대로, 쓰는 중인 것도 마감한 날로 옮기거나 베끼지 못한다
+    const ap = await save(ADMIN, { d: "2026-08-12", partner: "법인다(주)", lines, vat, approve: true });
+    const open = await save(CLERK, { d: "2026-09-02", lines: [D("146", 5_000), C("251", 5_000)] });
+    await call(ADMIN, "set_accounting_close", "2026-08-31", "시험 마감");
+    try {
+      const mv = await call<BulkResult>(CLERK, "gl_manual_bulk", { ids: [open.id, ap.id], act: "move", d: "2026-08-20" });
+      expect(mv.done).toBe(0); expect(mv.skipped).toHaveLength(2); expect(J(mv.skipped)).toContain("마감한 기간");
+      expect((await call<BulkResult>(CLERK, "gl_manual_bulk", { ids: [ap.id], act: "copy" })).done).toBe(0);
+      expect(await call<BulkResult>(CLERK, "gl_manual_bulk", { ids: [ap.id], act: "copy", d: "2026-09-03" })).toMatchObject({ done: 1, skipped: [] });
+      expect((await call<BulkResult>(ADMIN, "gl_manual_bulk", { ids: [ap.id], act: "delete" })).done).toBe(0);
+      expect(await no(ADMIN, "gl_manual_decide", { id: ap.id, rev: ap.rev, act: "reopen", reason: "시험" })).toContain("마감한 기간");
+      expect(await no(CLERK, "gl_manual_save", { company_id: A, d: "2026-08-15", lines, vat, submit: true })).toContain("마감한 기간");
+    } finally { await call(ADMIN, "set_accounting_close", null, "시험 뒤 다시 열기"); }
+  });
+
+  it("빠르기: 고객 3천·전표 2만에서 거래처 코드·거래처 한 곳·매입매출장이 금방 나온다", async () => {
+    await db.exec(`INSERT INTO customers (id, name, phone, branch, created_at) SELECT gen_random_uuid(), '시험고객' || g, '010-0001-' || lpad(g::text, 4, '0'), '장흥', now() FROM generate_series(1, 3000) g;
+      INSERT INTO gl_vouchers (key, grp, source, d, company_id, branch, partner, memo, vat, lines, hash)
+      SELECT 'sp|' || g, 'trade', '매출', DATE '2026-09-01' + (g % 120), '${B}'::uuid, '강진', '시험고객' || (g % 3000), '부품 ' || g, jsonb_build_object('code', '11', 'supply', g * 10, 'vat', g, 'total', g * 11),
+             jsonb_build_array(jsonb_build_object('k', 'receivable', 's', 'D', 'a', g * 11), jsonb_build_object('k', 'sales_goods', 's', 'C', 'a', g * 10), jsonb_build_object('k', 'vat_received', 's', 'C', 'a', g)), md5(g::text)
+        FROM generate_series(1, 20000) g; ANALYZE gl_vouchers; ANALYZE customers;`);
+    const time = async (f: () => Promise<unknown>) => { await f(); const t = performance.now(); await f(); return performance.now() - t; };
+    const t0 = performance.now();
+    expect((await call<PartnerSync>(CLERK, "gl_partner_sync")).customer).toBe(3000);
+    const p = { from: "2026-09-01", to: "2026-12-31", company: B };
+    const took = { sync: performance.now() - t0, list: await time(() => call(CLERK, "gl_partner_list", { limit: 5000 })), card: await time(() => call(CLERK, "gl_partner_card", { name: "시험고객12" })),
+      trades: await time(() => call(CLERK, "gl_trades", { ...p, limit: 20000 })), partner: await time(() => bal({ ...p, by: "partner", keys: ["receivable"] })) };
+    console.info("0166 빠르기(ms, PGlite)", Object.fromEntries(Object.entries(took).map(([k, v]) => [k, Math.round(v)])));
+    expect((await call<Trades>(CLERK, "gl_trades", { ...p, limit: 1 })).n).toBe(20000);
+    for (const [k, v] of Object.entries(took)) expect(v, k).toBeLessThan(3000);
+    await db.exec("DELETE FROM gl_vouchers WHERE key LIKE 'sp|%'; DELETE FROM gl_partners WHERE name LIKE '시험고객%';");
+  }, 120_000);
 });

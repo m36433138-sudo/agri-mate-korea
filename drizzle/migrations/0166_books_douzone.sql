@@ -341,6 +341,8 @@ BEGIN
     IF _v.kind = 'manual' THEN SELECT * INTO _m FROM public.gl_manual WHERE id = _v.origin_id; END IF;
   END IF;
   _hide := coalesce(_v.secret, false) AND NOT public._can_view_payroll();
+  -- 장부와 전표 목록은 이런 전표를 아예 빼고 장수만 알린다. 여기서도 날짜와 사업자만 남기고 적요·거래처·원본은 비운다
+  IF _hide THEN _v.memo := NULL; _v.partner := NULL; _v.bizno := NULL; _v.vat := NULL; _v.flags := '{}'; _v.origin_type := NULL; _v.origin_id := NULL; END IF;
   _pt := CASE WHEN _m.id IS NOT NULL THEN coalesce(_m.partner, _v.partner) ELSE _v.partner END;
   RETURN jsonb_build_object('id', _v.id, 'key', _v.key, 'kind', coalesce(_v.kind, 'manual'), 'source', coalesce(_v.source, '직접 입력'), 'd', coalesce(_m.d, _v.d),
     'company_id', coalesce(_m.company_id, _v.company_id), 'company', (SELECT c.company_name FROM public.companies c WHERE c.id = coalesce(_m.company_id, _v.company_id)), 'branch', CASE WHEN _m.id IS NOT NULL THEN _m.branch ELSE _v.branch END,
@@ -382,11 +384,11 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
   SELECT 'vendor', v.id, left(btrim(v.name), 80), public._gl_bizno(v.business_number, false), NULL, v.created_at FROM public.vendors v
    WHERE btrim(coalesce(v.name, '')) <> '' AND NOT public._tax_has_resident(v.name) AND NOT EXISTS (SELECT 1 FROM public.gl_partners g WHERE g.kind = 'vendor' AND g.ref = v.id)
   UNION ALL
-  SELECT 'bank', b.id, left(concat_ws(' ', b.bank_name, b.nickname), 80), NULL, b.account_number_masked, b.created_at FROM public.bank_accounts b
-   WHERE NOT EXISTS (SELECT 1 FROM public.gl_partners g WHERE g.kind = 'bank' AND g.ref = b.id)
+  SELECT 'bank', b.id, left(concat_ws(' ', b.bank_name, b.nickname), 80), NULL, CASE WHEN NOT public._tax_has_resident(b.account_number_masked) THEN left(b.account_number_masked, 200) END, b.created_at FROM public.bank_accounts b
+   WHERE NOT public._tax_has_resident(concat_ws(' ', b.bank_name, b.nickname)) AND NOT EXISTS (SELECT 1 FROM public.gl_partners g WHERE g.kind = 'bank' AND g.ref = b.id) -- 별명에 계좌번호 13자리를 통째로 적은 통장 하나 때문에 코드 만들기가 모두 멈추지 않게
   UNION ALL
   SELECT 'card', k.id, left(btrim(k.name), 80), NULL, '끝 ' || k.last4, k.created_at FROM public.company_cards k
-   WHERE btrim(coalesce(k.name, '')) <> '' AND NOT EXISTS (SELECT 1 FROM public.gl_partners g WHERE g.kind = 'card' AND g.ref = k.id)
+   WHERE btrim(coalesce(k.name, '')) <> '' AND NOT public._tax_has_resident(k.name) AND NOT EXISTS (SELECT 1 FROM public.gl_partners g WHERE g.kind = 'card' AND g.ref = k.id)
 $$;
 
 /* p {q?, kind?, range?: [from, to], active?, limit?, offset?} */

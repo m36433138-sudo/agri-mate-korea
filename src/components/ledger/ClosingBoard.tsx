@@ -42,7 +42,7 @@ export function ClosingBoard() {
   const posted = useMemo(() => (cur.data?.rows ?? []).filter((r) => r.k === "asset:dep").reduce((n, r) => n + r.dr - r.cr, 0), [cur.data]);
   const dep = useMemo(() => (assets.data ? depFromAssets(assets.data.rows, pick.from, pick.to, company) : null), [assets.data, pick.from, pick.to, company]);
   const vouchers = useMemo(() => (chart ? closingVouchers(x, bal, chart) : []), [x, bal, chart]);
-  const problems = useMemo(() => (chart ? closingProblems(x, bal, chart, { company, to: pick.to, closedThrough: pick.closedThrough, startOn: pick.startOn }) : []), [x, bal, chart, company, pick.to, pick.closedThrough, pick.startOn]);
+  const problems = useMemo(() => (chart ? closingProblems(x, bal, chart, { company, branch: pick.branch, to: pick.to, closedThrough: pick.closedThrough, startOn: pick.startOn }) : []), [x, bal, chart, company, pick.branch, pick.to, pick.closedThrough, pick.startOn]);
   const rows = useMemo(() => (is && chart ? closingRows(is, x, vouchers, bal, chart, { posted }) : undefined), [is, x, vouchers, bal, chart, posted]);
   const before = (made.data?.rows ?? []).filter((v) => isClosingMemo(v.memo));
   const vat = vatClosing(bal);

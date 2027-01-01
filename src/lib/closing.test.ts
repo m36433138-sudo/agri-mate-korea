@@ -36,6 +36,9 @@ describe("결산 전표", () => {
     const keys = (x: Partial<ReturnType<typeof emptyClosing>>, b = {}, c = ctx) => closingProblems({ ...emptyClosing(), ...x }, balOf(b), chart, c).map((p) => p.key);
     expect(keys({})).toEqual([]);
     expect(keys({}, {}, { company: "", to: "2027-12-31" })).toEqual(["company"]);
+    // 지점을 고른 채로는 만들지 못한다: 잔액이 그 지점 것뿐인데 전표는 사업자 전체의 것이 된다
+    expect(keys({ vat: true }, { "255": -100, "135": 40 }, { ...ctx, branch: "장흥" } as never)).toEqual(["branch"]);
+    expect(keys({ vat: true }, { "255": -100, "135": 40 }, { ...ctx, branch: "" } as never)).toEqual([]);
     expect(keys({}, {}, { ...ctx, closedThrough: "2027-12-31" } as never)).toEqual(["closed"]);
     expect(keys({ dep: 1000 })).toEqual(["depAcc"]);
     expect(keys({ retire: -5 })).toEqual(["amount"]);

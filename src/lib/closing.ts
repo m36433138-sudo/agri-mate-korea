@@ -65,9 +65,11 @@ export function closingVouchers(x: ClosingInput, bal: BalOf, chart: Chart): Clos
 }
 
 /** 전표를 만들기 전에 볼 것. 하나라도 있으면 만들지 못한다 */
-export function closingProblems(x: ClosingInput, bal: BalOf, chart: Chart, ctx: { company: string; to: string; closedThrough?: string | null; startOn?: string | null }): CloseProblem[] {
+export function closingProblems(x: ClosingInput, bal: BalOf, chart: Chart, ctx: { company: string; /** 조회에서 고른 지점 */ branch?: string | null; to: string; closedThrough?: string | null; startOn?: string | null }): CloseProblem[] {
   const out: CloseProblem[] = [], bad = (n: number) => n !== 0 && !whole(n);
   if (!ctx.company || ctx.company === "none") out.push({ key: "company", text: "사업자를 하나 골라 주세요. 결산 전표는 사업자마다 따로 만들어요." });
+  // 지점을 고르면 잔액(부가세·선납세금)이 그 지점 것뿐이고 기초 잔액도 빠지는데, 결산 전표는 사업자 전체의 것으로 만들어진다
+  if (ctx.branch) out.push({ key: "branch", text: "지점을 「전체」로 두고 만들어 주세요. 지점을 고르면 그 지점의 잔액만 보여서 결산 금액이 맞지 않아요." });
   if (ctx.closedThrough && ctx.to <= ctx.closedThrough) out.push({ key: "closed", text: "이 기간은 이미 마감했어요. 마감을 다시 열어야 결산 전표를 넣을 수 있어요." });
   if (ctx.startOn && ctx.to < ctx.startOn) out.push({ key: "before", text: "전산 장부를 시작하기 전 기간이에요." });
   if ([x.dep, x.retire, x.tax, ...Object.values(x.bad), ...x.accrued.map((r) => r.amount), ...x.prepaid.map((r) => r.amount)].some(bad)) out.push({ key: "amount", text: "금액은 0보다 큰 원 단위 숫자로 적어 주세요." });
