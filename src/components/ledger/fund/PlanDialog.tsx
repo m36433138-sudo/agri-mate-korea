@@ -76,8 +76,8 @@ export function PlanDialog({ plan, day, dir, today, companies, canWrite, onClose
               {next.length > 0 && <p className="text-xs text-muted-foreground">이렇게 잡혀요: {next.slice(0, 5).map(md).join(", ")}{next.length > 5 ? ` … 모두 ${next.length}번` : ""}. 그 달에 없는 날은 말일로 가요.</p>}
             </>}
           </div>
-          <div className="space-y-1.5"><Label htmlFor="plan-memo">메모 (선택)</Label><Textarea id="plan-memo" rows={2} maxLength={300} value={f.memo} disabled={!canWrite} onChange={(e) => set({ memo: e.target.value })} /></div>
-          {plan && <div className="flex items-center justify-between gap-3 rounded-xl border p-3"><div className="min-w-0"><Label htmlFor="plan-done" className="text-sm font-medium">끝냄</Label><p className="text-xs text-muted-foreground">실제로 오갔거나 없던 일이 됐으면 켜요. 예상 잔액에서 빠져요.</p></div><Switch id="plan-done" checked={f.done} disabled={!canWrite} onCheckedChange={(done) => set({ done })} /></div>}
+          <div className="space-y-1.5"><Label htmlFor="plan-memo">메모 (선택)</Label><Textarea id="plan-memo" rows={2} maxLength={200} value={f.memo} disabled={!canWrite} onChange={(e) => set({ memo: e.target.value })} /></div>
+          {plan && <div className="flex items-center justify-between gap-3 rounded-xl border p-3"><div className="min-w-0"><Label htmlFor="plan-done" className="text-sm font-medium">끝냄</Label><p className="text-xs text-muted-foreground">실제로 오갔거나 없던 일이 됐으면 켜요. 예상 잔액에서 빠져요.{plan.repeat === "monthly" ? " 매달 되풀이하는 것은 남은 달이 모두 빠져요." : ""}</p></div><Switch id="plan-done" checked={f.done} disabled={!canWrite} onCheckedChange={(done) => set({ done })} /></div>}
           <Note>여기 적는 것은 계획이에요. 장부, 통장, 미수금 어디에도 들어가지 않고 「예상 잔액」에만 쓰여요. 입금 약속, 거래처 결제일, 어음, 대출 이자는 전산이 이미 알고 있으니 다시 적지 않아요(두 번 세요).</Note>
           {plan?.created_by_name && <p className="text-xs text-muted-foreground">적은 사람 {plan.created_by_name}</p>}
           {plan && canWrite && (sure ? (

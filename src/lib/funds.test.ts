@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { addDays, dailyView, emptyPlan, flowLink, missingText, moveSummary, outlookView, planDates, planPayload, planProblems, staleText, weekOut, type FundDaily, type FundFlow, type FundSrc } from "./funds";
+import { addDays, dailyView, moveTime, emptyPlan, flowLink, missingText, moveSummary, outlookView, planDates, planPayload, planProblems, staleText, weekOut, type FundDaily, type FundFlow, type FundSrc } from "./funds";
 
 const acct = (id: string, o: Partial<FundDaily["accounts"][number]> = {}): FundDaily["accounts"][number] => ({ id, name: `통장${id}`, bank: "은행가", masked: "***-**-1234", company_id: "c1", company: "법인가(주)", prev: 1000, in: 300, out: 100, bal: 1200, last_on: "2027-01-04", gaps: 0, ...o });
 const move = (account: string, dir: "in" | "out", amount: number, party: string | null, o: Partial<FundDaily["moves"][number]> = {}): FundDaily["moves"][number] => ({ src: "bank", at: "09:10", account, dir, amount, party, memo: null, sorted: true, ...o });
 const daily = (o: Partial<FundDaily> = {}): FundDaily => ({
   on: "2027-01-05", accounts: [acct("a"), acct("b", { company_id: "c2", prev: 50, in: 0, out: 0, bal: 50, last_on: "2026-12-20" })],
   cash: [{ branch: "장흥", prev: 10, in: 5, out: 3, bal: 12 }, { branch: "강진", prev: 0, in: 0, out: 0, bal: 0 }],
-  moves: [move("통장a", "in", 300, "고객가", { sorted: false }), move("통장a", "out", 60, "업체가"), move("통장a", "out", 40, "업체가"), move("장흥 현금", "out", 3, null, { src: "cash", at: null, memo: "택배" })],
+  moves: [move("통장a", "in", 300, "고객가", { sorted: false }), move("통장a", "out", 60, "업체가"), move("통장a", "out", 40, "업체가"), move("현금 장흥", "out", 3, null, { src: "cash", at: null, memo: "택배" })],
   hidden_payroll: 1, bills: [{ id: "b1", branch: "장흥", due_on: "2027-02-10", left: 700, late: false }, { id: "b2", branch: "강진", due_on: null, left: 300, late: false }],
   loans: [{ id: "l1", name: "운영자금", company_id: "c1", bal: 5000, maturity: "2027-06-30" }], next7: [], missing: [], ...o,
 });
@@ -91,6 +91,8 @@ describe("자금계획 (예상)", () => {
     expect([w.total, w.inTotal]).toEqual([1200, 500]);
   });
   it("줄이 나온 화면으로 가는 길", () => {
+    expect(flowLink({ src: "vendor", id: null, url: "/purchases?purchase=x" })).toBe("/purchases?purchase=x");
+    expect([moveTime("2027-01-05T00:10:00+00:00"), moveTime("2027-01-05T09:10:00+09:00"), moveTime(null), moveTime("13:05:00")]).toEqual(["09:10", "09:10", "", "13:05"]);
     expect([flowLink({ src: "plan", id: "p" }), flowLink({ src: "loan_due", id: "l" }), flowLink({ src: "vendor", id: "v" })]).toEqual([null, "/bank?tab=loan&loan=l", "/purchases?purchase=v"]);
   });
 });

@@ -15,8 +15,8 @@ export type FundLoan = NonNullable<FundDaily["loans"]>[number];
 /** plan 만 사람이 적은 것이고 나머지는 전산이 다른 화면의 기록에서 안 것 */
 export const SRC_LABEL: Record<FundSrc, string> = { plan: "직접 적은 계획", promise: "입금 약속", vendor: "거래처 외상", bill: "얀마 어음", settle: "얀마 정산서", loan_interest: "대출 이자", loan_due: "대출 만기" };
 /** 그 줄이 나온 화면 (계획은 이 화면에서 고친다) */
-export const flowLink = (f: Pick<FundFlow, "src" | "id">): string | null =>
-  f.src === "promise" ? "/receivables?tab=promise" : f.src === "vendor" ? (f.id ? `/purchases?purchase=${f.id}` : "/purchases") : f.src === "bill" || f.src === "settle" ? "/purchases?tab=settle"
+export const flowLink = (f: Pick<FundFlow, "src" | "id"> & { url?: string | null }): string | null =>
+  f.url ? f.url : f.src === "promise" ? "/receivables?tab=promise" : f.src === "vendor" ? (f.id ? `/purchases?purchase=${f.id}` : "/purchases") : f.src === "bill" || f.src === "settle" ? "/purchases?tab=settle"
     : f.src === "loan_interest" || f.src === "loan_due" ? `/bank?tab=loan${f.id ? `&loan=${f.id}` : ""}` : null;
 /** 빠진 출처를 사람 말로 (missing 은 FundSrc 이거나 묶음 이름) */
 const MISSING: Record<string, string> = { ...SRC_LABEL, cash: "현금 출납부", bills: "얀마 어음", loans: "대출", loan: "대출", yanmar: "얀마 어음과 정산서", receivable: "입금 약속", purchase: "거래처 외상", bank: "통장" };
@@ -54,8 +54,8 @@ export function dailyView(d: FundDaily, pick: DailyPick = {}): DailyView {
   const cash = d.cash?.filter((c) => !pick.branch || pick.branch === "none" || c.branch === pick.branch) ?? null;
   const cashSum: Four | null = cash ? { prev: sum(cash, (c) => c.prev), in: sum(cash, (c) => c.in), out: sum(cash, (c) => c.out), balance: sum(cash, (c) => c.bal) } : null;
   const names = new Set(accounts.map((a) => a.name)), branches = new Set((cash ?? []).map((c) => c.branch));
-  // 현금 줄의 account 는 「장흥 현금」처럼 지점 이름으로 시작한다
-  const moves = d.moves.filter((m) => (m.src === "bank" ? names.has(m.account) : [...branches].some((b) => m.account.startsWith(b))));
+  // 현금 줄의 account 는 「현금 장흥」처럼 지점 이름을 품는다
+  const moves = d.moves.filter((m) => (m.src === "bank" ? names.has(m.account) : [...branches].some((b) => m.account.includes(b))));
   const bills = d.bills?.filter((b) => !pick.branch || pick.branch === "none" || b.branch === pick.branch) ?? null;
   const loans = d.loans?.filter((l) => ofCompany(pick.company, l.company_id)) ?? null;
   return {
@@ -67,6 +67,13 @@ export function dailyView(d: FundDaily, pick: DailyPick = {}): DailyView {
     bills, billSum: bills ? sum(bills, (b) => b.left) : null, loans, loanSum: loans ? sum(loans, (l) => l.bal) : null, missing: d.missing,
   };
 }
+/** 통장 줄의 시각(서버가 준 때)을 한국 시각 HH:MM 으로. 시각을 모르는 줄(엑셀·현금)은 빈칸 */
+export const moveTime = (at: string | null): string => {
+  if (!at) return "";
+  if (/^\d{2}:\d{2}/.test(at)) return at.slice(0, 5);
+  const t = Date.parse(at);
+  return Number.isNaN(t) ? "" : new Date(t + 9 * 3_600_000).toISOString().slice(11, 16);
+};
 /** 오래된 잔액을 알리는 글. 없으면 null */
 export function staleText(v: Pick<DailyView, "stale">): string | null {
   if (!v.stale.length) return null;

@@ -2,9 +2,9 @@ import { useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Note, Retry, Tile, Warn } from "@/components/accounting/AccParts";
 import { FilterPick } from "@/components/page/PageParts";
-import { SRC_LABEL, dailyView, flowLink, md, missingText, moveSummary, staleText, weekOut, weekday, type FundFlow, type FundMove, type MoveSum } from "@/lib/funds";
+import { SRC_LABEL, addDays, dailyView, flowLink, md, missingText, moveSummary, moveTime, staleText, weekOut, weekday, type FundFlow, type FundMove, type MoveSum } from "@/lib/funds";
 import { BookBar, BookTable, Money, bookExcel, bookSheet, money, useBookPick, type BookCol, type RowKind } from "./frame";
-import { useFundDaily } from "./fund/fundData";
+import { useFundDaily, useFundOutlook } from "./fund/fundData";
 import { dailyHtml } from "./fund/fundPaper";
 import { DayPick, fundError, useFundDay } from "./fund/parts";
 import { printHtmlDocument } from "@/lib/printInsuranceEstimate";
@@ -26,7 +26,9 @@ export function FundDaily() {
   const swap = (k: string, v: string | null) => setParams((p) => { const n = new URLSearchParams(p); if (v === null) n.delete(k); else n.set(k, v); return n; }, { replace: true });
   const q = useFundDaily(day.on);
   const v = useMemo(() => (q.data ? dailyView(q.data, { company: pick.company, branch: pick.branch }) : undefined), [q.data, pick.company, pick.branch]);
-  const week = useMemo(() => weekOut(q.data?.next7 ?? [], day.on), [q.data, day.on]);
+  // 오늘 것은 기한이 지난 것과 오늘 나갈 것까지 (자금계획과 같은 줄). 지난 날짜는 그날 다음 날부터 7일
+  const soon = useFundOutlook(day.on, addDays(day.on, 7), day.isToday);
+  const week = useMemo(() => weekOut((day.isToday ? soon.data?.rows : undefined) ?? q.data?.next7 ?? [], day.on), [q.data, soon.data, day.on, day.isToday]);
 
   const rows: Row[] | undefined = useMemo(() => {
     if (!v) return undefined;
@@ -64,7 +66,7 @@ export function FundDaily() {
   ], []);
 
   const moveCols: BookCol<FundMove & { i: number }>[] = useMemo(() => [
-    { key: "at", head: "시각", width: "4rem", value: (m) => m.at ?? "", card: "sub" },
+    { key: "at", head: "시각", width: "4rem", value: (m) => moveTime(m.at), card: "sub" },
     { key: "account", head: "통장·현금", width: "9rem", value: (m) => m.account, card: "sub" },
     { key: "party", head: "거래처(상대)", width: "11rem", value: (m) => m.party ?? "", card: "title" },
     { key: "memo", head: "적요", grow: true, value: (m) => m.memo ?? "", cell: (m) => <>{m.memo}{m.src === "bank" && !m.sorted && <span className="ml-2 rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">정리 전</span>}</>, card: "sub" },
@@ -88,7 +90,7 @@ export function FundDaily() {
 
   const moveRows = useMemo(() => v?.moves.map((m, i) => ({ ...m, i })), [v]);
   const top = { title: "일일자금명세", company: pick.companyName, period: `${day.on.replace(/-/g, ".")} (${weekday(day.on)})` };
-  const print = v && (() => printHtmlDocument(dailyHtml({ view: v, company: pick.companyName, branch: pick.branch && pick.branch !== "none" ? pick.branch : undefined, sums: brief ? sums : undefined, week })));
+  const print = v && (() => printHtmlDocument(dailyHtml({ view: v, past: !day.isToday, company: pick.companyName, branch: pick.branch && pick.branch !== "none" ? pick.branch : undefined, sums: brief ? sums : undefined, week })));
   const excel = v && rows && (() => bookExcel(`경리일보_${day.on}`, [bookSheet("자금", { cols, rows, kind: (r) => r.kind }, top), brief ? bookSheet("들고 난 돈", { cols: sumCols, rows: sums }, top) : bookSheet("들고 난 돈", { cols: moveCols, rows: moveRows ?? [] }, top), bookSheet("7일 안 나갈 돈", { cols: weekCols, rows: week.rows }, top)]));
   const stale = v ? staleText(v) : null, missing = v ? missingText(v.missing) : null;
 
@@ -113,6 +115,7 @@ export function FundDaily() {
       {v && v.gaps.length > 0 && <Warn>{v.gaps.join(", ")}: 은행이 찍어 준 잔액과 이어지지 않는 줄이 있어요. 통장·자금 화면에서 빠진 거래가 없는지 봐 주세요.</Warn>}
       {v && v.bankUnknown.length > 0 && <Note>{v.bankUnknown.join(", ")}은 이날 잔액을 몰라서(통장 기준일 전) 합계에 넣지 않았어요.</Note>}
       {missing && <Note>{missing}</Note>}
+      {v && !day.isToday && (v.bills?.length || v.loans?.length) ? <Note>지난 날짜를 보고 있어요. 통장과 현금은 그날 잔액이고, 지급어음과 차입금은 그날이 아니라 지금 남은 금액이에요.</Note> : null}
       <BookTable<Row> label="일일자금명세" cols={cols} rows={rows} rowKey={(r) => r.id} kind={(r) => r.kind} indent={(r) => (r.kind ? 0 : 1)} loading={q.isLoading} fetching={q.isFetching} error={q.error as Error | null} onRetry={() => void q.refetch()}
         canOpen={(r) => !!r.to} onOpen={(r) => r.to && nav(r.to)} maxHeight="none" empty="이 자금항목에는 줄이 없어요." />
       <h2 className="pt-1 text-sm font-bold">일일거래 <span className="font-normal text-muted-foreground">{day.isToday ? "오늘" : md(day.on)} 들고 난 돈{v ? ` ${v.moves.length}건` : ""}</span></h2>

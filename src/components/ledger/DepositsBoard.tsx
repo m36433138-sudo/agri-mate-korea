@@ -101,6 +101,7 @@ export function DepositsBoard() {
       )}
       {stale && <Warn>{stale}</Warn>}
       {missing && <Note>{missing}</Note>}
+      {v && !day.isToday && <Note>지난 날짜를 보고 있어요. 통장과 현금은 그날 잔액이고, 지급어음과 차입금은 그날이 아니라 지금 남은 금액이에요.</Note>}
       {view === "bank" && <BookTable<BankRow> label="예금현황" cols={bankCols} rows={bank} rowKey={(r) => r.id} {...common} canOpen={(r) => !!r.to} onOpen={(r) => r.to && nav(r.to)} footLabel="합계" empty="등록한 통장이 없어요. 통장·자금 화면에서 통장을 등록해 주세요." />}
       {view === "bill" && (v && v.bills === null ? <Note>얀마 어음은 세무·마감을 볼 수 있는 사람에게만 보여요.</Note> : <>
         <BookTable<LeftRow> label="어음현황" cols={billCols} rows={bills} rowKey={(r) => r.id} {...common} onOpen={(r) => r.to && nav(r.to)} footLabel="지급어음 계" empty="남은 지급어음이 없어요. 얀마 어음은 매입 관리 → 얀마 정산 → 어음·조기결제에서 적어요." />
