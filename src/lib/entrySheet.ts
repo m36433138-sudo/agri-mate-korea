@@ -181,7 +181,8 @@ export const sheetSnap = (v: SheetVoucher) => JSON.stringify([v.day, v.company_i
 /* ── 읽어 온 전표 → 표 ───────────────────────────────────── */
 export const VAT_LOCK = "부가세 칸이 있는 전표라 매입매출전표입력에서 고쳐요";
 export function sheetVoucher(m: ManualVoucher, chart: Chart, can: Can): SheetVoucher {
-  const a = actionsOf(m, can), rows = rowsOf(m.lines, chart);
+  // 줄의 id 는 전표 id 와 차례로 정한다: 목록을 다시 읽어도 같은 줄이라 적던 칸의 초점이 남는다
+  const a = actionsOf(m, can), rows = rowsOf(m.lines, chart).map((r, i) => ({ ...r, id: `${m.id}:${i}` }));
   return { key: m.id, id: m.id, rev: m.rev, no: m.no, day: Number(m.d.slice(8, 10)), status: m.status, company_id: m.company_id, branch: m.branch ?? "", memo: m.memo ?? "", rows: rows.length ? rows : [newRow()], lock: m.vat ? VAT_LOCK : a.edit ? null : a.why ?? "고칠 수 없는 전표예요", mine: m.mine, created_by_name: m.created_by_name, reason: m.reason };
 }
 /** 전산이 만든 전표를 회색 줄로 보일 때의 모양 (고치지 못한다) */

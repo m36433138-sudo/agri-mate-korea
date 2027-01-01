@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Lightbulb } from "lucide-react";
+import { Lightbulb } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Note, Retry } from "@/components/accounting/AccParts";
+import { useUserRole } from "@/hooks/useUserRole";
 import { MonthNav } from "@/components/books/BooksParts";
 import { GL_KEY, useGlList } from "@/components/books/booksData";
 import { VoucherDialog as AutoDialog } from "@/components/books/VoucherBoard";
@@ -15,17 +15,19 @@ import {
   afterAmount, autoVoucher, copyRow, dateOf, dayOf, dropRow, fillRow, GUBUN, habitRows, habitText, hasDiff, insertRow, isBlank, isBlankRow, lastDay, modeFor, newRow, newVoucher, nextCol, prevCell, setGubun,
   sheetDraftProblems, sheetOrder, sheetPayload, sheetSnap, sheetSubmitProblems, sheetTotals, sheetVoucher, type AutoVoucher, type Gubun, type SCol, type SheetProblem, type SheetRow, type SheetVoucher,
 } from "@/lib/entrySheet";
-import type { BulkAct, ManualList, ManualVoucher } from "@/lib/ledgerBooks";
+import { MANUAL_STATUS, type BulkAct, type ManualList, type ManualVoucher } from "@/lib/ledgerBooks";
 import { plRange } from "@/lib/profitLoss";
 import { cn } from "@/lib/utils";
 import { addTemplate, keyAct, presetLines, templateLines, templateProblem, type EntryForm, type Preset, type SaveMode, type Template } from "@/lib/voucherEntry";
 import { useManualDecide, useManualDelete, useManualList, useManualSave } from "../frame/bookData";
-import { Kbd } from "../frame/shortcuts";
+import { BookShell, type ShellAction } from "../frame/BookShell";
+import { GuidePanel, GuideSection, type GuideField } from "../frame/GuidePanel";
+import { BOOK_KEYS, Kbd } from "../frame/shortcuts";
 import { useBookPick } from "../frame/useBookPick";
 import { useChart } from "../frame/useChart";
 import { bulkManual, errorText, findManual, isClosed, isStale, keepAuto, keepPlace, keepShowAuto, lastPlace, loadAuto, loadShowAuto, loadTemplates, partnerCard, storeTemplates, takeEdit } from "./entryData";
 import { PresetDialog } from "./PresetDialog";
-import { DateDialog, DupDialog, KeysDialog, SheetGuide, TemplateDialog } from "./SheetDialogs";
+import { DateDialog, DupDialog, KeysDialog, TemplateDialog } from "./SheetDialogs";
 import { AutoRows, SHEET_GRID, VoucherRows, type SheetApi } from "./SheetCells";
 import { noText, num, VoucherDialog } from "./VoucherParts";
 
@@ -36,7 +38,7 @@ const AUTO_LABEL: Record<SaveMode, string> = { draft: "쓰는 중으로 저장",
 const SELECT = "h-9 min-w-0 rounded-[8px] border bg-card px-2 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const MAX_AUTO = 400;
 /** 적던 것은 탭을 옮겨도 남긴다 (새로 고치면 사라진다) */
-let kept: { ym: string; company: string; st: State } | null = null;
+let kept: { who: string | null; ym: string; company: string; st: State } | null = null;
 
 /**
  * 일반전표입력: 한 달 표에 이어서 줄로 친다. 열은 □ 일 번호 구분 계정과목 거래처 적요 차변(출금) 대변(입금).
@@ -45,6 +47,8 @@ let kept: { ym: string; company: string; st: State } | null = null;
  */
 export function MonthSheet() {
   const pick = useBookPick(), { chart, isLoading: chartLoading, error: chartError, refetch: chartRetry } = useChart();
+  const { userId } = useUserRole();
+  if (kept && kept.who !== (userId ?? null)) kept = null; // 다른 사람이 로그인했으면 적던 것을 잇지 않는다
   const qc = useQueryClient(), today = pick.today, last = useMemo(lastPlace, []);
   const firstCompany = pick.company && pick.company !== "none" ? pick.company : pick.companies.some((c) => c.id === last.company) ? last.company! : pick.companies[0]?.id ?? "";
   const [ym, setYmState] = useState(kept?.ym ?? today.slice(0, 7)), [company, setCompanyState] = useState(kept?.company ?? ""), [branch, setBranch] = useState(pick.branch && pick.branch !== "none" ? pick.branch : last.branch ?? "");
@@ -64,9 +68,11 @@ export function MonthSheet() {
 
   /* ── 보이는 전표 ── */
   const cache = useRef(new Map<string, { m: ManualVoucher; v: SheetVoucher }>());
+  useEffect(() => { cache.current.clear(); }, [chart, can]);
   const saved = useMemo(() => {
     if (!chart || !list.data) return [] as SheetVoucher[];
-    return list.data.rows.map((m) => { const c = cache.current.get(m.id); if (c && c.m === m) return c.v; const v = sheetVoucher(m, chart, can); cache.current.set(m.id, { m, v }); return v; });
+    // 부가세 칸이 있는 전표는 매입매출전표입력의 것이라 이 표에는 보이지 않는다
+    return list.data.rows.filter((m) => !m.vat).map((m) => { const c = cache.current.get(m.id); if (c && (c.m === m || (c.m.rev === m.rev && c.m.status === m.status && c.m.closed === m.closed && c.m.updated_at === m.updated_at))) return c.v; const v = sheetVoucher(m, chart, can); cache.current.set(m.id, { m, v }); return v; });
   }, [list.data, chart, can]);
   const byId = useMemo(() => new Map((list.data?.rows ?? []).map((m) => [m.id, m])), [list.data]);
   const autos = useMemo(() => (showAuto && chart ? (autoList.data?.rows ?? []).filter((g) => g.kind !== "manual").slice(0, MAX_AUTO).map((g) => autoVoucher(g, chart)) : []), [showAuto, autoList.data, chart]);
@@ -83,7 +89,7 @@ export function MonthSheet() {
   ref.current = { st, cur, all, flat, ym, ctx, auto, can, place, saved, chart, checked, byId };
   const find = (key: string) => ref.current.all.find((v) => v.key === key);
   const sheetOf = (key: string): SheetVoucher | undefined => { const v = find(key); return v && !v.key.startsWith("a:") ? (v as SheetVoucher) : undefined; };
-  useEffect(() => { kept = { ym, company, st }; }, [ym, company, st]);
+  useEffect(() => { kept = { who: userId ?? null, ym, company, st }; }, [userId, ym, company, st]);
   const dirtyCount = Object.values(st.locals).filter((v) => !isBlank(v)).length;
   useEffect(() => { if (!dirtyCount) return; const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); }; window.addEventListener("beforeunload", warn); return () => window.removeEventListener("beforeunload", warn); }, [dirtyCount]);
 
@@ -97,18 +103,22 @@ export function MonthSheet() {
   }, [st.news, st.locals, company, can.write, place]);
 
   /* ── 칸 옮기기 ── */
-  const cells = useRef(new Map<string, HTMLElement>()), want = useRef(false), box = useRef<HTMLDivElement>(null), inside = useRef(false);
+  const cells = useRef(new Map<string, HTMLElement>()), want = useRef<string | null>(null), box = useRef<HTMLDivElement>(null), inside = useRef(false);
   useLayoutEffect(() => {
-    if (!want.current || !cur) return;
+    // want = 초점을 둘 칸의 이름. 그 칸이 지금 칸(cur)이 된 그림에서만 옮긴다 (저장 뒤 전표 열쇠가 바뀌는 사이에 옛 칸으로 가지 않게)
+    if (!cur || want.current !== idOf(cur)) return;
     const el = cells.current.get(`${cur.key}:${cur.row}:${cur.col}`) ?? cells.current.get(`${cur.key}:${cur.row}:*`);
     if (!el) return;
-    want.current = false;
+    want.current = null;
     if (document.activeElement !== el) { el.focus(); if (el instanceof HTMLInputElement) el.select(); }
     el.scrollIntoView?.({ block: "nearest" });
   });
+  const idOf = (c: Cur) => `${c.key}:${c.row}:${c.col}`;
+  /** 지금 칸에 초점을 다시 둔다 (저장한 뒤, 되돌린 뒤) */
+  const refocus = (c: Cur) => { want.current = idOf(c); setCurState({ ...c }); };
   const setCur = (next: Cur | null, focus: boolean) => {
     const prev = ref.current.cur;
-    if (focus) want.current = true;
+    want.current = focus && next ? idOf(next) : null;
     if (prev?.key === next?.key && prev?.row === next?.row && prev?.col === next?.col) { if (focus) setCurState(next ? { ...next } : null); return; }
     setCurState(next);
     if (prev && prev.key !== next?.key) void commit(prev.key);
@@ -165,7 +175,7 @@ export function MonthSheet() {
       });
       setErr(key, null); setTried((t) => (t === key ? null : t));
       const at = ref.current.cur;
-      if (at?.key === key) { if (inside.current) want.current = true; setCurState({ ...at, key: m.id }); }
+      if (at?.key === key) { const next = { ...at, key: m.id }; if (inside.current || explicit) refocus(next); else setCurState(next); }
       if (explicit) toast.success(`${noText(m)}번 전표를 ${mode === "draft" ? "쓰는 중으로 저장했어요" : mode === "submit" ? "승인 올렸어요" : "승인했어요"}`);
       else if (v.status === "waiting" && mode === "draft") toast.message(`${noText(m)}번 전표에 차액이 있어 쓰는 중으로 내렸어요`);
       return true;
@@ -228,8 +238,10 @@ export function MonthSheet() {
     for (const [id, el] of cells.current) if (el === t) { const b = id.lastIndexOf(":"), a = id.lastIndexOf(":", b - 1), col = id.slice(b + 1); return { key: id.slice(0, a), row: Number(id.slice(a + 1, b)), col: (col === "*" ? "day" : col) as SCol }; }
     return null;
   };
+  const mine = (t: EventTarget | null) => !!box.current?.contains(t as Node | null); // 코드도움 창은 React 로는 표 안이지만 화면으로는 밖이다
   const keysCapture = (e: React.KeyboardEvent) => {
     const t = e.target as HTMLElement, c = ref.current.cur;
+    if (!mine(t)) return;
     // 한글을 조합하던 중의 Enter·Tab: 조합이 끝난 다음에 한 번 더 누른 것으로 친다 (두 번 누르지 않게)
     // 윈도우 크롬은 조합 중의 키를 key "Process" 로 알려 주므로 code 로 본다
     const k = e.key === "Process" || e.key === "Unidentified" ? e.nativeEvent.code.replace("Numpad", "") : e.key;
@@ -242,19 +254,19 @@ export function MonthSheet() {
     if (e.key === "Tab" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); t.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, shiftKey: e.shiftKey })); return; }
     if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); const to = prevCell(c.row, c.col); go(c.key, to.row, to.col); return; }
     if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !e.ctrlKey && !e.metaKey && !e.shiftKey && !listOpen) { e.preventDefault(); e.stopPropagation(); moveRow(e.key === "ArrowDown" ? 1 : -1); return; }
-    if (e.key === "F2" && combo) { e.preventDefault(); e.stopPropagation(); t.click(); }
   };
   const keysDown = (e: React.KeyboardEvent) => {
-    if (e.nativeEvent.isComposing || e.defaultPrevented) return;
+    if (e.nativeEvent.isComposing || e.defaultPrevented || !mine(e.target)) return;
     const c = ref.current.cur; if (!c) return;
     const v = find(c.key); if (!v) return;
     if (v.key.startsWith("a:") || (v as SheetVoucher).lock) { if (e.key === "Enter") { e.preventDefault(); api.current.open(c.key); } return; }
     const sv = v as SheetVoucher;
     if (e.altKey && /^[1-3]$/.test(e.key)) { const h = habits[Number(e.key) - 1]; if (h && chart) { e.preventDefault(); applyHabit(sv, c.row, h.lines); } return; }
     if (e.key === "Escape") {
-      if (!ref.current.st.locals[c.key]) { (document.getElementById("sheet-more") as HTMLElement | null)?.focus(); return; }
+      if (!ref.current.st.locals[c.key]) return;
       e.preventDefault();
-      if (sv.id) { drop(c.key); setErr(c.key, null); want.current = true; setCurState({ key: c.key, row: 0, col: c.col === "day" ? "day" : c.col }); }
+      (document.activeElement as HTMLElement | null)?.blur?.(); // 칸에 치던 글도 버린다
+      if (sv.id) { drop(c.key); setErr(c.key, null); refocus({ key: c.key, row: 0, col: c.col }); }
       else { patch(c.key, (x) => ({ ...x, rows: [newRow(x.rows[0]?.g ?? 3)] })); go(c.key, 0, "day"); }
       toast.message(sv.id ? "고치던 것을 버렸어요" : "적던 전표를 비웠어요"); return;
     }
@@ -265,7 +277,7 @@ export function MonthSheet() {
     else if (act === "copy") { const rows = copyRow(sv.rows, c.row); if (rows !== sv.rows) { patch(c.key, (x) => ({ ...x, rows })); setTimeout(() => go(c.key, c.row + 1, "amount"), 0); } }
     else if (act === "remove") removeRow(sv, c.row);
     else if (act === "fill") api.current.fill(c.key, c.row);
-    else { (document.activeElement as HTMLElement | null)?.blur?.(); setTimeout(() => void commit(c.key, act).then(() => { want.current = true; setCurState((x) => (x ? { ...x } : x)); }), 0); }
+    else { (document.activeElement as HTMLElement | null)?.blur?.(); setTimeout(() => void commit(c.key, act).then((ok) => { if (!ok && !want.current && ref.current.cur) refocus(ref.current.cur); }), 0); }
   };
   const removeRow = (v: SheetVoucher, row: number) => {
     if (v.rows.length > 1) { patch(v.key, (x) => ({ ...x, rows: dropRow(x.rows, row) })); setTimeout(() => go(v.key, Math.min(row, v.rows.length - 2), row === 0 ? "day" : "g"), 0); return; }
@@ -341,38 +353,63 @@ export function MonthSheet() {
   };
   const firstError = Object.entries(errors).find(([k]) => k !== cur?.key) ?? Object.entries(errors)[0];
 
+  const actions: ShellAction[] = can.write ? [{ key: "preset", label: "무엇을 적나요?", icon: Lightbulb, onClick: () => setDialog("preset") }] : [];
+  const more: ShellAction[] = [
+    { key: "diff", label: diffOnly ? "모든 전표 보기" : `차액전표 보기${sums.diff ? ` (${sums.diff}장)` : ""}`, onClick: () => setDiffOnly((x) => !x) },
+    { key: "dup", label: "중복전표 찾기", onClick: () => setDialog("dup") },
+    { key: "copy", label: "전표 복사", disabled: !picked.length, why: "먼저 왼쪽 상자로 전표를 골라 주세요", onClick: () => setDialog({ bulk: "copy" }) },
+    { key: "move", label: "전표 이동", disabled: !picked.length, why: "먼저 왼쪽 상자로 전표를 골라 주세요", onClick: () => setDialog({ bulk: "move" }) },
+    { key: "tpl", label: "지금 전표를 틀로 두기", disabled: !activeSheet || isBlank(activeSheet), onClick: () => setDialog("template") },
+    { key: "keys", label: "단축키", onClick: () => setDialog("keys") },
+  ];
+  const selectActions: ShellAction[] = [
+    { key: "copy", label: "복사", disabled: busy, onClick: () => setDialog({ bulk: "copy" }) }, { key: "move", label: "이동", disabled: busy, onClick: () => setDialog({ bulk: "move" }) },
+    { key: "submit", label: "승인 올리기", disabled: busy, onClick: () => void bulk("submit") }, ...(can.approve ? [{ key: "approve", label: "승인", tone: "primary" as const, disabled: busy, onClick: () => void bulk("approve") }] : []),
+    { key: "del", label: "삭제", tone: "danger", disabled: busy, onClick: () => void bulk("delete") },
+  ];
+  const field: GuideField | null = !cur || !activeSheet ? null : cur.col === "g" ? { name: "구분", help: "숫자를 누르면 바로 계정 칸으로 가요. 출금과 입금은 현금 줄이 저절로 생기고, 결차와 결대는 결산 전표예요.", codes: ([1, 2, 3, 4, 5, 6] as Gubun[]).map((n) => ({ code: String(n), label: GUBUN[n].name, note: GUBUN[n].say })) }
+    : cur.col === "day" ? { name: "일", help: `거래한 날을 숫자로 적어요 (1~${lastDay(ym)}). 비워 두고 Enter 를 치면 윗 전표의 날을 물려받아요.`, keys: [BOOK_KEYS.nextCell] }
+    : cur.col === "code" ? { name: "계정과목", help: "번호나 이름 두 글자를 치면 목록이 떠요. ↑↓ 로 골라 Enter.", keys: [BOOK_KEYS.help, BOOK_KEYS.nextCell] }
+    : cur.col === "partner" ? { name: "거래처", help: "이름을 치면 고객과 업체가 떠요. 목록에 없는 곳은 친 글 그대로 Enter 를 쳐도 돼요. 외상 계정은 거래처를 적어야 거래처원장에 나와요.", keys: [BOOK_KEYS.help] }
+    : cur.col === "memo" ? { name: "적요", help: "무슨 돈인지 짧게 적어요. 비워도 돼요." }
+    : { name: GUBUN[activeSheet.rows[cur.row]?.g ?? 3].side === "D" ? "차변(출금) 금액" : "대변(입금) 금액", help: "대체 전표의 빈 금액 칸에서 Enter 는 차액을 채워요. 차변과 대변이 맞으면 저장하고 다음 전표로 가요.", keys: [BOOK_KEYS.zeros, BOOK_KEYS.fill, BOOK_KEYS.insRow, BOOK_KEYS.delRow] };
+  const marks = new Set(manual.filter((v) => v.day).map((v) => dateOf(ym, v.day)));
+  // 거래처 정보는 gl_partner_card 를 직접 읽어 그린다 (공통 가이드 칸의 거래처 묶음은 아직 옛 모양(combos)을 기다려서 쓰지 않는다)
+  const guide = <GuidePanel field={field} chart={chart} date={activeSheet?.day ? dateOf(ym, activeSheet.day) : dateOf(ym, 1)} marks={marks}
+    onDate={(d) => { if (activeSheet && !activeSheet.lock && d.slice(0, 7) === ym) { patch(activeSheet.key, (x) => ({ ...x, day: Number(d.slice(8, 10)) })); go(activeSheet.key, 0, "g"); } }}
+    author={activeSheet && activeSheet.status !== "new" ? { name: activeSheet.created_by_name ?? null, note: `${MANUAL_STATUS[activeSheet.status]}${activeSheet.branch ? ` · ${activeSheet.branch}` : ""}` } : null}
+    memo={activeSheet && !activeSheet.lock ? { value: activeSheet.memo, onChange: (memo) => patch(activeSheet.key, (x) => ({ ...x, memo: memo.slice(0, 100) })), placeholder: "전표 전체에 남길 말 (비워도 돼요)" } : activeSheet?.memo ? { value: activeSheet.memo } : null}>
+    {partnerName.length >= 2 && <GuideSection title={`거래처: ${partnerName}`}>
+      {!card.data ? <p className="text-muted-foreground">{card.isFetching ? "읽는 중이에요." : "장부에 이 이름으로 적힌 것이 없어요."}</p> : <div className="space-y-1.5">
+        {card.data.bizno && <p>사업자번호 <span className="tabular-nums">{card.data.bizno}</span></p>}
+        {chart && card.data.balances.length > 0 && <ul className="space-y-0.5">{card.data.balances.slice(0, 5).map((b) => <li key={b.k} className="flex justify-between gap-2"><span className="truncate">{chart.accountOf(b.k).name} 잔액</span><span className="tabular-nums">{b.bal < 0 ? "−" : ""}{num(Math.abs(b.bal))}</span></li>)}</ul>}
+        {card.data.recent.length > 0 && <><p className="text-xs text-muted-foreground">최근 거래</p><ul className="space-y-0.5">{card.data.recent.slice(0, 5).map((r) => <li key={r.id} className="flex justify-between gap-2"><span className="truncate"><span className="tabular-nums text-muted-foreground">{Number(r.d.slice(5, 7))}.{r.d.slice(8, 10)}</span> {r.memo || r.source}</span><span className="tabular-nums">{num(r.total)}</span></li>)}</ul></>}
+        {!card.data.balances.length && !card.data.recent.length && <p className="text-muted-foreground">이 이름으로 적힌 전표가 아직 없어요.</p>}
+      </div>}
+    </GuideSection>}
+    {activeSheet?.status === "rejected" && <GuideSection title="돌려보낸 까닭"><p className="text-rose-700 dark:text-rose-300">{activeSheet.reason || "적지 않음"}</p></GuideSection>}
+  </GuidePanel>;
+
   if (chartError) return <Retry busy={chartLoading} onRetry={chartRetry}>계정과목표를 읽지 못했어요. {chartError.message}</Retry>;
   return (
-    <div className="flex items-start gap-3">
-      <div className="min-w-0 flex-1 space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
+    <BookShell actions={actions} more={more} guide={guide} select={{ count: picked.length, onClear: () => setChecked(new Set()), actions: selectActions, unit: "장" }}
+      bar={<div className="flex flex-wrap items-center gap-2">
           <div className="w-52"><MonthNav ym={ym} set={(v) => void setYm(v)} max="2999-12" /></div>
           <select aria-label="사업자" value={company} onChange={(e) => void setCompany(e.target.value)} className={cn(SELECT, "h-11 max-w-[14rem]")}>{!company && <option value="">사업자를 골라 주세요</option>}{pick.companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
           <select aria-label="새 전표의 지점" value={branch} onChange={(e) => setBranch(e.target.value)} className={cn(SELECT, "h-11")}>{BRANCHES.map((b) => <option key={b.value} value={b.value}>{b.label}</option>)}</select>
           <span className="flex-1" />
-          <label className="flex items-center gap-1.5 text-[13px]"><Switch checked={showAuto} onCheckedChange={(on) => { setShowAuto(on); keepShowAuto(on); }} aria-label="전산이 만든 전표도 보기" />전산이 만든 전표</label>
-          {can.write && <Button variant="outline" className="h-11 gap-1.5 rounded-xl bg-card" onClick={() => setDialog("preset")}><Lightbulb className="h-4 w-4" />무엇을 적나요?</Button>}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button id="sheet-more" variant="outline" className="h-11 gap-1 rounded-xl bg-card">기능모음<ChevronDown className="h-4 w-4" /></Button></DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-60">
-              <DropdownMenuItem onSelect={() => setDiffOnly((x) => !x)}>{diffOnly ? "모든 전표 보기" : `차액전표 보기${sums.diff ? ` (${sums.diff}장)` : ""}`}</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setDialog("dup")}>중복전표 찾기</DropdownMenuItem>
-              <DropdownMenuItem disabled={!picked.length} onSelect={() => setDialog({ bulk: "copy" })}>전표 복사{picked.length ? ` (${picked.length}장)` : " (먼저 고르기)"}</DropdownMenuItem>
-              <DropdownMenuItem disabled={!picked.length} onSelect={() => setDialog({ bulk: "move" })}>전표 이동{picked.length ? ` (${picked.length}장)` : " (먼저 고르기)"}</DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem disabled={!activeSheet || isBlank(activeSheet)} onSelect={() => setDialog("template")}>지금 전표를 틀로 두기</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setDialog("keys")}>단축키</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+          <label className="flex items-center gap-1.5 text-[13px]"><Switch checked={showAuto} onCheckedChange={(on) => { setShowAuto(on); keepShowAuto(on); }} aria-label="전산이 만든 전표도 보기" />전산이 만든 전표도 보기</label>
+        </div>}
+      notes={<>
         {list.data && !can.write && <Note>전표를 직접 치려면 「전표 입력」 권한이 있어야 해요. 관리자가 계정 관리에서 줄 수 있어요. 적힌 전표는 볼 수 있어요.</Note>}
         {diffOnly && <Note>차변과 대변이 맞지 않는 전표만 보고 있어요. <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => setDiffOnly(false)}>모든 전표 보기</button></Note>}
         {showAuto && (autoList.data?.n ?? 0) > MAX_AUTO && <Note>전산이 만든 전표가 {num(autoList.data!.n)}장이라 앞의 {MAX_AUTO}장만 보여요. 모두 보려면 분개장을 열어 주세요.</Note>}
 
+      </>}>
         <div ref={box} role="table" aria-label="일반전표" onKeyDownCapture={keysCapture} onKeyDown={keysDown}
-          onCompositionEnd={(e) => { const t = e.target; if (ime.current === t) { ime.current = null; setTimeout(() => { imeAt.current = Date.now(); t.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); }, 0); } }}
-          onFocusCapture={(e) => { inside.current = true; const c = cellOf(e.target); if (c && (c.key !== cur?.key || c.row !== cur?.row || c.col !== cur?.col) && !want.current) setCur(c, false); }}
-          onBlurCapture={(e) => { if (!box.current?.contains(e.relatedTarget as Node | null)) { inside.current = false; const c = ref.current.cur; if (c && !(e.relatedTarget as HTMLElement | null)?.closest?.("[role=listbox],[role=dialog],[role=menu]")) setTimeout(() => { if (!inside.current) void commit(c.key); }, 150); } }}
+          onCompositionEnd={(e) => { const t = e.target; if (mine(t) && ime.current === t) { ime.current = null; setTimeout(() => { imeAt.current = Date.now(); t.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); }, 0); } }}
+          onFocusCapture={(e) => { if (!mine(e.target)) return; inside.current = true; const c = cellOf(e.target); if (c && (c.key !== cur?.key || c.row !== cur?.row || c.col !== cur?.col) && !want.current) setCur(c, false); }}
+          onBlurCapture={(e) => { if (mine(e.target) && !box.current?.contains(e.relatedTarget as Node | null)) { inside.current = false; const c = ref.current.cur; if (c && !(e.relatedTarget as HTMLElement | null)?.closest?.("[role=listbox],[role=dialog],[role=menu]")) setTimeout(() => { if (!inside.current) void commit(c.key); }, 150); } }}
           onMouseDown={(e) => {
             const t = e.target as HTMLElement, rowEl = t.closest<HTMLElement>("[data-v]"), col = t.closest<HTMLElement>("[data-col]");
             if (!rowEl || t.closest("input,button:not([data-col]),[role=checkbox]")) return;
@@ -387,7 +424,7 @@ export function MonthSheet() {
             <div role="row" className={cn(SHEET_GRID, "sticky top-0 z-10 border-b-2 border-foreground/30 bg-muted text-xs font-semibold [&>span]:px-2 [&>span]:py-2")}>
               <span /><span className="!px-1 text-center">일</span><span className="!px-1 text-center">번호</span><span className="!px-1.5">구분</span><span>계정과목</span><span>거래처</span><span>적요</span><span className="text-right">차변(출금)</span><span className="text-right">대변(입금)</span><span className="!px-1 text-center">상태</span>
             </div>
-            <div className="max-h-[calc(100dvh-31rem)] min-h-[14rem] overflow-y-auto">
+            <div className="max-h-[calc(100dvh-25rem)] min-h-[14rem] overflow-y-auto">
               {(list.isLoading || chartLoading || !chart) ? <div className="space-y-1 p-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-8" />)}</div>
                 : list.error ? <div className="p-3"><Retry busy={list.isFetching} onRetry={() => void list.refetch()}>전표를 읽지 못했어요. {(list.error as Error).message}</Retry></div>
                 : all.map((v) => isAuto(v) ? <AutoRows key={v.key} v={v} api={api} active={cur?.key === v.key} curRow={cur?.key === v.key ? cur.row : -1} />
@@ -416,14 +453,8 @@ export function MonthSheet() {
           {habits.length > 0 && chart && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground"><span className="font-medium text-foreground">{partnerName}의 지난 분개</span>
             {habits.map((h, i) => <button key={i} type="button" tabIndex={-1} className="inline-flex items-center gap-1 rounded-md px-1 hover:bg-muted" onMouseDown={(e) => e.preventDefault()} onClick={() => activeSheet && cur && applyHabit(activeSheet, cur.row, h.lines)}><Kbd>{`Alt+${i + 1}`}</Kbd>{habitText(h, chart)} <span className="text-[11px]">{h.n}번</span></button>)}</div>}
           {firstError && firstError[0] !== cur?.key && <p className="text-rose-700 dark:text-rose-300">저장하지 못한 전표가 있어요: {firstError[1]} <button type="button" className="underline underline-offset-2" onClick={() => go(firstError[0], 0, "day")}>그 전표로 가기</button></p>}
-          {picked.length > 0 && <div className="flex flex-wrap items-center gap-2 border-t pt-1.5"><span className="font-semibold">{picked.length}건 고름</span>
-            <Button size="sm" variant="outline" className="h-8" disabled={busy} onClick={() => setDialog({ bulk: "copy" })}>복사</Button><Button size="sm" variant="outline" className="h-8" disabled={busy} onClick={() => setDialog({ bulk: "move" })}>이동</Button>
-            <Button size="sm" variant="outline" className="h-8" disabled={busy} onClick={() => void bulk("submit")}>승인 올리기</Button>{can.approve && <Button size="sm" variant="outline" className="h-8" disabled={busy} onClick={() => void bulk("approve")}>승인</Button>}
-            <Button size="sm" variant="outline" className="h-8 text-destructive hover:text-destructive" disabled={busy} onClick={() => void bulk("delete")}>삭제</Button><Button size="sm" variant="ghost" className="h-8" onClick={() => setChecked(new Set())}>고르기 풀기</Button></div>}
           {!!list.data?.waiting && <p className="text-xs text-muted-foreground">승인을 기다리는 전표가 모두 {list.data.waiting}장 있어요. <Link to={pick.link("approve")} className="text-primary underline-offset-2 hover:underline">승인 화면에서 보기</Link></p>}
         </div>
-      </div>
-      <SheetGuide col={cur?.col ?? null} g={activeSheet?.rows[cur?.row ?? 0]?.g ?? null} chart={chart} card={partnerName.length >= 2 ? card.data ?? null : null} partner={partnerName} voucher={activeSheet ?? null} lastDay={lastDay(ym)} />
 
       {chart && <VoucherDialog v={viewing} chart={chart} company={viewing ? companyName(viewing.company_id) : undefined} can={can} busy={del.isPending || decide.isPending} act={act} onClose={() => setViewing(null)} />}
       <AutoDialog v={autoOpen ? autoById.get(autoOpen) ?? null : null} company={companyName(company)} onClose={() => setAutoOpen(null)} />
@@ -432,6 +463,6 @@ export function MonthSheet() {
       <KeysDialog open={dialog === "keys"} onClose={() => setDialog(null)} />
       {chart && <DupDialog open={dialog === "dup"} onClose={() => setDialog(null)} list={[...manual, ...st.news.map((k) => st.locals[k]).filter((v) => v && !isBlank(v))]} chart={chart} onGo={(key) => { setDialog(null); setDiffOnly(false); setTimeout(() => go(key, 0, "day"), 50); }} />}
       <DateDialog open={typeof dialog === "object" && !!dialog} act={typeof dialog === "object" && dialog ? dialog.bulk : "copy"} n={picked.length} first={dateOf(ym, Math.min(Number(today.slice(8, 10)), lastDay(ym)))} busy={busy} onClose={() => setDialog(null)} onDone={(d) => void bulk(typeof dialog === "object" && dialog ? dialog.bulk : "copy", d)} />
-    </div>
+    </BookShell>
   );
 }
