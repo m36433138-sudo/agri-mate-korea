@@ -98,9 +98,9 @@ export const VoucherRows = memo(function VoucherRows({ v, chart, api, active, cu
         <div role="cell" className="min-w-0">{edit ? <PartnerPick value={r.partner} dense label="거래처" placeholder="" inputRef={api.current.reg(v.key, row, "partner")} className="h-8 px-2"
             onChange={(name) => api.current.edit(v.key, row, { partner: name })} onEnter={() => api.current.enter(v.key, row, "partner")} />
           : <span data-col="partner" className={STATIC}><span className="truncate">{r.partner}</span></span>}</div>
-        <div role="cell" className="min-w-0">{edit ? <input ref={api.current.reg(v.key, row, "memo")} data-cell={cellId(v.key, row, "memo")} type="text" value={r.memo} maxLength={100} autoComplete="off" aria-label="적요" placeholder={r.hint ?? ""}
+        <div role="cell" className="min-w-0">{edit ? <input ref={api.current.reg(v.key, row, "memo")} data-cell={cellId(v.key, row, "memo")} type="text" value={r.memo} maxLength={100} autoComplete="off" aria-label="적요" placeholder={r.hint ?? (first ? v.memo : "")}
             onChange={(e) => api.current.edit(v.key, row, { memo: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && !e.shiftKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); api.current.enter(v.key, row, "memo"); } }} className={CELL} />
-          : <span data-col="memo" className={STATIC}><span className="truncate">{r.memo || (r.hint && !r.code ? <span className="text-muted-foreground">{r.hint}</span> : "")}</span></span>}</div>
+          : <span data-col="memo" className={STATIC}><span className="truncate">{r.memo || (first && v.memo) || (r.hint && !r.code ? <span className="text-muted-foreground">{r.hint}</span> : "")}</span></span>}</div>
         <div role="cell">{amount("D")}</div><div role="cell">{amount("C")}</div>
         {!lines && <span data-col="day" className="flex min-w-0 items-center justify-center px-1">{first && state}</span>}
       </div>);

@@ -304,7 +304,7 @@ export function TradeBoard() {
   const loading = trades.isLoading || manuals.isLoading || chartLoading || !chart, failed = (trades.error ?? manuals.error) as Error | null;
   const cellStatic = (l: TradeLine) => <>
     <span className={cn(STATIC, "justify-center px-1 tabular-nums")}>{l.day}</span><span className={STATIC}><span className="truncate">{l.partner}</span></span>
-    <span className={cn(STATIC, "gap-1 px-1.5 font-semibold", typeTone(l.code))} title={l.why}>{l.code ? <><span className="tabular-nums">{l.code}</span>{vatType(l.code)?.name}{!l.sure && <span className="text-[10px] font-normal text-amber-700 dark:text-amber-300">확인 전</span>}</> : <span className="text-[11px] font-normal">증빙 없음</span>}</span>
+    <span className={cn(STATIC, "gap-1 whitespace-nowrap px-1.5 font-semibold", typeTone(l.code))} title={l.why}>{l.code ? <><span className="tabular-nums">{l.code}</span>{vatType(l.code)?.name}{!l.sure && <span role="img" aria-label="유형 확인 전" className="font-bold text-amber-700 dark:text-amber-300">?</span>}</> : <span className="text-[11px] font-normal">증빙 없음</span>}</span>
     <span className={STATIC}><span className="truncate">{l.item}</span></span><span className={cn(STATIC, "justify-end tabular-nums")}>{l.qty ?? ""}</span><span className={cn(STATIC, "justify-end tabular-nums")}>{l.price ? num(l.price) : ""}</span>
     <span className={cn(STATIC, "justify-end tabular-nums")}>{signed(l.supply)}</span><span className={cn(STATIC, "justify-end tabular-nums")}>{l.vat ? signed(l.vat) : ""}</span><span className={cn(STATIC, "justify-end tabular-nums")}>{signed(l.total)}</span>
     <span className={cn(STATIC, "justify-center px-1")}>{l.e ? "전자" : ""}</span><span className={cn(STATIC, "px-1.5")}>{payName(l.pay)}</span>
@@ -345,7 +345,7 @@ export function TradeBoard() {
         <FilterPick<"all" | VatSide> label="매출·매입" value={side} onChange={setSide} options={[{ value: "all", label: "전체" }, { value: "sale", label: "매출" }, { value: "buy", label: "매입" }]} />
       </div>}
       notes={<>
-        <Note>수리, 판매, 매입, 지출 화면에서 저장한 거래는 이 표에 저절로 들어와 있어요 (회색 줄). 여기에는 그 화면에 없는 거래만 적어요. 같은 거래를 또 적으면 매출이나 매입이 두 번 잡혀요.</Note>
+        <Note>수리, 판매, 매입, 지출 화면에서 저장한 거래는 이 표에 저절로 들어와 있어요 (회색 줄). 여기에는 그 화면에 없는 거래만 적어요. 같은 거래를 또 적으면 매출이나 매입이 두 번 잡혀요. 유형 옆의 「?」는 증빙을 보고 전산이 짐작한 것이라 확인이 필요하다는 뜻이에요.</Note>
         {phone && <Note>매입매출전표는 넓은 화면(PC)에서 적어요. 휴대폰에서는 이 달에 들어온 거래를 볼 수 있어요.</Note>}
         {manuals.data && !can.write && !phone && <Note>전표를 적으려면 「전표 입력」 권한이 있어야 해요. 관리자가 계정 관리에서 줄 수 있어요.</Note>}
       </>}>
