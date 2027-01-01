@@ -4513,6 +4513,195 @@ export type Database = {
           },
         ]
       }
+      gl_accounts: {
+        Row: {
+          code: string
+          created_at: string
+          created_by_name: string | null
+          grp: string | null
+          is_active: boolean
+          name: string
+          updated_at: string
+          updated_by_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          code: string
+          created_at?: string
+          created_by_name?: string | null
+          grp?: string | null
+          is_active?: boolean
+          name: string
+          updated_at?: string
+          updated_by_name?: string | null
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          created_by_name?: string | null
+          grp?: string | null
+          is_active?: boolean
+          name?: string
+          updated_at?: string
+          updated_by_name?: string | null
+        }
+        Relationships: []
+      }
+      gl_book_log: {
+        Row: {
+          act: string
+          actor: string | null
+          actor_name: string | null
+          at: string
+          id: number
+          now: Json | null
+          ref: string
+          was: Json | null
+          what: string
+        }
+        ComputedFields: never
+        Insert: {
+          act: string
+          actor?: string | null
+          actor_name?: string | null
+          at?: string
+          id?: never
+          now?: Json | null
+          ref: string
+          was?: Json | null
+          what: string
+        }
+        Update: {
+          act?: string
+          actor?: string | null
+          actor_name?: string | null
+          at?: string
+          id?: never
+          now?: Json | null
+          ref?: string
+          was?: Json | null
+          what?: string
+        }
+        Relationships: []
+      }
+      gl_manual: {
+        Row: {
+          branch: string | null
+          client_key: string | null
+          company_id: string
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          d: string
+          decided_at: string | null
+          decided_by: string | null
+          decided_by_name: string | null
+          id: string
+          lines: NonNullable<Json>
+          memo: string | null
+          no: number
+          reason: string | null
+          rev: number
+          status: string
+          updated_at: string
+          updated_by_name: string | null
+          yr: number
+          _gl_manual_json: Json | null
+        }
+        ComputedFields: "_gl_manual_json"
+        Insert: {
+          branch?: string | null
+          client_key?: string | null
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          d: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decided_by_name?: string | null
+          id?: string
+          lines?: NonNullable<Json>
+          memo?: string | null
+          no: number
+          reason?: string | null
+          rev?: number
+          status?: string
+          updated_at?: string
+          updated_by_name?: string | null
+          yr: number
+        }
+        Update: {
+          branch?: string | null
+          client_key?: string | null
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          d?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decided_by_name?: string | null
+          id?: string
+          lines?: NonNullable<Json>
+          memo?: string | null
+          no?: number
+          reason?: string | null
+          rev?: number
+          status?: string
+          updated_at?: string
+          updated_by_name?: string | null
+          yr?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gl_manual_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      gl_openings: {
+        Row: {
+          as_of: string | null
+          company_id: string
+          lines: NonNullable<Json>
+          rev: number
+          saved_at: string | null
+          saved_by: string | null
+          saved_by_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          as_of?: string | null
+          company_id: string
+          lines?: NonNullable<Json>
+          rev?: number
+          saved_at?: string | null
+          saved_by?: string | null
+          saved_by_name?: string | null
+        }
+        Update: {
+          as_of?: string | null
+          company_id?: string
+          lines?: NonNullable<Json>
+          rev?: number
+          saved_at?: string | null
+          saved_by?: string | null
+          saved_by_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gl_openings_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       gl_state: {
         Row: {
           frozen_through: string | null
@@ -7313,6 +7502,7 @@ export type Database = {
           is_completed: boolean
           location: string | null
           machine: string | null
+          machine_hours: number | null
           machine_id: string | null
           model: string | null
           notes: string | null
@@ -7339,6 +7529,8 @@ export type Database = {
           told_what: string | null
           updated_at: string
           updated_by: string | null
+          waiting_for: string | null
+          work_kind: string | null
           writer: string | null
         }
         ComputedFields: never
@@ -7361,6 +7553,7 @@ export type Database = {
           is_completed?: boolean
           location?: string | null
           machine?: string | null
+          machine_hours?: number | null
           machine_id?: string | null
           model?: string | null
           notes?: string | null
@@ -7387,6 +7580,8 @@ export type Database = {
           told_what?: string | null
           updated_at?: string
           updated_by?: string | null
+          waiting_for?: string | null
+          work_kind?: string | null
           writer?: string | null
         }
         Update: {
@@ -7408,6 +7603,7 @@ export type Database = {
           is_completed?: boolean
           location?: string | null
           machine?: string | null
+          machine_hours?: number | null
           machine_id?: string | null
           model?: string | null
           notes?: string | null
@@ -7434,6 +7630,8 @@ export type Database = {
           told_what?: string | null
           updated_at?: string
           updated_by?: string | null
+          waiting_for?: string | null
+          work_kind?: string | null
           writer?: string | null
         }
         Relationships: [
@@ -13338,6 +13536,7 @@ export type Database = {
       }
       _can_view_payroll: { Args: Record<PropertyKey, never>; Returns: boolean }
       _can_work_month: { Args: { p_write?: boolean }; Returns: boolean }
+      _can_write_books: { Args: Record<PropertyKey, never>; Returns: boolean }
       _close_merging: { Args: Record<PropertyKey, never>; Returns: boolean }
       _close_refuse: {
         Args: { p_date: string; p_what: string }
@@ -13879,8 +14078,10 @@ export type Database = {
         Args: { p_all: boolean; p_frozen: string; p_start: string }
         Returns: number
       }
+      _gl_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       _gl_balanced: { Args: { p: Json }; Returns: boolean }
       _gl_clip: { Args: { n?: number; p: string }; Returns: string }
+      _gl_date: { Args: { p: string; p_what: string }; Returns: string }
       _gl_draft: {
         Args: { p_from: string; p_to: string }
         Returns: {
@@ -13915,9 +14116,33 @@ export type Database = {
           partner: string
         }[]
       }
+      _gl_flat: {
+        Args: { p_br: string; p_co: string; p_keys: string[]; p_until: string }
+        Returns: {
+          amt: number
+          d: string
+          i: number
+          k: string
+          m: string
+          opening: boolean
+          p: string
+          secret: boolean
+          vid: string
+        }[]
+      }
       _gl_lines: {
         Args: { p_amounts: number[]; p_keys: string[] }
         Returns: Json
+      }
+      _gl_log: {
+        Args: {
+          p_act: string
+          p_now: Json
+          p_ref: string
+          p_was: Json
+          p_what: string
+        }
+        Returns: undefined
       }
       _gl_machine_cost: {
         Args: { p_history: string }
@@ -13925,6 +14150,21 @@ export type Database = {
           cost: number
           how: string
         }[]
+      }
+      _gl_manual_json: {
+        Args: {
+          m: Omit<
+            Database["public"]["Tables"]["gl_manual"]["Row"],
+            Database["public"]["Tables"]["gl_manual"]["ComputedFields"]
+          >
+        }
+        Returns: Json
+      }
+      _gl_manual_lines: { Args: { p: Json; p_strict: boolean }; Returns: Json }
+      _gl_manual_post: { Args: { p_id: string }; Returns: undefined }
+      _gl_manual_ready: {
+        Args: { p_d: string; p_lines: Json }
+        Returns: undefined
       }
       _gl_money_key: {
         Args: { p_method: string; p_what: string }
@@ -15092,6 +15332,7 @@ export type Database = {
         Returns: Json
       }
       close_stock_count: { Args: { p: Json }; Returns: undefined }
+      common_parts: { Args: { p_models: string[] }; Returns: Json }
       company_between: { Args: { p_from: string; p_to: string }; Returns: Json }
       company_rules_board: { Args: Record<PropertyKey, never>; Returns: Json }
       company_split: { Args: { p_from: string; p_to: string }; Returns: Json }
@@ -15280,8 +15521,19 @@ export type Database = {
         Args: { _user_id: string }
         Returns: Database["public"]["Enums"]["app_role"]
       }
+      gl_account_list: { Args: Record<PropertyKey, never>; Returns: Json }
+      gl_account_save: { Args: { p: Json }; Returns: Json }
+      gl_balances: { Args: { p: Json }; Returns: Json }
+      gl_book: { Args: { p: Json }; Returns: Json }
+      gl_book_history: { Args: { p: Json }; Returns: Json }
       gl_check: { Args: { p_from: string; p_to: string }; Returns: Json }
       gl_list: { Args: { p: Json }; Returns: Json }
+      gl_manual_decide: { Args: { p: Json }; Returns: Json }
+      gl_manual_delete: { Args: { p: Json }; Returns: Json }
+      gl_manual_list: { Args: { p: Json }; Returns: Json }
+      gl_manual_save: { Args: { p: Json }; Returns: Json }
+      gl_opening_get: { Args: { p_company: string }; Returns: Json }
+      gl_opening_save: { Args: { p: Json }; Returns: Json }
       gl_rebuild: {
         Args: { p_all?: boolean; p_max_age_min?: number }
         Returns: Json
@@ -15882,6 +16134,7 @@ export type Database = {
           is_completed: boolean
           location: string | null
           machine: string | null
+          machine_hours: number | null
           machine_id: string | null
           model: string | null
           notes: string | null
@@ -15908,6 +16161,8 @@ export type Database = {
           told_what: string | null
           updated_at: string
           updated_by: string | null
+          waiting_for: string | null
+          work_kind: string | null
           writer: string | null
         }
         SetofOptions: {
