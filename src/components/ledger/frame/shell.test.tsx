@@ -197,6 +197,20 @@ describe("아래 분개 칸", () => {
     expect(screen.getByText("승인된 전표라 고칠 수 없어요")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "고치기" })).not.toBeInTheDocument();
   });
+  it("고치는 중: Ctrl+Insert 로 줄을 넣으면 차액만큼 채워지고, Ctrl+Delete 로 커서 줄을 지운다", () => {
+    wrap(<SplitLines voucher={voucher()} />);
+    fireEvent.click(screen.getByRole("button", { name: "고치기" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "1째 줄 차변" }), { target: { value: "700000" } });
+    const memo = screen.getByRole("textbox", { name: "2째 줄 적요" });
+    memo.focus();
+    fireEvent.keyDown(memo, { key: "Insert", ctrlKey: true });
+    expect(screen.getByRole("textbox", { name: "3째 줄 대변" })).toHaveValue("150,000");
+    expect(screen.queryByText("차액")).not.toBeInTheDocument();
+    screen.getByRole("textbox", { name: "2째 줄 적요" }).focus();
+    fireEvent.keyDown(document.activeElement!, { key: "Delete", ctrlKey: true });
+    expect(screen.queryByRole("textbox", { name: "3째 줄 적요" })).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "2째 줄 대변" })).toHaveValue("150,000");
+  });
   it("줄 바꾸기 규칙", () => {
     const code = (k: string) => chart.accountOf(k).code;
     expect(splitToLines([{ s: "D", code: "813", k: "acc:819", p: " 고객가 ", m: "", a: 1000 }, { s: "C", code: "101", k: "cash", p: "", m: "", a: 1000 }, { s: "C", code: "", k: "", p: "", m: "", a: 5 }, { s: "C", code: "103", k: "", p: "", m: "", a: null }], code))
