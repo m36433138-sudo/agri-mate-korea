@@ -82,7 +82,7 @@ function commonMisses(b: Balances, on: string, loose: Loose[], out: Miss[], bran
 export type StLine = {
   /** 계정 번호. 셈으로 만든 줄은 carry · net */
   code: string; name: string; amount: number; /** 견줄 날짜의 금액. null = 견줄 자료 없음 */ was: number | null;
-  kind: "account" | "carry" | "net"; contra?: boolean; guess?: boolean; custom?: boolean; /** 눌렀을 때 원장을 부를 열쇠 */ keys: string[];
+  kind: "account" | "carry" | "net"; contra?: boolean; guess?: boolean; custom?: boolean; /** 제출용에서 여러 계정을 묶은 줄 */ merged?: boolean; /** 눌렀을 때 원장을 부를 열쇠 */ keys: string[];
 };
 export type StGroup = { group: AccGroup; lines: StLine[]; total: number; was: number | null };
 export type StPart = { key: string; label: string; groups: StGroup[]; total: number; was: number | null };
@@ -294,7 +294,7 @@ export type FlatRow = {
 export function bsRows(bs: Bs): FlatRow[] {
   const out: FlatRow[] = [], soft = bs.final ? undefined : "확정 아님";
   const lines = (g: StGroup) => g.lines.map((l): FlatRow => ({
-    id: `${g.group}:${l.code}`, level: 2, kind: "line", code: l.kind === "account" ? l.code : undefined, label: l.kind === "net" && bs.costUnknown ? "당기순이익 (장부에 적힌 만큼)" : l.name,
+    id: `${g.group}:${l.code}`, level: 2, kind: "line", code: l.kind === "account" && !l.merged ? l.code : undefined, label: l.kind === "net" && bs.costUnknown ? "당기순이익 (장부에 적힌 만큼)" : l.name,
     hint: l.kind === "carry" ? "이월이익잉여금에 더해 보여요" : l.kind === "net" ? "올해 번 돈. 손익계산서와 같아요" : undefined, value: l.amount, was: l.was, contra: l.contra,
     tag: l.kind === "net" && bs.costUnknown ? "원가 모름" : l.guess ? "묶음 짐작" : undefined, keys: l.keys.length ? l.keys : undefined,
   }));
@@ -410,4 +410,83 @@ export function accountProblem(p: { code: string; name: string; grp: AccGroup | 
   if (has && editing && !has.custom) return `${code}번은 기본 계정이라 여기서 바꾸지 못해요.`;
   if (!p.grp && !groupOfCode(code)) return "이 번호는 어느 묶음인지 정해져 있지 않아요. 묶음을 골라 주세요.";
   return null;
+}
+
+/* ── 제출용 (통합계정) · 구성비 ─────────────────────────────── */
+/**
+ * 제출용 표에서 한 줄로 묶는 계정. 설명서가 기본으로 든 셋(현금및현금성자산·매출채권·매입채무)만 둔다. 그 밖의 묶음은 세무사가 정해 주면 더한다.
+ * 묶은 줄은 번호가 없어 원장으로 내려가지 않는다(관리용에서 본다).
+ */
+export const SUBMIT_MERGE: { name: string; codes: string[]; contra?: boolean }[] = [
+  { name: "현금및현금성자산", codes: ["101", "102", "103"] }, { name: "매출채권", codes: ["108", "110"] }, { name: "대손충당금 (매출채권)", codes: ["109", "111"], contra: true }, { name: "매입채무", codes: ["251", "252"] },
+];
+const mergeOf = (code: string) => SUBMIT_MERGE.find((m) => m.codes.includes(code));
+/** 재무제표 줄을 제출용으로: 묶는 계정은 처음 나온 자리에 한 줄로 */
+export function submitLines(lines: StLine[]): StLine[] {
+  const out: StLine[] = [], at = new Map<string, StLine>();
+  for (const l of lines) {
+    const m = l.kind === "account" ? mergeOf(l.code) : undefined;
+    if (!m) { out.push(l); continue; }
+    const has = at.get(m.name);
+    if (has) { has.amount += l.amount; has.was = has.was === null && l.was === null ? null : (has.was ?? 0) + (l.was ?? 0); has.keys.push(...l.keys); continue; }
+    const x: StLine = { ...l, code: `m:${m.name}`, name: m.name, contra: m.contra, guess: undefined, custom: undefined, keys: [...l.keys], merged: true };
+    at.set(m.name, x); out.push(x);
+  }
+  return out;
+}
+/** 재무상태표 전체를 제출용으로 (합계는 그대로) */
+export function submitBs(bs: Bs): Bs {
+  const part = (p: StPart): StPart => ({ ...p, groups: p.groups.map((g) => ({ ...g, lines: submitLines(g.lines) })) });
+  return { ...bs, assets: bs.assets.map(part), liabilities: bs.liabilities.map(part), equity: part(bs.equity) };
+}
+/** 구성비(%): 재무상태표는 자산 합계, 손익계산서는 매출액에 견준다. 밑이 0 이거나 값을 모르면 null (0% 로 적지 않는다) */
+export const ratioOf = (v: number | null, base: number | null): number | null => (v === null || !base ? null : Math.round((v / base) * 10000) / 100);
+export const ratioText = (r: number | null) => (r === null ? "" : `${r.toFixed(2)}%`);
+
+/* ── 기간별 손익 (월·분기·반기, 전년 대비) ───────────────────── */
+export type BucketUnit = "month" | "quarter" | "half";
+export type Bucket = { id: string; label: string; months: string[] };
+/** 조회한 달들을 달·분기·반기로 묶는다. 묶음에는 조회 기간 안의 달만 든다 */
+export function bucketsOf(months: string[], unit: BucketUnit): Bucket[] {
+  const out: Bucket[] = [];
+  for (const ym of months) {
+    const y = ym.slice(0, 4), m = Number(ym.slice(5, 7));
+    const [id, label] = unit === "month" ? [ym, `${m}월`] : unit === "quarter" ? [`${y}-Q${Math.ceil(m / 3)}`, `${Math.ceil(m / 3)}분기`] : [`${y}-H${m <= 6 ? 1 : 2}`, m <= 6 ? "상반기" : "하반기"];
+    const last = out[out.length - 1];
+    if (last?.id === id) last.months.push(ym); else out.push({ id, label, months: [ym] });
+  }
+  return out;
+}
+/** 묶음마다 손익계산서. 묶음 안의 어느 달이든 원가를 모르면 그 묶음의 이익은 모름 */
+export function buildIsBuckets(byMonth: Balances, chart: Chart, buckets: Bucket[], costUnknown: (ym: string) => boolean = () => false): { ym: string; is: Is }[] {
+  return buckets.map((b) => ({ ym: b.id, is: buildIs({ ...byMonth, rows: byMonth.rows.filter((r) => !!r.t && b.months.includes(r.t)) }, chart, { moveOnly: true, costUnknown: b.months.some(costUnknown) }) }));
+}
+/** 한 해 앞의 같은 달 */
+export const monthYearAgo = (ym: string) => `${Number(ym.slice(0, 4)) - 1}${ym.slice(4)}`;
+/** 전년 대비 표: 당기 줄에 전기 값을 붙인다 (w = 묶음마다 전기, wasSum = 전기 합계). 전기에만 있는 계정도 줄로 나온다 */
+export type YoyRow = MonthRow & { w: (number | null)[]; wasSum: number | null };
+export function yoyRows(cur: MonthRow[], was: MonthRow[] | null): YoyRow[] {
+  const n = cur[0]?.m.length ?? 0, none = Array.from({ length: n }, () => null as number | null), old = new Map((was ?? []).map((r) => [r.id, r]));
+  const out: YoyRow[] = [], seen = new Set(cur.map((r) => r.id));
+  const extra = (block: string) => (was ?? []).filter((r) => r.kind === "line" && r.id.startsWith(`${block}:`) && !seen.has(r.id)).map((r): YoyRow => ({ ...r, value: 0, m: none.map(() => 0), w: r.m, wasSum: r.value }));
+  cur.forEach((r, i) => {
+    const o = old.get(r.id);
+    out.push({ ...r, w: o ? o.m : was && r.kind === "line" ? none.map(() => 0) : none, wasSum: o ? o.value : was && r.kind === "line" ? 0 : null });
+    const next = cur[i + 1];
+    if ((r.kind === "group" || r.kind === "line") && (!next || next.kind !== "line")) out.push(...extra(r.id.split(":")[0]));
+  });
+  return out;
+}
+/** 합계잔액시산표를 제출용으로: 묶는 계정의 네 칸을 그대로 더한다 (합계줄은 그대로라 차변 = 대변 확인이 바뀌지 않는다) */
+export function submitTrial<L extends { kind: string; id: string; name: string; code?: string; keys?: string[]; guess?: boolean; drBal: number; drSum: number; crSum: number; crBal: number }>(lines: L[]): L[] {
+  const out: L[] = [], at = new Map<string, L>();
+  for (const l of lines) {
+    const m = l.kind === "account" && l.code ? mergeOf(l.code) : undefined;
+    if (!m) { out.push(l); continue; }
+    const has = at.get(m.name);
+    if (has) { has.drBal += l.drBal; has.drSum += l.drSum; has.crSum += l.crSum; has.crBal += l.crBal; has.keys = [...(has.keys ?? []), ...(l.keys ?? [])]; continue; }
+    const x: L = { ...l, id: `m:${m.name}`, name: m.name, code: "", guess: false, keys: [...(l.keys ?? [])] };
+    at.set(m.name, x); out.push(x);
+  }
+  return out;
 }

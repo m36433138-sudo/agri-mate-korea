@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ClipboardPaste, Plus, Trash2 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Note, Retry, Warn } from "@/components/accounting/AccParts";
 import { MoneyInput } from "@/components/bank/BankParts";
 import { GL_KEY, whenText } from "@/components/books/booksData";
-import { AccountPick, BookBar, Money, PartnerPick, parseMoney, useBookPick, useChart, useOpening, useOpeningSave } from "@/components/ledger/frame";
+import { AccountPick, BookBar, BookShell, GuidePanel, GuideSection, Money, PartnerPick, parseMoney, plusZeros, useBookPick, useChart, useOpening, useOpeningSave } from "@/components/ledger/frame";
 import type { Chart } from "@/lib/chart";
 import { callRpc } from "@/lib/callRpc";
 import type { BookLog, OpeningLine } from "@/lib/ledgerBooks";
@@ -30,7 +31,7 @@ const sig = (asOf: string, rows: Pick<Row, "code" | "p" | "dr" | "cr">[]) => JSO
  * 손으로 치거나 세무사 시산표를 읽어 채우고, 차변 합 = 대변 합일 때만 저장한다. 저장 전 내용은 이 기기에 잠시 둔다 (탭을 바꿔도 남게)
  */
 export function OpeningBoard() {
-  const pick = useBookPick(), company = pick.company && pick.company !== "none" ? pick.company : "";
+  const pick = useBookPick(), nav = useNavigate(), company = pick.company && pick.company !== "none" ? pick.company : "";
   const { chart, error: chartError, refetch: chartAgain } = useChart();
   const opening = useOpening(company), save = useOpeningSave();
   const seq = useRef(1), [asOf, setAsOf] = useState(""), [rows, setRows] = useState<Row[]>([]), [base, setBase] = useState(""), [restored, setRestored] = useState(false), [importing, setImporting] = useState(false);
@@ -84,9 +85,27 @@ export function OpeningBoard() {
   };
   const error = (opening.error ?? chartError) as Error | null;
 
+  const sideSum = (cls: string[]) => classes.filter((c) => cls.includes(c.cls)).reduce((n, c) => n + c.dr - c.cr, 0);
+  const guide = (
+    <GuidePanel field={{ name: "전기이월 (기초 잔액)", help: "기준 날짜가 끝났을 때의 계정 잔액을 넣어요. 자산은 차변, 부채와 자본은 대변에 적어요. 대손충당금과 감가상각누계액은 빼기(−)로 적지 않고 대변에 적어요.", keys: [{ keys: "Enter", label: "다음 칸" }, { keys: "+", label: "000 붙이기" }, { keys: "F2", label: "코드도움" }] }}
+      author={data?.saved_at ? { name: data.saved_by_name, at: data.saved_at } : null}>
+      <GuideSection title="자산과 부채, 자본">
+        <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 px-3 pb-2.5 text-[13px] tabular-nums">
+          <dt className="text-muted-foreground">자산</dt><dd className="text-right"><Money v={sideSum(["asset"])} tone="minus" /></dd>
+          <dt className="text-muted-foreground">부채</dt><dd className="text-right"><Money v={-sideSum(["liability"])} tone="minus" /></dd>
+          <dt className="text-muted-foreground">자본</dt><dd className="text-right"><Money v={-sideSum(["equity"])} tone="minus" /></dd>
+          <dt className="text-muted-foreground">수익 − 비용</dt><dd className="text-right"><Money v={-sideSum(["income", "expense"])} tone="minus" /></dd>
+          <dt className="font-semibold">차변 합 / 대변 합</dt><dd className="text-right font-semibold">{totals.dr.toLocaleString("ko-KR")} / {totals.cr.toLocaleString("ko-KR")}</dd>
+          <dt className="font-semibold">차액</dt><dd className={cn("text-right font-semibold", totals.diff ? "text-rose-600 dark:text-rose-400" : "text-emerald-700 dark:text-emerald-400")}>{totals.diff ? Math.abs(totals.diff).toLocaleString("ko-KR") : "없음"}</dd>
+        </dl>
+      </GuideSection>
+    </GuidePanel>
+  );
   return (
+    <BookShell guide={guide} bar={<BookBar pick={pick} period="none" branch={false} needCompany />}
+      actions={loaded && canWrite ? [{ key: "trial", label: "시산표 읽어 오기", icon: ClipboardPaste, onClick: () => setImporting(true) }, { key: "save", label: "저장", tone: "primary", disabled: !dirty || blocks.length > 0, why: !dirty ? "바뀐 것이 없어요" : blocks[0]?.text, busy: save.isPending, onClick: () => void submit() }] : undefined}
+      more={loaded ? [{ key: "po", label: "거래처별 초기이월로", onClick: () => nav(pick.link("popening")) }, { key: "bs", label: "재무상태표 보기", onClick: () => nav(pick.link("bs")) }] : undefined}>
     <div className="space-y-4">
-      <BookBar pick={pick} period="none" branch={false} needCompany />
       <Guide firstDay={firstDay} filled={!!data?.as_of} />
       {!company ? <p className="rounded-2xl border bg-card px-4 py-8 text-center text-sm text-muted-foreground">위에서 사업자를 골라 주세요. 기초 잔액은 사업자마다 따로 넣어요.</p>
         : error ? <Retry busy={opening.isFetching} onRetry={() => { void opening.refetch(); chartAgain(); }}>{error.message}</Retry>
@@ -103,11 +122,11 @@ export function OpeningBoard() {
               </div>
             </Step>
 
-            <Step n={2} title="계정마다 잔액 넣기" sub="자산은 보통 차변, 부채와 자본은 대변에 적어요. 외상은 거래처를 적으면 거래처별 원장에도 나와요(안 적어도 돼요)."
+            <Step n={2} title="계정마다 잔액 넣기" sub="자산은 보통 차변, 부채와 자본은 대변에 적어요. 외상은 거래처를 적으면 거래처별 원장에도 나와요(안 적어도 돼요). 거래처는 여기에 적거나 「거래처별 초기이월」에서 나누거나 한 곳에서만 해요. 대손충당금과 감가상각누계액은 빼기로 적지 않고 대변에 적어요."
               action={canWrite && <Button type="button" variant="outline" className="h-11 gap-1.5 rounded-xl md:h-9 md:rounded-lg md:text-[13px]" onClick={() => setImporting(true)}><ClipboardPaste className="h-4 w-4" />시산표 읽어 오기</Button>}>
               <div role="table" aria-label="기초 잔액 줄" className="overflow-hidden rounded-xl border bg-card">
                 <div role="row" className="hidden grid-cols-[2.25rem_minmax(0,1.4fr)_minmax(0,1fr)_9rem_9rem_2.5rem] border-b bg-muted text-xs font-semibold text-muted-foreground md:grid">
-                  {["", "계정과목", "거래처 (선택)", "차변", "대변", ""].map((h, i) => <span key={i} role="columnheader" className={cn("flex h-9 items-center px-2.5", i > 2 && i < 5 && "justify-end")}>{h}</span>)}
+                  {["", "Code / 계정과목", "거래처 (선택)", "차변", "대변", ""].map((h, i) => <span key={i} role="columnheader" className={cn("flex h-9 items-center px-2.5", i > 2 && i < 5 && "justify-end")}>{h}</span>)}
                 </div>
                 {rows.map((r, i) => (
                   <div key={r.id} role="row" className={cn("grid grid-cols-2 gap-2 border-b p-3 last:border-b-0 md:grid-cols-[2.25rem_minmax(0,1.4fr)_minmax(0,1fr)_9rem_9rem_2.5rem] md:gap-0 md:p-0", bad.has(i) && "bg-rose-500/[0.06]")}>
@@ -120,6 +139,13 @@ export function OpeningBoard() {
                   </div>
                 ))}
                 {!rows.length && <p className="px-4 py-8 text-center text-sm text-muted-foreground">줄이 없어요. 「줄 더하기」나 「시산표 읽어 오기」로 채워 주세요.</p>}
+                {rows.length > 0 && (
+                  <div role="row" aria-label="합계와 차액" className="grid grid-cols-2 gap-x-2 border-t bg-primary/5 px-3 py-2 text-sm font-semibold tabular-nums md:grid-cols-[2.25rem_minmax(0,1.4fr)_minmax(0,1fr)_9rem_9rem_2.5rem] md:px-0 md:py-0">
+                    <span className="hidden md:block" /><span className="col-span-2 flex items-center md:col-span-2 md:h-9 md:px-2.5">합계{totals.diff !== 0 && <span className="ml-3 font-medium text-rose-700 dark:text-rose-300">차액 <Money v={Math.abs(totals.diff)} /></span>}{totals.diff === 0 && totals.n > 0 && <span className="ml-3 font-medium text-emerald-700 dark:text-emerald-400">차액 없음</span>}</span>
+                    <span className="flex items-center justify-between md:h-9 md:justify-end md:border-l md:px-2.5"><span className="text-xs font-normal text-muted-foreground md:hidden">차변</span><Money v={totals.dr} /></span>
+                    <span className="flex items-center justify-between md:h-9 md:justify-end md:border-l md:px-2.5"><span className="text-xs font-normal text-muted-foreground md:hidden">대변</span><Money v={totals.cr} /></span>
+                  </div>
+                )}
               </div>
               {canWrite && <Button type="button" variant="outline" className="h-11 w-full gap-1.5 rounded-xl md:h-9 md:w-auto md:rounded-lg md:text-[13px]" onClick={addRow}><Plus className="h-4 w-4" />줄 더하기</Button>}
             </Step>
@@ -146,6 +172,7 @@ export function OpeningBoard() {
           </>
         )}
     </div>
+    </BookShell>
   );
 }
 
@@ -162,7 +189,7 @@ function History({ company, rev }: { company: string; rev: number }) {
   );
 }
 function Amount({ id, label, value, onChange, onEnter, disabled }: { id: string; label: string; value: string; onChange: (v: string) => void; onEnter: () => void; disabled?: boolean }) {
-  return <div data-open-cell={id} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter(); } }}><MoneyInput label={label} value={value} onChange={onChange} disabled={disabled} placeholder="" className="h-11 rounded-xl md:h-9 md:rounded-none md:border-0 md:text-[13px] md:shadow-none md:focus-visible:ring-0 md:focus-visible:bg-primary/[0.06] md:focus-visible:[box-shadow:inset_0_0_0_2px_hsl(var(--ring))]" /></div>;
+  return <div data-open-cell={id} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter(); } else if (e.key === "+" && !disabled) { e.preventDefault(); const n = parseMoney(plusZeros(value)); onChange(n ? n.toLocaleString("ko-KR") : ""); } }}><MoneyInput label={label} value={value} onChange={onChange} disabled={disabled} placeholder="" className="h-11 rounded-xl md:h-9 md:rounded-none md:border-0 md:text-[13px] md:shadow-none md:focus-visible:ring-0 md:focus-visible:bg-primary/[0.06] md:focus-visible:[box-shadow:inset_0_0_0_2px_hsl(var(--ring))]" /></div>;
 }
 function Step({ n, title, sub, action, children }: { n: number; title: string; sub: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
