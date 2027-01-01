@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BuyRow, VatDetail, VatReady } from "@/lib/vatPrep";
-import { NO_DEDUCT_ROWS, boxOf, boxTrades, buildForm, cardSheet, formNotes, noDeductSheet, sumMatches, taxSum, typeSums, type InvRow } from "@/lib/vatForm";
+import { NO_DEDUCT_ROWS, handTrades, boxOf, boxTrades, buildForm, cardSheet, formNotes, noDeductSheet, sumMatches, taxSum, typeSums, type InvRow } from "@/lib/vatForm";
 
 const buy = (src: string, supply: number, vat: number, state: BuyRow["state"], o: Partial<BuyRow> = {}): BuyRow => ({ src, id: `${src}${supply}${state}`, d: "2026-08-05", party: "가게가", biz_no: null, item: null, supply, vat, state, reason: null, category: null, linked: false, ...o });
 // 매입: 계산서 500만(세액 50만) 가운데 접대 30만(3만)·안 정한 기름값 20만(2만), 카드 공제 70만(7만)·카드 접대 80만(8만), 현금영수증 10만(1만), 장부에만 100만(10만)
@@ -65,6 +65,12 @@ describe("부가가치세 신고서 (별지 제21호서식)", () => {
     expect(typeSums(boxTrades("10", D))).toEqual([{ type: "51", name: "과세", n: 1, supply: 4_500_000, vat: 450_000 }, { type: "54", name: "불공", n: 2, supply: 500_000, vat: 50_000 }]);
     expect(typeSums(boxTrades("15", D)).map((x) => [x.type, x.n])).toEqual([["57", 1], ["61", 1]]);
     expect(boxTrades("7", D)).toEqual([]);
+  });
+  it("손으로 적은 매입매출전표는 유형대로 칸을 알려 주되 칸에 더하지 않는다", () => {
+    const h = handTrades([{ kind: "manual", code: "11", supply: 1_000_000, vat: 100_000 }, { kind: "manual", code: "57", supply: 200_000, vat: 20_000 }, { kind: "manual", code: "54", supply: 300_000, vat: 30_000 }, { kind: "auto", code: "11", supply: 9, vat: 9 }, { kind: "manual", code: "99", supply: 1, vat: 0 }], f);
+    expect(h.rows.map((x) => [x.no, x.n, x.vat])).toEqual([["(1)", 1, 100_000], ["(44)", 1, 20_000], ["(10)", 1, 30_000], ["", 1, 0]]);
+    expect([h.n, h.vat]).toEqual([4, 80_000]); // 낼 돈이 늘어나는 쪽이 +, 불공은 세액에 영향 없음
+    expect(at("1").tax).toBe(2_000_000);
   });
   it("넣지 못한 것을 알려 준다", () => {
     const t = formNotes(R).map((x) => x.text).join("\n");

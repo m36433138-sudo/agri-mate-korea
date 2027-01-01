@@ -4,7 +4,7 @@ import { CheckCircle2 } from "lucide-react";
 import { Note, Retry, Warn } from "@/components/accounting/AccParts";
 import { Segmented } from "@/components/page/PageParts";
 import { FORM_WARN, sumMatches, taxSum, type InvRow, type SumLine, type SumParty } from "@/lib/vatForm";
-import { BookBar, BookTable, bookExcel, bookSheet, money, printBook, printSection, useBookPick, type BookCol } from "./frame";
+import { BookBar, BookShell, BookTable, bookExcel, bookSheet, money, printBook, printSection, useBookPick, type BookCol } from "./frame";
 import { DetailSheet } from "./vat/Detail";
 import { FormHead, Go, NeedCompany, VatKeyPick, bizNo, companyOf, useInvoices, useVatKey } from "./vat/parts";
 import { useVatReady } from "@/components/vat/vatData";
@@ -57,13 +57,12 @@ export function TaxSumBoard() {
   const only = ready.data?.buys.only_book;
 
   return (
-    <div className="space-y-3">
-      <BookBar pick={pick} period="none" branch={false} needCompany onExcel={excel} onPrint={print}>
+    <BookShell bar={<BookBar pick={pick} period="none" branch={false} needCompany onExcel={excel} onPrint={print}>
         <VatKeyPick vk={vk} />
         <Segmented label="매출·매입" value={side} onChange={(v) => patch({ side: v === "sales" ? null : v, party: null })} options={[...SIDES]} className="h-11 md:h-9" />
         <Segmented label="서류" value={doc} onChange={(v) => patch({ doc: v === "tax" ? null : v, party: null })} options={[...DOCS]} className="h-11 md:h-9" />
-      </BookBar>
-      <FormHead />
+      </BookBar>}
+      notes={<FormHead />}>
       {!company ? <NeedCompany /> : inv.error ? <Retry busy={inv.isFetching} onRetry={() => void inv.refetch()}>계산서를 읽지 못했어요. {(inv.error as Error).message}</Retry> : (
         <>
           {match.map((m) => m.ok
@@ -81,6 +80,6 @@ export function TaxSumBoard() {
           </DetailSheet>
         </>
       )}
-    </div>
+    </BookShell>
   );
 }

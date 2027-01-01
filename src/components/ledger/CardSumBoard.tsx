@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { Note, Retry } from "@/components/accounting/AccParts";
 import { FORM_WARN, cardSheet, type CardLine, type CardParty } from "@/lib/vatForm";
 import type { BuyRow } from "@/lib/vatPrep";
-import { BookBar, BookTable, bookExcel, bookSheet, printBook, printSection, useBookPick, type BookCol } from "./frame";
+import { BookBar, BookShell, BookTable, bookExcel, bookSheet, printBook, printSection, useBookPick, type BookCol } from "./frame";
 import { DetailSheet, buyCols, buyKey } from "./vat/Detail";
 import { FormHead, Go, NeedCompany, StateTag, STATE_TEXT, VatKeyPick, useVatForm, useVatKey } from "./vat/parts";
 
@@ -42,9 +42,8 @@ export function CardSumBoard() {
   const print = can ? () => void printBook({ ...top, cols: lineCols, rows: s!.lines, kind: (x: CardLine) => x.kind, notes: [FORM_WARN, "공제되는 카드·현금영수증만 적었어요. 사업용 신용카드로 등록했는지에 따라 ⑦과 ⑧로 나눠야 해요."] }, [printSection({ heading: "가맹점별", cols: partyCols, rows: s!.parties })]) : undefined;
 
   return (
-    <div className="space-y-3">
-      <BookBar pick={pick} period="none" branch={false} needCompany onExcel={excel} onPrint={print}><VatKeyPick vk={vk} /></BookBar>
-      <FormHead><Note>카드나 현금영수증으로 <b>판</b> 것(신용카드매출전표 발행집계표)은 전산이 결제 수단을 나누지 못해 만들지 않았어요. 카드사 매출 자료를 세무사에게 따로 주세요.</Note></FormHead>
+    <BookShell bar={<BookBar pick={pick} period="none" branch={false} needCompany onExcel={excel} onPrint={print}><VatKeyPick vk={vk} /></BookBar>}
+      notes={<FormHead><Note>카드나 현금영수증으로 <b>판</b> 것(신용카드매출전표 발행집계표)은 전산이 결제 수단을 나누지 못해 만들지 않았어요. 카드사 매출 자료를 세무사에게 따로 주세요.</Note></FormHead>}>
       {!company ? <NeedCompany /> : error ? <Retry busy={fetching} onRetry={again}>부가세 자료를 읽지 못했어요. {error.message}</Retry> : (
         <>
           {!!r?.buys.card_no_vat && <Note>부가세가 안 적힌 카드·현금영수증 지출이 {r.buys.card_no_vat.toLocaleString("ko-KR")}건 있어요. 영수증에 부가세가 있으면 적어야 공제돼요. <Go to="/accounting?tab=deduct">지출 공제</Go></Note>}
@@ -60,6 +59,6 @@ export function CardSumBoard() {
           </DetailSheet>
         </>
       )}
-    </div>
+    </BookShell>
   );
 }

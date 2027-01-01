@@ -104,8 +104,22 @@ export function buildForm(r: VatReady, d: VatDetail | null | undefined): FormBox
 }
 export const boxOf = (form: FormBox[], id: string) => form.find((x) => x.id === id);
 
-/** 과세유형 번호와 이름 (매입매출전표입력의 유형과 같은 번호). 여기서는 서식 칸을 이룬 거래에 붙이는 이름표로만 쓴다 */
-export const TYPE_NAME: Record<string, string> = { "11": "과세", "12": "영세", "13": "면세", "51": "과세", "53": "면세", "54": "불공", "57": "카과", "61": "현과" };
+/** 과세유형 번호와 이름 (매입매출전표입력의 유형과 같은 번호). 서식 칸을 이룬 거래에 붙이는 이름표다 */
+export const TYPE_NAME: Record<string, string> = { "11": "과세", "12": "영세", "13": "면세", "14": "건별", "16": "수출", "17": "카과", "19": "카영", "22": "현과", "24": "현영", "51": "과세", "52": "영세", "53": "면세", "54": "불공", "55": "수입", "57": "카과", "61": "현과" };
+/** 어느 유형이 어느 칸으로 가는지 (더존 방식 그대로: 11 → (1), 17·22 → (3), 14 → (4), 12 → (5), 16·19·24 → (6), 51·52·54·55 → (10), 57·61 → (44), 54 → (53), 13 → (88), 53 → (89)) */
+export const BOX_TYPES: Record<string, string[]> = { "1": ["11"], "3": ["17", "22"], "4": ["14"], "5": ["12"], "6": ["16", "19", "24"], "10": ["51", "52", "54", "55"], "44": ["57", "61"], "53": ["54"], "88": ["13"], "89": ["53"] };
+/** 손으로 적은 매입매출전표(승인된 것)를 유형대로 칸에 나눈 것. 부가세 준비(vat_ready)는 이 전표를 세지 않으므로 신고서 칸에 더하지 않고 따로 보인다 */
+export type HandRow = { box: string; no: string; label: string; n: number; supply: number; vat: number };
+export function handTrades(rows: { kind: string; code: string; supply: number; vat: number }[], form: FormBox[]): { rows: HandRow[]; n: number; vat: number } {
+  const m = new Map<string, HandRow>(), hand = rows.filter((x) => x.kind === "manual");
+  for (const x of hand) {
+    // 54 불공은 (10)에도 (53)에도 들어가지만 여기서는 한 번만 센다: 앞에서 먼저 맞는 칸
+    const box = Object.keys(BOX_TYPES).find((k) => BOX_TYPES[k].includes(x.code)) ?? "?", b = form.find((f) => f.id === box);
+    const o = m.get(box) ?? { box, no: b?.no ?? "", label: b ? `${b.group && b.part !== "extra" ? `${b.group} ` : ""}${b.label}` : `유형 ${x.code}: 어느 칸인지 모름`, n: 0, supply: 0, vat: 0 };
+    o.n += 1; o.supply += x.supply; o.vat += x.vat; m.set(box, o);
+  }
+  return { rows: [...m.values()], n: hand.length, vat: hand.reduce((a, x) => a + (x.code === "54" ? 0 : ["1", "3", "4"].some((k) => BOX_TYPES[k].includes(x.code)) ? x.vat : -x.vat), 0) };
+}
 export type BoxTrade = { id: string; d: string | null; party: string; biz_no: string | null; type: string; item: string | null; supply: number; vat: number | null; memo: string };
 const buyTrade = (b: BuyRow, type: string): BoxTrade => ({ id: `${b.src}|${b.id}|${b.state}`, d: b.d, party: b.party ?? "", biz_no: b.biz_no, type, item: b.item ?? b.category, supply: b.supply, vat: b.vat, memo: b.state === "공제" ? "" : b.state === "확인 필요" ? "공제되는지 안 정함" : b.reason ? `공제 안 됨 · ${b.reason}` : "공제 안 됨" });
 /** 그 칸을 이룬 거래. 셈으로 나온 칸은 그 칸을 이룬 칸들의 거래를 모은다. 거래가 없는 칸(전산에 없는 칸)은 빈 목록 */
