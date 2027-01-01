@@ -167,3 +167,53 @@ export function closingRows(is: Is, x: ClosingInput, vs: CloseVoucher[], bal: Ba
 }
 /** 이미 만든 결산 전표인지 (적요가 [결산] 으로 시작) */
 export const isClosingMemo = (memo: string | null | undefined) => !!memo && memo.startsWith("[결산]");
+
+/* ── 거래처 코드 · 거래처별 초기이월 ─────────────────────────── */
+/** 거래처 코드의 번호대 (더존 관례): 일반 101~97999, 금융기관 98000~99599, 카드 99600~99999 */
+export const PARTNER_TABS = [{ value: "general", label: "일반", range: [101, 97999] as [number, number] }, { value: "bank", label: "금융", range: [98000, 99599] as [number, number] }, { value: "card", label: "카드", range: [99600, 99999] as [number, number] }] as const;
+export type PartnerTab = (typeof PARTNER_TABS)[number]["value"];
+/** 코드를 바꾸거나 기타 거래처를 더하기 전에 볼 것. 문제가 없으면 null */
+export function partnerProblem(p: { code: string; name: string; bizno: string }, tab: PartnerTab, opt: { isNew: boolean; nameFixed: boolean }): string | null {
+  const [lo, hi] = PARTNER_TABS.find((t) => t.value === tab)!.range, code = p.code.trim(), biz = p.bizno.replace(/[^0-9]/g, "");
+  if (code && !/^\d{3,5}$/.test(code)) return "코드는 숫자 3~5자리로 적어 주세요.";
+  if (code && (Number(code) < lo || Number(code) > hi)) return `이 묶음의 코드는 ${lo}부터 ${hi}까지예요.`;
+  if (!code && !opt.isNew) return "코드를 적어 주세요.";
+  if (!opt.nameFixed && !p.name.trim()) return "거래처 이름을 적어 주세요.";
+  if (!opt.nameFixed && p.name.trim().length > 60) return "이름은 60자까지 적을 수 있어요.";
+  if (biz.length === 13) return "주민등록번호는 넣지 않아요. 사업자등록번호 10자리만 적어 주세요.";
+  if (!opt.nameFixed && biz && biz.length !== 10) return "사업자등록번호는 숫자 10자리예요.";
+  return null;
+}
+export const biznoText = (b: string | null | undefined) => { const d = (b ?? "").replace(/[^0-9]/g, ""); return d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 5)}-${d.slice(5)}` : b ?? ""; };
+
+/** 거래처별 초기이월의 왼쪽 줄: 기초 잔액의 계정마다 금액(차변 − 대변)과 거래처로 나눈 합, 차액 */
+export type PoAccount = { code: string; name: string; k: string; /** 차변 − 대변 */ opening: number; sum: number; gap: number; /** 기초 잔액에 이미 거래처가 적혀 있어 여기서는 못 나눈다 */ locked: boolean; n: number };
+export type PoRow = { code: string; partner: string; amount: number };
+export function poAccounts(lines: { k: string; p?: string | null; dr: number; cr: number }[], rows: PoRow[], chart: Chart): PoAccount[] {
+  const by = new Map<string, PoAccount>();
+  for (const l of lines) {
+    const code = chart.codeOf(l.k), a = chart.byCode.get(code);
+    if (!a || a.cls === "income" || a.cls === "expense") continue;
+    const x = by.get(code) ?? { code, name: a.name, k: `acc:${code}`, opening: 0, sum: 0, gap: 0, locked: false, n: 0 };
+    x.opening += (l.dr || 0) - (l.cr || 0); if ((l.p ?? "").trim()) x.locked = true;
+    by.set(code, x);
+  }
+  for (const r of rows) { const x = by.get(r.code); if (x && r.amount) { x.sum += x.opening < 0 ? -r.amount : r.amount; x.n += 1; } }
+  return [...by.values()].map((x) => ({ ...x, gap: x.locked ? 0 : x.opening - x.sum })).sort((a, b) => a.code.localeCompare(b.code));
+}
+/** 저장할 모양: 금액은 그 계정의 기초 잔액과 같은 쪽(차변이나 대변)에 적는다 */
+export function poPayload(rows: PoRow[], accounts: PoAccount[]): { k: string; partner: string; dr: number; cr: number }[] {
+  const side = new Map(accounts.map((a) => [a.code, a.opening < 0 ? "cr" : "dr"] as const));
+  return rows.filter((r) => r.partner.trim() && r.amount && side.has(r.code)).map((r) => ({ k: `acc:${r.code}`, partner: r.partner.trim(), dr: side.get(r.code) === "dr" ? r.amount : 0, cr: side.get(r.code) === "cr" ? r.amount : 0 }));
+}
+/** 저장 전에 볼 것 */
+export function poProblems(rows: PoRow[], accounts: PoAccount[]): string[] {
+  const out: string[] = [], used = rows.filter((r) => r.partner.trim() || r.amount);
+  if (used.some((r) => !r.partner.trim() || !r.amount)) out.push("거래처와 금액을 함께 적어 주세요. 빈 줄은 지워 주세요.");
+  if (used.some((r) => r.amount < 0 || !Number.isInteger(r.amount))) out.push("금액은 0보다 큰 원 단위 숫자로 적어 주세요.");
+  const seen = new Set<string>();
+  for (const r of used) { const id = `${r.code}|${r.partner.trim()}`; if (seen.has(id)) { out.push("같은 계정에 같은 거래처를 두 번 적었어요. 하나로 합쳐 주세요."); break; } seen.add(id); }
+  const over = accounts.filter((a) => !a.locked && a.n > 0 && Math.sign(a.gap) === -Math.sign(a.opening) && a.gap !== 0);
+  if (over.length) out.push(`거래처 합이 계정 금액보다 많은 계정이 있어요 (${over.map((a) => `${a.code} ${a.name}`).slice(0, 3).join(", ")}).`);
+  return out;
+}

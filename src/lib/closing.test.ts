@@ -114,3 +114,28 @@ describe("제출용 · 구성비 · 기간별", () => {
     expect(yoyRows(isMonthRows(total, buildIsBuckets(cur, chart, q)), null).every((r) => r.wasSum === null && r.w.every((v) => v === null))).toBe(true);
   });
 });
+
+import { biznoText, partnerProblem, poAccounts, poPayload, poProblems } from "./closing";
+describe("거래처 코드 · 거래처별 초기이월", () => {
+  it("코드는 묶음의 번호대 안, 주민등록번호는 거절", () => {
+    const ok = { isNew: false, nameFixed: false };
+    expect(partnerProblem({ code: "101", name: "법인가(주)", bizno: "123-45-67890" }, "general", ok)).toBeNull();
+    expect(partnerProblem({ code: "98000", name: "가", bizno: "" }, "general", ok)).toContain("101부터 97999");
+    expect(partnerProblem({ code: "99600", name: "가", bizno: "" }, "card", ok)).toBeNull();
+    expect(partnerProblem({ code: "", name: "가", bizno: "" }, "general", { isNew: true, nameFixed: false })).toBeNull();
+    expect(partnerProblem({ code: "", name: "가", bizno: "" }, "general", ok)).toContain("코드를");
+    expect(partnerProblem({ code: "102", name: "가", bizno: "9001011234567" }, "general", ok)).toContain("주민등록번호");
+    expect(partnerProblem({ code: "102", name: "", bizno: "" }, "general", { isNew: false, nameFixed: true })).toBeNull();
+    expect(biznoText("1234567890")).toBe("123-45-67890");
+  });
+  it("계정 금액과 거래처 합의 차액을 보이고, 금액은 기초 잔액과 같은 쪽으로 저장한다", () => {
+    const lines = [{ k: "acc:108", dr: 1_000, cr: 0 }, { k: "acc:251", dr: 0, cr: 700 }, { k: "acc:103", p: "은행가 ****1234", dr: 50, cr: 0 }, { k: "acc:401", dr: 0, cr: 9 }];
+    const rows = [{ code: "108", partner: "고객가", amount: 600 }, { code: "251", partner: "업체가", amount: 700 }, { code: "108", partner: "", amount: 0 }];
+    const acc = poAccounts(lines, rows, chart);
+    expect(acc.map((a) => [a.code, a.opening, a.sum, a.gap, a.locked])).toEqual([["103", 50, 0, 0, true], ["108", 1_000, 600, 400, false], ["251", -700, -700, 0, false]]);
+    expect(poPayload(rows, acc)).toEqual([{ k: "acc:108", partner: "고객가", dr: 600, cr: 0 }, { k: "acc:251", partner: "업체가", dr: 0, cr: 700 }]);
+    expect(poProblems(rows, acc)).toEqual([]);
+    const bad = [{ code: "108", partner: "고객가", amount: 1_200 }, { code: "108", partner: "고객가", amount: 1 }, { code: "251", partner: "", amount: 5 }];
+    expect(poProblems(bad, poAccounts(lines, bad, chart)).length).toBe(3);
+  });
+});
