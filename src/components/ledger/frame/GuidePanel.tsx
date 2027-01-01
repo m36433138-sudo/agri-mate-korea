@@ -3,7 +3,8 @@ import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import type { Chart } from "@/lib/chart";
 import { addDaysKst, todayKst } from "@/lib/kstDate";
 import { cn } from "@/lib/utils";
-import { usePartnerCard, type PartnerCard } from "./guideData";
+import { PARTNER_KIND, type PartnerCard } from "@/lib/ledgerBooks";
+import { usePartnerCard } from "./bookData";
 import { Money } from "./Money";
 import { Kbd, type KeyHintItem } from "./shortcuts";
 
@@ -19,8 +20,10 @@ export type GuidePanelProps = {
   partner?: string | number | null;
   /** 계정 이름을 적는 데 쓴다 (useChart().chart) */
   chart?: Chart;
-  /** 「자주 쓴 분개」를 누르면 (자동분개 추천) */
-  onCombo?: (combo: PartnerCard["combos"][number]) => void;
+  /** 거래처 정보를 이 사업자·지점의 것만 볼 때 (pick.args 의 company·branch) */
+  scope?: { company?: string; branch?: string };
+  /** 「자주 쓴 분개」를 누르면 (자동분개 추천): 차·대 계정 조합과 가장 최근 전표 줄 */
+  onCombo?: (habit: PartnerCard["habits"][number]) => void;
   /** 「최근 거래」의 전표를 누르면 */
   onVoucher?: (id: string) => void;
   /** 작은 달력: 고른 날. onDate 가 있으면 날을 눌러 바꾼다 */
@@ -85,30 +88,30 @@ export function MiniCalendar({ date, onDate, marks }: { date?: string; onDate?: 
   );
 }
 
-const KIND: Record<string, string> = { customer: "고객", vendor: "업체", bank: "금융기관", card: "카드", etc: "기타" };
 const dl = "grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-2 gap-y-1";
-function PartnerInfo({ partner, chart, onCombo, onVoucher }: Pick<GuidePanelProps, "partner" | "chart" | "onCombo" | "onVoucher">) {
-  const { data, isLoading, error } = usePartnerCard(partner);
+function PartnerInfo({ partner, chart, scope, onCombo, onVoucher }: Pick<GuidePanelProps, "partner" | "chart" | "scope" | "onCombo" | "onVoucher">) {
+  const has = typeof partner === "number" || !!(partner ?? "").toString().trim();
+  const { data, isLoading, error } = usePartnerCard({ ...(typeof partner === "number" ? { code: partner } : { name: (partner ?? "").toString().trim() }), ...scope }, has);
   const name = (k: string) => { const a = chart?.accountOf(k); return a ? a.name : k; };
-  if (partner === "" || partner === undefined) return <p className="text-muted-foreground">거래처 칸에 이름이나 코드를 넣으면 여기에 보여요.</p>;
+  if (!has) return <p className="text-muted-foreground">거래처 칸에 이름이나 코드를 넣으면 여기에 보여요.</p>;
   if (isLoading) return <p className="text-muted-foreground">읽는 중이에요</p>;
   if (error || !data) return <p className="text-muted-foreground [word-break:keep-all]">{typeof partner === "string" ? `「${partner}」` : `코드 ${partner}`} 의 정보를 읽지 못했어요.</p>;
   const bal = data.balances.filter((b) => b.bal !== 0);
   return (
     <div className="space-y-2.5">
       <dl className={dl}>
-        <dt className="text-muted-foreground">코드</dt><dd className="tabular-nums">{data.code ?? <span className="text-muted-foreground">아직 없음</span>}</dd>
+        <dt className="text-muted-foreground">코드</dt><dd className="tabular-nums">{data.partner?.code ?? <span className="text-muted-foreground">아직 없음</span>}</dd>
         <dt className="text-muted-foreground">거래처명</dt><dd className="[overflow-wrap:anywhere]">{data.name}</dd>
-        <dt className="text-muted-foreground">구분</dt><dd>{data.kind ? KIND[data.kind] : <span className="text-muted-foreground">등록 안 됨</span>}</dd>
+        <dt className="text-muted-foreground">구분</dt><dd>{data.partner ? PARTNER_KIND[data.partner.kind] : <span className="text-muted-foreground">코드 없음</span>}</dd>
         <dt className="text-muted-foreground">사업자번호</dt><dd className="tabular-nums">{data.bizno || <span className="text-muted-foreground">없음</span>}</dd>
       </dl>
       <div>
         <p className="mb-1 text-[11px] font-semibold text-muted-foreground">남은 잔액</p>
         {bal.length ? <ul className="space-y-0.5">{bal.map((b) => <li key={b.k} className="flex justify-between gap-2"><span className="min-w-0 truncate">{name(b.k)}</span><Money v={b.bal} tone="minus" /></li>)}</ul> : <p className="text-muted-foreground">남은 잔액이 없어요.</p>}
       </div>
-      {data.combos.length > 0 && <div>
+      {data.habits.length > 0 && <div>
         <p className="mb-1 text-[11px] font-semibold text-muted-foreground">자주 쓴 분개</p>
-        <ul className="space-y-1">{data.combos.slice(0, 4).map((c, i) => { const body = <><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">(차) {c.dr.map(name).join(", ")} / (대) {c.cr.map(name).join(", ")}</span><span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{c.n}번</span></>;
+        <ul className="space-y-1">{data.habits.slice(0, 4).map((c, i) => { const body = <><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">(차) {c.dr.map(name).join(", ")} / (대) {c.cr.map(name).join(", ")}</span><span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{c.n}번</span></>;
           return <li key={i}>{onCombo ? <button type="button" onClick={() => onCombo(c)} className="flex w-full items-start gap-2 rounded-md border px-2 py-1 text-left hover:bg-primary/[0.06]">{body}</button> : <span className="flex items-start gap-2">{body}</span>}</li>; })}</ul>
       </div>}
       {data.recent.length > 0 && <div>
@@ -116,6 +119,7 @@ function PartnerInfo({ partner, chart, onCombo, onVoucher }: Pick<GuidePanelProp
         <ul className="divide-y">{data.recent.map((r) => { const body = <><span className="w-10 shrink-0 tabular-nums text-muted-foreground">{r.d.slice(5).replace("-", ".")}</span><span className="min-w-0 flex-1 truncate">{r.memo || r.source}</span><Money v={r.total} /></>;
           return <li key={r.id}>{onVoucher ? <button type="button" onClick={() => onVoucher(r.id)} className="flex w-full items-center gap-2 py-1 text-left hover:text-primary">{body}</button> : <span className="flex items-center gap-2 py-1">{body}</span>}</li>; })}</ul>
       </div>}
+      {data.hidden > 0 && <p className="text-xs text-muted-foreground">볼 수 없는 전표 {data.hidden}장은 뺐어요.</p>}
     </div>
   );
 }
@@ -124,7 +128,7 @@ function PartnerInfo({ partner, chart, onCombo, onVoucher }: Pick<GuidePanelProp
  * 오른쪽 가이드 칸의 내용. BookShell 의 guide 에 넣는다: <BookShell guide={<GuidePanel field={…} partner={name} date={d} onDate={setD} />}>
  * 준 것만 묶음으로 보인다 (차례: 지금 칸 → 이 화면의 묶음(children) → 거래처 정보 → 일정 → 작성자 → 메모).
  */
-export function GuidePanel({ field, partner, chart, onCombo, onVoucher, date, onDate, marks, author, memo, children }: GuidePanelProps) {
+export function GuidePanel({ field, partner, chart, scope, onCombo, onVoucher, date, onDate, marks, author, memo, children }: GuidePanelProps) {
   return (
     <div>
       {field !== undefined && (
@@ -138,7 +142,7 @@ export function GuidePanel({ field, partner, chart, onCombo, onVoucher, date, on
         </div>
       )}
       {children}
-      {partner !== undefined && partner !== null && <GuideSection title="거래처 정보"><PartnerInfo partner={partner} chart={chart} onCombo={onCombo} onVoucher={onVoucher} /></GuideSection>}
+      {partner !== undefined && partner !== null && <GuideSection title="거래처 정보"><PartnerInfo partner={partner} chart={chart} scope={scope} onCombo={onCombo} onVoucher={onVoucher} /></GuideSection>}
       {date !== undefined && <GuideSection title="일정"><MiniCalendar date={date} onDate={onDate} marks={marks} /></GuideSection>}
       {author && <GuideSection title="작성자" defaultOpen={false} aside={<span className="max-w-24 truncate text-xs font-normal text-muted-foreground">{author.name ?? "모름"}</span>}>
         <p>{author.name ?? "누가 적었는지 몰라요"}{author.at && <span className="block text-xs text-muted-foreground">{new Date(author.at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>}{author.note && <span className="block text-xs text-muted-foreground">{author.note}</span>}</p>
