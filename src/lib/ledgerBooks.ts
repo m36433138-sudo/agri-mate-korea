@@ -39,12 +39,12 @@ export type ManualSave = { id?: string; rev?: number; d: string; company_id: str
 export const BOOK_HINTS = { stale: "gl_stale", gone: "gl_gone", approved: "gl_approved", unbalanced: "gl_unbalanced", beforeStart: "gl_before_start", closed: "accounting_closed", accountUsed: "gl_account_used",
   /** 0166 */ vat: "gl_vat", partnerCode: "gl_partner_code", partnerUsed: "gl_partner_used", openingHasPartner: "gl_opening_has_partner" } as const;
 /** gl_book_history(p {what: manual | opening | account, ref?, limit?}) */
-export type BookLog = { id: number; at: string; actor_name: string | null; what: "manual" | "opening" | "account" | "partner" | "popening" | "fund"; ref: string; act: string; was: unknown; now: unknown };
+export type BookLog = { id: number; at: string; actor_name: string | null; what: "manual" | "opening" | "account" | "partner" | "popening"; ref: string; act: string; was: unknown; now: unknown };
 
 // ───────── 0166: 더존 방식 보완 ─────────
 /**
  * 손 전표의 부가세 칸 (매입매출전표입력). type = 과세유형 번호 (매출 11~24, 매입 51~64; 이름은 src/lib/vatTypes.ts).
- * 저장 규칙: total = supply + vat, 금액은 원 단위 정수(취소·반품은 셋 다 음수). 세액이 없는 유형(12 13 16 19 20 23 · 52 53 56 58 59 62)은 vat 0.
+ * 저장 규칙: total = supply + vat, 금액은 원 단위 정수(취소·반품은 셋 다 음수). 세액이 없는 유형(12 13 16 18 19 20 23 24 · 52 53 58 59 60 62)은 vat 0.
  * 승인을 올릴 때: 분개의 부가세 계정(매출 acc:255, 매입 acc:135) 금액이 vat 와 같아야 한다. 매입에서 no_deduct 가 있으면 분개에 135 가 없어야 한다 (HINT gl_vat).
  * 승인되면 gl_vouchers.vat 에 그대로 들어가고 저절로 만든 전표와 같은 열쇠 code(= type)가 더해진다.
  */
@@ -127,7 +127,7 @@ export type FundDaily = {
 };
 /** 자금 줄. src: plan = 손으로 적은 계획, 나머지는 전산이 아는 것(약속·업체 결제일·어음·정산 현금·대출 이자·만기). 급여는 넣지 않는다 */
 export type FundSrc = "plan" | "promise" | "vendor" | "bill" | "settle" | "loan_interest" | "loan_due";
-export type FundFlow = { on: string; dir: "in" | "out"; amount: number; title: string; src: FundSrc; id: string | null; grp: string | null; company_id: string | null; done: boolean };
+export type FundFlow = { on: string; dir: "in" | "out"; amount: number; title: string; src: FundSrc; id: string | null; grp: string | null; company_id: string | null; done: boolean; /** 전산이 아는 줄을 여는 화면 주소 */ url?: string | null };
 /** fund_outlook(p_from, p_to): 날짜별 줄 (180일까지). bal = 오늘 통장 잔액 합(권한 없으면 null), bal_on = 그 잔액의 기준일. missing = 권한이 없어 빠진 출처 */
 export type FundOutlook = { from: string; to: string; today: string; bal: number | null; cash: number | null; rows: FundFlow[]; missing: string[] };
 /** fund_plan_list(p {from?, to?, done?}) / fund_plan_save(p FundPlanSave) / fund_plan_delete(p {id, rev}). repeat monthly = 같은 날짜로 달마다 (until 까지, 비우면 1년) */
