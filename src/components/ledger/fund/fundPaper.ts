@@ -9,7 +9,7 @@ const table = (heads: [string, string?][], widths: (number | null)[], body: stri
 const none = (span: number, text: string) => `<tr><td class="empty" colspan="${span}">${esc(text)}</td></tr>`;
 
 export type DailyPaper = {
-  view: DailyView; /** 오늘이 아닌 날을 찍으면 어음·차입금이 그날 것이 아니라고 적는다 */ past?: boolean; company: string; branch?: string; /** 요약용이면 같은 상대를 한 줄로 묶은 것 */ sums?: MoveSum[]; week: { rows: (FundFlow & { late: boolean })[]; total: number };
+  view: DailyView; /** 오늘이 아닌 날을 찍으면 어음·차입금이 그날 것이 아니라고 적는다 */ past?: boolean; company: string; branch?: string; /** 요약용이면 같은 상대를 한 줄로 묶은 것 */ sums?: MoveSum[]; week: { rows: FundFlow[]; total: number; lateTotal?: number };
   /** 결재 칸 이름 (왼쪽부터) */ signers?: string[]; printedAt?: Date;
 };
 /**
@@ -19,7 +19,7 @@ export type DailyPaper = {
 export function dailyHtml({ view: v, past, company, branch, sums, week, signers = ["담당", "검토", "대표"], printedAt = new Date() }: DailyPaper): string {
   const at = printedAt.toLocaleString("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
   const R = "r", four = (x: { prev: number; in: number; out: number; balance: number } | null) => (x ? [[n(x.prev), R], [n(x.in), R], [n(x.out), R], [n(x.balance), R]] : [["", R], ["", R], ["", R], ["모름", R]]) as [string, string][];
-  const cashRows = v.cash === null ? none(7, "현금 출납부는 볼 권한이 없어 빠졌어요.") : v.cash.map((c) => tr(["현금", `${c.branch} 금고`, [n(c.prev), R], [n(c.in), R], [n(c.out), R], [n(c.bal), R], ""])).join("");
+  const cashRows = v.cash === null ? none(7, "현금 출납부는 볼 권한이 없어 빠졌어요.") : !v.cash.length ? "" : v.cash.map((c) => tr(["현금", `${c.branch} 금고`, [n(c.prev), R], [n(c.in), R], [n(c.out), R], [n(c.bal), R], ""])).join("");
   const bankRows = v.accounts.length ? v.accounts.map((a) => tr(["예금", `${a.name}${a.masked ? ` (${a.bank ?? ""} ${a.masked})`.replace("( ", "(") : ""}`, [n(a.prev, "모름"), R], [n(a.in), R], [n(a.out), R], [n(a.bal, "모름"), R], a.last_on ? `${md(a.last_on)} 거래까지` : "거래 없음"])).join("") : none(7, "등록한 통장이 없어요.");
   const money1 = table([["구분"], ["계좌"], ["전일잔액", R], ["입금(증가)", R], ["출금(감소)", R], ["당일잔액", R], ["비고"]], [13, null, 27, 25, 25, 27, 24],
     `${cashRows}${v.cashSum && v.cash && v.cash.length > 1 ? tr(["", "현금 계", ...four(v.cashSum), ""], "sub") : ""}${bankRows}${v.accounts.length > 1 ? tr(["", "예금 계", ...four(v.bank), ""], "sub") : ""}${tr(["", v.cashSum ? "현금과 예금 합계" : "예금 합계", ...four(v.total), ""], "total")}`);
@@ -28,7 +28,7 @@ export function dailyHtml({ view: v, past, company, branch, sums, week, signers 
   const moves = sums
     ? table([["통장·현금"], ["상대"], ["건수", R], ["입금", R], ["출금", R]], [34, null, 14, 30, 30], sums.length ? sums.map((s) => tr([s.account, s.party, [String(s.n), R], [s.dir === "in" ? n(s.amount) : "", R], [s.dir === "out" ? n(s.amount) : "", R]])).join("") + tr(["합계", "", [String(v.moves.length), R], [n(v.moveIn), R], [n(v.moveOut), R]], "total") : none(5, "이날 들고 난 돈이 없어요."))
     : table([["시각"], ["통장·현금"], ["상대"], ["적요"], ["입금", R], ["출금", R]], [12, 30, 34, null, 27, 27], v.moves.length ? v.moves.map((m) => tr([moveTime(m.at), m.account, m.party ?? "", `${m.memo ?? ""}${m.src === "bank" && !m.sorted ? " (정리 전)" : ""}`.trim(), [m.dir === "in" ? n(m.amount) : "", R], [m.dir === "out" ? n(m.amount) : "", R]])).join("") + tr(["합계", "", "", `${v.moves.length}건`, [n(v.moveIn), R], [n(v.moveOut), R]], "total") : none(6, "이날 들고 난 돈이 없어요."));
-  const next = table([["날짜"], ["구분"], ["내용"], ["나갈 돈", R]], [24, 30, null, 30], week.rows.length ? week.rows.map((r) => tr([`${md(r.on)}(${weekday(r.on)})${r.late ? " 지남" : ""}`, SRC_LABEL[r.src], r.title, [n(r.amount), R]])).join("") + tr(["합계", "", `${week.rows.length}건`, [n(week.total), R]], "total") : none(4, "7일 안에 나가기로 적힌 돈이 없어요."));
+  const next = table([["날짜"], ["구분"], ["내용"], ["나갈 돈", R]], [32, 30, null, 30], week.rows.length ? week.rows.map((r) => tr([`${md(r.on)}(${weekday(r.on)})${r.late ? " 기한 지남" : ""}`, SRC_LABEL[r.src], r.title, [n(r.amount), R]])).join("") + tr(["합계", "", `${week.rows.length}건${week.lateTotal ? ` (기한 지난 것 ${n(week.lateTotal)} 포함)` : ""}`, [n(week.total), R]], "total") : none(4, "7일 안에 나가기로 적힌 돈이 없어요."));
   const notes = [staleText(v), v.bankUnknown.length ? `${v.bankUnknown.join(", ")}은 이날 잔액을 몰라 합계에 넣지 않았어요(기준일 전).` : null, v.gaps.length ? `${v.gaps.join(", ")}은 은행이 찍은 잔액과 이어지지 않는 줄이 있어요. 통장 화면에서 빠진 거래를 확인해 주세요.` : null,
     past ? "지난 날짜의 일보예요. 통장과 현금은 그날 잔액이고, 지급어음과 차입금은 뽑은 때 남은 금액이에요." : null,
     v.hidden ? `급여라서 가린 통장 줄 ${v.hidden}건은 목록에 없어요(잔액에는 들어 있어요).` : null, missingText(v.missing),

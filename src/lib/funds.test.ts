@@ -42,6 +42,10 @@ describe("경리일보", () => {
     expect(missingText(v.missing)).toContain("얀마 어음, 대출");
     expect(missingText([])).toBeNull();
   });
+  it("현금 출납부를 쓰는 지점이 없으면 현금은 셈하지 않고 예금만", () => {
+    const v = dailyView(daily({ cash: [] }));
+    expect([v.cashSum, v.total.balance]).toEqual([null, 1250]);
+  });
   it("잔액을 모르는 통장(기준일 전)은 합계에 넣지 않고 이름을 알린다", () => {
     const v = dailyView(daily({ accounts: [acct("a"), acct("z", { prev: null, bal: null, in: 0, out: 0 })] }));
     expect([v.bank.balance, v.bankUnknown]).toEqual([1200, ["통장z"]]);
@@ -55,7 +59,7 @@ describe("경리일보", () => {
   });
 });
 
-const flow = (src: FundSrc, on: string, amt: number, o: Partial<FundFlow> = {}): FundFlow => ({ src, on, dir: amt >= 0 ? "in" : "out", amount: Math.abs(amt), title: src, id: null, grp: null, company_id: null, done: false, ...o });
+const flow = (src: FundSrc, on: string, amt: number, o: Partial<FundFlow> = {}): FundFlow => ({ src, on, dir: amt >= 0 ? "in" : "out", amount: Math.abs(amt), title: src, id: null, grp: null, company_id: null, done: false, url: null, late: false, ...o });
 describe("자금계획 (예상)", () => {
   const rows = [flow("vendor", "2027-01-02", -200), flow("promise", "2027-01-06", 500), flow("plan", "2027-01-06", -100), flow("bill", "2027-01-10", -900), flow("loan_due", "2027-01-08", -5000), flow("loan_interest", "2027-02-01", -30), flow("plan", "2027-01-07", -77, { done: true })];
   const o = { today: "2027-01-05", bal: 900, cash: 100, rows };
@@ -88,7 +92,9 @@ describe("자금계획 (예상)", () => {
   it("경리일보의 앞으로 7일 나갈 돈", () => {
     const w = weekOut(rows, "2027-01-05");
     expect(w.rows.map((r) => [r.on, r.amount, r.late])).toEqual([["2027-01-02", 200, true], ["2027-01-06", 100, false], ["2027-01-10", 900, false]]);
-    expect([w.total, w.inTotal]).toEqual([1200, 500]);
+    expect([w.total, w.lateTotal, w.inTotal]).toEqual([1200, 200, 500]);
+    // 서버가 late 로 알려 준 줄(기준일이 지난 날짜일 때)도 「기한 지남」
+    expect(weekOut([flow("bill", "2027-01-06", -10, { late: true })], "2027-01-05").rows[0].late).toBe(true);
   });
   it("줄이 나온 화면으로 가는 길", () => {
     expect(flowLink({ src: "vendor", id: null, url: "/purchases?purchase=x" })).toBe("/purchases?purchase=x");

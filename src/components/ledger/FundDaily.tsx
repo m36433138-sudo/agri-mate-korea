@@ -3,9 +3,9 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { Printer } from "lucide-react";
 import { Note, Retry, Tile, Warn } from "@/components/accounting/AccParts";
 import { FilterPick } from "@/components/page/PageParts";
-import { SRC_LABEL, addDays, dailyView, flowLink, md, missingText, moveSummary, moveTime, staleText, weekOut, weekday, type FundFlow, type FundMove, type MoveSum } from "@/lib/funds";
+import { SRC_LABEL, dailyView, flowLink, md, missingText, moveSummary, moveTime, staleText, weekOut, weekday, type FundFlow, type FundMove, type MoveSum } from "@/lib/funds";
 import { BookBar, BookShell, BookTable, GuidePanel, GuideSection, Money, bookExcel, bookSheet, money, useBookPick, type BookCol, type RowKind } from "./frame";
-import { useFundDaily, useFundOutlook } from "./fund/fundData";
+import { useFundDaily } from "./fund/fundData";
 import { dailyHtml } from "./fund/fundPaper";
 import { DayPick, fundError, useFundDay } from "./fund/parts";
 import { printHtmlDocument } from "@/lib/printInsuranceEstimate";
@@ -27,14 +27,13 @@ export function FundDaily() {
   const swap = (k: string, v: string | null) => setParams((p) => { const n = new URLSearchParams(p); if (v === null) n.delete(k); else n.set(k, v); return n; }, { replace: true });
   const q = useFundDaily(day.on);
   const v = useMemo(() => (q.data ? dailyView(q.data, { company: pick.company, branch: pick.branch }) : undefined), [q.data, pick.company, pick.branch]);
-  // 오늘 것은 기한이 지난 것과 오늘 나갈 것까지 (자금계획과 같은 줄). 지난 날짜는 그날 다음 날부터 7일
-  const soon = useFundOutlook(day.on, addDays(day.on, 7), day.isToday);
-  const week = useMemo(() => weekOut((day.isToday ? soon.data?.rows : undefined) ?? q.data?.next7 ?? [], day.on), [q.data, soon.data, day.on, day.isToday]);
+  // next7 은 기준일 것부터 오고, 기한이 지났는데 안 끝난 것은 late 로 함께 온다 (따로 읽어 더하지 않는다: 두 번 나온다)
+  const week = useMemo(() => weekOut(q.data?.next7 ?? [], day.on), [q.data, day.on]);
 
   const rows: Row[] | undefined = useMemo(() => {
     if (!v) return undefined;
     const out: Row[] = [], want = (s: Row["sec"]) => item === "all" || item === s;
-    if (want("cash") && v.cash) {
+    if (want("cash") && v.cash?.length) {
       out.push({ id: "g-cash", kind: "group", sec: "cash", name: "현금 (지점 금고)", prev: null, in: null, out: null, bal: null, note: "" });
       for (const c of v.cash) out.push({ id: `c-${c.branch}`, sec: "cash", name: `${c.branch} 금고`, prev: c.prev, in: c.in, out: c.out, bal: c.bal, note: "현금 출납부", to: "/bank?tab=cash" });
       if (v.cashSum && v.cash.length > 1) out.push({ id: "s-cash", kind: "sub", sec: "cash", name: "현금 계", prev: v.cashSum.prev, in: v.cashSum.in, out: v.cashSum.out, bal: v.cashSum.balance, note: "" });
@@ -82,8 +81,8 @@ export function FundDaily() {
     { key: "in", head: "입금", num: true, value: (s) => (s.dir === "in" ? s.amount : null), foot: v?.moveIn ?? null, card: "value" },
     { key: "out", head: "출금", num: true, value: (s) => (s.dir === "out" ? s.amount : null), foot: v?.moveOut ?? null, card: "value" },
   ], [v]);
-  const weekCols: BookCol<FundFlow & { late: boolean }>[] = useMemo(() => [
-    { key: "on", head: "날짜", width: "7rem", value: (r) => `${md(r.on)}(${weekday(r.on)})${r.late ? " 지남" : ""}`, cell: (r) => <>{md(r.on)}({weekday(r.on)}){r.late && <span className="ml-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400">지남</span>}</>, card: "sub" },
+  const weekCols: BookCol<FundFlow>[] = useMemo(() => [
+    { key: "on", head: "날짜", width: "9.5rem", value: (r) => `${md(r.on)}(${weekday(r.on)})${r.late ? " 기한 지남" : ""}`, cell: (r) => <>{md(r.on)}({weekday(r.on)}){r.late && <span className="ml-1.5 rounded bg-rose-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-rose-700 dark:text-rose-300">기한 지남</span>}</>, card: "sub" },
     { key: "src", head: "구분", width: "8rem", value: (r) => SRC_LABEL[r.src], card: "sub" },
     { key: "title", head: "내용", grow: true, value: (r) => r.title },
     { key: "amount", head: "나갈 돈", num: true, width: "9.5rem", value: (r) => r.amount, foot: week.total },
@@ -131,7 +130,7 @@ export function FundDaily() {
           <Tile label={`${day.isToday ? "오늘" : md(day.on)} 가진 돈 (${v.cashSum ? "현금 + 예금" : "예금"})`} value={won(v.total.balance)} sub={`전날 ${won(v.total.prev)}`} />
           <Tile label="들어온 돈" value={won(v.total.in)} sub={`${v.moves.filter((m) => m.dir === "in").length}건`} valueTone="text-sky-700 dark:text-sky-300" />
           <Tile label="나간 돈" value={won(v.total.out)} sub={`${v.moves.filter((m) => m.dir === "out").length}건`} valueTone="text-rose-600 dark:text-rose-400" />
-          <Tile label="7일 안에 나갈 돈 (예상)" value={won(week.total)} sub={`${week.rows.length}건${week.rows.some((r) => r.late) ? ", 기한 지난 것 있음" : ""}`} />
+          <Tile label="7일 안에 나갈 돈 (예상)" value={won(week.total)} sub={`${week.rows.length}건${week.lateTotal ? `, 기한 지난 것 ${money(week.lateTotal)}원 포함` : ""}`} />
         </div>
       )}
       <BookTable<Row> label="일일자금명세" cols={cols} rows={rows} rowKey={(r) => r.id} kind={(r) => r.kind} indent={(r) => (r.kind ? 0 : 1)} loading={q.isLoading} fetching={q.isFetching} error={q.error as Error | null} onRetry={() => void q.refetch()}
@@ -143,7 +142,7 @@ export function FundDaily() {
         ? <BookTable<MoveSum> label="일일거래 요약" cols={sumCols} rows={v ? sums : undefined} rowKey={(s) => s.key} loading={q.isLoading} maxHeight="none" empty="이날 들고 난 돈이 없어요." />
         : <BookTable<FundMove & { i: number }> label="일일거래" cols={moveCols} rows={moveRows} rowKey={(m) => String(m.i)} loading={q.isLoading} maxHeight="none" empty={`이날 들고 난 돈이 없어요.${v && v.stale.length ? " 통장 거래가 아직 안 들어온 것일 수도 있어요." : ""}`} />}
       <h2 className="pt-1 text-sm font-bold">앞으로 7일 안에 나갈 돈 <span className="font-normal text-muted-foreground">예상</span></h2>
-      <BookTable<FundFlow & { late: boolean }> label="7일 안에 나갈 돈" cols={weekCols} rows={v ? week.rows : undefined} rowKey={(r) => `${r.src}|${r.id}|${r.on}|${r.title}`} loading={q.isLoading} maxHeight="none"
+      <BookTable<FundFlow> label="7일 안에 나갈 돈" cols={weekCols} rows={v ? week.rows : undefined} rowKey={(r) => `${r.src}|${r.id}|${r.on}|${r.title}`} loading={q.isLoading} maxHeight="none"
         canOpen={() => true} onOpen={(r) => nav(flowLink(r) ?? pick.link("plan"))} empty="7일 안에 나가기로 적힌 돈이 없어요. 자금계획에 나갈 돈을 적어 두면 여기에 보여요." />
       <Note>나갈 돈은 적혀 있는 약속·기한·계획만 더한 예상이에요. 월급, 세금, 대출 만기 원금은 들어 있지 않아요.{week.inTotal > 0 ? ` 같은 7일에 들어오기로 한 돈은 ${money(week.inTotal)}원이에요.` : ""} 자세히는 「자금계획」에서 봐요.</Note>
       </div>

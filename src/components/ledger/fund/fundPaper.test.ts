@@ -10,7 +10,7 @@ const d: FundDaily = {
   cash: [{ branch: "장흥", prev: 100000, in: 50000, out: 30000, bal: 120000 }, { branch: "강진", prev: 0, in: 0, out: 0, bal: 0 }],
   bills: [{ id: "x", branch: "장흥", due_on: "2027-02-10", left: 7000000, late: false }], loans: [{ id: "l", name: "운영자금", company_id: "c1", bal: 50000000, maturity: "2028-03-10" }],
   moves: [{ src: "bank", at: "2027-01-05T00:10:00+00:00", account: "장흥 통장", dir: "in", amount: 300000, party: "고객가 <b>", memo: "인터넷", sorted: false }, { src: "bank", at: null, account: "장흥 통장", dir: "out", amount: 100000, party: "업체가", memo: null, sorted: true }, { src: "cash", at: null, account: "현금 장흥", dir: "out", amount: 30000, party: null, memo: "택배", sorted: true }],
-  hidden_payroll: 2, next7: [{ on: "2027-01-07", dir: "out", amount: 830000, title: "창고 임차료", src: "plan", id: "p", grp: "임차료", company_id: null, done: false }], missing: [],
+  hidden_payroll: 2, next7: [{ on: "2027-01-07", dir: "out", amount: 830000, title: "창고 임차료", src: "plan", id: "p", grp: "임차료", company_id: null, done: false, url: null, late: false }, { on: "2027-01-02", dir: "out", amount: 440000, title: "거래처 외상", src: "vendor", id: null, grp: null, company_id: null, done: false, url: "/purchases", late: true }], missing: [],
 };
 describe("경리일보 종이", () => {
   const v = dailyView(d), week = weekOut(d.next7, d.on);
@@ -24,6 +24,8 @@ describe("경리일보 종이", () => {
     expect(html).toContain("12.20 거래가 마지막");
     expect(html).toContain("급여라서 가린 통장 줄 2건");
     expect(html).toContain("830,000");
+    expect(html).toContain("기한 지남");
+    expect(html).toContain("1,270,000"); // 나갈 돈 합계 = 지난 것 + 7일 안
   });
   it("적힌 글은 그대로 글자로만 찍는다", () => {
     expect(html).toContain("고객가 &lt;b&gt;");

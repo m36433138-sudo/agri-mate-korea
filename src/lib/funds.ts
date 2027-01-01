@@ -15,7 +15,7 @@ export type FundLoan = NonNullable<FundDaily["loans"]>[number];
 /** plan 만 사람이 적은 것이고 나머지는 전산이 다른 화면의 기록에서 안 것 */
 export const SRC_LABEL: Record<FundSrc, string> = { plan: "직접 적은 계획", promise: "입금 약속", vendor: "거래처 외상", bill: "얀마 어음", settle: "얀마 정산서", loan_interest: "대출 이자", loan_due: "대출 만기" };
 /** 그 줄이 나온 화면 (계획은 이 화면에서 고친다) */
-export const flowLink = (f: Pick<FundFlow, "src" | "id"> & { url?: string | null }): string | null =>
+export const flowLink = (f: Pick<FundFlow, "src" | "id"> & Partial<Pick<FundFlow, "url">>): string | null =>
   f.url ? f.url : f.src === "promise" ? "/receivables?tab=promise" : f.src === "vendor" ? (f.id ? `/purchases?purchase=${f.id}` : "/purchases") : f.src === "bill" || f.src === "settle" ? "/purchases?tab=settle"
     : f.src === "loan_interest" || f.src === "loan_due" ? `/bank?tab=loan${f.id ? `&loan=${f.id}` : ""}` : null;
 /** 빠진 출처를 사람 말로 (missing 은 FundSrc 이거나 묶음 이름) */
@@ -40,7 +40,7 @@ export const STALE_DAYS = 7;
 export type DailyPick = { company?: string; branch?: string };
 export type DailyView = {
   on: string; accounts: FundAccount[]; /** 잔액을 아는 통장만 더한 것. 모르는 통장(기준일 전)은 bankUnknown 에 */ bank: Four; bankUnknown: string[];
-  cash: FundCash[] | null; cashSum: Four | null; /** 현금 + 예금 (현금을 못 보면 예금만) */ total: Four;
+  cash: FundCash[] | null; cashSum: Four | null; /** 현금 + 예금 (현금 출납부를 쓰는 지점이 없거나 못 보면 예금만) */ total: Four;
   stale: { name: string; last: string | null; days: number | null }[]; /** 은행이 찍어 준 잔액과 줄이 이어지지 않는 통장 */ gaps: string[]; /** 전일 + 입금 − 출금 ≠ 당일인 통장 (있으면 안 되는 일) */ broken: string[];
   moves: FundMove[]; moveIn: number; moveOut: number; unsorted: number; hidden: number;
   bills: FundBill[] | null; billSum: number | null; loans: FundLoan[] | null; loanSum: number | null; missing: string[];
@@ -52,7 +52,7 @@ export function dailyView(d: FundDaily, pick: DailyPick = {}): DailyView {
   const known = accounts.filter((a) => a.bal !== null && a.prev !== null);
   const bank: Four = { prev: sum(known, (a) => a.prev ?? 0), in: sum(known, (a) => a.in), out: sum(known, (a) => a.out), balance: sum(known, (a) => a.bal ?? 0) };
   const cash = d.cash?.filter((c) => !pick.branch || pick.branch === "none" || c.branch === pick.branch) ?? null;
-  const cashSum: Four | null = cash ? { prev: sum(cash, (c) => c.prev), in: sum(cash, (c) => c.in), out: sum(cash, (c) => c.out), balance: sum(cash, (c) => c.bal) } : null;
+  const cashSum: Four | null = cash?.length ? { prev: sum(cash, (c) => c.prev), in: sum(cash, (c) => c.in), out: sum(cash, (c) => c.out), balance: sum(cash, (c) => c.bal) } : null;
   const names = new Set(accounts.map((a) => a.name)), branches = new Set((cash ?? []).map((c) => c.branch));
   // 현금 줄의 account 는 「현금 장흥」처럼 지점 이름을 품는다
   const moves = d.moves.filter((m) => (m.src === "bank" ? names.has(m.account) : [...branches].some((b) => m.account.includes(b))));
@@ -123,11 +123,11 @@ export function outlookView(o: Pick<FundOutlook, "today" | "bal" | "cash" | "row
   return { days, in: sum(days, (d) => d.in), out: sum(days, (d) => d.out), start: first, end: bal, low: low && first !== null && (low.balance ?? 0) < first ? low : null,
     maturities: mine.filter((r) => r.src === "loan_due" && r.on <= to), planned: live.filter((r) => r.src === "plan").length, known: live.filter((r) => r.src !== "plan").length };
 }
-/** 경리일보 아래 칸: 기준일부터 7일 안에 나갈 돈 (기한이 지난 것은 「지남」으로 맨 위) */
-export function weekOut(rows: FundFlow[], on: string, days = 7): { rows: (FundFlow & { late: boolean })[]; total: number; inTotal: number } {
-  const near = rows.filter((r) => counts(r) && r.on <= addDays(on, days));
-  const out = near.filter((r) => r.dir === "out").map((r) => ({ ...r, late: r.on < on })).sort((a, b) => a.on.localeCompare(b.on) || b.amount - a.amount);
-  return { rows: out, total: sum(out, (r) => r.amount), inTotal: sum(near.filter((r) => r.dir === "in" && r.on >= on), (r) => r.amount) };
+/** 경리일보 아래 칸: 기준일부터 7일 안에 나갈 돈. 기한이 지났는데 안 끝난 것(late)은 「기한 지남」으로 맨 위 */
+export function weekOut(rows: FundFlow[], on: string, days = 7): { rows: FundFlow[]; total: number; lateTotal: number; inTotal: number } {
+  const near = rows.filter((r) => counts(r) && r.on <= addDays(on, days)).map((r) => ({ ...r, late: !!r.late || r.on < on }));
+  const out = near.filter((r) => r.dir === "out").sort((a, b) => a.on.localeCompare(b.on) || b.amount - a.amount);
+  return { rows: out, total: sum(out, (r) => r.amount), lateTotal: sum(out.filter((r) => r.late), (r) => r.amount), inTotal: sum(near.filter((r) => r.dir === "in" && !r.late), (r) => r.amount) };
 }
 
 // ── 자금계획 적기 ─────────────────────────────────────────

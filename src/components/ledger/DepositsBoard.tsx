@@ -107,7 +107,7 @@ export function DepositsBoard() {
     <div className="space-y-3">
       {v && (
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-          <Tile label={v.cashSum ? "현금과 예금" : "예금"} value={won(v.total.balance)} sub={`통장 ${v.accounts.length}개${v.cash ? `, 금고 ${v.cash.length}곳` : ""}`} />
+          <Tile label={v.cashSum ? "현금과 예금" : "예금"} value={won(v.total.balance)} sub={`통장 ${v.accounts.length}개${v.cash?.length ? `, 금고 ${v.cash.length}곳` : ""}`} />
           <Tile label="지급어음 (남은 금액)" value={v.bills ? won(v.billSum) : "볼 권한 없음"} sub={v.bills ? `${v.bills.length}장${v.bills.some((b) => b.late) ? ", 만기 지난 것 있음" : ""}` : "세무·마감 권한이 있어야 해요"} />
           <Tile label="차입금 (남은 원금)" value={v.loans ? won(v.loanSum) : "볼 권한 없음"} sub={v.loans ? `${v.loans.length}건` : ""} />
           <Tile label="예금 − 어음 − 차입금" value={v.bills && v.loans ? won(v.total.balance - (v.billSum ?? 0) - (v.loanSum ?? 0)) : "모름"} sub="갚을 것을 뺀 돈 (참고)" valueTone={v.bills && v.loans && v.total.balance - (v.billSum ?? 0) - (v.loanSum ?? 0) < 0 ? "text-rose-600 dark:text-rose-400" : undefined} />

@@ -125,7 +125,7 @@ export function FundPlan() {
         <>
           {v && (
             <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-              <Tile label={from === today ? "오늘 가진 돈" : `${md(from)} 시작 예상`} value={won(v.start)} sub={q.data?.bal === null ? "통장을 못 봐서 몰라요" : q.data?.cash === null ? "통장만 (현금은 못 봐요)" : "통장 + 현금"} />
+              <Tile label={from === today ? "오늘 가진 돈" : `${md(from)} 시작 예상`} value={won(v.start)} sub={q.data?.bal === null ? "통장을 못 봐서 몰라요" : q.data?.cash === null ? "통장만 (현금 출납부를 안 써요)" : "통장 + 현금"} />
               <Tile label="들어올 돈 (예상)" value={won(v.in)} sub={`${v.days.filter((d) => d.in > 0).length}일`} valueTone="text-sky-700 dark:text-sky-300" />
               <Tile label="나갈 돈 (예상)" value={won(v.out)} sub={`직접 적은 것 ${v.planned}건, 전산이 아는 것 ${v.known}건`} valueTone="text-rose-600 dark:text-rose-400" />
               <Tile label={`${md(to)} 예상 잔액`} value={won(v.end)} sub={v.low ? `가장 적은 날 ${md(v.low.on)} ${won(v.low.balance)}` : "기간 안에 줄지 않아요"} valueTone={v.end !== null && v.end < 0 ? "text-rose-600 dark:text-rose-400" : undefined} />
