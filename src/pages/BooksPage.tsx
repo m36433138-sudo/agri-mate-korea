@@ -20,7 +20,10 @@ import { ShellSlotsProvider, type ShellSlots } from "@/components/ledger/frame/B
 import { keptPick } from "@/components/ledger/frame/useBookPick";
 import { readPickParams, tabParams, writePickParams } from "@/components/ledger/frame/bookPick";
 import { todayKst } from "@/lib/kstDate";
+import { cn } from "@/lib/utils";
 
+/** 제목 띠 위의 단추: 띠 색 위에서 읽히게 비치는 흰 테두리로, 가장 자주 누르는 것(primary)만 흰 바탕으로 */
+const band = "[&_button]:border-primary-foreground/40 [&_button]:bg-primary-foreground/10 [&_button]:text-primary-foreground [&_button:hover]:bg-primary-foreground/25 [&_button:hover]:text-primary-foreground [&_button[data-tone=primary]]:border-transparent [&_button[data-tone=primary]]:bg-background [&_button[data-tone=primary]]:font-semibold [&_button[data-tone=primary]]:text-primary";
 type View = ComponentType | LazyExoticComponent<ComponentType>;
 /** 새 화면은 열 때 받는다: 첫 화면(전표 입력)이 무거워지지 않게 */
 const later = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K): View => lazy(() => load().then((m) => ({ default: m[name] })));
@@ -54,8 +57,8 @@ export default function BooksPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- params 는 key 가 같으면 같은 값
   const linkOf = useMemo(() => { const today = todayKst(), kept = writePickParams(new URLSearchParams(), readPickParams(params, keptPick(), today, "month"), today); return (t: string) => `/books?${tabParams(kept, t, "entry")}`; }, [key]);
   return (
-    <div className="space-y-2 md:-mt-3">
-      <header className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl bg-primary px-2 py-1.5 text-primary-foreground print:hidden">
+    <div className="space-y-2 md:-mt-3 lg:-mx-4">
+      <header className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-primary px-2 py-1.5 text-primary-foreground print:hidden">
         <BookMenuButton groups={groups} current={tab} linkOf={linkOf} my={my} />
         <span className="h-5 w-px bg-primary-foreground/30" aria-hidden />
         <div className="flex min-w-0 flex-1 items-baseline gap-2 px-1">
@@ -63,8 +66,8 @@ export default function BooksPage() {
           <p className="min-w-0 truncate text-xs opacity-80 max-lg:hidden">{BOOK_SUBS[tab]}</p>
         </div>
         {/* 화면이 그려 넣는 자리: 기능 단추·기능모음(fn), 엑셀·인쇄(out). 띠 위에서도 읽히게 단추는 카드 색 그대로 둔다 */}
-        <div ref={setFn} className="flex min-w-0 items-center text-foreground empty:hidden max-md:order-last max-md:w-full max-md:overflow-x-auto" />
-        <div ref={setOut} className="flex items-center gap-1.5 text-foreground empty:hidden [&_button]:md:h-8" />
+        <div ref={setFn} className={cn("flex min-w-0 items-center empty:hidden max-md:order-last max-md:w-full", band)} />
+        <div ref={setOut} className={cn("flex items-center gap-1.5 empty:hidden [&_button]:md:h-8", band)} />
       </header>
       <OpenTabs tabs={open.list} current={tab} linkOf={linkOf} onClose={(t) => { const go = open.close(t); if (go) nav(linkOf(go), { replace: true }); }} />
       <p className="text-[13px] text-muted-foreground lg:hidden">{BOOK_SUBS[tab]}</p>

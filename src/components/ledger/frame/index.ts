@@ -20,7 +20,9 @@
  *    const bal = useBalances({ ...pick.args, by: "account" }, fresh.ready);
  *    const book = useBook({ ...pick.args, keys: chart.keysOf("108"), q, limit }, fresh.ready && !!chart);
  *    const save = useManualSave(); await save.mutateAsync({ p: { … } });      // 끝나면 ["gl"] 아래를 모두 다시 읽는다
- *    시험에서는 callRpc(@/lib/callRpc)를 가짜로 바꾼다.
+ *    0166: useVoucher({ id } | { key } | { manual }) 전표 한 장, useManualBulk() 여러 장 옮기기·베끼기·지우기·올리기·승인, usePartners(p)·fetchPartners(p)·usePartnerSync()·usePartnerSave() 거래처 코드,
+ *    usePartnerCard({ name | code }) 거래처 정보, usePartnerOpenings(company)·usePartnerOpeningSave(), useTrades(p) 매입매출장, useFundDaily(on)·useFundOutlook(from, to)·useFundPlans(p)·useFundPlanSave()·useFundPlanDelete() 자금.
+ *    모양은 src/lib/ledgerBooks.ts. 시험에서는 callRpc(@/lib/callRpc)를 가짜로 바꾼다.
  *
  * 3) 표: BookTable — 열 정의 하나로 화면 표, 휴대폰 카드, 인쇄, 엑셀
  *    const cols: BookCol<Row>[] = [
@@ -87,13 +89,17 @@ export { PartnerPick, findPartners, type PartnerHit, type PartnerPickProps } fro
 export { useChart, type AccountList } from "./useChart";
 export { Money, money, parseMoney } from "./Money";
 export { BOOK_KEYS, Kbd, KeyHint, keyName, useBookKeys, type KeyHintItem } from "./shortcuts";
-export { useAccountSave, useBalances, useBook, useManualDecide, useManualDelete, useManualList, useManualSave, useOpening, useOpeningSave, type BalancesArgs, type BookQuery, type ManualQuery, type ManualSave } from "./bookData";
+export {
+  FUND_KEY, fetchPartners, useAccountSave, useBalances, useBook, useFundDaily, useFundOutlook, useFundPlanDelete, useFundPlanSave, useFundPlans, useManualBulk, useManualDecide, useManualDelete, useManualList, useManualSave, useOpening, useOpeningSave,
+  usePartnerCard, usePartnerOpeningSave, usePartnerOpenings, usePartnerSave, usePartnerSync, usePartners, useTrades, useVoucher,
+  type BalancesArgs, type BookQuery, type ManualQuery, type ManualSave, type PartnerQuery, type TradeQuery,
+} from "./bookData";
 export { GL_KEY, useFreshGl, useGlSave, useGlStatus, type GlStatus } from "@/components/books/booksData";
 export { ActionBar, BookShell, ShellButtons, ShellSlotsProvider, Soon, useShellSlots, type ActionBarProps, type BookShellProps, type ShellAction, type ShellSlots } from "./BookShell";
 export { useRowSelect, type RowSelect } from "./BookTable";
 export { GuidePanel, GuideSection, MiniCalendar, type GuideCode, type GuideField, type GuidePanelProps } from "./GuidePanel";
 export { SplitLines, splitSums, splitToLines, type SplitLinesProps } from "./SplitLines";
-export { originOf, usePartnerCard, useVoucher, type PartnerCard, type SplitVoucher } from "./guideData";
+export { originOf, type SplitVoucher } from "./guideData";
 export { CodeHelp, type CodeHelpProps, type CodeItem } from "./CodeHelp";
 export { CodeRangeBox, accountsInRange, type CodeRangeBoxProps } from "./CodeRangeBox";
 export { codeRangeText, inCodeRange, parseCodeRange, type CodeRange } from "./codeRange";
