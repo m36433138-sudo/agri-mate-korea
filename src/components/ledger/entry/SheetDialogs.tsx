@@ -4,8 +4,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import type { Chart } from "@/lib/chart";
-import { findDups, GUBUN, GUBUNS, type DupBy, type Gubun, type SCol, type SheetVoucher } from "@/lib/entrySheet";
-import { MANUAL_STATUS, type PartnerCard } from "@/lib/ledgerBooks";
+import { findDups, GUBUN, type DupBy, type SheetVoucher } from "@/lib/entrySheet";
 import { cn } from "@/lib/utils";
 import { ENTRY_KEYS, templateOf, type EntryForm, type Template } from "@/lib/voucherEntry";
 import { Kbd } from "../frame/shortcuts";
@@ -91,39 +90,5 @@ export function TemplateDialog({ open, form, problem, onClose, onSave }: { open:
         </form>
       </DialogContent>
     </Dialog>
-  );
-}
-
-const COL_HELP: Record<SCol, { title: string; say: string[] }> = {
-  day: { title: "일", say: ["거래한 날을 숫자로 적어요.", "비워 두고 Enter 를 치면 윗 전표의 날을 물려받아요."] },
-  g: { title: "구분", say: ["숫자를 누르면 바로 다음 칸으로 가요."] },
-  code: { title: "계정과목", say: ["번호나 이름 두 글자를 치면 목록이 떠요.", "F2 로 목록을 열고 ↑↓ 로 골라 Enter."] },
-  partner: { title: "거래처", say: ["이름을 치면 고객과 업체가 떠요. ↓ 로 골라 Enter.", "목록에 없는 곳은 친 글 그대로 Enter 를 쳐도 돼요.", "외상 계정은 거래처를 적어야 거래처원장에 나와요."] },
-  memo: { title: "적요", say: ["무슨 돈인지 짧게 적어요. 비워도 돼요."] },
-  amount: { title: "금액", say: ["「+」를 누르면 000 이 붙어요 (1200+ 는 1,200,000).", "대체 전표의 빈 금액 칸에서 Enter 나 F8 은 차액을 채워요.", "차변과 대변이 맞으면 저장하고 다음 전표로 가요."] },
-};
-/** 오른쪽 가이드 칸 (1280px 부터): 지금 칸에 무엇을 넣는지, 구분 번호, 거래처의 잔액과 최근 거래, 지금 전표의 상태 */
-export function SheetGuide({ col, g, chart, card, partner, voucher, lastDay }: { col: SCol | null; g: Gubun | null; chart: Chart | undefined; card: PartnerCard | null; partner: string; voucher: SheetVoucher | null; lastDay: number }) {
-  const help = col ? COL_HELP[col] : null;
-  return (
-    <aside aria-label="가이드" className="sticky top-2 hidden w-60 shrink-0 space-y-3 rounded-xl border bg-card p-3 text-[13px] xl:block">
-      <section><h3 className="mb-1 text-xs font-semibold text-muted-foreground">{help ? `지금 칸: ${help.title}` : "가이드"}</h3>
-        {help ? <ul className="space-y-1">{help.say.map((s) => <li key={s}>{s}</li>)}{col === "day" && <li className="text-muted-foreground">이 달은 1일부터 {lastDay}일까지예요.</li>}</ul> : <p className="text-muted-foreground">칸에 서면 그 칸에 넣는 것을 알려 드려요.</p>}</section>
-      <section><h3 className="mb-1 text-xs font-semibold text-muted-foreground">구분</h3>
-        <ul className="grid grid-cols-2 gap-x-2 gap-y-0.5">{GUBUNS.map((n) => <li key={n} className={cn("rounded px-1", g === n && "bg-primary/10 font-semibold")} title={GUBUN[n].say}><span className="tabular-nums">{n}</span> <span className={gubunTone(n)}>{GUBUN[n].name}</span></li>)}</ul>
-        <p className="mt-1 text-xs text-muted-foreground">출금과 입금은 현금 줄이 저절로 생겨요. 결차와 결대는 결산 전표예요.</p></section>
-      {partner.length >= 2 && <section><h3 className="mb-1 text-xs font-semibold text-muted-foreground">거래처: {partner}</h3>
-        {!card ? <p className="text-muted-foreground">장부에 적힌 것이 없거나 아직 읽는 중이에요.</p> : <>
-          {card.bizno && <p>사업자번호 <span className="tabular-nums">{card.bizno}</span></p>}
-          {card.balances.length > 0 && chart && <ul className="mt-1 space-y-0.5">{card.balances.slice(0, 5).map((b) => <li key={b.k} className="flex justify-between gap-2"><span className="truncate">{chart.accountOf(b.k).name} 잔액</span><span className="tabular-nums">{b.bal < 0 ? "−" : ""}{num(Math.abs(b.bal))}</span></li>)}</ul>}
-          {card.recent.length > 0 && <><p className="mt-2 text-xs text-muted-foreground">최근 거래</p><ul className="space-y-0.5">{card.recent.slice(0, 5).map((r) => <li key={r.id} className="flex justify-between gap-2"><span className="truncate"><span className="tabular-nums text-muted-foreground">{Number(r.d.slice(5, 7))}.{r.d.slice(8, 10)}</span> {r.memo || r.source}</span><span className="tabular-nums">{num(r.total)}</span></li>)}</ul></>}
-          {!card.balances.length && !card.recent.length && <p className="text-muted-foreground">이 이름으로 적힌 전표가 아직 없어요.</p>}
-        </>}</section>}
-      {voucher && voucher.status !== "new" && <section><h3 className="mb-1 text-xs font-semibold text-muted-foreground">지금 전표</h3>
-        <p>{MANUAL_STATUS[voucher.status]}{voucher.created_by_name ? ` · ${voucher.created_by_name}` : ""}{voucher.branch ? ` · ${voucher.branch}` : ""}</p>
-        {voucher.status === "rejected" && <p className="text-rose-700 dark:text-rose-300">돌려보낸 까닭: {voucher.reason || "적지 않음"}</p>}
-        {voucher.status === "draft" && <p className="text-muted-foreground">승인을 올려야 장부에 들어가요 (Ctrl+Enter).</p>}
-        {voucher.status === "waiting" && <p className="text-muted-foreground">관리자가 승인하면 장부에 들어가요.</p>}</section>}
-    </aside>
   );
 }
