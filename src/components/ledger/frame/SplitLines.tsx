@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ExternalLink, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import { originOf, type SplitVoucher } from "./guideData";
 import { Money, money } from "./Money";
 import { MoneyBox } from "./MoneyBox";
 import { PartnerPick } from "./PartnerPick";
+import { useBookKeys } from "./shortcuts";
 import { useChart } from "./useChart";
 
 export type SplitLinesProps = {
@@ -52,7 +53,9 @@ const th = "h-7 whitespace-nowrap border-b border-foreground/20 px-2.5 text-xs f
  */
 export function SplitLines({ id, vkey, manual: manualId, voucher, onClose, onEdit, onChanged, empty, className }: SplitLinesProps) {
   const phone = useIsMobile(), { chart } = useChart();
-  const asked = !!(id || vkey || manualId);
+  const askKey = id || vkey || manualId || "", [gone, setGone] = useState("");
+  // 방금 지운 전표는 다시 읽지 않는다 (화면이 고른 줄을 풀 때까지 잠깐 남아 있다)
+  const asked = !!askKey && askKey !== gone;
   const read = useVoucher(asked ? (id ? { id } : vkey ? { key: vkey } : { manual: manualId }) : null, voucher === undefined && asked), v = voucher !== undefined ? voucher : read.data ?? null;
   const save = useManualSave(), drop = useManualDelete();
   const [rows, setRows] = useState<Row[] | null>(null), [ask, setAsk] = useState(false), [fail, setFail] = useState("");
@@ -73,8 +76,14 @@ export function SplitLines({ id, vkey, manual: manualId, voucher, onClose, onEdi
   const onDrop = async () => {
     if (!manual) return;
     setFail("");
-    try { await drop.mutateAsync({ p: { id: manual.id, rev: manual.rev } }); setAsk(false); onChanged?.("deleted"); onClose?.(); } catch (e) { setAsk(false); setFail((e as Error).message); }
+    setGone(askKey);
+    try { await drop.mutateAsync({ p: { id: manual.id, rev: manual.rev } }); setAsk(false); onChanged?.("deleted"); onClose?.(); } catch (e) { setGone(""); setAsk(false); setFail((e as Error).message); }
   };
+  // 고치는 중: Ctrl+Insert 로 커서 줄 아래에 줄을 넣고 Ctrl+Delete 로 커서 줄을 지운다 (커서가 표 밖이면 맨 끝 줄)
+  const tbody = useRef<HTMLTableSectionElement>(null);
+  const rowAt = () => { const tr = document.activeElement?.closest("tr"); const i = tr && tbody.current?.contains(tr) ? Array.from(tbody.current.rows).indexOf(tr as HTMLTableRowElement) : -1; return i < 0 ? shown.length - 1 : i; };
+  const addRow = () => { const i = rowAt(); setRows((l) => { const list = [...(l ?? shown)]; list.splice(i + 1, 0, { s: sums.gap > 0 ? "C" : "D", code: "", k: "", p: "", m: "", a: sums.gap ? Math.abs(sums.gap) : null }); return list; }); };
+  useBookKeys({ "Ctrl+Insert": addRow, "Ctrl+Delete": () => { const i = rowAt(); setRows((l) => (l ?? shown).filter((_, j) => j !== i)); } }, editing);
   const busy = save.isPending || drop.isPending, none = !asked && !voucher;
   const needBalance = manual?.status === "waiting" && sums.gap !== 0;
 
@@ -87,7 +96,7 @@ export function SplitLines({ id, vkey, manual: manualId, voucher, onClose, onEdi
       <span className="ml-auto flex shrink-0 items-center gap-1.5">
         {sums.gap !== 0 && shown.length > 0 && <span className="text-rose-600 dark:text-rose-400">차액 <b className="tabular-nums">{money(Math.abs(sums.gap))}</b></span>}
         {editing ? <>
-          <Button type="button" size="sm" variant="outline" className="h-7 gap-1 px-2 text-xs" onClick={() => setRows((l) => [...(l ?? shown), { s: sums.gap > 0 ? "C" : "D", code: "", k: "", p: "", m: "", a: sums.gap ? Math.abs(sums.gap) : null }])}><Plus className="h-3.5 w-3.5" />줄 넣기</Button>
+          <Button type="button" size="sm" variant="outline" className="h-7 gap-1 px-2 text-xs" title="줄 넣기 (Ctrl+Insert). 차액이 있으면 그 금액으로 채워요" onClick={addRow}><Plus className="h-3.5 w-3.5" />줄 넣기</Button>
           <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={busy} onClick={() => { setRows(null); setFail(""); }}>그만두기</Button>
           <Button type="button" size="sm" className="h-7 gap-1 px-2.5 text-xs" disabled={busy || needBalance} title={needBalance ? "승인을 기다리는 전표는 차변과 대변이 같아야 해요" : undefined} onClick={() => void onSave()}>{save.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}저장</Button>
         </> : <>
@@ -105,7 +114,7 @@ export function SplitLines({ id, vkey, manual: manualId, voucher, onClose, onEdi
       <table aria-label="분개" className="w-full table-fixed border-separate border-spacing-0 text-[13px] max-md:min-w-[34rem]">
         <colgroup><col style={{ width: "3.75rem" }} /><col style={{ width: "24%" }} /><col style={{ width: "20%" }} /><col /><col style={{ width: "7.5rem" }} /><col style={{ width: "7.5rem" }} />{editing && <col style={{ width: "2.25rem" }} />}</colgroup>
         <thead className="bg-muted/60"><tr><th className={cn(th, "text-left")}>구분</th><th className={cn(th, "text-left")}>계정과목</th><th className={cn(th, "text-left")}>거래처</th><th className={cn(th, "text-left")}>적요</th><th className={cn(th, "text-right")}>차변</th><th className={cn(th, "text-right")}>대변</th>{editing && <th className={th}><span className="sr-only">줄 지우기</span></th>}</tr></thead>
-        <tbody>
+        <tbody ref={tbody}>
           {!shown.length && <tr><td colSpan={6} className="px-3 py-5 text-center text-muted-foreground">{v.hidden ? "급여 전표라 볼 수 있는 사람에게만 보여요." : "금액을 몰라 분개를 만들지 못한 전표예요."}</td></tr>}
           {shown.map((r, i) => { const a = chart?.accountOf(r.k || `acc:${r.code}`); return editing ? (
             <tr key={i}>
