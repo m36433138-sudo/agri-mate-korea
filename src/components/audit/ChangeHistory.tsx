@@ -1,3 +1,4 @@
+import { when } from "./auditDisplay";
 import { useState } from "react";
 import { useStaffDirectory } from "@/hooks/useTechnicians";
 import { changeLines, TABLE_LABEL, useRowHistory, type AuditEntry } from "@/lib/audit";
@@ -16,8 +17,6 @@ export const ACTION_STYLE: Record<AuditEntry["action"], string> = {
   삭제: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
   되살림: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
 };
-
-const when = (iso: string) => new Date(iso).toLocaleString("ko-KR", { year: "2-digit", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
 export function AuditRow({ e, who, showTable }: { e: AuditEntry; who: (uid: string | null) => string; showTable?: boolean }) {
   const lines = changeLines(e);
