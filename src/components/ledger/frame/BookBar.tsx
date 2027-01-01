@@ -1,9 +1,11 @@
 import { useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown, ChevronLeft, ChevronRight, FileSpreadsheet, Loader2, Printer, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
+import { useShellSlots } from "./BookShell";
 import { BRANCH_OPTIONS, PERIOD_KINDS, PERIOD_LABEL, isDate, type PeriodKind } from "./bookPick";
 import { BOOK_KEYS, KeyHint, useBookKeys, type KeyHintItem } from "./shortcuts";
 import type { BookPick } from "./useBookPick";
@@ -23,6 +25,10 @@ export type BookBarProps = {
   search?: { value: string; onChange: (v: string) => void; placeholder: string };
   /** 이 화면만의 조건 (계정 고르기, 보기 방식 …). 조건 줄에 이어 놓인다 */
   children?: ReactNode;
+  /** 상세검색: 조건 줄 오른쪽의 ▾ 를 누르면 그 아래에 펼쳐지는 조건들 (가끔 쓰는 조건은 여기에). 휴대폰은 조건을 펼치면 함께 보인다 */
+  detail?: ReactNode;
+  /** 상세검색에 값이 들어 있으면 true: ▾ 에 점을 찍고 처음부터 펼친다 */
+  detailOn?: boolean;
   /** 있으면 「엑셀」 단추와 F4 */
   onExcel?: () => void | Promise<void>;
   /** 있으면 「인쇄」 단추와 F9 */
@@ -52,9 +58,9 @@ const DateBox = ({ label, value, onChange, min, max }: { label: string; value: s
  * 장부 위쪽의 조회 조건 한 줄: 사업자, 지점, 기간, 찾기, 화면만의 조건 + 오른쪽 「엑셀」「인쇄」와 단축키 안내.
  * 휴대폰에서는 고른 조건을 한 줄로 줄여 보여 주고, 누르면 두 줄로 펼쳐진다.
  */
-export function BookBar({ pick, period = "range", company = true, branch = true, needCompany, unknownCompany, search, children, onExcel, onPrint, actions, keys = [], className }: BookBarProps) {
-  const phone = useIsMobile();
-  const [open, setOpen] = useState(false), [saving, setSaving] = useState(false);
+export function BookBar({ pick, period = "range", company = true, branch = true, needCompany, unknownCompany, search, children, detail, detailOn, onExcel, onPrint, actions, keys = [], className }: BookBarProps) {
+  const phone = useIsMobile(), slots = useShellSlots();
+  const [open, setOpen] = useState(false), [saving, setSaving] = useState(false), [more, setMore] = useState(!!detailOn);
   const find = useRef<HTMLInputElement>(null);
   const excel = onExcel && (async () => { if (saving) return; setSaving(true); try { await onExcel(); } finally { setSaving(false); } });
   const focusFind = search ? () => { find.current?.focus(); find.current?.select(); } : undefined;
@@ -110,6 +116,7 @@ export function BookBar({ pick, period = "range", company = true, branch = true,
               <div className="flex min-w-0 items-center gap-1.5" role="group" aria-label="기간 날짜">{fromBox}{tilde}{toBox}</div>
             </>}
             {dayBox}
+            {detail && <div className="flex flex-wrap items-center gap-2 border-t pt-2 [&>*]:min-w-0 [&>*]:flex-1">{detail}</div>}
           </div>
         )}
         {children && <div className="flex flex-wrap items-center gap-2 [&>*]:min-w-0 [&>*]:flex-1">{children}</div>}
@@ -127,7 +134,11 @@ export function BookBar({ pick, period = "range", company = true, branch = true,
         {dayBox}
         {children}
         {searchBox}
-        <div className="ml-auto flex items-center gap-2">{out}</div>
+        <div className="ml-auto flex items-center gap-2">
+          {detail && <Button type="button" variant="outline" aria-expanded={more} aria-label="상세검색" title="상세검색" onClick={() => setMore((v) => !v)} className={cn("relative h-9 gap-1 rounded-[8px] bg-card px-2.5 text-[13px]", more && "border-primary text-primary")}>상세<ChevronDown className={cn("h-3.5 w-3.5 transition-transform", more && "rotate-180")} />{detailOn && !more && <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-primary" />}</Button>}
+          {slots.out ? createPortal(out, slots.out) : out}
+        </div>
+        {detail && more && <div className="flex w-full flex-wrap items-center gap-2 border-t pt-2" role="group" aria-label="상세검색">{detail}</div>}
       </div>
       <KeyHint items={hints} className="justify-end px-1" />
     </div>

@@ -27,6 +27,8 @@ export type ComboProps<Item> = {
   invalid?: boolean;
   autoFocus?: boolean;
   loading?: boolean;
+  /** 코드도움 창 열기 (F2, 칸을 두 번 누르기). 치던 글을 넘긴다 */
+  onHelp?: (query: string) => void;
   /** 맞는 것이 없을 때 목록 자리에 보일 글 */
   none?: string;
   inputRef?: Ref<HTMLInputElement>;
@@ -61,9 +63,11 @@ export function Combo<Item>(p: ComboProps<Item>) {
           onChange={(e) => { setQuery(e.target.value); setOpen(true); setAt(first); p.onQuery?.(e.target.value); }}
           onFocus={(e) => e.target.select()}
           onClick={() => setOpen(true)}
+          onDoubleClick={p.onHelp && !p.disabled ? () => { const t = query ?? ""; close(); p.onHelp!(t); } : undefined}
           onBlur={() => { if (!settle(false)) close(); else setOpen(false); }}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return;
+            if (e.key === "F2" && p.onHelp) { e.preventDefault(); e.stopPropagation(); const t = query ?? ""; close(); p.onHelp(t); return; }
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault(); e.stopPropagation();
               if (!open) { setOpen(true); return; }
