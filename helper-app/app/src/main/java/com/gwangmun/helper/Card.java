@@ -28,6 +28,15 @@ final class Card {
     /** 문자로 보낼 파일 */
     static File make(Context c) throws IOException { save(picture(c), out(c)); return out(c); }
 
+    /** 앱에서 바로 보낼 때 쓰는 작은 그림 (그림 문자 한 통에 넉넉히 들어가게) */
+    static byte[] small(Context c) {
+        Bitmap b = picture(c);
+        int w = b.getWidth(), h = b.getHeight(), m = Math.max(w, h);
+        if (m > 1000) b = Bitmap.createScaledBitmap(b, Math.max(1, w * 1000 / m), Math.max(1, h * 1000 / m), true);
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        for (int q = 85; ; q -= 15) { o.reset(); b.compress(Bitmap.CompressFormat.JPEG, q, o); if (o.size() < 200_000 || q < 30) return o.toByteArray(); }
+    }
+
     static void take(Context c, Uri u) throws IOException {
         Bitmap b;
         int max = 1400;

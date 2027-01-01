@@ -123,7 +123,7 @@ export function DepositSetupDialog({ open, onOpenChange }: { open: boolean; onOp
             </a>
             <ol className="list-decimal pl-5 space-y-1.5 text-muted-foreground">
               <li>통장 문자가 오는 휴대폰에서 위 단추를 눌러 설치해요. 우리가 만든 앱이라 「출처를 알 수 없는 앱」 안내가 떠요. 안 받아지면 크롬에서 <code>cs.gwangmun.com/app/helper.apk</code>를 열어 주세요.</li>
-              <li>이 화면으로 돌아와 <b className="text-foreground">1번 주소를 복사</b>하고, 앱에서 「복사한 주소 붙여넣기」를 눌러요. 바로 연결을 시험해요.</li>
+              <li>이 화면으로 돌아와 <b className="text-foreground">1번 주소를 복사</b>하고, 앱의 「농협 문자」 메뉴에서 「복사한 주소 붙여넣기」를 눌러요. 바로 연결을 시험해요.</li>
               <li>앱에 보이는 파란 단추를 차례로 눌러 모두 초록 체크로 바꿔요 (문자 권한, 메시지 알림 읽기, 배터리).</li>
               <li>권한이 「제한된 설정」으로 막히면: 휴대폰 설정 → 애플리케이션 → 광문 도우미 → ⋮ → 「제한된 설정 허용」을 누르고 다시 해요.</li>
               <li>예전에 쓰던 「Sms Forwarder」는 지워도 돼요. 같이 켜 둬도 같은 문자는 한 번만 저장돼요.</li>

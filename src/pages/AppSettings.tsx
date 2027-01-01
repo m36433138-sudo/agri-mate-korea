@@ -174,7 +174,7 @@ export default function AppSettings() {
             <Download className="h-5 w-5 text-primary shrink-0" />
             <span className="min-w-0">
               <span className="block font-semibold">「광문 도우미」 앱 받기</span>
-              <span className="block text-xs text-muted-foreground">통화가 끝나면 알림이 떠서, 상대에게 내 명함이나 안내 문구를 바로 보낼 수 있어요. 보내기는 메시지 앱에서 직접 눌러요.</span>
+              <span className="block text-xs text-muted-foreground">통화가 끝나거나 전화를 못 받으면 내 명함과 안내 문구를 보내요. 물어보고 보낼지, 자동으로 보낼지는 앱에서 골라요. 이미 쓰고 있으면 그대로 덮어 설치하면 돼요.</span>
             </span>
           </a>
           {native && <p className="text-xs text-muted-foreground">안 받아지면 크롬에서 {HELPER_ADDRESS} 를 열어 주세요.</p>}

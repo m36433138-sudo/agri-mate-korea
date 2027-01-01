@@ -10,7 +10,7 @@ import android.os.Bundle;
 import android.provider.CallLog;
 import android.telephony.TelephonyManager;
 
-/** 통화가 끝나면 「명함·안내 문구 보내기」 알림을 띄운다. 혼자서 문자를 보내지는 않는다 */
+/** 통화가 끝나면 설정에 따라 물어보거나(알림) 자동으로 보낸다. 자동은 사람이 켰을 때만 */
 public class CallReceiver extends BroadcastReceiver {
     static long pause = 1200;
 
@@ -26,7 +26,7 @@ public class CallReceiver extends BroadcastReceiver {
         long from;
         // 끊길 때 신호가 두 번 온다 (번호 있는 것과 없는 것). 한 번만 처리한다
         synchronized (Store.class) { from = s.num("call.from"); s.num("call.from", 0); }
-        if (from == 0 || !s.on("call", true) || c.checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) return;
+        if (from == 0 || ("off".equals(s.mode("after")) && "off".equals(s.mode("missed"))) || c.checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) return;
         PendingResult r = goAsync();
         new Thread(() -> { try { ask(c, from); } finally { if (r != null) r.finish(); } }).start();
     }
@@ -48,17 +48,25 @@ public class CallReceiver extends BroadcastReceiver {
         }
     }
 
-    static boolean decide(Context c, String number, int type, String name, long seconds) {
+    /** 하루에 자동으로 나가는 문자는 여기까지. 넘으면 물어보기만 한다 */
+    static final int DAY_MAX = 100;
+
+    /** 한 일: none, ask, auto */
+    static String decide(Context c, String number, int type, String name, long seconds) {
         Store s = new Store(c);
+        long now = System.currentTimeMillis();
         String m = Rules.mobile(number);
         boolean missed = type == CallLog.Calls.MISSED_TYPE || type == CallLog.Calls.REJECTED_TYPE;
-        boolean mine = type == CallLog.Calls.OUTGOING_TYPE;
-        boolean got = type == CallLog.Calls.INCOMING_TYPE;
-        if (m == null || !(missed ? s.on("call.missed", true) : mine ? s.on("call.out", false) && seconds > 0 : got)) return false;
+        boolean mine = type == CallLog.Calls.OUTGOING_TYPE && seconds > 0 && s.on("call.out", false);
+        if (m == null || !(missed || mine || type == CallLog.Calls.INCOMING_TYPE)) return "none";
+        String kind = missed ? "missed" : "after", mode = s.mode(kind);
         boolean known = name != null && !name.trim().isEmpty();
-        if (known && s.on("call.newOnly", true)) return false;
-        if (s.askedLately(m, System.currentTimeMillis())) return false;
-        Notes.afterCall(c, m, known ? name : null, missed);
-        return true;
+        if ("off".equals(mode) || (known && s.on("call.newOnly", true)) || s.excepted(m) || s.askedLately(m, now)) return "none";
+        String who = known ? name.trim() : null;
+        org.json.JSONObject t = s.chosen(kind);
+        if ("auto".equals(mode) && t != null && s.lacks(t) == null && s.open(now) && s.autoSince(now - Store.DAY) < DAY_MAX
+            && Sender.send(c, m, who, t, kind, true)) return "auto";
+        Notes.afterCall(c, m, who, missed);
+        return "ask";
     }
 }

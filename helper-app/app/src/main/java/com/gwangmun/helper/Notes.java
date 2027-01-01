@@ -9,7 +9,7 @@ import android.content.Intent;
 import android.net.Uri;
 
 final class Notes {
-    static final int CALL = 1, ADDRESS = 2;
+    static final int CALL = 1, ADDRESS = 2, FAILED = 3;
     private Notes() {}
 
     private static NotificationManager nm(Context c) {
@@ -19,26 +19,30 @@ final class Notes {
         return m;
     }
 
-    private static PendingIntent reply(Context c, String mobile, String name, int pick) {
+    private static PendingIntent reply(Context c, String mobile, String name, String pick, boolean missed) {
         // 알림마다 다른 번호가 섞이지 않게 주소(data)를 다르게 둔다
         Intent i = new Intent(c, ReplyActivity.class).setData(Uri.parse("helper://" + mobile + "/" + pick))
-            .putExtra("mobile", mobile).putExtra("name", name).putExtra("pick", pick).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            .putExtra("mobile", mobile).putExtra("name", name).putExtra("pick", pick).putExtra("kind", missed ? "missed" : "after").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         return PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     static void afterCall(Context c, String mobile, String name, boolean missed) {
-        Store s = new Store(c);
-        int first = missed ? 2 : 0;
+        org.json.JSONObject t = new Store(c).chosen(missed ? "missed" : "after");
         String who = name != null ? name : Rules.pretty(mobile);
-        nm(c).notify(CALL, new Notification.Builder(c, "call").setSmallIcon(R.drawable.ic_note).setColor(0xFF1E7A46)
+        Notification.Builder n = new Notification.Builder(c, "call").setSmallIcon(R.drawable.ic_note).setColor(0xFF1E7A46)
             .setContentTitle(missed ? who + " 전화를 못 받았어요" : who + " 통화가 끝났어요")
             .setContentText("명함이나 안내 문구를 보낼까요?")
-            .setContentIntent(reply(c, mobile, name, -2)).setAutoCancel(true).setTimeoutAfter(30 * 60_000L)
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .addAction(new Notification.Action.Builder(null, "명함", reply(c, mobile, name, -1)).build())
-            .addAction(new Notification.Action.Builder(null, s.textTitle(first), reply(c, mobile, name, first)).build())
-            .addAction(new Notification.Action.Builder(null, "다른 문구", reply(c, mobile, name, -2)).build())
-            .build());
+            .setContentIntent(reply(c, mobile, name, "", missed)).setAutoCancel(true).setTimeoutAfter(30 * 60_000L)
+            .setVisibility(Notification.VISIBILITY_PRIVATE);
+        if (t != null) n.addAction(new Notification.Action.Builder(null, t.optString("t"), reply(c, mobile, name, t.optString("id"), missed)).build());
+        n.addAction(new Notification.Action.Builder(null, "문구 고르기", reply(c, mobile, name, "", missed)).build());
+        nm(c).notify(CALL, n.build());
+    }
+
+    static void failed(Context c, String mobile, String name) {
+        nm(c).notify(FAILED, new Notification.Builder(c, "call").setSmallIcon(R.drawable.ic_note).setColor(0xFFC62828)
+            .setContentTitle((name.isEmpty() ? Rules.pretty(mobile) : name) + " 문자가 안 나갔어요").setContentText("눌러서 다시 보낼 수 있어요")
+            .setContentIntent(reply(c, mobile, name.isEmpty() ? null : name, "", false)).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build());
     }
 
     static void badAddress(Context c) {
