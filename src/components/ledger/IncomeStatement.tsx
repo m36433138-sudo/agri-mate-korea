@@ -84,10 +84,10 @@ export function IncomeStatement() {
 function Headline({ net, sales, final, period }: { net: number | null; sales: number; final: boolean; period: string }) {
   return (
     <section aria-label="당기순이익" className="grid grid-cols-2 gap-2 rounded-2xl border bg-card p-3 sm:p-4">
-      <div className="min-w-0 rounded-xl bg-muted/50 px-3 py-2"><p className="text-xs text-muted-foreground">{period} 매출액</p><p className="truncate text-lg font-bold"><Money v={sales} tone="minus" unit /></p></div>
-      <div className="min-w-0 rounded-xl bg-muted/50 px-3 py-2">
+      <div className="min-w-0 rounded-xl bg-muted/50 px-3 py-2 [container-type:inline-size]"><p className="text-xs text-muted-foreground">{period} 매출액</p><p className="whitespace-nowrap text-[clamp(0.6875rem,12cqw,1.125rem)] font-bold"><Money v={sales} tone="minus" unit /></p></div>
+      <div className="min-w-0 rounded-xl bg-muted/50 px-3 py-2 [container-type:inline-size]">
         <p className="text-xs text-muted-foreground">당기순이익{net !== null && !final ? " (확정 아님)" : ""}</p>
-        <p className="truncate text-lg font-bold">{net === null ? <span className="text-muted-foreground">모름</span> : <Money v={net} tone="minus" unit />}</p>
+        <p className="whitespace-nowrap text-[clamp(0.6875rem,12cqw,1.125rem)] font-bold">{net === null ? <span className="text-muted-foreground">모름</span> : <Money v={net} tone="minus" unit />}</p>
         {net === null && <p className="text-[11px] text-muted-foreground">산 값을 다 알지 못해 셈하지 않았어요</p>}
       </div>
     </section>

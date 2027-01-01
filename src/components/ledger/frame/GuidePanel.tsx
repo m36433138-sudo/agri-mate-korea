@@ -136,7 +136,7 @@ export function GuidePanel({ field, partner, chart, scope, onCombo, onVoucher, d
           {field ? <>
             <p className="font-semibold text-primary">{field.name}</p>
             {field.help && <div className="mt-0.5 text-muted-foreground [word-break:keep-all]">{field.help}</div>}
-            {field.codes && <ul className="mt-1.5 grid grid-cols-2 gap-x-2 gap-y-0.5">{field.codes.map((c) => <li key={c.code} className="flex min-w-0 items-baseline gap-1.5" title={c.note}><b className="w-5 shrink-0 text-right tabular-nums text-primary">{c.code}</b><span className="min-w-0 truncate">{c.label}</span></li>)}</ul>}
+            {field.codes && <ul className={cn("mt-1.5 grid gap-x-2 gap-y-0.5", field.codes.every((c) => c.label.length <= 6) && "grid-cols-2")}>{field.codes.map((c) => <li key={c.code} className="flex min-w-0 items-baseline gap-1.5" title={c.note}><b className="w-5 shrink-0 text-right tabular-nums text-primary">{c.code}</b><span className="min-w-0 [word-break:keep-all]">{c.label}</span></li>)}</ul>}
             {field.keys && <ul className="mt-1.5 flex flex-wrap gap-x-2.5 gap-y-1 text-xs text-muted-foreground">{field.keys.map((k) => <li key={k.keys + k.label} className="flex items-center gap-1"><Kbd>{k.keys}</Kbd>{k.label}</li>)}</ul>}
           </> : <p className="text-muted-foreground">칸을 누르면 무엇을 넣는지 여기에 보여요.</p>}
         </div>

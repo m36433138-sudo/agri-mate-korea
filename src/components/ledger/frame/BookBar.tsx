@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, ChevronLeft, ChevronRight, FileSpreadsheet, Loader2, Printer, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -42,10 +42,11 @@ export type BookBarProps = {
 
 const field = "h-11 rounded-xl border bg-card px-3 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:h-9 md:rounded-[8px] md:px-2.5 md:text-[13px]";
 const trigger = "h-11 min-w-0 gap-1 rounded-xl bg-card px-3 text-left text-base md:h-9 md:rounded-[8px] md:px-2.5 md:text-[13px] [&>span]:truncate";
-function Choose({ label, value, onChange, options, className, invalid }: { label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[]; className?: string; invalid?: boolean }) {
+function Choose({ label, value, onChange, options, className, invalid, placeholder }: { label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[]; className?: string; invalid?: boolean; placeholder?: string }) {
   return (
-    <Select value={value || "all"} onValueChange={(v) => onChange(v === "all" ? "" : v)}>
-      <SelectTrigger aria-label={label} aria-invalid={invalid || undefined} className={cn(trigger, invalid && "border-amber-500 text-amber-700 dark:text-amber-300", className)}><SelectValue placeholder={label} /></SelectTrigger>
+    // 「모두」가 목록에 없는데(꼭 골라야 하는 칸) 값이 비었으면 빈칸이 아니라 placeholder 가 보이게 값을 비운다
+    <Select value={value || (options.some((o) => !o.value) ? "all" : "")} onValueChange={(v) => onChange(v === "all" ? "" : v)}>
+      <SelectTrigger aria-label={label} aria-invalid={invalid || undefined} className={cn(trigger, invalid && "border-amber-500 text-amber-700 dark:text-amber-300", className)}><SelectValue placeholder={placeholder ?? label} /></SelectTrigger>
       <SelectContent>{options.map((o) => <SelectItem key={o.value} value={o.value || "all"} className="min-h-10 md:min-h-8 md:text-[13px]">{o.label}</SelectItem>)}</SelectContent>
     </Select>
   );
@@ -70,7 +71,10 @@ export function BookBar({ pick, period = "range", company = true, branch = true,
 
   const noCompany = !!needCompany && (!pick.company || pick.company === "none");
   const companies = [...(needCompany ? [] : [{ value: "", label: "모든 사업자" }]), ...pick.companies.map((c) => ({ value: c.id, label: c.name })), ...(unknownCompany && !needCompany ? [{ value: "none", label: "모르는 것" }] : [])];
-  const companyBox = company && <Choose label={needCompany ? "사업자 고르기" : "사업자"} value={noCompany ? "" : pick.company} onChange={(v) => pick.set({ company: v })} options={companies} invalid={noCompany} className={cn("md:w-36", noCompany && "[&>span]:after:content-none")} />;
+  const companyBox = company && <Choose label={needCompany ? "사업자 고르기" : "사업자"} value={noCompany ? "" : pick.company} onChange={(v) => pick.set({ company: v })} options={companies} invalid={noCompany} placeholder="사업자를 골라 주세요" className={cn(noCompany ? "md:w-44 [&>span]:after:content-none" : "md:w-36")} />;
+  // 사업자가 하나뿐이면 고를 것이 없다: 저절로 고른다
+  const only = noCompany && pick.companies.length === 1 ? pick.companies[0].id : null, setPick = pick.set;
+  useEffect(() => { if (only) setPick({ company: only }); }, [only, setPick]);
   const branchBox = branch && <Choose label="지점" value={pick.branch} onChange={(v) => pick.set({ branch: v })} options={BRANCH_OPTIONS} className="md:w-[7.25rem]" />;
   const kindBox = range && <Choose label="기간" value={pick.period} onChange={(v) => { if (v && v !== "custom") pick.setPeriod(v as Exclude<PeriodKind, "custom">); }} options={PERIOD_KINDS.map((k) => ({ value: k, label: PERIOD_LABEL[k] }))} className="md:w-[6.5rem]" />;
   const step = (n: number, label: string, Icon: typeof ChevronLeft) => <Button type="button" variant="outline" size="icon" aria-label={label} title={`${label} (${n < 0 ? "[" : "]"})`} className="h-11 w-11 shrink-0 rounded-xl bg-card md:h-9 md:w-8 md:rounded-[8px]" onClick={() => pick.shift(n)}><Icon className="h-4 w-4" /></Button>;

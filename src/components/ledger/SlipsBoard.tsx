@@ -5,7 +5,7 @@ import { Note, Retry } from "@/components/accounting/AccParts";
 import { FilterPick } from "@/components/page/PageParts";
 import { printHtmlDocument } from "@/lib/printInsuranceEstimate";
 import { filterJournal, journalRows, journalTotal, SLIP_LABEL, slipForms, type JRow, type SlipPick, type TypePick } from "@/lib/journalViews";
-import { BookBar, BookShell, BookTable, GuidePanel, SplitLines, bookExcel, bookSheet, useBookPick, useChart, useFreshGl, useRowSelect, type BookCol } from "./frame";
+import { BookBar, BookShell, BookTable, GuidePanel, SplitLines, bookExcel, bookSheet, money, useBookPick, useChart, useFreshGl, useRowSelect, type BookCol } from "./frame";
 import { JournalNotes, SlipWord, useJournal, usePartnerCodes, ymd } from "./books/journalParts";
 import { slipsHtml } from "./books/slipPrint";
 import { GUIDE } from "./books/guides";
@@ -38,6 +38,8 @@ export function SlipsBoard() {
   const sel = useRowSelect(rows, (r: JRow) => r.id);
   const pickedIds = useMemo(() => new Set(sel.picked.map((r) => r.v.id)), [sel.picked]);
   const sums = useMemo(() => (rows ? rows.reduce((s, r) => ({ dr: s.dr + r.dr, cr: s.cr + r.cr }), { dr: 0, cr: 0 }) : null), [rows]);
+  // 입금·출금 전표에서 접어 둔 현금 줄의 몫: 이만큼 차변과 대변 합계가 달라 보인다
+  const cash = useMemo(() => (shown ?? []).reduce((s, v) => { if (v.slip !== "transfer") for (const l of v.lines) if (l.cash) { if (l.side === "D") s.dr += l.amount; else s.cr += l.amount; } return s; }, { dr: 0, cr: 0 }), [shown]);
   const cols: BookCol<JRow>[] = useMemo(() => [
     { key: "d", head: "전표일자", width: "6rem", value: (r) => ymd(r.v.d), card: "sub" },
     { key: "no", head: "순번", width: "4.5rem", value: (r) => no5(r.v.no), align: "center", card: "sub" },
@@ -74,6 +76,7 @@ export function SlipsBoard() {
       </BookBar>}
       notes={<>
         <Note>체크한 전표만, 체크가 없으면 보이는 전표를 모두 찍어요. A4 한 쪽에 {per}장, 순번 {showNo ? "찍음" : "안 찍음"} (기능모음에서 바꿔요).</Note>
+        {sums && (cash.dr > 0 || cash.cr > 0) && <Note>입금·출금 전표는 현금 줄을 접어 두어서 표의 차변과 대변 합계가 달라요. 접어 둔 현금은 차변 {money(cash.dr, "0")}원, 대변 {money(cash.cr, "0")}원이고, 이것을 더하면 차변 {money(sums.dr + cash.dr, "0")}원 {sums.dr + cash.dr === sums.cr + cash.cr ? "=" : "≠"} 대변 {money(sums.cr + cash.cr, "0")}원이에요.</Note>}
         <JournalNotes j={j} pick={pick} />
       </>}
       split={<SplitLines id={at} onClose={() => setAt(null)} onChanged={() => setAt(null)} />}

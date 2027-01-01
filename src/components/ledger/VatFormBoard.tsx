@@ -82,7 +82,7 @@ export function VatFormBoard() {
         <p className="px-3 pb-3 text-xs text-muted-foreground">{task ? `세무 달력에 「${task.state}」로 적혀 있어요.${task.amount != null ? ` 금액 ${money(task.amount, "0")}원.` : ""}${task.done_on ? ` ${task.done_on}.` : ""}` : "세무 달력에 이 기간의 신고 기록이 아직 없어요."} 신고하고 낸 것은 세무·마감 「세무 달력」에 적어요.</p>
       </GuideSection>
       <GuideSection title="홈택스 계산서">
-        <p className="px-3 pb-3 text-xs text-muted-foreground">{r ? <>매출 마지막 {r.sales.last ?? "없음"} (올린 날 {r.sales.uploaded ?? "없음"})<br />매입 마지막 {r.buys.last ?? "없음"} (올린 날 {r.buys.uploaded ?? "없음"})</> : "읽는 중이에요."}</p>
+        <p className="px-3 pb-3 text-xs text-muted-foreground">{r ? <>매출 마지막 {r.sales.last ?? "없음"} (올린 날 {r.sales.uploaded ?? "없음"})<br />매입 마지막 {r.buys.last ?? "없음"} (올린 날 {r.buys.uploaded ?? "없음"})</> : company ? "읽는 중이에요." : "사업자를 고르면 보여요."}</p>
       </GuideSection>
       <GuideSection title="서식" defaultOpen={false}><p className="px-3 pb-3 text-xs text-muted-foreground">{FORM_BASIS}의 칸 번호예요. 유형 번호는 매입매출전표입력의 것과 같아요.</p></GuideSection>
     </GuidePanel>

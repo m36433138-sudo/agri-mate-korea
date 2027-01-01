@@ -78,7 +78,7 @@ export const MissList = ({ list }: { list: Miss[] }) => (list.length ? <Notes li
 export function CheckPanel({ check, final, on }: { check: BsCheck; final: boolean; on: string }) {
   const Icon = check.ok ? CheckCircle2 : AlertTriangle;
   const cell = (label: string, v: number, sub: string) => (
-    <div className="min-w-0 rounded-xl bg-muted/50 px-3 py-2"><p className="text-xs text-muted-foreground">{label}</p><p className="truncate text-base font-bold tabular-nums"><Money v={v} tone="minus" /></p><p className="truncate text-[11px] text-muted-foreground">{sub}</p></div>
+    <div className="min-w-0 rounded-xl bg-muted/50 px-3 py-2 max-sm:px-2 [container-type:inline-size]"><p className="text-xs text-muted-foreground">{label}</p><p className="whitespace-nowrap text-[clamp(0.6875rem,12cqw,1rem)] font-bold tabular-nums"><Money v={v} tone="minus" /></p><p className="truncate text-[11px] text-muted-foreground">{sub}</p></div>
   );
   return (
     <section aria-label="자산과 부채·자본 확인" className={cn("rounded-2xl border bg-card p-3 sm:p-4", !check.ok && "border-rose-500/50")}>
