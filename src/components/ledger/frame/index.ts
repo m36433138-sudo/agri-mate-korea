@@ -20,7 +20,9 @@
  *    const bal = useBalances({ ...pick.args, by: "account" }, fresh.ready);
  *    const book = useBook({ ...pick.args, keys: chart.keysOf("108"), q, limit }, fresh.ready && !!chart);
  *    const save = useManualSave(); await save.mutateAsync({ p: { … } });      // 끝나면 ["gl"] 아래를 모두 다시 읽는다
- *    시험에서는 callRpc(@/lib/callRpc)를 가짜로 바꾼다.
+ *    0166: useVoucher({ id } | { key } | { manual }) 전표 한 장, useManualBulk() 여러 장 옮기기·베끼기·지우기·올리기·승인, usePartners(p)·fetchPartners(p)·usePartnerSync()·usePartnerSave() 거래처 코드,
+ *    usePartnerCard({ name | code }) 거래처 정보, usePartnerOpenings(company)·usePartnerOpeningSave(), useTrades(p) 매입매출장, useFundDaily(on)·useFundOutlook(from, to)·useFundPlans(p)·useFundPlanSave()·useFundPlanDelete() 자금.
+ *    모양은 src/lib/ledgerBooks.ts. 시험에서는 callRpc(@/lib/callRpc)를 가짜로 바꾼다.
  *
  * 3) 표: BookTable — 열 정의 하나로 화면 표, 휴대폰 카드, 인쇄, 엑셀
  *    const cols: BookCol<Row>[] = [
@@ -50,6 +52,30 @@
  * 7) 단축키: BookBar 가 F2·/ 찾기, F4 엑셀, F9 인쇄, [ ] 앞뒤 기간을 건다. 화면만의 키는
  *    useBookKeys({ "Ctrl+S": save, "Ctrl+Enter": submit, F8: fill });  <KeyHint items={[BOOK_KEYS.save, BOOK_KEYS.fill]} />  또는 <BookBar keys={[…]}>
  *    글자 키는 글을 적는 중에는 듣지 않는다. 뜻이 같은 키는 BOOK_KEYS 의 것을 쓴다(F1·F3·F5·F6·F7·F11·F12 는 브라우저 것이라 쓰지 않는다).
+ *
+ * 8) 화면 한 장의 배치: BookShell — 제목 띠의 기능 단추 · 조회 영역 · 본문 표 · 아래 분개 칸 · 오른쪽 가이드 칸 · 아래 액션바
+ *    const sel = useRowSelect(rows, rowKey);  const [at, setAt] = useState<string | null>(null);
+ *    <BookShell
+ *      actions={[{ key: "new", label: "새 전표", icon: Plus, tone: "primary", onClick: add, hint: "Ctrl+I" }]}     // 제목 띠 오른쪽 단추 (2~4개)
+ *      more={[{ key: "dup", label: "중복전표 찾기", onClick: findDup }]}                                          // 「기능모음」 아래로 펼침
+ *      bar={<BookBar pick={pick} onExcel={excel} onPrint={print} detail={<PartnerPick … />} detailOn={!!partner} />} // 엑셀·인쇄는 제목 띠로 올라간다
+ *      notes={<OpeningNote … />}
+ *      split={<SplitLines id={at} onClose={() => setAt(null)} />}                                                  // 고른 줄의 분개 (손 전표는 그 자리에서 고치고 지운다)
+ *      guide={<GuidePanel field={field} partner={partnerName} chart={chart} date={d} onDate={setD} memo={{ value: memo, onChange: setMemo }} />}
+ *      select={{ count: sel.count, onClear: sel.clear, actions: [{ key: "del", label: "삭제", tone: "danger", onClick: del }] }}>
+ *      <BookTable … select={sel.select} onCursor={(r) => setAt(r?.id ?? null)} />
+ *    </BookShell>
+ *    제목(화면 이름)·전체메뉴·열어 둔 화면 줄은 BooksPage 가 그린다. 화면은 PageHeader 나 제목을 따로 그리지 않는다.
+ *    GuidePanel: field = 지금 칸 { name, help, codes: [{ code: "1", label: "출금" }], keys }, partner = 이름이나 코드(숫자) → 거래처 정보(gl_partner_card),
+ *    date/onDate/marks = 작은 달력, author, memo, children = <GuideSection title="어음">…</GuideSection>. 가이드 칸은 1280px 부터 옆에, 좁으면 「안내」 단추로 연다.
+ *    휴대폰: 가이드와 분개 칸은 밑에서 올라오는 창, 액션바는 아래 탭 줄 위에 붙는다.
+ *
+ * 9) 코드도움: AccountPick·PartnerPick 칸에서 F2 나 두 번 누르기 → CodeHelp 창 (번호·이름 찾기, ↑↓ Enter). 조회 조건의 구간은
+ *    <CodeRangeBox kind="account" chart={chart} value={range} onChange={setRange} />    // 「102~110」 을 치거나 F2 로 창에서 Shift 로 구간
+ *    accountsInRange(chart, range) → 계정 목록, inCodeRange(code, range), parseCodeRange("102~110")
+ *
+ * 10) 금액 칸: <MoneyBox label="차변" value={n} onChange={setN} onEnter={next} dense /> (쉼표 저절로, 「+」 = 000)
+ *     줄 넣기·지우기 키는 BOOK_KEYS.insRow(Ctrl+Insert)·delRow(Ctrl+Delete) 를 쓴다.
  */
 export { useBookPick, keptPick, type BookPick, type BookArgs } from "./useBookPick";
 export { BRANCH_OPTIONS, MAX_DAYS, PERIOD_KINDS, PERIOD_LABEL, PICK_PARAMS, addDays, daysBetween, fixRange, isDate, lastYear, periodKind, periodRange, periodText, readPickParams, shiftPeriod, tabParams, writePickParams, type KeptPick, type PeriodKind, type PickState } from "./bookPick";
@@ -63,5 +89,19 @@ export { PartnerPick, findPartners, type PartnerHit, type PartnerPickProps } fro
 export { useChart, type AccountList } from "./useChart";
 export { Money, money, parseMoney } from "./Money";
 export { BOOK_KEYS, Kbd, KeyHint, keyName, useBookKeys, type KeyHintItem } from "./shortcuts";
-export { useAccountSave, useBalances, useBook, useManualDecide, useManualDelete, useManualList, useManualSave, useOpening, useOpeningSave, type BalancesArgs, type BookQuery, type ManualQuery, type ManualSave } from "./bookData";
+export {
+  FUND_KEY, fetchPartners, useAccountSave, useBalances, useBook, useFundDaily, useFundOutlook, useFundPlanDelete, useFundPlanSave, useFundPlans, useManualBulk, useManualDecide, useManualDelete, useManualList, useManualSave, useOpening, useOpeningSave,
+  usePartnerCard, usePartnerOpeningSave, usePartnerOpenings, usePartnerSave, usePartnerSync, usePartners, useTrades, useVoucher,
+  type BalancesArgs, type BookQuery, type ManualQuery, type ManualSave, type PartnerQuery, type TradeQuery,
+} from "./bookData";
 export { GL_KEY, useFreshGl, useGlSave, useGlStatus, type GlStatus } from "@/components/books/booksData";
+export { ActionBar, BookShell, ShellButtons, ShellSlotsProvider, Soon, useShellSlots, type ActionBarProps, type BookShellProps, type ShellAction, type ShellSlots } from "./BookShell";
+export { useRowSelect, type RowSelect } from "./BookTable";
+export { GuidePanel, GuideSection, MiniCalendar, type GuideCode, type GuideField, type GuidePanelProps } from "./GuidePanel";
+export { SplitLines, splitSums, splitToLines, type SplitLinesProps } from "./SplitLines";
+export { originOf, type SplitVoucher } from "./guideData";
+export { CodeHelp, type CodeHelpProps, type CodeItem } from "./CodeHelp";
+export { CodeRangeBox, accountsInRange, type CodeRangeBoxProps } from "./CodeRangeBox";
+export { codeRangeText, inCodeRange, parseCodeRange, type CodeRange } from "./codeRange";
+export { MoneyBox, plusZeros, type MoneyBoxProps } from "./MoneyBox";
+export { BookMenuButton, OpenTabs, useMyMenu, useOpenTabs } from "./BookMenu";
