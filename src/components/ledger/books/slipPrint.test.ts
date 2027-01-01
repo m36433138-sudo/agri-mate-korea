@@ -15,15 +15,15 @@ describe("전표 인쇄 문서", () => {
     expect(html).toContain("입 금 전 표"); expect(html).toContain("출 금 전 표"); expect(html).toContain("대 체 전 표");
     expect(html.match(/class="sign"/g)).toHaveLength(4);
     expect(html).toContain("입금액"); expect(html).toContain("출금액"); expect(html).toContain("<th>차변</th><th>대변</th>");
-    expect(html).toContain("법인가(주)"); expect(html).toContain("전표번호 00001");
+    expect(html).toContain("법인가(주)"); expect(html).toContain("순번 00001");
   });
   it("한 쪽에 세 장(또는 두 장)씩 나눠요", () => {
     expect(slipsHtml(forms, { perPage: 3 }).match(/class="page"/g)).toHaveLength(2);
     expect(slipsHtml(forms, { perPage: 2 }).match(/class="page"/g)).toHaveLength(2);
     expect(slipsHtml(forms.slice(0, 3), { perPage: 2 }).match(/class="page"/g)).toHaveLength(2);
   });
-  it("글은 그대로 찍히고 태그가 되지 않아요. 전표번호는 끌 수 있어요", () => {
+  it("글은 그대로 찍히고 태그가 되지 않아요. 순번은 끌 수 있어요", () => {
     const html = slipsHtml(forms, { showNo: false });
-    expect(html).toContain("고객가 &lt;b&gt;"); expect(html).not.toContain("전표번호");
+    expect(html).toContain("고객가 &lt;b&gt;"); expect(html).not.toContain("순번");
   });
 });

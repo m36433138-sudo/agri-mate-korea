@@ -31,7 +31,7 @@ export function SlipsBoard() {
   const setOpt = (o: { per?: 2 | 3; no?: boolean }) => { const next = { ...opt, ...o }; setOptState(next); try { localStorage.setItem("books.slips.print", JSON.stringify(next)); } catch { /* 기억 못 해도 그대로 */ } };
   const per = opt.per === 2 ? 2 : 3, showNo = opt.no !== false;
   const j = useJournal(pick, chart, fresh.ready);
-  // 찾는 말이 숫자 다섯 자리 아래면 전표번호로도 찾는다
+  // 찾는 말이 숫자 다섯 자리 아래면 순번으로도 찾는다
   const shown = useMemo(() => { if (!j.list) return undefined; const byNo = /^\d{1,5}$/.test(text) ? filterJournal(j.list, { slip, type, no: Number(text) }) : []; return byNo.length ? byNo : filterJournal(j.list, { slip, type, q: text }); }, [j.list, slip, type, text]);
   const rows = useMemo(() => shown && journalRows(shown, false), [shown]);
   const total = useMemo(() => (shown ? journalTotal(shown) : null), [shown]);
@@ -40,7 +40,7 @@ export function SlipsBoard() {
   const sums = useMemo(() => (rows ? rows.reduce((s, r) => ({ dr: s.dr + r.dr, cr: s.cr + r.cr }), { dr: 0, cr: 0 }) : null), [rows]);
   const cols: BookCol<JRow>[] = useMemo(() => [
     { key: "d", head: "전표일자", width: "6rem", value: (r) => ymd(r.v.d), card: "sub" },
-    { key: "no", head: "전표번호", width: "4.5rem", value: (r) => no5(r.v.no), align: "center", card: "sub" },
+    { key: "no", head: "순번", width: "4.5rem", value: (r) => no5(r.v.no), align: "center", card: "sub" },
     { key: "slip", head: "구분", width: "3.25rem", value: (r) => SLIP_LABEL[r.v.slip], cell: (r) => <SlipWord kind={r.v.slip} />, align: "center", card: "sub" },
     { key: "code", head: "Code", width: "3.5rem", value: (r) => r.line.code || "없음", card: "hide" },
     { key: "acc", head: "계정과목", width: "9rem", value: (r) => r.line.name, card: "title" },
@@ -66,14 +66,14 @@ export function SlipsBoard() {
       actions={[{ key: "print", label: sel.count ? `고른 전표 ${pickedIds.size}장 인쇄` : "전표 인쇄", icon: Printer, tone: "primary", onClick: () => print(sel.count > 0), disabled: !can, why: "찍을 전표가 없어요", hint: "F9" }]}
       more={[
         { key: "per", label: per === 3 ? "한 쪽에 2장씩 찍기" : "한 쪽에 3장씩 찍기", onClick: () => setOpt({ per: per === 3 ? 2 : 3 }) },
-        { key: "no", label: showNo ? "전표번호 찍지 않기" : "전표번호 찍기", onClick: () => setOpt({ no: !showNo }) },
+        { key: "no", label: showNo ? "순번 찍지 않기" : "순번 찍기", onClick: () => setOpt({ no: !showNo }) },
       ]}
-      bar={<BookBar pick={pick} search={{ value: q, onChange: setQ, placeholder: "전표번호, 거래처, 적요, 계정, 금액" }} onExcel={can ? () => bookExcel(`전표_${pick.from}_${pick.to}`, [bookSheet("전표", book, { title: "전표 목록", company: pick.companyName, period: pick.periodText })]) : undefined} onPrint={can ? () => print(sel.count > 0) : undefined}>
+      bar={<BookBar pick={pick} search={{ value: q, onChange: setQ, placeholder: "순번, 거래처, 적요, 계정, 금액" }} onExcel={can ? () => bookExcel(`전표_${pick.from}_${pick.to}`, [bookSheet("전표", book, { title: "전표 목록", company: pick.companyName, period: pick.periodText })]) : undefined} onPrint={can ? () => print(sel.count > 0) : undefined}>
         <FilterPick label="구분" many value={slip || "all"} onChange={(x) => swap({ js: x === "all" ? null : x })} options={SLIPS} />
         <FilterPick label="유형" many value={type || "all"} onChange={(x) => swap({ jt: x === "all" ? null : x })} options={TYPES} />
       </BookBar>}
       notes={<>
-        <Note>체크한 전표만, 체크가 없으면 보이는 전표를 모두 찍어요. A4 한 쪽에 {per}장, 전표번호 {showNo ? "찍음" : "안 찍음"} (기능모음에서 바꿔요).</Note>
+        <Note>체크한 전표만, 체크가 없으면 보이는 전표를 모두 찍어요. A4 한 쪽에 {per}장, 순번 {showNo ? "찍음" : "안 찍음"} (기능모음에서 바꿔요).</Note>
         <JournalNotes j={j} pick={pick} />
       </>}
       split={<SplitLines id={at} onClose={() => setAt(null)} onChanged={() => setAt(null)} />}

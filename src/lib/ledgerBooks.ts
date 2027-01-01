@@ -2,7 +2,7 @@
 import type { GlLine } from "./glAccounts";
 
 /** 전표 줄 + 줄마다 적는 거래처·적요 (손으로 친 전표만) */
-export type BookLine = GlLine & { p?: string | null; m?: string | null; /** 거래처 코드 (gl_partners.code). 장부는 이름(p)으로 묶고 코드는 곁에 둘 뿐이다 */ pc?: number | null };
+export type BookLine = GlLine & { p?: string | null; m?: string | null; /** 거래처 코드 (gl_partners.code). 장부는 이름(p)으로 묶고 코드는 곁에 둘 뿐이다 */ pc?: number | null; /** 결차·결대(결산) 줄 */ t?: "c" };
 export type ManualStatus = "draft" | "waiting" | "approved" | "rejected";
 export const MANUAL_STATUS: Record<ManualStatus, string> = { draft: "쓰는 중", waiting: "승인 기다림", approved: "승인됨", rejected: "돌려보냄" };
 export type ManualVoucher = {

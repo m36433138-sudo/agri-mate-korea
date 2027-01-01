@@ -12,7 +12,7 @@ const SLIPS: { value: SlipPick | "all"; label: string }[] = [{ value: "all", lab
 const no5 = (n: number) => String(n).padStart(5, "0");
 
 /**
- * 분개장: 기간의 모든 분개를 날짜·전표번호 순으로. 입금·출금 전표의 현금 줄도 보인다.
+ * 분개장: 기간의 모든 분개를 날짜·순번 순으로. 입금·출금 전표의 현금 줄도 보인다.
  * 위에서 장부끼리 합계(분개장 = 시산표 = 총계정원장)가 같은지 숫자로 보이고, 줄을 고르면 그 전표의 분개가 아래에 뜬다.
  */
 export function JournalBook() {
@@ -29,7 +29,7 @@ export function JournalBook() {
   const filtered = !!(type || slip || text), picked = sel ? j.list?.find((v) => v.id === sel) ?? null : null;
   const cols: BookCol<JRow>[] = useMemo(() => [
     { key: "d", head: "전표일자", width: "6rem", value: (r) => ymd(r.v.d), card: "sub" },
-    { key: "no", head: "전표번호", width: "4.5rem", value: (r) => no5(r.v.no), align: "center", card: "sub" },
+    { key: "no", head: "순번", width: "4.5rem", value: (r) => no5(r.v.no), align: "center", card: "sub" },
     { key: "slip", head: "구분", width: "3.25rem", value: (r) => SLIP_LABEL[r.v.slip], cell: (r) => <SlipWord kind={r.v.slip} />, align: "center", card: "sub" },
     { key: "code", head: "Code", width: "3.5rem", value: (r) => r.line.code || "없음", card: "hide" },
     { key: "acc", head: "계정과목", width: "9rem", value: (r) => r.line.name, card: "title" },
@@ -41,7 +41,7 @@ export function JournalBook() {
   ], [total, codes]);
   const top = { title: "분개장", company: pick.companyName, period: pick.periodText };
   const sub = [type && TYPES.find((t) => t.value === type)?.label.slice(2), slip && SLIPS.find((t) => t.value === slip)?.label.slice(2), text && `찾는 말 「${text}」`, join && "현금합산"].filter(Boolean).join(" · ") || "모든 전표";
-  const notes = [total ? `전표 ${total.n}장, 차변 합계와 대변 합계${total.dr === total.cr ? "가 같아요" : "가 달라요"}.` : "", ...(cross ? [crossText(cross)] : []), "전표번호는 그날 안의 차례예요 (일반전표 1번부터, 매입매출 50001번부터)."].filter(Boolean);
+  const notes = [total ? `전표 ${total.n}장, 차변 합계와 대변 합계${total.dr === total.cr ? "가 같아요" : "가 달라요"}.` : "", ...(cross ? [crossText(cross)] : []), "순번은 그날 안의 차례예요 (일반전표 1번부터, 매입매출 50001번부터)."].filter(Boolean);
   const can = !!rows?.length, book = { cols, rows: rows ?? [], footLabel: `합계 (전표 ${total?.n ?? 0}장)` };
 
   if (chartError) return <Retry busy={false} onRetry={chartAgain}>계정과목표를 읽지 못했어요. {chartError.message}</Retry>;

@@ -142,7 +142,7 @@ BEGIN
     _m := nullif(left(btrim(regexp_replace(coalesce(_x->>'m', ''), '\s+', ' ', 'g')), 200), '');
     IF public._tax_has_resident(concat_ws(' ', _p, _m)) THEN RAISE EXCEPTION '%번째 줄에 주민등록번호처럼 보이는 숫자가 있어요. 빼고 적어 주세요', _n; END IF;
     _pc := CASE WHEN coalesce(_x->>'pc', '') ~ '^[0-9]{3,5}$' AND (_x->>'pc')::int BETWEEN 101 AND 99999 THEN (_x->>'pc')::int END;
-    _out := _out || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('k', _k, 's', _s, 'a', _a, 'p', _p, 'm', _m, 'pc', _pc)));
+    _out := _out || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('k', _k, 's', _s, 'a', _a, 'p', _p, 'm', _m, 'pc', _pc, 't', CASE WHEN _x->>'t' = 'c' THEN 'c' END))); -- t = c: 결차·결대(결산) 줄
   END LOOP;
   IF p_strict THEN
     IF _n < 2 THEN RAISE EXCEPTION '차변과 대변을 한 줄씩은 적어야 해요'; END IF;
@@ -168,7 +168,7 @@ BEGIN
          coalesce(m.partner, (SELECT CASE WHEN count(DISTINCT x->>'p') = 1 THEN min(x->>'p') END FROM jsonb_array_elements(m.lines) x WHERE nullif(x->>'p', '') IS NOT NULL)), m.vat->>'bizno', m.memo,
          CASE WHEN m.vat IS NOT NULL THEN m.vat || jsonb_build_object('code', m.vat->>'type') END, z.lines,
          md5(concat_ws('~', m.d, m.company_id, m.branch, m.memo, z.lines, m.partner, m.vat))
-    FROM public.gl_manual m CROSS JOIN LATERAL (SELECT coalesce(jsonb_agg(x.l - 'pc' ORDER BY x.i), '[]'::jsonb) AS lines FROM jsonb_array_elements(m.lines) WITH ORDINALITY x(l, i)) z
+    FROM public.gl_manual m CROSS JOIN LATERAL (SELECT coalesce(jsonb_agg(x.l - 'pc' - 't' ORDER BY x.i), '[]'::jsonb) AS lines FROM jsonb_array_elements(m.lines) WITH ORDINALITY x(l, i)) z
    WHERE m.id = p_id AND m.status = 'approved';
 END $$;
 

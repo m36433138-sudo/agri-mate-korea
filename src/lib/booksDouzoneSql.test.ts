@@ -87,6 +87,9 @@ describe.skipIf(!hasFullDb)("회계 장부 보완 (0166)", () => {
     const buy = { d: "2026-07-13", partner: "부품상사바", lines: [D("146", 200_000), D("135", 20_000), C("251", 220_000)], vat: { type: "51", supply: 200_000, vat: 20_000, total: 220_000, pay: "credit" } };
     expect((await save(CLERK, { ...buy, submit: true })).status).toBe("waiting");
     expect(await no(CLERK, "gl_manual_save", { company_id: A, ...buy, vat: { ...buy.vat, type: "54", no_deduct: "3" }, submit: true })).toContain("원가에 들어가요");
+    // 결산 줄 표시(t)는 손 전표에 남고, 아는 값만 받는다
+    const cl = await save(CLERK, { d: "2026-07-15", lines: [{ ...D("818", 1_000), t: "c" }, { ...C("203", 1_000), t: "x" }] });
+    expect((cl.lines as Row[]).map((l) => l.t ?? null)).toEqual(["c", null]);
     const nd = await save(CLERK, { ...buy, lines: [D("813", 220_000), C("253", 220_000)], vat: { ...buy.vat, type: "54", no_deduct: "3", pay: "card" }, submit: true });
     expect(nd.vat).toMatchObject({ type: "54", no_deduct: "3" });
     // 취소(음수)도 같은 규칙

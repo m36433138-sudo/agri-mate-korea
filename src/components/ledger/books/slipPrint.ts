@@ -4,7 +4,7 @@ import { money } from "../frame/Money";
 export type SlipPrint = {
   /** 전표를 끊은 사업자 이름 */ company?: string;
   /** A4 한 쪽에 찍는 전표 수 (2 또는 3) */ perPage?: 2 | 3;
-  /** 전표번호를 찍을지 */ showNo?: boolean;
+  /** 순번을 찍을지 */ showNo?: boolean;
   /** 결재 칸의 이름 */ approvers?: string[];
   /** 전표 한 장의 줄 수 (slipForms 에 넘긴 값과 같게: 빈 줄로 높이를 맞춘다) */ perSlip?: number;
   printedAt?: Date;
@@ -22,7 +22,7 @@ function slipHtml(f: SlipForm, o: Required<Pick<SlipPrint, "showNo" | "approvers
   return `<section class="slip ${f.kind}">
 <div class="head"><div class="title"><h1>${spaced(f.title)}</h1><p>${esc(f.company ?? o.company ?? "")}</p></div>
 <table class="sign"><tr><th rowspan="2" class="v">결<br>재</th>${o.approvers.map((a) => `<th>${esc(a)}</th>`).join("")}</tr><tr>${o.approvers.map(() => "<td></td>").join("")}</tr></table></div>
-<div class="meta"><span>${ymd(f.d)}</span>${o.showNo ? `<span>전표번호 ${String(f.no).padStart(5, "0")}${f.pages > 1 ? ` (${f.page}/${f.pages})` : ""}</span>` : f.pages > 1 ? `<span>${f.page}/${f.pages}</span>` : ""}<span class="grow">${f.partner ? `거래처 ${esc(f.partner)}` : ""}</span></div>
+<div class="meta"><span>${ymd(f.d)}</span>${o.showNo ? `<span>순번 ${String(f.no).padStart(5, "0")}${f.pages > 1 ? ` (${f.page}/${f.pages})` : ""}</span>` : f.pages > 1 ? `<span>${f.page}/${f.pages}</span>` : ""}<span class="grow">${f.partner ? `거래처 ${esc(f.partner)}` : ""}</span></div>
 <table class="lines"><colgroup><col style="width:${two ? 22 : 26}%"><col style="width:${two ? 17 : 20}%"><col><col style="width:${two ? 15 : 20}%">${two ? '<col style="width:15%">' : ""}</colgroup>
 <thead><tr><th>계정과목</th><th>거래처</th><th>적요</th>${two ? "<th>차변</th><th>대변</th>" : `<th>${f.kind === "in" ? "입금액" : "출금액"}</th>`}</tr></thead>
 <tbody>${body}${blank}</tbody><tfoot><tr><th colspan="3">합 계</th>${sum}</tr></tfoot></table></section>`;
