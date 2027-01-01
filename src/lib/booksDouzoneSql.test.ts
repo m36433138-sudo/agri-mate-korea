@@ -205,8 +205,11 @@ describe.skipIf(!hasFullDb)("회계 장부 보완 (0166)", () => {
     expect(await no(CLERK, "gl_voucher", {})).toContain("gl_gone");
     // 급여를 못 보는 사람에게 secret 전표는 줄 없이
     await db.q("INSERT INTO gl_vouchers (key, grp, source, d, company_id, lines, secret, hash) VALUES ('pay|x', 'close', '급여', '2026-07-31', $1, $2, true, 'h')", [A, J([{ k: "pay:wage", s: "D", a: 900 }, { k: "bank", s: "C", a: 900 }])]);
+    await db.q("UPDATE gl_vouchers SET memo = '7월 급여 2명', partner = '직원A', origin_type = 'payroll', origin_id = $1 WHERE key = 'pay|x'", [uid(777)]);
     const sec = await one("SELECT id FROM gl_vouchers WHERE key = 'pay|x'");
-    expect(await call<VoucherOne>(CLERK, "gl_voucher", { id: sec.id })).toMatchObject({ hidden: true, lines: [], total: 0 });
+    // 장부·전표 목록이 빼는 전표다: 열쇠를 알아도 적요·거래처·원본은 주지 않는다
+    expect(await call<VoucherOne>(CLERK, "gl_voucher", { id: sec.id })).toMatchObject({ hidden: true, lines: [], total: 0, memo: null, partner: null, origin_type: null, origin_id: null });
+    expect(J(await call<VoucherOne>(CLERK, "gl_voucher", { key: "pay|x" }))).not.toMatch(/급여 2명|직원A|777/);
     expect(await call<VoucherOne>(ADMIN, "gl_voucher", { id: sec.id })).toMatchObject({ hidden: false, total: 900 });
     await db.q("DELETE FROM gl_vouchers WHERE key = 'pay|x'");
     await call(CLERK, "gl_manual_delete", { id: dr.id, rev: dr.rev });

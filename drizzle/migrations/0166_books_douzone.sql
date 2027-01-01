@@ -341,6 +341,8 @@ BEGIN
     IF _v.kind = 'manual' THEN SELECT * INTO _m FROM public.gl_manual WHERE id = _v.origin_id; END IF;
   END IF;
   _hide := coalesce(_v.secret, false) AND NOT public._can_view_payroll();
+  -- 장부와 전표 목록은 이런 전표를 아예 빼고 장수만 알린다. 여기서도 날짜와 사업자만 남기고 적요·거래처·원본은 비운다
+  IF _hide THEN _v.memo := NULL; _v.partner := NULL; _v.bizno := NULL; _v.vat := NULL; _v.flags := '{}'; _v.origin_type := NULL; _v.origin_id := NULL; END IF;
   _pt := CASE WHEN _m.id IS NOT NULL THEN coalesce(_m.partner, _v.partner) ELSE _v.partner END;
   RETURN jsonb_build_object('id', _v.id, 'key', _v.key, 'kind', coalesce(_v.kind, 'manual'), 'source', coalesce(_v.source, '직접 입력'), 'd', coalesce(_m.d, _v.d),
     'company_id', coalesce(_m.company_id, _v.company_id), 'company', (SELECT c.company_name FROM public.companies c WHERE c.id = coalesce(_m.company_id, _v.company_id)), 'branch', CASE WHEN _m.id IS NOT NULL THEN _m.branch ELSE _v.branch END,
