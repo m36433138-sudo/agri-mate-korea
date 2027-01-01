@@ -24,14 +24,15 @@ export type ShellAction = {
   busy?: boolean;
 };
 
-/** BooksPage 가 제목 띠에 비워 둔 자리: fn = 화면의 기능 단추와 기능모음, out = 엑셀·인쇄. /books 밖에서는 null 이라 부품이 제자리에 그린다 */
-export type ShellSlots = { fn: HTMLElement | null; out: HTMLElement | null };
-const Slots = createContext<ShellSlots>({ fn: null, out: null });
+/** BooksPage 가 제목 띠에 비워 둔 자리: fn = 화면의 기능 단추와 기능모음, out = 엑셀·인쇄, keys = 단축키 안내(열어 둔 화면 줄의 오른쪽). /books 밖에서는 null 이라 부품이 제자리에 그린다 */
+export type ShellSlots = { fn: HTMLElement | null; out: HTMLElement | null; keys?: HTMLElement | null };
+const Slots = createContext<ShellSlots>({ fn: null, out: null, keys: null });
 export const ShellSlotsProvider = Slots.Provider;
 export const useShellSlots = () => useContext(Slots);
 
 const GUIDE_KEY = "books.guide";
-const readGuide = () => { try { return localStorage.getItem(GUIDE_KEY) !== "0"; } catch { return true; } };
+/** 접었는지는 이 기기에 기억한다. 고른 적이 없으면 넓은 화면(1440px 부터)에서만 펴 둔다: 그보다 좁으면 표의 오른쪽 열이 가려진다 */
+const readGuide = () => { try { const v = localStorage.getItem(GUIDE_KEY); return v === null ? window.innerWidth >= 1440 : v !== "0"; } catch { return true; } };
 /** 가이드 칸은 1280px 부터 옆에 붙는다. 그보다 좁으면 「안내」 단추로 여는 창 */
 function useWide() {
   const q = "(min-width: 1280px)";
@@ -154,7 +155,7 @@ export function BookShell({ actions, more, bar, notes, children, split, guide, s
   const guideBtn: ShellAction[] = guide && !wide ? [{ key: "guide", label: "안내", icon: Info, onClick: () => setSheet(true) }] : [];
   const buttons = <ShellButtons actions={[...(actions ?? []), ...guideBtn]} more={more} />;
   return (
-    <div className={cn("space-y-2", className)} style={split && !phone ? ({ "--book-table-h": "max(13rem, calc(100dvh - 31rem))" } as React.CSSProperties) : undefined}>
+    <div className={cn("space-y-2", className)} style={split && !phone ? ({ "--book-table-h": "max(12rem, calc(100dvh - 29rem))" } as React.CSSProperties) : undefined}>
       {slots.fn ? createPortal(buttons, slots.fn) : (actions?.length || more?.length || guideBtn.length) ? <div className="flex justify-end print:hidden">{buttons}</div> : null}
       <div className={cn("flex min-w-0 items-start", side && open ? "gap-4" : "gap-2")}>
         <div className="min-w-0 flex-1 space-y-2">

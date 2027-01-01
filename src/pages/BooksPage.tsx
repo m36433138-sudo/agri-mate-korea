@@ -23,7 +23,7 @@ import { todayKst } from "@/lib/kstDate";
 import { cn } from "@/lib/utils";
 
 /** 제목 띠 위의 단추: 띠 색 위에서 읽히게 비치는 흰 테두리로, 가장 자주 누르는 것(primary)만 흰 바탕으로 */
-const band = "[&_button]:border-primary-foreground/40 [&_button]:bg-primary-foreground/10 [&_button]:text-primary-foreground [&_button:hover]:bg-primary-foreground/25 [&_button:hover]:text-primary-foreground [&_button[data-tone=primary]]:border-transparent [&_button[data-tone=primary]]:bg-background [&_button[data-tone=primary]]:font-semibold [&_button[data-tone=primary]]:text-primary";
+const band = "[&_button]:border-primary-foreground/40 [&_button]:bg-primary-foreground/10 [&_button]:text-primary-foreground [&_button:hover]:bg-primary-foreground/25 [&_button:hover]:text-primary-foreground [&_button[data-tone=primary]]:border-transparent [&_button[data-tone=primary]]:bg-primary-foreground [&_button[data-tone=primary]]:font-semibold [&_button[data-tone=primary]]:text-primary";
 type View = ComponentType | LazyExoticComponent<ComponentType>;
 /** 새 화면은 열 때 받는다: 첫 화면(전표 입력)이 무거워지지 않게 */
 const later = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K): View => lazy(() => load().then((m) => ({ default: m[name] })));
@@ -51,8 +51,8 @@ export default function BooksPage() {
   const bank = isAdmin || hasPermission("view_bank") || hasPermission("manage_bank");
   const groups = useMemo(() => booksMenu({ accounting: true, bank, payroll }), [bank, payroll]);
   const my = useMyMenu(), open = useOpenTabs(tab);
-  const [fn, setFn] = useState<HTMLElement | null>(null), [out, setOut] = useState<HTMLElement | null>(null);
-  const slots = useMemo<ShellSlots>(() => ({ fn, out }), [fn, out]);
+  const [fn, setFn] = useState<HTMLElement | null>(null), [out, setOut] = useState<HTMLElement | null>(null), [keys, setKeys] = useState<HTMLElement | null>(null);
+  const slots = useMemo<ShellSlots>(() => ({ fn, out, keys }), [fn, out, keys]);
   const key = params.toString();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- params 는 key 가 같으면 같은 값
   const linkOf = useMemo(() => { const today = todayKst(), kept = writePickParams(new URLSearchParams(), readPickParams(params, keptPick(), today, "month"), today); return (t: string) => `/books?${tabParams(kept, t, "entry")}`; }, [key]);
@@ -69,7 +69,10 @@ export default function BooksPage() {
         <div ref={setFn} className={cn("flex min-w-0 items-center empty:hidden max-md:order-last max-md:w-full", band)} />
         <div ref={setOut} className={cn("flex items-center gap-1.5 empty:hidden [&_button]:md:h-8", band)} />
       </header>
-      <OpenTabs tabs={open.list} current={tab} linkOf={linkOf} onClose={(t) => { const go = open.close(t); if (go) nav(linkOf(go), { replace: true }); }} />
+      <div className="flex min-w-0 items-end border-b print:hidden">
+        <OpenTabs className="min-w-0 flex-1 border-b-0" tabs={open.list} current={tab} linkOf={linkOf} onClose={(t) => { const go = open.close(t); if (go) nav(linkOf(go), { replace: true }); }} />
+        <div ref={setKeys} className="hidden shrink-0 self-center pl-3 lg:block" />
+      </div>
       <p className="text-[13px] text-muted-foreground lg:hidden">{BOOK_SUBS[tab]}</p>
       <ShellSlotsProvider value={slots}>
         <Suspense fallback={<Skeleton className="h-64 rounded-xl" />}><Screen /></Suspense>

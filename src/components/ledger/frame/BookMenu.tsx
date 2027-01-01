@@ -56,16 +56,16 @@ export function BookMenuButton({ groups, current, linkOf, my, className }: MenuP
       </li>
     );
   };
-  const tab = (v: "all" | "my", label: string) => <button type="button" role="tab" aria-selected={view === v && !q} onClick={() => { setView(v); setQ(""); }} className={cn("h-11 border-b-2 px-3 text-sm font-semibold md:h-10", view === v && !q ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>{label}</button>;
+  const tab = (v: "all" | "my", label: string) => <button type="button" role="tab" aria-selected={view === v && !q} onClick={() => { setView(v); setQ(""); }} className={cn("h-11 shrink-0 whitespace-nowrap border-b-2 px-2.5 text-sm font-semibold sm:px-3 md:h-10", view === v && !q ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>{label}</button>;
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} title="전체메뉴 (M)" className={cn("flex h-9 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-semibold hover:bg-primary-foreground/15 max-md:h-11", className)}><LayoutGrid className="h-4 w-4" /><span className="max-sm:sr-only">전체메뉴</span></button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="flex h-[min(36rem,88dvh)] w-[calc(100vw-1rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl" onOpenAutoFocus={(e) => { if (window.matchMedia?.("(max-width: 767px)").matches) e.preventDefault(); }}>
           <DialogTitle className="sr-only">전체메뉴</DialogTitle><DialogDescription className="sr-only">회계 장부의 모든 화면. 메뉴를 찾거나 별표로 마이메뉴에 넣어요.</DialogDescription>
-          <div className="flex items-center gap-1 border-b pl-2 pr-12" role="tablist" aria-label="메뉴 보기">
+          <div className="flex items-center gap-1 border-b pl-2 pr-12 max-sm:gap-0" role="tablist" aria-label="메뉴 보기">
             {tab("all", "전체메뉴")}{tab("my", "마이메뉴")}
-            <div className="relative ml-auto w-44 sm:w-60">
+            <div className="relative ml-auto min-w-0 flex-1 sm:w-60 sm:flex-none">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <input type="search" aria-label="메뉴 찾기" placeholder="메뉴 찾기" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && found[0]) { e.preventDefault(); (e.currentTarget.closest("[role=dialog]")?.querySelector<HTMLAnchorElement>("[data-found] a"))?.click(); } }}
