@@ -38,7 +38,7 @@ export function AmountCell({ r, v, was }: { r: FlatRow; v: number | null; /** �
 export type StatementOpt = { split?: boolean; base?: number | null; wasBase?: number | null };
 const wasValue = (r: FlatRow) => (r.kind === "head" ? "" : r.was === null ? "" : r.kind === "check" && r.was === 0 ? "맞아요" : r.was);
 const ratioCol = (key: string, group: string | undefined, get: (r: FlatRow) => number | null, base: number | null | undefined): BookCol<FlatRow> => ({
-  key, head: "구성비", group, width: "5.25rem", align: "right", card: "hide", className: "text-muted-foreground tabular-nums", value: (r) => (r.kind === "head" || r.kind === "check" ? "" : ratioText(ratioOf(get(r), base ?? null))),
+  key, head: "구성비", group, width: "6.25rem", align: "right", card: "hide", className: "whitespace-nowrap text-muted-foreground tabular-nums", value: (r) => (r.kind === "head" || r.kind === "check" || !get(r) ? "" : ratioText(ratioOf(get(r), base ?? null))),
 });
 /** 재무제표의 기본 열: 과목 | 이번 | 견줄 것 */
 export function statementCols(now: string, was: string | null, opt: StatementOpt = {}): BookCol<FlatRow>[] {
