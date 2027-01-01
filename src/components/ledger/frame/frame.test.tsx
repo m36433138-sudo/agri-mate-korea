@@ -15,6 +15,9 @@ vi.mock("@/integrations/supabase/client", () => {
   return { supabase: { from: builder, rpc } };
 });
 
+vi.mock("@/hooks/useUserRole", () => ({ useUserRole: () => ({ userId: "u1", hasPermission: () => true, isAdmin: true, isCustomer: false }) }));
+vi.mock("@/components/payroll/payrollData", () => ({ usePayrollAccess: () => ({ data: false }) }));
+
 import { buildChart } from "@/lib/chart";
 import { todayKst } from "@/lib/kstDate";
 import { AccountPick, BookBar, BookTable, PartnerPick, bookHtml, bookSheet, needsLandscape, printSection, useBalances, useBookKeys, useBookPick, useChart, type BookCol } from ".";
@@ -247,11 +250,20 @@ describe("조회 조건", () => {
     expect(screen.getByTestId("pick")).toHaveTextContent("2025-01-01 2025-06-30");
     expect(screen.queryByRole("list", { name: "단축키" })).not.toBeInTheDocument();
   });
-  it("회계 장부: 탭을 바꿔도 조회 조건은 남고 화면만의 값은 지운다", async () => {
-    wrap(<BooksPage />, "/books?tab=account&co=c1&from=2026-11-01&to=2026-11-30&acc=108");
-    await act(async () => { fireEvent.click(screen.getByRole("tab", { name: "시산표" })); });
-    expect(url()).toBe("/books?tab=trial&co=c1&from=2026-11-01&to=2026-11-30");
-    await act(async () => { fireEvent.click(screen.getByRole("tab", { name: "전표" })); });
+  it("회계 장부: 전체메뉴로 화면을 바꿔도 조회 조건은 남고 화면만의 값은 지운다. 열어 둔 화면 줄에 이름표가 남는다", async () => {
+    wrap(<BooksPage />, "/books?tab=slips&co=c1&from=2026-11-01&to=2026-11-30&acc=108");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("전표출력");
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "전체메뉴" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("tab", { name: "주요장부" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("link", { name: "분개장" })); });
+    await waitFor(() => expect(url()).toBe("/books?tab=journal&co=c1&from=2026-11-01&to=2026-11-30")); // 새 화면은 열 때 받는다
+    const open = screen.getByRole("navigation", { name: "열어 둔 화면" });
+    expect(within(open).getAllByRole("link").map((a) => a.textContent)).toEqual(["전표출력", "분개장"]);
+    await act(async () => { fireEvent.click(within(open).getByRole("button", { name: "분개장 닫기" })); });
+    expect(url()).toBe("/books?tab=slips&co=c1&from=2026-11-01&to=2026-11-30");
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "전체메뉴" })); });
+    await act(async () => { fireEvent.change(screen.getByRole("searchbox", { name: "메뉴 찾기" }), { target: { value: "일반전표" } }); });
+    await act(async () => { fireEvent.click(screen.getByRole("link", { name: /일반전표입력/ })); });
     expect(url()).toBe("/books?co=c1&from=2026-11-01&to=2026-11-30");
   });
 });
