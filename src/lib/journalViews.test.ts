@@ -3,7 +3,7 @@ import { buildChart } from "./chart";
 import { glAccountMap, type GlVoucher } from "./glAccounts";
 import type { BalanceRow, Balances } from "./ledgerBooks";
 import { trialBalance } from "./bookViews";
-import { biznoText, buildJournal, crossCheck, crSum, dayFoot, daySheet, drSum, filterJournal, generalLedger, journalRows, journalTotal, lastOfDay, sideOfVat, slipForms, slipKind, tradeBook, tradeByPartner, tradeByType, tradeList, TRADE_NO } from "./journalViews";
+import { biznoText, buildJournal, crossCheck, crSum, dayFoot, daySheet, drSum, filterJournal, generalLedger, journalRows, journalTotal, lastOfDay, sideOfVat, slipForms, slipKind, tradeBook, tradeByPartner, tradeByType, tradeList, tradesOf, TRADE_NO } from "./journalViews";
 
 const chart = buildChart(glAccountMap([]));
 type L = { k: string; s: "D" | "C"; a: number; p?: string; m?: string };
@@ -93,6 +93,12 @@ describe("분개장과 전표출력의 줄", () => {
     expect(rows.reduce((s, r) => s + r.dr, 0)).toBe(t.dr);
     expect(t).toMatchObject({ n: 8, bad: 0 });
     expect(t.dr).toBe(t.cr);
+  });
+  it("현금합산: 한 전표의 같은 쪽 현금 줄을 한 줄로 합쳐요", () => {
+    const x = buildJournal(chart, [v("2027-06-01", [D("101", 100), D("101", 200), C("401", 300)])]);
+    expect(journalRows(x).map((r) => r.dr)).toEqual([100, 200, 0]);
+    expect(journalRows(x, true, true).map((r) => r.dr)).toEqual([300, 0]);
+    expect(x[0].lines.map((l) => l.amount)).toEqual([100, 200, 300]);
   });
   it("전표출력은 입금·출금 전표의 현금 줄을 빼요: 출금은 차변 칸, 입금은 대변 칸에만 금액이 있어요", () => {
     const rows = journalRows(J, false);
@@ -206,13 +212,14 @@ describe("장부끼리 합계가 맞는지", () => {
 });
 
 describe("매입매출장", () => {
+  const TR = tradesOf(J);
   it("부가세가 있는 전표만, 매출과 매입으로 갈라요", () => {
-    expect(tradeList(J, "")).toHaveLength(5);
-    expect(tradeList(J, "sale")).toHaveLength(3);
-    expect(tradeList(J, "buy", "57")).toHaveLength(1);
+    expect(tradeList(TR, "")).toHaveLength(5);
+    expect(tradeList(TR, "sale")).toHaveLength(3);
+    expect(tradeList(TR, "buy", "57")).toHaveLength(1);
   });
   it("달이 끝나면 월계, 분기가 끝나면 분기 누계, 반기가 끝나면 반기 누계, 맨 끝에 누계", () => {
-    const { rows, total } = tradeBook(tradeList(J, "sale"));
+    const { rows, total } = tradeBook(tradeList(TR, "sale"));
     expect(rows.map((r) => r.kind)).toEqual(["line", "line", "month", "quarter", "line", "month", "quarter", "half", "cum"]);
     expect(rows[2]).toMatchObject({ n: 2, supply: 600_000, vat: 60_000, total: 660_000 });
     expect(rows[6]).toMatchObject({ label: "[분기 누계] 2분기", n: 1, supply: 220_000, vat: 0 });
@@ -220,13 +227,13 @@ describe("매입매출장", () => {
     expect(total).toEqual({ n: 3, supply: 820_000, vat: 60_000, total: 880_000 });
   });
   it("매출의 부가세 합은 부가세예수금 계정의 대변과 같아요", () => {
-    const { total } = tradeBook(tradeList(J, "sale"));
+    const { total } = tradeBook(tradeList(TR, "sale"));
     const acc = balances(YEAR, "2027-01-01", "2027-12-31", "account", chart.keysOf("255")).reduce((s, r) => s + r.cr, 0);
     expect(total.vat).toBe(acc);
   });
   it("유형별, 거래처별 집계", () => {
-    expect(tradeByType(tradeList(J, "")).map((g) => [g.code, g.n, g.supply])).toEqual([["11", 2, 600_000], ["12", 1, 220_000], ["51", 1, 300_000], ["57", 1, 40_000]]);
-    const p = tradeByPartner(tradeList(J, "sale"));
+    expect(tradeByType(tradeList(TR, "")).map((g) => [g.code, g.n, g.supply])).toEqual([["11", 2, 600_000], ["12", 1, 220_000], ["51", 1, 300_000], ["57", 1, 40_000]]);
+    const p = tradeByPartner(tradeList(TR, "sale"));
     expect(p.map((g) => [g.name, g.n, g.total])).toEqual([["고객나", 1, 550_000], ["고객가", 2, 330_000]]);
   });
   it("사업자번호는 열 자리일 때만 적어요 (열세 자리 주민등록번호는 적지 않아요)", () => {
@@ -234,6 +241,10 @@ describe("매입매출장", () => {
     expect(biznoText("123-81-00020")).toBe("123-81-00020");
     expect(biznoText("9001011234567")).toBe("");
     expect(biznoText(null)).toBe("");
+  });
+  it("거래처, 품명, 금액으로 찾아요", () => {
+    expect(tradeList(TR, "", "", "고객 나")).toHaveLength(1);
+    expect(tradeList(TR, "", "", "330000")).toHaveLength(1);
   });
 });
 

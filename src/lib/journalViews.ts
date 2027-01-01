@@ -82,10 +82,12 @@ export type JRow = { id: string; v: JVoucher; line: JLine; /** 그 전표의 첫
  * 전표의 줄을 한 줄씩. withCash = false(전표출력)면 입금·출금 전표의 현금 줄은 빼고 상대 계정만 보인다
  * (출금 전표의 금액은 차변(출금) 칸, 입금 전표는 대변(입금) 칸). 분개장은 현금 줄도 보인다.
  */
-export function journalRows(list: JVoucher[], withCash = true): JRow[] {
+export function journalRows(list: JVoucher[], withCash = true, joinCash = false): JRow[] {
   const out: JRow[] = [];
   for (const v of list) {
-    const lines = withCash || v.slip === "transfer" ? v.lines : v.lines.filter((l) => !l.cash);
+    let lines = withCash || v.slip === "transfer" ? v.lines : v.lines.filter((l) => !l.cash);
+    // 현금합산: 한 전표에 같은 쪽 현금 줄이 여럿이면 한 줄로
+    if (joinCash) { const seen = new Map<string, JLine>(); lines = lines.flatMap((l) => { if (!l.cash) return [l]; const had = seen.get(l.side); if (had) { had.amount += l.amount; return []; } const c = { ...l }; seen.set(l.side, c); return [c]; }); }
     lines.forEach((l, i) => out.push({ id: `${v.id}:${l.i}`, v, line: l, first: i === 0, dr: l.side === "D" ? l.amount : 0, cr: l.side === "C" ? l.amount : 0 }));
   }
   return out;
@@ -189,27 +191,32 @@ export function generalLedger(rows: BalanceRow[], cls: AccClass, by: "month" | "
 export const lastOfDay = <T extends { d: string }>(rows: T[], i: number) => rows[i + 1]?.d !== rows[i].d;
 
 /* ── 매입매출장 ──────────────────────────────────────────── */
-export type TradeRow =
-  | { kind: "line"; id: string; v: JVoucher; code: string; supply: number; vat: number; total: number }
+/** 부가세 칸이 있는 거래 한 줄. gl_trades 의 줄(TradeRow)도 이 모양이다 */
+export type Trade = { id: string; d: string; side: "sale" | "buy" | null; code: string; partner: string | null; bizno: string | null; item: string | null; supply: number; vat: number; total: number; source: string; e?: boolean | null };
+export type TradeLine =
+  | ({ kind: "line" } & Trade)
   | { kind: "month" | "quarter" | "half" | "cum"; id: string; label: string; n: number; supply: number; vat: number; total: number };
 export type TradeSum = { n: number; supply: number; vat: number; total: number };
 const T0: TradeSum = { n: 0, supply: 0, vat: 0, total: 0 };
 const tadd = (a: TradeSum, v: { supply: number; vat: number; total: number }): TradeSum => ({ n: a.n + 1, supply: a.supply + v.supply, vat: a.vat + v.vat, total: a.total + v.total });
 const quarter = (ym: string) => Math.ceil(Number(ym.slice(5, 7)) / 3);
-/** 부가세가 있는 전표만, 쪽(매출·매입)과 유형 번호로 거른다 */
-export function tradeList(list: JVoucher[], side: "sale" | "buy" | "", code = ""): JVoucher[] {
-  return list.filter((v) => v.vat && (!side || v.side === side) && (!code || v.vat.code === code));
+/** 전표 가운데 부가세 칸이 있는 것 */
+export const tradesOf = (list: JVoucher[]): Trade[] => list.filter((v) => v.vat).map((v) => ({ id: v.id, d: v.d, side: v.side, code: v.vat!.code, partner: v.partner, bizno: v.bizno, item: (v.vat as { item?: string | null }).item ?? v.memo, supply: v.vat!.supply, vat: v.vat!.vat, total: v.vat!.total, source: v.source, e: (v.vat as { e?: boolean }).e ?? null }));
+/** 쪽(매출·매입)과 유형 번호, 찾는 말(거래처·품명·사업자번호·금액)로 거른다 */
+export function tradeList(list: Trade[], side: "sale" | "buy" | "", code = "", q = ""): Trade[] {
+  const t = flat(q);
+  return list.filter((v) => (!side || v.side === side) && (!code || v.code === code) && (!t || flat(`${v.partner ?? ""}${v.item ?? ""}${v.bizno ?? ""}`).includes(t) || String(v.total) === t || String(v.supply) === t));
 }
 /**
  * 날짜 순 줄 + 달이 끝날 때 [월계], 분기가 끝날 때 [분기 누계], 반기가 끝날 때 [반기 누계], 맨 끝에 [누계].
  * 누계는 조회 기간 안에서 센 값이다 (기간 앞의 거래는 들지 않는다).
  */
-export function tradeBook(list: JVoucher[]): { rows: TradeRow[]; total: TradeSum } {
-  const rows: TradeRow[] = [];
+export function tradeBook(list: Trade[]): { rows: TradeLine[]; total: TradeSum } {
+  const rows: TradeLine[] = [];
   let mo = T0, q = T0, h = T0, all = T0;
-  list.forEach((v, i) => {
-    const x = v.vat!, ym = v.d.slice(0, 7), next = list[i + 1]?.d.slice(0, 7);
-    rows.push({ kind: "line", id: v.id, v, code: x.code, supply: x.supply, vat: x.vat, total: x.total });
+  list.forEach((x, i) => {
+    const ym = x.d.slice(0, 7), next = list[i + 1]?.d.slice(0, 7);
+    rows.push({ kind: "line", ...x });
     mo = tadd(mo, x); q = tadd(q, x); h = tadd(h, x); all = tadd(all, x);
     if (next === ym) return;
     rows.push({ kind: "month", id: `m:${ym}`, label: `[월계] ${Number(ym.slice(5, 7))}월`, ...mo }); mo = T0;
@@ -222,21 +229,32 @@ export function tradeBook(list: JVoucher[]): { rows: TradeRow[]; total: TradeSum
 }
 export type TradeGroup = TradeSum & { id: string; side: "sale" | "buy" | null; code: string; name: string };
 /** 유형별 전표집계: 쪽(매출·매입)과 과세유형 번호마다 */
-export function tradeByType(list: JVoucher[]): TradeGroup[] {
+export function tradeByType(list: Trade[]): TradeGroup[] {
   const m = new Map<string, TradeGroup>();
-  for (const v of list) if (v.vat) { const id = `${v.side ?? ""}|${v.vat.code}`; m.set(id, { ...tadd(m.get(id) ?? T0, v.vat), id, side: v.side, code: v.vat.code, name: "" }); }
+  for (const v of list) { const id = `${v.side ?? ""}|${v.code}`; m.set(id, { ...tadd(m.get(id) ?? T0, v), id, side: v.side, code: v.code, name: "" }); }
   return [...m.values()].sort((a, b) => a.code.localeCompare(b.code));
 }
-/** 거래처별 집계: 같은 이름(사업자번호가 있으면 번호)끼리. 합계가 큰 거래처부터 */
-export function tradeByPartner(list: JVoucher[]): TradeGroup[] {
+/** 거래처별 집계: 같은 사업자번호(없으면 이름)끼리. 합계가 큰 거래처부터 */
+export function tradeByPartner(list: Trade[]): TradeGroup[] {
   const m = new Map<string, TradeGroup>();
-  for (const v of list) if (v.vat) { const id = v.bizno || v.partner || ""; m.set(id, { ...tadd(m.get(id) ?? T0, v.vat), id, side: v.side, code: v.bizno ?? "", name: v.partner ?? m.get(id)?.name ?? "" }); }
+  for (const v of list) { const id = v.bizno?.replace(/\D/g, "") || v.partner || ""; m.set(id, { ...tadd(m.get(id) ?? T0, v), id, side: v.side, code: v.bizno ?? "", name: v.partner ?? m.get(id)?.name ?? "" }); }
   return [...m.values()].sort((a, b) => Math.abs(b.total) - Math.abs(a.total) || a.name.localeCompare(b.name, "ko"));
 }
 /** 사업자번호 모양으로. 열 자리 사업자번호가 아니면(주민등록번호일 수 있는 열세 자리 포함) 적지 않는다 */
 export function biznoText(s: string | null | undefined): string {
   const d = (s ?? "").replace(/\D/g, "");
   return d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 5)}-${d.slice(5)}` : "";
+}
+
+/** 사업자의 기초 잔액 기준일까지의 전표를 뺀다: 장부(gl_balances)는 그 전표를 움직임이 아니라 기초로 친다 */
+export function movedOnly(list: JVoucher[], openings: Balances["openings"]): JVoucher[] {
+  const asOf = new Map(openings.filter((o) => o.as_of).map((o) => [o.company_id, o.as_of!]));
+  return asOf.size ? list.filter((v) => !(v.company_id && asOf.has(v.company_id) && v.d <= asOf.get(v.company_id)!)) : list;
+}
+/** 조회 기간을 달 단위로 넓힌다 (월계표·총계정원장 월별): 첫 달 1일부터 끝 달 말일까지 */
+export function wholeMonths(from: string, to: string): [string, string] {
+  const last = new Date(Date.UTC(Number(to.slice(0, 4)), Number(to.slice(5, 7)), 0)).getUTCDate();
+  return [`${from.slice(0, 7)}-01`, `${to.slice(0, 7)}-${String(last).padStart(2, "0")}`];
 }
 
 /* ── 장부끼리 맞는지 ─────────────────────────────────────── */
@@ -252,8 +270,7 @@ export type CrossCheck = {
  * 사업자의 기초 잔액 기준일까지의 전표는 장부가 움직임이 아니라 기초로 치므로 분개장 쪽에서도 빼고 견준다.
  */
 export function crossCheck(chart: Chart, list: JVoucher[], trial: Pick<Balances, "rows" | "openings">, general?: BalanceRow[] | null): CrossCheck {
-  const asOf = new Map(trial.openings.filter((o) => o.as_of).map((o) => [o.company_id, o.as_of!]));
-  const moved = list.filter((v) => !(v.company_id && asOf.has(v.company_id) && v.d <= asOf.get(v.company_id)!));
+  const moved = movedOnly(list, trial.openings);
   const mine = new Map<string, { dr: number; cr: number }>();
   for (const v of moved) for (const l of v.lines) { const id = l.code || `?${l.k}`, x = mine.get(id) ?? { dr: 0, cr: 0 }; if (l.side === "D") x.dr += l.amount; else x.cr += l.amount; mine.set(id, x); }
   const theirs = new Map(byAccount(chart, trial.rows).map((a) => [a.code || `?${a.keys[0]}`, a]));
