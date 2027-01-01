@@ -59,7 +59,7 @@ export default function SettlementBoard({ purchases, canApply }: { purchases: Pu
         await supabase.storage.from(SETTLEMENT_BUCKET).remove([path]);
         throw new Error("얀마 판매 정산서가 아닌 것 같아요");
       }
-      if (degraded) toast.warning("기본 AI로 읽었어요", { description: "꼼꼼히 읽는 AI가 지금 안 돼요. 숫자를 하나씩 확인해 주세요." });
+      if (degraded) toast.warning("한 단계 아래 AI로 읽었어요", { description: "가장 좋은 AI가 지금 안 돼요. 숫자를 하나씩 확인해 주세요." });
       const lastBranch: Branch = settlements[0]?.branch ?? "장흥";
       const s = { ...fromAiRead(r, lastBranch), file_path: path };
       const same = settlements.find((x) => x.settle_month === s.settle_month && x.branch === s.branch);

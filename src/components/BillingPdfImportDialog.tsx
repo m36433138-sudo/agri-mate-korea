@@ -398,7 +398,7 @@ export default function BillingPdfImportDialog({
               {gap == null
                 ? " · 청구서 합계를 못 읽어 맞춰 보지 못했어요"
                 : ` · 청구서 합계 ${formatPrice(printed!)}${gap ? ` (${formatPrice(Math.abs(gap))} ${gap > 0 ? "많아요" : "모자라요"}. 빠지거나 잘못 읽은 줄이 있는지 봐 주세요)` : " · 같아요"}`}
-              {degraded && " · 꼼꼼히 읽는 AI가 지금 안 돼서 기본 AI로 읽었어요. 숫자를 하나씩 확인해 주세요."}
+              {degraded && " · 가장 좋은 AI가 지금 안 돼서 한 단계 아래 AI로 읽었어요. 숫자를 하나씩 확인해 주세요."}
             </p>
 
             {/* Groups */}

@@ -98,7 +98,7 @@ export default function RepairPhotoPartsDialog({ open, onOpenChange, machineMode
       }
       if (data?.error) throw new Error(data.error);
       if (myGen !== gen.current) return;
-      if (data?.degraded) toast.warning("기본 AI로 찾았어요", { description: "좋은 AI가 지금 안 돼요. 후보를 더 꼼꼼히 봐 주세요." });
+      if (data?.degraded) toast.warning("한 단계 아래 AI로 찾았어요", { description: "좋은 AI가 지금 안 돼요. 후보를 더 꼼꼼히 봐 주세요." });
       setPhotos((prev) => prev.map((p) => (p.id === photo.id
         ? { ...p, status: "done", description: data?.description ?? "", matches: Array.isArray(data?.matches) ? data.matches : [] }
         : p)));

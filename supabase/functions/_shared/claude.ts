@@ -5,7 +5,7 @@
 //   ai_claim / ai_finish 는 service_role 만 부를 수 있어 직원이 사용 기록을 꾸밀 수 없다.
 import Anthropic from "npm:@anthropic-ai/sdk@1.15.0";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { levelOf, modelOf, usageCostUsd, type AiLevel, type Usage } from "./aiModels.ts";
+import { levelOf, lowerOf, modelOf, usageCostUsd, type AiLevel, type Usage } from "./aiModels.ts";
 
 /** 직원에게 그대로 보여 줄 문구와 HTTP 상태를 가진 오류 */
 export class AiUserError extends Error {
@@ -58,9 +58,9 @@ export type AiRun = {
   level: AiLevel;
   /** 한 번의 사용(여러 번 부르는 기능은 합쳐서) 동안 토큰과 요금을 더한다 */
   add(u: Usage | null | undefined, model: string): void;
-  /** 정해 둔 AI를 못 써서 기본 AI로 읽었는지 (화면에 알려 준다) */
+  /** 정해 둔 AI를 못 써서 한 단계 아래 AI로 했는지 (화면에 알려 준다) */
   degraded: boolean;
-  /** 사용 기록에 남길 말 (다시 읽음, 기본 AI로 바꿈 …) */
+  /** 사용 기록에 남길 말 (다시 읽음, 아래 AI로 바꿈 …) */
   note(text: string): void;
   finish(status: "ok" | "error", error?: string): Promise<void>;
   /** 스트림이 기록 닫기를 넘겨받았는지 (runAi가 먼저 닫지 않게) */
@@ -134,7 +134,7 @@ async function askOnce(run: AiRun, params: Params, model: string, signal?: Abort
 /** 정해진 JSON 모양을 끝내 못 맞추고 멈춘 응답 (200으로 오지만 내용은 버려야 한다) */
 const shapeFailed = (m: Anthropic.Message) => (m.stop_reason as string) === "schema_enforcement_failed";
 
-/** 기본 AI로 바꿔 읽어도 될 오류인지. 키·크레딧·요금 한도·파일 크기는 바꿔도 똑같이 막힌다 */
+/** 아래 AI로 바꿔 해도 될 오류인지. 키·크레딧·요금 한도·파일 크기는 바꿔도 똑같이 막힌다 */
 function canFallBack(e: unknown): boolean {
   const status = statusOf(e);
   if (status == null || status === 401 || status === 402 || status === 413) return false;
@@ -143,25 +143,25 @@ function canFallBack(e: unknown): boolean {
 
 /**
  * 한 번 묻고 끝까지 받는다 (긴 응답도 끊기지 않게 스트리밍으로 받아 합친다).
- * AI는 기능에 정해 둔 것(aiModels.ts). 그 AI가 바쁘거나 거절하면 기본 AI로 읽고 run.degraded를 켠다 — 화면이 직원에게 알린다.
- * level: 이번만 다른 AI로 · fallback: false면 기본 AI로 바꾸지 않고 실패한다
+ * AI는 기능에 정해 둔 것(aiModels.ts). 그 AI가 바쁘거나 거절하면 한 단계 아래 AI로 읽고 run.degraded를 켠다 — 화면이 직원에게 알린다.
+ * level: 이번만 다른 AI로 · fallback: false면 아래 AI로 바꾸지 않고 실패한다
  */
 export async function askClaude(run: AiRun, params: Params, signal?: AbortSignal, opts: { level?: AiLevel; fallback?: boolean } = {}): Promise<Anthropic.Message> {
   const level = opts.level ?? run.level;
   const model = modelOf(level);
-  const canDrop = level !== "basic" && opts.fallback !== false;
+  const lower = opts.fallback === false ? null : lowerOf(level);
   try {
     let msg = await askOnce(run, params, model, signal);
     if (shapeFailed(msg)) msg = await askOnce(run, params, model, signal);
-    if (!canDrop || (msg.stop_reason !== "refusal" && !shapeFailed(msg))) return msg;
-    run.note(`기본 AI로 읽음 (${msg.stop_reason})`);
+    if (!lower || (msg.stop_reason !== "refusal" && !shapeFailed(msg))) return msg;
+    run.note(`아래 AI로 읽음 (${msg.stop_reason})`);
   } catch (e) {
-    if (!canDrop || signal?.aborted || !canFallBack(e)) throw e;
+    if (!lower || signal?.aborted || !canFallBack(e)) throw e;
     console.error("[ai] fallback", e);
-    run.note(`기본 AI로 읽음 (${statusOf(e)} ${e instanceof Error ? e.message.slice(0, 200) : ""})`);
+    run.note(`아래 AI로 읽음 (${statusOf(e)} ${e instanceof Error ? e.message.slice(0, 200) : ""})`);
   }
   run.degraded = true;
-  return await askOnce(run, params, modelOf("basic"), signal);
+  return await askOnce(run, params, modelOf(lower), signal);
 }
 
 // ---------------- 스스로 찾아보고 답하기 (도구) ----------------
@@ -184,8 +184,8 @@ export type ToolLoopResult = { text: string; stop: "end" | "max_tokens" | "refus
 /** 글과 도구 부탁이 끝날 때까지 되풀이한다. 앞 대화는 고치지 않고 뒤에만 붙인다 (캐시와 생각 블록이 살아 있게) */
 export async function toolLoop(run: AiRun, params: Params, o: ToolLoopOptions): Promise<ToolLoopResult> {
   const messages: Anthropic.MessageParam[] = [...params.messages];
-  let model = modelOf(run.level), again = 0, turns = 0;
-  const drop = (why: string) => { run.note(`기본 AI로 답함 (${why})`); run.degraded = true; model = modelOf("basic"); again = 0; };
+  let level = run.level, model = modelOf(level), again = 0, turns = 0;
+  const drop = (why: string) => { run.note(`아래 AI로 답함 (${why})`); run.degraded = true; level = lowerOf(level) ?? level; model = modelOf(level); again = 0; };
   for (;;) {
     const last = turns >= o.maxTurns || Date.now() > o.stopSearchAt;
     let said = "";
@@ -200,16 +200,16 @@ export async function toolLoop(run: AiRun, params: Params, o: ToolLoopOptions): 
       if (o.signal.aborted || e instanceof AiUserError) throw e;
       console.error("[ai] tool loop", e);
       const status = statusOf(e);
-      // 바쁨·끊김은 같은 AI로 한 번 더, 그래도 안 되면 기본 AI로. 키·크레딧은 바꿔도 같다
+      // 바쁨·끊김은 같은 AI로 한 번 더, 그래도 안 되면 한 단계 아래 AI로. 키·크레딧은 바꿔도 같다
       if (again === 0 && (status == null || status >= 500)) again = 1;
-      else if (canFallBack(e) && model !== modelOf("basic")) drop(`${status} ${e instanceof Error ? e.message.slice(0, 200) : ""}`);
+      else if (canFallBack(e) && lowerOf(level)) drop(`${status} ${e instanceof Error ? e.message.slice(0, 200) : ""}`);
       else throw e;
       if (said) o.onClear();
       continue;
     }
     if (msg.stop_reason === "refusal" || shapeFailed(msg)) {
       if (said) o.onClear();
-      if (model !== modelOf("basic")) { drop(String(msg.stop_reason)); continue; }
+      if (lowerOf(level)) { drop(String(msg.stop_reason)); continue; }
       return { text: "", stop: "refusal", turns };
     }
     const calls = msg.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");

@@ -114,7 +114,7 @@ export default function PhotoPartFinderDialog({
 
           {result && !busy && (
             <div className="space-y-3">
-              {result.degraded && <p className="text-xs text-amber-700 dark:text-amber-300">좋은 AI가 지금 안 돼서 기본 AI로 찾았어요. 모양을 더 꼼꼼히 봐 주세요.</p>}
+              {result.degraded && <p className="text-xs text-amber-700 dark:text-amber-300">좋은 AI가 지금 안 돼서 한 단계 아래 AI로 찾았어요. 모양을 더 꼼꼼히 봐 주세요.</p>}
               {result.description && <p className="text-xs text-muted-foreground">AI가 본 사진: {result.description}</p>}
               <div className="space-y-2">
                 <p className="text-sm font-medium">부품 후보</p>

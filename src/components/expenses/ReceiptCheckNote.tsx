@@ -22,7 +22,7 @@ export default function ReceiptCheckNote({ check }: { check?: ReceiptCheck | nul
       {reread && problems.length > 0 && (
         <p className="text-xs">{same ? "AI가 두 번 읽어도 같은 숫자였어요. 할인·끝자리 정리라면 그대로 두면 돼요." : "AI가 두 번 읽었는데도 안 맞는 곳이에요."}</p>
       )}
-      {degraded && <p className="text-xs">꼼꼼히 읽는 AI가 지금 안 돼서 기본 AI로 읽었어요. 숫자를 하나씩 확인해 주세요.</p>}
+      {degraded && <p className="text-xs">가장 좋은 AI가 지금 안 돼서 한 단계 아래 AI로 읽었어요. 숫자를 하나씩 확인해 주세요.</p>}
     </div>
   );
 }

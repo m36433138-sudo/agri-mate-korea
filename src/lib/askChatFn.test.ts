@@ -11,7 +11,7 @@ vi.stubGlobal("Deno", {
   serve: (h: typeof handler) => { handler = h; },
 });
 const js = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status, headers: { "content-type": "application/json" } });
-const { basic, careful, best } = AI_LEVELS;
+const { careful, best, top } = AI_LEVELS;
 
 type Block = { text: string } | { tool: string; input: object };
 const ev = (type: string, data: object) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
@@ -89,9 +89,9 @@ describe("chat (물어보기)", () => {
     expect(JSON.stringify(ai)).not.toContain("1234-5678");
     expect(lastTurn(ai[0])).toContain("010-****-5678");
     expect(last("ask_begin")!.body.p_question).toContain("010-1234-5678");
-    expect(ai.map((b) => b.model)).toEqual([careful.model, careful.model]);
+    expect(ai.map((b) => b.model)).toEqual([best.model, best.model]);
     expect(rpc.filter((x) => x.name === "ai_claim")).toHaveLength(1);
-    expect(last("ai_finish")!.body).toMatchObject({ p_status: "ok", p_input: 200, p_output: 100, p_cache_read: 10_000, p_model: careful.model });
+    expect(last("ai_finish")!.body).toMatchObject({ p_status: "ok", p_input: 200, p_output: 100, p_cache_read: 10_000, p_model: best.model });
   });
 
   it("규칙과 도구 설명은 질문이 달라도 똑같고(캐시), 때·이름·화면은 뒤에 붙는다. 앞 말은 고치지 않고 붙이기만 한다", async () => {
@@ -179,29 +179,29 @@ describe("chat (물어보기)", () => {
     const r = await ask({ ask: { retry: "22222222-2222-4222-8222-222222222222", careful: true, hadPhotos: true } });
     expect(r.text).toBe("더 자세한 답");
     expect(last("ai_claim")!.body.p_feature).toBe("chat-best");
-    expect(ai[0]).toMatchObject({ model: best.model, output_config: { effort: "high" } });
+    expect(ai[0]).toMatchObject({ model: top.model, output_config: { effort: "high" } });
     expect(lastTurn(ai[0])).toMatch(/처음 질문.*앞의 답이 모자랐어요.*사진은 지금 볼 수 없어요/);
     expect(last("ask_finish")!.body.p_meta.careful).toBe(true);
   });
 
-  it("오늘 예산을 70% 쓰면 기본 AI로 답하고 알린다", async () => {
+  it("오늘 예산을 70% 쓰면 꼼꼼 AI로 답하고 알린다", async () => {
     answers.ai_spent_today = { spent: 3600, budget: 5000 };
     replies = [() => reply([{ text: "네" }])];
     const r = await ask({ ask: { text: "안녕" } });
-    expect(ai[0].model).toBe(basic.model);
-    expect(r.events.find((e) => e.notice)!.notice).toContain("빠른 AI");
+    expect(ai[0].model).toBe(careful.model);
+    expect(r.events.find((e) => e.notice)!.notice).toContain("한 단계 아래 AI");
     expect(last("ai_finish")!.body.p_error).toContain("예산");
   });
 
-  it("AI가 바쁘면 한 번 더, 그래도 안 되면 기본 AI로. 끊겨도 처음부터 다시 써서 말이 겹치지 않는다", async () => {
+  it("AI가 바쁘면 한 번 더, 그래도 안 되면 한 단계 아래 AI로. 끊겨도 처음부터 다시 써서 말이 겹치지 않는다", async () => {
     replies = [() => fail(529, "overloaded_error"), () => fail(529, "overloaded_error"), () => reply([{ text: "답" }])];
     const r = await ask({ ask: { text: "안녕" } });
-    expect(ai.map((b) => b.model)).toEqual([careful.model, careful.model, basic.model]);
+    expect(ai.map((b) => b.model)).toEqual([best.model, best.model, careful.model]);
     expect(r.text).toBe("답");
-    expect(r.events.some((e) => /빠른 AI로 답했어요/.test(e.notice ?? ""))).toBe(true);
+    expect(r.events.some((e) => /한 단계 아래 AI로 답했어요/.test(e.notice ?? ""))).toBe(true);
     ai = []; replies = [() => reply([{ text: "반쪽" }], "end_turn", true), () => reply([{ text: "온전한 답" }])];
     const c = await ask({ ask: { text: "안녕" } });
-    expect(ai.map((b) => b.model)).toEqual([careful.model, careful.model]);
+    expect(ai.map((b) => b.model)).toEqual([best.model, best.model]);
     expect(c.text).toBe("온전한 답");
     // 두 번 다 끊기면 어디까지 썼는지 남기고 알린다
     ai = []; replies = [() => reply([{ text: "반" }], "end_turn", true), () => reply([{ text: "반쪽" }], "end_turn", true)];

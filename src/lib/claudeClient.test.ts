@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AI_LEVELS, usageCostUsd } from "./aiModels";
 
 /** 서버의 AI 연결(_shared/claude.ts)을 진짜 SDK로 부르되 인터넷만 흉내 낸다 */
-const BASIC = AI_LEVELS.basic.model, CAREFUL = AI_LEVELS.careful.model, BEST = AI_LEVELS.best.model;
+const BASIC = AI_LEVELS.basic.model, CAREFUL = AI_LEVELS.careful.model, BEST = AI_LEVELS.best.model, TOP = AI_LEVELS.top.model;
 
 vi.stubGlobal("Deno", { env: { get: (k: string) => ({ ANTHROPIC_API_KEY: "test", SUPABASE_URL: "http://db.test", SUPABASE_SERVICE_ROLE_KEY: "svc" } as Record<string, string>)[k] } });
 
@@ -50,30 +50,30 @@ describe("askClaude", () => {
     const run = await startAi("p", "read-receipt");
     await askClaude(run, params);
     await run.finish("ok");
-    expect(calls.map((c) => c.model)).toEqual([CAREFUL]);
+    expect(calls.map((c) => c.model)).toEqual([BEST]);
     expect(calls[0].body.thinking).toBeUndefined();
-    expect(finished).toMatchObject({ p_model: CAREFUL, p_status: "ok", p_error: null, p_input: 1000, p_output: 100 });
-    expect(finished!.p_cost).toBeCloseTo(usageCostUsd(CAREFUL, { input_tokens: 1000, output_tokens: 100 }), 8);
+    expect(finished).toMatchObject({ p_model: BEST, p_status: "ok", p_error: null, p_input: 1000, p_output: 100 });
+    expect(finished!.p_cost).toBeCloseTo(usageCostUsd(BEST, { input_tokens: 1000, output_tokens: 100 }), 8);
     expect(run.degraded).toBe(false);
   });
 
   it("싼 기능은 기본 AI 그대로", async () => {
     const { askClaude, startAi } = await load();
     replies = [() => sse("ok", "end_turn")];
-    await askClaude(await startAi("p", "read-part-label"), params);
+    await askClaude(await startAi("p", "ingest-document"), params);
     expect(calls.map((c) => c.model)).toEqual([BASIC]);
   });
 
-  it("그 AI를 쓸 수 없으면 기본 AI로 읽고 알린다 (두 요금을 더하고 이유를 남긴다)", async () => {
+  it("그 AI를 쓸 수 없으면 한 단계 아래 AI로 읽고 알린다 (두 요금을 더하고 이유를 남긴다)", async () => {
     const { askClaude, startAi } = await load();
     replies = [() => fail(404, "not_found_error"), () => sse("{}", "end_turn")];
     const run = await startAi("p", "read-receipt");
     await askClaude(run, params);
     await run.finish("ok");
-    expect(calls.map((c) => c.model)).toEqual([CAREFUL, BASIC]);
+    expect(calls.map((c) => c.model)).toEqual([BEST, CAREFUL]);
     expect(run.degraded).toBe(true);
-    expect(finished!.p_model).toBe(BASIC);
-    expect(finished!.p_error).toContain("기본 AI로 읽음");
+    expect(finished!.p_model).toBe(CAREFUL);
+    expect(finished!.p_error).toContain("아래 AI로 읽음");
   });
 
   it("키·크레딧 문제는 바꿔도 같으니 바로 알린다", async () => {
@@ -87,16 +87,16 @@ describe("askClaude", () => {
     }
   });
 
-  it("모양을 못 맞춘 응답은 버리고 같은 AI로 한 번 더, 그래도 안 되면 기본 AI로", async () => {
+  it("모양을 못 맞춘 응답은 버리고 같은 AI로 한 번 더, 그래도 안 되면 한 단계 아래 AI로", async () => {
     const { askClaude, startAi, jsonOf } = await load();
     replies = [() => sse('{"a":', "schema_enforcement_failed"), () => sse('{"a":1}', "end_turn")];
     expect(jsonOf(await askClaude(await startAi("p", "read-receipt"), params))).toEqual({ a: 1 });
-    expect(calls.map((c) => c.model)).toEqual([CAREFUL, CAREFUL]);
+    expect(calls.map((c) => c.model)).toEqual([BEST, BEST]);
     calls = [];
     replies = [() => sse("{", "schema_enforcement_failed"), () => sse("{", "schema_enforcement_failed"), () => sse('{"a":2}', "end_turn")];
     const run = await startAi("p", "read-receipt");
     expect(jsonOf(await askClaude(run, params))).toEqual({ a: 2 });
-    expect(calls.map((c) => c.model)).toEqual([CAREFUL, CAREFUL, BASIC]);
+    expect(calls.map((c) => c.model)).toEqual([BEST, BEST, CAREFUL]);
     expect(run.degraded).toBe(true);
   });
 
@@ -105,12 +105,12 @@ describe("askClaude", () => {
     replies = [() => sse("{}", "end_turn"), () => sse("{}", "end_turn"), () => fail(400, "invalid_request_error")];
     const run = await startAi("p", "read-receipt");
     await askClaude(run, params);
-    await askClaude(run, params, undefined, { level: "best", fallback: false });
-    await expect(askClaude(run, params, undefined, { level: "best", fallback: false })).rejects.toThrow();
+    await askClaude(run, params, undefined, { level: "top", fallback: false });
+    await expect(askClaude(run, params, undefined, { level: "top", fallback: false })).rejects.toThrow();
     run.note("검산 안 맞아 다시 읽음");
     await run.finish("ok");
-    expect(calls.map((c) => c.model)).toEqual([CAREFUL, BEST, BEST]);
+    expect(calls.map((c) => c.model)).toEqual([BEST, TOP, TOP]);
     expect(run.degraded).toBe(false);
-    expect(finished).toMatchObject({ p_model: `${CAREFUL}+${BEST}`, p_error: "검산 안 맞아 다시 읽음", p_input: 2000 });
+    expect(finished).toMatchObject({ p_model: `${BEST}+${TOP}`, p_error: "검산 안 맞아 다시 읽음", p_input: 2000 });
   });
 });

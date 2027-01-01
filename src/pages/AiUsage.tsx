@@ -71,6 +71,7 @@ function GroupTable({ title, rows, first }: { title: string; rows: UsageGroup[];
 }
 
 const LEVEL_TONE: Record<AiLevel, string> = {
+  top: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
   best: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
   careful: "bg-primary/15 text-primary",
   basic: "bg-muted text-muted-foreground",
@@ -82,7 +83,7 @@ function PlanCard({ rows, rate }: { rows: AiUsageRow[]; rate: number }) {
     <Card>
       <CardHeader className="pb-2">
         <CardTitle className="text-base">기능마다 쓰는 AI</CardTitle>
-        <p className="text-sm text-muted-foreground">읽은 숫자가 매입·매출이 되는 서류는 좋은 AI로, 사진으로 부품 찾기는 가장 좋은 AI로, 나머지는 싼 AI로 해요. 금액은 위에서 고른 기간의 한 번 평균이에요.</p>
+        <p className="text-sm text-muted-foreground">서류 읽기와 물어보기는 최고 AI로, 사진으로 부품 찾기와 「더 꼼꼼히」는 특급 AI로 해요. 금액은 위에서 고른 기간의 한 번 평균이에요.</p>
       </CardHeader>
       <CardContent className="space-y-4">
         {featurePlans(rows, rate).map((g) => (
