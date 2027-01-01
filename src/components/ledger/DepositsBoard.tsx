@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { Note, Retry, Tile, Warn } from "@/components/accounting/AccParts";
 import { FilterPick } from "@/components/page/PageParts";
 import { dailyView, md, missingText, staleText, weekday } from "@/lib/funds";
-import { BookBar, BookTable, Money, bookExcel, bookSheet, money, printBook, printSection, useBalances, useBookPick, useChart, useFreshGl, type BookCol, type RowKind } from "./frame";
+import { BookBar, BookShell, BookTable, GuidePanel, GuideSection, Money, bookExcel, bookSheet, money, printBook, printSection, useBalances, useBookPick, useChart, useFreshGl, type BookCol, type RowKind } from "./frame";
 import { useFundDaily } from "./fund/fundData";
 import { DayPick, fundError, useFundDay } from "./fund/parts";
 
@@ -86,11 +86,25 @@ export function DepositsBoard() {
 
   if (q.error && !q.data) return <div className="space-y-3"><BookBar pick={pick} period="none"><DayPick day={day} today={pick.today} /></BookBar><Retry busy={q.isFetching} onRetry={() => void q.refetch()}>자금 현황을 읽지 못했어요. {fundError(q.error as Error)}</Retry></div>;
   return (
-    <div className="space-y-3">
+    <BookShell
+      more={[{ key: "daily", label: "일일자금명세 보기", onClick: () => nav(pick.link("fund")) }, { key: "loan", label: "대출 화면 열기", onClick: () => nav("/bank?tab=loan") }, { key: "bill", label: "얀마 어음 화면 열기", onClick: () => nav("/purchases?tab=settle") }, { key: "bank", label: "통장 거래 내역 열기", onClick: () => nav("/bank?tab=tx") }]}
+      bar={<>
       <BookBar pick={pick} period="none" onExcel={excel} onPrint={print}>
         <DayPick day={day} today={pick.today} />
         <FilterPick<View> many label="구분" value={view} onChange={(x) => setParams((p) => { const n = new URLSearchParams(p); if (x === "bank") n.delete("view"); else n.set("view", x); return n; }, { replace: true })} options={VIEWS} />
       </BookBar>
+      </>}
+      guide={<GuidePanel date={day.on} onDate={day.set}>
+        <GuideSection title="구분">
+          <ul className="space-y-1.5 text-xs text-muted-foreground">
+            <li>예금현황: 통장과 금고마다 전일잔액, 증가, 감소, 당일잔액.</li>
+            <li>어음현황: 남은 지급어음(얀마). 받을어음은 적는 화면이 없어요.</li>
+            <li>차입금현황: 대출마다 남은 원금과 만기.</li>
+            <li>장부와 견주기: 같은 날 회계 장부의 101 현금, 103 보통예금, 252 지급어음, 260·293 차입금 잔액과 나란히.</li>
+          </ul>
+        </GuideSection>
+      </GuidePanel>}>
+    <div className="space-y-3">
       {v && (
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
           <Tile label={v.cashSum ? "현금과 예금" : "예금"} value={won(v.total.balance)} sub={`통장 ${v.accounts.length}개${v.cash ? `, 금고 ${v.cash.length}곳` : ""}`} />
@@ -117,5 +131,6 @@ export function DepositsBoard() {
         <Note>왼쪽은 통장·현금 출납부·어음·대출 화면이 아는 잔액, 오른쪽은 같은 날 회계 장부(전표와 전기이월)의 계정 잔액이에요. 전기이월을 아직 넣지 않았거나 통장 줄을 정리하지 않았으면 차이가 나요. 차이가 있다고 어느 쪽이 틀렸다는 뜻은 아니고, 결산 전에 세무사와 맞춰 볼 곳이에요. 지점은 가리지 않고 사업자만 가려요.</Note>
       </>}
     </div>
+    </BookShell>
   );
 }

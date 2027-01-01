@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Note, Retry, Tile, Warn } from "@/components/accounting/AccParts";
 import { FilterPick } from "@/components/page/PageParts";
 import { SRC_LABEL, addDays, daysBetween, flowLink, md, missingText, outlookStart, outlookView, weekday, type FundFlow, type FundPlan as Plan } from "@/lib/funds";
-import { BOOK_KEYS, BookBar, BookTable, Money, bookExcel, bookSheet, money, printBook, useBookKeys, useBookPick, type BookCol, type RowKind } from "./frame";
+import { BOOK_KEYS, BookBar, BookShell, BookTable, GuidePanel, GuideSection, Money, bookExcel, bookSheet, money, printBook, useBookKeys, useBookPick, type BookCol, type RowKind } from "./frame";
 import { useFundOutlook, useFundPlans } from "./fund/fundData";
 import { PlanDialog } from "./fund/PlanDialog";
 import { fundError } from "./fund/parts";
@@ -33,8 +33,9 @@ export function FundPlan() {
   const [edit, setEdit] = useState<{ plan: Plan | null; day: string; dir?: "in" | "out" } | null>(null);
   const company = pick.company && pick.company !== "none" ? pick.company : undefined;
   const v = useMemo(() => (q.data ? outlookView(q.data, from, to, { company, src: src === "plan" ? ["plan"] : src === "known" ? ["promise", "vendor", "bill", "settle", "loan_interest", "loan_due"] : undefined }) : undefined), [q.data, from, to, company, src]);
+  const marks = useMemo(() => new Set(v?.days.map((d) => d.on) ?? []), [v]);
   const add = canWrite ? () => setEdit({ plan: null, day: from }) : undefined;
-  useBookKeys({ [BOOK_KEYS.newRow.keys]: add }, !edit);
+  useBookKeys({ [BOOK_KEYS.insRow.keys]: add }, !edit);
 
   const rows: Row[] | undefined = useMemo(() => v?.days.flatMap((d) => {
     const head: Row = { id: d.on, kind: how === "each" ? "group" : undefined, on: d.on, day: dayText(d.on), dir: "", item: "", title: `${d.rows.length}건${d.late ? `, 기한 지난 것 ${d.late}건` : ""}`, in: d.in, out: d.out, bal: d.balance, by: "" };
@@ -77,12 +78,26 @@ export function FundPlan() {
   };
 
   return (
-    <div className="space-y-3">
-      <BookBar pick={pick} onExcel={excel} onPrint={print} keys={canWrite ? [{ ...BOOK_KEYS.newRow, label: "계획 적기" }] : []}
-        actions={add && <Button type="button" className="h-11 rounded-xl md:h-9 md:rounded-[8px] md:text-[13px]" onClick={add}><Plus className="mr-1 h-4 w-4" />계획 적기</Button>}>
+    <BookShell
+      actions={[{ key: "new", label: "계획 적기", icon: Plus, tone: "primary", onClick: () => add?.(), disabled: !add, why: plans.isLoading ? "읽는 중이에요" : "통장·자금을 고칠 권한이 있어야 적을 수 있어요", hint: BOOK_KEYS.insRow.keys }]}
+      more={[{ key: "list", label: how === "list" ? "예상 표로 돌아가기" : "적어 둔 계획 보기 (정기자금 포함)", onClick: () => swap("how", how === "list" ? null : "list") }, { key: "daily", label: "일일자금명세 보기", onClick: () => nav(pick.link("fund")) }, { key: "due", label: "다가오는 기한 열기", onClick: () => nav("/due") }]}
+      bar={<>
+      <BookBar pick={pick} onExcel={excel} onPrint={print} keys={canWrite ? [{ ...BOOK_KEYS.insRow, label: "계획 적기" }] : []}>
         <FilterPick<How> label="보는 방법" value={how} onChange={(x) => swap("how", x === "each" ? null : x)} options={[{ value: "each", label: "날마다 펼쳐" }, { value: "sum", label: "날짜 합계" }, { value: "list", label: "적어 둔 계획" }]} />
         {how !== "list" && <FilterPick<Src> label="입력방식" value={src} onChange={(x) => swap("by", x === "all" ? null : x)} options={[{ value: "all", label: "전체" }, { value: "plan", label: "직접입력" }, { value: "known", label: "전산이 아는 것" }]} />}
       </BookBar>
+      </>}
+      guide={<GuidePanel date={from} onDate={canWrite ? (d) => setEdit({ plan: null, day: d < today ? today : d }) : undefined} marks={marks}>
+        <GuideSection title="자금계획 적는 법">
+          <ul className="space-y-1.5 text-xs text-muted-foreground">
+            <li>구분은 0 지급(나갈 돈), 1 입금(들어올 돈)이에요.</li>
+            <li>입력방식 「직접입력」은 여기서 적은 것, 나머지는 전산이 다른 화면에서 아는 것이에요(입금 약속, 거래처 결제일, 얀마 어음과 정산서, 대출 이자).</li>
+            <li>전산이 아는 것은 다시 적지 않아요. 두 번 세요.</li>
+            <li>달력의 날을 누르면 그 날짜로 계획을 적어요. 점은 돈이 움직이는 날이에요.</li>
+          </ul>
+        </GuideSection>
+      </GuidePanel>}>
+    <div className="space-y-3">
       {how !== "list" && (past
         ? <Warn>고른 기간이 이미 지났어요. 자금계획은 앞날만 보여서 오늘부터 30일({md(from)} ~ {md(to)})을 보이고 있어요. 지난 날의 실제 돈은 「일일자금명세」에서 봐요.</Warn>
         : (pick.from < today || cut) && <Note>{pick.from < today ? `오늘(${md(today)})부터 보여요. ` : ""}{cut ? `한 번에 ${MAX}일까지만 보여서 ${md(to)}까지예요.` : ""}</Note>)}
@@ -114,5 +129,6 @@ export function FundPlan() {
       )}
       {edit && <PlanDialog plan={edit.plan} day={edit.day} dir={edit.dir} today={today} companies={pick.companies} canWrite={canWrite} onClose={() => setEdit(null)} />}
     </div>
+    </BookShell>
   );
 }
