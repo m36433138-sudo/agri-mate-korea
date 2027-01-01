@@ -41,6 +41,11 @@ describe("줄과 전표 줄", () => {
     expect(out[0]).toMatchObject({ g: 1, code: "813", partner: "식당차", memo: "점심", amount: 55000 });
     expect(rowsOf([L("D", "101", 1200), L("C", "901", 1200)], chart)[0]).toMatchObject({ g: 2, code: "901" });
   });
+  it("현금 줄에 따로 적은 거래처나 적요가 있으면 접지 않는다 (접었다 저장하면 덮인다)", () => {
+    expect(rowsOf([L("D", "813", 5, { p: "식당차" }), L("C", "101", 5, { p: "직원A" })], chart).map((r) => [r.g, r.partner])).toEqual([[3, "식당차"], [4, "직원A"]]);
+    expect(rowsOf([L("D", "813", 5), L("C", "101", 5, { m: "금고" })], chart).map((r) => r.memo)).toEqual(["", "금고"]);
+    expect(rowsOf([L("D", "813", 5, { p: "식당차", m: "점심" }), L("C", "101", 5, { p: "식당차", m: "점심" })], chart)).toHaveLength(1);
+  });
   it("접지 않는 것: 줄이 셋, 금액이 다름, 현금끼리, 현금이 없음, 결산 줄", () => {
     expect(rowsOf([L("D", "813", 1), L("D", "135", 1), L("C", "101", 2)], chart).map((r) => r.g)).toEqual([3, 3, 4]);
     expect(rowsOf([L("D", "813", 2), L("C", "101", 1)], chart).map((r) => r.g)).toEqual([3, 4]);
@@ -164,6 +169,7 @@ describe("문제와 저장", () => {
     const a = V([R(3, "815", 100)]), b = { ...a, rows: [{ ...a.rows[0], id: "다른 id" }, newRow(4)] };
     expect(sheetSnap(a)).toBe(sheetSnap(b));
     expect(sheetSnap(a)).not.toBe(sheetSnap({ ...a, day: 6 }));
+    expect(sheetSnap(a)).not.toBe(sheetSnap({ ...a, memo: "전표 전체 적요만 고침" }));
   });
 });
 

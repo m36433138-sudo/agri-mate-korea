@@ -96,13 +96,15 @@ const signed = (f: Pick<FundFlow, "dir" | "amount">) => (f.dir === "in" ? f.amou
 const counts = (f: FundFlow) => !f.done && f.src !== "loan_due" && f.amount !== 0;
 /** 오늘 가진 돈: 통장 + 현금. 통장을 모르면 모름(null), 현금만 모르면 통장만 */
 export const outlookStart = (o: Pick<FundOutlook, "bal" | "cash">): number | null => (o.bal === null ? null : o.bal + (o.cash ?? 0));
+/** 자금계획을 읽을 시작일: 앞날부터 볼 때도 잔액을 이어 셈하려면 오늘부터 받아야 한다. 서버는 180일까지만 주므로 그보다 멀면 고른 날부터 받는다 */
+export const outlookFrom = (from: string, to: string, today: string): string => (from > today && daysBetween(today, to) <= 180 ? today : from);
 export type OutlookDay = { on: string; in: number; out: number; /** 그날 끝 예상 잔액. 오늘 잔액을 모르면 null */ balance: number | null; rows: FundFlow[]; /** 기한이 지났는데 아직 안 나간 것이 오늘에 얹혀 있다 */ late: number };
 export type OutlookView = { /** 사업자나 줄의 종류를 골라 잔액을 셈하지 못했다 (가진 돈은 모든 사업자의 합만 안다) */ partial: boolean; days: OutlookDay[]; in: number; out: number; start: number | null; end: number | null; /** 잔액이 가장 적은 날 (오늘보다 줄어들 때만) */ low: OutlookDay | null; maturities: FundFlow[]; planned: number; known: number };
 /**
  * 날짜마다 들어올 돈·나갈 돈·예상 잔액. 경영 현황(flowView)과 같은 규칙: 기한이 지난 나갈 돈은 오늘 나가는 것으로 치고,
  * 대출 만기 원금은 잔액에서 빼지 않고 따로 보인다. 돈이 움직이는 날만 줄이 생긴다 (everyDay 면 빈 날도).
  */
-export function outlookView(o: Pick<FundOutlook, "today" | "bal" | "cash" | "rows">, from: string, to: string, opts: { src?: FundSrc[]; company?: string; everyDay?: boolean } = {}): OutlookView {
+export function outlookView(o: Pick<FundOutlook, "today" | "bal" | "cash" | "rows"> & { from?: string }, from: string, to: string, opts: { src?: FundSrc[]; company?: string; everyDay?: boolean } = {}): OutlookView {
   const start = from < o.today ? o.today : from;
   const mine = o.rows.filter((r) => (!opts.src || opts.src.includes(r.src)) && (!opts.company || !r.company_id || r.company_id === opts.company));
   const live = mine.filter((r) => counts(r) && r.on <= to && (r.on >= start || (r.dir === "out" && start === o.today)))
@@ -111,7 +113,8 @@ export function outlookView(o: Pick<FundOutlook, "today" | "bal" | "cash" | "row
   // 오늘 잔액에서 시작한다. 조회가 오늘보다 뒤에서 시작하면 그 사이에 움직일 돈을 먼저 더해 둔다
   // 오늘 가진 돈은 모든 사업자의 통장·현금을 더한 값 하나뿐이다. 사업자를 골라 그 사업자의 줄만 더하고 빼면 맞지 않는 잔액이 되므로 모름으로 둔다
   const partial = !!opts.company || !!opts.src; // 일부 줄만 골라 보면 그 줄만으로 셈한 잔액은 틀린 값이다
-  let bal = partial ? null : outlookStart(o);
+  // 오늘부터 조회 시작일 사이의 줄을 받지 않았으면(너무 먼 앞날) 시작 잔액을 셈할 수 없다: 모름
+  let bal = partial || (start > o.today && !!o.from && o.from > o.today) ? null : outlookStart(o);
   if (bal !== null && start > o.today) bal += sum(mine.filter((r) => counts(r) && r.on < start && (r.on >= o.today || r.dir === "out")), signed);
   const first = bal;
   const add = (on: string, rows: typeof live) => {
@@ -123,7 +126,7 @@ export function outlookView(o: Pick<FundOutlook, "today" | "bal" | "cash" | "row
   else for (const d of [...new Set(live.map((r) => r.at))]) add(d, live.filter((r) => r.at === d));
   const low = first === null ? null : days.reduce<OutlookDay | null>((m, d) => (m === null || (d.balance ?? 0) < (m.balance ?? 0) ? d : m), null);
   return { partial, days, in: sum(days, (d) => d.in), out: sum(days, (d) => d.out), start: first, end: bal, low: low && first !== null && (low.balance ?? 0) < first ? low : null,
-    maturities: mine.filter((r) => r.src === "loan_due" && r.on <= to), planned: live.filter((r) => r.src === "plan").length, known: live.filter((r) => r.src !== "plan").length };
+    maturities: mine.filter((r) => r.src === "loan_due" && r.on <= to && (r.on >= start || start === o.today)), planned: live.filter((r) => r.src === "plan").length, known: live.filter((r) => r.src !== "plan").length };
 }
 /** 경리일보 아래 칸: 기준일부터 7일 안에 나갈 돈. 기한이 지났는데 안 끝난 것(late)은 「기한 지남」으로 맨 위 */
 export function weekOut(rows: FundFlow[], on: string, days = 7): { rows: FundFlow[]; total: number; lateTotal: number; inTotal: number } {

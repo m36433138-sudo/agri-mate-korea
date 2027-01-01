@@ -4,7 +4,7 @@ import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Note, Retry, Tile, Warn } from "@/components/accounting/AccParts";
 import { FilterPick } from "@/components/page/PageParts";
-import { SRC_LABEL, addDays, daysBetween, flowLink, md, missingText, outlookStart, outlookView, weekday, type FundFlow, type FundPlan as Plan } from "@/lib/funds";
+import { SRC_LABEL, addDays, daysBetween, flowLink, md, missingText, outlookFrom, outlookStart, outlookView, weekday, type FundFlow, type FundPlan as Plan } from "@/lib/funds";
 import { BOOK_KEYS, BookBar, BookShell, BookTable, GuidePanel, GuideSection, Money, bookExcel, bookSheet, money, printBook, useBookKeys, useBookPick, type BookCol, type RowKind } from "./frame";
 import { useFundOutlook, useFundPlans } from "./fund/fundData";
 import { PlanDialog } from "./fund/PlanDialog";
@@ -28,7 +28,7 @@ export function FundPlan() {
   const how = (["each", "sum", "list"].includes(params.get("how") ?? "") ? params.get("how") : "each") as How, src = (["plan", "known"].includes(params.get("by") ?? "") ? params.get("by") : "all") as Src;
   const swap = (k: string, v: string | null) => setParams((p) => { const n = new URLSearchParams(p); if (v === null) n.delete(k); else n.set(k, v); return n; }, { replace: true });
   const past = pick.to < today, from = pick.from < today ? today : pick.from, to = past ? addDays(today, 30) : daysBetween(from, pick.to) > MAX ? addDays(from, MAX) : pick.to, cut = !past && to !== pick.to;
-  const q = useFundOutlook(from, to), plans = useFundPlans();
+  const q = useFundOutlook(outlookFrom(from, to, today), to), plans = useFundPlans();
   const canWrite = !!plans.data?.can_write;
   const [edit, setEdit] = useState<{ plan: Plan | null; day: string; dir?: "in" | "out" } | null>(null);
   const company = pick.company && pick.company !== "none" ? pick.company : undefined;
@@ -125,10 +125,10 @@ export function FundPlan() {
         <>
           {v && (
             <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-              <Tile label={from === today ? "오늘 가진 돈" : `${md(from)} 시작 예상`} value={won(v.start)} sub={v.partial ? "골라 보는 중이라 셈하지 않아요" : q.data?.bal === null ? "통장을 못 봐서 몰라요" : q.data?.cash === null ? "통장만 (현금 출납부를 안 써요)" : "통장 + 현금"} />
+              <Tile label={from === today ? "오늘 가진 돈" : `${md(from)} 시작 예상`} value={won(v.start)} sub={v.partial ? "골라 보는 중이라 셈하지 않아요" : q.data?.bal === null ? "통장을 못 봐서 몰라요" : v.start === null ? "너무 먼 앞날이라 셈하지 않아요" : q.data?.cash === null ? "통장만 (현금 출납부를 안 써요)" : "통장 + 현금"} />
               <Tile label="들어올 돈 (예상)" value={won(v.in)} sub={`${v.days.filter((d) => d.in > 0).length}일`} valueTone="text-sky-700 dark:text-sky-300" />
               <Tile label="나갈 돈 (예상)" value={won(v.out)} sub={`직접 적은 것 ${v.planned}건, 전산이 아는 것 ${v.known}건`} valueTone="text-rose-600 dark:text-rose-400" />
-              <Tile label={`${md(to)} 예상 잔액`} value={won(v.end)} sub={v.low ? `가장 적은 날 ${md(v.low.on)} ${won(v.low.balance)}` : v.partial ? "전체로 보면 나와요" : v.end === null ? "오늘 잔액을 몰라요" : "기간 안에 줄지 않아요"} valueTone={v.end !== null && v.end < 0 ? "text-rose-600 dark:text-rose-400" : undefined} />
+              <Tile label={`${md(to)} 예상 잔액`} value={won(v.end)} sub={v.low ? `가장 적은 날 ${md(v.low.on)} ${won(v.low.balance)}` : v.partial ? "전체로 보면 나와요" : v.end === null ? "시작 잔액을 몰라요" : "기간 안에 줄지 않아요"} valueTone={v.end !== null && v.end < 0 ? "text-rose-600 dark:text-rose-400" : undefined} />
             </div>
           )}
           {v?.low && (v.low.balance ?? 0) < 0 && <Warn>{dayText(v.low.on)}쯤 가진 돈이 모자랄 수 있어요. 예상 잔액 {won(v.low.balance)}. 적혀 있는 것만 셈한 예상이니 들어올 돈을 더 적거나 나갈 날을 미룰 수 있는지 봐 주세요.</Warn>}
