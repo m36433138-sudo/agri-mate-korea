@@ -39,17 +39,17 @@ export function FundPlan() {
 
   const rows: Row[] | undefined = useMemo(() => v?.days.flatMap((d) => {
     const head: Row = { id: d.on, kind: how === "each" ? "group" : undefined, on: d.on, day: dayText(d.on), dir: "", item: "", title: `${d.rows.length}건${d.late ? `, 기한 지난 것 ${d.late}건` : ""}`, in: d.in, out: d.out, bal: d.balance, by: "" };
-    return how === "sum" ? [head] : [head, ...d.rows.map((r, i): Row => ({ id: `${d.on}|${i}`, on: r.on, day: r.on < d.on ? `${md(r.on)} 기한` : "", dir: r.dir === "in" ? "입금" : "지급", item: r.grp ?? (r.src === "plan" ? "" : SRC_LABEL[r.src]), title: r.title, in: r.dir === "in" ? r.amount : null, out: r.dir === "out" ? r.amount : null, bal: null, by: r.src === "plan" ? "직접입력" : SRC_LABEL[r.src], flow: r, late: r.on < d.on }))];
+    return how === "sum" ? [head] : [head, ...d.rows.map((r, i): Row => ({ id: `${d.on}|${i}`, on: r.on, day: r.on < d.on ? md(r.on) : "", dir: r.dir === "in" ? "입금" : "지급", item: r.grp ?? (r.src === "plan" ? "" : SRC_LABEL[r.src]), title: r.title, in: r.dir === "in" ? r.amount : null, out: r.dir === "out" ? r.amount : null, bal: null, by: r.src === "plan" ? "직접입력" : "전산", flow: r, late: r.on < d.on }))];
   }), [v, how]);
   const cols: BookCol<Row>[] = useMemo(() => [
-    { key: "day", head: "일자", width: "6.5rem", value: (r) => r.day, cell: (r) => (r.late ? <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">{r.day} 지남</span> : r.day), card: "sub" },
-    { key: "dir", head: "구분", width: "3.5rem", value: (r) => r.dir, card: "sub" },
-    { key: "item", head: "자금항목", width: "8rem", value: (r) => r.item, card: "sub" },
+    { key: "day", head: "일자", width: "5.5rem", value: (r) => r.day, cell: (r) => (r.late ? <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">{r.day} 지남</span> : r.day), card: "sub" },
+    { key: "dir", head: "구분", width: "3rem", value: (r) => r.dir, card: "sub" },
+    { key: "item", head: "자금항목", width: "6.5rem", value: (r) => r.item, card: "sub" },
     { key: "title", head: "적요", grow: true, value: (r) => r.title },
-    { key: "in", head: "들어올 돈", num: true, width: "9rem", value: (r) => r.in, foot: v?.in ?? null, card: "value" },
-    { key: "out", head: "나갈 돈", num: true, width: "9rem", value: (r) => r.out, foot: v?.out ?? null, card: "value" },
-    { key: "bal", head: "예상 잔액", num: true, width: "9.5rem", value: (r) => (r.flow ? null : r.bal === null ? "모름" : r.bal), cell: (r) => (r.flow ? null : <Money v={r.bal} unknown="모름" zero="0" tone="minus" />), foot: v ? (v.end === null ? "모름" : v.end) : null, card: "main" },
-    { key: "by", head: "입력방식", width: "6.5rem", value: (r) => r.by, cell: (r) => (r.by === "직접입력" ? <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">직접입력</span> : <span className="text-muted-foreground">{r.by}</span>), card: "sub" },
+    { key: "in", head: "들어올 돈", num: true, width: "7rem", value: (r) => r.in, foot: v?.in ?? null, card: "value" },
+    { key: "out", head: "나갈 돈", num: true, width: "7rem", value: (r) => r.out, foot: v?.out ?? null, card: "value" },
+    { key: "bal", head: "예상 잔액", num: true, width: "8rem", value: (r) => (r.flow ? null : r.bal === null ? "모름" : r.bal), cell: (r) => (r.flow ? null : <Money v={r.bal} unknown="모름" zero="0" tone="minus" />), foot: v ? (v.end === null ? "모름" : v.end) : null, card: "main" },
+    { key: "by", head: "입력방식", width: "5rem", value: (r) => r.by, cell: (r) => (r.by === "직접입력" ? <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">직접입력</span> : <span className="text-muted-foreground">{r.by}</span>), card: "sub" },
   ], [v]);
 
   const list = plans.data?.rows;
@@ -71,6 +71,19 @@ export function FundPlan() {
   const can = how === "list" ? !!list?.length : !!rows?.length;
   const excel = can ? () => bookExcel(`자금계획_${from}_${to}`, how === "list" ? [bookSheet("적어 둔 계획", { cols: planCols, rows: list ?? [] }, { ...top, title: "적어 둔 자금계획" })] : [bookSheet("자금계획", { cols, rows: rows ?? [], kind, indent }, top)]) : undefined;
   const print = can ? () => void (how === "list" ? printBook({ ...top, title: "적어 둔 자금계획", period: "", cols: planCols, rows: list ?? [] }) : printBook({ ...top, sub: src === "plan" ? "직접 적은 계획만" : src === "known" ? "전산이 아는 것만" : undefined, notes, cols, rows: rows ?? [], kind, indent })) : undefined;
+  // 휴대폰 카드: 날짜 줄은 날짜와 그날 끝 예상 잔액, 그 아래 줄은 무슨 돈인지와 금액 (들어올 돈은 푸르게, 나갈 돈은 붉게)
+  const card = (r: Row) => (r.flow ? (
+    <>
+      <span className="min-w-0 flex-1 pl-3"><span className="block truncate text-xs text-muted-foreground">{[r.late ? `${r.day} 기한 지남` : "", r.dir, r.item, r.by].filter(Boolean).join(" · ")}</span><span className="block font-medium [overflow-wrap:anywhere]">{r.title}</span></span>
+      <span className={r.in ? "shrink-0 font-semibold tabular-nums text-sky-700 dark:text-sky-300" : "shrink-0 font-semibold tabular-nums text-rose-600 dark:text-rose-400"}>{r.in ? "+" : "−"}{money(r.in ?? r.out)}</span>
+    </>
+  ) : (
+    <>
+      <span className="min-w-0 flex-1"><span className="block font-bold">{r.day} <span className="text-sm font-semibold text-muted-foreground">{r.title}</span></span>
+        <span className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">{!!r.in && <span>들어올 돈 <span className="font-medium text-foreground tabular-nums">{money(r.in)}</span></span>}{!!r.out && <span>나갈 돈 <span className="font-medium text-foreground tabular-nums">{money(r.out)}</span></span>}</span></span>
+      <span className="shrink-0 text-right font-bold"><span className="block text-[11px] font-normal text-muted-foreground">예상 잔액</span><Money v={r.bal} unknown="모름" zero="0" tone="minus" /></span>
+    </>
+  ));
   const open = (r: Row) => {
     if (!r.flow) { swap("how", how === "sum" ? null : "sum"); return; }
     if (r.flow.src === "plan") { const p = list?.find((x) => x.id === r.flow!.id); if (p) setEdit({ plan: p, day: p.on }); return; }
@@ -122,7 +135,7 @@ export function FundPlan() {
           {v && v.maturities.length > 0 && <Note>대출 만기가 있어요: {v.maturities.map((m) => `${m.title} ${md(m.on)} ${money(m.amount)}원`).join(", ")}. 대개 연장하므로 예상 잔액에서 빼지 않았어요. 갚을 것이면 「계획 적기」로 나갈 돈에 적어 주세요.</Note>}
           {missing && <Note>{missing}</Note>}
           <BookTable<Row> label="자금계획" cols={cols} rows={rows} rowKey={(r) => r.id} kind={kind} indent={indent} loading={q.isLoading} fetching={q.isFetching} error={q.error as Error | null} onRetry={() => void q.refetch()}
-            canOpen={(r) => !!r.flow || how === "sum" || r.kind === "group"} onOpen={open} footLabel="기간 합계와 끝 예상 잔액"
+            canOpen={(r) => !!r.flow || how === "sum" || r.kind === "group"} onOpen={open} footLabel="기간 합계와 끝 예상 잔액" renderCard={card}
             empty={`이 기간에는 들어오거나 나가기로 적힌 돈이 없어요.${canWrite ? " 「계획 적기」로 적어 보세요." : ""}`} />
           <Note>예상이에요. 오늘 가진 돈에서 적혀 있는 약속·기한·계획만 더하고 빼요. 기한이 지났는데 아직 안 나간 돈은 오늘 나가는 것으로 쳐요. 월급과 세금은 금액을 전산이 넣지 않으니 필요하면 직접 적어 주세요.</Note>
         </>

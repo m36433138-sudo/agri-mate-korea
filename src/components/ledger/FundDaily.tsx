@@ -52,27 +52,27 @@ export function FundDaily() {
     }
     if (want("loan") && v.loans) {
       out.push({ id: "g-loan", kind: "group", sec: "loan", name: "차입금 (대출, 남은 원금)", prev: null, in: null, out: null, bal: null, note: "" });
-      for (const l of v.loans) out.push({ id: `l-${l.id}`, sec: "loan", name: l.name, prev: null, in: null, out: null, bal: l.bal, note: l.maturity ? `만기 ${l.maturity.slice(2).replace(/-/g, ".")}` : "", to: `/bank?tab=loan&loan=${l.id}` });
+      for (const l of v.loans) out.push({ id: `l-${l.id}`, sec: "loan", name: l.name, prev: null, in: null, out: null, bal: l.bal, note: l.maturity ? `만기 ${l.maturity.slice(2, 7).replace("-", ".")}` : "", to: `/bank?tab=loan&loan=${l.id}` });
       out.push({ id: "s-loan", kind: "sub", sec: "loan", name: `차입금 계 (${v.loans.length}건)`, prev: null, in: null, out: null, bal: v.loanSum, note: "" });
     }
     return out;
   }, [v, item]);
   const cols: BookCol<Row>[] = useMemo(() => [
     { key: "name", head: "자금항목과 계좌", grow: true, value: (r) => r.name },
-    { key: "prev", head: "전일잔액", num: true, width: "9rem", value: (r) => r.prev, card: "value" },
-    { key: "in", head: "당일증가", num: true, width: "8.5rem", value: (r) => r.in, card: "value" },
-    { key: "out", head: "당일감소", num: true, width: "8.5rem", value: (r) => r.out, card: "value" },
-    { key: "bal", head: "당일잔액", num: true, width: "9.5rem", value: (r) => (r.unknown ? "모름" : r.bal), cell: (r) => (r.kind === "group" ? null : <Money v={r.bal} unknown={r.unknown ? "모름" : ""} tone="minus" />), card: "main" },
-    { key: "note", head: "비고", width: "8rem", value: (r) => r.note, card: "sub" },
+    { key: "prev", head: "전일잔액", num: true, width: "8rem", value: (r) => r.prev, card: "value" },
+    { key: "in", head: "당일증가", num: true, width: "7rem", value: (r) => r.in, card: "value" },
+    { key: "out", head: "당일감소", num: true, width: "7rem", value: (r) => r.out, card: "value" },
+    { key: "bal", head: "당일잔액", num: true, width: "8rem", value: (r) => (r.unknown ? "모름" : r.bal), cell: (r) => (r.kind === "group" ? null : <Money v={r.bal} unknown={r.unknown ? "모름" : ""} tone="minus" />), card: "main" },
+    { key: "note", head: "비고", width: "7.5rem", value: (r) => r.note, card: "sub" },
   ], []);
 
   const moveCols: BookCol<FundMove & { i: number }>[] = useMemo(() => [
     { key: "at", head: "시각", width: "4rem", value: (m) => moveTime(m.at), card: "sub" },
-    { key: "account", head: "통장·현금", width: "9rem", value: (m) => m.account, card: "sub" },
-    { key: "party", head: "거래처(상대)", width: "11rem", value: (m) => m.party ?? "", card: "title" },
+    { key: "account", head: "통장·현금", width: "7rem", value: (m) => m.account, card: "sub" },
+    { key: "party", head: "거래처(상대)", width: "9rem", value: (m) => m.party ?? "", card: "title" },
     { key: "memo", head: "적요", grow: true, value: (m) => m.memo ?? "", cell: (m) => <>{m.memo}{m.src === "bank" && !m.sorted && <span className="ml-2 rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">정리 전</span>}</>, card: "sub" },
-    { key: "in", head: "입금", num: true, value: (m) => (m.dir === "in" ? m.amount : null), foot: v?.moveIn ?? null, card: "value" },
-    { key: "out", head: "출금", num: true, value: (m) => (m.dir === "out" ? m.amount : null), foot: v?.moveOut ?? null, card: "value" },
+    { key: "in", head: "입금", num: true, width: "7.5rem", value: (m) => (m.dir === "in" ? m.amount : null), foot: v?.moveIn ?? null, card: "value" },
+    { key: "out", head: "출금", num: true, width: "7.5rem", value: (m) => (m.dir === "out" ? m.amount : null), foot: v?.moveOut ?? null, card: "value" },
   ], [v]);
   const sums = useMemo(() => (v ? moveSummary(v.moves) : []), [v]);
   const sumCols: BookCol<MoveSum>[] = useMemo(() => [

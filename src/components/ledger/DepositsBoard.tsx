@@ -33,14 +33,14 @@ export function DepositsBoard() {
     ...v.accounts.map((a, i): BankRow => ({ id: a.id, code: String(i + 1).padStart(3, "0"), name: `${a.name}${a.bank ? ` (${a.bank})` : ""}`, no: a.masked ?? "", prev: a.prev, in: a.in, out: a.out, bal: a.bal, unknown: a.bal === null, note: a.last_on ? `${md(a.last_on)} 거래까지` : "거래 없음", to: "/bank?tab=tx" })),
   ], [v]);
   const bankCols: BookCol<BankRow>[] = useMemo(() => [
-    { key: "code", head: "Code", width: "4.5rem", value: (r) => r.code, card: "hide" },
+    { key: "code", head: "Code", width: "3.5rem", value: (r) => r.code, card: "hide" },
     { key: "name", head: "계좌명", grow: true, value: (r) => r.name },
-    { key: "no", head: "계좌번호", width: "10rem", value: (r) => r.no, card: "sub" },
-    { key: "prev", head: "전일잔액", num: true, width: "9rem", value: (r) => r.prev, foot: v?.total.prev ?? null, card: "value" },
-    { key: "in", head: "증가", num: true, value: (r) => r.in, foot: v?.total.in ?? null, card: "value" },
-    { key: "out", head: "감소", num: true, value: (r) => r.out, foot: v?.total.out ?? null, card: "value" },
-    { key: "bal", head: "당일잔액", num: true, width: "9.5rem", value: (r) => (r.unknown ? "모름" : r.bal), cell: (r) => <Money v={r.bal} unknown="모름" tone="minus" />, foot: v?.total.balance ?? null, card: "main" },
-    { key: "note", head: "비고", width: "8rem", value: (r) => r.note, card: "sub" },
+    { key: "no", head: "계좌번호", width: "9rem", value: (r) => r.no, card: "sub" },
+    { key: "prev", head: "전일잔액", num: true, width: "8rem", value: (r) => r.prev, foot: v?.total.prev ?? null, card: "value" },
+    { key: "in", head: "증가", num: true, width: "7rem", value: (r) => r.in, foot: v?.total.in ?? null, card: "value" },
+    { key: "out", head: "감소", num: true, width: "7rem", value: (r) => r.out, foot: v?.total.out ?? null, card: "value" },
+    { key: "bal", head: "당일잔액", num: true, width: "8rem", value: (r) => (r.unknown ? "모름" : r.bal), cell: (r) => <Money v={r.bal} unknown="모름" tone="minus" />, foot: v?.total.balance ?? null, card: "main" },
+    { key: "note", head: "비고", width: "7rem", value: (r) => r.note, card: "sub" },
   ], [v]);
   const bills: LeftRow[] | undefined = useMemo(() => v?.bills?.map((b) => ({ id: b.id, name: `얀마 ${b.branch}`, due: b.due_on ?? "", bal: b.left, note: b.late ? "만기 지남" : b.due_on ? `${Math.round((Date.parse(b.due_on) - Date.parse(day.on)) / 86_400_000)}일 남음` : "만기 모름", to: "/purchases?tab=settle" })), [v, day.on]);
   const loans: LeftRow[] | undefined = useMemo(() => v?.loans?.map((l) => ({ id: l.id, name: l.name, due: l.maturity ?? "", bal: l.bal, note: l.maturity ? (l.maturity < day.on ? "만기 지남" : `${Math.round((Date.parse(l.maturity) - Date.parse(day.on)) / 86_400_000)}일 남음`) : "", to: `/bank?tab=loan&loan=${l.id}` })), [v, day.on]);
@@ -62,18 +62,18 @@ export function DepositsBoard() {
       { code: "105", name: "정기예금", ours: null, none: true, ledger: of("105", true), hint: "적는 화면 없음" },
       { code: "110", name: "받을어음", ours: null, none: true, ledger: of("110", true), hint: "적는 화면 없음" },
       { code: "252", name: "지급어음", ours: v.billSum, ledger: of("252", false), hint: "얀마 어음" },
-      { code: "260", name: "단기차입금", ours: null, none: true, ledger: of("260", false), hint: "아래 차입금 합계와 견줘요" },
-      { code: "293", name: "장기차입금", ours: null, none: true, ledger: of("293", false), hint: "아래 차입금 합계와 견줘요" },
+      { code: "260", name: "단기차입금", ours: null, none: true, ledger: of("260", false), hint: "합계 줄 참고" },
+      { code: "293", name: "장기차입금", ours: null, none: true, ledger: of("293", false), hint: "합계 줄 참고" },
       { code: "", name: "차입금 합계 (260 + 293)", ours: v.loanSum, ledger: of("260", false) + of("293", false), hint: "대출" },
     ];
   }, [v, chart, bal.data]);
   const bookCols: BookCol<BookRow>[] = useMemo(() => [
     { key: "code", head: "번호", width: "4.5rem", value: (r) => r.code, card: "sub" },
     { key: "name", head: "계정과목", grow: true, value: (r) => r.name },
-    { key: "ours", head: "자금 화면의 잔액", num: true, width: "10.5rem", value: (r) => (r.none ? "" : r.ours === null ? "모름" : r.ours), cell: (r) => (r.none ? <span className="text-muted-foreground">-</span> : <Money v={r.ours} unknown="모름" zero="0" />), card: "value" },
-    { key: "ledger", head: "장부(전표) 잔액", num: true, width: "10.5rem", value: (r) => r.ledger, cell: (r) => <Money v={r.ledger} zero="0" tone="minus" />, card: "value" },
-    { key: "diff", head: "차이", num: true, width: "9.5rem", value: (r) => (r.none || r.ours === null || r.ledger === null ? null : r.ours - r.ledger), cell: (r) => (r.none || r.ours === null || r.ledger === null ? null : <Money v={r.ours - r.ledger} tone="minus" />), card: "main" },
-    { key: "hint", head: "어디 기록", width: "11rem", value: (r) => r.hint, card: "sub" },
+    { key: "ours", head: "자금 화면의 잔액", num: true, width: "9rem", value: (r) => (r.none ? "" : r.ours === null ? "모름" : r.ours), cell: (r) => (r.none ? <span className="text-muted-foreground">-</span> : <Money v={r.ours} unknown="모름" zero="0" />), card: "value" },
+    { key: "ledger", head: "장부(전표) 잔액", num: true, width: "9rem", value: (r) => r.ledger, cell: (r) => <Money v={r.ledger} zero="0" tone="minus" />, card: "value" },
+    { key: "diff", head: "차이", num: true, width: "8.5rem", value: (r) => (r.none || r.ours === null || r.ledger === null ? null : r.ours - r.ledger), cell: (r) => (r.none || r.ours === null || r.ledger === null ? null : <Money v={r.ours - r.ledger} tone="minus" />), card: "main" },
+    { key: "hint", head: "어디 기록", width: "7.5rem", value: (r) => r.hint, card: "sub" },
   ], []);
 
   const when = `${day.on.replace(/-/g, ".")} (${weekday(day.on)}) 현재`, top = { company: pick.companyName, period: when };
