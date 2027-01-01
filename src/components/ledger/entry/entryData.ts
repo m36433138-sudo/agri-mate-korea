@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { GL_KEY } from "@/components/books/booksData";
 import { callRpc, isHint } from "@/lib/callRpc";
-import { BOOK_HINTS, type ManualList, type ManualVoucher } from "@/lib/ledgerBooks";
+import { BOOK_HINTS, type BulkAct, type BulkResult, type ManualList, type ManualVoucher, type PartnerCard } from "@/lib/ledgerBooks";
 import { isClosedError } from "@/lib/monthClose";
 import { isOffline } from "@/lib/saveKey";
 import { readTemplates, TEMPLATE_KEY, type Template } from "@/lib/voucherEntry";
@@ -53,3 +53,36 @@ export async function findManual(id: string): Promise<ManualVoucher | null> {
   const list = await callRpc<ManualList>("gl_manual_list", { p: { id } });
   return list.rows.find((v) => v.id === id) ?? null;
 }
+
+/** 함수가 아직 없는 DB (0166 을 넣기 전): 하나짜리 함수로 돌아간다 */
+const missing = (e: unknown) => e instanceof Error && (/PGRST202|42883/.test((e as { code?: string }).code ?? "") || /could not find the function|does not exist/i.test(e.message));
+/**
+ * 고른 전표 여러 장을 한꺼번에: 옮기기·베끼기·지우기·승인 올리기·승인 (gl_manual_bulk, 한 거래). 못 한 것은 까닭과 함께 돌려받는다.
+ * 0166 이 없는 DB 에서는 한 장씩 한다 (옮기기·베끼기·지우기·올리기만).
+ */
+export async function bulkManual(act: BulkAct, list: ManualVoucher[], d?: string): Promise<BulkResult> {
+  try { return await callRpc<BulkResult>("gl_manual_bulk", { p: { ids: list.map((v) => v.id), act, ...(d ? { d } : {}) } }); }
+  catch (e) { if (!missing(e)) throw e; }
+  const out: BulkResult = { done: 0, skipped: [], news: [] };
+  for (const v of list) {
+    try {
+      const base = { d: v.d, company_id: v.company_id, branch: v.branch, memo: v.memo, lines: v.lines };
+      if (act === "delete") await callRpc("gl_manual_delete", { p: { id: v.id, rev: v.rev } });
+      else if (act === "copy") out.news.push((await callRpc<ManualVoucher>("gl_manual_save", { p: { ...base, d: d ?? v.d, submit: false } })).id);
+      else if (act === "move") await callRpc("gl_manual_save", { p: { ...base, id: v.id, rev: v.rev, d: d ?? v.d, submit: v.status === "waiting" } });
+      else if (act === "submit") await callRpc("gl_manual_save", { p: { ...base, id: v.id, rev: v.rev, submit: true } });
+      else await callRpc("gl_manual_decide", { p: { id: v.id, rev: v.rev, act: "approve", reason: null } });
+      out.done++;
+    } catch (e) { out.skipped.push({ id: v.id, why: errorText(e) }); if (isOffline(e)) break; }
+  }
+  return out;
+}
+/** 거래처의 지난 분개·잔액 (자동분개 추천, 가이드 칸). 함수가 없거나 거절되면 null */
+export const partnerCard = (name: string, company?: string) => callRpc<PartnerCard>("gl_partner_card", { p: { name, ...(company ? { company } : {}) } }).catch(() => null);
+/** 저절로 저장할 때의 방식 (이 기기) */
+const AUTO = "books.entry.auto";
+export const loadAuto = (): "draft" | "submit" | "approve" => { try { const v = localStorage.getItem(AUTO); return v === "draft" || v === "approve" ? v : "submit"; } catch { return "submit"; } };
+export const keepAuto = (v: string) => { try { localStorage.setItem(AUTO, v); } catch { /* 저장이 막혀도 그대로 */ } };
+const SHOW_AUTO = "books.entry.showAuto";
+export const loadShowAuto = () => { try { return localStorage.getItem(SHOW_AUTO) === "1"; } catch { return false; } };
+export const keepShowAuto = (on: boolean) => { try { localStorage.setItem(SHOW_AUTO, on ? "1" : "0"); } catch { /* 그대로 */ } };
