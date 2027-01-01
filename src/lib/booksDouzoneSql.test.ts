@@ -347,7 +347,8 @@ describe.skipIf(!hasFullDb)("회계 장부 보완 (0166)", () => {
     expect(f.accounts).toMatchObject([{ id: BANK, name: "장흥 통장", bank: "은행가", masked: "***-**-1234", company: "법인가(주)", prev: 1_300_000, in: 50_000, out: 720_000, bal: 630_000, last_on: day, gaps: 0 }]);
     expect([f.accounts[0].bal, f.accounts[0].in, f.accounts[0].out]).toEqual([b.balance, b.day_in, b.day_out]);
     expect(f.accounts[0].prev! + f.accounts[0].in - f.accounts[0].out).toBe(f.accounts[0].bal);
-    expect(f.cash).toEqual([{ branch: "장흥", prev: 50_000, in: 0, out: 3_000, bal: 47_000 }, { branch: "강진", prev: 0, in: 0, out: 0, bal: 0 }]);
+    // 현금 출납부를 안 쓰는 강진은 0 이 아니라 줄이 없다
+    expect(f.cash).toEqual([{ branch: "장흥", prev: 50_000, in: 0, out: 3_000, bal: 47_000 }]);
     expect(f.bills).toEqual([{ id: uid(85), branch: "장흥", due_on: plus(20), left: 900_000, late: false }]);
     expect(f.loans).toMatchObject([{ id: uid(84), name: "운전자금 1", bal: 5_000_000, maturity: plus(300) }]);
     expect(f.moves.map((m) => [m.src, m.dir, m.amount, m.party])).toEqual([["bank", "in", 50_000, "고객다"], ["bank", "out", 20_000, "부품상사바"], ["bank", "out", 700_000, "직원A"], ["cash", "out", 3_000, null]]);
@@ -382,7 +383,8 @@ describe.skipIf(!hasFullDb)("회계 장부 보완 (0166)", () => {
     expect(o).toMatchObject({ from: plus(0), to: plus(30), today: plus(0), bal: 630_000, cash: 47_000, missing: [] });
     const plans = o.rows.filter((r) => r.src === "plan");
     expect(plans.map((r) => [r.title, r.dir, r.amount]).sort()).toEqual([["밀린 것", "out", 9_000], ["임대 수입", "in", 70_000], ["임대료", "out", 500_000]].sort());
-    expect(plans.find((r) => r.title === "밀린 것")?.on).toBe(plus(-5));
+    expect(plans.find((r) => r.title === "밀린 것")).toMatchObject({ on: plus(-5), late: true });
+    expect(plans.filter((r) => r.late).map((r) => r.title)).toEqual(["밀린 것"]);
     expect(plans.find((r) => r.title === "임대 수입")!.on >= plus(0)).toBe(true);
     expect(o.rows.filter((r) => r.src === "bill")).toMatchObject([{ on: plus(20), dir: "out", amount: 900_000, done: false, id: null }]);
     expect(o.rows.filter((r) => r.src === "loan_interest").length).toBeGreaterThanOrEqual(0);
@@ -401,7 +403,15 @@ describe.skipIf(!hasFullDb)("회계 장부 보완 (0166)", () => {
     expect(o2.rows.filter((r) => r.src === "plan").map((r) => r.title)).toEqual(["임대료"]);
     // 일일자금명세의 앞으로 7일은 같은 줄
     const f = await call<FundDaily>(ADMIN, "fund_daily", plus(0));
-    expect(f.next7.filter((r) => r.src === "plan")).toMatchObject([{ title: "임대료", on: plus(3), amount: 500_000 }]);
+    expect(f.next7.filter((r) => r.src === "plan")).toMatchObject([{ title: "임대료", on: plus(3), amount: 500_000, late: false, url: null }]);
+    // 기준일(오늘) 것과 기한 지난 것도 앞으로 7일에 든다: 지난 것은 late
+    const today = await call<FundPlan>(CLERK, "fund_plan_save", { on: plus(0), dir: "out", amount: 1_000, title: "오늘 낼 것" });
+    const past = await call<FundPlan>(CLERK, "fund_plan_save", { on: plus(-6), dir: "out", amount: 2_000, title: "지난 것" });
+    const n7 = (await call<FundDaily>(ADMIN, "fund_daily", plus(0))).next7;
+    expect(n7.filter((r) => r.src === "plan").map((r) => [r.title, r.on, r.late])).toEqual([["지난 것", plus(-6), true], ["오늘 낼 것", plus(0), false], ["임대료", plus(3), false]]);
+    await call(CLERK, "fund_plan_save", { ...past, done: true });
+    expect((await call<FundDaily>(ADMIN, "fund_daily", plus(0))).next7.some((r) => r.title === "지난 것")).toBe(false);
+    for (const x of [today, past]) await db.q("DELETE FROM fund_plans WHERE id = $1", [x.id]);
     // 어음은 세무 권한이 있을 때만, 통장 권한만 있는 사람에게는 금액이 가지 않는다
     await db.q("DELETE FROM employee_permissions WHERE employee_id = $1 AND permission_key = 'view_accounting'", [STAFF]);
     const s = await call<FundOutlook>(STAFF, "fund_outlook", plus(0), plus(30));

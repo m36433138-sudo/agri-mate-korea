@@ -38,7 +38,7 @@ export type BookTableProps<Row> = BookRows<Row> & {
    */
   select?: RowSelect<Row>;
   /** 커서 줄이 바뀔 때 (누르거나 ↑↓). 아래 분개 칸이 따라가게 할 때 쓴다: onCursor={(r) => setAt(r?.id ?? null)} */
-  onCursor?: (row: Row | null) => void;
+  onCursor?: (row: NoInfer<Row> | null) => void;
   /** 휴대폰 카드를 직접 그릴 때 */
   renderCard?: (row: Row) => ReactNode;
   className?: string;
@@ -70,7 +70,7 @@ const alignOf = <Row,>(c: BookCol<Row>) => (c.align ?? (c.num ? "right" : "left"
 const INDENT = ["", "pl-7", "pl-11", "pl-[3.75rem]"], CARD_INDENT = ["", "pl-3", "pl-6", "pl-9"];
 
 /**
- * 촘촘한 장부 표. 넓은 화면은 머리글과 합계줄이 붙어 있는 표(줄 높이 36px), 휴대폰은 같은 열 정의로 카드 목록.
+ * 촘촘한 장부 표. 넓은 화면은 머리글과 합계줄이 붙어 있는 표(줄 높이 32px), 휴대폰은 같은 열 정의로 카드 목록.
  * 표를 누르거나 Tab 으로 들어온 뒤 ↑↓(Home·End·PageUp·PageDown)로 줄을 옮기고 Enter 로 연다.
  */
 export function BookTable<Row>(p: BookTableProps<Row>) {
@@ -97,7 +97,7 @@ export function BookTable<Row>(p: BookTableProps<Row>) {
   useEffect(() => { if (at >= 0) box.current?.querySelector(`[data-row="${at}"]`)?.scrollIntoView?.({ block: "nearest" }); }, [at]);
   const onKey = (e: KeyboardEvent) => {
     if (!list.length || e.ctrlKey || e.metaKey || e.altKey) return;
-    const page = Math.max(1, Math.floor((box.current?.clientHeight ?? 360) / 36) - 2);
+    const page = Math.max(1, Math.floor((box.current?.clientHeight ?? 360) / 32) - 2);
     const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: list.length - 1, PageDown: at + page, PageUp: at - page }[e.key];
     if (to !== undefined) { e.preventDefault(); setAt(Math.min(list.length - 1, Math.max(0, to))); }
     else if (e.key === "Enter" && at >= 0 && opens(list[at])) { e.preventDefault(); onOpen!(list[at]); }
@@ -151,7 +151,7 @@ export function BookTable<Row>(p: BookTableProps<Row>) {
     );
   }
 
-  const cell = "h-9 border-b px-2.5 align-middle";
+  const cell = "h-8 border-b px-2.5 align-middle";
   // 머리글 아래는 진한 줄, 소계는 옅은 노랑, 합계와 고른 줄은 옅은 파랑 (붙어 있는 합계줄은 비치지 않게 card 색과 섞는다)
   const tone = (k: RowKind) => (k === "group" ? "bg-muted/50 font-bold" : k === "sub" ? "bg-amber-400/15 font-semibold" : k === "total" ? "bg-primary/[0.08] font-bold" : "");
   const BOX = "2.25rem", boxCell = "w-9 px-0 text-center";
@@ -164,7 +164,7 @@ export function BookTable<Row>(p: BookTableProps<Row>) {
             <colgroup>{select && <col style={{ width: BOX }} />}{cols.map((c) => <col key={c.key} style={c.grow ? undefined : { width: colWidth(c) }} />)}</colgroup>
             <thead className="sticky top-0 z-10 bg-muted text-xs text-foreground/75">
               {groups && <tr>{select && <th rowSpan={2} className={cn("border-b-2 border-foreground/30", boxCell)}><Box on={able.length > 0 && onCount === able.length} some={onCount > 0} label="보이는 줄 모두 고르기" onChange={toggleAll} /></th>}{groups.map((g, i) => <th key={i} colSpan={g.span} scope="colgroup" className={cn("h-7 border-b px-2.5 text-center font-semibold", g.label && "border-x first:border-l-0 last:border-r-0")}>{g.label}</th>)}</tr>}
-              <tr>{select && !groups && <th className={cn("border-b-2 border-foreground/30", boxCell)}><Box on={able.length > 0 && onCount === able.length} some={onCount > 0} label="보이는 줄 모두 고르기" onChange={toggleAll} /></th>}{cols.map((c) => <th key={c.key} scope="col" className={cn("h-9 whitespace-nowrap border-b-2 border-foreground/30 px-2.5 font-semibold", alignOf(c))}>{c.head}</th>)}</tr>
+              <tr>{select && !groups && <th className={cn("border-b-2 border-foreground/30", boxCell)}><Box on={able.length > 0 && onCount === able.length} some={onCount > 0} label="보이는 줄 모두 고르기" onChange={toggleAll} /></th>}{cols.map((c) => <th key={c.key} scope="col" className={cn("h-8 whitespace-nowrap border-b-2 border-foreground/30 px-2.5 font-semibold", alignOf(c))}>{c.head}</th>)}</tr>
             </thead>
             <tbody>
               {loading ? Array.from({ length: 8 }, (_, i) => <tr key={i}>{select && <td className={cell} />}{cols.map((c) => <td key={c.key} className={cell}><Skeleton className={cn("h-3.5 rounded", c.num ? "ml-auto w-16" : c.grow ? "w-2/5" : "w-12")} /></td>)}</tr>)
@@ -183,7 +183,7 @@ export function BookTable<Row>(p: BookTableProps<Row>) {
             </tbody>
             {foot && !loading && list.length > 0 && (
               <tfoot className="sticky bottom-0 z-10 bg-[color-mix(in_srgb,hsl(var(--primary))_9%,hsl(var(--card)))] font-bold">
-                <tr>{select && <td className="border-t-2 border-foreground/25" />}{cols.map((c, j) => <td key={c.key} className={cn("h-10 border-t-2 border-foreground/25 px-2.5", alignOf(c), c.num && "tabular-nums", j === lead && c.foot === undefined && !c.align && "text-left")}>{c.foot === undefined ? (j === lead ? p.footLabel ?? "합계" : "") : typeof c.foot === "number" ? money(c.foot) : c.foot}</td>)}</tr>
+                <tr>{select && <td className="border-t-2 border-foreground/25" />}{cols.map((c, j) => <td key={c.key} className={cn("h-9 border-t-2 border-foreground/25 px-2.5", alignOf(c), c.num && "tabular-nums", j === lead && c.foot === undefined && !c.align && "text-left")}>{c.foot === undefined ? (j === lead ? p.footLabel ?? "합계" : "") : typeof c.foot === "number" ? money(c.foot) : c.foot}</td>)}</tr>
               </tfoot>
             )}
           </table>
