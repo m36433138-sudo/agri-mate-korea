@@ -45,9 +45,10 @@ export function TrialBook() {
   const error = (bal.error ?? year.error) as Error | null;
   const guide = (
     <GuidePanel field={{ name: "합계잔액시산표", help: "계정마다 차변과 대변의 합계, 그리고 잔액이에요. 맨 아래에서 차변과 대변이 같아야 해요. 계정을 누르면 그 계정의 원장으로 내려가요. 제출용은 현금과 예금, 매출채권, 매입채무를 한 줄로 묶어요." }}>
-      {t && <GuideSection title="차변과 대변"><dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 px-3 pb-2.5 text-[13px] tabular-nums">
-        {pairs.map((x) => <div key={x.label} className="contents"><dt className="text-muted-foreground">{x.label} 차변 / 대변</dt><dd className={cn("text-right", x.dr !== x.cr && "font-semibold text-rose-600 dark:text-rose-400")}>{money(x.dr)} / {money(x.cr)}</dd></div>)}
-        <div className="contents"><dt className="text-muted-foreground">계정 수</dt><dd className="text-right">{t.accounts}</dd></div>
+      {t && <GuideSection title="차변과 대변"><dl className="space-y-1.5 text-[13px] tabular-nums">
+        {pairs.map((x) => <div key={x.label} className={cn(x.dr !== x.cr && "font-semibold text-rose-600 dark:text-rose-400")}><dt className="font-normal text-muted-foreground">{x.label}</dt>
+          <dd className="flex justify-between gap-2"><span className="text-muted-foreground">차변</span><span className="whitespace-nowrap">{money(x.dr)}</span></dd><dd className="flex justify-between gap-2"><span className="text-muted-foreground">대변</span><span className="whitespace-nowrap">{money(x.cr)}</span></dd></div>)}
+        <div className="flex justify-between gap-2"><dt className="text-muted-foreground">계정 수</dt><dd>{t.accounts}</dd></div>
       </dl></GuideSection>}
     </GuidePanel>
   );

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { useState } from "react";
@@ -97,6 +97,26 @@ describe("BookShell", () => {
     expect(localStorage.getItem("books.guide")).toBe("0");
     fireEvent.click(within(guide).getByRole("button", { name: "가이드 펴기" }));
     expect(guide).toHaveTextContent("출금");
+  });
+  it("가이드 칸은 표의 열이 다 보일 때만 펴 둔다. 사람이 편 것은 기억한다", () => {
+    // 표가 옆으로 밀리는 것처럼: 구르는 칸의 scrollWidth 가 clientWidth 보다 크다
+    const narrow = (on: boolean) => { for (const k of ["scrollWidth", "clientWidth"] as const) Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get(this: HTMLElement) { return this.hasAttribute("data-book-table") ? (k === "scrollWidth" && on ? 900 : 700) : 0; } }); };
+    narrow(true);
+    const shell = <BookShell guide={<GuidePanel field={{ name: "구분", help: "번호로 넣어요" }} />}><BookTable label="표" cols={cols} rows={rows} rowKey={(r) => r.id} /></BookShell>;
+    const first = wrap(shell);
+    const guide = screen.getByRole("complementary", { name: "가이드" });
+    expect(guide).not.toHaveTextContent("번호로 넣어요");
+    expect(localStorage.getItem("books.guide")).toBeNull();
+    fireEvent.click(within(guide).getByRole("button", { name: "가이드 펴기" }));
+    expect(guide).toHaveTextContent("번호로 넣어요");
+    expect(localStorage.getItem("books.guide")).toBe("1");
+    first.unmount();
+    wrap(shell);
+    expect(screen.getByRole("complementary", { name: "가이드" })).toHaveTextContent("번호로 넣어요");
+    cleanup(); localStorage.clear(); narrow(false);
+    wrap(shell);
+    expect(screen.getByRole("complementary", { name: "가이드" })).toHaveTextContent("번호로 넣어요");
+    for (const k of ["scrollWidth", "clientWidth"] as const) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[k];
   });
   it("좁은 화면: 가이드는 「안내」 단추로 여는 창", () => {
     wide(false);

@@ -31,8 +31,22 @@ export const ShellSlotsProvider = Slots.Provider;
 export const useShellSlots = () => useContext(Slots);
 
 const GUIDE_KEY = "books.guide";
-/** 접었는지는 이 기기에 기억한다. 고른 적이 없으면 넓은 화면(1440px 부터)에서만 펴 둔다: 그보다 좁으면 표의 오른쪽 열이 가려진다 */
-const readGuide = () => { try { const v = localStorage.getItem(GUIDE_KEY); return v === null ? window.innerWidth >= 1440 : v !== "0"; } catch { return true; } };
+/** 사람이 접거나 편 적이 있으면 그것(이 기기에 기억). 없으면 null: 표의 열이 다 보일 때만 펴 둔다 */
+const readGuide = (): boolean | null => { try { const v = localStorage.getItem(GUIDE_KEY); return v === null ? null : v !== "0"; } catch { return null; } };
+/** 편 가이드 칸이 차지하는 너비 (w-64 + 사이 띄움) */
+const GUIDE_W = 272;
+/**
+ * 가이드 칸을 편 채로 본문의 표가 옆으로 밀리지 않는지 (밀리면 오른쪽 금액 열이 가려진다). BookTable 과, 스스로 표를 그리는 화면이 data-book-fit 을 붙인 칸을 잰다.
+ * 접혀 있을 때는 본문을 잠깐 가이드 칸만큼 좁혀서 잰다: 그리기 전에 되돌리므로 보이지 않고, 펴 있든 접혀 있든 같은 답이 나와 깜빡이지 않는다.
+ */
+export function guideFits(main: HTMLElement, open: boolean): boolean {
+  const keep = main.style.maxWidth;
+  if (!open) main.style.maxWidth = `${Math.max(0, main.clientWidth - GUIDE_W)}px`;
+  let ok = true;
+  for (const box of main.querySelectorAll<HTMLElement>("[data-book-table],[data-book-fit]")) if (box.scrollWidth > box.clientWidth + 1) { ok = false; break; }
+  if (!open) main.style.maxWidth = keep;
+  return ok;
+}
 /** 가이드 칸은 1280px 부터 옆에 붙는다. 그보다 좁으면 「안내」 단추로 여는 창 */
 function useWide() {
   const q = "(min-width: 1280px)";
@@ -137,7 +151,7 @@ export type BookShellProps = {
   children: ReactNode;
   /** 아래 분개 칸: <SplitLines …/>. 있으면 표 높이가 그만큼 줄어든다 */
   split?: ReactNode;
-  /** 오른쪽 가이드 칸의 내용: <GuidePanel …/>. 1280px 부터 옆에 붙고 접을 수 있다. 좁으면 「안내」 단추로 연다 */
+  /** 오른쪽 가이드 칸의 내용: <GuidePanel …/>. 1280px 부터 옆에 붙고 접을 수 있다(표의 열이 다 보일 때만 펴 두고, 사람이 접거나 편 것은 기억). 좁으면 「안내」 단추로 연다 */
   guide?: ReactNode;
   /** 체크한 줄로 할 일: 아래 액션바 */
   select?: ActionBarProps;
@@ -149,16 +163,31 @@ export type BookShellProps = {
  */
 export function BookShell({ actions, more, bar, notes, children, split, guide, select, className }: BookShellProps) {
   const slots = useShellSlots(), phone = useIsMobile(), wide = useWide();
-  const [open, setOpen] = useState(readGuide), [sheet, setSheet] = useState(false);
-  const toggle = () => setOpen((v) => { try { localStorage.setItem(GUIDE_KEY, v ? "0" : "1"); } catch { /* 기억 못 해도 그대로 */ } return !v; });
-  const side = !!guide && wide;
+  const [pref, setPref] = useState(readGuide), [fits, setFits] = useState(true), [sheet, setSheet] = useState(false);
+  const side = !!guide && wide, open = pref ?? fits;
+  const main = useRef<HTMLDivElement>(null), openRef = useRef(open);
+  openRef.current = open;
+  const toggle = () => { try { localStorage.setItem(GUIDE_KEY, open ? "0" : "1"); } catch { /* 기억 못 해도 그대로 */ } setPref(!open); };
+  // 사람이 고른 적이 없으면 표의 열이 다 보이는지 재서 펴거나 접는다 (표가 바뀌거나 창 크기가 바뀔 때마다)
+  const auto = side && pref === null;
+  useLayoutEffect(() => {
+    const el = main.current;
+    if (!auto || !el) return;
+    let raf = 0;
+    const measure = () => setFits(guideFits(el, openRef.current));
+    const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(measure); };
+    measure();
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(later), mo = typeof MutationObserver === "undefined" ? null : new MutationObserver(later);
+    ro?.observe(el); mo?.observe(el, { childList: true, subtree: true });
+    return () => { cancelAnimationFrame(raf); ro?.disconnect(); mo?.disconnect(); };
+  }, [auto]);
   const guideBtn: ShellAction[] = guide && !wide ? [{ key: "guide", label: "안내", icon: Info, onClick: () => setSheet(true) }] : [];
   const buttons = <ShellButtons actions={[...(actions ?? []), ...guideBtn]} more={more} />;
   return (
     <div className={cn("space-y-2", className)} style={split && !phone ? ({ "--book-table-h": "max(12rem, calc(100dvh - 29rem))" } as React.CSSProperties) : undefined}>
       {slots.fn ? createPortal(buttons, slots.fn) : (actions?.length || more?.length || guideBtn.length) ? <div className="flex justify-end print:hidden">{buttons}</div> : null}
-      <div className={cn("flex min-w-0 items-start", side && open ? "gap-4" : "gap-2")}>
-        <div className="min-w-0 flex-1 space-y-2">
+      <div className={cn("flex min-w-0 items-start", side && open ? "gap-5" : "gap-2")}>
+        <div ref={main} className="min-w-0 flex-1 space-y-2">
           {bar}
           {notes}
           {children}

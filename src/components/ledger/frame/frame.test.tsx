@@ -42,7 +42,7 @@ const phone = (on: boolean) => { window.matchMedia = ((q: string) => ({ matches:
 
 beforeEach(() => {
   phone(false); sessionStorage.clear(); rpc.mockReset(); state.customers = []; state.vendors = [];
-  rpc.mockImplementation(async (name: string) => ({ data: name === "gl_status" ? { start_on: "2026-12-01", closed_through: null, companies: [{ id: "c1", name: "법인가(주)", type: "corp" }, { id: "c2", name: "개인가", type: "sole" }] } : name === "gl_account_list" ? { can_write: true, rows: [{ code: "139", name: "선급공사비", grp: null, is_active: true }] } : { rows: [] }, error: null }));
+  rpc.mockImplementation(async (name: string) => ({ data: name === "gl_status" ? { start_on: "2026-12-01", closed_through: null, companies: [{ id: "c1", name: "법인가(주)", type: "corp" }, { id: "c2", name: "개인가", type: "sole" }] } : name === "gl_account_list" ? { can_write: true, rows: [{ code: "139", name: "선급공사비", grp: null, is_active: true }] } : { rows: [], openings: [] }, error: null }));
 });
 
 describe("BookTable", () => {
@@ -246,9 +246,18 @@ describe("조회 조건", () => {
     wrap(<Day />);
     expect(screen.queryByLabelText("시작일")).not.toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "사업자 고르기" })).toHaveAttribute("aria-invalid", "true");
+    // 빈칸이 아니라 무엇을 하라는지 보인다. 사업자가 둘이라 저절로 고르지는 않는다
+    expect(screen.getByRole("combobox", { name: "사업자 고르기" })).toHaveTextContent("사업자를 골라 주세요");
     fireEvent.change(screen.getByLabelText("기준일"), { target: { value: "2025-06-30" } });
     expect(screen.getByTestId("pick")).toHaveTextContent("2025-01-01 2025-06-30");
     expect(screen.queryByRole("list", { name: "단축키" })).not.toBeInTheDocument();
+  });
+  it("사업자가 하나뿐이면 꼭 골라야 하는 화면에서 저절로 고른다", async () => {
+    rpc.mockImplementation(async () => ({ data: { start_on: "2026-12-01", closed_through: null, companies: [{ id: "c9", name: "법인가(주)", type: "corp" }] }, error: null }));
+    function One() { const pick = useBookPick(); return <><BookBar pick={pick} period="none" needCompany /><output data-testid="co">{pick.company || "없음"}</output></>; }
+    wrap(<One />);
+    await waitFor(() => expect(screen.getByTestId("co")).toHaveTextContent("c9"));
+    expect(screen.getByRole("combobox", { name: "사업자 고르기" })).not.toHaveAttribute("aria-invalid");
   });
   it("회계 장부: 전체메뉴로 화면을 바꿔도 조회 조건은 남고 화면만의 값은 지운다. 열어 둔 화면 줄에 이름표가 남는다", async () => {
     wrap(<BooksPage />, "/books?tab=slips&co=c1&from=2026-11-01&to=2026-11-30&acc=108");

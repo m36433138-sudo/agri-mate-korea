@@ -127,9 +127,9 @@ export function BookTable<Row>(p: BookTableProps<Row>) {
                   <span className={cn("min-w-0 flex-1", CARD_INDENT[k ? 0 : Math.min(3, indent?.(r) ?? 0)])}>
                     {!k && subs.length > 0 && <span className="block truncate text-xs text-muted-foreground tabular-nums">{subs.map((c) => text(c, r)).filter(Boolean).join(" · ")}</span>}
                     <span className={cn("block [overflow-wrap:anywhere]", k ? "font-bold" : "font-medium")}>{title.map((c) => <span key={c.key}>{show(c, r)} </span>)}</span>
-                    {values.some((c) => c.value(r)) && <span className={cn("mt-0.5 text-xs text-muted-foreground", "flex flex-wrap gap-x-3")}>{values.filter((c) => c.value(r)).map((c) => <span key={c.key} className="whitespace-nowrap">{c.group && c.group !== c.head ? `${c.group} ` : ""}{c.head} <span className="font-medium text-foreground tabular-nums">{text(c, r)}</span></span>)}</span>}
+                    {values.some((c) => c.value(r)) && <span className={cn("mt-0.5 text-xs text-muted-foreground", "flex flex-wrap gap-x-3")}>{values.filter((c) => c.value(r)).map((c) => <span key={c.key} className="min-w-0 [word-break:keep-all]">{c.group && c.group !== c.head ? `${c.group} ` : ""}{c.head} <span className="whitespace-nowrap font-medium text-foreground tabular-nums">{text(c, r)}</span></span>)}</span>}
                   </span>
-                  {mainCol && <span className={cn("shrink-0 text-right", k ? "font-bold" : "font-semibold")}><span className="block text-[11px] font-normal text-muted-foreground">{mainCol.head}</span>{show(mainCol, r)}</span>}
+                  {mainCol && <span className={cn("max-w-[55%] shrink-0 text-right", k ? "font-bold" : "font-semibold")}><span className="block text-[11px] font-normal text-muted-foreground [word-break:keep-all]">{mainCol.head}</span>{show(mainCol, r)}</span>}
                   {can && <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />}
                 </>
               );

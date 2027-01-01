@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { LayoutGrid, Search, Star, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -101,8 +101,26 @@ export function BookMenuButton({ groups, current, linkOf, my, className }: MenuP
 
 /** 열어 둔 화면 줄: 최근 연 화면의 이름표. 눌러서 오가고 × 로 닫는다 */
 export function OpenTabs({ tabs, current, linkOf, onClose, className }: { tabs: string[]; current: string; linkOf: (tab: string) => string; onClose: (tab: string) => void; className?: string }) {
+  // 이름표가 화면보다 많으면 지금 화면의 것이 보이게 줄을 옆으로 민다 (화면 전체는 움직이지 않게 줄만)
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const box = nav.current;
+    if (!box) return;
+    const show = () => {
+      const on = box.querySelector<HTMLElement>("[aria-current=page]")?.parentElement;
+      if (!on || box.scrollWidth <= box.clientWidth) return;
+      const left = on.offsetLeft - box.offsetLeft, pad = 24;
+      if (left - pad < box.scrollLeft) box.scrollLeft = Math.max(0, left - pad);
+      else if (left + on.offsetWidth + pad > box.scrollLeft + box.clientWidth) box.scrollLeft = left + on.offsetWidth + pad - box.clientWidth;
+    };
+    show();
+    // 옆의 단축키 안내가 뒤늦게 그려져 줄이 좁아질 때도 다시 맞춘다
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(show);
+    ro?.observe(box);
+    return () => ro?.disconnect();
+  }, [current, tabs.length]);
   return (
-    <nav aria-label="열어 둔 화면" className={cn("flex min-w-0 items-end gap-0.5 overflow-x-auto border-b [scrollbar-width:none] print:hidden", className)}>
+    <nav ref={nav} aria-label="열어 둔 화면" className={cn("flex min-w-0 items-end gap-0.5 overflow-x-auto border-b [scrollbar-width:none] print:hidden", className)}>
       {tabs.map((t) => { const on = t === current; return (
         <span key={t} className={cn("group/tab -mb-px flex h-9 shrink-0 items-center rounded-t-md border border-b-0 text-[13px] max-md:h-10", on ? "border-border bg-card font-semibold text-foreground [box-shadow:inset_0_2px_0_hsl(var(--primary))]" : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground")}>
           <Link to={linkOf(t)} replace aria-current={on ? "page" : undefined} className="flex h-full items-center pl-3 pr-1">{tabLabel(t)}</Link>

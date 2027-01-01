@@ -68,6 +68,7 @@
  *    제목(화면 이름)·전체메뉴·열어 둔 화면 줄은 BooksPage 가 그린다. 화면은 PageHeader 나 제목을 따로 그리지 않는다.
  *    GuidePanel: field = 지금 칸 { name, help, codes: [{ code: "1", label: "출금" }], keys }, partner = 이름이나 코드(숫자) → 거래처 정보(gl_partner_card),
  *    date/onDate/marks = 작은 달력, author, memo, children = <GuideSection title="어음">…</GuideSection>. 가이드 칸은 1280px 부터 옆에, 좁으면 「안내」 단추로 연다.
+ *    처음에는 표의 열이 다 보일 때만 펴 둔다(guideFits). BookTable 이 아닌 표를 스스로 그리면 옆으로 구르는 칸에 data-book-fit 을 붙인다.
  *    휴대폰: 가이드와 분개 칸은 밑에서 올라오는 창, 액션바는 아래 탭 줄 위에 붙는다.
  *
  * 9) 코드도움: AccountPick·PartnerPick 칸에서 F2 나 두 번 누르기 → CodeHelp 창 (번호·이름 찾기, ↑↓ Enter). 조회 조건의 구간은

@@ -419,7 +419,7 @@ export function MonthSheet() {
             if (col?.dataset.flip && !v.key.startsWith("a:") && !(v as SheetVoucher).lock) { const r = (v as SheetVoucher).rows[row]; patch(key, (x) => ({ ...x, rows: x.rows.map((y, i) => (i === row ? { ...y, g: (r.g % 2 ? r.g + 1 : r.g - 1) as Gubun } : y)) })); go(key, row, "amount"); return; }
             go(key, row, (col?.dataset.col as SCol) ?? "day");
           }}
-          className="overflow-x-auto rounded-xl border bg-card">
+          data-book-fit className="overflow-x-auto rounded-xl border bg-card">
           <div className="min-w-[50.25rem]">
             <div role="row" className={cn(SHEET_GRID, "sticky top-0 z-10 border-b-2 border-foreground/30 bg-muted text-xs font-semibold [&>span]:px-2 [&>span]:py-2")}>
               <span /><span className="!px-1 text-center">일</span><span className="!px-1 text-center">번호</span><span className="!px-1.5">구분</span><span>계정과목</span><span>거래처</span><span>적요</span><span className="text-right">차변(출금)</span><span className="text-right">대변(입금)</span><span className="!px-1 text-center">상태</span>

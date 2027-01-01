@@ -89,9 +89,9 @@ export function TrialImportDialog({ chart, hasLines, onApply, onClose }: { chart
                 <p className="[word-break:keep-all]">{MODE[read.mode]}{read.bySide && " 머리글에 차변·대변이 적혀 있지 않아 계정과목의 왼쪽을 차변, 오른쪽을 대변으로 읽었어요."}</p>
                 {read.asOf && <p className="text-muted-foreground">표에 적힌 날짜: {dayText(read.asOf)} (기준 날짜가 비어 있으면 이 날짜를 넣어요)</p>}
                 <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="rounded-xl bg-muted/50 px-2 py-1.5"><p className="text-xs text-muted-foreground">넣을 줄 차변 합</p><p className="truncate font-bold"><Money v={dr} /></p></div>
-                  <div className="rounded-xl bg-muted/50 px-2 py-1.5"><p className="text-xs text-muted-foreground">넣을 줄 대변 합</p><p className="truncate font-bold"><Money v={cr} /></p></div>
-                  <div className={cn("rounded-xl px-2 py-1.5", dr === cr ? "bg-emerald-500/10" : "bg-rose-500/10")}><p className="text-xs text-muted-foreground">차액</p><p className="truncate font-bold">{dr === cr ? "없음" : <Money v={dr - cr} tone="minus" />}</p></div>
+                  <div className="min-w-0 rounded-xl bg-muted/50 px-2 py-1.5 [container-type:inline-size]"><p className="text-xs text-muted-foreground">넣을 줄 차변 합</p><p className="whitespace-nowrap text-[clamp(0.6875rem,12cqw,1rem)] font-bold"><Money v={dr} /></p></div>
+                  <div className="min-w-0 rounded-xl bg-muted/50 px-2 py-1.5 [container-type:inline-size]"><p className="text-xs text-muted-foreground">넣을 줄 대변 합</p><p className="whitespace-nowrap text-[clamp(0.6875rem,12cqw,1rem)] font-bold"><Money v={cr} /></p></div>
+                  <div className={cn("min-w-0 rounded-xl px-2 py-1.5 [container-type:inline-size]", dr === cr ? "bg-emerald-500/10" : "bg-rose-500/10")}><p className="text-xs text-muted-foreground">차액</p><p className="whitespace-nowrap text-[clamp(0.6875rem,12cqw,1rem)] font-bold">{dr === cr ? "없음" : <Money v={dr - cr} tone="minus" />}</p></div>
                 </div>
                 {dr !== cr && <Warn>넣을 줄의 차변 합과 대변 합이 달라요. 이대로 채워도 되지만 저장은 두 합이 같아야 할 수 있어요. 빠진 줄이 없는지 봐 주세요.</Warn>}
                 {sheetGap && <Warn>표의 합계 줄(차변 {read.sheetTotal!.dr.toLocaleString("ko-KR")}, 대변 {read.sheetTotal!.cr.toLocaleString("ko-KR")})과 읽은 줄의 합(차변 {read.dr.toLocaleString("ko-KR")}, 대변 {read.cr.toLocaleString("ko-KR")})이 달라요. 읽지 못했거나 빠진 줄이 있어요.</Warn>}
