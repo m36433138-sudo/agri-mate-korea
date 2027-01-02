@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -80,15 +81,19 @@ export function useDepositActions() {
   const fail = (title: string) => (e: Error) => { toast.error(title, { description: e.message }); };
   const revert = useMutation({
     mutationFn: (id: string) => bankRpc("revert_bank_deposit", { _deposit_id: id }),
-    onSuccess: () => { refresh(); toast.success("다시 확인 대기로 돌렸어요", { description: "새로 만들었던 기록은 지우고, 이어 둔 기록은 짝만 끊었어요" }); },
+    onSuccess: () => { sent.current.clear(); refresh(); toast.success("다시 확인 대기로 돌렸어요", { description: "새로 만들었던 기록은 지우고, 이어 둔 기록은 짝만 끊었어요" }); },
     onError: fail("되돌리지 못했어요"),
   });
   const done = (id: string, title: string, description?: string) => { refresh(); toast.success(title, { description, action: { label: "되돌리기", onClick: () => revert.mutate(id) } }); };
-  const approve = useMutation({
-    mutationFn: ({ id, allocations }: { id: string; allocations: Allocation[]; name: string; discount?: number }) => bankRpc("approve_bank_deposit", { _deposit_id: id, _allocations: allocations }),
+  // 승인 단추를 빠르게 두 번 눌러도 한 번만 보낸다. 두 번째가 가면 돈은 그대로인데 「승인하지 못했어요」가 함께 뜬다
+  const sent = useRef(new Set<string>());
+  type Approval = { id: string; allocations: Allocation[]; name: string; discount?: number };
+  const approval = useMutation({
+    mutationFn: ({ id, allocations }: Approval) => bankRpc("approve_bank_deposit", { _deposit_id: id, _allocations: allocations }),
     onSuccess: (_d, v) => done(v.id, `${v.name} 미수금에 입금 처리했어요${v.discount ? ` · 할인 ${v.discount.toLocaleString("ko-KR")}원` : ""}`),
-    onError: fail("승인하지 못했어요"),
+    onError: (e: Error, v) => { sent.current.delete(v.id); fail("승인하지 못했어요")(e); },
   });
+  const approve = { isPending: approval.isPending, mutate: (v: Approval) => { if (sent.current.has(v.id)) return; sent.current.add(v.id); approval.mutate(v); } };
   /** 미수금이 아닌 돈, 이미 적은 입금 잇기, 나눈 입금. 못 했을 때 무엇을 보여 줄지는 부르는 쪽이 정한다 */
   const settle = useMutation<unknown, BankError, { id: string; pieces: InPiece[]; text: string; note?: string; force?: boolean }>({
     mutationFn: (v) => bankRpc("settle_bank_deposit", { p: { deposit_id: v.id, note: v.note?.trim() || null, force: !!v.force, rows: v.pieces.flatMap(inRowsOf) } }),

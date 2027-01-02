@@ -128,4 +128,20 @@ describe.skipIf(!hasFullDb)("시효 어림과 못 받은 돈 기록 (0155)", () 
     console.info(`시효 계산 8만 줄 ${ms}ms`);
     expect(r[0].c).toBeGreaterThan(399); expect(ms).toBeLessThan(5000); await same();
   });
+  it("할 일 목록은 추려서 세도 전부 센 것과 같다 (0170)", async () => {
+    // 1·3·10년 전 무렵의 거래, 입금, 임대료를 고루 둔다. 좁은 기간은 추려서, 넓은 기간은 전부 세는 길로 간다
+    for (let i = 0; i < 36; i++) {
+      const c = await cust(`비교${i}`), on = addDaysKst(i * 4, new Date(`${[2023, 2023, 2025][i % 3]}-12-20T12:00:00+09:00`));
+      await mj(c, on, "sale", 100_000 + i * 1000, i % 3 === 2 ? "트랙터 임대료" : "부품", 0, on < "2025-11-01" ? "old-jh" : "new");
+      if (i % 4 === 0) await ev(CLERK, { customer_id: c, kind: "일부 변제", on_date: addDaysKst(i, new Date("2024-01-05T12:00:00+09:00")), proof: "통장", amount: 1000 });
+      await db.q("INSERT INTO finance_records (customer_id, source_type, record_type, amount, paid_amount) SELECT $1, 'ledger', 'receivable', 90000, 0 WHERE NOT EXISTS (SELECT 1 FROM finance_records WHERE customer_id = $1 AND source_type = 'ledger')", [c]);
+    }
+    let found = 0;
+    for (const [from, days] of [["2026-12-20", 0], ["2026-12-20", 14], ["2026-12-28", 14], ["2027-01-10", 7], ["2027-02-01", 30], ["2026-12-20", 120], ["2028-02-29", 14]] as [string, number][]) {
+      const [{ n: all, d }] = await db.q("SELECT count(*)::int n, min(x.d)::text d FROM (SELECT min(proof_until) d FROM _receivable_limits($1::date) WHERE proof_until BETWEEN $1::date AND $1::date + $2::int GROUP BY account_id) x", [from, days]);
+      const got = await db.q("SELECT title, due_on::text d FROM _due_feed_debt($1::date, $1::date + $2::int) WHERE source_id = 'limit'", [from, days]);
+      expect(got, `${from} +${days}`).toEqual(all ? [{ title: `받을 돈 시효가 가까운 고객 ${all}명 (참고)`, d }] : []); found += all as number;
+    }
+    expect(found).toBeGreaterThan(20);
+  });
 });
