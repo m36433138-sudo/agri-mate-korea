@@ -6,7 +6,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { FilterPick, PageHeader } from "@/components/page/PageParts";
 import { useStaffDirectory } from "@/hooks/useTechnicians";
 import { TABLE_LABEL, useAuditFeed } from "@/lib/audit";
-import { AuditRow, useWhoName } from "@/components/audit/ChangeHistory";
+import { AuditFeedRow } from "@/components/audit/AuditFeedRow";
+import { useAuditSubjects } from "@/components/audit/useAuditSubjects";
+import { useWhoName } from "@/components/audit/ChangeHistory";
 
 /** 관리자: 누가 언제 무엇을 등록·수정·삭제했는지 전체 기록 */
 export default function AuditLog() {
@@ -22,6 +24,7 @@ export default function AuditLog() {
     table: table === "all" ? undefined : table, userId: userId === "all" ? undefined : userId,
     action: action === "all" ? undefined : action, from: from || undefined, to: to || undefined,
   }, limit);
+  const subjectFor = useAuditSubjects(data);
 
   return (
     <div className="space-y-4">
@@ -54,7 +57,7 @@ export default function AuditLog() {
         <p className="text-sm text-muted-foreground rounded-3xl border border-dashed p-6 text-center">기록이 없어요.</p>
       ) : (
         <ul className="divide-y rounded-3xl border bg-card">
-          {data.map((e) => <AuditRow key={e.id} e={e} who={who} showTable />)}
+          {data.map((e) => <AuditFeedRow key={e.id} entry={e} actor={who(e.user_id)} lookup={subjectFor(e)} />)}
           {data.length >= limit && <li className="p-2 text-center"><Button variant="ghost" size="sm" onClick={() => setLimit(limit + 200)}>더 보기</Button></li>}
         </ul>
       )}
