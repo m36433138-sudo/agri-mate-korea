@@ -5,6 +5,10 @@
     <!-- 끼워 넣은 글이 주소 기준을 바꾸거나 플러그인을 불러오지 못하게 -->
     <meta http-equiv="Content-Security-Policy" content="base-uri 'self'; object-src 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- 화면용 글꼴을 기다리지 않고 시스템 글꼴로 먼저 그린다. 인쇄에는 불러오지 않는다. -->
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link rel="stylesheet" media="not all" onload="this.onload=null;this.media='screen'"
+      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#0E5A2B" />
     <meta name="mobile-web-app-capable" content="yes" />
