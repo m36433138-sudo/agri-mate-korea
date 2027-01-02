@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -74,7 +75,7 @@ export default function CalloutAutoFind({ diagramId, imageUrl, hotspots }: { dia
   };
 
   const undo = async () => {
-    if (!confirm(`이 도면에 자동으로 표시된 번호 ${autoCount}곳을 지울까요? 손으로 만든 영역은 그대로 둡니다.`)) return;
+    if (!(await confirmAction(`이 도면에 자동으로 표시된 번호 ${autoCount}곳을 지울까요? 손으로 만든 영역은 그대로 둡니다.`, "delete"))) return;
     const { error } = await hotspotTable().delete().eq("diagram_id", diagramId).eq("notes", OCR_AUTO_NOTE);
     if (error) toast({ title: "지우기 실패", description: error.message, variant: "destructive" });
     else toast({ title: `자동 표시 ${autoCount}곳을 지웠어요` });

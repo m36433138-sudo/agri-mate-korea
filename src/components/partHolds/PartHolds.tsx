@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { saveErrorText, saveErrorTitle, useSaveKey } from "@/lib/saveKey";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -67,7 +68,7 @@ export default function PartHolds() {
   });
 
   const remove = async (h: PartHold) => {
-    if (!confirm("이 기록을 지울까요? (재고는 바뀌지 않아요)")) return;
+    if (!(await confirmAction("이 기록을 지울까요? (재고는 바뀌지 않아요)", "delete"))) return;
     const { error } = await db.from("part_holds").delete().eq("id", h.id);
     if (error) { toast({ title: "지우지 못했어요", description: "만든 사람이나 관리자만 지울 수 있어요.", variant: "destructive" }); return; }
     if (h.photo_paths.length) await supabase.storage.from(HOLD_PHOTO_BUCKET).remove(h.photo_paths);

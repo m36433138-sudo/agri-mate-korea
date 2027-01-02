@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { SheetSize } from "@/components/diagrams/SheetSize";
 import { useSheetCols } from "@/components/diagrams/sheetCols";
 import { serialInRange } from "@/lib/diagramCatalog";
@@ -355,8 +356,8 @@ export default function DiagramsPage() {
   const canDelete = hasPermission("delete_diagrams");
   const [trashOpen, setTrashOpen] = useState(false);
   const [storageOpen, setStorageOpen] = useState(false);
-  const trashDiagram = (d: Diagram, after?: () => void) => {
-    if (!window.confirm(`「${d.title}」을(를) 휴지통으로 옮길까요?\n휴지통에서 부품 상자까지 그대로 되살릴 수 있어요.`)) return;
+  const trashDiagram = async (d: Diagram, after?: () => void) => {
+    if (!(await confirmAction(`「${d.title}」을(를) 휴지통으로 옮길까요?\n휴지통에서 부품 상자까지 그대로 되살릴 수 있어요.`, "discard"))) return;
     deleteDiagram.mutate(d, {
       onSuccess: (trashId) => {
         after?.();

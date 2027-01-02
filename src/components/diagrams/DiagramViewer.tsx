@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -371,8 +372,8 @@ export default function DiagramViewer({ diagram, onBack, allDiagrams = [], onOpe
             size="sm"
             className="ml-auto gap-1.5 shrink-0"
             disabled={editing}
-            onClick={() => {
-              if (!confirm(`${catalogRows.some(r => r.data.change) ? "설계 변경 전후와 폐지된 품번도 포함될 수 있어요. " : ""}이 도면 페이지의 부품 ${pageParts.length}개를 모두 ${pickTarget}에 담을까요?`)) return;
+            onClick={async () => {
+              if (!(await confirmAction(`${catalogRows.some(r => r.data.change) ? "설계 변경 전후와 폐지된 품번도 포함될 수 있어요. " : ""}이 도면 페이지의 부품 ${pageParts.length}개를 모두 ${pickTarget}에 담을까요?`))) return;
               onPickParts(pageParts.map(h => picked(h)));
               setChecked(new Set());
             }}

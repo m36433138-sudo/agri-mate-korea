@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -160,7 +161,7 @@ function SingleBookForm({ file, modelNames, onBusy, onDone }: { file: File; mode
   const run = async () => {
     if (!modelName || invalidRange) return;
     if (columns.length && (maker !== "얀마" || modelName !== canonicalModelName(columns.map(c => c.model).join(" / "))) &&
-        !confirm("입력한 제조사·기종이 PDF와 달라요. 수량은 PDF의 모델을 따라요. 그대로 등록할까요?")) return;
+        !(await confirmAction("입력한 제조사·기종이 PDF와 달라요. 수량은 PDF의 모델을 따라요. 그대로 등록할까요?"))) return;
     const saveModel = sameAs ?? modelName;
     setBusy(true);
     onBusy(true);

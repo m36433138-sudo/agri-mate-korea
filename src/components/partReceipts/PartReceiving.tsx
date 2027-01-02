@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { showAfterSave } from "@/lib/guideBus";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -56,7 +57,7 @@ export default function PartReceiving() {
       toast({ title: "이미 일부 입고한 문서는 취소할 수 없어요", variant: "destructive" });
       return;
     }
-    if (!confirm(`${r.vendor_name ?? ""} ${r.doc_number ?? ""} 입고 대기를 취소할까요? (지출 기록은 그대로 남아요)`)) return;
+    if (!(await confirmAction(`${r.vendor_name ?? ""} ${r.doc_number ?? ""} 입고 대기를 취소할까요? (지출 기록은 그대로 남아요)`, "discard"))) return;
     const { error } = await db.from("part_receipts").update({ status: "cancelled" }).eq("id", r.id);
     if (error) { toast({ title: "취소하지 못했어요", description: error.message, variant: "destructive" }); return; }
     qc.invalidateQueries({ queryKey: ["part-receipts"] });
