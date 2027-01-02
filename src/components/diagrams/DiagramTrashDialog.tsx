@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ImageOff, Loader2, RotateCcw, Search, Trash2 } from "lucide-react";
@@ -102,7 +103,7 @@ export default function DiagramTrashDialog({ open, onOpenChange, isAdmin }: { op
           </div>
           {shown.length > 1 && (
             <Button variant="outline" className="gap-1.5 shrink-0" disabled={busy}
-              onClick={() => { if (window.confirm(`보이는 도면 ${shown.length}장을 모두 되살릴까요?`)) restore.mutate(shown.map((r) => r.id)); }}>
+              onClick={async () => { if (await confirmAction(`보이는 도면 ${shown.length}장을 모두 되살릴까요?`)) restore.mutate(shown.map((r) => r.id)); }}>
               <RotateCcw className="h-4 w-4" />모두 되살리기
             </Button>
           )}
@@ -133,7 +134,7 @@ export default function DiagramTrashDialog({ open, onOpenChange, isAdmin }: { op
                 </Button>
                 {isAdmin && (
                   <Button size="sm" variant="ghost" className="gap-1 text-destructive hover:text-destructive" disabled={busy}
-                    onClick={() => { if (window.confirm(`「${r.title}」을(를) 완전히 지울까요? 되돌릴 수 없어요.`)) purge.mutate(r); }}>
+                    onClick={async () => { if (await confirmAction(`「${r.title}」을(를) 완전히 지울까요? 되돌릴 수 없어요.`, "delete")) purge.mutate(r); }}>
                     <Trash2 className="h-3.5 w-3.5" />완전 삭제
                   </Button>
                 )}

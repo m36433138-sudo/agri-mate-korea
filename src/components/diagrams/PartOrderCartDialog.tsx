@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -34,7 +35,7 @@ export default function PartOrderCartDialog({ open, onOpenChange }: { open: bool
           <div className="min-w-0 space-y-3">
             <PartOrderCartContents />
             <div className="flex items-center justify-between gap-2 border-t pt-2">
-              <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => { if (confirm("담은 부품을 모두 비울까요?")) cart.clear(); }}>모두 비우기</Button>
+              <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={async () => { if (await confirmAction("담은 부품을 모두 비울까요?", "discard")) cart.clear(); }}>모두 비우기</Button>
               <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" onClick={() => void download()}><Download className="h-4 w-4" /> 발주 엑셀</Button>
             </div>
           </div>

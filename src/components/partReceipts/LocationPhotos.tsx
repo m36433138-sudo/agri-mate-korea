@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -76,7 +77,7 @@ export function LocationPhotos({
   };
 
   const remove = async (p: LocPhoto) => {
-    if (!confirm("이 위치 사진을 지울까요?")) return;
+    if (!(await confirmAction("이 위치 사진을 지울까요?", "delete"))) return;
     const { error } = await db.from("inventory_location_photos").delete().eq("id", p.id);
     if (error) { toast({ title: "지우지 못했어요", description: "올린 사람이나 관리자만 지울 수 있어요.", variant: "destructive" }); return; }
     await supabase.storage.from(PHOTO_BUCKET).remove([p.photo_path]);
