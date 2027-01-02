@@ -21,7 +21,7 @@ const none: ChatMessage[] = [];
 const atEnd = (el: HTMLDivElement) => el.scrollHeight - el.scrollTop - el.clientHeight < 48;
 
 export function ChatPane({ room, title, userId, nameOf, pinned, onPin, onBack, onLeft, onSearch, target, draft, pending, onChange, onSend }: Props) {
-  const { data: messages = none, isLoading, isError, refetch } = useChatMessages(room.id);
+  const { data: messages = none, isLoading, isFetching, isError, refetch } = useChatMessages(room.id);
   const { markRead, deleteMessage, leaveRoom } = useMessengerActions();
   const { toast } = useToast();
   const [people, setPeople] = useState(false);
@@ -50,8 +50,9 @@ export function ChatPane({ room, title, userId, nameOf, pinned, onPin, onBack, o
     const changed = previous.current !== last?.id;
     previous.current = last?.id ?? "";
     if (target && jumped.current !== target) {
-      jumped.current = target;
       const row = document.getElementById("message-" + target.id);
+      // 기기에 남은 옛 목록이면 새로 받는 중이다. 다 받은 뒤 한 번 더 찾는다
+      if (row || !isFetching) jumped.current = target;
       if (row && el.contains(row)) {
         el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - (el.clientHeight - row.offsetHeight) / 2;
         following.current = atEnd(el);
@@ -59,11 +60,11 @@ export function ChatPane({ room, title, userId, nameOf, pinned, onPin, onBack, o
         setHighlight(target.id);
         return;
       }
-      toast({ title: "이 메시지는 현재 대화에서 찾을 수 없어요." });
+      if (!isFetching) toast({ title: "이 메시지는 현재 대화에서 찾을 수 없어요." });
     }
     if (first || (changed && (following.current || last?.sender_id === userId))) goDown();
     else if (changed) setLatest(true);
-  }, [last?.id, last?.sender_id, userId, isLoading, isError, target, toast]);
+  }, [last?.id, last?.sender_id, userId, isLoading, isFetching, isError, target, toast]);
   useEffect(() => {
     if (!highlight) return;
     const timer = window.setTimeout(() => setHighlight(""), 4000);
