@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Camera, ImagePlus, Loader2, Plus, Scissors, Trash2 } from "lucide-react";
@@ -147,7 +148,7 @@ export function BladeSharpeningPanel({ compact = false }: { compact?: boolean })
               <SelectContent>{STATUSES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
             </Select>
             {!compact && (
-              <Button size="icon" variant="ghost" onClick={() => confirm("삭제할까요?") && remove.mutate(b)}><Trash2 className="h-4 w-4" /></Button>
+              <Button size="icon" variant="ghost" onClick={async () => await confirmAction("삭제할까요?", "delete") && remove.mutate(b)}><Trash2 className="h-4 w-4" /></Button>
             )}
           </div>
         ))}

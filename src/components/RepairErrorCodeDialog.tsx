@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -318,8 +319,8 @@ export default function RepairErrorCodeDialog({ open, onOpenChange, repair, init
                     className="h-7 w-7 text-muted-foreground hover:text-destructive"
                       aria-label="에러코드 기록 삭제"
                       disabled={deleteMutation.isPending}
-                    onClick={() => {
-                      if (confirm("이 에러코드 기록을 삭제할까요?")) deleteMutation.mutate(r);
+                    onClick={async () => {
+                      if (await confirmAction("이 에러코드 기록을 삭제할까요?", "delete")) deleteMutation.mutate(r);
                     }}
                   >
                     <Trash2 className="h-4 w-4" />

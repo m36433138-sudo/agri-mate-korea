@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { SheetRow } from "@/types/operations";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -89,13 +90,13 @@ export function BoardInsuranceDialog({
     }
   };
 
-  const flip = (which: keyof WorkKinds) => {
+  const flip = async (which: keyof WorkKinds) => {
     const next = toggleKind(kinds, which);
     if (next === kinds) {
       toast({ title: "하나는 켜 두어야 해요", description: "보험수리와 일반 수리 중 이 작업에 들어 있는 것을 골라 주세요." });
       return;
     }
-    if (!next.insurance && linkId && !confirm("보험수리를 끄면 이어 둔 보험수리 건과의 연결도 끊어요. 보험수리 건 자체는 그대로 남아요. 끌까요?")) return;
+    if (!next.insurance && linkId && !(await confirmAction("보험수리를 끄면 이어 둔 보험수리 건과의 연결도 끊어요. 보험수리 건 자체는 그대로 남아요. 끌까요?", "discard"))) return;
     void run(async () => {
       await saveRowKinds(row, next);
       setKinds(next);
@@ -182,7 +183,7 @@ export function BoardInsuranceDialog({
                           <ExternalLink className="h-3.5 w-3.5 mr-1" />열기
                         </Button>
                         <Button size="sm" variant="ghost" className="h-8 text-muted-foreground" disabled={busy}
-                          onClick={() => { if (confirm("이 보험수리 건과의 연결을 끊을까요? 보험수리 건은 그대로 남아요.")) void link(null); }}>
+                          onClick={async () => { if (await confirmAction("이 보험수리 건과의 연결을 끊을까요? 보험수리 건은 그대로 남아요.", "discard")) void link(null); }}>
                           <Link2Off className="h-3.5 w-3.5 mr-1" />끊기
                         </Button>
                       </div>
@@ -212,7 +213,7 @@ export function BoardInsuranceDialog({
                           {others.map((r) => (
                             <InsuranceLine key={r.id} r={r} action={
                               <Button size="sm" variant="outline" className="h-8 shrink-0" disabled={busy}
-                                onClick={() => { if (confirm(`「${r.customers?.name || "고객 미지정"}」 보험수리 건을 「${row.손님성명}」 작업과 이을까요?`)) void link(r.id); }}>
+                                onClick={async () => { if (await confirmAction(`「${r.customers?.name || "고객 미지정"}」 보험수리 건을 「${row.손님성명}」 작업과 이을까요?`)) void link(r.id); }}>
                                 <Link2 className="h-3.5 w-3.5 mr-1" />잇기
                               </Button>
                             } />

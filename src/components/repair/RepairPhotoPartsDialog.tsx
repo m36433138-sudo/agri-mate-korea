@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -71,11 +72,11 @@ export default function RepairPhotoPartsDialog({ open, onOpenChange, machineMode
     setPhotos([]); setChecked({}); setQty({}); setBlocked(null); setPickModel(false); setQ(""); setModel("");
   };
 
-  const chooseModel = (m: string) => {
+  const chooseModel = async (m: string) => {
     if (m === model) { setPickModel(false); return; }
     // 기종을 바꾸면 올린 사진을 처음부터 다시 읽는다 (하루 횟수가 그만큼 든다)
     const again = photos.filter((p) => p.status === "done" || p.status === "run").length;
-    if (again && !window.confirm(`기종을 바꾸면 사진 ${again}장을 다시 읽어서 하루 횟수를 ${again}번 더 써요. 바꿀까요?`)) return;
+    if (again && !(await confirmAction(`기종을 바꾸면 사진 ${again}장을 다시 읽어서 하루 횟수를 ${again}번 더 써요. 바꿀까요?`))) return;
     gen.current++;
     started.current.clear();
     setModel(m); setPickModel(false); setChecked({}); setQty({});
@@ -165,8 +166,8 @@ export default function RepairPhotoPartsDialog({ open, onOpenChange, machineMode
   const running = photos.some((p) => p.status === "run" || (p.status === "wait" && !blocked));
   const doneCount = photos.filter((p) => p.status === "done").length;
 
-  const close = (force = false) => {
-    if (!force && (selected.length > 0 || running) && !window.confirm("아직 담지 않은 부품 후보가 있어요. 닫을까요?")) return;
+  const close = async (force = false) => {
+    if (!force && (selected.length > 0 || running) && !(await confirmAction("아직 담지 않은 부품 후보가 있어요. 닫을까요?", "discard"))) return;
     reset();
     onOpenChange(false);
   };

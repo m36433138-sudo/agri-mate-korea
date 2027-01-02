@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -104,7 +105,7 @@ export function RecordFeedback({ recordId, data }: { recordId: string; data?: { 
               <span className="ml-1.5 text-[11px] text-muted-foreground">{new Date(c.created_at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
               {c.user_id === data?.me && (
                 <button type="button" className="ml-1 align-middle text-muted-foreground hover:text-destructive" aria-label="댓글 지우기"
-                  onClick={() => { if (confirm("이 댓글을 지울까요?")) del.mutate(c.id); }}><Trash2 className="inline h-3 w-3" /></button>
+                  onClick={async () => { if (await confirmAction("이 댓글을 지울까요?", "delete")) del.mutate(c.id); }}><Trash2 className="inline h-3 w-3" /></button>
               )}
               <p className="whitespace-pre-wrap break-words">{c.body}</p>
             </div>

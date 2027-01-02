@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { SheetRow } from "@/types/operations";
 import { useRepairDrafts, RepairDraft, RepairDraftPart, draftState, type DraftState } from "@/hooks/useRepairDrafts";
@@ -157,7 +158,7 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpe
   /** 같은 칸에 새 작업으로 다시 쓰기 (이미 올린 수리이력은 그대로 둔다) */
   const startFresh = async () => {
     if (!draft) return;
-    if ((state.kind === "converted" || state.kind === "legacy") && !confirm("이미 수리이력으로 올린 작업이에요.\n같은 수리를 또 올리면 손님에게 두 번 청구돼요.\n정말 다른 새 작업일 때만 「확인」을 눌러 주세요.")) return;
+    if ((state.kind === "converted" || state.kind === "legacy") && !(await confirmAction("이미 수리이력으로 올린 작업이에요.\n같은 수리를 또 올리면 손님에게 두 번 청구돼요.\n정말 다른 새 작업일 때만 「확인」을 눌러 주세요."))) return;
     try {
       const fresh = await resetDraft.mutateAsync({ id: draft.id, ...rowFields() });
       setDraft(fresh);
@@ -342,7 +343,7 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpe
       onOpenInsurance?.();
       return;
     }
-    if (!confirm(`보험 부품 ${unsent.length}개를 보험수리 견적에 넣을까요?\n(견적에 같은 부품번호가 이미 있으면 수량을 늘리지 않고 건너뛰어요)`)) return;
+    if (!(await confirmAction(`보험 부품 ${unsent.length}개를 보험수리 견적에 넣을까요?\n(견적에 같은 부품번호가 이미 있으면 수량을 늘리지 않고 건너뛰어요)`))) return;
     setSending(true);
     try {
       const r = await sendPartsToInsurance(row._insuranceRepairId, unsent);
@@ -735,7 +736,7 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpe
           {onTransferToRepair && draft && (state.kind === "open" || state.kind === "none") && kinds.general && !folded && (
             <Button
               variant="secondary"
-              onClick={() => {
+              onClick={async () => {
                 const prefill: DraftPrefill = {
                   technician,
                   repairContent: description,
@@ -754,9 +755,9 @@ export function RepairDraftModal({ open, onClose, row, onTransferToRepair, onOpe
                   ...(row._machineId ? { machineId: row._machineId, sourceLabel: "작업현황판 재고" } : {}),
                   branch: row._branch,
                 };
-                if (recorded && !confirm(`이 기계에는 이미 올라간 수리가 있어요.\n같은 수리면 취소하고 위에서 「맞아요, 확인했어요」를 눌러 주세요.\n\n다른 수리로 하나 더 올릴까요?`)) return;
+                if (recorded && !(await confirmAction(`이 기계에는 이미 올라간 수리가 있어요.\n같은 수리면 취소하고 위에서 「맞아요, 확인했어요」를 눌러 주세요.\n\n다른 수리로 하나 더 올릴까요?`))) return;
                 const unchecked = uncheckedCount(parts);
-                if (unchecked > 0 && !confirm(`확인 안 한 부품 ${unchecked}개는 다 들어간 것으로 넘길까요?`)) return;
+                if (unchecked > 0 && !(await confirmAction(`확인 안 한 부품 ${unchecked}개는 다 들어간 것으로 넘길까요?`))) return;
                 const back = leftoverText(parts);
                 onTransferToRepair(prefill);
                 if (back) toast({ title: "안 쓴 부품은 창고에 다시 넣어 주세요", description: back });

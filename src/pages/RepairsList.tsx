@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { fetchAllRows } from "@/lib/pagination";
 import { invalidateRepairViews, machineRepairsPath } from "@/lib/serviceLinks";
 import { useState, useMemo, useEffect } from "react";
@@ -154,8 +155,8 @@ export default function RepairsList() {
   useEffect(() => setShown(PAGE), [search, technicianFilter, accountingFilter]);
   const visible = filtered.slice(0, shown);
   const unposted = useMemo(() => unpostedCounts(repairs ?? []), [repairs]);
-  const askDelete = (r: any) => {
-    if (confirm("이 수리 이력을 삭제하시겠습니까?")) deleteMutation.mutate(r.id);
+  const askDelete = async (r: any) => {
+    if (await confirmAction("이 수리 이력을 삭제하시겠습니까?", "delete")) deleteMutation.mutate(r.id);
   };
 
   const deleteMutation = useMutation({
@@ -182,10 +183,10 @@ export default function RepairsList() {
     },
     onError: (e: any) => toast({ title: "변경 실패", description: e.message, variant: "destructive" }),
   });
-  const togglePosting = (r: PostingRow & { id: string }, sys: PostingSystem, value: boolean) => {
+  const togglePosting = async (r: PostingRow & { id: string }, sys: PostingSystem, value: boolean) => {
     if (!value) {
       const who = postedByText(postingState(r, sys));
-      if (!confirm(`${POSTING_LABEL[sys]} 기표완료를 미기표로 바꿀까요?${who ? `\n(${who} 기록이 지워져요)` : ""}`)) return;
+      if (!(await confirmAction(`${POSTING_LABEL[sys]} 기표완료를 미기표로 바꿀까요?${who ? `\n(${who} 기록이 지워져요)` : ""}`, "discard"))) return;
     }
     toggleAccountingMutation.mutate({ id: r.id, sys, value });
   };
