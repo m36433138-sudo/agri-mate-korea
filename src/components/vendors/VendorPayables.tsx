@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -142,7 +143,7 @@ export function VendorPayables({ vendor }: { vendor: { id: string; name: string;
               <span className="tabular-nums w-24 shrink-0">{p.paid_date}</span>
               <span className="font-semibold tabular-nums">{won(p.amount)}</span>
               <span className="text-muted-foreground truncate flex-1">{[p.method, p.bank_account, p.notes].filter(Boolean).join(" · ")}</span>
-              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => { if (confirm("이 출금 기록을 지울까요?")) delPay.mutate(p.id); }} aria-label="지우기"><Trash2 className="h-3.5 w-3.5" /></Button>
+              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={async () => { if (await confirmAction("이 출금 기록을 지울까요?", "delete")) delPay.mutate(p.id); }} aria-label="지우기"><Trash2 className="h-3.5 w-3.5" /></Button>
             </li>
           ))}
         </ul>

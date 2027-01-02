@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -71,7 +72,7 @@ export default function PurchaseReturnDialog({ orig, purchases, open, onOpenChan
   const save = async () => {
     if (!items.length) { toast.error("반품할 것을 골라 주세요"); return; }
     const hasMachine = items.some((i) => i.item_kind === "기계" || i.item_kind === "작업기");
-    if (hasMachine && !window.confirm("반품한 기계·작업기는 기계관리 재고에서 지워져요. 이 반품은 나중에 되돌릴 수 없어요. 계속할까요?")) return;
+    if (hasMachine && !(await confirmAction("반품한 기계·작업기는 기계관리 재고에서 지워져요. 이 반품은 나중에 되돌릴 수 없어요. 계속할까요?"))) return;
     setSaving(true);
     const { data, error } = await db.rpc("create_purchase_return", {
       p: { return_of: orig.id, purchase_date: date, payment_method: settle, memo: memo.trim() || null, items },

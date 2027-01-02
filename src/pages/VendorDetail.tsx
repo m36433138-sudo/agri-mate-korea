@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -228,7 +229,7 @@ export default function VendorDetail() {
                 </div>
                 <div className="flex gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
                   <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => { setItemForm(it); setItemOpen(true); }}><Pencil className="h-3.5 w-3.5" /></Button>
-                  <Button variant="ghost" size="icon" className="h-8 w-8 hover:text-destructive" onClick={() => confirm("삭제하시겠습니까?") && removeItem.mutate(it.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                  <Button variant="ghost" size="icon" className="h-8 w-8 hover:text-destructive" onClick={async () => await confirmAction("삭제하시겠습니까?", "delete") && removeItem.mutate(it.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
                 </div>
                 <Button size="sm" variant="outline" className="shrink-0" onClick={() => openPurchase(it)}>
                   매입등록
