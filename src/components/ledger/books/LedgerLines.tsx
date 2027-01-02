@@ -75,7 +75,7 @@ export function LedgerLines({ pick, chart, account, partner, q, partial, tag, re
       </div>}
       {broken >= 0 && <Warn>잔액이 {broken + 1}번째 줄에서 앞 줄과 이어지지 않아요. 화면을 새로 고쳐도 같으면 관리자에게 알려 주세요.</Warn>}
       {data && <HiddenNotes hidden={data.hidden} company={pick.company} />}
-      <BookTable<BookLineView> label={label} cols={cols} rows={lines} rowKey={(l) => l.id} kind={kind} loading={isLoading || !ready} fetching={isFetching} error={error as Error | null} onRetry={() => void refetch()}
+      <BookTable<BookLineView> compact={account ? "ledger" : undefined} label={label} cols={cols} rows={lines} rowKey={(l) => l.id} kind={kind} loading={isLoading || !ready} fetching={isFetching} error={error as Error | null} onRetry={() => void refetch()}
         empty={empty} canOpen={(l) => l.kind === "line"} onOpen={(l) => { if (l.kind === "line") onPick?.(l.row.id); }} onCursor={(l) => { if (l?.kind === "line") onPick?.(l.row.id); }}
         current={current ? lines?.find((l) => l.kind === "line" && l.row.id === current)?.id ?? null : null}
         total={data && lines ? data.n + (lines.length - data.rows.length) : undefined} onMore={() => setLimit((n) => n + 100)} />

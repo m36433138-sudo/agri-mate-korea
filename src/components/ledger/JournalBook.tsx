@@ -55,7 +55,7 @@ export function JournalBook() {
       notes={<>{cross && <CrossProof c={cross} filtered={filtered} />}<JournalNotes j={j} pick={pick} /></>}
       split={<SplitLines id={picked?.id ?? null} onClose={() => setSel(null)} onChanged={() => setSel(null)} />}
       guide={<GuidePanel field={GUIDE.journal} partner={picked?.partner ?? null} chart={chart} />}>
-      <BookTable<JRow> label="분개장" {...book} rows={rows} rowKey={(r) => r.id} current={picked ? rows?.find((r) => r.v.id === picked.id)?.id : null} loading={j.isLoading || !fresh.ready || !chart} fetching={j.isFetching} error={j.error as Error | null} onRetry={() => void j.refetch()}
+      <BookTable<JRow> compact="journal" label="분개장" {...book} rows={rows} rowKey={(r) => r.id} current={picked ? rows?.find((r) => r.v.id === picked.id)?.id : null} loading={j.isLoading || !fresh.ready || !chart} fetching={j.isFetching} error={j.error as Error | null} onRetry={() => void j.refetch()}
         onOpen={(r) => setSel(r.v.id)} onCursor={(r) => { if (r) setSel(r.v.id); }}
         empty={filtered ? "조건에 맞는 전표가 없어요. 전표와 선택을 「전체」로 바꿔 보세요." : pick.startOn && pick.to < pick.startOn ? "장부를 시작하기 전 기간이에요." : "이 기간에는 전표가 없어요. 기간을 바꿔 보세요."} />
       <VoucherPop pick={pick} />

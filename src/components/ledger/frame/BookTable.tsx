@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { colWidth, hasFoot, headGroups, leadCol, type BookCol, type BookRows, type RowKind } from "./bookCols";
 import { BookTerm, CardTerms } from "./BookTerm";
 import { Money, money } from "./Money";
+import "./compactBooks.css";
 
 export type BookTableProps<Row> = BookRows<Row> & {
   /** rows 대신 undefined 를 주면 읽는 중으로 본다 */
@@ -42,6 +43,8 @@ export type BookTableProps<Row> = BookRows<Row> & {
   onCursor?: (row: NoInfer<Row> | null) => void;
   /** 휴대폰 카드를 직접 그릴 때 */
   renderCard?: (row: Row) => ReactNode;
+  /** 좁은 표에서만 쓰는 배치. 고른 줄의 보조 번호는 표 아래로 보낸다. */
+  compact?: "journal" | "ledger" | "trade" | "bank";
   className?: string;
 };
 
@@ -155,23 +158,31 @@ export function BookTable<Row>(p: BookTableProps<Row>) {
     );
   }
 
+  const extra: Record<string, string> = p.compact === "journal" ? { code: "계정과목", pc: "거래처" }
+    : p.compact === "trade" ? { pc: "거래처", biz: "사업자번호" }
+    : p.compact === "ledger" ? { pc: "거래처" } : {};
+  const attrs = (c: BookCol<Row>) => p.compact ? {
+    "data-field": c.key, "data-extra": extra[c.key], "data-money": c.num || undefined,
+  } : {};
+  const selected = list[at];
+  const detail = selected && !kind?.(selected) ? cols.filter((c) => extra[c.key] && text(c, selected)) : [];
   const cell = "h-8 border-b px-2.5 align-middle";
   // 머리글 아래는 진한 줄, 소계는 옅은 노랑, 합계와 고른 줄은 옅은 파랑 (붙어 있는 합계줄은 비치지 않게 card 색과 섞는다)
   const tone = (k: RowKind) => (k === "group" ? "bg-muted/50 font-bold" : k === "sub" ? "bg-amber-400/15 font-semibold" : k === "total" ? "bg-primary/[0.08] font-bold" : "");
   const BOX = "2.25rem", boxCell = "w-9 px-0 text-center";
   return (
     <div className={cn("space-y-3", p.className)}>
-      <div className="overflow-hidden rounded-xl border bg-card">
+      <div data-compact-book={p.compact} className="overflow-hidden rounded-xl border bg-card">
         <div ref={box} data-book-table tabIndex={0} onKeyDown={onKey} onFocus={(e) => { if (at < 0 && list.length && !e.target.closest("[data-book-help]")) setAt(0); }} aria-busy={loading || p.fetching}
           className={cn("group/book overflow-auto outline-none", p.fetching && "opacity-70")} style={{ maxHeight: p.maxHeight ?? "var(--book-table-h, max(20rem, calc(100dvh - 17rem)))" }}>
           <table aria-label={p.label} className="w-full table-fixed border-separate border-spacing-0 text-[13px]" style={{ minWidth: `calc(${[...(select ? [BOX] : []), ...cols.map((c) => (c.grow ? "12rem" : colWidth(c)))].join(" + ")})` }}>
-            <colgroup>{select && <col style={{ width: BOX }} />}{cols.map((c) => <col key={c.key} style={c.grow ? undefined : { width: colWidth(c) }} />)}</colgroup>
+            <colgroup>{select && <col style={{ width: BOX }} />}{cols.map((c) => <col key={c.key} {...attrs(c)} style={c.grow ? undefined : { width: colWidth(c) }} />)}</colgroup>
             <thead className="sticky top-0 z-10 bg-muted text-xs text-foreground/75">
               {groups && <tr>{select && <th rowSpan={2} className={cn("border-b-2 border-foreground/30", boxCell)}><Box on={able.length > 0 && onCount === able.length} some={onCount > 0} label="보이는 줄 모두 고르기" onChange={toggleAll} /></th>}{groups.map((g, i) => <th key={i} colSpan={g.span} scope="colgroup" className={cn("h-7 border-b px-2.5 text-center font-semibold", g.label && "border-x first:border-l-0 last:border-r-0")}><BookTerm head={g.label} /></th>)}</tr>}
-              <tr>{select && !groups && <th className={cn("border-b-2 border-foreground/30", boxCell)}><Box on={able.length > 0 && onCount === able.length} some={onCount > 0} label="보이는 줄 모두 고르기" onChange={toggleAll} /></th>}{cols.map((c, i) => <th key={c.key} scope="col" className={cn("h-8 whitespace-nowrap border-b-2 border-foreground/30 px-2.5 font-semibold", alignOf(c))}><BookTerm head={c.head} next={cols[i + 1]?.head} /></th>)}</tr>
+              <tr>{select && !groups && <th className={cn("border-b-2 border-foreground/30", boxCell)}><Box on={able.length > 0 && onCount === able.length} some={onCount > 0} label="보이는 줄 모두 고르기" onChange={toggleAll} /></th>}{cols.map((c, i) => <th key={c.key} {...attrs(c)} scope="col" className={cn("h-8 whitespace-nowrap border-b-2 border-foreground/30 px-2.5 font-semibold", alignOf(c))}><BookTerm head={c.head} next={cols[i + 1]?.head} /></th>)}</tr>
             </thead>
             <tbody>
-              {loading ? Array.from({ length: 8 }, (_, i) => <tr key={i}>{select && <td className={cell} />}{cols.map((c) => <td key={c.key} className={cell}><Skeleton className={cn("h-3.5 rounded", c.num ? "ml-auto w-16" : c.grow ? "w-2/5" : "w-12")} /></td>)}</tr>)
+              {loading ? Array.from({ length: 8 }, (_, i) => <tr key={i}>{select && <td className={cell} />}{cols.map((c) => <td key={c.key} {...attrs(c)} className={cell}><Skeleton className={cn("h-3.5 rounded", c.num ? "ml-auto w-16" : c.grow ? "w-2/5" : "w-12")} /></td>)}</tr>)
                 : !list.length ? <tr><td colSpan={cols.length + (select ? 1 : 0)} className="px-4 py-12 text-center text-sm text-muted-foreground [word-break:keep-all]">{emptyText}</td></tr>
                 : list.map((r, i) => {
                   const k = kind?.(r), can = opens(r), key = rowKey(r), on = i === at, picked = !!select && select.keys.has(key);
@@ -180,18 +191,28 @@ export function BookTable<Row>(p: BookTableProps<Row>) {
                       onClick={() => { setAt(i); if (can) onOpen!(r); }}
                       className={cn("scroll-my-10", tone(k), can && "cursor-pointer hover:bg-primary/[0.04]", (p.current === key || picked) && "bg-primary/[0.08]", on && "group-focus/book:bg-primary/[0.1] group-focus/book:[box-shadow:inset_2px_0_0_hsl(var(--primary))]")}>
                       {select && <td className={cn(cell, boxCell)} onClick={(e) => e.stopPropagation()}>{picks(r) && <Box on={picked} label="이 줄 고르기" onChange={(sh) => { setAt(i); toggle(i, sh); }} />}</td>}
-                      {cols.map((c, j) => <td key={c.key} className={cn(cell, alignOf(c), c.num ? "tabular-nums" : "truncate", j === lead && !k && INDENT[Math.min(3, indent?.(r) ?? 0)], c.className)} title={!c.num && !c.cell ? text(c, r) || undefined : undefined}>{show(c, r)}</td>)}
+                      {cols.map((c, j) => <td key={c.key} {...attrs(c)} className={cn(cell, alignOf(c), c.num ? "tabular-nums" : "truncate", j === lead && !k && INDENT[Math.min(3, indent?.(r) ?? 0)], c.className)} title={!c.num && !c.cell ? text(c, r) || undefined : undefined}>{show(c, r)}</td>)}
                     </tr>
                   );
                 })}
             </tbody>
             {foot && !loading && list.length > 0 && (
               <tfoot className="sticky bottom-0 z-10 bg-[color-mix(in_srgb,hsl(var(--primary))_9%,hsl(var(--card)))] font-bold">
-                <tr>{select && <td className="border-t-2 border-foreground/25" />}{cols.map((c, j) => <td key={c.key} className={cn("h-9 border-t-2 border-foreground/25 px-2.5", alignOf(c), c.num && "tabular-nums", j === lead && c.foot === undefined && !c.align && "text-left")}>{c.foot === undefined ? (j === lead ? p.footLabel ?? "합계" : "") : typeof c.foot === "number" ? money(c.foot) : c.foot}</td>)}</tr>
+                <tr>{select && <td className="border-t-2 border-foreground/25" />}{cols.map((c, j) => <td key={c.key} {...attrs(c)} className={cn("h-9 border-t-2 border-foreground/25 px-2.5", alignOf(c), c.num && "tabular-nums", j === lead && c.foot === undefined && !c.align && "text-left")}>{c.foot === undefined ? (j === lead ? p.footLabel ?? "합계" : "") : typeof c.foot === "number" ? money(c.foot) : c.foot}</td>)}</tr>
               </tfoot>
             )}
           </table>
         </div>
+        {detail.length > 0 && (
+          <dl aria-label="선택한 줄 상세" className="book-row-extra flex-wrap gap-x-6 gap-y-1 border-t bg-muted/40 px-3 py-2 text-xs print:hidden">
+            {detail.map((c) => (
+              <div key={c.key} className="flex min-w-0 items-baseline gap-2">
+                <dt className="shrink-0 text-muted-foreground">{c.head === "Code" ? <BookTerm head="Code" next={extra[c.key]} full /> : c.head}</dt>
+                <dd className="font-semibold tabular-nums [overflow-wrap:anywhere]">{text(c, selected)}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
       </div>
       {!loading && more}
     </div>

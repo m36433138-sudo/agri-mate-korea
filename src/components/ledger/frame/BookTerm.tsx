@@ -26,7 +26,7 @@ function meaning(head: string, next?: string) {
   return meanings.get(head);
 }
 
-export function BookTerm({ head, next, mobile }: { head: string; next?: string; mobile?: boolean }) {
+export function BookTerm({ head, next, mobile, full }: { full?: boolean; head: string; next?: string; mobile?: boolean }) {
   const help = meaning(head, next);
   if (!help) return head;
   const name = head === "Code" && next ? `${next} Code` : head;
@@ -35,7 +35,7 @@ export function BookTerm({ head, next, mobile }: { head: string; next?: string; 
       <PopoverTrigger type="button" aria-label={`${name} 풀이`} data-book-help=""
         className={cn("font-semibold underline decoration-dotted decoration-primary/80 underline-offset-4 hover:text-primary data-[state=open]:text-primary",
           mobile ? "min-h-11 px-2 text-[13px]" : "min-h-6 w-full cursor-help [text-align:inherit]")}>
-        {head}
+        {full ? name : head}
       </PopoverTrigger>
       <PopoverContent aria-label={`${name} 풀이`} data-book-help="" side="top" sideOffset={6} hideWhenDetached collisionPadding={12}
         className="w-fit max-w-[min(30rem,calc(100vw-1.5rem))] rounded-xl px-4 py-3 text-sm leading-relaxed [word-break:keep-all] print:hidden">

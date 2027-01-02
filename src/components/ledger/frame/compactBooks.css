@@ -1,0 +1,34 @@
+/* 가이드가 열렸을 때도 실제 표에 남은 폭을 따른다. 인쇄용 열과 폭은 건드리지 않는다. */
+@media screen {
+  [data-compact-book] { container: ledger / inline-size; }
+  .book-row-extra { display: none; }
+  [data-compact-book] [data-money],
+  [data-compact-book] [data-money] span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  @container ledger (max-width: 72rem) {
+    [data-compact-book] table {
+      min-width: 0 !important;
+      font-size: 0.75rem;
+    }
+    [data-compact-book] :is(td, th)[data-field] {
+      padding-inline: 0.3rem;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    [data-compact-book] [data-extra] { display: none; }
+    .book-row-extra { display: flex; }
+    [data-compact-book] col[data-field] { width: auto !important; }
+    [data-compact-book] col[data-money] { width: 15% !important; }
+    [data-compact-book] col[data-field=d] { width: 5.6rem !important; }
+    [data-compact-book=journal] col[data-field=no] { width: 3.4rem !important; }
+    [data-compact-book=journal] col[data-field=slip] { width: 2.8rem !important; }
+    [data-compact-book=ledger] col[data-field=d] { width: 3.3rem !important; }
+    [data-compact-book=ledger] col[data-money] { width: 19% !important; }
+    [data-compact-book=trade] col[data-field=type] { width: 7.2rem !important; }
+    [data-compact-book=bank] col[data-field=code] { width: 3.4rem !important; }
+    [data-compact-book=bank] col[data-money] { width: 14% !important; }
+    [data-compact-book=bank] td[data-field] { overflow: visible; text-overflow: clip; }
+  }
+}

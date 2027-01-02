@@ -86,7 +86,7 @@ export function TradeBook() {
       split={view === "list" ? <SplitLines id={at} onClose={() => setAt(null)} onChanged={() => setAt(null)} /> : undefined}
       guide={<GuidePanel field={GUIDE.tradebook} chart={chart} partner={(at && shown?.find((t) => t.id === at)?.partner) || null} />}>
       {view === "list"
-        ? <BookTable<TradeLine> label={title} cols={cols} rows={book?.rows} rowKey={(r) => r.id} kind={kind} current={at} loading={tr.isLoading || !fresh.ready} fetching={tr.isFetching} error={tr.error as Error | null} onRetry={() => void tr.refetch()}
+        ? <BookTable<TradeLine> compact="trade" label={title} cols={cols} rows={book?.rows} rowKey={(r) => r.id} kind={kind} current={at} loading={tr.isLoading || !fresh.ready} fetching={tr.isFetching} error={tr.error as Error | null} onRetry={() => void tr.refetch()}
           canOpen={(r) => r.kind === "line"} onOpen={(r) => setAt(r.id)} onCursor={(r) => { if (r?.kind === "line") setAt(r.id); }} empty={empty} />
         : <BookTable<TradeGroup> label={view === "type" ? "유형별 전표집계" : "거래처별 집계"} cols={gcols} rows={groups} rowKey={(g) => g.id} footLabel={`합계 (${book?.total.n ?? 0}건)`} loading={tr.isLoading || !fresh.ready} fetching={tr.isFetching} error={tr.error as Error | null} onRetry={() => void tr.refetch()}
           onOpen={(g) => (view === "type" ? swap({ view: null, vt: g.code || "none" }) : (setQ(g.name), swap({ view: null })))} empty={empty} />}
