@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { Note } from "@/components/accounting/AccParts";
 import { FreshLine } from "@/components/books/BooksParts";
 import { useAccounts, useGlSums } from "@/components/books/booksData";
-import { Segmented } from "@/components/page/PageParts";
+import { FilterPick } from "@/components/page/PageParts";
 import { monthsOf } from "@/lib/profitLoss";
 import { bucketsOf, buildIs, buildIsBuckets, cellOf, costState, isMonthRows, monthCostUnknown, monthYearAgo, openPlUse, yoyRows, type BucketUnit, type YoyRow } from "@/lib/statements";
 import { BookBar, BookShell, BookTable, Money, bookExcel, bookSheet, lastYear, printBook, useBalances, useBookPick, useChart, useFreshGl, useGlStatus, type BookCol } from "./frame";
@@ -67,7 +67,7 @@ export function PeriodProfit() {
   return (
     <BookShell guide={guide} bar={
       <BookBar pick={pick} onExcel={rows ? () => bookExcel(`기간별손익_${tab.label}_${pick.from}_${pick.to}`, [bookSheet(tab.label, table, top)]) : undefined} onPrint={rows ? () => printBook({ ...table, ...top, notes, landscape: true }) : undefined}>
-        <Segmented label="보기" value={tab.value} onChange={(v) => setParams((p) => { const n = new URLSearchParams(p); if (v === "month") n.delete("pv"); else n.set("pv", v); return n; }, { replace: true })} options={TABS.map((t) => ({ value: t.value, label: t.label }))} className="max-md:h-11 md:h-9" />
+        <FilterPick label="보기" value={tab.value} onChange={(v) => setParams((p) => { const n = new URLSearchParams(p); if (v === "month") n.delete("pv"); else n.set("pv", v); return n; }, { replace: true })} options={TABS.map((t) => ({ value: t.value, label: t.label }))} />
       </BookBar>}
       notes={<>
       <FreshLine fresh={fresh} ranAt={status?.ran_at} />

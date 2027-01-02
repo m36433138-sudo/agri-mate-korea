@@ -13,4 +13,11 @@ describe('machine list completeness', () => {
       ? { data: Array.from({ length: 1000 }, (_, id) => id), error: null }
       : { data: null, error: { message: 'failed' } })).rejects.toThrow('failed');
   });
+
+  it("여러 쪽을 같이 받아도 차례와 줄 수가 같고, 끝난 뒤 쪽의 오류는 보지 않는다", async () => {
+    const all = Array.from({ length: 23 }, (_, i) => i); let calls = 0;
+    const page = async (a: number, b: number) => { calls++; await new Promise((r) => setTimeout(r, (a * 7) % 5)); return a > 24 ? { data: null, error: { message: "범위 밖" } } : { data: all.slice(a, b + 1), error: null }; };
+    expect(await fetchAllRows(page, 5, 4)).toEqual(all); expect(calls).toBe(8);
+    await expect(fetchAllRows(async (a) => (a === 5 ? { data: null, error: { message: "끊김" } } : { data: all.slice(a, a + 5), error: null }), 5, 4)).rejects.toThrow("끊김");
+  });
 });
