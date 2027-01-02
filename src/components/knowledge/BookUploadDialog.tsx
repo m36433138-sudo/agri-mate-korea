@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, CheckCircle2, FileText, ImagePlus, Loader2, Upload } from "lucide-react";
@@ -147,8 +148,8 @@ export function BookUploadDialog({ docs, groups, files, userId, onClose, onBook 
   const left = jobs.filter((j) => j.state !== "done" && j.state !== "skip");
   const finished = jobs.length > 0 && left.length === 0;
   const resume = left.some((j) => j.state === "stopped" || j.state === "error" || j.prev);
-  const close = () => {
-    if (running && !window.confirm("올리는 중이에요. 여기서 멈출까요? 나중에 같은 파일을 고르면 이어서 올려요.")) return;
+  const close = async () => {
+    if (running && !(await confirmAction("올리는 중이에요. 여기서 멈출까요? 나중에 같은 파일을 고르면 이어서 올려요."))) return;
     stop.current?.abort();
     onClose();
   };

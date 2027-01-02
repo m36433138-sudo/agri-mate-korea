@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Plus, Pencil, Trash2, Link2 } from "lucide-react";
@@ -50,7 +51,7 @@ export function TaskBoard({ filters, onAdd, onEdit }: Props) {
   });
 
   const handleDelete = async (task: Task) => {
-    if (!window.confirm(`"${task.title}" 을 삭제하시겠어요?`)) return;
+    if (!(await confirmAction(`"${task.title}" 을 삭제하시겠어요?`, "delete"))) return;
     try {
       await deleteTask.mutateAsync(task.id);
       toast({ title: "삭제됐어요." });

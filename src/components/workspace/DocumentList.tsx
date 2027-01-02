@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -52,7 +53,7 @@ export function DocumentList({ filters, onAdd, onEdit, onCreateFinance }: Props)
   });
 
   const handleDelete = async (doc: Document) => {
-    if (!window.confirm(`"${doc.title}" 을 삭제하시겠어요?`)) return;
+    if (!(await confirmAction(`"${doc.title}" 을 삭제하시겠어요?`, "delete"))) return;
     try {
       await deleteDocument.mutateAsync(doc.id);
       toast({ title: "삭제됐어요." });

@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -196,8 +197,8 @@ export function EventDetailDialog({ event, onOpenChange, uid, isAdmin, onEdit }:
   const editable = canEditEvent(event, uid, isAdmin);
   const names = splitNames(event.people);
   const tone = TONE_STYLE[kindTone(event.kind)];
-  const remove = () => {
-    if (!confirm(`「${event.title}」 일정을 지울까요?`)) return;
+  const remove = async () => {
+    if (!(await confirmAction(`「${event.title}」 일정을 지울까요?`, "delete"))) return;
     del.mutate(event.id, {
       onSuccess: () => { toast.success("일정을 지웠어요"); onOpenChange(false); },
       onError: (e: Error) => toast.error("지우지 못했어요", { description: e.message }),
