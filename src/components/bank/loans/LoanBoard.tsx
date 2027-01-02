@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -168,7 +169,7 @@ function LoanCard({ loan, events, today, companyName, account, canManage, focuse
             <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" aria-label={`${title} 더 보기`}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={onEdit}><Pencil className="h-4 w-4 mr-2" />대출 정보 고치기</DropdownMenuItem>
-              <DropdownMenuItem className="text-destructive" onClick={() => { if (window.confirm(`「${title}」 대출과 기록을 모두 지울까요? 휴지통에서 되살릴 수 있어요.`)) removeLoan.mutate(); }}>
+              <DropdownMenuItem className="text-destructive" onClick={async () => { if (await confirmAction(`「${title}」 대출과 기록을 모두 지울까요? 휴지통에서 되살릴 수 있어요.`, "delete")) removeLoan.mutate(); }}>
                 <Trash2 className="h-4 w-4 mr-2" />대출 지우기
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -237,7 +238,7 @@ function LoanCard({ loan, events, today, companyName, account, canManage, focuse
                   </span>
                   {canManage && (
                     <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label={`${dot(e.event_date)} ${eventText(e)} 기록 지우기`} disabled={removeEvent.isPending}
-                      onClick={() => { if (window.confirm("이 기록을 지울까요?")) removeEvent.mutate(e.id); }}>
+                      onClick={async () => { if (await confirmAction("이 기록을 지울까요?", "delete")) removeEvent.mutate(e.id); }}>
                       <X className="h-4 w-4" />
                     </Button>
                   )}
