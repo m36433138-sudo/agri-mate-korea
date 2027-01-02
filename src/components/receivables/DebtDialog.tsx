@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, Copy, FileSpreadsheet, Loader2, MessageSquare, Phone, Printer, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -248,7 +249,7 @@ function History({ d }: { d: DebtDetail }) {
     <section className="space-y-2"><h3 className="font-bold">지금까지 한 일</h3>
       <ul className="divide-y rounded-2xl border">{d.events.map((e) => (
         <li key={e.id} className="flex min-h-14 items-center gap-2 px-4 py-2"><span className="min-w-0 flex-1"><span className="block text-[15px] font-medium">{dot(e.on_date)} {e.kind}{e.promised_on && ` · ${dot(e.promised_on)}에 갚기로`}</span><span className="block text-[13px] text-muted-foreground [overflow-wrap:anywhere]">{[name(e.customer_id), e.note, e.ref_no, e.by].filter(Boolean).join(" · ")}</span></span>
-          {d.can && <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0 text-muted-foreground" aria-label={`${dot(e.on_date)} ${e.kind} 지우기`} disabled={del.isPending} onClick={() => { if (confirm("이 기록을 지울까요? 시효 날짜도 다시 셀게요.")) del.mutate({ p_id: e.id }, { onSuccess: () => toast.success("지웠어요"), onError: (x) => toast.error((x as Error).message) }); }}><Trash2 className="h-4 w-4" /></Button>}</li>
+          {d.can && <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0 text-muted-foreground" aria-label={`${dot(e.on_date)} ${e.kind} 지우기`} disabled={del.isPending} onClick={async () => { if (await confirmAction("이 기록을 지울까요? 시효 날짜도 다시 셀게요.", "delete")) del.mutate({ p_id: e.id }, { onSuccess: () => toast.success("지웠어요"), onError: (x) => toast.error((x as Error).message) }); }}><Trash2 className="h-4 w-4" /></Button>}</li>
       ))}</ul></section>
   );
 }

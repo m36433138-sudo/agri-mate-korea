@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, ArrowRightLeft, PencilLine, Trash2, Undo2 } from "lucide-react";
@@ -38,7 +39,7 @@ export function LedgerHistoryDialog({ open, onOpenChange, customer, moves, delet
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const run = async (id: string, ask: string, go: (id: string, after: () => void) => Promise<void>) => {
-    if (!confirm(ask)) return;
+    if (!(await confirmAction(ask))) return;
     setBusy(id);
     await go(id, () => invalidateLedgerMoves(qc));
     setBusy(null);
