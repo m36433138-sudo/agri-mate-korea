@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -63,14 +64,14 @@ export default function SettlementDetailDialog({ settlement: s, purchases, units
     finally { setAttaching(false); }
   };
   const remove = async () => {
-    if (!window.confirm(`${monthLabel(s.settle_month)} ${s.branch} 정산서를 지울까요?\n이어 둔 기계는 연결만 풀리고, 채워 둔 매입가는 그대로 남아요.`)) return;
+    if (!(await confirmAction(`${monthLabel(s.settle_month)} ${s.branch} 정산서를 지울까요?\n이어 둔 기계는 연결만 풀리고, 채워 둔 매입가는 그대로 남아요.`, "delete"))) return;
     setBusy(true);
     try { await deleteSettlement(s.id!); invalidateSettlements(qc); toast.success("정산서를 지웠어요"); onClose(); }
     catch (e) { toast.error((e as Error).message); }
     finally { setBusy(false); }
   };
   const unlink = async (m: CandidateMachine | undefined, machineId: string) => {
-    if (!window.confirm(`${m?.model_name ?? "이 기계"} 연결을 풀까요?\n이 정산서로 채운 매입가는 전 값으로 돌아가요 (그 뒤에 고친 값은 그대로 둬요).`)) return;
+    if (!(await confirmAction(`${m?.model_name ?? "이 기계"} 연결을 풀까요?\n이 정산서로 채운 매입가는 전 값으로 돌아가요 (그 뒤에 고친 값은 그대로 둬요).`))) return;
     try {
       const r = await unlinkUnit(machineId);
       invalidateSettlements(qc);
