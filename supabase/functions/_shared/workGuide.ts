@@ -494,6 +494,15 @@ export const WORK_GUIDES: WorkGuide[] = [
 
   // ───────── 내 일 ─────────
   {
+    id: "ai-books", group: "money", title: "AI에게 장부를 맡겨요", hint: "AI가 무슨 돈인지 먼저 보고 쉬운 말로 물어요",
+    say: "통장정리 출금정리 지출정리 회계 경리 전표 장부 자동 회계 몰라",
+    need: ["manage_bank", "manage_expenses", "manage_accounting"], starts: [{ label: "AI 경리 열기", to: "/ai-books" }],
+    steps: ["「통장 돈」에서 거의 확실한 것을 한 번에 보고 정리해요", "AI가 묻는 말에 맞는 답을 눌러요. 모르면 「나중에」를 눌러요", "「쓴 돈」에서 영수증 분류와 부가세를 확인해요", "「이달 점검」을 위에서부터 하나씩 해요"],
+    auto: ["누른 대로 통장과 지출이 정리돼요", "한 번 본 거래는 다시 묻지 않아요", "전표는 관리자가 승인해야 장부에 들어가요"],
+    undo: "정리한 뒤 나오는 「되돌리기」를 누르거나, 통장·자금 거래 내역에서 되돌려요",
+    screens: [],
+  },
+  {
     id: "leave", group: "me", title: "휴가를 내요", hint: "신청하면 관리자가 승인해요",
     say: "연차 반차 휴가신청 쉬는날",
     need: [], starts: [{ label: "내 휴가 열기", to: "/leave" }],

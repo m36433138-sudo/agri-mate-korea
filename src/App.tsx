@@ -80,6 +80,7 @@ const MyPayPage = lazy(() => import("@/pages/MyPayPage"));
 const DocumentsPage = lazy(() => import("@/pages/DocumentsPage"));
 const MyDocsPage = lazy(() => import("@/pages/MyDocsPage"));
 const PrivacyPage = lazy(() => import("@/pages/PrivacyPage"));
+const AiBooksPage = lazy(() => import("@/pages/AiBooksPage"));
 const BankPage = lazy(() => import("@/pages/BankPage"));
 const AiUsage = lazy(() => import("@/pages/AiUsage"));
 const AppUpdates = lazy(() => import("@/pages/AppUpdates"));
@@ -224,6 +225,7 @@ const App = () => (
                         } />
                         <Route path="/quotes/:id" element={<ProtectedRoute requiredPermission="view_quotes"><QuoteEditor /></ProtectedRoute>} />
 
+                        <Route path="/ai-books" element={<ProtectedRoute><AiBooksPage /></ProtectedRoute>} />
                         <Route path="/bank" element={<ProtectedRoute requiredPermission="view_bank"><BankPage /></ProtectedRoute>} />
                         <Route path="/accounting" element={<ProtectedRoute requiredPermission="view_accounting"><AccountingPage /></ProtectedRoute>} />
                         <Route path="/books" element={<ProtectedRoute requiredPermission="view_accounting"><BooksPage /></ProtectedRoute>} />

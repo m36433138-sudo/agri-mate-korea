@@ -1184,6 +1184,13 @@
       "when": 1798873092802,
       "tag": "0168_imported_parts_by_branch",
       "breakpoints": true
+    },
+    {
+      "idx": 169,
+      "version": "7",
+      "when": 1798873497131,
+      "tag": "0169_ai_books",
+      "breakpoints": true
     }
   ]
 }

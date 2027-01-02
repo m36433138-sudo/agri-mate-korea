@@ -46,6 +46,7 @@ export const AI_FEATURES: Record<string, AiFeature> = {
   "read-machine-plate": { label: "기계 명판 읽기", level: "best", why: "제조번호가 한 글자만 틀려도 다른 기계가 돼요" },
   chat: { label: "물어보기", level: "best", why: "전산 자료를 스스로 여러 번 찾아 엮어 답해요. 오늘 회사 금액을 많이 쓰면 꼼꼼 AI로 바꿔 답해요" },
   "chat-best": { label: "물어보기 (더 꼼꼼히)", level: "top", personDaily: true, why: "직원이 「더 꼼꼼히 다시」를 눌렀을 때만 써요. 값이 두 배쯤이라 필요하면 하루 횟수를 정하세요" },
+  "ai-books": { label: "AI 경리", level: "best", why: "통장과 지출이 무슨 돈인지 권하고 쉬운 말로 물어요. 사람이 눌러야 저장되고, 한 번 본 줄은 다시 묻지 않아요" },
   "help-chat": { label: "도우미 (예전)", level: "careful", why: "물어보기로 합쳤어요. 새로고침하지 않은 화면에서만 불러요" },
   "find-part-by-photo": { label: "사진으로 부품 찾기", level: "top", personDaily: true, why: "사진 속 부품을 도면 그림과 견줘야 해서 눈썰미가 중요해요. 비싸서 하루 횟수를 정해 뒀어요" },
   "read-part-label": { label: "부품 라벨 읽기", level: "careful", why: "읽은 번호를 재고·도면과 대조해 걸러요" },

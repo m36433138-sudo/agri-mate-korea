@@ -38,15 +38,17 @@ export function savedText(pieces: OutPiece[], options: OutflowOptions, accounts:
  * 출금 한 건 정리. 추천이 뚜렷하면 미리 채워 두지만, 사람이 「정리하기」를 눌러야 장부에 들어간다.
  * 한 출금에 다른 돈이 섞여 있으면 몫을 나눈다. 저장하면 다음 출금으로 이어진다 (OutflowInbox 가 줄을 넘긴다).
  */
-export function OutflowDialog({ tx, accounts, options, candidates, failed, dupMessage, left = 0, last, onSaved, onSkip, onClose }: {
+export function OutflowDialog({ tx, accounts, options, candidates, failed, dupMessage, start, left = 0, last, onSaved, onSkip, onClose }: {
   tx: BankTxRow; accounts: BankAccountRow[]; options: OutflowOptions; candidates?: OutflowCandidates; failed?: boolean; dupMessage?: string | null;
+  /** 미리 골라 둔 몫 (AI 경리에서 답을 눌렀는데 더 적을 것이 있을 때) */
+  start?: OutPiece;
   /** 이 뒤에 남은 줄 수 · 방금 정리한 것 */
   left?: number; last?: { text: string; undo: () => void; busy: boolean } | null;
   onSaved: (text: string) => void; onSkip?: () => void; onClose: () => void;
 }) {
   const suggestions = useMemo(() => suggestOutflow(tx, options, candidates, accounts), [tx, options, candidates, accounts]);
   // 손대기 전에는 가장 뚜렷한 추천을 미리 채워 보여 준다 (추천이 늦게 와도 따라간다)
-  const [own, setOwn] = useState<{ pieces: OutPiece[]; picked: number | null; none: boolean } | null>(null);
+  const [own, setOwn] = useState<{ pieces: OutPiece[]; picked: number | null; none: boolean } | null>(start ? { pieces: [start], picked: null, none: false } : null);
   const auto = !own && (suggestions[0]?.score ?? 0) >= PRESELECT;
   const picked = own ? own.picked : auto ? 0 : null, none = own?.none ?? false;
   const pieces = useMemo(() => own?.pieces ?? [auto ? pieceOf(suggestions[0], tx) : emptyPiece(tx)], [own, auto, suggestions, tx]);
