@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Retry } from "@/components/accounting/AccParts";
 import { ShowMore } from "@/components/page/PageParts";
@@ -89,7 +89,7 @@ function AmountCard<Row>({ row, fields, onOpen, onPick }: {
         <span className="text-xs text-muted-foreground">{fieldName(main)}</span>{" "}
         <span className="min-w-0 text-lg font-bold tabular-nums [&_span]:whitespace-normal">{show(main, row)}</span>
       </span>
-      {line.length > 0 && <span className="mt-0.5 block text-[13px] font-medium">{line.map((c) => text(c, row)).join(" · ")}</span>}
+      {line.length > 0 && <span className="mt-0.5 block text-[13px] font-medium">{line.map((c, i) => <Fragment key={c.key}>{i > 0 && " · "}{show(c, row)}</Fragment>)}</span>}
       {notes.map((c) => <span key={c.key} className="block text-xs font-medium text-amber-800 dark:text-amber-300">{c.num && `${fieldName(c)} `}{text(c, row)}</span>)}
     </span>
   );
