@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Camera, Check, ShieldCheck, X } from "lucide-react";
@@ -128,8 +129,8 @@ function FarmProofDialog({ person, old, onClose }: { person: Person; old: ZeroDa
     } catch (e) { if (path) void supabase.storage.from(BUCKET).remove([path]); toast.error((e as Error).message); } finally { setBusy(false); }
   };
   const open = async (path: string) => { const { data } = await supabase.storage.from(BUCKET).createSignedUrl(path, 300); if (data) window.open(data.signedUrl, "_blank", "noopener"); else toast.error("사진을 열지 못했어요"); };
-  const remove = (p: ZeroData["proofs"][number]) => {
-    if (!window.confirm("이 확인을 지울까요? 사진도 같이 지워져요.")) return;
+  const remove = async (p: ZeroData["proofs"][number]) => {
+    if (!(await confirmAction("이 확인을 지울까요? 사진도 같이 지워져요.", "delete"))) return;
     del.mutate({ p_id: p.id }, { onSuccess: (path) => { if (path) void supabase.storage.from(BUCKET).remove([path]); toast.success("지웠어요"); onClose(); }, onError: (e) => toast.error((e as Error).message) });
   };
   return (

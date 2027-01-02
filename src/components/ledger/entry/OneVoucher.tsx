@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { BookmarkPlus, FilePlus2, Keyboard, Lightbulb, RefreshCcw } from "lucide-react";
@@ -76,7 +77,7 @@ export function OneVoucher() {
     if (clean) guard.markClean();
     setTimeout(() => (focus === "date" ? dateRef.current?.focus() : grid.current?.focus(0, "code")), 0);
   }, [guard]);
-  const leaveOk = () => !dirty || window.confirm("적던 전표가 저장되지 않았어요. 그래도 바꿀까요?");
+  const leaveOk = async () => !dirty || await confirmAction("적던 전표가 저장되지 않았어요. 그래도 바꿀까요?", "discard");
   const fresh = (keep = latest.current) => blankForm(keep.d || today, keep.company_id, keep.branch);
 
   // 다른 화면의 「원본 열기」: ?v=<전표 id> 를 한 번 읽어 그 전표를 보여 주고 주소에서 지운다
@@ -88,7 +89,7 @@ export function OneVoucher() {
       .catch((e) => toast.error("전표를 열지 못했어요", { description: errorText(e) }));
   }, [wanted]); // eslint-disable-line react-hooks/exhaustive-deps
   // 승인 탭에서 건넨 전표 열기
-  useEffect(() => { if (!chart) return; const v = takeEdit(); if (v && leaveOk()) load(fromVoucher(v, chart), true); }, [chart]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!chart) return; const v = takeEdit(); if (v) void leaveOk().then((ok) => { if (ok) load(fromVoucher(v, chart), true); }); }, [chart]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ctx = useMemo(() => (chart ? { chart, today, startOn: pick.startOn, closedThrough: pick.closedThrough } : null), [chart, today, pick.startOn, pick.closedThrough]);
   const t = totals(form.lines);
@@ -142,13 +143,13 @@ export function OneVoucher() {
     if (to === "company" && !form.company_id) companyRef.current?.focus(); else if (to === "line") grid.current?.focus(0, form.lines[0]?.code ? "amount" : "code"); else memoRef.current?.focus();
   };
 
-  const usePreset = (p: Preset) => { if (!leaveOk()) return; setPresetOpen(false); load({ ...fresh(), lines: presetLines(p) }, false, "date"); };
-  const useTemplate = (tpl: Template) => { if (!leaveOk()) return; setPresetOpen(false); load({ ...fresh(), memo: tpl.memo, lines: templateLines(tpl) }, false); };
+  const usePreset = async (p: Preset) => { if (!(await leaveOk())) return; setPresetOpen(false); load({ ...fresh(), lines: presetLines(p) }, false, "date"); };
+  const useTemplate = async (tpl: Template) => { if (!(await leaveOk())) return; setPresetOpen(false); load({ ...fresh(), memo: tpl.memo, lines: templateLines(tpl) }, false); };
   const keepTemplates = (l: Template[]) => { setTemplates(l); if (!storeTemplates(l)) toast.error("이 기기에 틀을 두지 못했어요"); };
 
   const act = {
-    edit: (v: ManualVoucher) => { if (!chart || !leaveOk()) return; setViewing(null); load(fromVoucher(v, chart), true); },
-    copy: (v: ManualVoucher) => { if (!chart || !leaveOk()) return; setViewing(null); load(copyAsNew(v, chart, today), false, "date"); },
+    edit: async (v: ManualVoucher) => { if (!chart || !(await leaveOk())) return; setViewing(null); load(fromVoucher(v, chart), true); },
+    copy: async (v: ManualVoucher) => { if (!chart || !(await leaveOk())) return; setViewing(null); load(copyAsNew(v, chart, today), false, "date"); },
     remove: (v: ManualVoucher) => del.mutate({ p: { id: v.id, rev: v.rev } }, {
       onSuccess: () => { toast.success(`${noText(v)}번 전표를 지웠어요`); setViewing(null); if (latest.current.id === v.id) load(fresh(), true); },
       onError: (e) => toast.error("지우지 못했어요", { description: isStale(e) ? "그사이 다른 사람이 바꿨어요. 목록을 다시 읽었으니 다시 열어 주세요." : errorText(e) }),
@@ -191,7 +192,7 @@ export function OneVoucher() {
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="min-w-0 flex-1 font-bold">{form.id ? <>전표 {editing ? noText(editing) : ""} 고치는 중 {editing && <StatusBadge status={editing.status} className="ml-1 align-middle" />}</> : "새 전표"}{dirty && <span className="ml-2 text-xs font-normal text-muted-foreground">저장 안 함</span>}</h2>
               <Button variant="ghost" size="sm" className="h-10 gap-1 rounded-xl" disabled={busy} onClick={() => setTplOpen(true)}><BookmarkPlus className="h-4 w-4" />틀로 두기</Button>
-              <Button variant="ghost" size="sm" className="h-10 gap-1 rounded-xl" disabled={busy} onClick={() => { if (leaveOk()) load(fresh(), true, "date"); }}><FilePlus2 className="h-4 w-4" />새 전표</Button>
+              <Button variant="ghost" size="sm" className="h-10 gap-1 rounded-xl" disabled={busy} onClick={async () => { if (await leaveOk()) load(fresh(), true, "date"); }}><FilePlus2 className="h-4 w-4" />새 전표</Button>
             </div>
             {editing?.status === "rejected" && <Warn>돌려보낸 전표예요. 까닭: {editing.reason || "적지 않음"}. 고쳐서 다시 올려 주세요.</Warn>}
             {editing?.status === "waiting" && <Note>승인을 기다리는 전표예요. 고쳐서 저장하면 고친 내용으로 다시 기다려요.</Note>}

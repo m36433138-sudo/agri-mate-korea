@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Plus } from "lucide-react";
@@ -120,7 +121,7 @@ function AccountDialog({ chart, row, onClose }: { chart: Chart; row: ChartRow | 
     } catch (e) { toast.error((e as Error).message); }
   };
   const remove = async () => {
-    if (!row || save.isPending || !window.confirm(`${row.code} ${row.name} 계정을 지울까요?`)) return;
+    if (!row || save.isPending || !(await confirmAction(`${row.code} ${row.name} 계정을 지울까요?`, "delete"))) return;
     try { await save.mutateAsync({ p: { code: row.code, name: row.name, grp: grp || null, is_active: active, remove: true } }); toast.success("계정을 지웠어요."); onClose(); }
     catch (e) { toast.error(isHint(e, BOOK_HINTS.accountUsed) ? "이미 전표나 기초 잔액에 쓴 계정이라 지우지 못해요. 「쓰는 계정」을 꺼 두면 새로 고를 때 안 보여요." : (e as Error).message); }
   };

@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronRight, X } from "lucide-react";
@@ -33,7 +34,7 @@ export function PresetDialog({ open, onClose, chart, templates, onPreset, onTemp
                 <button type="button" className="flex min-h-12 min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left hover:bg-muted/40" onClick={() => onTemplate(t)}>
                   <span className="min-w-0 flex-1"><span className="block truncate font-medium">{t.name}</span><span className="block truncate text-xs text-muted-foreground">{t.lines.map((l) => `${SIDE_NAME[l.s][0]} ${name(l.code) || "계정 고르기"}`).join(", ")}</span></span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" /></button>
-                <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0 text-muted-foreground" aria-label={`${t.name} 틀 지우기`} onClick={() => { if (window.confirm(`「${t.name}」 틀을 지울까요?`)) onDropTemplate(t.name); }}><X className="h-4 w-4" /></Button>
+                <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0 text-muted-foreground" aria-label={`${t.name} 틀 지우기`} onClick={async () => { if (await confirmAction(`「${t.name}」 틀을 지울까요?`, "delete")) onDropTemplate(t.name); }}><X className="h-4 w-4" /></Button>
               </li>))}</ul></section>}
           {PRESET_GROUPS.map((g) => { const list = found.filter((p) => p.group === g); return !list.length ? null : (
             <section key={g} className="space-y-1.5"><h3 className="text-sm font-bold">{g}</h3>

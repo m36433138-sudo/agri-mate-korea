@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -75,7 +76,7 @@ export function TaxTaskDialog({ item, companies, onClose, onSaved, force }: { it
           {filed && <div className="space-y-1.5"><Label>{state === "냄" ? "낸 날" : "신고한 날"}</Label><Input type="date" className="h-11 w-44" value={on} max={todayKst()} onChange={(e) => setOn(e.target.value)} aria-label="한 날" /></div>}
           <div className="space-y-1.5"><Label>메모</Label><Textarea rows={2} maxLength={300} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="안 적어도 돼요" /></div>
           {item?.updated_by_name && <p className="text-xs text-muted-foreground">마지막으로 적은 사람: {item.updated_by_name}</p>}
-          {custom && item?.id && <Button type="button" variant="outline" className="h-11 rounded-xl text-destructive" disabled={del.isPending} onClick={() => { if (window.confirm("이 기한을 지울까요?")) del.mutate({ p_id: item.id! }, { onSuccess: () => { toast.success("지웠어요"); onClose(); }, onError: (e) => toast.error((e as Error).message) }); }}>이 기한 지우기</Button>}
+          {custom && item?.id && <Button type="button" variant="outline" className="h-11 rounded-xl text-destructive" disabled={del.isPending} onClick={async () => { if (await confirmAction("이 기한을 지울까요?", "delete")) del.mutate({ p_id: item.id! }, { onSuccess: () => { toast.success("지웠어요"); onClose(); }, onError: (e) => toast.error((e as Error).message) }); }}>이 기한 지우기</Button>}
         </div>
       </DialogContent>
     </Dialog>
