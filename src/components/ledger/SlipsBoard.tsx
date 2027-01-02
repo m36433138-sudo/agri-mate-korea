@@ -82,7 +82,7 @@ export function SlipsBoard() {
       split={<SplitLines id={at} onClose={() => setAt(null)} onChanged={() => setAt(null)} />}
       guide={<GuidePanel field={GUIDE.slips} chart={chart} partner={(at && shown?.find((v) => v.id === at)?.partner) || null} />}
       select={{ count: sel.count, onClear: sel.clear, actions: [{ key: "print", label: `전표 ${pickedIds.size}장 인쇄`, icon: Printer, tone: "primary", onClick: () => print(true) }] }}>
-      <BookTable<JRow> label="전표 목록" {...book} rows={rows} rowKey={(r) => r.id} select={sel.select} current={at ? rows?.find((r) => r.v.id === at)?.id : null} loading={j.isLoading || !fresh.ready || !chart} fetching={j.isFetching} error={j.error as Error | null} onRetry={() => void j.refetch()}
+      <BookTable<JRow> compact="journal" label="전표 목록" {...book} rows={rows} rowKey={(r) => r.id} select={sel.select} current={at ? rows?.find((r) => r.v.id === at)?.id : null} loading={j.isLoading || !fresh.ready || !chart} fetching={j.isFetching} error={j.error as Error | null} onRetry={() => void j.refetch()}
         onOpen={(r) => setAt(r.v.id)} onCursor={(r) => { if (r) setAt(r.v.id); }}
         empty={filtered ? "조건에 맞는 전표가 없어요. 구분과 유형을 「전체」로 바꿔 보세요." : pick.startOn && pick.to < pick.startOn ? "장부를 시작하기 전 기간이에요." : "이 기간에는 전표가 없어요. 기간을 바꿔 보세요."} />
       <VoucherPop pick={pick} />
