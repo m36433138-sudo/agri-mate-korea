@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
-  LayoutDashboard, Tractor, Users, Wrench, Sparkles, Package, ListChecks, UserCog, User, Home, LibraryBig, Settings,
+  LayoutDashboard, Tractor, Users, Wrench, Sparkles, WandSparkles, Package, ListChecks, UserCog, User, Home, LibraryBig, Settings,
   MessageSquare, ClipboardList, BarChart3, Clock, Truck, Briefcase, Building2, MapPin, Landmark, Store,
   FileSignature, FileText, FolderLock, BookOpen, ShieldCheck, Wallet, Map, AlertTriangle, Receipt, ShoppingCart, Cog, Smartphone, IdCard, Plane, History, Megaphone, Gauge, PackageOpen, Recycle, Trash2, BookOpenText, Calculator, CalendarDays, Signpost, Banknote, Lock, CalendarClock, HandCoins,
 } from "lucide-react";
@@ -92,6 +92,8 @@ export function staffNavGroups({ isAdmin, hasPermission: can, unreadMessages, un
         pick(can("view_vendors"), { title: "업체관리", url: "/vendors", icon: Building2, short: "업체" })),
       hub("bank", "통장·자금", Banknote,
         pick(can("view_bank"), { title: "통장·자금", url: "/bank", icon: Banknote, short: "통장" })),
+      hub("ai-books", "AI 경리", WandSparkles,
+        pick(can("manage_bank") || can("manage_expenses") || can("manage_accounting"), { title: "AI 경리", url: "/ai-books", icon: WandSparkles, short: "AI 경리" })),
       hub("accounting", "세무·마감", Calculator,
         pick(can("view_accounting"), { title: "세무·마감", url: "/accounting", icon: Calculator, short: "세무" }),
         pick(can("view_accounting"), { title: "회계 장부", url: "/books", icon: BookOpenText, short: "회계" })),

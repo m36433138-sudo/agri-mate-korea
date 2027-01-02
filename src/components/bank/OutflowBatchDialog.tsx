@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogDescription } from "@/components/ui/dialog
 import { FormDialogTopBar, formDialogBodyClass, formDialogContentClass } from "@/components/forms/FormDialogTopBar";
 import { Note } from "@/components/accounting/AccParts";
 import { won } from "@/components/purchases/purchaseData";
-import { outflowCall, pieceOf } from "@/lib/bankOutflow";
+import { outflowCall, pieceOf, type OutPiece } from "@/lib/bankOutflow";
 import type { BankAccountRow, BankTxRow, OutflowOptions } from "@/lib/bankReconcile";
 import { cn } from "@/lib/utils";
 import { bankRpc, fmtTxTime } from "./bankData";
@@ -13,11 +13,12 @@ import { savedText } from "./OutflowDialog";
 import type { TopPick } from "./OutflowInbox";
 
 /** 추천이 뚜렷한 출금 여러 건: 무엇으로 정리되는지 줄마다 보고, 아닌 것은 빼고, 한 번에 누른다. 안 된 것은 이유와 함께 남는다 */
-export function OutflowBatchDialog({ picks, options, accounts, branchOf, onDone, onClose }: {
-  picks: TopPick[]; options: OutflowOptions; accounts: BankAccountRow[]; branchOf: (t: BankTxRow) => string | null; onDone: (id: string) => void; onClose: () => void;
+export type BatchRow = { tx: BankTxRow; piece: OutPiece; title: string; reason: string };
+export function OutflowBatchDialog({ picks = [], rows: given, note, options, accounts, branchOf, onDone, onClose }: {
+  picks?: TopPick[]; /** 이미 몫까지 정한 줄 (AI 경리) */ rows?: BatchRow[]; note?: string; options: OutflowOptions; accounts: BankAccountRow[]; branchOf: (t: BankTxRow) => string | null; onDone: (id: string) => void; onClose: () => void;
 }) {
   // 저장하는 동안 추천 목록이 바뀌어도 사람이 본 그대로 넣는다
-  const [rows] = useState(() => picks.map((p) => ({ tx: p.tx, piece: pieceOf(p.top!, p.tx), title: p.top!.title, reason: p.top!.reason })));
+  const [rows] = useState<BatchRow[]>(() => given ?? picks.map((p) => ({ tx: p.tx, piece: pieceOf(p.top!, p.tx), title: p.top!.title, reason: p.top!.reason })));
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
   const [state, setState] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -53,7 +54,7 @@ export function OutflowBatchDialog({ picks, options, accounts, branchOf, onDone,
         <FormDialogTopBar title="한꺼번에 정리" onClose={() => { if (!busy) onClose(); }} onSave={() => void run()} saving={busy} saveDisabled={on.length === 0} blockedReasons={["정리할 출금을 골라 주세요"]} saveLabel={`${on.length}건 정리`} />
         <DialogDescription className="sr-only">추천이 뚜렷한 출금을 확인하고 한 번에 정리해요</DialogDescription>
         <div className={cn(formDialogBodyClass, "flex-1 overflow-y-auto overflow-x-hidden space-y-3 pb-4")}>
-          <Note>전에 정리한 대로, 또는 이름과 금액이 맞는 것만 모았어요. 아닌 것은 표시를 빼 주세요. 뺀 것은 그대로 남아 있어요.</Note>
+          <Note>{note ?? "전에 정리한 대로, 또는 이름과 금액이 맞는 것만 모았어요."} 아닌 것은 표시를 빼 주세요. 뺀 것은 그대로 남아 있어요.</Note>
           <p className="text-sm tabular-nums">고른 것 <b>{on.length}건</b> · {won(sum)}{finished > 0 && <span className="text-muted-foreground"> · 정리함 {finished}건</span>}</p>
           <ul className="rounded-2xl border divide-y overflow-hidden">
             {left.map((r) => (
