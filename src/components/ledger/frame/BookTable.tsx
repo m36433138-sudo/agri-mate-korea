@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { Retry } from "@/components/accounting/AccParts";
 import { ShowMore } from "@/components/page/PageParts";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
+import { cardFields } from "./cardFields";
 import { colWidth, hasFoot, headGroups, leadCol, type BookCol, type BookRows, type RowKind } from "./bookCols";
 import { BookTerm, CardTerms } from "./BookTerm";
 import { Money, money } from "./Money";
@@ -70,6 +71,47 @@ const text = <Row,>(c: BookCol<Row>, row: Row) => { const v = c.value(row); retu
 const alignOf = <Row,>(c: BookCol<Row>) => (c.align ?? (c.num ? "right" : "left")) === "right" ? "text-right" : c.align === "center" ? "text-center" : "text-left";
 const INDENT = ["", "pl-7", "pl-11", "pl-[3.75rem]"], CARD_INDENT = ["", "pl-3", "pl-6", "pl-9"];
 
+const fieldName = <Row,>(c: BookCol<Row>) => c.group && c.group !== c.head ? `${c.group} ${c.head}` : c.head;
+
+/** 거래 열기와 상세 펼치기는 별도 단추여서 체크나 화면 이동을 방해하지 않는다. */
+function AmountCard<Row>({ row, fields, onOpen, onPick }: {
+  row: Row; fields: NonNullable<ReturnType<typeof cardFields<Row>>>; onOpen?: () => void; onPick: () => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const { main, line, notes, details } = fields;
+  const toggle = () => setExpanded((v) => !v);
+  const summary = (
+    <span className="block min-w-0 flex-1 [overflow-wrap:anywhere]">
+      <span className="flex flex-wrap items-baseline gap-x-2">
+        <span className="text-xs text-muted-foreground">{fieldName(main)}</span>{" "}
+        <span className="min-w-0 text-lg font-bold tabular-nums [&_span]:whitespace-normal">{show(main, row)}</span>
+      </span>
+      {line.length > 0 && <span className="mt-0.5 block text-[13px] font-medium">{line.map((c) => text(c, row)).join(" · ")}</span>}
+      {notes.map((c) => <span key={c.key} className="block text-xs font-medium text-amber-800 dark:text-amber-300">{c.num && `${fieldName(c)} `}{text(c, row)}</span>)}
+    </span>
+  );
+  const action = onOpen ?? (details.length ? () => { onPick(); toggle(); } : undefined);
+  return (
+    <div className="min-w-0 flex-1 text-sm">
+      <div className="flex items-center gap-1 px-3">
+        {action ? <button type="button" className="flex min-w-0 flex-1 items-center gap-2 py-3 text-left" onClick={action} aria-expanded={!onOpen ? expanded : undefined}>
+          {summary}{onOpen && <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />}
+        </button> : <div className="min-w-0 flex-1 py-3" onClick={onPick}>{summary}</div>}
+        {details.length > 0 && <button type="button" aria-expanded={expanded} onClick={toggle}
+          className="flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:bg-muted">
+          {expanded ? "접기" : "상세"}<ChevronDown aria-hidden className={cn("h-4 w-4", expanded && "rotate-180")} />
+        </button>}
+      </div>
+      {expanded && <dl className="mx-3 mb-3 space-y-1.5 rounded-lg bg-muted/60 px-3 py-2 text-[13px]">
+        {details.map((c) => <div key={c.key} className="flex justify-between gap-3">
+          <dt className="shrink-0 text-muted-foreground">{fieldName(c)}</dt>
+          <dd className="min-w-0 text-right tabular-nums [overflow-wrap:anywhere]">{text(c, row)}</dd>
+        </div>)}
+      </dl>}
+    </div>
+  );
+}
+
 /**
  * 촘촘한 장부 표. 넓은 화면은 머리글과 합계줄이 붙어 있는 표(줄 높이 32px), 휴대폰은 같은 열 정의로 카드 목록.
  * 표를 누르거나 Tab 으로 들어온 뒤 ↑↓(Home·End·PageUp·PageDown)로 줄을 옮기고 Enter 로 연다.
@@ -126,7 +168,8 @@ export function BookTable<Row>(p: BookTableProps<Row>) {
           <ul aria-label={p.label} className={cn("divide-y overflow-hidden rounded-2xl border bg-card", p.fetching && "opacity-70")}>
             {list.map((r, i) => {
               const k = kind?.(r), can = opens(r), key = rowKey(r);
-              const body = p.renderCard ? p.renderCard(r) : (
+              const fields = !k && !p.renderCard ? cardFields(cols, r, lead) : null;
+              const body = fields ? null : p.renderCard ? p.renderCard(r) : (
                 <>
                   <span className={cn("min-w-0 flex-1", CARD_INDENT[k ? 0 : Math.min(3, indent?.(r) ?? 0)])}>
                     {!k && subs.length > 0 && <span className="block truncate text-xs text-muted-foreground tabular-nums">{subs.map((c) => text(c, r)).filter(Boolean).join(" · ")}</span>}
@@ -139,8 +182,9 @@ export function BookTable<Row>(p: BookTableProps<Row>) {
               );
               const picked = !!select && select.keys.has(key);
               const cls = cn("flex min-h-14 w-full min-w-0 items-center gap-3 px-4 py-2.5 text-left text-sm", k === "group" && "min-h-11 bg-muted/50", k === "sub" && "bg-amber-400/15", k === "total" && "bg-primary/[0.08]", (p.current === key || picked) && "bg-primary/[0.08]", select && "pl-2");
-              const inner = can ? <button type="button" className={cn(cls, "hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring")} onClick={() => { setAt(i); onOpen!(r); }}>{body}</button> : <div className={cls} onClick={() => setAt(i)}>{body}</div>;
-              return <li key={key} data-kind={k} className={cn(select && "flex items-stretch", picked && "bg-primary/[0.08]")}>{select && <label className="flex w-11 shrink-0 items-center justify-center">{picks(r) && <Box on={picked} label="이 줄 고르기" onChange={(sh) => toggle(i, sh)} />}</label>}{inner}</li>;
+              const inner = fields ? <AmountCard fields={fields} row={r} onPick={() => setAt(i)}
+                onOpen={can ? () => { setAt(i); onOpen!(r); } : undefined} /> : can ? <button type="button" className={cn(cls, "hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring")} onClick={() => { setAt(i); onOpen!(r); }}>{body}</button> : <div className={cls} onClick={() => setAt(i)}>{body}</div>;
+              return <li key={key} data-kind={k} className={cn(select && "flex items-stretch", (picked || (fields && p.current === key)) && "bg-primary/[0.08]")}>{select && <label className="flex w-11 shrink-0 items-center justify-center">{picks(r) && <Box on={picked} label="이 줄 고르기" onChange={(sh) => toggle(i, sh)} />}</label>}{inner}</li>;
             })}
           </ul>
         </>)}
