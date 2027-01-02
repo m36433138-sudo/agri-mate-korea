@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useState } from "react";
 import { ChevronRight, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -84,7 +85,7 @@ function AssetDialog({ edit, data, onClose }: { edit: Editing | null; data: Asse
   const set = <K extends keyof AssetForm>(k: K, v: AssetForm[K]) => setF((o) => ({ ...o, [k]: v }));
   const bad = assetProblems(f), p = preview(f, data.today), land = f.category === "토지", dep = !land && (f.method === "정액" || f.method === "정률"), ro = !data.can, busy = save.isPending || drop.isPending;
   const closed = data.closed_through && f.acquired_on && f.acquired_on <= data.closed_through;
-  const close = () => { if (JSON.stringify(f) !== JSON.stringify(edit.form) && !ro && !window.confirm("적던 것을 버리고 닫을까요?")) return; onClose(); };
+  const close = async () => { if (JSON.stringify(f) !== JSON.stringify(edit.form) && !ro && !(await confirmAction("적던 것을 버리고 닫을까요?", "discard"))) return; onClose(); };
   const submit = () => { if (busy) return; save.mutate({ p: assetPayload(f, edit.row ? { id: edit.row.id, rev: edit.row.updated_at } : { new_id: edit.newId }) }, { onSuccess: () => { toast.success("장부에 적었어요"); onClose(); }, onError: (e) => toast.error((e as Error).message) }); };
   const remove = () => { const id = edit.row!.id; drop.mutate({ p_id: id, p_undo: false }, { onError: (e) => toast.error((e as Error).message), onSuccess: () => { onClose(); toast.success("장부에서 뺐어요", { duration: 10_000, action: { label: "되살리기", onClick: () => drop.mutate({ p_id: id, p_undo: true }, { onSuccess: () => toast.success("되살렸어요"), onError: (e) => toast.error((e as Error).message) }) } }); } }); };
   return (

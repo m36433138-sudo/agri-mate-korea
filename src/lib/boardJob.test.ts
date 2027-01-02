@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { dayPlan, dayWord, jobLine, jobSteps, partsWait, transitionHint } from "./boardJob";
 import { isMobileNo, messageText, smsHref, suggestTold } from "./boardMessage";
-import { dbToSheetRow, recordToSheetValues, sheetRowToDb } from "./operationRows";
+import { dbToSheetRow } from "./operationRows";
 import { onsiteDefaultsFromRow } from "./onsiteMove";
 import type { SheetRow } from "@/types/operations";
 
@@ -81,10 +81,7 @@ describe("손님 문자 글", () => {
   });
 });
 
-it("더한 칸은 시트로 나가지 않고, 시트 가져오기도 건드리지 않는다. 방문수리로 옮길 때 진단은 따라간다", () => {
+it("방문수리로 옮길 때 진단은 따라간다", () => {
   const db = { id: "r1", branch: "장흥", row_index: 5, customer_name: "고객가", promised_on: "2026-12-29", plan_on: T, diagnosis: "진단글", quote_amount: 987654, quote_consent: "동의", told_what: "접수" };
-  expect(recordToSheetValues(db as never)).toHaveLength(18);
-  expect(recordToSheetValues(db as never).join("|")).not.toMatch(/진단글|987654|2026-12-29/);
-  expect(Object.keys(sheetRowToDb(dbToSheetRow(db))).filter((k) => /promised|plan|diagnosis|quote|told/.test(k))).toEqual([]);
   expect(onsiteDefaultsFromRow(dbToSheetRow(db)).detail).toContain("진단: 진단글");
 });

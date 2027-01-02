@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -64,7 +65,7 @@ export function DocFormDialog({ home, edit, files: old = [], replaces, preset, o
       onSaved(r.id);
     } catch (e) { await dropFiles(up); toast.error("저장하지 못했어요", { description: (e as Error).message }); setBusy(null); }
   };
-  const close = () => { if ((touched || files.length) && !window.confirm("넣던 내용이 사라져요. 닫을까요?")) return; onClose(); };
+  const close = async () => { if ((touched || files.length) && !(await confirmAction("넣던 내용이 사라져요. 닫을까요?", "discard"))) return; onClose(); };
 
   const parts = [
     <div key="file" className="space-y-3">

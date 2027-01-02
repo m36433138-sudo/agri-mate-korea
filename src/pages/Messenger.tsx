@@ -1,532 +1,150 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { Send, Paperclip, Search, Plus, Users, X, Download, Trash2, LogOut, Tractor, User as UserIcon, Loader2 } from "lucide-react";
+import { useState } from "react";
+import { Navigate, useSearchParams } from "react-router-dom";
+import { ArrowLeft, MessageCircle, MessageSquarePlus, Pin, Search, X } from "lucide-react";
+import { PageHeader } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Checkbox } from "@/components/ui/checkbox";
-import { useToast } from "@/hooks/use-toast";
 import { useUserRole } from "@/hooks/useUserRole";
-import { CustomerSearchInput } from "@/components/CustomerSearchInput";
-import { MachineSearchInput } from "@/components/MachineSearchInput";
-import { PageHeader } from "@/components/page/PageParts";
-import {
-  useChatRooms, useChatMessages, useChatStaff, useMessengerActions,
-  useMessageSearch, getChatFileUrl, type RoomSummary,
-} from "@/hooks/useMessenger";
-
-function formatTime(iso: string) {
-  const d = new Date(iso);
-  const today = new Date();
-  const sameDay = d.toDateString() === today.toDateString();
-  return sameDay
-    ? d.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })
-    : d.toLocaleDateString("ko-KR", { month: "2-digit", day: "2-digit" }) +
-      " " + d.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
-}
-
-function formatSize(bytes: number | null) {
-  if (!bytes) return "";
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)}KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)}MB`;
-}
+import { useChatRooms, useChatStaff, useMessengerActions, type RoomSummary } from "@/hooks/useMessenger";
+import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
+import { ChatAvatar } from "@/components/messenger/ChatAvatar";
+import { ChatPane } from "@/components/messenger/ChatPane";
+import { NewRoomDialog, SearchDialog } from "@/components/messenger/ChatDialogs";
+import { compose, emptyDraft, roomTime, visibleRooms, type Draft, type RoomFilter } from "@/components/messenger/chat";
 
 export default function Messenger() {
-  const { userId, isCustomer } = useUserRole();
-  const navigate = useNavigate();
-  const { toast } = useToast();
-  const { rooms, isLoading } = useChatRooms();
+  const { userId, isCustomer, isLoading } = useUserRole();
+  if (isCustomer) return <Navigate to="/" replace />;
+  if (isLoading || !userId) return <p className="p-6 text-sm text-muted-foreground">대화를 불러오는 중…</p>;
+  return <Inbox key={userId} userId={userId} />;
+}
+
+function readPins(key: string): string[] {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return Array.isArray(value) ? value.filter((v) => typeof v === "string") : [];
+  } catch { return []; }
+}
+
+function Inbox({ userId }: { userId: string }) {
+  const { rooms, isLoading, isFetching, isError, refetch } = useChatRooms();
   const { data: staff = [] } = useChatStaff();
-  // 알림을 눌러 /messenger?room=… 으로 들어오면 그 방을 연다
-  const [params] = useSearchParams();
-  const [activeRoomId, setActiveRoomId] = useState<string | null>(() => params.get("room"));
-  const [newRoomOpen, setNewRoomOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [roomFilter, setRoomFilter] = useState("");
-
-  useEffect(() => {
-    if (isCustomer) navigate("/", { replace: true });
-  }, [isCustomer, navigate]);
-
-  const nameOf = (id: string) =>
-    staff.find((s) => s.user_id === id)?.display_name ?? "알 수 없음";
-
-  const roomTitle = (room: RoomSummary) => {
-    if (room.room_type === "direct") {
-      const other = room.memberIds.find((id) => id !== userId);
-      return other ? nameOf(other) : "1:1 대화";
-    }
-    return room.name || "단체 대화방";
-  };
-
-  const filteredRooms = useMemo(() => {
-    const t = roomFilter.trim();
-    if (!t) return rooms;
-    return rooms.filter((r) => roomTitle(r).includes(t));
-  }, [rooms, roomFilter, staff, userId]);
-
-  const activeRoom = rooms.find((r) => r.id === activeRoomId) ?? null;
-
-  useEffect(() => {
-    if (!activeRoomId && rooms.length > 0) setActiveRoomId(rooms[0].id);
-  }, [rooms, activeRoomId]);
-
-  return (
-    <div className="space-y-4">
-      <PageHeader title="사내 메신저" sub="관리자·직원 전용 · 1:1 및 단체 대화" actions={<>
-        <Button variant="outline" className="h-11 rounded-xl bg-card" onClick={() => setSearchOpen(true)}><Search className="h-4 w-4" /> 메시지 검색</Button>
-        <Button className="h-11 rounded-xl px-5" onClick={() => setNewRoomOpen(true)}><Plus className="h-4 w-4" /> 새 대화</Button>
-      </>} />
-
-      <div className="grid grid-cols-1 md:grid-cols-[300px_1fr] gap-4 h-[calc(100vh-190px)] min-h-[500px]">
-        {/* 대화방 목록 */}
-        <div className="rounded-2xl border border-border bg-card flex flex-col overflow-hidden">
-          <div className="p-3 border-b border-border">
-            <Input
-              value={roomFilter}
-              onChange={(e) => setRoomFilter(e.target.value)}
-              placeholder="대화방 검색"
-              className="h-9"
-            />
-          </div>
-          <ScrollArea className="flex-1">
-            {isLoading ? (
-              <div className="p-6 text-center text-sm text-muted-foreground">불러오는 중…</div>
-            ) : filteredRooms.length === 0 ? (
-              <div className="p-6 text-center text-sm text-muted-foreground">
-                대화방이 없습니다.<br />“새 대화”로 시작해보세요.
-              </div>
-            ) : (
-              <div className="p-2 space-y-1">
-                {filteredRooms.map((room) => (
-                  <button
-                    key={room.id}
-                    onClick={() => setActiveRoomId(room.id)}
-                    className={`w-full text-left px-3 py-2.5 rounded-xl transition-colors ${
-                      activeRoomId === room.id ? "bg-accent" : "hover:bg-accent/50"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      {room.room_type === "direct"
-                        ? <UserIcon className="h-4 w-4 text-muted-foreground shrink-0" />
-                        : <Users className="h-4 w-4 text-muted-foreground shrink-0" />}
-                      <span className="text-sm font-semibold truncate flex-1">{roomTitle(room)}</span>
-                      {room.unread > 0 && (
-                        <Badge className="h-5 min-w-5 px-1.5 justify-center">{room.unread}</Badge>
-                      )}
-                    </div>
-                    <div className="flex items-center justify-between gap-2 mt-1">
-                      <p className="text-xs text-muted-foreground truncate">
-                        {room.last_message_preview || "새 대화방"}
-                      </p>
-                      <span className="text-[10px] text-muted-foreground shrink-0">
-                        {formatTime(room.last_message_at)}
-                      </span>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            )}
-          </ScrollArea>
-        </div>
-
-        {/* 대화 영역 */}
-        {activeRoom ? (
-          <ChatPane
-            room={activeRoom}
-            title={roomTitle(activeRoom)}
-            nameOf={nameOf}
-            onLeft={() => setActiveRoomId(null)}
-          />
-        ) : (
-          <div className="rounded-2xl border border-border bg-card flex items-center justify-center text-sm text-muted-foreground">
-            대화방을 선택하세요.
-          </div>
-        )}
-      </div>
-
-      <NewRoomDialog open={newRoomOpen} onOpenChange={setNewRoomOpen} onCreated={setActiveRoomId} />
-      <SearchDialog
-        open={searchOpen}
-        onOpenChange={setSearchOpen}
-        rooms={rooms}
-        roomTitle={roomTitle}
-        nameOf={nameOf}
-        onJump={(roomId) => { setActiveRoomId(roomId); setSearchOpen(false); }}
-      />
-      {!isLoading && (
-        <p className="text-xs text-muted-foreground">
-          {rooms.length}개 대화방 · 첨부파일은 대화 참여자만 열 수 있습니다.
-        </p>
-      )}
-    </div>
-  );
-}
-
-/* ───────── 대화 패널 ───────── */
-function ChatPane({ room, title, nameOf, onLeft }: {
-  room: RoomSummary;
-  title: string;
-  nameOf: (id: string) => string;
-  onLeft: () => void;
-}) {
-  const { userId } = useUserRole();
+  const { sendMessage } = useMessengerActions();
   const { toast } = useToast();
-  const { data: messages = [] } = useChatMessages(room.id);
-  const { sendMessage, markRead, deleteMessage, leaveRoom } = useMessengerActions();
-  const [text, setText] = useState("");
-  const [file, setFile] = useState<File | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (room.unread > 0) markRead.mutate(room.id);
-  }, [room.id, room.unread]);
-
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length]);
-
-  const handleSend = async () => {
-    if (!text.trim() && !file) return;
-    try {
-      await sendMessage.mutateAsync({ roomId: room.id, content: text, file });
-      setText("");
-      setFile(null);
-      if (fileRef.current) fileRef.current.value = "";
-    } catch (e: any) {
-      toast({ title: "전송 실패", description: e.message ?? "다시 시도해주세요.", variant: "destructive" });
-    }
-  };
-
-  const openFile = async (path: string) => {
-    const url = await getChatFileUrl(path);
-    if (url) window.open(url, "_blank");
-    else toast({ title: "파일을 열 수 없습니다.", variant: "destructive" });
-  };
-
-  return (
-    <div className="rounded-2xl border border-border bg-card flex flex-col overflow-hidden">
-      <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h2 className="text-sm font-bold truncate">{title}</h2>
-          <p className="text-xs text-muted-foreground truncate">
-            {room.memberIds.map(nameOf).join(", ")}
-          </p>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {room.related_customer_id && (
-            <Badge variant="outline" className="gap-1 text-[10px]">
-              <UserIcon className="h-3 w-3" /> 고객 연결
-            </Badge>
-          )}
-          {room.related_machine_id && (
-            <Badge variant="outline" className="gap-1 text-[10px]">
-              <Tractor className="h-3 w-3" /> 기계 연결
-            </Badge>
-          )}
-          <Button
-            variant="ghost" size="sm"
-            onClick={() => {
-              if (!confirm("이 대화방에서 나가시겠습니까?")) return;
-              leaveRoom.mutate(room.id, { onSuccess: onLeft });
-            }}
-          >
-            <LogOut className="h-4 w-4" />
-          </Button>
-        </div>
-      </div>
-
-      <ScrollArea className="flex-1 p-4">
-        <div className="space-y-3">
-          {messages.length === 0 && (
-            <p className="text-center text-sm text-muted-foreground py-8">
-              첫 메시지를 보내보세요.
-            </p>
-          )}
-          {messages.map((m) => {
-            const mine = m.sender_id === userId;
-            return (
-              <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-                <div className={`max-w-[75%] ${mine ? "items-end" : "items-start"} flex flex-col gap-1`}>
-                  {!mine && (
-                    <span className="text-[11px] text-muted-foreground px-1">{nameOf(m.sender_id)}</span>
-                  )}
-                  <div
-                    className={`rounded-2xl px-3.5 py-2 text-sm whitespace-pre-wrap break-words ${
-                      mine
-                        ? "bg-primary text-primary-foreground"
-                        : "bg-muted text-foreground"
-                    }`}
-                  >
-                    {m.content}
-                    {m.file_path && (
-                      <button
-                        onClick={() => openFile(m.file_path!)}
-                        className={`mt-1.5 flex items-center gap-1.5 text-xs underline ${m.content ? "" : ""}`}
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        {m.file_name} {formatSize(m.file_size) && `(${formatSize(m.file_size)})`}
-                      </button>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2 px-1">
-                    <span className="text-[10px] text-muted-foreground">{formatTime(m.created_at)}</span>
-                    {mine && (
-                      <button
-                        onClick={() => deleteMessage.mutate(m.id)}
-                        className="text-[10px] text-muted-foreground hover:text-destructive"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-          <div ref={bottomRef} />
-        </div>
-      </ScrollArea>
-
-      <div className="border-t border-border p-3 space-y-2">
-        {file && (
-          <div className="flex items-center gap-2 text-xs bg-muted rounded-lg px-2.5 py-1.5">
-            <Paperclip className="h-3.5 w-3.5" />
-            <span className="truncate flex-1">{file.name} ({formatSize(file.size)})</span>
-            <button onClick={() => { setFile(null); if (fileRef.current) fileRef.current.value = ""; }}>
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )}
-        <div className="flex items-end gap-2">
-          <input
-            ref={fileRef}
-            type="file"
-            className="hidden"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          />
-          <Button variant="outline" size="icon" className="h-10 w-10 shrink-0" onClick={() => fileRef.current?.click()}>
-            <Paperclip className="h-4 w-4" />
-          </Button>
-          <Textarea
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(); }
-            }}
-            placeholder="메시지 입력 (Enter 전송 / Shift+Enter 줄바꿈)"
-            rows={1}
-            className="min-h-10 max-h-32 resize-none"
-          />
-          <Button
-            size="icon"
-            className="h-10 w-10 shrink-0"
-            onClick={handleSend}
-            disabled={sendMessage.isPending || (!text.trim() && !file)}
-          >
-            {sendMessage.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* ───────── 새 대화 만들기 ───────── */
-function NewRoomDialog({ open, onOpenChange, onCreated }: {
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-  onCreated: (roomId: string) => void;
-}) {
-  const { userId } = useUserRole();
-  const { toast } = useToast();
-  const { data: staff = [] } = useChatStaff();
-  const { openDirect, createGroup } = useMessengerActions();
-  const [groupName, setGroupName] = useState("");
-  const [selected, setSelected] = useState<string[]>([]);
-  const [customerName, setCustomerName] = useState("");
-  const [customerId, setCustomerId] = useState<string | null>(null);
-  const [machineName, setMachineName] = useState("");
-  const [machineId, setMachineId] = useState<string | null>(null);
-
-  const others = staff.filter((s) => s.user_id !== userId);
-
-  const reset = () => {
-    setGroupName(""); setSelected([]);
-    setCustomerName(""); setCustomerId(null);
-    setMachineName(""); setMachineId(null);
-  };
-
-  const startDirect = async (id: string) => {
-    try {
-      const roomId = await openDirect.mutateAsync(id);
-      onCreated(roomId);
-      onOpenChange(false);
-      reset();
-    } catch (e: any) {
-      toast({ title: "대화방 생성 실패", description: e.message, variant: "destructive" });
-    }
-  };
-
-  const startGroup = async () => {
-    if (!groupName.trim()) return toast({ title: "대화방 이름을 입력해주세요.", variant: "destructive" });
-    if (selected.length === 0) return toast({ title: "참여자를 선택해주세요.", variant: "destructive" });
-    try {
-      const roomId = await createGroup.mutateAsync({
-        name: groupName, memberIds: selected, customerId, machineId,
-      });
-      onCreated(roomId);
-      onOpenChange(false);
-      reset();
-    } catch (e: any) {
-      toast({ title: "대화방 생성 실패", description: e.message, variant: "destructive" });
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) reset(); }}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader><DialogTitle>새 대화</DialogTitle></DialogHeader>
-        <Tabs defaultValue="direct">
-          <TabsList className="w-full">
-            <TabsTrigger value="direct" className="flex-1">1:1 대화</TabsTrigger>
-            <TabsTrigger value="group" className="flex-1">단체 대화방</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="direct" className="space-y-1 max-h-80 overflow-y-auto mt-3">
-            {others.length === 0 && (
-              <p className="text-sm text-muted-foreground py-6 text-center">대화 가능한 직원이 없습니다.</p>
-            )}
-            {others.map((s) => (
-              <button
-                key={s.user_id}
-                onClick={() => startDirect(s.user_id)}
-                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-accent text-left"
-              >
-                <div className="w-8 h-8 rounded-full bg-primary/15 flex items-center justify-center text-xs font-bold text-primary">
-                  {s.display_name[0]}
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold truncate">{s.display_name}</p>
-                  <p className="text-xs text-muted-foreground truncate">
-                    {[s.role === "admin" ? "관리자" : "직원", s.team, s.branch].filter(Boolean).join(" · ")}
-                  </p>
-                </div>
-              </button>
-            ))}
-          </TabsContent>
-
-          <TabsContent value="group" className="space-y-3 mt-3">
-            <Input
-              value={groupName}
-              onChange={(e) => setGroupName(e.target.value)}
-              placeholder="대화방 이름 (예: 장흥 기사팀)"
-            />
-            <div>
-              <p className="text-xs font-semibold text-muted-foreground mb-1.5">참여자</p>
-              <div className="max-h-40 overflow-y-auto space-y-1 rounded-xl border border-border p-2">
-                {others.map((s) => (
-                  <label key={s.user_id} className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-accent cursor-pointer">
-                    <Checkbox
-                      checked={selected.includes(s.user_id)}
-                      onCheckedChange={(c) =>
-                        setSelected((prev) => c ? [...prev, s.user_id] : prev.filter((id) => id !== s.user_id))
-                      }
-                    />
-                    <span className="text-sm">{s.display_name}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {[s.team, s.branch].filter(Boolean).join(" · ")}
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </div>
-            <div className="grid grid-cols-1 gap-2">
-              <div>
-                <p className="text-xs font-semibold text-muted-foreground mb-1.5">관련 고객 (선택)</p>
-                <CustomerSearchInput
-                  value={customerName}
-                  onChange={(v) => { setCustomerName(v); if (!v) setCustomerId(null); }}
-                  onSelect={(c) => { setCustomerName(c.name); setCustomerId(c.id); }}
-                />
-              </div>
-              <div>
-                <p className="text-xs font-semibold text-muted-foreground mb-1.5">관련 기계 (선택)</p>
-                <MachineSearchInput
-                  value={machineName}
-                  customerId={customerId}
-                  onChange={(v) => { setMachineName(v); if (!v) setMachineId(null); }}
-                  onSelect={(m) => { setMachineName(m.model_name); setMachineId(m.id); }}
-                />
-              </div>
-            </div>
-            <DialogFooter>
-              <Button onClick={startGroup} disabled={createGroup.isPending} className="w-full">
-                {createGroup.isPending ? "만드는 중…" : "대화방 만들기"}
-              </Button>
-            </DialogFooter>
-          </TabsContent>
-        </Tabs>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/* ───────── 메시지 검색 ───────── */
-function SearchDialog({ open, onOpenChange, rooms, roomTitle, nameOf, onJump }: {
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-  rooms: RoomSummary[];
-  roomTitle: (r: RoomSummary) => string;
-  nameOf: (id: string) => string;
-  onJump: (roomId: string) => void;
-}) {
+  const [params, setParams] = useSearchParams();
+  const roomId = params.get("room");
+  const room = rooms.find((r) => r.id === roomId);
+  const [target, setTarget] = useState<{ roomId: string; id: string }>();
+  const [creating, setCreating] = useState(false);
+  const [searching, setSearching] = useState(false);
   const [keyword, setKeyword] = useState("");
-  const { data: results = [], isFetching } = useMessageSearch(keyword);
+  const [filter, setFilter] = useState<RoomFilter>("전체");
+  const storageKey = "messenger-pins:" + userId;
+  const [pins, setPins] = useState(() => readPins(storageKey));
+  // 대화 내용과 파일은 저장소에 남기지 않는다. 전송 중 다른 방을 열어도 보낸 방만 비운다.
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [pending, setPending] = useState<Set<string>>(new Set());
+  const nameOf = (id: string) => staff.find((s) => s.user_id === id)?.display_name ?? "알 수 없음";
+  const title = (r: RoomSummary) => {
+    if (r.room_type === "group") return r.name || "단체 대화방";
+    const other = r.memberIds.find((id) => id !== userId);
+    return other ? nameOf(other) : "1:1 대화";
+  };
+  const shown = visibleRooms(rooms, filter, keyword, pins, title, nameOf);
+  const open = (id?: string, messageId?: string) => {
+    const next = new URLSearchParams(params);
+    if (id) next.set("room", id); else next.delete("room");
+    setTarget(id && messageId ? { roomId: id, id: messageId } : undefined);
+    setParams(next, { replace: !!roomId });
+  };
+  const togglePin = (id: string) => {
+    const next = pins.includes(id) ? pins.filter((p) => p !== id) : [...pins, id];
+    setPins(next);
+    try { localStorage.setItem(storageKey, JSON.stringify(next)); }
+    catch { toast({ title: "이 화면을 닫을 때까지만 고정 상태를 유지해요." }); }
+  };
+  const change = (id: string, patch: Partial<Draft>) =>
+    setDrafts((prev) => ({ ...prev, [id]: { ...(prev[id] ?? emptyDraft), ...patch } }));
+  const send = async (id: string, draft: Draft, quote?: string) => {
+    if (pending.has(id) || (!draft.text.trim() && !draft.file)) return;
+    setPending((prev) => new Set(prev).add(id));
+    try {
+      await sendMessage.mutateAsync({ roomId: id, content: compose(draft.text, quote), file: draft.file });
+      setDrafts((prev) => prev[id] === draft ? { ...prev, [id]: emptyDraft } : prev);
+    } catch {
+      toast({ title: "메시지를 보내지 못했어요", description: "입력 내용은 남아 있어요. 다시 보내 주세요.", variant: "destructive" });
+    } finally {
+      setPending((prev) => { const next = new Set(prev); next.delete(id); return next; });
+    }
+  };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader><DialogTitle>메시지 검색</DialogTitle></DialogHeader>
-        <Input
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
-          placeholder="두 글자 이상 입력"
-          autoFocus
-        />
-        <div className="max-h-80 overflow-y-auto space-y-1">
-          {isFetching && <p className="text-sm text-muted-foreground py-4 text-center">검색 중…</p>}
-          {!isFetching && keyword.trim().length >= 2 && results.length === 0 && (
-            <p className="text-sm text-muted-foreground py-4 text-center">검색 결과가 없습니다.</p>
-          )}
-          {results.map((m) => {
-            const room = rooms.find((r) => r.id === m.room_id);
-            return (
-              <button
-                key={m.id}
-                onClick={() => onJump(m.room_id)}
-                className="w-full text-left px-3 py-2 rounded-xl hover:bg-accent"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-primary truncate">
-                    {room ? roomTitle(room) : "대화방"}
+    <div className="flex h-[calc(100dvh-56px-var(--sat)-var(--sab)-6rem)] min-h-[16rem] flex-col gap-4 sm:max-md:h-[calc(100dvh-56px-var(--sat)-var(--sab)-7rem)] md:h-[calc(100dvh-56px-var(--sat)-4rem)]">
+      <PageHeader title="사내 메신저" className={cn("shrink-0 items-center", roomId && "hidden md:flex")} actions={<>
+        <Button variant="outline" className="size-11 w-11 rounded-xl bg-card lg:w-auto" aria-label="메시지 검색" onClick={() => setSearching(true)}>
+          <Search /><span className="hidden lg:inline">메시지 검색</span>
+        </Button>
+        <Button className="h-11 rounded-xl px-3 sm:px-4" onClick={() => setCreating(true)}><MessageSquarePlus />새 대화</Button>
+      </>} />
+      <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1 overflow-hidden rounded-2xl border bg-card shadow-sm md:grid-cols-[minmax(16rem,32%)_minmax(0,1fr)]">
+        <section aria-label="대화방 목록" className={cn("flex min-h-0 min-w-0 flex-col md:border-r", roomId && "hidden md:flex")}>
+          <div className="space-y-3 border-b p-3.5">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
+              <Input className="h-10 rounded-xl border-0 bg-muted pl-9 pr-9 text-sm shadow-none" value={keyword} aria-label="대화방 또는 참여자 검색" placeholder="대화방 또는 참여자 검색" onChange={(e) => setKeyword(e.target.value)} />
+              {keyword && <button className="absolute right-0 top-0 grid size-10 place-items-center" aria-label="검색어 지우기" onClick={() => setKeyword("")}><X className="size-4" /></button>}
+            </div>
+            <div className="flex gap-1.5" role="group" aria-label="대화방 필터">
+              {(["전체", "안 읽음", "단체"] as const).map((f) => (
+                <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}
+                  className={cn("h-9 rounded-full px-3.5 text-[13px] font-semibold transition-colors", f === filter ? "bg-foreground text-background" : "bg-muted/70 text-muted-foreground hover:text-foreground")}>{f}</button>
+              ))}
+            </div>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
+            {isLoading || isError || !shown.length ? (
+              <div className="px-3 py-10 text-center text-sm text-muted-foreground">
+                {isLoading ? "불러오는 중…" : isError ? <button className="underline" onClick={() => refetch()}>대화방 다시 불러오기</button>
+                  : keyword.trim() ? "일치하는 대화방이 없어요." : filter === "안 읽음" ? "모두 읽었어요." : "새 대화로 이야기를 시작해 보세요."}
+              </div>
+            ) : shown.map((r) => {
+              const label = title(r), group = r.room_type === "group", draft = drafts[r.id];
+              const preview = r.id !== roomId && (draft?.text.trim() || draft?.file?.name);
+              return <button key={r.id} aria-current={r.id === roomId ? "true" : undefined} onClick={() => open(r.id)}
+                className={cn("flex w-full items-center gap-3 rounded-xl px-2.5 py-3.5 text-left transition-colors", roomId === r.id ? "bg-primary/10" : "hover:bg-muted/70")}>
+                <ChatAvatar name={label} group={group} />
+                <span className="min-w-0 flex-1 space-y-1">
+                  <span className="flex items-center gap-1.5">
+                    <span className="truncate text-[15px] font-semibold">{label}</span>
+                    {group && <span className="text-xs text-muted-foreground">{r.memberIds.length}</span>}
+                    {pins.includes(r.id) && <Pin aria-label="고정됨" className="size-3.5 shrink-0 rotate-45 text-primary" />}
+                    <time className="ml-auto shrink-0 text-[11px] text-muted-foreground">{roomTime(r.last_message_at)}</time>
                   </span>
-                  <span className="text-[10px] text-muted-foreground shrink-0">
-                    {formatTime(m.created_at)}
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="truncate text-[13px] text-muted-foreground">{preview && <span className="font-medium text-primary">작성 중 · </span>}{preview || r.last_message_preview || "새 대화방"}</span>
+                    {r.unread > 0 && <span aria-label={`안 읽은 메시지 ${r.unread}개`} className="min-w-5 rounded-full bg-primary px-1.5 text-center text-[11px] font-bold leading-5 text-primary-foreground">{r.unread}</span>}
                   </span>
-                </div>
-                <p className="text-sm truncate">{m.content}</p>
-                <p className="text-[10px] text-muted-foreground">{nameOf(m.sender_id)}</p>
-              </button>
-            );
-          })}
-        </div>
-      </DialogContent>
-    </Dialog>
+                </span>
+              </button>;
+            })}
+          </div>
+        </section>
+        {room ? <ChatPane key={room.id} room={room} userId={userId} title={title(room)} nameOf={nameOf}
+          pinned={pins.includes(room.id)} onPin={() => togglePin(room.id)} onBack={() => open()}
+          onLeft={() => { if (pins.includes(room.id)) togglePin(room.id); change(room.id, { ...emptyDraft, reply: undefined }); open(); }}
+          target={target?.roomId === room.id ? target : undefined} onSearch={() => setSearching(true)}
+          draft={drafts[room.id] ?? emptyDraft} onChange={(patch) => change(room.id, patch)}
+          pending={pending.has(room.id)} onSend={(draft, quote) => send(room.id, draft, quote)} />
+          : <div className={cn("flex-col items-center justify-center gap-3 bg-muted/40 p-6 text-center", roomId ? "flex" : "hidden md:flex")}>
+            <div className="grid size-16 place-items-center rounded-3xl bg-primary/10 text-primary"><MessageCircle className="size-8" /></div>
+            <p className="font-semibold">{roomId ? isFetching ? "대화방을 여는 중…" : "대화방을 찾을 수 없어요." : "대화방을 선택해 주세요"}</p>
+            {roomId ? <Button variant="outline" onClick={() => open()}><ArrowLeft />목록으로</Button> : <Button variant="outline" onClick={() => setCreating(true)}><MessageSquarePlus />새 대화 시작</Button>}
+          </div>}
+      </div>
+      <NewRoomDialog open={creating} onOpenChange={setCreating} onCreated={(id) => open(id)} />
+      <SearchDialog open={searching} onOpenChange={setSearching} rooms={rooms} roomTitle={title} nameOf={nameOf}
+        onJump={(id, messageId) => { open(id, messageId); setSearching(false); }} />
+    </div>
   );
 }

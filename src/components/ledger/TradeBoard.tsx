@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -153,7 +154,7 @@ export function TradeBoard() {
 
   /* ── 줄 고르기 ── */
   const order = useMemo(() => { const keys = shown.map((l) => l.key); return form.id ? keys : [...keys, form.key]; }, [shown, form.id, form.key]);
-  const leaveOk = async () => { if (!dirty) return true; if (await commit("auto")) return true; return window.confirm("적던 줄이 저장되지 않았어요. 버리고 넘어갈까요?"); };
+  const leaveOk = async () => { if (!dirty) return true; if (await commit("auto")) return true; return await confirmAction("적던 줄이 저장되지 않았어요. 버리고 넘어갈까요?", "discard"); };
   const select = async (key: string, focus = true) => {
     if (key === ref.current.form.key) { setSel(key); if (focus) focusTop(ref.current.col); return; }
     const line = ref.current.shown.find((l) => l.key === key), m = line?.manual ? byManual.get(line.manual) : undefined;
@@ -252,9 +253,9 @@ export function TradeBoard() {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); moveSel(e.key === "ArrowDown" ? 1 : -1); }
     else if (e.key === "Delete" && e.ctrlKey && l.manual) { e.preventDefault(); removeManual(l.manual); }
   };
-  const removeManual = (id: string) => {
+  const removeManual = async (id: string) => {
     const m = byManual.get(id);
-    if (!m || m.status === "approved" || !window.confirm(`${noText(m)}번 전표를 지울까요? 지우면 되살릴 수 없어요.`)) return;
+    if (!m || m.status === "approved" || !(await confirmAction(`${noText(m)}번 전표를 지울까요? 지우면 되살릴 수 없어요.`, "delete"))) return;
     del.mutate({ p: { id: m.id, rev: m.rev } }, { onSuccess: () => { toast.success(`${noText(m)}번 전표를 지웠어요`); if (ref.current.form.id === id) startNew(); }, onError: (e) => toast.error("지우지 못했어요", { description: errorText(e) }) });
   };
 

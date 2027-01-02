@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -181,7 +182,7 @@ export function PartFamilyPanel({ code }: { code: string }) {
                   <td className="md:px-3 md:py-2 tabular-nums md:whitespace-nowrap"><span className="mr-1 text-xs text-muted-foreground md:hidden">매출가</span>{won(priceOf(r))}</td>
                   <td className="md:px-3 md:py-2 tabular-nums md:whitespace-nowrap text-muted-foreground"><span className="mr-1 text-xs text-muted-foreground md:hidden">공급가</span>{won(r.supply)}</td>
                   <td className="col-span-2 empty:hidden md:table-cell md:empty:table-cell md:px-3 md:py-2 whitespace-nowrap">
-                    {r.link && <Button size="sm" variant="ghost" className="h-7 gap-1 text-muted-foreground" onClick={() => { if (confirm(`${r.link!.old_code} → ${r.link!.new_code} 연결을 끊을까요?`)) unlink.mutate(r.link!.id); }}><Link2Off className="h-3.5 w-3.5" /> 끊기</Button>}
+                    {r.link && <Button size="sm" variant="ghost" className="h-7 gap-1 text-muted-foreground" onClick={async () => { if (await confirmAction(`${r.link!.old_code} → ${r.link!.new_code} 연결을 끊을까요?`, "discard")) unlink.mutate(r.link!.id); }}><Link2Off className="h-3.5 w-3.5" /> 끊기</Button>}
                     {newer && <Button size="sm" variant="outline" className="h-7 gap-1" disabled={link.isPending} onClick={() => link.mutate(newer)}><Link2 className="h-3.5 w-3.5" /> 설계 변경으로 연결</Button>}
                   </td>
                 </tr>

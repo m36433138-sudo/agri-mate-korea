@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Camera, ImagePlus, Loader2, Trash2 } from "lucide-react";
@@ -191,8 +192,8 @@ export default function MachinePhotoManager({ machineId }: { machineId: string }
                         variant="ghost"
                         className="h-7 w-7 shrink-0 text-destructive print:hidden"
                         disabled={deletePhoto.isPending}
-                        onClick={() => {
-                          if (confirm(isPurchasePhoto(photo) ? "이 기계에서 이 사진을 뺄까요? (매입관리의 사진은 그대로 남아요)" : "이 사진을 삭제할까요?")) deletePhoto.mutate(photo);
+                        onClick={async () => {
+                          if (await confirmAction(isPurchasePhoto(photo) ? "이 기계에서 이 사진을 뺄까요? (매입관리의 사진은 그대로 남아요)" : "이 사진을 삭제할까요?", isPurchasePhoto(photo) ? "discard" : "delete")) deletePhoto.mutate(photo);
                         }}
                         title="사진 삭제"
                       >

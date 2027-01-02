@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -159,8 +160,8 @@ export default function UsedListingDialog({ row, canEdit, canSeeCosts = false, o
                   <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2">
                     <HandCoins className="h-4 w-4 text-primary shrink-0" />
                     <span className="text-sm flex-1 min-w-0">손님이 정해졌으면 판매 처리하세요. 판매 가격·전 주인이 미리 채워지고, 보상으로 받는 손님 기계도 같이 넣을 수 있어요.</span>
-                    <Button type="button" size="sm" className="gap-1" onClick={() => {
-                      if (changed && !window.confirm("고친 내용을 저장하지 않고 판매 처리할까요?")) return;
+                    <Button type="button" size="sm" className="gap-1" onClick={async () => {
+                      if (changed && !(await confirmAction("고친 내용을 저장하지 않고 판매 처리할까요?", "discard"))) return;
                       setSellOpen(true);
                     }}>판매 처리</Button>
                   </div>

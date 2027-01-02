@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { toast } from "sonner";
 import { memo, useCallback, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -135,8 +136,8 @@ function DepositInboxImpl({ finance, canManage, isAdmin }: { finance: FinanceRec
       {canManage && pre.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 border-b border-border/40 bg-amber-500/10 px-4 sm:px-5 py-3 text-sm">
           <p className="min-w-0 flex-1 basis-60 text-amber-800 dark:text-amber-200">장부 전환일({close!.switch_date}) 전 입금이 <b>{pre.length}건</b> 있어요. 천년경영에 적는 돈이라 여기서는 승인하지 않아요.</p>
-          <Button size="sm" variant="outline" disabled={clearPre.isPending} onClick={() => {
-            if (confirm(`전환일 전 입금 ${pre.length}건(${formatPrice(pre.reduce((s, d) => s + Number(d.amount), 0))})을 「처리됨」으로 넘길까요?\n천년경영에 입금이 다 들어가 있는지 먼저 확인해 주세요. 넘긴 뒤에도 하나씩 되돌릴 수 있어요.`)) clearPre.mutate(pre);
+          <Button size="sm" variant="outline" disabled={clearPre.isPending} onClick={async () => {
+            if (await confirmAction(`전환일 전 입금 ${pre.length}건(${formatPrice(pre.reduce((s, d) => s + Number(d.amount), 0))})을 「처리됨」으로 넘길까요?\n천년경영에 입금이 다 들어가 있는지 먼저 확인해 주세요. 넘긴 뒤에도 하나씩 되돌릴 수 있어요.`)) clearPre.mutate(pre);
           }}>한 번에 정리</Button>
         </div>
       )}

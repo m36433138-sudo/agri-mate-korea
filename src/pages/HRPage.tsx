@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import * as XLSX from "xlsx";
@@ -214,7 +215,7 @@ function EmployeeDialog({ emp, onClose }: { emp: HrEmployee; onClose: () => void
                   <span className="min-w-0 flex-1"><b>{r.kind}</b> {fmtDays(r.days)} <span className="text-muted-foreground">{periodText(r.start_date, r.end_date)}{r.reason ? ` · ${r.reason}` : ""}</span></span>
                   <StatusBadge s={r.status} />
                   {(r.status === "승인" || r.status === "신청") && (
-                    <Button size="sm" variant="ghost" className="h-7 text-muted-foreground" onClick={() => { if (confirm("이 휴가를 취소할까요?")) cancel.mutate(r.id); }}>취소</Button>
+                    <Button size="sm" variant="ghost" className="h-7 text-muted-foreground" onClick={async () => { if (await confirmAction("이 휴가를 취소할까요?", "discard")) cancel.mutate(r.id); }}>취소</Button>
                   )}
                 </li>
               ))}

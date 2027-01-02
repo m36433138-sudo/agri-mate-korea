@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { FileUp, Loader2 } from "lucide-react";
@@ -58,7 +59,7 @@ export function TrialImportDialog({ chart, hasLines, onApply, onClose }: { chart
     ...(read.mode === "plain" && !plainOk ? ["「차변」「대변」 칸이 잔액인지 확인해 주세요."] : []),
     ...(read.issues.length && issuesOk !== issueSig ? ["읽지 못한 줄을 빼고 넣을지 표시해 주세요."] : []),
   ];
-  const apply = () => { if (!read || problems.length) return; if (hasLines && !window.confirm("지금 적어 둔 줄을 지우고 이 표로 바꿀까요?")) return; onApply(lines, read.asOf); };
+  const apply = async () => { if (!read || problems.length) return; if (hasLines && !(await confirmAction("지금 적어 둔 줄을 지우고 이 표로 바꿀까요?", "discard"))) return; onApply(lines, read.asOf); };
   const setPick = (row: number, code: string) => setPicks((p) => { const n = { ...p }; if (code) n[row] = code; else delete n[row]; return n; });
   const sheetGap = read?.sheetTotal && (read.sheetTotal.dr !== read.dr || read.sheetTotal.cr !== read.cr);
   return (

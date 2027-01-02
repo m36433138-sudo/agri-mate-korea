@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -50,7 +51,7 @@ export function PaymentsBoard({ canManage }: { canManage: boolean }) {
   const tot = slipTotals(slips);
 
   const remove = async (firstId: string, name: string | null) => {
-    if (!confirm(`${name ?? "고객"}님 입금전표(입금·할인 모두)를 지울까요? 미수금이 다시 늘어나요.`)) return;
+    if (!(await confirmAction(`${name ?? "고객"}님 입금전표(입금·할인 모두)를 지울까요? 미수금이 다시 늘어나요.`, "delete"))) return;
     const { error: e } = await db.rpc("delete_customer_payment", { p_payment: firstId });
     if (e) return toast.error(e.message);
     const refresh = () => { invalidateReceivables(qc); qc.invalidateQueries({ queryKey: ["payment-slips"] }); };

@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -108,7 +109,7 @@ function ProcessorDialog({ p, onClose }: { p: PrivacyProcessor | null; onClose: 
       <div><p className="mb-1 text-sm font-medium">자료를 두는 곳</p><div className="flex flex-wrap gap-1.5">{["국내", "국외", "회사 안", "모름"].map((x) => <Pick key={x} on={f.place === x} onClick={() => setF({ ...f, place: x })}>{x}</Pick>)}</div></div>
       <div><p className="mb-1 text-sm font-medium">맡긴 계약서가 있나요?</p><div className="flex flex-wrap gap-1.5">{([[true, "있어요"], [false, "없어요"], [null, "모름"]] as const).map(([v, l]) => <Pick key={l} on={f.contract === v} onClick={() => setF({ ...f, contract: v })}>{l}</Pick>)}</div><p className="mt-1.5 text-xs text-muted-foreground">계약서는 <Go to="/documents?up=trust">문서함</Go>에 넣어 두면 좋아요.</p></div>
       {box("keep_note", "언제 지우나요")}{box("note", "메모")}
-      {p && <Button variant="ghost" className="h-11 text-destructive" disabled={save.isPending} onClick={() => { if (window.confirm("이제 안 맡기는 곳인가요? 목록에서 빼요.")) save.mutate({ p: { ...f, is_active: false } }, { onSuccess: onClose }); }}>이제 안 맡겨요</Button>}
+      {p && <Button variant="ghost" className="h-11 text-destructive" disabled={save.isPending} onClick={async () => { if (await confirmAction("이제 안 맡기는 곳인가요? 목록에서 빼요.", "discard")) save.mutate({ p: { ...f, is_active: false } }, { onSuccess: onClose }); }}>이제 안 맡겨요</Button>}
     </DocDialog>
   );
 }

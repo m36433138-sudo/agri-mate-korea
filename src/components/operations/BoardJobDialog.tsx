@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -58,7 +59,7 @@ export function BoardJobDialog({ row, notes, step: first, onClose, onParts, onIn
   };
   const dirty = Object.keys(typed).length > 0;
   const put = (patch: JobPatch, done?: string) => save(row, { ...typed, ...patch }, done);
-  const finish = async () => { if (!dirty || await save(row, typed, "저장했어요") || window.confirm("적은 글을 저장하지 못했어요. 그냥 닫을까요?")) onClose(); };
+  const finish = async () => { if (!dirty || await save(row, typed, "저장했어요") || await confirmAction("적은 글을 저장하지 못했어요. 그냥 닫을까요?", "discard")) onClose(); };
   const saveTyped = (key: keyof JobPatch) => key in typed && <Button type="button" className="h-11 w-full rounded-xl" disabled={saving} onClick={() => void save(row, typed, "저장했어요")}>저장</Button>;
 
   const today = todayKst(), steps = jobSteps(row, notes, today), kinds = workKinds(row), priced = asksPrice(row);

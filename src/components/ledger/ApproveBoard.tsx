@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { CheckCheck } from "lucide-react";
@@ -44,9 +45,9 @@ export function ApproveBoard() {
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const company = (id: string) => pick.companies.find((c) => c.id === id)?.name ?? "사업자";
 
-  const approveAll = () => {
+  const approveAll = async () => {
     if (!plan.ok.length || busy) return;
-    if (!window.confirm(`고른 ${plan.ok.length}장(${num(plan.total)}원)을 승인할까요? 승인하면 장부와 재무제표에 들어가요.`)) return;
+    if (!(await confirmAction(`고른 ${plan.ok.length}장(${num(plan.total)}원)을 승인할까요? 승인하면 장부와 재무제표에 들어가요.`))) return;
     many.mutate(plan.ok, {
       onSuccess: (r) => {
         setPicked(new Set());

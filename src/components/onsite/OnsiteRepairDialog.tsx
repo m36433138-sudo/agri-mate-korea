@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -168,7 +169,7 @@ export function OnsiteRepairDialog({ visit, open, onOpenChange, canAddRepair }: 
               <div className="flex gap-2">
                 <Button asChild size="sm" variant="outline" className="rounded-full"><Link to={`/machines/${found.linked.machine_id}`}>기계 상세에서 보기</Link></Button>
                 <Button size="sm" variant="ghost" className="rounded-full gap-1 text-muted-foreground" disabled={busy}
-                  onClick={() => { if (confirm("이 방문 건과 수리 이력의 연결을 끊을까요? (수리 이력은 그대로 남아요)")) void update({ repair_id: null }, "연결을 끊었어요"); }}>
+                  onClick={async () => { if (await confirmAction("이 방문 건과 수리 이력의 연결을 끊을까요? (수리 이력은 그대로 남아요)", "discard")) void update({ repair_id: null }, "연결을 끊었어요"); }}>
                   <Unlink className="h-3.5 w-3.5" />연결 끊기
                 </Button>
               </div>

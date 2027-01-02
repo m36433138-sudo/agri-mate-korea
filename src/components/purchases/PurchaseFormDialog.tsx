@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { showAfterSave } from "@/lib/guideBus";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -142,7 +143,7 @@ export default function PurchaseFormDialog({ open, onOpenChange, initial, onSave
       gap ? `합계가 명세서에 찍힌 ${won(initial!.printedTotal!)}과 ${won(Math.abs(gap))} 달라요.` : "",
       twins.length ? `같은 거래처·같은 날·같은 금액 매입이 이미 ${twins.length}건 있어요 (${twins.map((t) => t.branch).join("·")}).` : "",
     ].filter(Boolean);
-    if (doubts.length && !window.confirm(`${doubts.join("\n")}\n\n이대로 저장할까요?`)) return;
+    if (doubts.length && !(await confirmAction(`${doubts.join("\n")}\n\n이대로 저장할까요?`))) return;
     setSaving(true);
     let uploaded: string[] = [];
     try {

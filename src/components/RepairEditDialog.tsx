@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { callRpc } from "@/lib/callRpc";
 import { missingText, negativeText, saveErrorText, saveErrorTitle, useEditKey, type SavedRepair } from "@/lib/saveKey";
 import { invalidateRepairViews } from "@/lib/serviceLinks";
@@ -449,7 +450,7 @@ export default function RepairEditDialog({ open, onOpenChange, repair, addParts,
                 ? "거래 원장에 올리지 않고 이 기계 판매 손익의 부품대금·공임(원가)으로 넣어요. 팔기 전에 한 상품화 수리에 켜요."
                 : "판매 전에 우리 재고로 한 수리였다면 켜세요. 켜면 손님 원장에서 빠지고 판매 손익 원가로 들어가요."}
             </p>
-            {repair?.stock_repair && repair.machine_id && <StockRepairPlaces machineId={repair.machine_id} canLeave={() => !dirty || confirm(UNSAVED_CONFIRM)} />}
+            {repair?.stock_repair && repair.machine_id && <StockRepairPlaces machineId={repair.machine_id} canLeave={() => !dirty || confirmAction(UNSAVED_CONFIRM, "discard")} />}
           </div>
 
           {!stockRepair && "bill_customer_id" in (repair ?? {}) && (

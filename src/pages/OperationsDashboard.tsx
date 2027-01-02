@@ -1,9 +1,8 @@
 import { boardView } from "@/components/operations/boardView";
 import { useState, useMemo } from "react";
-import { useGoogleSheets, markRowComplete, updateRowStatus } from "@/hooks/useGoogleSheets";
+import { useOperationRows } from "@/hooks/useOperationRows";
 import { supabase } from "@/integrations/supabase/client";
 import { useUserRole } from "@/hooks/useUserRole";
-import { importBranchFromSheet } from "@/lib/operationRows";
 import { SheetRow, getStatus, OperationStatus, getMachineTypeColor, getTechnicianColor, isCompleted } from "@/types/operations";
 import { RowFormModal } from "@/components/operations/RowFormModal";
 import { RepairNoteModal } from "@/components/operations/RepairNoteModal";
@@ -19,12 +18,12 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { RefreshCw, AlertCircle, Plus, Wrench, Package, Phone, MapPin, Pencil, FileText, ArrowRight, ChevronDown, ChevronUp, Scissors, Download, Truck, History, Warehouse, Clock, Check, ShieldCheck, AlertTriangle } from "lucide-react";
+import { RefreshCw, AlertCircle, Plus, Wrench, Package, Phone, MapPin, Pencil, FileText, ArrowRight, ChevronDown, ChevronUp, Scissors, Truck, History, Warehouse, Clock, Check, ShieldCheck, AlertTriangle } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { OnsiteRowFormModal } from "@/components/onsite/OnsiteRowFormModal";
 import { notifyVisitTechnician } from "@/hooks/useOnsiteVisits";
 import { mirrorVisit, type OnsiteVisit, type VisitInput } from "@/lib/onsiteVisits";
-import { mirrorToSheet, sheetNameOf } from "@/lib/operationRows";
+import { updateOperationRow } from "@/lib/operationRows";
 import { db } from "@/components/partReceipts/receiptData";
 import { canMoveToOnsite, onsiteDefaultsFromRow, phoneDigits, pickCustomerByPhone, type OnsiteDefaults } from "@/lib/onsiteMove";
 import { FilterPick, PageHeader, Segmented } from "@/components/page/PageParts";
@@ -64,7 +63,7 @@ const STATUS_TRANSITIONS: Record<OperationStatus, { label: string; next: Operati
   보류:     null,
 };
 
-/** 단계 배지. 시트에서 온 판의 단계가 아닌 글자(「부품대기」 등)는 옆에 작게 같이 보여 준다 */
+/** 단계 배지. 판의 단계가 아닌 글자(「부품대기」 등)는 옆에 작게 같이 보여 준다 */
 function StatusBadge({ status, label, kind }: { status: OperationStatus; label?: string; kind: WorkKind }) {
   const m = STATUS_META[status];
   const odd = oddStatusLabel(label);
@@ -307,27 +306,12 @@ function RowActions({
 }
 
 export default function OperationsDashboard() {
-  const { allData: rawData, isLoading, error, lastUpdated, refresh } = useGoogleSheets();
+  const { allData: rawData, isLoading, error, lastUpdated, refresh } = useOperationRows();
   const { isAdmin, hasPermission } = useUserRole();
   const canMoveOnsite = isAdmin || hasPermission("manage_onsite");
   const qc = useQueryClient();
-  const [importing, setImporting] = useState(false);
   const [onsiteRow, setOnsiteRow] = useState<{ row: SheetRow; defaults: OnsiteDefaults } | null>(null);
-  const handleImportSheet = async () => {
-    if (!confirm("구글시트 내용을 앱으로 다시 가져올까요? 시트에 있는 값으로 앱 내용이 덮어써져요 (S/N은 유지).")) return;
-    setImporting(true);
-    try {
-      const a = await importBranchFromSheet("장흥");
-      const b = await importBranchFromSheet("강진");
-      toast({ title: "시트 가져오기 완료", description: `장흥 ${a}건 · 강진 ${b}건` });
-      refresh();
-    } catch (e: any) {
-      toast({ title: "시트 가져오기 실패", description: e.message, variant: "destructive" });
-    } finally {
-      setImporting(false);
-    }
-  };
-  // 완료된 항목(P열 TRUE)은 작업현황판에서 제외 — 실적현황으로 이동
+  // 완료된 작업은 작업현황판에서 제외 — 실적현황으로 이동
   const allData = useMemo(() => rawData.filter(r => !isCompleted(r.전체완료)), [rawData]);
   const [branch, setBranch] = useState<Branch>("전체");
   const [statusFilter, setStatusFilter] = useState<OperationStatus | "전체">("전체");
@@ -442,20 +426,18 @@ export default function OperationsDashboard() {
       ? `${confirmRow.손님성명 || "재고"}${confirmRow._buyerName ? ` → ${confirmRow._buyerName}님` : ""}`
       : `${confirmRow.손님성명}님`;
     try {
-      const sheetName = confirmRow._branch === "장흥" ? "장흥(입출수)" : "강진(입출수)";
       const newStatus = confirmAction.next;
 
       if (newStatus === "완료") {
-        // P열 TRUE + A열 status_label도 "완료"로 동기화 → 작업현황판에서 제외, 실적현황에 반영
-        await markRowComplete(sheetName, confirmRow._rowIndex, confirmRow._doneCol);
+        await updateOperationRow(confirmRow._branch, confirmRow._rowIndex, { is_completed: true, status_label: "완료" });
         toast({ title: "출고 완료", description: `${who} 작업이 완료 처리되어 실적현황으로 이동했습니다.` });
       } else {
-        await updateRowStatus(sheetName, confirmRow._rowIndex, newStatus);
+        await updateOperationRow(confirmRow._branch, confirmRow._rowIndex, { status_label: newStatus });
         toast({ title: "상태 변경", description: `${who} → ${newStatus}` });
       }
 
-      // sheet_assignments upsert — 수리기사가 있을 때만
-      if (confirmRow.수리기사) {
+      // 내 업무 배정 표시 (sheet_assignments) — 수리기사가 있을 때만. 화면은 기다리지 않는다
+      if (confirmRow.수리기사) void (async () => {
         try {
           // 기사 ID: 직원 계정은 employees에서 다른 사람을 못 읽으므로 staff_directory에서 이름으로 찾는다
           const { data: staff } = await (supabase as any).rpc("staff_directory");
@@ -477,7 +459,7 @@ export default function OperationsDashboard() {
         } catch {
           // sheet_assignments 실패해도 주 기능에는 영향 없음
         }
-      }
+      })();
 
       refresh();
     } catch (err: any) {
@@ -525,9 +507,8 @@ export default function OperationsDashboard() {
     const visit = data as OnsiteVisit;
     toast({ title: `${visit.customer_name}님 작업을 방문수리로 옮겼어요`, description: "작업현황판에서는 빠지고, 방문수리 화면에서 일정·기사를 챙겨요." });
     notifyVisitTechnician(visit, null);
-    // 구글시트 백업은 되는 만큼만 (앱 저장은 이미 끝났다)
+    // 방문수리 시트 백업은 되는 만큼만 (앱 저장은 이미 끝났다)
     void mirrorVisit(visit);
-    if (row._rowIndex > 0) void mirrorToSheet({ action: "clearRow", sheetName: sheetNameOf(row._branch), rowIndex: row._rowIndex });
     qc.invalidateQueries({ queryKey: ["onsite-visits"] });
     qc.invalidateQueries({ queryKey: ["repair-notes"] });
     refresh();
@@ -567,7 +548,6 @@ export default function OperationsDashboard() {
         sub={<>
           {isLoading ? "불러오는 중…" : `전체 지점 진행 중 ${allData.length}건`}
           {lastUpdated && <> · {lastUpdated.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })} 갱신</>}
-          <span className="hidden sm:inline"> · 앱이 원본, 구글시트는 백업</span>
         </>}
         actions={<>
           <Button onClick={() => { setEditRow(null); setFormOpen(true); }} className="h-11 rounded-xl px-3 sm:px-5">
@@ -581,7 +561,6 @@ export default function OperationsDashboard() {
           </Button>
           <MoreMenu actions={[
             { label: "예취 칼날", icon: Scissors, to: "/blades" },
-            isAdmin && { label: importing ? "가져오는 중…" : "시트 가져오기", icon: Download, onSelect: handleImportSheet, disabled: importing },
           ]} />
         </>}
       />

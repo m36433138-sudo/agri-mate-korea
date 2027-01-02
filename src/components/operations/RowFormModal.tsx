@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Check, ShieldCheck, Trash2, UserRound, Warehouse, Wrench } from "lucide-react";
 import { kindsLabel, mentionsInsurance, toggleKind, workKinds, type WorkKinds } from "@/lib/boardInsurance";
-import { mirrorToSheet, localRowIndex, sheetNameOf, recordToSheetValues, sheetRowIndexFrom } from "@/lib/operationRows";
+import { localRowIndex } from "@/lib/operationRows";
 import { OP_STATUS_META, OP_STATUS_ORDER, boardStatus, oddStatusLabel, sheetDateToday } from "@/lib/operationStatus";
 import { RowAuthorship } from "@/components/operations/RowAuthorship";
 import { cn } from "@/lib/utils";
@@ -192,7 +192,6 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch, stockMachi
     }
     setSaving(true);
     try {
-      const sheetName = sheetNameOf(formBranch);
       // 입력자(올린 사람)·마지막 수정한 사람은 DB가 로그인한 계정으로 적는다 — 여기서 보내지 않는다
       const record = {
         branch: formBranch,
@@ -214,7 +213,7 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch, stockMachi
         contacted: form.contact || null,
         contact_note: form.contactNote || null,
         notes: form.note || null,
-        // 앱 전용: 재고 기계 작업이면 그 기계 (시트에는 안 간다)
+        // 앱 전용: 재고 기계 작업이면 그 기계
         machine_id: stockMode && stockMachine ? stockMachine.id : null,
         // 앱 전용: 재고 기계를 살 손님 (판매 처리는 출고할 때)
         buyer_customer_id: stockMode && stockMachine ? buyer?.id ?? null : null,
@@ -223,67 +222,31 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch, stockMachi
         general_work: stockMode || !kinds.insurance ? true : kinds.general,
         machine_hours: hoursOf(hours), work_kind: workKind, waiting_for: waiting.trim() || null,
       };
-      const values = recordToSheetValues(record);
-
-      let backupOk = true;
       let savedId: string | undefined;
       if (isEdit && row) {
         if (row._branch !== formBranch) {
-          // 지점 옮기기: 지우고 새로 넣지 않고 같은 작업을 옮긴다 (변경 기록·조달 메모·수리내역이 따라감).
-          // 시트 백업은 새 지점에 붙인 뒤, 앱 저장이 되면 옛 지점 줄을 비운다.
-          const add = await mirrorToSheet({ action: "addRow", sheetName, values });
-          const sheetIdx = add.ok ? sheetRowIndexFrom(add.data) : undefined;
-          const dropNewSheetRow = async () => { if (sheetIdx && sheetIdx > 0) await mirrorToSheet({ action: "clearRow", sheetName, rowIndex: sheetIdx }); };
-          backupOk = add.ok;
-          const move = (ri: number) => (supabase as any).from("operation_rows").update({ ...record, row_index: ri })
+          // 지점 옮기기: 지우고 새로 넣지 않고 같은 작업을 옮긴다 (변경 기록·조달 메모·수리내역이 따라감)
+          const { data: moved, error } = await (supabase as any).from("operation_rows").update({ ...record, row_index: localRowIndex() })
             .eq("branch", row._branch).eq("source_tab", "active").eq("row_index", row._rowIndex).select("id");
-          let { data: moved, error } = await move(sheetIdx ?? localRowIndex());
-          // 새 지점에서 그 행 번호를 다른 작업이 쓰고 있으면 앱 전용 번호로 옮긴다 (시트 줄은 비움)
-          if (error?.code === "23505" && sheetIdx) {
-            await dropNewSheetRow();
-            backupOk = false;
-            ({ data: moved, error } = await move(localRowIndex()));
-          }
-          if (!error && !moved?.length) error = { message: GONE };
-          savedId = moved?.[0]?.id;
-          if (error) {
-            if (backupOk) await dropNewSheetRow();
-            throw new Error(error.message);
-          }
-          if (row._rowIndex > 0) await mirrorToSheet({ action: "clearRow", sheetName: sheetNameOf(row._branch), rowIndex: row._rowIndex });
+          if (error) throw new Error(error.message);
+          if (!moved?.length) throw new Error(GONE);
+          savedId = moved[0].id;
         } else {
           const { data: updated, error } = await (supabase as any).from("operation_rows").update(record)
             .eq("branch", row._branch).eq("source_tab", "active").eq("row_index", row._rowIndex).select("id");
           if (error) throw new Error(error.message);
           if (!updated?.length) throw new Error(GONE);
           savedId = updated[0].id;
-          if (row._rowIndex > 0) {
-            backupOk = (await mirrorToSheet({ action: "updateRowWithoutSerial", sheetName, rowIndex: row._rowIndex, values })).ok;
-          }
         }
         // 다른 재고 기계로 바꾸면 DB가 출고 준비·손님을 새로 시작한다 → 고른 손님은 다시 걸어 둔다
         if (stockMode && buyer && savedId && row._machineId && stockMachine && row._machineId !== stockMachine.id) {
           await setBoardBuyer(savedId, buyer.id).catch(() => undefined);
         }
-        toast({ title: "수정 완료", description: backupOk ? undefined : "앱에는 저장됐고, 구글시트 백업만 실패했어요." });
+        toast({ title: "수정 완료" });
       } else {
-        const add = await mirrorToSheet({ action: "addRow", sheetName, values });
-        const sheetIdx = add.ok ? sheetRowIndexFrom(add.data) : undefined;
-        const dropNewSheetRow = async () => { if (sheetIdx && sheetIdx > 0) await mirrorToSheet({ action: "clearRow", sheetName, rowIndex: sheetIdx }); };
-        backupOk = add.ok;
-        const insert = (ri: number) => (supabase as any).from("operation_rows").insert({ ...record, row_index: ri });
-        let { error } = await insert(sheetIdx ?? localRowIndex());
-        // 같은 행 번호가 앱에 이미 있으면(시트를 손으로 고친 경우) 남의 작업을 덮어쓰지 않고 앱 전용 번호로 넣는다 (시트 줄은 비움)
-        if (error?.code === "23505" && sheetIdx) {
-          await dropNewSheetRow();
-          backupOk = false;
-          ({ error } = await insert(localRowIndex()));
-        }
-        if (error) {
-          if (backupOk) await dropNewSheetRow();
-          throw new Error(error.message);
-        }
-        toast(backupOk ? { title: "추가 완료" } : { title: "앱에 저장됐어요", description: "구글시트 백업은 실패했어요." });
+        const { error } = await (supabase as any).from("operation_rows").insert({ ...record, row_index: localRowIndex() });
+        if (error) throw new Error(error.message);
+        toast({ title: "추가 완료" });
         if (!stockMode && kinds.insurance) {
           toast({ title: "보험수리 건도 이어 주세요", description: "작업현황판에서 이 작업의 「보험」 표시를 누르면 보험수리 건을 잇거나 새로 만들 수 있어요." });
         }
@@ -314,7 +277,6 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch, stockMachi
         .eq("source_tab", "active")
         .eq("row_index", row._rowIndex);
       if (operationDeleteError) throw operationDeleteError;
-      if (row._rowIndex > 0) await mirrorToSheet({ action: "clearRow", sheetName: sheetNameOf(row._branch), rowIndex: row._rowIndex });
       toast({ title: "삭제 완료", description: "누가 지웠는지는 「변경 기록」에 남고, 거기서 되살릴 수 있어요." });
       onSuccess();
       onClose();
@@ -499,16 +461,14 @@ export function RowFormModal({ open, onClose, onSuccess, row, branch, stockMachi
           {/* 접수할 때 타사기계(다른 곳에서 산 손님 기계)인지 바로 보이게 */}
           {otherHit && <OtherMachineNote className="col-span-2 mt-0" />}
 
-          {/* S/N — 앱 내부에서만 관리 */}
           <div className="col-span-2">
-            <Label>S/N (앱 전용)</Label>
+            <Label>S/N</Label>
             <Input
               value={form.serial_number}
               onChange={e => set("serial_number", e.target.value)}
               placeholder="비워 두거나 번호 입력"
               className="font-mono"
             />
-            <p className="mt-1 text-xs text-muted-foreground">구글 시트에는 저장되지 않습니다.</p>
           </div>
 
           {/* 기계 사용시간 · 하는 일 · 기다리는 부품 (앱 전용) */}

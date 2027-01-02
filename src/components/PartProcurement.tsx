@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { callRpc } from "@/lib/callRpc";
 import { saveErrorText, saveErrorTitle, useEditKey, useSaveKey } from "@/lib/saveKey";
 import { useMemo, useState } from "react";
@@ -294,7 +295,7 @@ export default function PartProcurement() {
                         variant="ghost"
                         size="icon"
                         className="h-8 w-8 hover:text-destructive"
-                        onClick={() => confirm("주문을 삭제하시겠습니까?") && remove.mutate(o.id)}
+                        onClick={async () => await confirmAction("주문을 삭제하시겠습니까?", "delete") && remove.mutate(o.id)}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>

@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ChevronDown, FileSpreadsheet, Loader2, MoreHorizontal, PenLine } from "lucide-react";
@@ -65,12 +66,12 @@ export default function BillsBoard({ settlements }: { settlements: Settlement[] 
   };
 
   const removeStatement = async (s: EarlyStatement) => {
-    if (!window.confirm(`${monthLabel(s.statement_month)} ${s.branch} 조기결제 내역을 지울까요?\n그 내역의 조기결제 줄과, 그 내역으로 들어온 어음(다른 기록이 없는 것)이 같이 지워져요.`)) return;
+    if (!(await confirmAction(`${monthLabel(s.statement_month)} ${s.branch} 조기결제 내역을 지울까요?\n그 내역의 조기결제 줄과, 그 내역으로 들어온 어음(다른 기록이 없는 것)이 같이 지워져요.`, "delete"))) return;
     try { await deleteEarlyStatement(s.id); invalidateBills(qc); toast.success("조기결제 내역을 지웠어요"); }
     catch (e) { toast.error((e as Error).message); }
   };
   const removeBill = async (b: Bill) => {
-    if (!window.confirm(`어음 ${billNoTail(b.bill_no)} (${won(b.amount)})을 지울까요?`)) return;
+    if (!(await confirmAction(`어음 ${billNoTail(b.bill_no)} (${won(b.amount)})을 지울까요?`, "delete"))) return;
     try { await deleteBill(b.id); invalidateBills(qc); toast.success("어음을 지웠어요"); }
     catch (e) { toast.error((e as Error).message); }
   };
@@ -217,7 +218,7 @@ function EarlyUploadDialog({ parsed, fileName, settlements, statements, onClose 
 
   const save = async (replace: boolean) => {
     if (!month) { toast.error("몇 월 내역인지 골라 주세요"); return; }
-    if (exists && !replace && !window.confirm(`${monthLabel(month)} ${branch} 조기결제 내역이 이미 있어요. 이 파일 내용으로 바꿔 넣을까요?`)) return;
+    if (exists && !replace && !(await confirmAction(`${monthLabel(month)} ${branch} 조기결제 내역이 이미 있어요. 이 파일 내용으로 바꿔 넣을까요?`, "discard"))) return;
     setSaving(true);
     try {
       await saveEarlyStatement(earlyPayload({ branch, statement_month: month, source_file: fileName.slice(0, 200), bills: parsed.bills, replace: replace || !!exists }));
@@ -225,7 +226,7 @@ function EarlyUploadDialog({ parsed, fileName, settlements, statements, onClose 
       toast.success(`${monthLabel(month)} ${branch} 조기결제 내역을 저장했어요`);
       onClose();
     } catch (e) {
-      if (isEarlyExists(e) && window.confirm(`${(e as Error).message}. 이 파일 내용으로 바꿔 넣을까요?`)) { setSaving(false); void save(true); return; }
+      if (isEarlyExists(e) && await confirmAction(`${(e as Error).message}. 이 파일 내용으로 바꿔 넣을까요?`, "discard")) { setSaving(false); void save(true); return; }
       toast.error((e as Error).message);
     } finally {
       setSaving(false);

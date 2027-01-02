@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Plus, RefreshCw } from "lucide-react";
@@ -106,7 +107,7 @@ function Detail({ partner, tab, canWrite, company, nameOf, onDone, onClose }: { 
       {canWrite && dirty && problem && <p className="text-xs text-rose-600 dark:text-rose-400">{problem}</p>}
       {canWrite && (
         <div className="flex flex-wrap justify-end gap-2 pt-1">
-          {partner?.kind === "etc" && <Button type="button" variant="ghost" size="sm" disabled={save.isPending} onClick={() => { if (window.confirm("이 기타 거래처를 지울까요? 전표에 쓴 거래처는 지워지지 않아요.")) void run(true); }}>지우기</Button>}
+          {partner?.kind === "etc" && <Button type="button" variant="ghost" size="sm" disabled={save.isPending} onClick={async () => { if (await confirmAction("이 기타 거래처를 지울까요? 전표에 쓴 거래처는 지워지지 않아요.", "delete")) void run(true); }}>지우기</Button>}
           <Button type="button" size="sm" disabled={save.isPending || !!problem || (!isNew && !dirty)} onClick={() => void run()}>{isNew ? "더하기" : "저장"}</Button>
         </div>
       )}

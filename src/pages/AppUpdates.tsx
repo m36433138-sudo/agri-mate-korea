@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -39,7 +40,7 @@ export default function AppUpdates() {
   }, [data, kind]);
 
   const remove = async (u: AppUpdate) => {
-    if (!confirm(`「${u.title}」 소식을 지울까요?`)) return;
+    if (!(await confirmAction(`「${u.title}」 소식을 지울까요?`, "delete"))) return;
     const { error } = await db.from("app_updates").delete().eq("id", u.id);
     if (error) toast({ title: "지우지 못했어요", description: error.message, variant: "destructive" });
     qc.invalidateQueries({ queryKey: ["app-updates"] });

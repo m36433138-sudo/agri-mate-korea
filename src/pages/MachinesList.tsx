@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -153,7 +154,7 @@ export default function MachinesList() {
 
   const classLabel = (c: any) => (c ? (c === "농업용트랙터" ? "트랙터" : c) : "");
   const inStockCount = machines?.filter((m) => m.status === "재고중").length ?? 0;
-  const askDelete = (m: any) => { if (confirm("이 기계를 삭제하시겠습니까?")) deleteMutation.mutate(m.id); };
+  const askDelete = async (m: any) => { if (await confirmAction("이 기계를 삭제하시겠습니까?", "delete")) deleteMutation.mutate(m.id); };
   const hasFilters = !!search || typeTab !== "전체" || statusTab !== "전체" || kindTab !== "본기계" || checkOnly;
   const clearFilters = () => {
     setSearch("");

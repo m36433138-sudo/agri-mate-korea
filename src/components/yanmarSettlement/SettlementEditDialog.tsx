@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ChevronDown, Plus, Trash2 } from "lucide-react";
@@ -48,8 +49,8 @@ export default function SettlementEditDialog({ initial, onClose, onSaved }: {
     onClose();
   };
   const guard = useUnsavedGuard({ open, snapshot, onClose: () => void close() });
-  const requestClose = () => {
-    if (fresh && !guard.dirty && !window.confirm("읽은 정산서를 저장하지 않고 닫을까요?")) return;
+  const requestClose = async () => {
+    if (fresh && !guard.dirty && !(await confirmAction("읽은 정산서를 저장하지 않고 닫을까요?", "discard"))) return;
     guard.requestClose();
   };
 
@@ -176,7 +177,7 @@ export default function SettlementEditDialog({ initial, onClose, onSaved }: {
                           <Input className="h-10" aria-label="형식 이름" value={l.label} placeholder="예: YT5113A, 부품매출" onChange={(e) => setLine(i, { label: e.target.value.slice(0, 80) })} />
                         </div>
                         <Button type="button" size="icon" variant="ghost" className="h-10 w-10 self-end" aria-label="줄 지우기"
-                          onClick={() => { if (window.confirm(`「${l.label || "이 줄"}」을 지울까요?${l.id ? " 이어 둔 기계가 있으면 연결이 풀려요." : ""}`)) patch({ lines: s.lines.filter((_, n) => n !== i) }); }}><Trash2 className="h-4 w-4" /></Button>
+                          onClick={async () => { if (await confirmAction(`「${l.label || "이 줄"}」을 지울까요?${l.id ? " 이어 둔 기계가 있으면 연결이 풀려요." : ""}`, "delete")) patch({ lines: s.lines.filter((_, n) => n !== i) }); }}><Trash2 className="h-4 w-4" /></Button>
                       </div>
                       <div className="overflow-x-auto -mx-1 px-1">
                         <Segmented<SettlementKind> label="종류" value={l.kind} onChange={(kind) => setLine(i, { kind, qty: kind === "machine" ? l.qty ?? 1 : l.qty })} options={KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))} />

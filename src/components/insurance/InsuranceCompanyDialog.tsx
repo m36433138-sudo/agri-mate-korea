@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -83,7 +84,7 @@ export default function InsuranceCompanyDialog({
   };
 
   const handleDelete = async (c: InsuranceCompany) => {
-    if (!confirm(`'${c.name}' 보험사를 삭제할까요?`)) return;
+    if (!(await confirmAction(`'${c.name}' 보험사를 삭제할까요?`, "delete"))) return;
     try {
       await del.mutateAsync(c.id);
       toast({ title: "삭제했습니다." });

@@ -5,10 +5,9 @@ import { db } from "@/components/partReceipts/receiptData";
 import { notifyAssignees } from "@/lib/assignments";
 import type { DayVisit, JobPatch } from "@/lib/boardJob";
 import { callRpc } from "@/lib/callRpc";
-import { mirrorToSheet, sheetNameOf } from "@/lib/operationRows";
 import type { SheetRow } from "@/types/operations";
 
-/** 「작업 챙기기」 저장: 보낸 칸만. 기사만 시트에도 있는 칸이라 백업에 같이 쓴다(H열) */
+/** 「작업 챙기기」 저장: 보낸 칸만 */
 export function useSaveJob() {
   const qc = useQueryClient();
   const [saving, setSaving] = useState(false);
@@ -21,7 +20,6 @@ export function useSaveJob() {
       await qc.invalidateQueries({ queryKey: ["sheets", row._branch] });
       if (done) toast.success(done);
       if ("technician" in patch && (patch.technician ?? "") !== row.수리기사) {
-        if (row._rowIndex > 0) void mirrorToSheet({ action: "updateCell", sheetName: sheetNameOf(row._branch), rowIndex: row._rowIndex, col: "H", value: patch.technician ?? "" });
         void notifyAssignees(patch.technician, row.수리기사, {
           title: `작업 배정 · ${row.손님성명}`, body: [row.기계, row.품목, row.손님요구사항].filter(Boolean).join(" · ").slice(0, 160), url: `/dashboard/operations?job=${row._id}`,
         });

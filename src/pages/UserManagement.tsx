@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { callRpc } from "@/lib/callRpc";
 import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -230,13 +231,13 @@ function AccountsTab() {
                         ) : <span className="text-xs text-muted-foreground">-</span>}
                       </td>
                       <td className="p-3">
-                        <Select value={u.role} onValueChange={v => {
+                        <Select value={u.role} onValueChange={async v => {
                           // 역할은 잘못 누르면 큰일이라 한 번 더 묻는다
                           const who = u.linkedEmployee?.name || u.display_name || "이 계정";
                           const msg = v === "admin" ? `${who}님을 관리자로 바꿀까요?\n관리자는 모든 권한이 있어요 (삭제·돈·개인정보·권한 바꾸기까지).`
                             : v === "customer" ? `${who}님을 고객 계정으로 바꿀까요?\n직원 메뉴를 더 이상 못 써요.`
                             : `${who}님을 직원으로 바꿀까요?\n권한은 「권한」에서 따로 켜야 해요.`;
-                          if (window.confirm(msg)) changeRoleMutation.mutate({ userId: u.id, newRole: v as AppRole });
+                          if (await confirmAction(msg)) changeRoleMutation.mutate({ userId: u.id, newRole: v as AppRole });
                         }}>
                           <SelectTrigger className="w-[100px] h-8 text-xs">
                             <div className="flex items-center gap-1.5"><RoleIcon className="h-3.5 w-3.5" /><SelectValue /></div>
@@ -258,7 +259,7 @@ function AccountsTab() {
                               <button
                                 className="text-muted-foreground hover:text-destructive transition-colors"
                                 title="연동 해제"
-                                onClick={() => { if (confirm(`${u.linkedEmployee.name} 직원 연동을 해제하시겠습니까?`)) unlinkMutation.mutate({ userId: u.id }); }}
+                                onClick={async () => { if (await confirmAction(`${u.linkedEmployee.name} 직원 연동을 해제하시겠습니까?`, "discard")) unlinkMutation.mutate({ userId: u.id }); }}
                               >
                                 <Unlink className="h-3 w-3" />
                               </button>
@@ -578,9 +579,9 @@ function EmployeesTab() {
                       <Button
                         variant="ghost" size="sm"
                         className={`h-8 text-xs ${emp.is_active === false ? "text-emerald-600" : "text-amber-600"}`}
-                        onClick={() => {
+                        onClick={async () => {
                           const action = emp.is_active === false ? "복직" : "퇴사";
-                          if (confirm(`${emp.name} 직원을 ${action} 처리하시겠습니까?`)) {
+                          if (await confirmAction(`${emp.name} 직원을 ${action} 처리하시겠습니까?`)) {
                             toggleActiveMutation.mutate({ id: emp.id, isActive: emp.is_active === false });
                           }
                         }}
@@ -1109,11 +1110,11 @@ function PermissionsDialog({ employeeId, onClose }: { employeeId: string; onClos
   const teamCfg = profile?.team ? TEAM_CONFIG[profile.team as TeamType] : null;
 
   // 단일 토글 (조회 권한 끄면 하위 권한도 함께 끄고, 하위 권한 켜면 조회 권한도 함께 켬)
-  const toggle = (key: string, allowed: boolean) => {
+  const toggle = async (key: string, allowed: boolean) => {
     const changes = [{ permission_key: key, is_allowed: allowed }];
     const def = ALL_PERMISSIONS.find((p) => p.key === key);
     // 지우기·돈·개인정보·재고 권한은 켤 때 한 번 더 묻는다
-    if (allowed && def?.risk && !window.confirm(`「${def.label}」 권한을 켤까요?\n주의 · ${RISK_LABEL[def.risk]}: ${def.hint ?? ""}`)) return;
+    if (allowed && def?.risk && !(await confirmAction(`「${def.label}」 권한을 켤까요?\n주의 · ${RISK_LABEL[def.risk]}: ${def.hint ?? ""}`))) return;
     if (allowed && def?.requires && !permMap[def.requires]) {
       changes.push({ permission_key: def.requires, is_allowed: true });
     }
@@ -1132,8 +1133,8 @@ function PermissionsDialog({ employeeId, onClose }: { employeeId: string; onClos
     );
   };
 
-  const setAll = (allowed: boolean) => {
-    if (allowed && !window.confirm("전체 허용하면 삭제·돈·개인정보 권한까지 모두 켜져요.\n보통은 팀 프리셋을 고른 뒤 필요한 것만 켜는 게 안전해요. 그래도 모두 켤까요?")) return;
+  const setAll = async (allowed: boolean) => {
+    if (allowed && !(await confirmAction("전체 허용하면 삭제·돈·개인정보 권한까지 모두 켜져요.\n보통은 팀 프리셋을 고른 뒤 필요한 것만 켜는 게 안전해요. 그래도 모두 켤까요?"))) return;
     bulkMutation.mutate(ALL_PERMISSIONS.map((p) => ({ permission_key: p.key, is_allowed: allowed })));
   };
 

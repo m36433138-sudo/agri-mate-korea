@@ -36,3 +36,19 @@ it.each(["모름", 0])("지정된 잔액 %s을 다른 금액으로 바꾸지 않
   expect(fields?.main).toBe(balance);
   expect(fields?.details).toContain(cols[4]);
 });
+
+it("세액이 있어도 카드 제목에 붙은 확인 필요 표시를 숨기지 않는다", () => {
+  vi.stubGlobal("innerWidth", 390);
+  const lines: BookCol<string>[] = [
+    { key: "label", head: "구분", grow: true, value: (v) => v, cell: (v) => <span>{v} <span>확인 필요</span></span> },
+    { key: "supply", head: "공급가액", num: true, value: () => 300000, card: "value" },
+    { key: "vat", head: "세액", num: true, value: () => 30000, card: "main" },
+  ];
+  render(<BookTable label="매입명세" cols={lines} rows={["신용카드"]} rowKey={(v) => v} />);
+  expect(screen.getByText("30,000")).toBeVisible();
+  expect(screen.getByText("확인 필요")).toBeVisible();
+  expect(screen.queryByText("300,000")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "상세" }));
+  expect(screen.getByText("확인 필요")).toBeVisible();
+  expect(screen.getByText("300,000")).toBeVisible();
+});

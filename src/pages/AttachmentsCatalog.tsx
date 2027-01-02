@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -203,9 +204,9 @@ export default function AttachmentsCatalog() {
                         </Button>
                         {isAdmin && (
                           <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive" aria-label="작업기 삭제"
-                            onClick={() => {
+                            onClick={async () => {
                               const n = sm?.total ?? 0;
-                              if (confirm(`"${item.name}" 을(를) 삭제하시겠습니까?${n ? `\n이어진 기계 ${n}대는 그대로 남고 연결만 풀려요.` : ""}`)) deleteMut.mutate(item.id);
+                              if (await confirmAction(`"${item.name}" 을(를) 삭제하시겠습니까?${n ? `\n이어진 기계 ${n}대는 그대로 남고 연결만 풀려요.` : ""}`, "delete")) deleteMut.mutate(item.id);
                             }}>
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>
@@ -494,8 +495,8 @@ function BrandManagerDialog({ open, onOpenChange, brands, canDelete }: {
                 brand={b}
                 onRename={(name) => renameMut.mutate({ id: b.id, name })}
                 onToggle={() => toggleMut.mutate(b)}
-                onDelete={canDelete ? () => {
-                  if (confirm(`"${b.name}" 브랜드를 삭제하시겠습니까?\n(등록된 작업기의 브랜드명은 유지됩니다.)`))
+                onDelete={canDelete ? async () => {
+                  if (await confirmAction(`"${b.name}" 브랜드를 삭제하시겠습니까?\n(등록된 작업기의 브랜드명은 유지됩니다.)`, "delete"))
                     deleteMut.mutate(b.id);
                 } : undefined}
               />

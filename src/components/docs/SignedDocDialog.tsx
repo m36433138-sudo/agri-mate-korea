@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -74,7 +75,7 @@ export function FillDialog({ template: t, start, draft, onClose, onSaved }: { te
   };
   const set = (k: string, v: string) => { setTouched(true); setData((o) => ({ ...o, [k]: v })); };
   return (
-    <DocDialog title={t.title} saving={busy} blocked={problems} saveLabel="다음" onSave={() => void save()} onClose={() => { if (touched && !window.confirm("적던 내용이 사라져요. 닫을까요?")) return; onClose(); }}>
+    <DocDialog title={t.title} saving={busy} blocked={problems} saveLabel="다음" onSave={() => void save()} onClose={async () => { if (touched && !(await confirmAction("적던 내용이 사라져요. 닫을까요?", "discard"))) return; onClose(); }}>
       <Steps names={NAMES} at={0} />
       {start?.from && <Note>「{start.from.doc_no}」을 고쳐 새로 써요. 새 문서에 서명하면 앞 문서는 무효가 돼요.</Note>}
       {t.who === "staff" ? (
@@ -146,7 +147,7 @@ function ReadSign({ d, onClose, onEdit }: { d: SignedDoc; onClose: () => void; o
   if (d.paper_only && mine) return <DocDialog title={d.title} onClose={onClose}><Note>이 문서는 종이에 직접 서명해요. 사무실에서 받아 주세요.</Note><Body body={d.body} /></DocDialog>;
   return (
     <DocDialog title={d.title} saving={busy} blocked={problems} saveLabel={step === 1 ? (paper ? "종이 사진 넣기" : "다 읽었어요") : paper ? "저장" : "서명 끝내기"} onSave={() => (step === 1 ? setStep(2) : void sign())}
-      onClose={() => { if ((ink || files.length) && !window.confirm("아직 저장 안 했어요. 닫을까요?")) return; onClose(); }}>
+      onClose={async () => { if ((ink || files.length) && !(await confirmAction("아직 저장 안 했어요. 닫을까요?", "discard"))) return; onClose(); }}>
       <Steps names={NAMES} at={step} onPick={(i) => (i === 0 ? onEdit?.() : setStep(i))} />
       <Practice d={d} />
       {step === 1 ? <>
@@ -159,7 +160,7 @@ function ReadSign({ d, onClose, onEdit }: { d: SignedDoc; onClose: () => void; o
               {onEdit && <Button variant="outline" className="h-11 rounded-xl" onClick={onEdit}>내용 고치기</Button>}
               <Button variant="outline" className="h-11 gap-1.5 rounded-xl" onClick={print}><Printer className="h-4 w-4" />인쇄</Button>
               {!d.paper_only && <Button variant="outline" className="h-11 rounded-xl" onClick={() => setPaper(!paper)}>{paper ? "화면에 서명받기" : "종이에 서명받기"}</Button>}
-              <Button variant="ghost" className="h-11 rounded-xl text-destructive" disabled={drop.isPending} onClick={() => { if (window.confirm("쓰다 만 이 문서를 버릴까요?")) drop.mutate({ p_id: d.id, p_reason: null }, { onSuccess: () => { toast.success("버렸어요"); onClose(); } }); }}>버리기</Button>
+              <Button variant="ghost" className="h-11 rounded-xl text-destructive" disabled={drop.isPending} onClick={async () => { if (await confirmAction("쓰다 만 이 문서를 버릴까요?", "discard")) drop.mutate({ p_id: d.id, p_reason: null }, { onSuccess: () => { toast.success("버렸어요"); onClose(); } }); }}>버리기</Button>
             </div>
             {paper && !d.paper_only && <p className="text-xs text-muted-foreground">인쇄해서 서명받은 뒤, 그 종이를 찍어 넣어요.</p>}
             {staff && !paper && <p className="text-xs text-muted-foreground [word-break:keep-all]">지금 안 해도 돼요. 닫으면 {d.party_name} 님의 「내 서류」에 남아 본인 휴대폰으로 서명할 수 있어요.</p>}
