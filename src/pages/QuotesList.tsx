@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -47,7 +48,7 @@ export default function QuotesList() {
   const partsCount = rows.filter((r) => r.quote_type === "parts").length;
 
   const remove = async (id: string) => {
-    if (!confirm("삭제하시겠습니까?")) return;
+    if (!(await confirmAction("삭제하시겠습니까?", "delete"))) return;
     const { error } = await (supabase as any).from("quotes").delete().eq("id", id);
     if (error) return toast.error(error.message);
     load();

@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -152,7 +153,7 @@ export default function QuoteProducts() {
   const categories = [...new Set(items.map((i) => i.category).filter(Boolean) as string[])].sort();
 
   const remove = async (p: QuoteProduct) => {
-    if (!confirm(`「${p.name}」을(를) 지울까요? 이미 만든 견적서에는 그대로 남아요.`)) return;
+    if (!(await confirmAction(`「${p.name}」을(를) 지울까요? 이미 만든 견적서에는 그대로 남아요.`, "delete"))) return;
     const { error } = await db.from("quote_products").delete().eq("id", p.id);
     if (error) return toast.error(error.message);
     if (isBucketImage(p.image_path)) await supabase.storage.from(PRODUCT_BUCKET).remove([p.image_path]);

@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card } from "@/components/ui/card";
@@ -69,7 +70,7 @@ export default function QuoteCompanies() {
   };
 
   const remove = async (id: string) => {
-    if (!confirm("삭제하시겠습니까?")) return;
+    if (!(await confirmAction("삭제하시겠습니까?", "delete"))) return;
     const { error } = await (supabase as any).from("companies").delete().eq("id", id);
     if (error) return toast.error(error.code === "23503" ? "이 사업자를 쓰는 기록(통장·견적서·세금계산서)이 있어서 지울 수 없어요" : error.message);
     load();
