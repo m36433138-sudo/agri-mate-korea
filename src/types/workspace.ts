@@ -1,7 +1,6 @@
 export type TaskCategory = 'repair' | 'sales' | 'parts' | 'quotation' | 'admin' | 'finance' | 'other';
 export type TaskPriority = 'high' | 'medium' | 'low';
 export type TaskStatus = 'todo' | 'in_progress' | 'done';
-export type LogType = 'call' | 'visit' | 'sms' | 'kakao' | 'repair_work' | 'internal' | 'other';
 export type DocType = 'quotation' | 'order' | 'subsidy' | 'tax_invoice' | 'purchase';
 export type FinanceRecordType = 'receivable' | 'payment' | 'refund';
 
@@ -17,24 +16,6 @@ export interface Task {
   due_date: string | null;
   related_customer_id: string | null;
   related_machine_id: string | null;
-  created_at: string;
-  // joined
-  customers?: { id: string; name: string } | null;
-  machines?: { id: string; model_name: string; serial_number: string } | null;
-}
-
-export interface Log {
-  id: string;
-  logged_by: string;
-  log_type: LogType;
-  log_date: string;
-  title: string;
-  content: string | null;
-  related_customer_id: string | null;
-  related_machine_id: string | null;
-  related_task_id: string | null;
-  next_action: string | null;
-  next_action_date: string | null;
   created_at: string;
   // joined
   customers?: { id: string; name: string } | null;
@@ -123,7 +104,7 @@ export interface CalendarEvent {
   id: string;
   title: string;
   date: string; // YYYY-MM-DD
-  type: 'task' | 'log' | 'document' | 'finance';
+  type: 'task' | 'document' | 'finance';
   color: string;
 }
 
@@ -175,26 +156,6 @@ export const PRIORITY_COLORS: Record<TaskPriority, string> = {
   high:   'text-red-600',
   medium: 'text-yellow-600',
   low:    'text-slate-400',
-};
-
-export const LOG_TYPE_LABELS: Record<LogType, string> = {
-  call:        '전화',
-  visit:       '방문',
-  sms:         'SMS',
-  kakao:       '카카오',
-  repair_work: '정비작업',
-  internal:    '내부',
-  other:       '기타',
-};
-
-export const LOG_TYPE_ICONS: Record<LogType, string> = {
-  call:        '📞',
-  visit:       '🚗',
-  sms:         '💬',
-  kakao:       '💬',
-  repair_work: '🔧',
-  internal:    '📝',
-  other:       '📌',
 };
 
 export const DOC_TYPE_LABELS: Record<DocType, string> = {

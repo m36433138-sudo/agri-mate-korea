@@ -89,7 +89,7 @@ export const MY_PAY_SECTIONS: SectionGroup[] = [single("slips", "임금명세서
 
 export const WORK_SECTIONS: SectionGroup[] = [
   single("assigned", "내 담당", "맡은 일"), single("tasks", "할 일"),
-  { id: "records", label: "기록", tabs: [{ value: "logs", label: "업무 로그" }, { value: "documents", label: "문서" }, { value: "finance", label: "재무", also: "만기" }] },
+  { id: "records", label: "기록", tabs: [{ value: "documents", label: "문서" }, { value: "finance", label: "재무", also: "만기" }] },
 ];
 
 export const ASSET_SECTIONS: SectionGroup[] = [single("equipment", "전자장비", "컴퓨터 노트북"), single("vehicles", "차량", "정기검사 자동차"), single("properties", "토지·부동산")];
