@@ -28,6 +28,9 @@ import { toastDeleted } from "@/components/trash/undoDelete";
 import { LocationBoard, LocationColumns } from "@/components/parts/LocationBoard";
 import { useBranchStock, type Branch, type InventoryItem } from "@/components/parts/locationData";
 import { bayRange, columnQuery, findLoc, parseLocQuery } from "@/lib/partLocation";
+import { cn } from "@/lib/utils";
+import { callRpc } from "@/lib/callRpc";
+import { saveErrorText, saveErrorTitle, useEditKey } from "@/lib/saveKey";
 import { priceBasisNote } from "@/lib/priceBasis";
 
 // 검색어 디바운스 훅 (300ms)
@@ -612,6 +615,10 @@ function AddInventoryDialog({ open, onOpenChange, branch }: { open: boolean; onO
   );
 }
 
+/** 수량을 손으로 바꾸는 까닭. 「입고」「부품 판매」로 시작하면 DB 가 입고·판매로 세므로(_inv_kind) 그렇게 적지 않는다 */
+const OTHER_WHY = "다른 까닭";
+const QTY_WHY = ["세어 보니 달라요", "잘못 적은 것 바로잡기", "깨짐·잃어버림", "우리가 씀", OTHER_WHY];
+
 function EditInventoryDialog({ item, onOpenChange }: { item: InventoryItem; onOpenChange: (v: boolean) => void }) {
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -626,12 +633,19 @@ function EditInventoryDialog({ item, onOpenChange }: { item: InventoryItem; onOp
     location_sub: item.location_sub ?? "",
   });
 
+  const saveKey = useEditKey();
+  const seen = item.quantity ?? 0;
+  const qty = parseInt(form.quantity) || 0;
+  const qtyChanged = qty !== seen;
+  const [why, setWhy] = useState("");
+  const [whyText, setWhyText] = useState("");
+  const reason = why === OTHER_WHY ? whyText.trim() : why;
+
   const mutation = useMutation({
     mutationFn: async () => {
       const { error } = await (supabase as any).from("inventory").update({
         part_name: form.part_name.trim() || item.part_name,
         part_name_en: form.part_name_en.trim() || null,
-        quantity: parseInt(form.quantity) || 0,
         min_stock: parseInt(form.min_stock) || 1,
         purchase_price: form.purchase_price ? parseInt(form.purchase_price) : null,
         sales_price: form.sales_price ? parseInt(form.sales_price) : null,
@@ -639,14 +653,26 @@ function EditInventoryDialog({ item, onOpenChange }: { item: InventoryItem; onOp
         location_sub: form.location_sub || null,
       }).eq("id", item.id);
       if (error) throw error;
+      // 수량은 바꿨을 때만, 까닭과 같이 (0156). 창을 연 사이 팔린 것을 옛 숫자로 덮어쓰지 않는다
+      if (qtyChanged) {
+        const body = { id: item.id, seen, quantity: qty, reason };
+        await callRpc("adjust_stock", { p: { client_key: saveKey(body), ...body } });
+        saveKey.done();
+      }
     },
     onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["inventory_adjustments"] });
+      qc.invalidateQueries({ queryKey: ["audit-row", "inventory", item.id] });
       qc.invalidateQueries({ queryKey: ["inventory-stats"] });
       qc.invalidateQueries({ queryKey: ["inventory-search"] });
       toast({ title: "재고가 수정되었습니다." });
       onOpenChange(false);
     },
-    onError: (e: any) => toast({ title: "오류", description: e.message, variant: "destructive" }),
+    onError: (e) => {
+      qc.invalidateQueries({ queryKey: ["inventory-stats"] });
+      qc.invalidateQueries({ queryKey: ["inventory-search"] });
+      toast({ title: saveErrorTitle(e, "수량을 고치지 못했어요"), description: saveErrorText(e), variant: "destructive" });
+    },
   });
 
   return (
@@ -656,7 +682,7 @@ function EditInventoryDialog({ item, onOpenChange }: { item: InventoryItem; onOp
           <DialogTitle>재고 수정</DialogTitle>
           <p className="text-sm text-muted-foreground font-mono">{item.part_code} — {item.part_name}</p>
         </DialogHeader>
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           <div className="grid grid-cols-2 gap-2">
             <div>
               <Label>부품명(한글)</Label>
@@ -677,6 +703,19 @@ function EditInventoryDialog({ item, onOpenChange }: { item: InventoryItem; onOp
               <Input type="number" value={form.min_stock} onChange={(e) => setForm((f) => ({ ...f, min_stock: e.target.value }))} />
             </div>
           </div>
+          {qtyChanged && (
+            <div className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3">
+              <p className="text-sm font-semibold">{seen}개 → {qty}개, 왜 바꾸나요?</p>
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="수량을 바꾸는 까닭">
+                {QTY_WHY.map((w) => (
+                  <button key={w} type="button" aria-pressed={why === w} onClick={() => setWhy(w)}
+                    className={cn("min-h-10 rounded-full border px-3 text-[13px] font-medium", why === w ? "border-primary bg-primary text-primary-foreground" : "bg-card")}>{w}</button>
+                ))}
+              </div>
+              {why === OTHER_WHY && <Input value={whyText} onChange={(e) => setWhyText(e.target.value)} placeholder="까닭을 짧게 적어 주세요" aria-label="까닭" maxLength={60} />}
+              {qty < seen && <p className="text-xs text-muted-foreground">손님에게 팔았거나 수리에 썼으면 여기서 고치지 말고 「부품 판매」나 「수리이력」에 적어 주세요. 그래야 청구가 되고 재고도 저절로 빠져요.</p>}
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <div>
               <Label>매입가</Label>
@@ -702,8 +741,8 @@ function EditInventoryDialog({ item, onOpenChange }: { item: InventoryItem; onOp
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>취소</Button>
-          <Button onClick={() => mutation.mutate()} disabled={mutation.isPending}>
-            {mutation.isPending ? "수정 중..." : "수정"}
+          <Button onClick={() => mutation.mutate()} disabled={mutation.isPending || (qtyChanged && !reason)}>
+            {mutation.isPending ? "수정 중..." : qtyChanged && !reason ? "까닭을 골라 주세요" : "수정"}
           </Button>
         </DialogFooter>
       </DialogContent>

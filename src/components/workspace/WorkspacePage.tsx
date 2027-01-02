@@ -1,5 +1,6 @@
 import { useSearchParams } from "react-router-dom";
 import { useState, useMemo } from "react";
+import { createPortal } from "react-dom";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,21 +14,17 @@ import { ko } from "date-fns/locale";
 
 import { WorkspaceCalendar } from "./WorkspaceCalendar";
 import { TaskBoard } from "./TaskBoard";
-import { LogFeed } from "./LogFeed";
 import { DocumentList } from "./DocumentList";
 import { FinanceDashboard } from "./FinanceDashboard";
 import { TaskModal } from "./modals/TaskModal";
-import { LogModal } from "./modals/LogModal";
 import { DocumentModal } from "./modals/DocumentModal";
 import { FinanceModal } from "./modals/FinanceModal";
 
 import { useTasks } from "@/hooks/useTasks";
-import { useLogs } from "@/hooks/useLogs";
 import { useDocuments } from "@/hooks/useDocuments";
 import { useFinance } from "@/hooks/useFinance";
-import { useUserRole } from "@/hooks/useUserRole";
 
-import type { Task, Log, Document, FinanceRecord, CalendarEvent, WorkspaceFilters } from "@/types/workspace";
+import type { Task, Document, FinanceRecord, CalendarEvent, WorkspaceFilters } from "@/types/workspace";
 import { CATEGORY_DOT_COLORS, CATEGORY_LABELS } from "@/types/workspace";
 import { PageHeader, SectionNav } from "@/components/page/PageParts";
 import { WORK_SECTIONS, validTab } from "@/lib/sectionTabs";
@@ -35,15 +32,12 @@ import { addDaysKst, todayKst } from "@/lib/kstDate";
 
 type ModalState =
   | { type: "task"; data?: Task }
-  | { type: "log"; data?: Log; defaultTaskId?: string }
   | { type: "document"; data?: Document }
   | { type: "finance"; data?: FinanceRecord; defaultDocumentId?: string }
   | null;
 
 export default function WorkspacePage() {
-  const { userId } = useUserRole();
   const { tasks } = useTasks();
-  const { logs } = useLogs();
   const { documents } = useDocuments();
   const { finance } = useFinance();
 
@@ -100,17 +94,6 @@ export default function WorkspacePage() {
       });
     });
 
-    logs.forEach((l) => {
-      if (!l.next_action_date) return;
-      events.push({
-        id: l.id,
-        title: l.next_action ?? l.title,
-        date: l.next_action_date,
-        type: "log",
-        color: "#16A34A",
-      });
-    });
-
     documents.forEach((d) => {
       if (!d.valid_until) return;
       events.push({
@@ -134,7 +117,7 @@ export default function WorkspacePage() {
     });
 
     return events;
-  }, [tasks, logs, documents, finance]);
+  }, [tasks, documents, finance]);
 
   // 선택 날짜의 이벤트
   const selectedDateEvents = useMemo(() => {
@@ -142,27 +125,6 @@ export default function WorkspacePage() {
     const key = format(selectedDate, "yyyy-MM-dd");
     return calendarEvents.filter((e) => e.date === key);
   }, [selectedDate, calendarEvents]);
-
-  // ── 핸들러 ──────────────────────────────────────────────────
-  const handleLogCreateTask = (log: Log) => {
-    setModal({
-      type: "task",
-      data: {
-        id: "",
-        user_id: userId ?? "",
-        created_by: userId ?? "",
-        title: log.next_action ?? log.title,
-        description: `로그 "${log.title}"에서 생성`,
-        category: "other",
-        priority: "medium",
-        status: "todo",
-        due_date: log.next_action_date ?? null,
-        related_customer_id: log.related_customer_id,
-        related_machine_id: log.related_machine_id,
-        created_at: "",
-      } as Task,
-    });
-  };
 
   const todayStr = format(new Date(), "yyyy년 MM월 dd일 (E)", { locale: ko });
   const incompleteTasks = tasks.filter((t) => t.status !== "done").length;
@@ -298,15 +260,6 @@ export default function WorkspacePage() {
               />
             </TabsContent>
 
-            <TabsContent value="logs" className="mt-0">
-              <LogFeed
-                filters={filters}
-                onAdd={() => setModal({ type: "log" })}
-                onEdit={(log) => setModal({ type: "log", data: log })}
-                onCreateTaskFromLog={handleLogCreateTask}
-              />
-            </TabsContent>
-
             <TabsContent value="documents" className="mt-0">
               <DocumentList
                 filters={filters}
@@ -330,7 +283,6 @@ export default function WorkspacePage() {
       {/* FAB */}
       <FabButton
         onTask={() => setModal({ type: "task" })}
-        onLog={() => setModal({ type: "log" })}
         onDocument={() => setModal({ type: "document" })}
         onFinance={() => setModal({ type: "finance" })}
       />
@@ -340,12 +292,6 @@ export default function WorkspacePage() {
         open={modal?.type === "task"}
         onClose={() => setModal(null)}
         initialData={modal?.type === "task" ? modal.data : undefined}
-      />
-      <LogModal
-        open={modal?.type === "log"}
-        onClose={() => setModal(null)}
-        initialData={modal?.type === "log" ? modal.data : undefined}
-        defaultTaskId={modal?.type === "log" ? modal.defaultTaskId : undefined}
       />
       <DocumentModal
         open={modal?.type === "document"}
@@ -368,10 +314,9 @@ export default function WorkspacePage() {
 
 // ── FAB ──────────────────────────────────────────────────────
 function FabButton({
-  onTask, onLog, onDocument, onFinance,
+  onTask, onDocument, onFinance,
 }: {
   onTask: () => void;
-  onLog: () => void;
   onDocument: () => void;
   onFinance: () => void;
 }) {
@@ -379,13 +324,13 @@ function FabButton({
 
   const items = [
     { icon: "✅", label: "할 일 추가",  action: onTask },
-    { icon: "📝", label: "로그 기록",   action: onLog },
     { icon: "📄", label: "문서 작성",   action: onDocument },
     { icon: "💰", label: "미수금 등록", action: onFinance },
   ];
 
-  return (
-    <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-2">
+  // 화면 틀에 transform 이 있어 그 안의 fixed 는 아래 메뉴 줄 뒤로 숨는다. body 에 그리고 휴대폰에서는 메뉴 줄 위로 올린다
+  return createPortal(
+    <div className="fixed bottom-[calc(4.5rem+var(--sab))] right-4 md:bottom-6 md:right-6 z-40 flex flex-col items-end gap-2">
       {open && (
         <>
           {/* 배경 오버레이 */}
@@ -409,11 +354,13 @@ function FabButton({
       )}
       <Button
         size="icon"
+        aria-label={open ? "더하기 닫기" : "할 일·문서·미수금 더하기"}
         className="h-12 w-12 rounded-xl shadow-lg"
         onClick={() => setOpen(!open)}
       >
         <Plus className={`h-5 w-5 transition-transform duration-200 ${open ? "rotate-45" : ""}`} />
       </Button>
-    </div>
+    </div>,
+    document.body,
   );
 }
