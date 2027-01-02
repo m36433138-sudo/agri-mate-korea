@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -110,8 +111,8 @@ function Body({ repair: r, onClose }: { repair: InsuranceRepair; onClose: () => 
     if (pay.method === "계좌이체" && pay.bank.trim()) try { localStorage.setItem(BANK_KEY, pay.bank.trim()); } catch { /* 기억 못 해도 된다 */ }
     void run("record_insurance_payment", { p: payPayload(pay, share, r.id) }, "받은 돈을 적었어요");
   };
-  const unbill = () => {
-    if (!window.confirm(st === "skipped" ? "「장부에 안 올림」 표시를 지울까요?\n다시 청구할 수 있게 「수리완료」로 돌아가요." : "청구를 취소할까요?\n보험사·고객 거래 원장에서 이 청구가 빠지고 「수리완료」로 돌아가요. 뺐던 부품도 재고로 돌아와요.")) return;
+  const unbill = async () => {
+    if (!(await confirmAction(st === "skipped" ? "「장부에 안 올림」 표시를 지울까요?\n다시 청구할 수 있게 「수리완료」로 돌아가요." : "청구를 취소할까요?\n보험사·고객 거래 원장에서 이 청구가 빠지고 「수리완료」로 돌아가요. 뺐던 부품도 재고로 돌아와요.", st === "skipped" ? "delete" : "discard"))) return;
     void run("unbill_insurance_repair", { p_id: r.id }, st === "skipped" ? "표시를 지웠어요" : "청구를 취소했어요");
   };
 
@@ -245,7 +246,7 @@ function Body({ repair: r, onClose }: { repair: InsuranceRepair; onClose: () => 
                       <span className="flex-1 min-w-0 truncate">{x.paid_date} · {x.name ?? "-"} · {x.is_discount ? "깎인 금액" : x.method === "계좌이체" ? "통장" : x.method ?? "방법 없음"}</span>
                       <span className="tabular-nums font-semibold shrink-0">{won(x.amount)}</span>
                       <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" aria-label="받은 돈 지우기" disabled={busy}
-                        onClick={() => window.confirm(`${x.paid_date} ${won(x.amount)}을 지울까요?\n거래 원장에서도 빠져요. 같이 적은 깎인 금액도 함께 지워져요.`) && void run("delete_insurance_payment", { p_payment: x.id }, "받은 돈을 지웠어요")}><Trash2 className="h-4 w-4" /></Button>
+                        onClick={async () => await confirmAction(`${x.paid_date} ${won(x.amount)}을 지울까요?\n거래 원장에서도 빠져요. 같이 적은 깎인 금액도 함께 지워져요.`, "delete") && void run("delete_insurance_payment", { p_payment: x.id }, "받은 돈을 지웠어요")}><Trash2 className="h-4 w-4" /></Button>
                     </div>
                   ))}
                 </section>
