@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ClipboardPaste, Plus, Trash2 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -74,7 +75,7 @@ export function OpeningBoard() {
     } catch (e) { toast.error((e as Error).message); }
   };
   const clear = async () => {
-    if (!data?.as_of || save.isPending || !window.confirm("저장된 기초 잔액을 모두 비울까요? 장부와 재무제표의 잔액에서 빠져요.")) return;
+    if (!data?.as_of || save.isPending || !(await confirmAction("저장된 기초 잔액을 모두 비울까요? 장부와 재무제표의 잔액에서 빠져요.", "discard"))) return;
     try { await save.mutateAsync({ p: { company_id: company, rev: data.rev, as_of: data.as_of, lines: [] } }); toast.success("기초 잔액을 비웠어요."); } catch (e) { toast.error((e as Error).message); }
   };
   const discard = () => { if (!data || !chart) return; try { sessionStorage.removeItem(DRAFT(company)); } catch { /* 그대로 */ } fill(data.as_of ?? "", data.lines.map((l) => ({ code: chart.codeOf(l.k), p: l.p ?? "", dr: fmt(l.dr), cr: fmt(l.cr) }))); setRestored(false); };

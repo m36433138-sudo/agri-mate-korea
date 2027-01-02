@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -279,11 +280,11 @@ export function MonthSheet() {
     else if (act === "fill") api.current.fill(c.key, c.row);
     else { (document.activeElement as HTMLElement | null)?.blur?.(); setTimeout(() => void commit(c.key, act).then((ok) => { if (!ok && !want.current && ref.current.cur) refocus(ref.current.cur); }), 0); }
   };
-  const removeRow = (v: SheetVoucher, row: number) => {
+  const removeRow = async (v: SheetVoucher, row: number) => {
     if (v.rows.length > 1) { patch(v.key, (x) => ({ ...x, rows: dropRow(x.rows, row) })); setTimeout(() => go(v.key, Math.min(row, v.rows.length - 2), row === 0 ? "day" : "g"), 0); return; }
     if (!v.id) { patch(v.key, (x) => ({ ...x, rows: dropRow(x.rows, 0) })); setTimeout(() => go(v.key, 0, "day"), 0); return; }
     const m = byId.get(v.id);
-    if (!m || !window.confirm(`${noText(m)}번 전표를 지울까요? 지우면 되살릴 수 없어요.`)) return;
+    if (!m || !(await confirmAction(`${noText(m)}번 전표를 지울까요? 지우면 되살릴 수 없어요.`, "delete"))) return;
     const i = ref.current.flat.findIndex((f) => f.key === v.key), t = ref.current.flat.find((f, j) => j > i && f.key !== v.key) ?? ref.current.flat[i - 1];
     del.mutate({ p: { id: m.id, rev: m.rev } }, { onSuccess: () => { drop(v.key); toast.success(`${noText(m)}번 전표를 지웠어요`); if (t) go(t.key, t.row, "day"); }, onError: (e) => toast.error("지우지 못했어요", { description: errorText(e) }) });
   };
@@ -300,7 +301,7 @@ export function MonthSheet() {
   };
 
   /* ── 달·사업자 바꾸기, 틀, 여러 장 ── */
-  const leave = async () => { await commitAll(); const left = Object.values(ref.current.st.locals).filter((v) => !isBlank(v)); return !left.length || window.confirm(`저장하지 못한 전표가 ${left.length}장 있어요. 버리고 넘어갈까요?`); };
+  const leave = async () => { await commitAll(); const left = Object.values(ref.current.st.locals).filter((v) => !isBlank(v)); return !left.length || await confirmAction(`저장하지 못한 전표가 ${left.length}장 있어요. 버리고 넘어갈까요?`, "discard"); };
   const reset = () => { setSt({ locals: {}, news: [], session: [] }); ref.current.st = { locals: {}, news: [], session: [] }; setCurState(null); setErrors({}); setChecked(new Set()); cache.current.clear(); };
   const setYm = async (next: string) => { if (next === ym || !(await leave())) return; reset(); setYmState(next); };
   const setCompany = async (next: string) => { if (next === company || !(await leave())) return; reset(); setCompanyState(next); };
@@ -313,8 +314,8 @@ export function MonthSheet() {
   const picked = useMemo(() => [...checked].map((k) => byId.get(k)).filter((m): m is ManualVoucher => !!m), [checked, byId]);
   const bulk = async (act: BulkAct, d?: string) => {
     if (!picked.length || busy) return;
-    if (act === "delete" && !window.confirm(`고른 ${picked.length}장을 지울까요? 승인된 전표는 건너뛰어요. 지우면 되살릴 수 없어요.`)) return;
-    if (act === "approve" && !window.confirm(`고른 ${picked.length}장을 승인할까요? 승인하면 장부와 재무제표에 들어가요.`)) return;
+    if (act === "delete" && !(await confirmAction(`고른 ${picked.length}장을 지울까요? 승인된 전표는 건너뛰어요. 지우면 되살릴 수 없어요.`, "delete"))) return;
+    if (act === "approve" && !(await confirmAction(`고른 ${picked.length}장을 승인할까요? 승인하면 장부와 재무제표에 들어가요.`))) return;
     setBusy(true);
     try {
       await commitAll();

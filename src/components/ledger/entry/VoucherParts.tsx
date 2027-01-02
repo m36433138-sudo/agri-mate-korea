@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -73,10 +74,10 @@ export function VoucherDialog({ v, chart, company, can, busy, act, onClose, extr
             <div className="flex flex-wrap gap-2">
               {a.approve && act.decide && <Button className="h-11 min-w-24 flex-1 rounded-xl" disabled={busy} onClick={() => act.decide!(v, "approve")}>승인</Button>}
               {a.reject && act.decide && <Button variant="outline" className="h-11 min-w-24 flex-1 rounded-xl" disabled={busy} onClick={() => setRejecting(true)}>돌려보내기</Button>}
-              {a.reopen && act.decide && <Button variant="outline" className="h-11 min-w-24 flex-1 rounded-xl" disabled={busy} onClick={() => { if (window.confirm("승인을 풀까요? 장부와 재무제표에서 이 전표가 빠지고, 다시 고칠 수 있게 돼요.")) act.decide!(v, "reopen"); }}>승인 풀기</Button>}
+              {a.reopen && act.decide && <Button variant="outline" className="h-11 min-w-24 flex-1 rounded-xl" disabled={busy} onClick={async () => { if (await confirmAction("승인을 풀까요? 장부와 재무제표에서 이 전표가 빠지고, 다시 고칠 수 있게 돼요.")) act.decide!(v, "reopen"); }}>승인 풀기</Button>}
               {a.edit && act.edit && <Button variant={a.approve ? "outline" : "default"} className="h-11 min-w-24 flex-1 rounded-xl" disabled={busy} onClick={() => act.edit!(v)}>고치기</Button>}
               {a.copy && act.copy && <Button variant="outline" className="h-11 min-w-24 flex-1 rounded-xl" disabled={busy} onClick={() => act.copy!(v)}>복사해서 새로</Button>}
-              {a.remove && act.remove && <Button variant="ghost" className="h-11 rounded-xl text-destructive hover:text-destructive" disabled={busy} onClick={() => { if (window.confirm(`${noText(v)}번 전표를 지울까요? 지우면 되살릴 수 없어요.`)) act.remove!(v); }}>지우기</Button>}
+              {a.remove && act.remove && <Button variant="ghost" className="h-11 rounded-xl text-destructive hover:text-destructive" disabled={busy} onClick={async () => { if (await confirmAction(`${noText(v)}번 전표를 지울까요? 지우면 되살릴 수 없어요.`, "delete")) act.remove!(v); }}>지우기</Button>}
             </div>
           )}
         </>}
