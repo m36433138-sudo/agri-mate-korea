@@ -16,8 +16,9 @@ export function cardFields<Row>(cols: BookCol<Row>[], row: Row, lead: number) {
   const metadata = present.filter((c) => c !== main && !c.num);
   const date = metadata.find((c) => /일자|날짜|거래일|작성일|만기일|시각/.test(c.head));
   const partner = metadata.find((c) => /거래처|상호|고객명|매입처|매출처/.test(c.head));
-  const title = metadata.find((c) => c.card === "title") ?? metadata.find((c) => c === cols[lead]);
-  const line = [date, partner ?? title].filter((c, i, a): c is BookCol<Row> => !!c && a.indexOf(c) === i);
+  const named = metadata.find((c) => c.card === "title"), title = named ?? metadata.find((c) => c === cols[lead]);
+  // 분개장처럼 계정과목을 제목으로 정한 표는 거래처가 있어도 계정과목을 같이 보인다
+  const line = [date, named, partner ?? title].filter((c, i, a): c is BookCol<Row> => !!c && a.indexOf(c) === i);
   const rest = present.filter((c) => c !== main && !line.includes(c));
   // 금액을 해석할 때 필요한 주의 글은 상세를 접어도 남긴다.
   const notes = rest.filter((c) => /예상|확정 아님|승인 전|확인 전|모름|기한 지남|만기 지남|모르는 통장|기초 잔액 없음/.test(c.head + " " + c.value(row)));

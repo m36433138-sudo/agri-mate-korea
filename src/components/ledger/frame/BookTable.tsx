@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Retry } from "@/components/accounting/AccParts";
 import { ShowMore } from "@/components/page/PageParts";
@@ -123,7 +123,18 @@ export function BookTable<Row>(p: BookTableProps<Row>) {
   const { cols, rows, rowKey, kind, indent, onOpen, total, onMore, select } = p;
   const phone = useIsMobile();
   const [shown, setShown] = useState(PAGE), [at, setAt] = useState(-1);
-  const box = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null), ruler = useRef<HTMLSpanElement>(null), [narrow, setNarrow] = useState(false);
+  // 열이 다 들어가면 그대로 두고, 정말 모자랄 때만 줄인 배치로 바꾼다 (ruler = 줄이지 않은 표의 너비)
+  useLayoutEffect(() => {
+    const el = ruler.current, frame = el?.parentElement;
+    if (!el || !frame) return;
+    const fit = () => setNarrow(el.offsetWidth > frame.clientWidth + 1);
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    const o = new ResizeObserver(fit);
+    o.observe(frame); o.observe(el);
+    return () => o.disconnect();
+  }, [phone, p.compact, !!p.error]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = useMemo(() => (rows && !onMore ? rows.slice(0, shown) : rows ?? []), [rows, onMore, shown]);
   const opens = (r: Row) => !!onOpen && (p.canOpen ? p.canOpen(r) : !kind?.(r));
   useEffect(() => { if (at >= list.length) setAt(list.length - 1); }, [at, list.length]);
@@ -214,12 +225,14 @@ export function BookTable<Row>(p: BookTableProps<Row>) {
   // 머리글 아래는 진한 줄, 소계는 옅은 노랑, 합계와 고른 줄은 옅은 파랑 (붙어 있는 합계줄은 비치지 않게 card 색과 섞는다)
   const tone = (k: RowKind) => (k === "group" ? "bg-muted/50 font-bold" : k === "sub" ? "bg-amber-400/15 font-semibold" : k === "total" ? "bg-primary/[0.08] font-bold" : "");
   const BOX = "2.25rem", boxCell = "w-9 px-0 text-center";
+  const natural = `calc(${[...(select ? [BOX] : []), ...cols.map((c) => (c.grow ? "12rem" : colWidth(c)))].join(" + ")})`;
   return (
     <div className={cn("space-y-3", p.className)}>
-      <div data-compact-book={p.compact} className="overflow-hidden rounded-xl border bg-card">
+      <div data-compact-book={p.compact} data-narrow={(p.compact && narrow) || undefined} className="relative overflow-hidden rounded-xl border bg-card">
+        {p.compact && <span ref={ruler} data-book-natural aria-hidden className="pointer-events-none invisible absolute left-0 top-0 h-0" style={{ width: natural }} />}
         <div ref={box} data-book-table tabIndex={0} onKeyDown={onKey} onFocus={(e) => { if (at < 0 && list.length && !e.target.closest("[data-book-help]")) setAt(0); }} aria-busy={loading || p.fetching}
           className={cn("group/book overflow-auto outline-none", p.fetching && "opacity-70")} style={{ maxHeight: p.maxHeight ?? "var(--book-table-h, max(20rem, calc(100dvh - 17rem)))" }}>
-          <table aria-label={p.label} className="w-full table-fixed border-separate border-spacing-0 text-[13px]" style={{ minWidth: `calc(${[...(select ? [BOX] : []), ...cols.map((c) => (c.grow ? "12rem" : colWidth(c)))].join(" + ")})` }}>
+          <table aria-label={p.label} className="w-full table-fixed border-separate border-spacing-0 text-[13px]" style={{ minWidth: natural }}>
             <colgroup>{select && <col style={{ width: BOX }} />}{cols.map((c) => <col key={c.key} {...attrs(c)} style={c.grow ? undefined : { width: colWidth(c) }} />)}</colgroup>
             <thead className="sticky top-0 z-10 bg-muted text-xs text-foreground/75">
               {groups && <tr>{select && <th rowSpan={2} className={cn("border-b-2 border-foreground/30", boxCell)}><Box on={able.length > 0 && onCount === able.length} some={onCount > 0} label="보이는 줄 모두 고르기" onChange={toggleAll} /></th>}{groups.map((g, i) => <th key={i} colSpan={g.span} scope="colgroup" className={cn("h-7 border-b px-2.5 text-center font-semibold", g.label && "border-x first:border-l-0 last:border-r-0")}><BookTerm head={g.label} /></th>)}</tr>}

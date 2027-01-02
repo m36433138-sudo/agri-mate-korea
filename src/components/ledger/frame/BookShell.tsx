@@ -44,6 +44,8 @@ export function guideFits(main: HTMLElement, open: boolean): boolean {
   if (!open) main.style.maxWidth = `${Math.max(0, main.clientWidth - GUIDE_W)}px`;
   let ok = true;
   for (const box of main.querySelectorAll<HTMLElement>("[data-book-table],[data-book-fit]")) if (box.scrollWidth > box.clientWidth + 1) { ok = false; break; }
+  // 좁으면 스스로 줄어드는 표는 밀리지 않으므로, 줄이지 않은 너비로 잰다
+  for (const n of main.querySelectorAll<HTMLElement>("[data-book-natural]")) if (n.offsetWidth > (n.parentElement?.clientWidth ?? 0) + 1) ok = false;
   if (!open) main.style.maxWidth = keep;
   return ok;
 }

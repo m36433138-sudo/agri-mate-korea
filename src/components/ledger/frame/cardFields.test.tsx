@@ -11,6 +11,7 @@ const cols: BookCol<string>[] = [
   { head: "거래처", key: "p", value: () => "거래처 가" },
   { head: "차변", key: "dr", value: () => null, num: true },
   { head: "대변", key: "cr", value: () => 380000, num: true, card: "value" },
+  { head: "적요", key: "memo", value: () => "적요 가" },
   { head: "상태", key: "state", value: (v) => v },
 ];
 
@@ -18,11 +19,11 @@ it("비어 있는 차변 대신 대변을 강조하고, 상세와 거래 열기�
   vi.stubGlobal("innerWidth", 390);
   const open = vi.fn();
   render(<BookTable label="거래" rows={["예상 · 승인 전 · 확정 아님"]} cols={cols} rowKey={(v) => v} onOpen={open} />);
-  expect(screen.getByText("01.02 · 거래처 가")).toBeVisible();
+  expect(screen.getByText("01.02 · 상품매출 · 거래처 가")).toBeVisible();
   expect(screen.getByText("예상 · 승인 전 · 확정 아님")).toBeVisible();
-  expect(screen.queryByText("상품매출")).toBeNull();
+  expect(screen.queryByText("적요 가")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "상세" }));
-  expect(screen.getByText("상품매출")).toBeVisible();
+  expect(screen.getByText("적요 가")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "접기" }));
   expect(open).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: /대변.*380,000/ }));
