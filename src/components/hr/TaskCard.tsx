@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Check, ExternalLink } from "lucide-react";
@@ -48,7 +49,7 @@ export function TaskCard({ t, m, run }: { t: HrTask; m: HrMove; run?: FlowRun })
         <div className="mt-2 flex items-center gap-2 text-sm text-muted-foreground"><Check className="h-4 w-4 shrink-0 text-emerald-600" /><span className="min-w-0 flex-1 [word-break:keep-all]">{t.status === "할 일" ? "전산에서 확인했어요" : [t.done_on && ymd(t.done_on), t.done_by_name, t.note].filter(Boolean).join(" · ")}</span>
           {isAccount ? <Button variant="ghost" className="h-10" disabled={busy} onClick={() => acc.mutate({ p_move: m.id, p_open: true })}>다시 열기</Button> : t.status !== "할 일" && <Button variant="ghost" className="h-10" disabled={busy} onClick={() => set.mutate({ p_id: t.id, p_status: "할 일" })}>되돌리기</Button>}</div>
       ) : isAccount ? (m.active &&
-        <Button variant="destructive" className="mt-3 h-12 w-full rounded-xl text-[15px] font-bold" disabled={busy} onClick={() => { if (window.confirm(`${m.name} 님의 전산 계정을 닫을까요? 바로 전산에 못 들어와요.`)) acc.mutate({ p_move: m.id, p_open: false }); }}>전산 계정 닫기</Button>
+        <Button variant="destructive" className="mt-3 h-12 w-full rounded-xl text-[15px] font-bold" disabled={busy} onClick={async () => { if (await confirmAction(`${m.name} 님의 전산 계정을 닫을까요? 바로 전산에 못 들어와요.`, "discard")) acc.mutate({ p_move: m.id, p_open: false }); }}>전산 계정 닫기</Button>
       ) : (
         <div className="mt-3 space-y-2">
           {go && <Button asChild className="h-12 w-full gap-1.5 rounded-xl text-[15px] font-bold"><Link to={run ? withBack(go.url, run) : go.url}>{go.label}<ExternalLink className="h-4 w-4" /></Link></Button>}

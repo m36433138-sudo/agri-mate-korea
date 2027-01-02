@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -58,7 +59,7 @@ export default function MyLeave() {
                   <StatusBadge s={r.status} />
                   {cancellable && (
                     <Button variant="ghost" size="sm" className="text-muted-foreground" disabled={cancel.isPending}
-                      onClick={() => { if (confirm("이 휴가 신청을 취소할까요?")) cancel.mutate(r.id, {
+                      onClick={async () => { if (await confirmAction("이 휴가 신청을 취소할까요?", "discard")) cancel.mutate(r.id, {
                         onSuccess: () => toast({ title: "취소했어요" }),
                         onError: (e: Error) => toast({ title: "취소하지 못했어요", description: e.message, variant: "destructive" }),
                       }); }}>취소</Button>
