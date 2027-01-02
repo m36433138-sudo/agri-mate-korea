@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { machineRepairsPath } from "@/lib/serviceLinks";
 import { fetchAllRows } from "@/lib/pagination";
 import { useState, useMemo, useEffect, useRef } from "react";
@@ -460,7 +461,7 @@ export default function CustomerDetail() {
                   </a>
                   <Button
                     variant="ghost" size="icon" className="h-7 w-7 shrink-0 text-muted-foreground/50 hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity"
-                    onClick={() => { if (confirm(`"${link.label}" 링크를 삭제하시겠습니까?`)) deleteLinkMutation.mutate(link.id); }}
+                    onClick={async () => { if (await confirmAction(`"${link.label}" 링크를 삭제하시겠습니까?`, "delete")) deleteLinkMutation.mutate(link.id); }}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
@@ -661,10 +662,10 @@ export default function CustomerDetail() {
                           size="icon"
                           className="col-start-2 row-start-1 row-span-2 h-10 w-10 shrink-0 text-muted-foreground hover:text-destructive"
                           aria-label={`${m.model_name} ${m.serial_number ?? ""} 삭제`}
-                          onClick={(e) => {
+                          onClick={async (e) => {
                             e.preventDefault();
                             e.stopPropagation();
-                            if (confirm(`"${m.model_name} (${m.serial_number})" 기계를 정말로 삭제하시겠습니까?\n연결된 수리 이력도 함께 사라질 수 있습니다.`)) {
+                            if (await confirmAction(`"${m.model_name} (${m.serial_number})" 기계를 정말로 삭제하시겠습니까?\n연결된 수리 이력도 함께 사라질 수 있습니다.`, "delete")) {
                               deleteMachineMutation.mutate(m.id);
                             }
                           }}

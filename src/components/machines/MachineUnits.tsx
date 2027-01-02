@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -186,7 +187,7 @@ export function MountedUnitsSection({ host, canManage }: { host: MachineLite; ca
                 </Link>
                 {canManage && (
                   <Button variant="ghost" size="sm" className="h-8 shrink-0 gap-1 px-2 text-xs text-muted-foreground print:hidden" disabled={unmount.isPending}
-                    onClick={() => { if (window.confirm(`${u.model_name}을(를) 이 기계에서 뗄까요? 작업기 기록은 기계관리에 그대로 남아요.`)) unmount.mutate({ unitId: u.id, hostId: host.id }); }}>
+                    onClick={async () => { if (await confirmAction(`${u.model_name}을(를) 이 기계에서 뗄까요? 작업기 기록은 기계관리에 그대로 남아요.`, "discard")) unmount.mutate({ unitId: u.id, hostId: host.id }); }}>
                     <Unlink className="h-3.5 w-3.5" />떼기
                   </Button>
                 )}
@@ -231,7 +232,7 @@ export function MountedOnLine({ unit, canManage }: { unit: MachineLite; canManag
       )}
       {canManage && (hostId ? (
         <Button size="sm" variant="ghost" className="h-8 gap-1 px-2 text-xs print:hidden" disabled={unmount.isPending}
-          onClick={() => { if (window.confirm("이 작업기를 기계에서 뗄까요?")) unmount.mutate({ unitId: unit.id, hostId }); }}>
+          onClick={async () => { if (await confirmAction("이 작업기를 기계에서 뗄까요?", "discard")) unmount.mutate({ unitId: unit.id, hostId }); }}>
           <Unlink className="h-3.5 w-3.5" />떼기
         </Button>
       ) : (
@@ -386,7 +387,7 @@ export function MachineMergeDialog({ machine, open, onOpenChange }: { machine: M
             <div className="flex gap-2 pt-1">
               <Button variant="outline" className="flex-1" onClick={() => { setOther(null); setKeepId(null); }}>다시 고르기</Button>
               <Button className="flex-1" disabled={!p || blocked || merge.isPending}
-                onClick={() => { if (window.confirm("합치면 되돌리기 어려워요. 합칠까요?")) merge.mutate(); }}>
+                onClick={async () => { if (await confirmAction("합치면 되돌리기 어려워요. 합칠까요?", "discard")) merge.mutate(); }}>
                 {merge.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Combine className="h-4 w-4 mr-1" />}합치기
               </Button>
             </div>
