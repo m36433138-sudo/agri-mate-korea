@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { colWidth, hasFoot, headGroups, leadCol, type BookCol, type BookRows, type RowKind } from "./bookCols";
+import { BookTerm, CardTerms } from "./BookTerm";
 import { Money, money } from "./Money";
 
 export type BookTableProps<Row> = BookRows<Row> & {
@@ -96,6 +97,8 @@ export function BookTable<Row>(p: BookTableProps<Row>) {
   const toggleAll = () => { if (!select) return; const next = new Set(select.keys); for (const r of able) { if (onCount === able.length) next.delete(rowKey(r)); else next.add(rowKey(r)); } select.onChange(next); };
   useEffect(() => { if (at >= 0) box.current?.querySelector(`[data-row="${at}"]`)?.scrollIntoView?.({ block: "nearest" }); }, [at]);
   const onKey = (e: KeyboardEvent) => {
+    // 풀이 버튼의 Enter·Space 및 창의 Esc는 표의 줄 열기·선택·해제와 분리한다.
+    if (e.target instanceof Element && e.target.closest("[data-book-help]")) return;
     if (!list.length || e.ctrlKey || e.metaKey || e.altKey) return;
     const page = Math.max(1, Math.floor((box.current?.clientHeight ?? 360) / 32) - 2);
     const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: list.length - 1, PageDown: at + page, PageUp: at - page }[e.key];
@@ -118,6 +121,7 @@ export function BookTable<Row>(p: BookTableProps<Row>) {
     return (
       <div className={cn("space-y-3", p.className)} aria-busy={loading || p.fetching}>
         {loading ? <Skeleton className="h-64 rounded-2xl" /> : !list.length ? <p className="rounded-2xl border bg-card px-4 py-10 text-center text-sm text-muted-foreground [word-break:keep-all]">{emptyText}</p> : (<>
+          <CardTerms cols={cols} />
           {select && able.length > 0 && <label className="flex h-9 items-center gap-2 px-2 text-[13px] text-muted-foreground"><span className="flex w-11 justify-center"><Box on={onCount === able.length} some={onCount > 0} label="보이는 줄 모두 고르기" onChange={toggleAll} /></span>모두 고르기</label>}
           <ul aria-label={p.label} className={cn("divide-y overflow-hidden rounded-2xl border bg-card", p.fetching && "opacity-70")}>
             {list.map((r, i) => {
@@ -158,13 +162,13 @@ export function BookTable<Row>(p: BookTableProps<Row>) {
   return (
     <div className={cn("space-y-3", p.className)}>
       <div className="overflow-hidden rounded-xl border bg-card">
-        <div ref={box} data-book-table tabIndex={0} onKeyDown={onKey} onFocus={() => { if (at < 0 && list.length) setAt(0); }} aria-busy={loading || p.fetching}
+        <div ref={box} data-book-table tabIndex={0} onKeyDown={onKey} onFocus={(e) => { if (at < 0 && list.length && !e.target.closest("[data-book-help]")) setAt(0); }} aria-busy={loading || p.fetching}
           className={cn("group/book overflow-auto outline-none", p.fetching && "opacity-70")} style={{ maxHeight: p.maxHeight ?? "var(--book-table-h, max(20rem, calc(100dvh - 17rem)))" }}>
           <table aria-label={p.label} className="w-full table-fixed border-separate border-spacing-0 text-[13px]" style={{ minWidth: `calc(${[...(select ? [BOX] : []), ...cols.map((c) => (c.grow ? "12rem" : colWidth(c)))].join(" + ")})` }}>
             <colgroup>{select && <col style={{ width: BOX }} />}{cols.map((c) => <col key={c.key} style={c.grow ? undefined : { width: colWidth(c) }} />)}</colgroup>
             <thead className="sticky top-0 z-10 bg-muted text-xs text-foreground/75">
-              {groups && <tr>{select && <th rowSpan={2} className={cn("border-b-2 border-foreground/30", boxCell)}><Box on={able.length > 0 && onCount === able.length} some={onCount > 0} label="보이는 줄 모두 고르기" onChange={toggleAll} /></th>}{groups.map((g, i) => <th key={i} colSpan={g.span} scope="colgroup" className={cn("h-7 border-b px-2.5 text-center font-semibold", g.label && "border-x first:border-l-0 last:border-r-0")}>{g.label}</th>)}</tr>}
-              <tr>{select && !groups && <th className={cn("border-b-2 border-foreground/30", boxCell)}><Box on={able.length > 0 && onCount === able.length} some={onCount > 0} label="보이는 줄 모두 고르기" onChange={toggleAll} /></th>}{cols.map((c) => <th key={c.key} scope="col" className={cn("h-8 whitespace-nowrap border-b-2 border-foreground/30 px-2.5 font-semibold", alignOf(c))}>{c.head}</th>)}</tr>
+              {groups && <tr>{select && <th rowSpan={2} className={cn("border-b-2 border-foreground/30", boxCell)}><Box on={able.length > 0 && onCount === able.length} some={onCount > 0} label="보이는 줄 모두 고르기" onChange={toggleAll} /></th>}{groups.map((g, i) => <th key={i} colSpan={g.span} scope="colgroup" className={cn("h-7 border-b px-2.5 text-center font-semibold", g.label && "border-x first:border-l-0 last:border-r-0")}><BookTerm head={g.label} /></th>)}</tr>}
+              <tr>{select && !groups && <th className={cn("border-b-2 border-foreground/30", boxCell)}><Box on={able.length > 0 && onCount === able.length} some={onCount > 0} label="보이는 줄 모두 고르기" onChange={toggleAll} /></th>}{cols.map((c, i) => <th key={c.key} scope="col" className={cn("h-8 whitespace-nowrap border-b-2 border-foreground/30 px-2.5 font-semibold", alignOf(c))}><BookTerm head={c.head} next={cols[i + 1]?.head} /></th>)}</tr>
             </thead>
             <tbody>
               {loading ? Array.from({ length: 8 }, (_, i) => <tr key={i}>{select && <td className={cell} />}{cols.map((c) => <td key={c.key} className={cell}><Skeleton className={cn("h-3.5 rounded", c.num ? "ml-auto w-16" : c.grow ? "w-2/5" : "w-12")} /></td>)}</tr>)
