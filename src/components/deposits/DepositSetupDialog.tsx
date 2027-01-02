@@ -9,7 +9,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useState } from "react";
 import { copyText } from "@/lib/copyText";
 import { cn } from "@/lib/utils";
-import { isAppTest, phoneState } from "@/lib/depositPhone";
+import { isAppTest, phoneAddress, phoneState } from "@/lib/depositPhone";
 import { HELPER_APK_URL } from "@/lib/nativeLocation";
 import { ExcludedAccounts } from "./ExcludedAccounts";
 
@@ -32,8 +32,6 @@ const APP_TEST = { label: "앱 시험 도착", tone: "bg-sky-500/15 text-sky-700
 const F_DROID_APP = "https://f-droid.org/packages/tech.bogomolov.incomingsmsgateway/";
 const when = (iso: string) => new Date(iso).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
-const BASE = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/deposit-sms`;
-
 export function DepositSetupDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -46,7 +44,7 @@ export function DepositSetupDialog({ open, onOpenChange }: { open: boolean; onOp
       return (data?.token as string) ?? null;
     },
   });
-  const url = token ? `${BASE}?token=${token}` : "";
+  const url = token ? phoneAddress(import.meta.env.VITE_SUPABASE_PROJECT_ID, token) : "";
   const [testing, setTesting] = useState(false);
 
   // 서버가 받은 요청 기록 (휴대폰 앱은 「성공」이라는데 안 들어올 때 원인 확인용)
