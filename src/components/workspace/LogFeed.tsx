@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { Button } from "@/components/ui/button";
 import { Plus, Pencil, Trash2, Link2, ChevronRight } from "lucide-react";
 import type { Log, WorkspaceFilters } from "@/types/workspace";
@@ -43,7 +44,7 @@ export function LogFeed({ filters, onAdd, onEdit, onCreateTaskFromLog }: Props) 
   });
 
   const handleDelete = async (log: Log) => {
-    if (!window.confirm(`"${log.title}" 로그를 삭제하시겠어요?`)) return;
+    if (!(await confirmAction(`"${log.title}" 로그를 삭제하시겠어요?`, "delete"))) return;
     try {
       await deleteLog.mutateAsync(log.id);
       toast({ title: "삭제됐어요." });

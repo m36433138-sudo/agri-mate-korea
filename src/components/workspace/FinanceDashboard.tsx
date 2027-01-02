@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -50,7 +51,7 @@ export function FinanceDashboard({ filters, onAdd, onEdit }: Props) {
     .reduce((sum, f) => sum + Number(f.amount), 0);
 
   const handleDelete = async (record: FinanceRecord) => {
-    if (!window.confirm("삭제하시겠어요?")) return;
+    if (!(await confirmAction("삭제하시겠어요?", "delete"))) return;
     try {
       await deleteFinance.mutateAsync(record.id);
       toast({ title: "삭제됐어요." });

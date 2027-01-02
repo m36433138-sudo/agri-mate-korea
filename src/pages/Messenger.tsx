@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Send, Paperclip, Search, Plus, Users, X, Download, Trash2, LogOut, Tractor, User as UserIcon, Loader2 } from "lucide-react";
@@ -231,8 +232,8 @@ function ChatPane({ room, title, nameOf, onLeft }: {
           )}
           <Button
             variant="ghost" size="sm"
-            onClick={() => {
-              if (!confirm("이 대화방에서 나가시겠습니까?")) return;
+            onClick={async () => {
+              if (!(await confirmAction("이 대화방에서 나가시겠습니까?", "discard"))) return;
               leaveRoom.mutate(room.id, { onSuccess: onLeft });
             }}
           >
