@@ -1177,6 +1177,13 @@
       "when": 1798872465911,
       "tag": "0167_imported_repair_parts",
       "breakpoints": true
+    },
+    {
+      "idx": 168,
+      "version": "7",
+      "when": 1798873092802,
+      "tag": "0168_imported_parts_by_branch",
+      "breakpoints": true
     }
   ]
 }
