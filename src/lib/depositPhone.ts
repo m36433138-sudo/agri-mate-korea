@@ -31,3 +31,9 @@ export function phoneState<T extends PhoneRow>(rows: T[], now = Date.now()): Pho
   if (days >= QUIET_DAYS) return { kind: "quiet", last, days };
   return { kind: last.result === "empty" ? "empty" : "ok", last, days };
 }
+
+/**
+ * 휴대폰 앱에 넣는 받는 주소. 화면이 쓰는 주소(….lovable.cloud)가 아니라 같은 서버의 supabase.co 주소를 준다:
+ * 「광문 도우미」 2.0 은 supabase.co 주소만 받는다 (helper-app Rules.URL).
+ */
+export const phoneAddress = (project: string, token: string) => `https://${project}.supabase.co/functions/v1/deposit-sms?token=${token}`;

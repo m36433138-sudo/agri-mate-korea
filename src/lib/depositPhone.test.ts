@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { phoneState } from "./depositPhone";
+import { phoneState, phoneAddress } from "./depositPhone";
 
 const now = new Date("2026-12-26T09:00:00+09:00").getTime();
 const row = (received_at: string, result: string) => ({ received_at, result });
@@ -30,5 +31,14 @@ describe("입금 문자 휴대폰 상태", () => {
   });
   it("최근 것이 내용 없이 왔으면 empty", () => {
     expect(phoneState([row("2026-12-26T08:00:00+09:00", "empty"), row("2026-12-25T08:00:00+09:00", "saved")], now).kind).toBe("empty");
+  });
+});
+
+describe("휴대폰에 넣는 주소", () => {
+  it("광문 도우미 앱이 알아보는 모양이다 (실제 설정으로)", () => {
+    const java = readFileSync("helper-app/app/src/main/java/com/gwangmun/helper/Rules.java", "utf8").match(/URL = Pattern\.compile\("(.+)"\);/)![1].replace(/\\\\/g, "\\");
+    const project = readFileSync(".env", "utf8").match(/VITE_SUPABASE_PROJECT_ID="?([a-z0-9]+)/)![1];
+    const url = phoneAddress(project, "0123456789abcdef".repeat(4));
+    expect(url.match(new RegExp(java))?.[0]).toBe(url);
   });
 });
