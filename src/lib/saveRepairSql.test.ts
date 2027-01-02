@@ -172,6 +172,14 @@ describe.skipIf(!hasFullDb)("수리 저장: 전과 같은 결과", () => {
       expect(await stock()).toEqual(["강진 AAA-1 1", "장흥 AAA-1 9", "장흥 BBB-1 9"]);
       // 다 빼면 우리 재고에서 나간 것만 돌아온다
       await save([]); expect(await stock()).toEqual(start);
+      // 가져온 것(장흥 2)과 실제로 나간 것(강진 1)이 섞인 수리: 줄 차례가 바뀌어도, 가져온 줄만 빼도 지점 재고 그대로
+      const mix = (await newSave(db, CLERK, { repair: base({ repair_content: "섞인 수리", repair_date: "2026-03-11", total_cost: 45000 }), parts: [A(2)], imported: true })).id;
+      const again = (list: Part[]) => newSave(db, CLERK, { id: mix, repair: edit({ repair_content: "섞인 수리", repair_date: "2026-03-11" }), parts: list, client_key: crypto.randomUUID() });
+      const gj = ["강진 AAA-1 0", "장흥 AAA-1 10", "장흥 BBB-1 10"];
+      await again([A(2), A(1, { branch: "강진" })]); expect(await stock()).toEqual(gj);
+      await again([A(1, { branch: "강진", unit_price: 20000 }), A(2)]); expect(await stock()).toEqual(gj);
+      await again([A(1, { branch: "강진" })]); expect(await stock()).toEqual(gj);
+      await again([]); expect(await stock()).toEqual(start);
     } finally { await db.close(); }
   }, 240_000);
   it("수정: 부품 바꾸기, 이름만 있는 부품, 다 빼기", async () => {
