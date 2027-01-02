@@ -594,6 +594,7 @@
   - 현금출납장: 입금·출금·잔액, 잔액표시 건별/일자별. 지점 금고 출납부(통장·자금)와 다른 장부라는 안내를 지우지 않는다.
   - 계정별원장, 거래처원장(네 탭), 매입매출장(매출/매입, 유형별·거래처별 집계).
   - 지켜야 할 것: 합계 확인 줄, 기초 잔액 글, 줄 고르면 아래 분개, 뒤로 가기 한 단계, 엑셀(F4)·인쇄(F9), 390px 카드.
+  - 휴대폰의 일반 거래 카드는 대표 금액과 날짜·거래처를 먼저 보여요. 「상세」로 나머지 항목을 펼치고, 금액을 누르면 기존대로 거래를 열어요.
   - 결산자료입력 `/books?tab=closing&co=<사업자>&from=&to=`: 사업자를 꼭 고름. 금액을 적고 「전표추가」 → 미리보기 → 쓰는 중 전표. 지켜야 할 것: 저절로 승인 안 함, 비율로 셈 안 함, 기말 재고는 차이만, 이미 만든 결산 전표 경고.
   - 합계잔액시산표 `/books?tab=trial` (`&v=submit` 제출용), 재무상태표 `/books?tab=bs` (`&v=submit`, `&ratio=1`), 손익계산서 `/books?tab=is` (`&view=month`, `&ratio=1`), 기간별손익 `/books?tab=period` (`&pv=month|quarter|half|month_yoy|quarter_yoy|half_yoy`).
   - 전기이월 `/books?tab=opening&co=`, 거래처별 초기이월 `/books?tab=popening&co=`(기초 잔액이 먼저 있어야 함), 거래처 코드 `/books?tab=partners` (`&pk=bank|card`), 계정과목 `/books?tab=chart`.
