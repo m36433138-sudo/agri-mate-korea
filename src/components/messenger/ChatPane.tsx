@@ -112,7 +112,7 @@ export function ChatPane({ room, title, userId, nameOf, pinned, onPin, onBack, o
         </span>
       </button>
       <Button variant="ghost" size="icon" className="size-10 shrink-0 md:hidden [&_svg]:size-5" aria-label="메시지 검색" onClick={onSearch}><Search /></Button>
-      <DropdownMenu>
+      <DropdownMenu modal={false}>
         <DropdownMenuTrigger className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-muted" aria-label="대화방 메뉴"><EllipsisVertical className="size-5" /></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48 rounded-xl p-1.5">
           <DropdownMenuItem className="min-h-11 gap-2" onSelect={onPin}>{pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}{pinned ? "고정 해제" : "상단에 고정"}</DropdownMenuItem>

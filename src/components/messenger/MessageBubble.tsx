@@ -67,7 +67,7 @@ export function MessageBubble({ message: m, name, mine, grouped, highlighted, on
           {body}
           {m.file_path && <Attachment message={m} />}
         </div>
-        <DropdownMenu>
+        <DropdownMenu modal={false}>
           <DropdownMenuTrigger className="grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" aria-label="메시지 더 보기">
             <Ellipsis className="size-4" />
           </DropdownMenuTrigger>
