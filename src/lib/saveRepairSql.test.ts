@@ -153,6 +153,27 @@ describe.skipIf(!hasFullDb)("수리 저장: 전과 같은 결과", () => {
   it("천년경영 청구서 가져오기: 재고를 안 건드린다", async () => {
     await both("청구서", { repair: base({ repair_content: "가져온 수리", accounting_posted: true, repair_date: "2026-02-10", total_cost: 45000 }), parts: [A(1, { unit: "EA" }), { ...A(1), number: "OLD-1", name: "옛 부품", unit: "EA" }], imported: true });
   });
+  it("수정(가져온 수리): 예전에 쓴 부품은 그대로 두고 새로 늘린 만큼만 재고에서 뺀다", async () => {
+    const db = await setup(), stock = async () => (await db.q("SELECT branch || ' ' || part_code k, quantity q FROM inventory ORDER BY 1")).map((r) => `${r.k} ${r.q}`);
+    try {
+      const { id } = await newSave(db, CLERK, { repair: base({ repair_content: "가져온 수리", repair_date: "2026-03-10", total_cost: 45000 }), parts: [A(2)], imported: true });
+      const parts = () => db.q("SELECT p.part_number no, r.quantity::int q, r.is_imported imp FROM repair_parts r JOIN parts p ON p.id = r.part_id WHERE repair_id = $1 ORDER BY 1, 3 DESC", [id]);
+      const start = await stock();
+      const save = (list: Part[]) => newSave(db, CLERK, { id, repair: edit({ repair_content: "가져온 수리", repair_date: "2026-03-10" }), parts: list, client_key: crypto.randomUUID() });
+      // 단가만 고침, 지점만 고침: 재고 그대로
+      await save([A(2, { unit_price: 20000 })]); expect(await stock()).toEqual(start);
+      await save([A(2, { branch: "강진" })]); expect(await stock()).toEqual(start);
+      // 1개 늘리고 다른 부품 추가: 늘린 것만 빠진다. 없는 번호 알림도 새로 넣은 것만
+      await save([A(3), { ...A(1), number: "BBB-1", name: "부품나" }]);
+      expect(await parts()).toEqual([{ no: "AAA-1", q: 2, imp: true }, { no: "AAA-1", q: 1, imp: false }, { no: "BBB-1", q: 1, imp: false }]);
+      expect(await stock()).toEqual(["강진 AAA-1 1", "장흥 AAA-1 9", "장흥 BBB-1 9"]);
+      // 화면에 보이는 두 줄 그대로 다시 저장해도 그대로
+      await save([A(2), A(1), { ...A(1), number: "BBB-1", name: "부품나" }]);
+      expect(await stock()).toEqual(["강진 AAA-1 1", "장흥 AAA-1 9", "장흥 BBB-1 9"]);
+      // 다 빼면 우리 재고에서 나간 것만 돌아온다
+      await save([]); expect(await stock()).toEqual(start);
+    } finally { await db.close(); }
+  }, 240_000);
   it("수정: 부품 바꾸기, 이름만 있는 부품, 다 빼기", async () => {
     await both("", { repair: edit({ total_cost: 95000, notes: "부품 바꿈" }), parts: [A(1, { part_id: PART_A }), { ...A(2), number: "BBB-1", name: "부품나", unit_price: 9000 }, { ...A(1), number: "", name: "손으로 적은 것", unit_price: 32000 }] }, "외상");
     await both("", { repair: edit({ total_cost: 30000 }), parts: [] }, "외상");

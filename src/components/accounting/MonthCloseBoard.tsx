@@ -15,6 +15,8 @@ import {
   rangeText, readTotals, reopenProblem, reopenTarget, type CloseMonth, type ClosePreview, type CloseSettings, type CloseTotals,
   type MonthStatus,
 } from "@/lib/monthClose";
+import { callRpc } from "@/lib/callRpc";
+import type { ManualList } from "@/lib/ledgerBooks";
 import { cn } from "@/lib/utils";
 import { CLOSE_STATE_KEY, useCloseState } from "./closeData";
 
@@ -192,7 +194,16 @@ export function ClosePreviewDialog({ s, through, onClose, onSaved }: { s: CloseS
   const set = useSetClose(() => { onClose(); onSaved?.(); });
   const multi = range.from.slice(0, 7) !== range.to.slice(0, 7);
   const totals = readTotals(data?.totals);
-  const todo = checkCount(data?.checks);
+  // 마감하면 그 기간의 손 전표는 승인도 할 수 없다
+  const slips = useQuery({
+    queryKey: ["accounting-close-slips", range.from, range.to], staleTime: 0,
+    queryFn: async () => {
+      const [w, d] = await Promise.all((["waiting", "draft"] as const).map((status) => callRpc<ManualList>("gl_manual_list", { p: { from: range.from, to: range.to, status, limit: 1 } })));
+      return { waiting: w.n, draft: d.n };
+    },
+  });
+  const left = (slips.data?.waiting ?? 0) + (slips.data?.draft ?? 0);
+  const todo = checkCount(data?.checks) + left;
   return (
     <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
       <DialogContent className="w-[calc(100vw-1rem)] sm:max-w-lg max-h-[88vh] overflow-y-auto overflow-x-hidden">
@@ -203,14 +214,25 @@ export function ClosePreviewDialog({ s, through, onClose, onSaved }: { s: CloseS
           </DialogDescription>
         </DialogHeader>
         {error ? <p className="text-sm text-destructive">{(error as Error).message}</p>
-          : isLoading || !totals ? <Skeleton className="h-48 rounded-2xl" /> : (
+          : isLoading || slips.isLoading || !totals ? <Skeleton className="h-48 rounded-2xl" /> : (
           <div className="space-y-3">
             <TotalsGrid t={totals} />
             <div className="space-y-1.5">
               <p className="text-sm font-semibold">마감 전에 확인할 것</p>
               {todo === 0 ? (
                 <p className="flex items-center gap-1.5 text-sm text-emerald-700 dark:text-emerald-300"><CheckCircle2 className="h-4 w-4" />빠진 것 없어 보여요</p>
-              ) : CLOSE_CHECKS.filter((c) => Number(data?.checks?.[c.key]) > 0).map((c) => (
+              ) : <>
+              {left > 0 && (
+                <Link to={`/books?tab=approve&from=${range.from}&to=${range.to}`} onClick={onClose} className="flex items-start gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-sm hover:bg-amber-500/15">
+                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
+                  <span className="min-w-0 flex-1">
+                    <span className="font-medium">승인하지 않은 전표 {left.toLocaleString("ko-KR")}장</span>
+                    <span className="block text-xs text-muted-foreground">승인 기다림 {slips.data!.waiting}장, 쓰는 중 {slips.data!.draft}장이에요. 마감하면 승인할 수 없고 장부에서 빠져요</span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 shrink-0 mt-0.5 text-muted-foreground" />
+                </Link>
+              )}
+              {CLOSE_CHECKS.filter((c) => Number(data?.checks?.[c.key]) > 0).map((c) => (
                 <Link key={c.key} to={c.to} onClick={onClose}
                   className="flex items-start gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-sm hover:bg-amber-500/15">
                   <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
@@ -220,14 +242,15 @@ export function ClosePreviewDialog({ s, through, onClose, onSaved }: { s: CloseS
                   </span>
                   <ChevronRight className="h-4 w-4 shrink-0 mt-0.5 text-muted-foreground" />
                 </Link>
-              ))}
+              ))}</>}
+              {slips.isError && <p className="text-xs text-destructive">승인하지 않은 전표가 있는지 확인하지 못했어요. 창을 닫고 다시 열어 주세요.</p>}
               {todo > 0 && <p className="text-xs text-muted-foreground">확인할 것이 있어도 마감은 돼요. 마감한 뒤에 그 기간 기록을 고치려면 다시 열어야 해요.</p>}
             </div>
           </div>
         )}
         <DialogFooter className="gap-2 sm:gap-2">
           <Button variant="outline" className="h-11 rounded-xl" onClick={onClose}>닫기</Button>
-          <Button className="h-11 rounded-xl gap-1.5" disabled={set.isPending || isLoading || !!error}
+          <Button className="h-11 rounded-xl gap-1.5" disabled={set.isPending || isLoading || slips.isLoading || !!error}
             onClick={() => set.mutate({ through })}><Lock className="h-4 w-4" />{set.isPending ? "마감하는 중…" : "마감하기"}</Button>
         </DialogFooter>
       </DialogContent>

@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
-import { BellRing, CheckCircle2, ChevronRight, Download, Loader2, MapPin, Send, Share, Smartphone, SquarePlus, Users, IdCard } from "lucide-react";
+import { BellRing, CheckCircle2, ChevronRight, Download, Loader2, MapPin, Send, Share, Smartphone, SquarePlus, Users, IdCard, KeyRound } from "lucide-react";
 import { PageHeader } from "@/components/page/PageParts";
 import { useInstallPrompt } from "@/lib/installPrompt";
 import {
@@ -12,6 +12,7 @@ import {
 import { useMe } from "@/hooks/useMyAttendance";
 import { TripShareBody } from "@/components/location/TripShare";
 import { ANDROID_APK_URL, HELPER_APK_URL, isNativeApp } from "@/lib/nativeLocation";
+import { PasswordChange } from "@/components/PasswordChange";
 import { StaffPushOverview } from "@/components/push/StaffPushOverview";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -180,6 +181,11 @@ export default function AppSettings() {
           {native && <p className="text-xs text-muted-foreground">안 받아지면 크롬에서 {HELPER_ADDRESS} 를 열어 주세요.</p>}
         </Section>
       )}
+
+      <Section icon={KeyRound} title="비밀번호 바꾸기">
+        <PasswordChange />
+        <p className="text-xs text-muted-foreground">지금 비밀번호를 잊었으면 관리자에게 말해 주세요.</p>
+      </Section>
     </div>
   );
 }
