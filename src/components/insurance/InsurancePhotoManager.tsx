@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -47,7 +48,7 @@ export default function InsurancePhotoManager({ repairId }: { repairId: string }
   };
 
   const handleDelete = async (p: InsurancePhoto) => {
-    if (!confirm("이 첨부를 삭제할까요?")) return;
+    if (!(await confirmAction("이 첨부를 삭제할까요?", "delete"))) return;
     try {
       await del.mutateAsync(p);
       toast({ title: "삭제했습니다." });

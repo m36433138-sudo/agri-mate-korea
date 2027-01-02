@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -104,7 +105,7 @@ export default function InsuranceRepairs() {
   };
 
   const remove = async (r: InsuranceRepair) => {
-    if (!confirm(`${r.customers?.name ?? "이"} 보험수리 건을 지울까요?\n견적·사진 정보도 함께 지워져요. 잘못 지웠으면 휴지통에서 되살릴 수 있어요.`)) return;
+    if (!(await confirmAction(`${r.customers?.name ?? "이"} 보험수리 건을 지울까요?\n견적·사진 정보도 함께 지워져요. 잘못 지웠으면 휴지통에서 되살릴 수 있어요.`, "delete"))) return;
     try {
       await del.mutateAsync(r.id);
       toastDeleted("보험수리를 지웠어요", "insurance_repairs", r.id, () => qc.invalidateQueries({ queryKey: ["insurance-repairs"] }));
