@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import * as XLSX from "xlsx";
 import { supabase } from "@/integrations/supabase/client";
-import { useGoogleSheets } from "@/hooks/useGoogleSheets";
+import { useOldCompletedRows, useOperationRows } from "@/hooks/useOperationRows";
 import { useStaffDirectory } from "@/hooks/useTechnicians";
 import { isCompleted, getTechnicianColor } from "@/types/operations";
 import { TechBadge, BranchBadge } from "@/components/operations/StatusBadgeOps";
@@ -211,7 +211,10 @@ export default function RepairStats() {
   const withYear = cur.from.slice(0, 4) !== cur.to.slice(0, 4) || cur.from.slice(0, 4) !== String(today.getFullYear());
 
   const q = useStatsData(span);
-  const { allWithArchive, isLoading: boardLoading, refresh } = useGoogleSheets();
+  const { allData: boardRows, isLoading: rowsLoading, refresh } = useOperationRows();
+  const old = useOldCompletedRows();
+  const boardLoading = rowsLoading || old.isLoading;
+  const allWithArchive = useMemo(() => [...boardRows, ...(old.data ?? [])], [boardRows, old.data]);
   const staff = useStaffDirectory();
   const techBranch = useMemo(() => new Map((staff.data ?? []).filter((s) => s.branch).map((s) => [s.name, s.branch as string])), [staff.data]);
 

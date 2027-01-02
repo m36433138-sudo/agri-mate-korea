@@ -34,11 +34,12 @@ function builder(table: string) {
 }
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: (t: string) => builder(t) } }));
-vi.mock("@/hooks/useGoogleSheets", () => ({
-  useGoogleSheets: () => ({
+vi.mock("@/hooks/useOperationRows", () => ({
+  useOldCompletedRows: () => ({ data: [], isLoading: false }),
+  useOperationRows: () => ({
     isLoading: false,
     refresh: () => {},
-    allWithArchive: [{
+    allData: [{
       status_label: "완료", 손님성명: "고객4", 기계: "트랙터", 품목: "YT", 전화번호: "", 주소: "", 위치: "", 수리기사: "기사A",
       손님요구사항: "", 제조번호: "", 입고일: "", 수리시작일: "", 수리완료일: "", 수리관료일: "", 출고일: "", 연락여부: "", 연락사항: "",
       전체완료: "TRUE", 비고: "", 입력자: "", _branch: "장흥", _rowIndex: 2, _doneCol: "P", _id: "b1", _updatedAt: now.toISOString(),

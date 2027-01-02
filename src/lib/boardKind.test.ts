@@ -3,7 +3,7 @@ import { boardView } from "@/components/operations/boardView";
 import type { SheetRow } from "@/types/operations";
 import { hoursOf, kindOf, nextWord, stageWord, toggleWait, waitingText } from "./boardKind";
 import { jobLine, transitionHint } from "./boardJob";
-import { recordToSheetValues, sheetRowToDb, dbToSheetRow } from "./operationRows";
+import { dbToSheetRow } from "./operationRows";
 
 const row = (o: Record<string, unknown> = {}) => dbToSheetRow({ id: "r", branch: "강진", row_index: 5, customer_name: "고객가", status_label: "수리중", technician: "직원A", ...o });
 
@@ -27,9 +27,6 @@ it("기다리는 부품이 카드 한 줄에 보이고, 출고로 넘길 때 알
   expect([waitingText(row()), waitingText(row({ status_label: "부품대기" }))]).toEqual([null, ""]);
   expect(toggleWait(toggleWait("거울", "묘매트"), "거울")).toBe("묘매트");
 });
-it("시간은 숫자만, 새 칸은 시트로 안 나간다", () => {
+it("시간은 숫자만", () => {
   expect([hoursOf("1,506시간"), hoursOf(""), hoursOf("0")]).toEqual([1506, null, null]);
-  const db = { customer_name: "고객가", machine_hours: 60606, work_kind: "분해수리", waiting_for: "묘매트" };
-  expect(recordToSheetValues(db as never).join("|")).not.toMatch(/60606|분해수리|묘매트/);
-  expect(Object.keys(sheetRowToDb(row(db))).filter((k) => /machine_hours|work_kind|waiting/.test(k))).toEqual([]);
 });
