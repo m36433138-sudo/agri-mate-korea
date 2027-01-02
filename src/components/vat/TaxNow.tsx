@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
-import { BookOpen, Building2, CalendarClock, CheckCircle2, ChevronRight, FileSpreadsheet, FileText, Lock, Package, PackageCheck, Play, Percent, TrendingUp } from "lucide-react";
+import { BookOpen, Building2, CalendarClock, CheckCircle2, ChevronRight, FileSpreadsheet, FileText, Lock, Package, PackageCheck, Play, Percent, TrendingUp, WandSparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Section } from "@/components/accounting/AccParts";
@@ -18,6 +18,9 @@ const row = "flex min-h-14 w-full items-center gap-3 px-1 py-2.5 text-left hover
 export function TaxNow() {
   return (
     <div className="space-y-4">
+      <Link to="/ai-books" className="flex min-h-14 items-center gap-3 rounded-3xl border bg-card px-4 py-3 hover:border-primary/60">
+        <WandSparkles className="h-5 w-5 shrink-0 text-primary" /><span className="min-w-0 flex-1"><span className="block text-[15px] font-semibold">AI 경리에게 맡기기</span><span className="block text-xs text-muted-foreground [word-break:keep-all]">통장과 지출을 먼저 보고 쉬운 말로 물어요</span></span><ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+      </Link>
       <div className="grid items-start gap-4 lg:grid-cols-2"><Flows /><Upcoming /></div>
       <Unsettled />
       <Tables />

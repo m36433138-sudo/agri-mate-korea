@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronRight, Link2, ListChecks, Sparkles } from "lucide-react";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -89,6 +90,7 @@ export function OutflowInbox({ accounts, all, canManage }: { accounts: BankAccou
           <p className="min-w-0 flex-1 basis-48 text-sm"><b>{pending.length.toLocaleString("ko-KR")}건</b> 남았어요{sure.length > 1 ? <span className="text-muted-foreground"> · 그중 {sure.length.toLocaleString("ko-KR")}건은 추천이 뚜렷해요</span> : ""}</p>
           {sure.length > 1 && <Button className="h-11 rounded-xl" onClick={() => setBatch(true)}><ListChecks className="h-4 w-4 mr-1.5" />뚜렷한 {sure.length}건 한꺼번에</Button>}
           <Button variant="outline" className="h-11 rounded-xl" onClick={() => start(pending[0].id)}>하나씩 이어서</Button>
+          <Button asChild variant="outline" className="h-11 rounded-xl"><Link to="/ai-books?tab=bank"><Sparkles className="h-4 w-4 mr-1.5" />AI에게 맡기기</Link></Button>
         </div>
       )}
       {pending.length === 0 ? (

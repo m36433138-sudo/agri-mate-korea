@@ -59,7 +59,7 @@ export function sortBank(txs: BankTxRow[], top: (t: BankTxRow) => OutflowSuggest
     const s = top(tx), c = cands[tx.id], tip = tips[tx.id];
     if (s && s.score >= BATCH && suggestionReady(s)) { out.sure.push({ tx, piece: pieceOf(s, tx), title: s.title, say: s.reason, ai: false }); continue; }
     if (isPrivate(tx, c)) { out.ask.push(askPrivate(tx, !!c?.owner)); continue; }
-    if (!tip?.answers?.length) { if (tried.has(tx.id)) out.ask.push(askPlain(tx)); else out.wait.push(tx); continue; }
+    if (!tip?.answers?.length) { if (tip || tried.has(tx.id)) out.ask.push(askPlain(tx)); else out.wait.push(tx); continue; }
     const choices = tip.answers.map((a): Choice => ({ label: a.label, piece: answerPiece(a, tx), ready: answerReady(a, tx) }));
     // 같은 거래처·같은 금액 기록이 이미 있으면 확실하다고 묶지 않는다 (두 번 적히지 않게 사람이 본다)
     const twin = !!(c?.near ?? []).some((n) => n.same) || !!c?.expenses?.length || !!c?.payments?.length;
@@ -76,17 +76,18 @@ export const pieceTitle = (p: OutPiece) => (p.kind === "expense" ? `${p.category
 
 /** 지출: 같은 영수증에서 같은 것을 묻는 줄은 한 장으로 */
 export type ExpenseAsk = { key: string; rows: ExpenseFact[]; tip: NonNullable<ExpenseFact["tip"]> };
-export function sortExpenses(rows: ExpenseFact[]): { ask: ExpenseAsk[]; wait: ExpenseFact[]; fine: number } {
+export function sortExpenses(rows: ExpenseFact[]): { ask: ExpenseAsk[]; wait: ExpenseFact[]; fine: number; /** AI도 답을 못 낸 줄 */ unsure: number } {
   const ask = new Map<string, ExpenseAsk>(), wait: ExpenseFact[] = [];
-  let fine = 0;
+  let fine = 0, unsure = 0;
   for (const r of rows) {
     if (r.how) { fine++; continue; }
-    if (!r.tip || (!r.tip.fine && !r.tip.answers?.length)) { wait.push(r); continue; }
+    if (!r.tip) { wait.push(r); continue; }
     if (r.tip.fine) { fine++; continue; }
+    if (!r.tip.answers?.length) { unsure++; continue; }
     const key = [r.group ?? r.id, r.category, r.tip.question ?? "", JSON.stringify(r.tip.answers)].join("|"), had = ask.get(key);
     if (had) had.rows.push(r); else ask.set(key, { key, rows: [r], tip: r.tip });
   }
-  return { ask: [...ask.values()], wait, fine };
+  return { ask: [...ask.values()], wait, fine, unsure };
 }
 /** 답을 누르면 무엇이 바뀌는지 한 줄 */
 export function expenseChange(r: ExpenseFact, a: { category?: string; ok?: boolean }): string {

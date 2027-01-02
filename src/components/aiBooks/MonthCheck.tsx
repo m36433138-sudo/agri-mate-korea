@@ -33,7 +33,7 @@ export function MonthCheck({ bank }: { bank: boolean }) {
   if (!q.data || (bank && !accounts.data)) return <Skeleton className="h-56 rounded-3xl" />;
   const list = monthChecks({
     today, banks: bank ? (accounts.data ?? []).filter((a) => a.is_active).map((a) => ({ name: a.nickname, last: a.last_tx_at ? new Date(Date.parse(a.last_tx_at) + 9 * 3600_000).toISOString().slice(0, 10) : null })) : [],
-    invoice: q.data.invoice, waiting: q.data.waiting, draft: q.data.draft, checks: CLOSE_CHECKS.map((c) => ({ ...c, n: Number(q.data!.pre?.checks?.[c.key]) || 0 })),
+    invoice: q.data.invoice, waiting: q.data.waiting, draft: q.data.draft, checks: CLOSE_CHECKS.map((c) => ({ ...c, ...(c.key === "bank_out_pending" && bank ? { hint: "AI 경리가 무슨 돈인지 먼저 보고 물어봐요", to: "/ai-books?tab=bank" } : {}), n: Number(q.data!.pre?.checks?.[c.key]) || 0 })),
   });
   if (!list.length) return <Empty><Check className="mx-auto mb-2 h-6 w-6 text-emerald-600" />빠진 것이 없어요. 달이 끝나면 세무·마감의 「월마감」에서 잠그면 돼요.</Empty>;
   return (

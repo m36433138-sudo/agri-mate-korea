@@ -26,10 +26,11 @@ describe("AI의 답 읽기", () => {
       { n: 1, say: "보험회사 이름이에요", sure: true, question: "쓸데없는 질문", answers: [ans({}), ans({ label: "부품값이에요", kind: "vendor", category: null, vendor: 1 }), ans({ label: "비용", category: "없는 분류" }), ans({ label: "이체", kind: "internal_transfer", account: 9 })] },
       { n: 1, say: "두 번", sure: true, question: null, answers: [ans({})] }, { n: 7, say: "없는 줄", sure: true, question: null, answers: [ans({})] }, { n: 2, say: "모름", sure: false, question: null, answers: [] },
     ] }, facts);
-    expect(r).toHaveLength(1);
+    expect(r).toHaveLength(2);
+    expect(r[1]).toEqual({ id: "t2", tip: { say: "", sure: false, question: null, answers: [] } }); // 답이 없는 줄도 적어 두어 또 묻지 않는다
     expect(r[0]).toMatchObject({ id: "t1", tip: { sure: true, question: null, answers: [{ kind: "expense", category: "보험료" }, { kind: "vendor", vendorId: "V1" }, { kind: "internal_transfer" }] } });
     expect(r[0].tip.answers[2].accountId).toBeUndefined();
-    for (const bad of [null, {}, { rows: "x" }, { rows: [null, 3] }]) expect(readBank(bad, facts)).toEqual([]);
+    for (const bad of [null, {}, { rows: "x" }, { rows: [null, 3] }]) expect(readBank(bad, facts).every((x) => !x.tip.answers.length)).toBe(true);
   });
   it("묻는 글에는 번호와 참고할 것이 들어간다", () => {
     const t = bankPrompt(facts);
@@ -39,7 +40,7 @@ describe("AI의 답 읽기", () => {
   it("지출: 말하지 않은 줄은 괜찮은 것으로, 기름값처럼 꼭 물어야 하는 줄은 남긴다", () => {
     const rows = [ex(), ex({ id: "e2", category: "소모품", ok: true }), ex({ id: "e3", category: "소모품", ok: true })];
     const r = readExpenses({ rows: [{ n: 2, say: "직원이 쓰는 물건이에요", question: null, answers: [{ label: "복리후생으로", category: "복리후생", deductible: null, reason: null }, { label: "까닭 없음", category: null, deductible: false, reason: null }] }] }, rows);
-    expect(r.map((x) => [x.id, x.tip.fine])).toEqual([["e2", false], ["e3", true]]);
+    expect(r.map((x) => [x.id, x.tip.fine])).toEqual([["e2", false], ["e1", false], ["e3", true]]);
     expect(r[0].tip.answers).toEqual([{ label: "복리후생으로", category: "복리후생" }]);
     // 지금과 똑같은 답뿐이면 말할 것이 없다
     expect(readExpenses({ rows: [{ n: 2, say: "", question: null, answers: [{ label: "그대로", category: "소모품", deductible: null, reason: null }] }] }, rows).find((x) => x.id === "e2")?.tip.fine).toBe(true);
@@ -63,6 +64,7 @@ describe("출금 묶기", () => {
     expect(sort(tx(), tip()).sure[0]).toMatchObject({ ai: true, title: "보험료예요" });
     expect(sort(tx(), tip({ sure: false, question: "보험료예요?" })).ask[0]).toMatchObject({ question: "보험료예요?", choices: [{ ready: true }] });
     expect(sort(tx()).wait).toHaveLength(1);
+    expect(sort(tx(), tip({ sure: false, answers: [] }))).toMatchObject({ wait: [], ask: [{ ai: false }] });
     expect(sort(tx(), undefined, {}, undefined, new Set(["t1"]))).toMatchObject({ wait: [], ask: [{ ai: false }] });
   });
   it("비슷한 기록이 이미 있으면 확실하다고 묶지 않는다", () => {
@@ -87,8 +89,8 @@ describe("출금 묶기", () => {
 describe("지출 묶기·점검", () => {
   it("같은 영수증의 같은 질문은 한 장, 이미 고른 줄은 끝난 것", () => {
     const t = { say: "", fine: false, question: "무슨 차예요?", answers: [{ label: "트럭", ok: true }] };
-    const r = sortExpenses([ex({ tip: t }), ex({ id: "e2", tip: t }), ex({ id: "e3" }), ex({ id: "e4", how: "same", tip: t }), ex({ id: "e5", tip: { say: "", fine: true, question: null, answers: [] } })]);
-    expect(r.ask).toHaveLength(1); expect(r.ask[0].rows).toHaveLength(2); expect(r.wait.map((x) => x.id)).toEqual(["e3"]); expect(r.fine).toBe(2);
+    const r = sortExpenses([ex({ tip: t }), ex({ id: "e2", tip: t }), ex({ id: "e3" }), ex({ id: "e4", how: "same", tip: t }), ex({ id: "e5", tip: { say: "", fine: true, question: null, answers: [] } }), ex({ id: "e6", tip: { say: "", fine: false, question: null, answers: [] } })]);
+    expect(r.ask).toHaveLength(1); expect(r.ask[0].rows).toHaveLength(2); expect(r.wait.map((x) => x.id)).toEqual(["e3"]); expect(r.fine).toBe(2); expect(r.unsure).toBe(1);
   });
   it("이달 점검: 통장 자료 → 계산서 → 남은 일 차례", () => {
     const f = { today: "2027-01-12", banks: [{ name: "장흥", last: "2026-12-31" }, { name: "강진", last: "2027-01-10" }], invoice: "2026-12-21", waiting: 2, draft: 0, checks: [{ key: "x", label: "정리 안 한 출금", hint: "정리해 주세요", to: "/bank", n: 3 }, { key: "y", label: "", hint: "", to: "", n: 0 }] };

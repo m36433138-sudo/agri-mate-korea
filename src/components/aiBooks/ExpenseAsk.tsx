@@ -22,8 +22,7 @@ export function ExpenseAsk() {
   const [from, to] = expenseRange();
   const look = useAiLook(sorted.wait.map((r) => r.id), 50, !!data, (ids) => askAiBooks({ action: "expense", ids, from, to }));
   const asks = sorted.ask.filter((a) => !later.has(a.key)), put = sorted.ask.length - asks.length;
-  // AI가 봤는데도 답을 못 낸 줄 (기름값 등): 지출 관리에서 고른다
-  const unsure = sorted.wait.filter((r) => look.tried.has(r.id)).length;
+  const unsure = sorted.unsure;
   const refresh = () => { for (const k of [AI_KEY, ["expenses"], ["vat-summary"], ["accounting-close-preview"]]) void qc.invalidateQueries({ queryKey: [...k] }); };
   const undo = useMutation({
     mutationFn: (ids: string[]) => callRpc("ai_books_expense_undo", { p_ids: ids }), onSuccess: () => { refresh(); toast.success("고르기 전으로 되돌렸어요"); },
@@ -49,10 +48,9 @@ export function ExpenseAsk() {
         const r = a.rows[0], sum = a.rows.reduce((n, x) => n + x.amount, 0);
         return (
           <AskCard key={a.key} title={r.vendor ?? "가게 이름 없음"} amount={won(sum)} sub={[md(r.date), r.method, `지금 분류: ${r.category}`].filter(Boolean).join(" · ")} say={a.tip.say} question={a.tip.question} busy={save.isPending}
-            choices={a.tip.answers.map((c) => ({ label: c.label, hint: expenseChange(r, c) }))} onPick={(i) => save.mutate({ a, i })} onLater={() => setLater((s) => new Set(s).add(a.key))}>
+            choices={a.tip.answers.map((c) => ({ label: c.label, hint: expenseChange(r, c) }))} onPick={(i) => save.mutate({ a, i })} onKeep={() => save.mutate({ a, i: null })} onLater={() => setLater((s) => new Set(s).add(a.key))}>
             <ul className="text-sm">{a.rows.slice(0, 4).map((x) => <li key={x.id} className="flex gap-3"><span className="min-w-0 flex-1 truncate">{x.text}</span><span className="shrink-0 tabular-nums text-muted-foreground">{won(x.amount)}</span></li>)}
               {a.rows.length > 4 && <li className="text-xs text-muted-foreground">그 밖에 {a.rows.length - 4}줄</li>}</ul>
-            <button type="button" disabled={save.isPending} className="text-sm text-muted-foreground underline underline-offset-2" onClick={() => save.mutate({ a, i: null })}>지금 적힌 그대로 둘게요</button>
           </AskCard>
         );
       })}</ul>

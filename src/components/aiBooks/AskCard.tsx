@@ -5,9 +5,9 @@ import { Retry } from "@/components/accounting/AccParts";
 import { cn } from "@/lib/utils";
 
 /** AI가 묻는 한 장: 무슨 거래인지 → 왜 묻는지 → 누를 답. 첫 번째 답이 AI가 권하는 것 */
-export function AskCard({ title, amount, sub, say, question, ai = true, busy, choices, children, onPick, onOther, onLater }: {
+export function AskCard({ title, amount, sub, say, question, ai = true, busy, choices, children, onPick, onKeep, onOther, onLater }: {
   title: string; amount: string; sub: string; say: string; question: string | null; ai?: boolean; busy: boolean; choices: { label: string; hint?: string }[]; children?: ReactNode;
-  onPick: (i: number) => void; onOther?: () => void; onLater: () => void;
+  onPick: (i: number) => void; /** 지금 적힌 그대로 두기 */ onKeep?: () => void; onOther?: () => void; onLater: () => void;
 }) {
   return (
     <li className="space-y-3 rounded-3xl border bg-card p-4">
@@ -29,6 +29,7 @@ export function AskCard({ title, amount, sub, say, question, ai = true, busy, ch
             <span>{c.label}</span>{c.hint && <span className={cn("text-xs font-normal", i === 0 && ai ? "opacity-80" : "text-muted-foreground")}>{c.hint}</span>}
           </Button>
         ))}
+        {onKeep && <Button type="button" variant="outline" disabled={busy} onClick={onKeep} className="h-11 rounded-xl">그대로 둘게요</Button>}
         {onOther && <Button type="button" variant="outline" disabled={busy} onClick={onOther} className="h-11 rounded-xl">다른 거예요</Button>}
         <Button type="button" variant="ghost" disabled={busy} onClick={onLater} className="h-11 rounded-xl text-muted-foreground">나중에</Button>
       </div>

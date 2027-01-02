@@ -131,10 +131,10 @@ const at = <T,>(l: T[] | null | undefined, n: unknown): T | undefined => (typeof
 const oneOf = <T extends string>(l: readonly T[], v: unknown): T | undefined => l.find((x) => x === v);
 const rowsOf = (raw: unknown): Raw[] => { const r = (raw as { rows?: unknown } | null)?.rows; return Array.isArray(r) ? r.filter((x): x is Raw => !!x && typeof x === "object") : []; };
 
-/** AI의 답 → 출금마다 한 벌. 목록에 없는 번호와 쓸 수 없는 답은 버리고, 남는 답이 없으면 그 줄은 빠진다 */
+/** AI의 답 → 출금마다 한 벌. 목록에 없는 번호와 쓸 수 없는 답은 버린다. 답이 없는 줄도 빈 답으로 적어 둔다 (열 때마다 또 묻지 않게) */
 export function readBank(raw: unknown, f: BankFacts): { id: string; tip: BankTip }[] {
   const seen = new Set<string>();
-  return rowsOf(raw).flatMap((r) => {
+  const got = rowsOf(raw).flatMap((r) => {
     const row = at(f.rows, r.n);
     if (!row || seen.has(row.id)) return [];
     const labels = new Set<string>();
@@ -155,9 +155,10 @@ export function readBank(raw: unknown, f: BankFacts): { id: string; tip: BankTip
     const sure = r.sure === true;
     return [{ id: row.id, tip: { say: text(r.say, 120), sure, question: sure ? null : text(r.question, 120) || "무슨 돈이에요?", answers } }];
   });
+  return [...got, ...f.rows.filter((r) => !seen.has(r.id)).map((r) => ({ id: r.id, tip: { say: "", sure: false, question: null, answers: [] } }))];
 }
 
-/** AI가 말하지 않은 줄은 「지금 그대로 괜찮다」로 적는다 (같은 줄을 또 묻지 않게). 단, 사람만 아는 것(기름값)이 남은 줄은 다시 볼 수 있게 뺀다 */
+/** AI가 말하지 않은 줄은 「지금 그대로 괜찮다」로 적는다 (같은 줄을 또 묻지 않게). 단, 꼭 물어야 하는데(기름값) 답을 못 낸 줄은 빈 답으로 적어 사람이 고르게 한다 */
 export function readExpenses(raw: unknown, rows: ExpenseFact[]): { id: string; tip: ExpenseTip }[] {
   const out = new Map<string, ExpenseTip>();
   for (const r of rowsOf(raw)) {
@@ -177,7 +178,7 @@ export function readExpenses(raw: unknown, rows: ExpenseFact[]): { id: string; t
     if (!answers.some((a) => a.category || a.ok !== undefined)) continue;
     out.set(row.id, { say: text(r.say, 120), fine: false, question: text(r.question, 120) || null, answers });
   }
-  for (const r of rows) if (!out.has(r.id) && !(r.ok === null && r.vat > 0 && r.proof)) out.set(r.id, { say: "", fine: true, question: null, answers: [] });
+  for (const r of rows) if (!out.has(r.id)) out.set(r.id, { say: "", fine: !(r.ok === null && r.vat > 0 && r.proof), question: null, answers: [] });
   return [...out].map(([id, tip]) => ({ id, tip }));
 }
 
