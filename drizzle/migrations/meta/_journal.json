@@ -1170,6 +1170,13 @@
       "when": 1798787165669,
       "tag": "0166_books_douzone",
       "breakpoints": true
+    },
+    {
+      "idx": 167,
+      "version": "7",
+      "when": 1798872465911,
+      "tag": "0167_imported_repair_parts",
+      "breakpoints": true
     }
   ]
 }

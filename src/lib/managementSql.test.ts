@@ -149,10 +149,10 @@ describe.skipIf(!hasFullDb)("경영 현황 (0142)", () => {
     expect(peopleLoad(o).find((p) => p.name === "직원B")).toMatchObject({ board: 1, visits: 1 });
   });
 
-  it("오늘 휴가는 승인된 것만 이름으로 보인다 (공휴일은 뺀다)", async () => {
+  it("오늘 휴가는 승인된 것만 이름으로 보인다 (주말과 공휴일은 뺀다)", async () => {
     await db.exec(`INSERT INTO leave_requests (employee_id, kind, start_date, end_date, days, status)
       SELECT id, '연차', '${plus(-1)}'::date, '${plus(1)}'::date, 3, CASE name WHEN '직원C' THEN '승인' ELSE '신청' END FROM employees WHERE name IN ('직원B', '직원C')`);
-    expect((await view(CLERK)).off_today).toEqual(isKrHoliday(today) ? [] : ["직원C"]);
+    expect((await view(CLERK)).off_today).toEqual(isKrHoliday(today) || [0, 6].includes(new Date(`${today}T00:00:00Z`).getUTCDay()) ? [] : ["직원C"]);
   });
 
   it("막힌 것은 월마감 화면과 같은 수, 원가표는 읽지 않는다", async () => {
