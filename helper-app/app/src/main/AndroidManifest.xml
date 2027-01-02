@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- 농협 문자 → 전산 -->
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <!-- 채팅+ 카드로 온 농협 글은 문자 보관함에서만 온전히 읽힌다 (농협 글만 읽는다: Inbox) -->
+    <uses-permission android:name="android.permission.READ_SMS" />
     <!-- 통화 뒤 명함·안내 문구 (번호는 휴대폰 안에서만 쓴다) -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
@@ -17,6 +19,7 @@
     <queries>
         <intent><action android:name="android.intent.action.SENDTO" /><data android:scheme="smsto" /></intent>
         <intent><action android:name="android.intent.action.SEND" /><data android:mimeType="image/*" /></intent>
+        <provider android:authorities="im" />
     </queries>
 
     <application android:label="광문 도우미" android:icon="@mipmap/ic_launcher" android:theme="@style/App"

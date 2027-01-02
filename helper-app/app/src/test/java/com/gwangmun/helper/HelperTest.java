@@ -67,7 +67,7 @@ public class HelperTest {
         assertFalse(Bank.caught(app, SMS.replace("[Web발신]\n", "").replace("\n", " ")));
         assertTrue(Bank.flush(app));
         assertEquals(1, sent.size());
-        assertEquals(SMS, new JSONObject(sent.get(0)).getString("text"));
+        assertEquals(SMS.replace("[Web발신]\n", ""), new JSONObject(sent.get(0)).getString("text"));
         assertEquals("전산에 저장됨", s.log().get(0).getString("note"));
         assertTrue(s.log().get(0).getString("text").length() <= 41);
     }
@@ -110,6 +110,42 @@ public class HelperTest {
         assertEquals(SMS, BankNotifications.texts(big).get(0));
         Notification other = new Notification.Builder(app, "x").setContentTitle("고객가").setContentText("입금 1,000원 했어요").build();
         assertTrue(BankNotifications.texts(other).isEmpty());
+    }
+
+    static final String CARD = "{\"message\":{\"generalPurposeCard\":{\"content\":{\"title\":\"알림\",\"description\":\"농협 입금1원\\n01/02 17:04 301-****-0000-11\\n시험용 잔액5,000,000원\",\"suggestions\":[]}}}}";
+
+    @Test public void readsTheMoneyTextInsideAChatCard() {
+        assertEquals("농협 입금1원\n01/02 17:04 301-****-0000-11\n시험용 잔액5,000,000원", Rules.moneyIn(CARD));
+        assertEquals("", Rules.moneyIn(CARD.replace("알림", "인증번호 123456")));
+        assertEquals(SMS, Rules.moneyIn(SMS));
+        assertTrue(Rules.isBankSender("sip:15882100@botplatform.example.com")); assertTrue(Rules.isBankSender("+8215882100"));
+        assertFalse(Rules.isBankSender("01015882100")); assertFalse(Rules.isBankSender("고객가"));
+        assertEquals(2, Rules.pieces("알림 농협 출금1원 01/02 17:04 가 잔액9원 알림 농협 입금2원 01/02 17:04 나 잔액8원").size());
+        assertTrue("잘린 금액은 보내지 않는다", Rules.pieces("농협 입금1,000,0…").isEmpty());
+    }
+
+    @Test public void findsBankCardsInTheMessageBoxOnce() {
+        long now = System.currentTimeMillis();
+        List<String> opened = new ArrayList<>();
+        Inbox.Reader old = Inbox.reader;
+        Inbox.reader = (c, uri, from) -> {
+            opened.add(uri);
+            if (uri.contains("sms")) throw new SecurityException("막힘");
+            android.database.MatrixCursor k = new android.database.MatrixCursor(new String[]{"_id", "address", "date", "body"});
+            k.addRow(new Object[]{1, "1588-2100", now - 1000, CARD});
+            k.addRow(new Object[]{2, "01012345678", now - 1000, "농협 입금5,000원 01/02 17:05 가짜"});
+            k.addRow(new Object[]{3, "1588-2100", now - 50 * 3_600_000L, CARD.replace("입금1원", "입금3원")});
+            return k;
+        };
+        try {
+            assertFalse("권한 없이는 열지 않는다", Inbox.scan(app, now)); assertTrue(opened.isEmpty());
+            Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.READ_SMS);
+            assertTrue(Inbox.scan(app, now));
+            assertEquals(1, s.log().size()); assertTrue(s.log().get(0).optString("text").startsWith("농협 입금1원"));
+            assertFalse("같은 글은 한 번만", Inbox.scan(app, now + 60_000));
+            assertFalse("알림으로 또 와도 한 번만", Bank.caught(app, "알림 농협 입금1원 01/02 17:04 301-****-0000-11 시험용 잔액5,000,000원"));
+            assertTrue(s.get("scan.note", ""), s.get("scan.note", "").contains("채팅+ 농협 글 1개") && s.get("scan.note", "").contains("일반 문자 못 읽음"));
+        } finally { Inbox.reader = old; }
     }
 
     private Notification call() { return Shadows.shadowOf(app.getSystemService(NotificationManager.class)).getNotification(Notes.CALL); }
