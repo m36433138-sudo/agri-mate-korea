@@ -14,7 +14,7 @@ import org.json.JSONObject;
 
 /** 잡은 농협 문자를 전산으로 보낸다. 못 보내면 남겨 두고 인터넷이 될 때 다시 보낸다 */
 final class Bank {
-    static final int JOB = 71;
+    static final int JOB = 71, WATCH = 72;
     private static final Object LOCK = new Object();
     interface Net { int post(String url, String json, StringBuilder answer) throws Exception; }
     static Net net = Bank::http;
@@ -25,7 +25,9 @@ final class Bank {
     static boolean caught(Context c, String text) {
         Store s = new Store(c);
         if (s.address().isEmpty() || !s.on("bank", true) || !Rules.isMoneyText(text)) return false;
-        if (!s.add(text, System.currentTimeMillis())) return false;
+        boolean any = false;
+        for (String t : Rules.pieces(text)) any |= s.add(t, System.currentTimeMillis());
+        if (!any) return false;
         schedule(c);
         return true;
     }
@@ -62,6 +64,13 @@ final class Bank {
             }
             return true;
         }
+    }
+
+    /** 알림을 놓쳐도(대화창을 열어 둔 때 등) 15분마다 보관함을 본다 */
+    static void watch(Context c) {
+        if (new Store(c).address().isEmpty()) return;
+        JobScheduler j = c.getSystemService(JobScheduler.class);
+        if (j.getPendingJob(WATCH) == null) j.schedule(new JobInfo.Builder(WATCH, new ComponentName(c, SendJob.class)).setPeriodic(15 * 60_000L).setPersisted(true).build());
     }
 
     static void schedule(Context c) {

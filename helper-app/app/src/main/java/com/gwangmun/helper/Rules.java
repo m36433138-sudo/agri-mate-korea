@@ -1,6 +1,12 @@
 package com.gwangmun.helper;
 
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
 import java.util.regex.Pattern;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /** 화면·안드로이드와 상관없는 규칙 (시험: RulesTest) */
 final class Rules {
@@ -8,6 +14,8 @@ final class Rules {
     private static final Pattern CODE = Pattern.compile("인증|OTP|비밀번호|승인번호", Pattern.CASE_INSENSITIVE);
     private static final Pattern MOVE = Pattern.compile("(입금|출금)");
     private static final Pattern MONEY = Pattern.compile("[0-9]{1,3}(,[0-9]{3})+|[0-9]+ *원");
+    private static final Pattern SENDER = Pattern.compile("(^|[^0-9])(\\+?82)?1588-?2100([^0-9]|$)");
+    private static final Pattern START = Pattern.compile("농협\\s*(입금|출금)\\s*[0-9]");
     private static final Pattern URL = Pattern.compile("https://[a-z0-9]+\\.supabase\\.co/functions/v1/deposit-sms\\?token=[A-Za-z0-9_-]{16,}");
 
     private Rules() {}
@@ -23,6 +31,45 @@ final class Rules {
     /** 메시지 알림의 제목: 번호이거나, 채팅+ 브랜드 이름(NH농협은행 …)이거나, 연락처에 저장한 농협 */
     static boolean isBankTitle(String title) {
         return isBankNumber(title) || (title != null && title.contains("농협"));
+    }
+
+    /** 보관함의 보낸 사람 칸: 번호이거나 채팅+ 주소(sip:15882100@…) */
+    static boolean isBankSender(String who) { return who != null && (isBankNumber(who) || SENDER.matcher(who).find()); }
+
+    /** 채팅+ 카드는 글이 JSON 안에 들어 있다. 그 안의 입금·출금 글만 꺼낸다. 인증번호가 섞인 카드는 통째로 버린다 */
+    static String moneyIn(String body) {
+        if (body == null) return "";
+        List<String> all = new ArrayList<>();
+        strings(body, all, 0);
+        StringBuilder out = new StringBuilder();
+        for (String t : all) {
+            if (CODE.matcher(t).find()) return "";
+            if (isMoneyText(t) && out.indexOf(t) < 0) out.append(out.length() == 0 ? "" : "\n").append(t);
+        }
+        return out.toString();
+    }
+    private static void strings(Object v, List<String> out, int deep) {
+        if (deep > 12 || v == null) return;
+        if (v instanceof JSONObject) { JSONObject o = (JSONObject) v; for (Iterator<String> i = o.keys(); i.hasNext();) strings(o.opt(i.next()), out, deep + 1); return; }
+        if (v instanceof JSONArray) { JSONArray a = (JSONArray) v; for (int i = 0; i < a.length(); i++) strings(a.opt(i), out, deep + 1); return; }
+        if (!(v instanceof String)) return;
+        String t = ((String) v).trim();
+        try {
+            if (t.startsWith("{")) { strings(new JSONObject(t), out, deep + 1); return; }
+            if (t.startsWith("[{") || t.startsWith("[\"")) { strings(new JSONArray(t), out, deep + 1); return; }
+        } catch (JSONException ignored) { }
+        out.add(t);
+    }
+
+    /** 카드 제목(「알림」)을 떼고, 한 알림에 여러 건이 붙어 있으면 나눈다. 중간에서 잘린 글은 금액이 틀릴 수 있어 뺀다 */
+    static List<String> pieces(String text) {
+        List<String> out = new ArrayList<>();
+        java.util.regex.Matcher m = START.matcher(text);
+        int from = -1;
+        while (m.find()) { if (from >= 0) out.add(text.substring(from, m.start()).trim()); from = m.start(); }
+        out.add((from < 0 ? text : text.substring(from)).trim());
+        out.removeIf(t -> t.endsWith("…") || t.endsWith("...") || !isMoneyText(t));
+        return out;
     }
 
     /** 입금·출금과 금액이 있는 글만. 인증번호 글은 어떤 경우에도 보내지 않는다 */

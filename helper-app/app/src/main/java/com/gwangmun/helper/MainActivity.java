@@ -65,9 +65,13 @@ public class MainActivity extends Activity {
         super.onResume();
         new Thread(() -> {
             boolean again = Update.look(this, System.currentTimeMillis());
+            if (Inbox.allowed(this)) { Inbox.scan(this, System.currentTimeMillis()); again = true; }
             if (!s.address().isEmpty() && !s.waiting().isEmpty()) { Bank.flush(this); again = true; }
             if (again) runOnUiThread(this::draw);
         }).start();
+        Bank.watch(this);
+        // 앱을 새로 깔면 알림 읽기가 켜져 있어도 끊긴 채일 때가 있다
+        if (listens()) try { android.service.notification.NotificationListenerService.requestRebind(new ComponentName(this, BankNotifications.class)); } catch (RuntimeException ignored) { }
         draw();
     }
 
@@ -304,15 +308,15 @@ public class MainActivity extends Activity {
     }
 
     private void bank() {
-        LinearLayout l = card("통장 문자를 전산으로", "통장 문자가 오는 휴대폰에서만 켜세요. 농협(1588-2100)의 입금·출금 문자만 보내고, 다른 문자와 인증번호는 보내지 않아요.");
+        LinearLayout l = card("통장 문자를 전산으로", "통장 문자가 오는 휴대폰에서만 켜세요. 농협(1588-2100)의 입금·출금 글만 읽어서 보내고, 다른 사람의 글과 인증번호는 보내지 않아요.");
         boolean set = !s.address().isEmpty();
         step(l, set, "받는 주소를 넣었어요", "1. 전산에서 복사한 주소 붙여넣기", v -> paste());
         if (!set) {
             l.addView(Ui.text(this, "전산 → 미수금 관리 → 입금 확인의 설정 단추 → 「1. 받는 주소」 옆 복사를 누르고 오세요.", 14, Ui.SOFT, false), Ui.gap(this, 6));
             return;
         }
-        step(l, has(Manifest.permission.RECEIVE_SMS), "일반 문자를 읽을 수 있어요", "2. 문자 권한 허용", v -> ask(1, Manifest.permission.RECEIVE_SMS));
-        step(l, listens(), "채팅+로 온 문자도 읽을 수 있어요", "3. 메시지 알림 읽기 허용 (채팅+)", v -> open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        step(l, has(Manifest.permission.RECEIVE_SMS) && Inbox.allowed(this), "농협 문자를 읽을 수 있어요", "2. 문자 권한 허용", v -> ask(8, Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS));
+        step(l, listens(), "채팅+가 오면 바로 알아채요", "3. 메시지 알림 읽기 허용 (채팅+)", v -> open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
         step(l, free(), "배터리 때문에 멈추지 않아요", "4. 배터리 제한 풀기", v -> battery());
         LinearLayout row = new LinearLayout(this);
         LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, -2, 1), z = new LinearLayout.LayoutParams(0, -2, 1);
@@ -322,6 +326,7 @@ public class MainActivity extends Activity {
         l.addView(row, Ui.gap(this, 14));
 
         l.addView(Ui.text(this, "보낸 기록", 15, Ui.INK, true), Ui.gap(this, 16));
+        if (!s.get("scan.note", "").isEmpty()) l.addView(Ui.text(this, "마지막 확인 " + s.get("scan.note", ""), 13, Ui.SOFT, false), Ui.gap(this, 4));
         List<JSONObject> log = s.log();
         if (log.isEmpty()) l.addView(Ui.text(this, "아직 받은 농협 문자가 없어요.", 14, Ui.SOFT, false), Ui.gap(this, 4));
         SimpleDateFormat f = new SimpleDateFormat("M/d HH:mm", Locale.KOREA);
