@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { confirmAction } from "@/components/ui/confirmAction";
 
 export const UNSAVED_CONFIRM = "입력하던 내용이 저장되지 않았어요. 그래도 닫을까요?";
 
@@ -40,8 +41,8 @@ export function useUnsavedGuard({
     setTick((t) => t + 1);
   }, []);
 
-  const requestClose = useCallback(() => {
-    if (dirty && !window.confirm(UNSAVED_CONFIRM)) return;
+  const requestClose = useCallback(async () => {
+    if (dirty && !(await confirmAction(UNSAVED_CONFIRM, "discard"))) return;
     onClose();
   }, [dirty, onClose]);
 

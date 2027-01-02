@@ -35,7 +35,7 @@ export function confirmAction(message: string, action: "confirm" | "delete" | "d
           onCloseAutoFocus={(event) => event.preventDefault()}
         >
           <AlertDialogTitle>{action === "delete" ? "삭제 확인" : "확인"}</AlertDialogTitle>
-          <AlertDialogDescription className="min-h-0 overflow-y-auto whitespace-pre-wrap text-base leading-relaxed text-foreground [overflow-wrap:anywhere]">
+          <AlertDialogDescription className="min-h-0 overflow-y-auto whitespace-pre-wrap text-base leading-relaxed text-foreground [word-break:keep-all] [overflow-wrap:anywhere]">
             {message}
           </AlertDialogDescription>
           <div className="grid grid-cols-2 gap-2 pt-1">

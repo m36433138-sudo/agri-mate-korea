@@ -1,7 +1,10 @@
 import { act, renderHook } from "@testing-library/react";
 import { useEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useUnsavedGuard } from "./useUnsavedGuard";
+
+vi.mock("@/components/ui/confirmAction", () => ({ confirmAction: vi.fn() }));
 
 /** 실제 입력 창처럼: 열릴 때 effect로 값을 초기화하고, 기존 데이터는 나중에 불러온다 */
 function useForm({ open, initial, loaded = true }: { open: boolean; initial: string; loaded?: boolean }, onClose: () => void) {
@@ -26,29 +29,29 @@ function setup(initialProps: P) {
 }
 
 describe("useUnsavedGuard", () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => vi.resetAllMocks());
 
-  it("closes without asking when nothing changed", () => {
-    const confirm = vi.spyOn(window, "confirm");
+  it("closes without asking when nothing changed", async () => {
+    const confirm = vi.mocked(confirmAction);
     const { result, rerender, onClose } = setup({ open: false, initial: "saved" });
     rerender({ open: true, initial: "saved" });
     expect(result.current.dirty).toBe(false);
-    act(() => result.current.requestClose());
+    await act(() => result.current.requestClose());
     expect(confirm).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it("asks before closing when the user changed something", () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  it("asks before closing when the user changed something", async () => {
+    const confirm = vi.mocked(confirmAction).mockResolvedValue(false);
     const { result, rerender, onClose } = setup({ open: false, initial: "saved" });
     rerender({ open: true, initial: "saved" });
     act(() => result.current.setValue("typed"));
     expect(result.current.dirty).toBe(true);
-    act(() => result.current.requestClose());
+    await act(() => result.current.requestClose());
     expect(confirm).toHaveBeenCalledOnce();
     expect(onClose).not.toHaveBeenCalled();
-    confirm.mockReturnValue(true);
-    act(() => result.current.requestClose());
+    confirm.mockResolvedValue(true);
+    await act(() => result.current.requestClose());
     expect(onClose).toHaveBeenCalledOnce();
   });
 

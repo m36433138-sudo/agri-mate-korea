@@ -41,6 +41,7 @@
 | 자주 안 쓰는 버튼 ⋯ | `src/components/page/MoreMenu.tsx` | 머리말에는 자주 쓰는 버튼 두세 개만 두고 나머지는 여기 넣어요. `phoneOnly`면 휴대폰에서만 ⋯ 안에 들어가요. |
 | 행 동작 ⋯ 메뉴 | 각 목록 | 삭제·수정 같은 행 동작은 ⋯ 메뉴 안에 둬요. 마우스를 올려야 보이는 버튼(hover)은 휴대폰에서 못 누르니 쓰지 않아요. |
 | `FormDialogTopBar`, `formDialogContentClass` | `src/components/forms/FormDialogTopBar.tsx` | 수리 입력·수정, 보험수리 창은 휴대폰에서 전체 화면이에요. 바깥을 눌러도 닫히지 않고, 위 막대에서만 닫기·저장해요. 저장을 못 하는 이유가 있으면 버튼이 흐려도 눌리고, 빠진 칸을 알려 줘요 (`blockedReasons`). ? 버튼은 물어보기를 옆 창으로 열어요. |
+| 공통 확인 창 | `src/components/ui/confirmAction.tsx` | 「취소」에 먼저 초점을 둬요. 지울 때는 빨간 「지우기」를 써요. Esc로 닫으면 취소예요. |
 | `useUnsavedGuard` | `src/hooks/useUnsavedGuard.ts` | 고친 내용이 있으면 닫기 전에 물어봐요. 폼을 새로 그리면 「처음 상태」를 다시 찍는 시점이 바뀌지 않게 해 주세요. |
 | `SelectedCustomerCard`, `CustomerPickerDialog`, `StaffPicker` | `src/components/…` | 고른 고객은 카드로 보이고, 검색은 「고객 변경」을 눌러야 열려요. 창이 열릴 때 키보드가 저절로 올라오지 않게 자동 포커스를 꺼 뒀어요. 담당자는 직원 이름 목록(`staff_directory`)에서 골라요. |
 | 옆 창 닫기 X | `src/components/ui/sheet.tsx` | 40px 동그란 버튼으로 시계 줄 아래에 고정돼 있어요. 창이 스크롤돼도 그 자리에 있어요. |
