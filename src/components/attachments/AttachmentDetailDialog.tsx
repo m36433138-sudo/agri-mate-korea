@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -97,7 +98,7 @@ export default function AttachmentDetailDialog({ item, open, onOpenChange, units
         {!sold && <Button size="sm" variant="outline" className="shrink-0 max-sm:hidden" onClick={() => go(`/machines/${u.id}`)}>판매 처리</Button>}
         {canLink && (
           <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0 text-muted-foreground" title="이 작업기와 연결 끊기" aria-label="연결 끊기"
-            onClick={() => { if (window.confirm("이 기계를 이 작업기 모델에서 뺄까요? (기계 기록은 그대로예요)")) link.mutate({ id: u.id, on: false }); }}>
+            onClick={async () => { if (await confirmAction("이 기계를 이 작업기 모델에서 뺄까요? (기계 기록은 그대로예요)", "discard")) link.mutate({ id: u.id, on: false }); }}>
             <Unlink className="h-3.5 w-3.5" />
           </Button>
         )}

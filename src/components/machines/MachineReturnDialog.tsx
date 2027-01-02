@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { showAfterSave } from "@/lib/guideBus";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -122,7 +123,7 @@ export default function MachineReturnDialog({ open, onOpenChange, machine, onUse
   });
 
   const save = async () => {
-    if (!window.confirm(`정말 판매를 취소할까요?\n\n${steps.map((s) => `• ${s}`).join("\n")}`)) return;
+    if (!(await confirmAction(`정말 판매를 취소할까요?\n\n${steps.map((s) => `• ${s}`).join("\n")}`, "discard"))) return;
     setSaving(true);
     const payload = { ...returnPayload({ ...f, refund: String(refund), refundTouched: true }, machine.id, machine.sale_price, tradeIns), ...(units.length ? { attachments: returnUnitsPayload(units, unitPicks) } : {}) };
     const { error } = await supabase.rpc("cancel_machine_sale" as never, { p: payload } as never);
