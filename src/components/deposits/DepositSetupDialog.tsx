@@ -7,6 +7,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Copy, RefreshCw, Send, Loader2, CheckCircle2, Smartphone } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useState } from "react";
+import { copyText } from "@/lib/copyText";
 import { cn } from "@/lib/utils";
 import { isAppTest, phoneState } from "@/lib/depositPhone";
 import { HELPER_APK_URL } from "@/lib/nativeLocation";
@@ -87,10 +88,7 @@ export function DepositSetupDialog({ open, onOpenChange }: { open: boolean; onOp
     },
   });
 
-  const copy = async () => {
-    await navigator.clipboard.writeText(url);
-    toast({ title: "주소를 복사했어요" });
-  };
+  const copy = () => copyText(url, "주소를 복사했어요. 이제 광문 도우미에서 붙여넣기를 눌러 주세요");
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -105,14 +103,15 @@ export function DepositSetupDialog({ open, onOpenChange }: { open: boolean; onOp
             <p className="font-medium">1. 받는 주소 (남에게 알려주지 마세요)</p>
             <div className="flex gap-2">
               <Input readOnly value={url || "불러오는 중..."} className="font-mono text-xs" onFocus={(e) => e.target.select()} />
-              <Button size="icon" variant="outline" onClick={copy} disabled={!url} aria-label="주소 복사"><Copy className="h-4 w-4" /></Button>
             </div>
+            <Button className="h-12 w-full rounded-xl" onClick={copy} disabled={!url}><Copy className="h-4 w-4 mr-1.5" />주소 복사</Button>
+            <p className="text-xs text-muted-foreground">안 되면 위 주소를 길게 눌러 「전체 선택」 → 「복사」를 눌러 주세요.</p>
             {url && (
               <div className="flex items-center gap-3 rounded-lg border p-3">
                 <div className="rounded-md bg-background p-2 shrink-0" aria-label="받는 주소 QR 코드">
                   <QRCodeSVG value={url} size={116} level="M" bgColor="transparent" fgColor="currentColor" className="text-foreground" />
                 </div>
-                <p className="text-xs text-muted-foreground">문자가 오는 휴대폰에서 이 화면을 열었으면 위 복사 버튼을 누르세요. 컴퓨터라면 그 휴대폰 카메라로 QR을 찍어 주소를 복사하세요.</p>
+                <p className="text-xs text-muted-foreground">문자가 오는 휴대폰에서 이 화면을 열었으면 위 「주소 복사」를 누르세요. 컴퓨터라면 그 휴대폰 카메라로 QR을 찍어 주소를 복사하세요.</p>
               </div>
             )}
           </div>
