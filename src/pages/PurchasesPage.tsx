@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { takeHandoff } from "@/lib/photoHandoff";
@@ -399,7 +400,7 @@ function PaymentsList({ vendors, payments, canManage, onChanged }: { vendors: Ve
   const rows = payments.filter((p) => p.paid_date >= from && p.paid_date <= to && (!q.trim() || `${name(p.vendor_id)} ${p.notes ?? ""} ${p.bank_account ?? ""}`.includes(q.trim())));
   const sum = rows.reduce((s, p) => s + Number(p.amount), 0);
   const del = async (id: string, paths: string[]) => {
-    if (!window.confirm("이 출금 기록을 지울까요? 거래처 미지급이 다시 늘어요.")) return;
+    if (!(await confirmAction("이 출금 기록을 지울까요? 거래처 미지급이 다시 늘어요.", "delete"))) return;
     const { error } = await db.from("vendor_payments").delete().eq("id", id);
     if (error) { toast.error(error.message); return; }
     if (paths.length) await supabase.storage.from(PHOTO_BUCKET).remove(paths);

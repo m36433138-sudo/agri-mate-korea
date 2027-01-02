@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { callRpc } from "@/lib/callRpc";
 import { saveErrorText, saveErrorTitle, useEditKey } from "@/lib/saveKey";
 import { useMemo, useRef, useState } from "react";
@@ -194,7 +195,7 @@ export default function ExpensesPage() {
   const reviewGap = review ? totalGap(reviewSum, review.total) : null;
   const saveReview = async () => {
     if (!review || savingReview) return;
-    if (reviewGap && !window.confirm(`합계가 종이에 찍힌 ${won(review.total)}과 ${won(Math.abs(reviewGap))} 달라요.\n\n이대로 저장할까요?`)) return;
+    if (reviewGap && !(await confirmAction(`합계가 종이에 찍힌 ${won(review.total)}과 ${won(Math.abs(reviewGap))} 달라요.\n\n이대로 저장할까요?`))) return;
     const card = cards.find((c) => c.id === review.cardId);
     // 단가가 부가세 별도면 낸 금액(10% 더한 값)으로 저장한다
     const kept = applyVatMode(review.rows.filter((r) => r.description.trim() && Number(r.amount)), review.vatMode);
@@ -354,7 +355,7 @@ export default function ExpensesPage() {
       ) : (
         <ReceiptList groups={groups} cards={cards} canManage={canManage} byPerson={kind === "spend" && by === "person"} onReceipt={openReceipt} onPay={setPayRows} onProof={setProofRows}
           onCategory={(id, v) => update.mutate({ id, category: v })}
-          onRemove={(list) => { if (confirm(list.length > 1 ? `이 영수증의 ${list.length}가지를 모두 지울까요?` : `「${list[0].description}」 지출을 지울까요?`)) remove.mutate(list); }} />
+          onRemove={async (list) => { if (await confirmAction(list.length > 1 ? `이 영수증의 ${list.length}가지를 모두 지울까요?` : `「${list[0].description}」 지출을 지울까요?`, "delete")) remove.mutate(list); }} />
       )}
 
       {/* AI 판독 결과 확인 → 저장 */}

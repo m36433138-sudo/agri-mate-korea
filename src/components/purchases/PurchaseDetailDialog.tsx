@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -55,7 +56,7 @@ export function PurchasePhotos({ purchase, canEdit }: { purchase: PurchaseRow; c
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
   const drop = async (p: string) => {
-    if (!window.confirm("이 사진을 뺄까요?")) return;
+    if (!(await confirmAction("이 사진을 뺄까요?", "discard"))) return;
     try { await save(paths.filter((x) => x !== p)); await supabase.storage.from(PHOTO_BUCKET).remove([p]); } catch (e) { toast.error((e as Error).message); }
   };
 
@@ -151,7 +152,7 @@ export default function PurchaseDetailDialog({ purchase, purchases = [], alloc, 
     const ask = isReturn
       ? `「${purchase.vendor_name} ${won(purchase.total_amount)}」 반품을 지울까요?\n반품으로 뺀 부품 재고는 다시 늘고, 지출·미지급도 원래대로 돌아가요.`
       : `「${purchase.vendor_name} ${won(purchase.total_amount)}」 매입을 지울까요?\n같이 만든 지출·입고 대기·재고 기계도 지워져요. (이미 입고했거나 판 것이 있으면 못 지워요)`;
-    if (!window.confirm(ask)) return;
+    if (!(await confirmAction(ask, "delete"))) return;
     setBusy(true);
     const { data, error } = await db.rpc("delete_purchase", { p_id: purchase.id });
     setBusy(false);
