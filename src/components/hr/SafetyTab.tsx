@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Check, ChevronRight, Plus, Printer } from "lucide-react";
@@ -63,7 +64,7 @@ function LessonDialog({ home, kind: first, edit, onClose, onSaved }: { home: Saf
   const problems = [...(f.held_on && f.held_on <= home.today ? [] : ["교육한 날을 오늘까지로 골라 주세요"]), ...(f.topic.trim().length < 2 ? ["무엇을 가르쳤는지 적어 주세요"] : []), ...(f.minutes >= 5 && f.minutes <= 960 ? [] : ["몇 분 했는지 적어 주세요"]), ...(people.length ? [] : ["교육받은 사람을 골라 주세요"]), ...(hasResident(f.topic, f.points, f.teacher) ? ["주민등록번호는 적지 마세요"] : [])];
   const submit = (clear = false) => save.mutate({ p: { ...f, id, rev: edit?.rev ?? null, people, clear_signs: clear } }, {
     onSuccess: () => { toast.success(edit ? "고쳤어요" : "적었어요. 이제 서명을 받아 주세요"); onSaved(id); },
-    onError: (e) => { if (isHint(e, "safety_signed")) { if (window.confirm("이미 서명한 사람이 있어요. 고치면 서명이 지워져 다시 받아야 해요. 고칠까요?")) submit(true); } else toast.error("저장하지 못했어요", { description: (e as Error).message }); },
+    onError: async (e) => { if (isHint(e, "safety_signed")) { if (await confirmAction("이미 서명한 사람이 있어요. 고치면 서명이 지워져 다시 받아야 해요. 고칠까요?", "discard")) submit(true); } else toast.error("저장하지 못했어요", { description: (e as Error).message }); },
   });
   return (
     <DocDialog title={edit ? "교육 고치기" : "교육 적기"} onClose={onClose} saving={save.isPending} blocked={problems} onSave={() => submit()}>
