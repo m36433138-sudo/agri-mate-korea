@@ -1,12 +1,23 @@
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useBoardMachine } from "./StockMachineField";
 import { useMachineBoardWork } from "./stockRepairData";
 import { getStatus } from "@/types/operations";
 import { useUserRole } from "@/hooks/useUserRole";
 
 /** 재고 기계 수리가 같이 보이는 곳: 작업현황판의 이 작업 · 중고 매물 (수리 수정 창에서 바로 간다) */
-export function StockRepairPlaces({ machineId, canLeave = () => true }: { machineId: string; /** 저장 안 한 내용이 있으면 물어본다 */ canLeave?: () => boolean }) {
-  const go = (e: React.MouseEvent) => { if (!canLeave()) e.preventDefault(); };
+export function StockRepairPlaces({ machineId, canLeave = () => true }: { machineId: string; /** 저장 안 한 내용이 있으면 물어본다 */ canLeave?: () => boolean | Promise<boolean> }) {
+  const navigate = useNavigate();
+  const go = async (e: React.MouseEvent<HTMLAnchorElement>) => {
+    const answer = canLeave();
+    if (answer === true) return;
+    // Link가 먼저 이동하지 않도록 확인을 기다리기 전에 막는다.
+    e.preventDefault();
+    const { pathname, search, hash, href } = e.currentTarget;
+    const newTab = e.ctrlKey || e.metaKey || e.shiftKey;
+    if (!(await answer)) return;
+    if (newTab) window.open(href, "_blank", "noopener");
+    else navigate({ pathname, search, hash });
+  };
   const { hasPermission } = useUserRole();
   const { pathname } = useLocation();
   const { data: work } = useMachineBoardWork(machineId);

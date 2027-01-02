@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/ui/confirmAction";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
@@ -162,7 +163,7 @@ export default function OnsiteRepairs() {
             <MoreMenu actions={[
               isAdmin && {
                 label: "시트 가져오기", icon: DownloadCloud, disabled: importSheet.isPending,
-                onSelect: () => { if (confirm("구글 시트 「출장」 탭 내용으로 앱 기록을 맞출까요? 시트에서 고친 내용이 앱에 덮어써져요. (일정·지도 위치는 그대로)")) importSheet.mutate(); },
+                onSelect: async () => { if (await confirmAction("구글 시트 「출장」 탭 내용으로 앱 기록을 맞출까요? 시트에서 고친 내용이 앱에 덮어써져요. (일정·지도 위치는 그대로)")) importSheet.mutate(); },
               },
             ]} />
           </>
