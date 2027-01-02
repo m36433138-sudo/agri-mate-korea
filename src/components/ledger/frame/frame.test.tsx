@@ -259,10 +259,28 @@ describe("조회 조건", () => {
     await waitFor(() => expect(screen.getByTestId("co")).toHaveTextContent("c9"));
     expect(screen.getByRole("combobox", { name: "사업자 고르기" })).not.toHaveAttribute("aria-invalid");
   });
+  it("전체메뉴는 업무 네 가지를 먼저 보여 주고, 장부를 접어도 검색 결과로 이동한다", async () => {
+    phone(true);
+    wrap(<BooksPage />, "/books?tab=slips&co=c1&br=none&from=2026-11-01&to=2026-11-30&acc=108");
+    await act(async () => { fireEvent.keyDown(window, { key: "m" }); });
+    const menu = within(screen.getByRole("dialog", { name: "전체메뉴" }));
+    expect(menu.getByRole("button", { name: "전문가용 장부" })).toHaveAttribute("aria-expanded", "false");
+    expect(menu.getAllByRole("link")).toHaveLength(4);
+    for (const [id, name] of [["fund", "일일자금명세"], ["is", "손익계산서"], ["vatform", "부가세신고서"], ["partner", "거래처원장"]]) {
+      expect(menu.getByRole("link", { name: new RegExp(name) })).toHaveAttribute("href", `/books?tab=${id}&co=c1&br=none&from=2026-11-01&to=2026-11-30`);
+    }
+    const search = menu.getByRole("searchbox");
+    fireEvent.change(search, { target: { value: "분개장" } });
+    await act(async () => { fireEvent.keyDown(search, { key: "Enter" }); });
+    await waitFor(() => expect(url()).toBe("/books?tab=journal&co=c1&br=none&from=2026-11-01&to=2026-11-30"));
+  });
   it("회계 장부: 전체메뉴로 화면을 바꿔도 조회 조건은 남고 화면만의 값은 지운다. 열어 둔 화면 줄에 이름표가 남는다", async () => {
     wrap(<BooksPage />, "/books?tab=slips&co=c1&from=2026-11-01&to=2026-11-30&acc=108");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("전표출력");
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "전체메뉴" })); });
+    fireEvent.click(screen.getByRole("button", { name: "전문가용 장부" }));
+    expect(screen.getByRole("tab", { name: "통장·자금" })).toBeVisible();
+    expect(screen.queryByRole("tab", { name: "급여" })).toBeNull();
     await act(async () => { fireEvent.click(screen.getByRole("tab", { name: "주요장부" })); });
     await act(async () => { fireEvent.click(screen.getByRole("link", { name: "분개장" })); });
     await waitFor(() => expect(url()).toBe("/books?tab=journal&co=c1&from=2026-11-01&to=2026-11-30")); // 새 화면은 열 때 받는다
